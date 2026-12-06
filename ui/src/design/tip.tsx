@@ -1,8 +1,7 @@
-// What the stand-ins for DATUM's toggletip, its consequence popup and its
-// unavailable reason share (UT2 to UT4 of docs/roadmap/ui-text.md): where a
-// bubble goes beside the control it is about, its timing on hover, and the
-// rule that one is open at a time. When DATUM has them, this file goes with
-// them.
+// The stand-in for an unavailable control's reason (UT4 of
+// docs/roadmap/ui-text.md), which DATUM does not have yet: where its bubble
+// goes beside the control, its timing on hover, and the rule that one is
+// open at a time. When DATUM has it, this file goes with Unavailable.tsx.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 
@@ -229,8 +228,6 @@ export function TipBubble({
   anchor,
   bubble,
   id,
-  role = 'tooltip',
-  tone,
   onPointerEnter,
   onPointerLeave,
   children,
@@ -240,9 +237,6 @@ export function TipBubble({
   anchor: RefObject<HTMLElement | null>;
   bubble: RefObject<HTMLSpanElement | null>;
   id?: string;
-  /** `tooltip` where it describes its control; none where it is the text of a live region. */
-  role?: 'tooltip' | null;
-  tone?: 'info' | 'warning';
   onPointerEnter: () => void;
   onPointerLeave: (event: { pointerType: string }) => void;
   children: ReactNode;
@@ -253,11 +247,10 @@ export function TipBubble({
     <span
       ref={bubble}
       id={id}
-      role={role ?? undefined}
+      role="tooltip"
       popover="manual"
       hidden={!open}
       className="datum-tooltip af-tip"
-      data-tone={tone === 'warning' ? 'warning' : undefined}
       style={style}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}

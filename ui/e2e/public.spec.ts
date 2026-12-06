@@ -7,6 +7,7 @@
 // with no interface asked first, and the last cleared sharing it again (MX16).
 
 import { expect, test, type Page } from '@playwright/test';
+import { consequence, toggletipSaid } from './patterns';
 
 const SAMPLE = 'modular-public.sacm.xmi';
 
@@ -189,7 +190,7 @@ test('the menu and the dialog speak Japanese', async ({ page }) => {
 
 test.describe('the Public checkbox in Element Properties (UT8, R2)', () => {
   const box = (page: Page) => page.getByTestId('element-public').getByRole('checkbox', { name: 'Public' });
-  const popup = (page: Page) => page.getByTestId('element-public-consequence');
+  const popup = consequence;
 
   async function select(page: Page, id: string) {
     const area = (await canvas(page).boundingBox())!;
@@ -208,7 +209,7 @@ test.describe('the Public checkbox in Element Properties (UT8, R2)', () => {
     await expect(box(page)).not.toBeChecked();
     // What Public means is behind the (?), not under the checkbox.
     await page.getByTestId('element-public').getByRole('button', { name: 'About Public' }).click();
-    await expect(page.getByTestId('element-public-tip').getByRole('status')).toHaveText('Other modules can cite it.');
+    await expect(await toggletipSaid(page.getByTestId('element-public-tip'))).toHaveText('Other modules can cite it.');
     await page.keyboard.press('Escape');
     await box(page).check();
     await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
@@ -291,6 +292,6 @@ test.describe('the Public checkbox in Element Properties (UT8, R2)', () => {
     await ja.check();
     await expect(popup(page)).toContainText('SG1 を公開しました。Steering は公開要素だけを共有します。');
     await page.getByTestId('element-public').getByRole('button', { name: '公開について' }).click();
-    await expect(page.getByTestId('element-public-tip').getByRole('status')).toHaveText('他のモジュールから引用できます。');
+    await expect(await toggletipSaid(page.getByTestId('element-public-tip'))).toHaveText('他のモジュールから引用できます。');
   });
 });

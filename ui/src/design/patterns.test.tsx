@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 //
-// The stand-ins for DATUM's toggletip, consequence popup and unavailable
-// controls (UT2 to UT4 of docs/roadmap/ui-text.md), in a document: what a
+// The toggletip and the popup at a control (UT2, UT3 of
+// docs/roadmap/ui-text.md), DATUM's under the interface's names, and the
+// stand-in for an unavailable control's reason (UT4), in a document: what a
 // keyboard, a pointer and a screen reader meet. The browser checks are
 // e2e/ui-patterns.spec.ts.
 
 import { act, createRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TOGGLETIP_DELAY } from '@assurance-forge/datum-react';
 import { Consequence } from './Consequence';
 import { HelpTip } from './HelpTip';
 import { placeBelow, TIP_CLOSE_DELAY, TIP_DELAY } from './tip';
@@ -36,8 +38,10 @@ function render(node: ReactNode) {
 }
 
 const byName = (name: string) => [...document.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === name)!;
-/** What a screen reader is told politely: the live region beside the button. */
-const live = (button: Element) => button.closest('.af-help-tip')!.querySelector('[role="status"]')!;
+/** What a screen reader is told politely: the live region the button controls. */
+const live = (button: Element) => document.getElementById(button.getAttribute('aria-controls')!)!;
+/** The text in it, without the caret drawn beside it. */
+const text = (button: Element) => live(button).querySelector('p');
 
 function key(target: Element, name: string) {
   const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
@@ -68,6 +72,8 @@ describe('HelpTip, the toggletip (UT2)', () => {
     const button = byName('About Undeveloped');
     expect(button.tagName).toBe('BUTTON');
     expect(button.getAttribute('type')).toBe('button');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(live(button).getAttribute('role')).toBe('status');
     expect(live(button).textContent).toBe('');
   });
 
@@ -78,10 +84,19 @@ describe('HelpTip, the toggletip (UT2)', () => {
     act(() => button.click());
     // Said by the screen reader without the focus moving: its text is put in the live region.
     expect(live(button).textContent).toBe('Marks a Goal whose support is still to come.');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(button);
     act(() => button.click());
     expect(live(button).textContent).toBe('');
     expect(document.activeElement).toBe(button);
+  });
+
+  it('does not open on keyboard focus alone', () => {
+    render(<HelpTip label="About Undeveloped" text="Marks a Goal whose support is still to come." />);
+    const button = byName('About Undeveloped');
+    act(() => button.focus());
+    wait(10 * TOGGLETIP_DELAY);
+    expect(live(button).textContent).toBe('');
   });
 
   it('closes on Escape, which does nothing else, and the focus stays on the button', () => {
@@ -104,29 +119,28 @@ describe('HelpTip, the toggletip (UT2)', () => {
     render(<HelpTip label="About Undeveloped" text="Marks a Goal whose support is still to come." />);
     const button = byName('About Undeveloped');
     act(() => button.click());
-    press(live(button).firstElementChild!);
+    press(text(button)!);
     expect(live(button).textContent).not.toBe('');
     press(document.body);
     expect(live(button).textContent).toBe('');
   });
 
-  it('opens on hover after the tooltip delay, and stays while the pointer is on it or its text', () => {
+  it('opens on hover after its delay, and stays while the pointer is on it or its text', () => {
     render(<HelpTip label="About Undeveloped" text="Marks a Goal whose support is still to come." />);
     const button = byName('About Undeveloped');
     pointer(button, true);
-    wait(TIP_DELAY - 1);
+    wait(TOGGLETIP_DELAY - 1);
     expect(live(button).textContent).toBe('');
     wait(1);
     expect(live(button).textContent).toBe('Marks a Goal whose support is still to come.');
     // Onto its text: it stays (WCAG 1.4.13, hoverable), however long.
-    const text = live(button).firstElementChild!;
-    pointer(button, false, text);
-    pointer(text, true, button);
+    pointer(button, false, live(button));
+    pointer(live(button), true, button);
     wait(60_000);
     expect(live(button).textContent).not.toBe('');
     // Off both: it closes once the pointer has not come back.
-    pointer(text, false);
-    wait(TIP_CLOSE_DELAY);
+    pointer(live(button), false);
+    wait(1000);
     expect(live(button).textContent).toBe('');
   });
 
@@ -146,13 +160,20 @@ describe('HelpTip, the toggletip (UT2)', () => {
     expect(live(second).textContent).toBe('Two.');
   });
 
-  it('draws a warning sign for a state that needs attention', () => {
-    render(<HelpTip label="Warning about Undeveloped" text="It has support, so the mark is out of date." tone="warning" />);
+  it('draws a warning sign for a state that needs attention, its text led by the lead given', () => {
+    render(<HelpTip label="Warning about Undeveloped" text="It has support, so the mark is out of date." tone="warning" warningLead="注意：" />);
     const button = byName('Warning about Undeveloped');
-    expect(button.dataset.tone).toBe('warning');
-    expect(button.querySelector('svg')!.getAttribute('class')).toContain('triangle-alert');
+    expect(button.dataset.variant).toBe('warning');
     act(() => button.click());
-    expect(live(button).firstElementChild!.getAttribute('data-tone')).toBe('warning');
+    expect(text(button)!.querySelector('strong')!.textContent).toBe('注意：');
+    expect(text(button)!.textContent).toBe('注意：\u2060It has support, so the mark is out of date.');
+  });
+
+  it('marks its text’s language where it is not the interface’s', () => {
+    render(<HelpTip label="About the candidates" text="Candidate finding only." lang="en" />);
+    const button = byName('About the candidates');
+    act(() => button.click());
+    expect(text(button)!.querySelector('[lang="en"]')!.textContent).toBe('Candidate finding only.');
   });
 });
 
@@ -293,7 +314,7 @@ describe('unavailable with a reason (UT4)', () => {
     expect(box.checked).toBe(true);
   });
 
-  it('shares the one-open rule with the toggletips', () => {
+  it('is one open at a time with a toggletip beside it, whichever is pressed', () => {
     render(
       <>
         <HelpTip label="About Undeveloped" text="One." />
@@ -303,13 +324,19 @@ describe('unavailable with a reason (UT4)', () => {
     const help = byName('About Undeveloped');
     const box = document.querySelector('input')!;
     act(() => help.click());
+    press(box);
     act(() => box.click());
     expect(live(help).textContent).toBe('');
     expect(shown(box)).toBe(true);
+    press(help);
+    act(() => help.click());
+    expect(live(help).textContent).toBe('One.');
+    expect(shown(box)).toBe(false);
   });
 });
 
 describe('Consequence, the popup at the control (UT3)', () => {
+  const SAID = 'G3 marked as undeveloped, in place of its to-be-supported-by-contract mark.';
   function Harness({ onUndo, onDismissed }: { onUndo: () => void; onDismissed: () => void }) {
     const [open, setOpen] = useState(false);
     const anchor = createRef<HTMLInputElement>();
@@ -321,16 +348,18 @@ describe('Consequence, the popup at the control (UT3)', () => {
           anchor={anchor}
           action={{ label: 'Undo', onClick: () => (onUndo(), setOpen(false)) }}
           onDismiss={() => (onDismissed(), setOpen(false))}
-          data-testid="consequence"
         >
-          G3 marked as undeveloped, in place of its to-be-supported-by-contract mark.
+          {SAID}
         </Consequence>
         <button type="button">Elsewhere</button>
       </>
     );
   }
-  const popup = () => document.querySelector<HTMLElement>('[data-testid="consequence"]')!;
-  const said = () => document.querySelector('.af-consequence-live')!;
+  /** DATUM's popover, in the page's overlay layer. */
+  const popup = () => document.querySelector<HTMLElement>('.datum-consequence')!;
+  const isOpen = () => popup().hasAttribute('data-open');
+  const said = () => popup().querySelector('[role="status"]')!;
+  const undo = () => [...popup().querySelectorAll('button')].find((button) => button.textContent === 'Undo')!;
 
   function opened() {
     const onUndo = vi.fn();
@@ -342,27 +371,29 @@ describe('Consequence, the popup at the control (UT3)', () => {
     return { box, onUndo, onDismissed };
   }
 
-  it('has its live region in the page before its text, and is hidden until the action', () => {
+  it('has its live region in the page before its text, and is closed until the action', () => {
     render(<Harness onUndo={vi.fn()} onDismissed={vi.fn()} />);
-    expect(said().getAttribute('role')).toBe('status');
     expect(said().textContent).toBe('');
-    expect(popup().hidden).toBe(true);
+    expect(isOpen()).toBe(false);
   });
 
-  it('says what the action did politely, takes no focus, and its Undo follows the control in the Tab order', () => {
+  it('says what the action did politely, takes no focus, and F6 reaches its Undo', () => {
     const { box } = opened();
-    expect(said().textContent).toBe('G3 marked as undeveloped, in place of its to-be-supported-by-contract mark.');
-    expect(popup().hidden).toBe(false);
-    expect(popup().textContent).toContain('in place of its to-be-supported-by-contract mark');
+    expect(said().textContent).toBe(SAID);
+    expect(isOpen()).toBe(true);
     expect(document.activeElement).toBe(box);
-    const order = [...document.querySelectorAll('input, button')].map((element) => element.textContent || element.getAttribute('aria-label'));
-    expect(order).toEqual(['Undeveloped', 'Undo', 'Elsewhere']);
+    key(box, 'F6');
+    expect(document.activeElement).toBe(undo());
+    // And back.
+    key(undo(), 'F6');
+    expect(document.activeElement).toBe(box);
+    expect(isOpen()).toBe(true);
   });
 
   it('never closes on a timer', () => {
     opened();
     wait(10 * 60_000);
-    expect(popup().hidden).toBe(false);
+    expect(isOpen()).toBe(true);
   });
 
   it('closes on Escape from its control, which does nothing else, and the focus stays there', () => {
@@ -373,28 +404,26 @@ describe('Consequence, the popup at the control (UT3)', () => {
     expect(onDismissed).toHaveBeenCalledOnce();
     expect(event.defaultPrevented).toBe(true);
     expect(elsewhere).not.toHaveBeenCalled();
-    expect(popup().hidden).toBe(true);
-    expect(said().textContent).toBe('');
+    expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(box);
     document.removeEventListener('keydown', elsewhere);
   });
 
   it('closes on a press elsewhere, not on a press in it', () => {
     const { onDismissed } = opened();
-    press(popup().querySelector('p')!);
+    press(popup().querySelector('.datum-consequence-message')!);
     expect(onDismissed).not.toHaveBeenCalled();
     press([...document.querySelectorAll('button')].find((button) => button.textContent === 'Elsewhere')!);
     expect(onDismissed).toHaveBeenCalledOnce();
-    expect(popup().hidden).toBe(true);
+    expect(isOpen()).toBe(false);
   });
 
   it('undoes from its button, and gives the focus back to the control', () => {
     const { box, onUndo } = opened();
-    const undo = [...popup().querySelectorAll('button')].find((button) => button.textContent === 'Undo')!;
-    act(() => undo.focus());
-    act(() => undo.click());
+    key(box, 'F6');
+    act(() => undo().click());
     expect(onUndo).toHaveBeenCalledOnce();
-    expect(popup().hidden).toBe(true);
+    expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(box);
   });
 });

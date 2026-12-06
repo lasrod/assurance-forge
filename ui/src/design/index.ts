@@ -63,12 +63,14 @@ export type {
 export { watchCanvasStyle, type CanvasStyle } from '@assurance-forge/datum-charts';
 // Until DATUM has a tooltip anchored at a rectangle: its stand-in.
 export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
-// Until DATUM has a toggletip, a consequence popup, an action beside a
-// status message, and a reason on an unavailable Button and Checkbox: their
-// stand-ins (UT2 to UT4 of docs/roadmap/ui-text.md). Button and Checkbox are
-// DATUM's, with the reason added.
+// The toggletip and the popup at a control (UT2, UT3 of
+// docs/roadmap/ui-text.md): DATUM's Toggletip and ConsequencePopover, under
+// the names the interface has used since they were stand-ins here.
 export { HelpTip, type HelpTipProps } from './HelpTip';
 export { Consequence, type ConsequenceAction, type ConsequenceProps } from './Consequence';
+// Until DATUM has an action beside a status message, and a reason on an
+// unavailable Button and Checkbox: their stand-ins (UT3, UT4). Button and
+// Checkbox are DATUM's, with the reason added.
 export { StatusAction } from './StatusAction';
 export { Button, Checkbox, type ButtonProps, type CheckboxProps } from './Unavailable';
 export {

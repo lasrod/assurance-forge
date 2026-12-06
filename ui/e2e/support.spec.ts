@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { consequence, toggletipSaid } from './patterns';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
 const CHECKS = 'modular-contract-checks.sacm.xmi';
@@ -19,7 +20,7 @@ const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const support = (page: Page) => page.getByTestId('element-support');
 const option = (page: Page, name: string) => support(page).getByRole('radio', { name });
-const popup = (page: Page) => page.getByTestId('element-support-consequence');
+const popup = consequence;
 const revision = async (page: Page) => (await hook(page)).revision;
 
 async function opened(page: Page, sample = SAMPLE, language = 'en') {
@@ -165,7 +166,7 @@ test('a contract mark out of date on a supported goal keeps the choice, with a w
   await select(page, 'G1');
   await expect(option(page, 'By contract')).toBeChecked();
   await support(page).getByRole('button', { name: 'Warning about Support' }).click();
-  await expect(page.getByTestId('element-support-tip').getByRole('status')).toHaveText('It has support, so the mark is out of date.');
+  await expect(await toggletipSaid(page.getByTestId('element-support-tip'))).toHaveText('Warning: It has support, so the mark is out of date.');
   await page.keyboard.press('Escape');
   // A supported goal is not undeveloped either: unavailable, saying why.
   await expect(option(page, 'Undeveloped')).toHaveAttribute('aria-disabled', 'true');
@@ -227,7 +228,8 @@ test('the choice speaks Japanese', async ({ page }) => {
   await opened(page, SAMPLE, 'ja');
   await select(page, 'G2');
   // The legend is the group's name, and the same word is what is seen.
-  await expect(support(page)).toHaveText('支持支持なし未展開契約による');
+  // DATUM joins the (?) to the word before it.
+  await expect(support(page)).toHaveText('支持\u2060支持なし未展開契約による');
   await option(page, '未展開').check();
   await expect(popup(page)).toContainText('G2 を、契約による支持予定の印に代えて未展開にしました。');
   await expect(page.getByTestId('status-undo')).toHaveText('元に戻す');

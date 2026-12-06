@@ -6,10 +6,11 @@
 // when one support mark is chosen in place of the other.
 
 import { expect, test, type Page } from '@playwright/test';
+import { consequence, toggletipSaid } from './patterns';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
 const PUBLIC = 'modular-public.sacm.xmi';
-/** DATUM's tooltip delay, and some. */
+/** DATUM's tooltip delay, which the toggletip's is within, and some. */
 const HOVER_MS = 600;
 const TIP = 'Undeveloped: support is still to come. By contract: it comes from another module.';
 
@@ -20,7 +21,7 @@ const support = (page: Page) => page.getByTestId('element-support');
 const option = (page: Page, name: string) => support(page).getByRole('radio', { name });
 const revision = async (page: Page) => (await hook(page)).revision;
 /** The toggletip's live region: what a screen reader is told when it opens. */
-const helpSaid = (page: Page) => page.getByTestId('element-support-tip').getByRole('status');
+const helpSaid = (page: Page) => toggletipSaid(page.getByTestId('element-support-tip'));
 
 async function opened(page: Page, language = 'en', sample = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -53,10 +54,11 @@ test.describe('the toggletip (UT2)', () => {
     await opened(page);
     await select(page, 'G3');
     const help = support(page).getByRole('button', { name: 'About Support' });
-    const said = helpSaid(page);
+    const said = await helpSaid(page);
     // No standing sentence: the meaning is behind the (?). (The legend, which
     // names the group, is there for a screen reader beside the word seen.)
-    await expect(support(page)).toHaveText('SupportSupportNoneUndevelopedBy contract');
+    // DATUM joins the (?) to the word before it, so it never wraps alone.
+    await expect(support(page)).toHaveText('Support\u2060SupportNoneUndevelopedBy contract');
     // Tab reaches it, before the choice.
     await option(page, 'Undeveloped').focus();
     await page.keyboard.press('Shift+Tab');
@@ -100,7 +102,7 @@ test.describe('the toggletip (UT2)', () => {
     await opened(page, 'ja');
     await select(page, 'G3');
     await support(page).getByRole('button', { name: '支持について' }).click();
-    await expect(helpSaid(page)).toHaveText('未展開: 支持はこれから示します。契約による: 支持は別のモジュールから与えられます。');
+    await expect(await helpSaid(page)).toHaveText('未展開: 支持はこれから示します。契約による: 支持は別のモジュールから与えられます。');
     await expect(support(page).getByRole('radio')).toHaveCount(3);
     await expect(option(page, '契約による')).toBeVisible();
   });
@@ -174,11 +176,11 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await page.keyboard.press('ArrowLeft');
     await expect.poll(() => revision(page)).toBe(2);
     await expect.poll(() => marks(page, 'G2')).toEqual(['undeveloped']);
-    const popup = page.getByTestId('element-support-consequence');
+    const popup = consequence(page);
     await expect(popup).toBeVisible();
     await expect(popup).toContainText(said);
     // Said politely to a screen reader, and the focus stays on the choice.
-    await expect(support(page).getByRole('status').filter({ hasText: said })).toHaveCount(1);
+    await expect(popup.getByRole('status')).toHaveText(said);
     await expect(option(page, 'Undeveloped')).toBeFocused();
     await expect(option(page, 'Undeveloped')).toBeChecked();
     await expect(status(page)).toHaveText(said);
@@ -186,8 +188,8 @@ test.describe('saying what an edit replaced (UT3)', () => {
     // No timer closes it.
     await page.waitForTimeout(3000);
     await expect(popup).toBeVisible();
-    // Its Undo follows the choice in the Tab order, and takes the edit back.
-    await page.keyboard.press('Tab');
+    // F6 reaches its Undo, which takes the edit back and gives the focus back.
+    await page.keyboard.press('F6');
     await expect(popup.getByRole('button', { name: 'Undo' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect.poll(() => marks(page, 'G2')).toEqual(['contract']);
@@ -201,7 +203,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
   test('the popup closes on Escape and on a press elsewhere; the status line’s Undo stays until the next edit', async ({ page }) => {
     await opened(page);
     await select(page, 'G2');
-    const popup = page.getByTestId('element-support-consequence');
+    const popup = consequence(page);
     await option(page, 'Undeveloped').check();
     await expect(popup).toBeVisible();
     await page.keyboard.press('Escape');
@@ -260,7 +262,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await option(page, 'Undeveloped').check();
     await expect.poll(() => marks(page, 'G3')).toEqual(['undeveloped']);
     await expect(status(page)).toHaveText('G3 marked as undeveloped.');
-    await expect(page.getByTestId('element-support-consequence')).toBeHidden();
+    await expect(consequence(page)).toBeHidden();
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 });

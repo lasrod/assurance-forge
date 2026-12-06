@@ -4,6 +4,7 @@
 // selected, each guideline opening in the Guidelines tab.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -58,8 +59,9 @@ test('Element Properties lists the selected node’s candidates, each guideline 
   // The catalogue's interpretation goes with them, as published, behind a (?) on the heading (EP19).
   await expect(candidates).not.toContainText('Candidate finding only; reviewer or AI judgment is still required.');
   await candidates.getByRole('button', { name: 'About the pre-check' }).click();
-  await expect(page.getByTestId('element-sccg-interpretation').getByRole('status')).toContainText('Candidate finding only; reviewer or AI judgment is still required.');
-  await expect(page.getByTestId('element-sccg-interpretation').locator('[lang="en"]')).toHaveCount(1);
+  const interpretation = await toggletipSaid(page.getByTestId('element-sccg-interpretation'));
+  await expect(interpretation).toContainText('Candidate finding only; reviewer or AI judgment is still required.');
+  await expect(interpretation.locator('[lang="en"]')).toHaveCount(1);
   await candidates.getByRole('button', { name: 'EV.7' }).click();
   await expect(page.getByTestId('guideline-detail').getByRole('heading', { level: 3 })).toContainText('EV.7');
   // A node with none has no such list.

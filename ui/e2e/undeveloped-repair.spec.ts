@@ -3,6 +3,7 @@
 // element the file joins by a support line where GSN has context.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -65,7 +66,7 @@ test('a stale mark is cleared in Element Properties, and a supported goal then h
   // The mark is out of date: a warning sign on the legend says so when it is clicked (UT2, EP3).
   const warning = mark(page).getByRole('button', { name: 'Warning about Support' });
   await warning.click();
-  await expect(page.getByTestId('element-support-tip').getByRole('status')).toHaveText('It has support, so the mark is out of date.');
+  await expect(await toggletipSaid(page.getByTestId('element-support-tip'))).toHaveText('Warning: It has support, so the mark is out of date.');
   await page.keyboard.press('Escape');
   // By contract is not offered on a supported goal, and says why (UT4).
   await expect(option(page, 'By contract')).toHaveAttribute('aria-disabled', 'true');

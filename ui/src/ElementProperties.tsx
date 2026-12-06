@@ -1001,7 +1001,6 @@ function ElementSection({
       anchor={anchor}
       action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
       onDismiss={() => setSaid(null)}
-      data-testid={`element-${at}-consequence`}
     >
       {said?.at === at && t(said.text, said.values)}
     </Consequence>
@@ -1157,7 +1156,7 @@ function ElementSection({
                 <span className="af-text-label" aria-hidden>
                   {t('support')}
                 </span>
-                <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} data-testid="element-support-tip" />
+                <HelpTip label={t(tip.label)} text={t(tip.text)} tone={tip.tone} warningLead={t('warningLead')} data-testid="element-support-tip" />
               </span>
               <div ref={supportGroup} className="af-support" {...supportKeys}>
                 <SegmentedControl<Support>
@@ -1170,7 +1169,7 @@ function ElementSection({
                     { value: 'contract', label: t('supportByContract'), unavailable: reasons.contract },
                   ]}
                 />
-                {/* Its Undo follows the choice in the Tab order. */}
+                {/* At the choice; F6 reaches its Undo. */}
                 {consequence('support', supportAnchor)}
               </div>
             </div>

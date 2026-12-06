@@ -86,18 +86,23 @@ Or it is deleted, when it repeats what the screen already says.
 
 ## The patterns
 
-**Toggletip (UT2).** `HelpTip` in `ui/src/design/` until DATUM has one:
+**Toggletip (UT2).** `HelpTip` in `ui/src/design/`, DATUM's `Toggletip`
+since DATUM 0.4.0-rc.3 (a stand-in before):
 `<HelpTip label="About Undeveloped" text="…" />` draws a (?) button;
-`tone="warning"` draws a warning icon. Its text is one or two short
+`tone="warning"` draws a warning icon, and its text starts with
+`warningLead` ("Warning:", "注意："). Its text is one or two short
 sentences in plain words; nothing interactive goes in it (a link or a button
 belongs in the panel). Tested: Tab reaches it, Enter and Space toggle it,
 Escape closes it and focus stays, a click outside closes it, the pointer can
-move onto it, it is read by a screen reader without moving focus.
+move onto it, it is read by a screen reader without moving focus, and
+keyboard focus alone does not open it.
 
-**Consequence popup (UT3).** `Consequence` in `ui/src/design/`: anchored at
-the control that was used, non-modal, takes no focus, its text a polite live
-region; one sentence and an Undo button; Escape, a click elsewhere or the
-next action closes it. The status line carries the same sentence with an
+**Consequence popup (UT3).** `Consequence` in `ui/src/design/`, DATUM's
+`ConsequencePopover` informing since DATUM 0.4.0-rc.3 (a stand-in before):
+anchored at the control that was used, non-modal, takes no focus, its text a
+polite live region; one sentence and an Undo button, which F6 reaches and
+leaves again; Escape, the next interaction elsewhere (a press, a key, a
+wheel) or the next action closes it. The status line carries the same sentence with an
 Undo button, so a keyboard user who never sees the popup hears it and can
 undo from there. DATUM's `Notice` is not it: a Notice is for "something
 happened that the person did not do".
@@ -109,17 +114,17 @@ control's description. A `MenuItem`'s `note` (UT5) and a `SegmentedControl`
 option's `unavailable` already do this in DATUM.
 
 **What DATUM lacks.** Named here for the DATUM maintainer; the interface
-uses stand-ins in `ui/src/design/` until they come:
+uses stand-ins in `ui/src/design/` until they come. DATUM 0.4.0-rc.3 brought
+the toggletip (`Toggletip`), the popup at a control (`ConsequencePopover`)
+and a toggletip beside a `Field`'s or a `Checkbox`'s label (their
+`toggletip` slot), which were on this list:
 
 | Component | What it is | Today |
 |---|---|---|
-| Toggletip | UT2's (?) and warning icon with its text | None. `Tooltip` is hover and focus only, and is never the only route to information; `Popover` moves focus in |
-| Consequence (an anchored notice for the user's own action) | UT3's popup at a control, with Undo | None. `Notice` is for what the user did not do, at the window's corner |
 | A status message with an action | The status line's Undo | `Status` is a span; a button can be put in it, but DATUM has no rule for it |
 | `Checkbox` `unavailable` with a reason | UT4 on a checkbox | `Checkbox` has `disabled` only |
 | A reason on `Button`'s `unavailable` | UT4 on a button | `Button` has `unavailable`, with no reason shown |
-| `Field` help behind an icon | A field's help as a toggletip beside its label instead of a `hint` line under it | `Field`'s `hint` is a standing line |
-| An unavailable `MenuItem` that reports being chosen | UT5: the full reason in the status line when an unavailable item is chosen | An unavailable item's action is dropped, for the item and the menu |
+| An unavailable `MenuItem` that reports being chosen | UT5: the full reason in the status line when an unavailable item is chosen | An unavailable item's action is dropped, for the item and the menu (DATUM 0.4.0-rc.3: "choosing it does nothing") |
 
 `ui/src/design/index.ts` does not export DATUM's `Popover` today; nothing
 here needs it.
@@ -503,6 +508,10 @@ operation changes.
       line's Undo button. Unit tests of keyboard, Escape, hover and a
       screen reader's description; a browser test of each. The DATUM
       components they stand in for are named to the DATUM maintainer.
+      With DATUM 0.4.0-rc.3, `HelpTip` and `Consequence` are DATUM's
+      `Toggletip` and `ConsequencePopover` under the same names; the
+      reason on `Button` and `Checkbox` and the status line's action are
+      still stand-ins (part of #761).
 - [x] **U2. Element Properties** (UT7, UT8; R1 to R3; EP1 to EP19).
 - [ ] **U3. Menus and the status bar** (UT5; MN1 to MN9, SB1 to SB13). The
       status line's messages with Undo, and the tooltips shortened.

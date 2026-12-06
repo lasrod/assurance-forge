@@ -64,7 +64,7 @@ test('a goal to be supported by contract is drawn with the decorator and said so
   const support = page.getByTestId('element-support');
   await expect(support.getByRole('radio', { name: 'By contract' })).toBeChecked();
   await expect(support.getByRole('radio', { name: 'Undeveloped' })).toBeEnabled();
-  await expect(support).toHaveText('SupportSupportNoneUndevelopedBy contract');
+  await expect(support).toHaveText('Support\u2060SupportNoneUndevelopedBy contract');
 });
 
 test('the mark is set from a goal’s menu in place of the undeveloped mark, cleared again, and taken back by one undo', async ({ page }) => {
