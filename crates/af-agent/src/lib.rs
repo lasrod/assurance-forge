@@ -686,8 +686,9 @@ pub struct CrossReference {
     pub element: TableElement,
     /// The participant module referring to it.
     pub referenced_from: Names,
-    /// A participant interface publishes it (step 3); when not, the
-    /// problem list has AF-GSN-016 on the away element.
+    /// A participant interface publishes it (step 3). When no interface of
+    /// its module publishes it, the problem list also has AF-GSN-016 on the
+    /// away element.
     pub published: bool,
 }
 

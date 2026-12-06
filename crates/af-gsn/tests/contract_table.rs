@@ -322,3 +322,71 @@ fn a_goal_of_a_module_a_participant_holds_is_declared_by_the_participant() {
         ("pkg_platform", "Platform")
     );
 }
+
+/// A contract module that holds goals of its own (CA4, CA5): an away goal
+/// under one, with nothing under it; an away goal the contract gives
+/// evidence alone, directly and through a goal of its own.
+const OWN_GOALS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <argumentPackage xmi:id="pkg_a">
+    <name content="A" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="a_G1"><name content="G1" /></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="a_G2"><name content="G2" /></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="a_G3"><name content="G3" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_a" implements="pkg_a">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_a_G1" isCitation="true" citedElement="a_G1" assertionDeclaration="asCited" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_a_G2" isCitation="true" citedElement="a_G2" assertionDeclaration="asCited" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_a_G3" isCitation="true" citedElement="a_G3" assertionDeclaration="asCited" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_b">
+    <name content="B" />
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="b_Sn1"><name content="Sn1" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="b_Sn2"><name content="Sn2" /></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_G1"><name content="G1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="b_ev1" source="b_Sn1" target="b_G1" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="b_ev2" source="b_Sn2" target="b_G1" />
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_b" implements="pkg_b">
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_b_Sn1" isCitation="true" citedElement="b_Sn1" />
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_b_Sn2" isCitation="true" citedElement="b_Sn2" />
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract" participantPackage="api_a api_b">
+    <name content="AB" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="own_top"><name content="G9" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1" /></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="under" isCitation="true" citedElement="api_a_G2" assertionDeclaration="asCited" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top" isCitation="true" citedElement="api_a_G1" assertionDeclaration="asCited" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="own_G"><name content="G8" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="sol_own" isCitation="true" citedElement="api_b_Sn2" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="evidenced" isCitation="true" citedElement="api_a_G3" assertionDeclaration="asCited" />
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="sol" isCitation="true" citedElement="api_b_Sn1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_own" source="under" target="own_top" reasoning="S1" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_top" source="own_G" target="top" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_own" source="sol_own" target="own_G" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev" source="sol" target="evidenced" />
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+#[test]
+fn an_away_goal_no_away_goal_addresses_requires_support_and_evidence_gives_it() {
+    let document = read(OWN_GOALS.as_bytes(), Mode::Tolerant);
+    let table = table(&document, "contract");
+    // Under the contract's own goal and its Strategy, with nothing under
+    // it: not addressed. The two the contract gives evidence are not.
+    assert_eq!(matched(&table), vec![("[A]a_G2".to_owned(), None)]);
+    // Each solution is for the away goal above it, through the contract's
+    // own goal too.
+    let held: Vec<(String, Vec<String>)> = table
+        .consistent
+        .iter()
+        .map(|row| (at(&row.element), row.of.iter().map(at).collect()))
+        .collect();
+    assert_eq!(
+        held,
+        vec![
+            ("[B]b_Sn2".to_owned(), vec!["[A]a_G1".to_owned()]),
+            ("[B]b_Sn1".to_owned(), vec!["[A]a_G3".to_owned()]),
+        ]
+    );
+}

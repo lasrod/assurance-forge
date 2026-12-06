@@ -1734,21 +1734,34 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
   // A contract module shown as its diagram or as its contract table (GSN v3
   // §2:9.4.1, Table 2:9-1; CA14): the table is derived, read-only, and read
-  // again for each revision and language. Another package shown goes back to
-  // the diagram.
-  const [contractForm, setContractForm] = useState<'diagram' | 'table'>('diagram');
+  // again for each revision and language. The form is held with the package
+  // it is for, so another package shown is its diagram from the first render,
+  // and the form goes back to the diagram; so does a table that cannot be read.
+  const [tableOf, setTableOf] = useState<string | null>(null);
   const [shownTable, setShownTable] = useState<ContractTable | null>(null);
-  const tableShown = shownContract && !shownArchitecture && contractForm === 'table';
-  useEffect(() => setContractForm('diagram'), [shownPackage]);
+  const tableShown = shownContract && !shownArchitecture && shownPackage !== null && tableOf === shownPackage;
+  const contractForm = tableShown ? 'table' : 'diagram';
+  const setContractForm = useCallback(
+    (form: 'diagram' | 'table') => setTableOf(form === 'table' ? shownPackage : null),
+    [shownPackage],
+  );
+  useEffect(() => {
+    setTableOf((of) => (of === shownPackage ? of : null));
+  }, [shownPackage]);
   useEffect(() => {
     if (!tableShown || shownPackage === null) {
       setShownTable(null);
       return;
     }
     let current = true;
-    void contractTableOf(shownPackage).then((table) => {
-      if (current) setShownTable(table);
-    });
+    contractTableOf(shownPackage).then(
+      (table) => {
+        if (current) setShownTable(table);
+      },
+      () => {
+        if (current) setTableOf(null);
+      },
+    );
     return () => {
       current = false;
     };
@@ -3468,7 +3481,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             />
             {tableShown && (
               <ContractTableView
-                table={shownTable}
+                table={shownTable?.contract === shownPackage ? shownTable : null}
                 t={t}
                 onShow={(id, held) => {
                   setContractForm('diagram');

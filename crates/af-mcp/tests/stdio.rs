@@ -2042,6 +2042,12 @@ const ENTRIES: &[Entry] = &[
             "contracts.*.consistent.*.element.module.name",
             "contracts.*.references.*.element.module.name",
             "contracts.*.references.*.referenced_from.name",
+            // The elements of a contract module's table, by the identifiers
+            // of what its away elements cite, as `element` gives a node's.
+            "contracts.*.matched.*.required.identifier",
+            "contracts.*.matched.*.addressed.identifier",
+            "contracts.*.consistent.*.element.identifier",
+            "contracts.*.references.*.element.identifier",
         ],
     },
     Entry {
@@ -2437,6 +2443,47 @@ impl Seen {
             );
         }
     }
+}
+
+/// A contract module's table names what its away elements cite by those
+/// elements' identifiers, and `marked` marks one identifier only: here
+/// every identifier of `contract-table.sacm.xmi` is a marker too, and
+/// `case_overview` is read once (K5, CA15).
+fn probe_identifiers_in_contract_tables(seen: &mut Seen) {
+    const SAMPLE: &str = "contract-table.sacm.xmi";
+    const TAG: &str =
+        "<key><value content=\"assuranceForge.gsn.identifier\" /></key><content><value content=\"";
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testdata/sacm/{SAMPLE}")),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let mut case = String::with_capacity(source.len() * 2);
+    let mut rest = marked(&source);
+    let mut count = 0;
+    while let Some(found) = rest.find(TAG) {
+        let value = found + TAG.len();
+        let end = value + rest[value..].find('"').unwrap_or_default();
+        count += 1;
+        case.push_str(&rest[..value]);
+        case.push_str(&format!("{MARKER}-identifier-{count}"));
+        rest = rest[end..].to_owned();
+    }
+    case.push_str(&rest);
+    assert!(count > 10, "{SAMPLE}: {count} identifiers marked");
+    let folder = scratch("text-as-data-identifiers", &[]);
+    std::fs::write(folder.join(SAMPLE), case.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": SAMPLE }));
+    let overview = client.answered("case_overview", json!({}));
+    let allowed = ENTRIES
+        .iter()
+        .find(|entry| entry.tool == "case_overview")
+        .map_or(NONE, |entry| entry.case_text);
+    let what = format!("file {SAMPLE}, every identifier marked");
+    seen.check("case_overview", &what, &overview, allowed);
+    seen.check_rest(&mut client, &what);
+    drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Calls every tool af-mcp lists, as its entry says, and checks each answer
@@ -2840,6 +2887,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&folder);
     }
+    probe_identifiers_in_contract_tables(&mut seen);
     assert!(
         seen.leaks.is_empty(),
         "a case's text outside the fields that carry it (MF10):\n{}",

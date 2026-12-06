@@ -1106,8 +1106,8 @@ pub struct ContractTableReference {
     /// The participant module referring to it.
     pub referenced_from: ContractTableModule,
     /// Resolved against the published interface (step 3): a participant
-    /// interface publishes it. When not, AF-GSN-016 reports the away
-    /// element in the problem list.
+    /// interface publishes it. When no interface of its module publishes
+    /// it, AF-GSN-016 also reports the away element in the problem list.
     pub published: bool,
 }
 
