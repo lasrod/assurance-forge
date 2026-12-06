@@ -7,6 +7,7 @@
 // away solution's line, marked as away (MX20).
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const CHECKS = 'modular-checks.sacm.xmi';
 const MODULAR = 'modular.sacm.xmi';
@@ -36,7 +37,7 @@ test('a line from an away goal is an error under GSN3-MOD-003, repaired by remov
   const developed = problems(page).filter({ hasText: 'AF-GSN-014' });
   await expect(developed).toHaveCount(2);
   await expect(developed.first()).toContainText(
-    'Goal BG1 is an away element with a line from it to Goal G2, but in GSN an away element is developed in the module that holds what it cites, not where it is repeated (GSN 1:4.3.2).',
+    'Goal BG1 is an away element with a line from it to Goal G2, but an away element is not developed where it is repeated.',
   );
   await expect(developed.first()).toContainText('AF-GSN-014 · GSN3-MOD-003');
   await expect(developed.nth(1)).toContainText('to Context C1');
@@ -59,7 +60,7 @@ test('an away solution whose own text differs is a warning under GSN3-MOD-004, w
   const stale = problems(page).filter({ hasText: 'AF-GSN-015' });
   await expect(stale).toHaveCount(1);
   await expect(stale).toContainText(
-    'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description): GSN repeats that element’s exactly (GSN Table 1:4-1), and the diagram draws the cited element’s.',
+    'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description). The diagram draws the cited element’s.',
   );
   await expect(stale).toContainText('AF-GSN-015 · GSN3-MOD-004');
   await stale.click();
@@ -73,6 +74,44 @@ test('an away solution whose own text differs is a warning under GSN3-MOD-004, w
   const japanese = problems(page, '問題').filter({ hasText: 'AF-GSN-015' });
   await expect(japanese).toContainText('ソリューション BSn1 は外部要素ですが、ファイル内の自身の文が引用先の要素と一致しません（ID、説明）。');
   await expect(problems(page, '問題').filter({ hasText: 'AF-GSN-014' }).first()).toContainText('ゴール BG1 は外部要素ですが、ゴール G2 への線が出ています。');
+});
+
+test('the standard’s clause is a toggletip on the problem row, which Tab reaches on the chosen row, in either language', async ({ page }) => {
+  // U8 of docs/roadmap/ui-text.md: the words say what is wrong and where;
+  // the clause, and the rule they leave out, are behind the row's (?).
+  await opened(page, CHECKS, '&lang=en');
+  await problemsPanel(page);
+  const developed = problems(page).filter({ hasText: 'AF-GSN-014' }).first();
+  await expect(developed).not.toContainText('GSN 1:4.3.2');
+  const tip = developed.getByTestId('problem-tip');
+  const button = tip.getByRole('button', { name: 'About AF-GSN-014' });
+  await expect(button).toBeVisible();
+  // A row with nothing left out of its words has none.
+  await expect(problems(page).filter({ hasText: 'AF-REG-002' }).getByTestId('problem-tip')).toHaveCount(0);
+  // Only the chosen row's is reached by Tab: the list stays one stop.
+  await expect(button).toHaveAttribute('tabindex', '-1');
+  await button.click();
+  const said = await toggletipSaid(tip);
+  await expect(said).toHaveText('GSN 1:4.3.2: an away element is developed in the module that holds what it cites.');
+  // Pressing it chose its row, which shows the element it names.
+  await expect(developed).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => selected(page)).not.toBeNull();
+  await expect(button).toHaveAttribute('tabindex', '0');
+  await page.keyboard.press('Escape');
+  await expect(said).toHaveText('');
+  // From the chosen row, Tab reaches its (?), and Enter opens it.
+  await developed.focus();
+  await page.keyboard.press('Tab');
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText(/^GSN 1:4\.3\.2: /);
+
+  await opened(page, CHECKS, '&lang=ja');
+  await problemsPanel(page);
+  const japanese = problems(page, '問題').filter({ hasText: 'AF-GSN-015' });
+  const jaTip = japanese.getByTestId('problem-tip');
+  await jaTip.getByRole('button', { name: 'AF-GSN-015 について' }).click();
+  await expect(await toggletipSaid(jaTip)).toHaveText('GSN 表 1:4-1：外部要素は引用先の要素をそのまま繰り返します。');
 });
 
 /** View ▸ Claims and evidence, from the menu as the user does it. */

@@ -129,6 +129,7 @@ and a toggletip beside a `Field`'s or a `Checkbox`'s label (their
 | An unavailable `MenuItem` that reports being chosen | UT5: the reason said when an unavailable item is chosen | An unavailable item's action is dropped, for the item and the menu (DATUM 0.4.0-rc.3: "choosing it does nothing"); its reason is a standing `note`. A stand-in in `ui/src/design/MenuItem.tsx` since U3 |
 | A toggletip by a `Dialog`'s title | UT2 by a dialog's title (DA1, DR1, DPk1, DAA3) | `Dialog`'s title is a heading the dialog is named by: a toggletip in it joins the name. A stand-in in `ui/src/design/Dialog.tsx` since U5 puts it first in the body and draws it on the title's line. The body is the dialog's description, so the tip's label starts it; a slot by the title, outside both, would not |
 | A toggletip by a `Select`'s label | UT2 by Module (DA2) | `Select` has no `toggletip`, as `Field` and `Checkbox` have. Since U5 the away dialog hides the select's label and draws one of its own with the tip, which focuses the select when pressed |
+| A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes the one that is not the chosen row's out of the Tab order; a slot in the row, reached from it as a grid's cell is, would be DATUM's |
 
 `ui/src/design/index.ts` does not export DATUM's `Popover` today; nothing
 here needs it.
@@ -560,7 +561,15 @@ operation changes.
       review request strip copies what to ask the agent (R9) and turns
       agents on (R10), in the browser opening Agents (MCP) for its pairing
       code (part of #761).
-- [ ] **U8. The long problem and refusal messages**, each at most 25 words,
-      with the standard's clause in a toggletip on the problem row.
+- [x] **U8. The long problem and refusal messages**, each at most 25 words,
+      with the standard's clause in a toggletip on the problem row. The 23
+      over 25 words are shortened, in English and Japanese, each still
+      naming its elements, module and texts; a problem's words no longer
+      cite the standard: its clause, and the rule a long sentence carried,
+      are a (?) at the end of the row's code and requirement, which a
+      pointer opens on any row and Tab reaches only on the chosen one. A
+      unit test holds every problem and refusal message, and every row's
+      toggletip, to 25 English words; U9 widens it. `af_agent::meanings` is
+      unchanged (part of #761).
 - [ ] **U9. The guard** (UT11): the unit test of message length, with the
       list of content messages it allows.

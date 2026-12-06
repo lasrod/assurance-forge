@@ -178,7 +178,7 @@ test('a Strategy that supports two Goals says why it is not made the reasoning',
   await rows(page).filter({ hasText: 'AF-GSN-007' }).first().click();
   await expect(offered(page)).toHaveCount(0);
   await expect(page.getByTestId('problem-repair-refused').getByRole('button', { name: 'Repair' })).toHaveAccessibleDescription(
-    'This Strategy supports no Goal, several, or one together with something else, so there is no one line above it to make it the reasoning of.',
+    'This Strategy supports no Goal, several, or one together with something else, so it cannot become the reasoning of one line above.',
   );
 });
 

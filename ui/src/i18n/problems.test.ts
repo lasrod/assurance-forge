@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from '../core/Core';
-import { problemMeta, wordProblem } from './problems';
+import { problemMeta, problemTip, wordProblem } from './problems';
 
 const element = (id: string, identifier: string | null, kind: Problem['elements'][number]['kind']) => ({ id, identifier, kind });
 
@@ -139,7 +139,7 @@ describe('problem words', () => {
   it('words the Modular Extension’s: a line from an away element, and which of its own texts differ', () => {
     const line = [element('away', 'BG1', 'goal'), element('G2', 'G2', 'goal')];
     expect(wordProblem(problem({ code: 'AF-GSN-014', elements: line }), 'en')).toBe(
-      'Goal BG1 is an away element with a line from it to Goal G2, but in GSN an away element is developed in the module that holds what it cites, not where it is repeated (GSN 1:4.3.2).',
+      'Goal BG1 is an away element with a line from it to Goal G2, but an away element is not developed where it is repeated.',
     );
     expect(wordProblem(problem({ code: 'AF-GSN-014', elements: line }), 'ja')).toMatch(/^ゴール BG1 は外部要素ですが、ゴール G2 への線/);
     const stale = problem({
@@ -150,7 +150,7 @@ describe('problem words', () => {
       arguments: [{ name: 'differs', value: { type: 'text', value: 'identifier statement' } }],
     });
     expect(wordProblem(stale, 'en')).toBe(
-      'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description): GSN repeats that element’s exactly (GSN Table 1:4-1), and the diagram draws the cited element’s.',
+      'Solution BSn1 is an away element whose own text in the file does not match the element it cites (ID, description). The diagram draws the cited element’s.',
     );
     expect(wordProblem(stale, 'ja')).toContain('（ID、説明）');
     expect(problemMeta(stale, 'en')).toBe('AF-GSN-015 · GSN3-MOD-004');
@@ -163,9 +163,14 @@ describe('problem words', () => {
       arguments: [{ name: 'module', value: { type: 'text', value: 'Braking' } }],
     });
     expect(wordProblem(unpublished, 'en')).toBe(
-      'Goal BG2 is an away element citing an element that Braking does not publish: the module has an interface, and only what an interface publishes is cited (GSN 2:9.6.7).',
+      'Goal BG2 is an away element citing an element that the interface of Braking does not publish.',
     );
-    expect(wordProblem(unpublished, 'ja')).toMatch(/^ゴール BG2 は、Braking が公開していない要素/);
+    expect(wordProblem(unpublished, 'ja')).toMatch(/^ゴール BG2 は、Braking のインターフェースが公開していない要素/);
+    // The standard's clause, and the rule the words leave out, are the row's toggletip (U8).
+    expect(problemTip(unpublished, 'en')).toBe('GSN 2:9.6.7: where a module has an interface, only what the interface publishes is cited.');
+    expect(problemTip(unpublished, 'ja')).toMatch(/^GSN 2:9\.6\.7：/);
+    expect(problemTip(problem({ code: 'AF-GSN-023' }), 'en')).toBe('GSN 1:4.7.3');
+    expect(problemTip(problem({ code: 'AF-GSN-004' }), 'en')).toBeNull();
   });
 
   it('shows the code, the requirement and the line as meta', () => {

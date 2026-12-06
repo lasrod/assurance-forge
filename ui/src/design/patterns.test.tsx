@@ -176,6 +176,17 @@ describe('HelpTip, the toggletip (UT2)', () => {
     act(() => button.click());
     expect(text(button)!.querySelector('[lang="en"]')!.textContent).toBe('Candidate finding only.');
   });
+
+  it('is left out of the Tab order when it is not tabbable, as in a row not chosen, and opens all the same (U8)', () => {
+    render(<HelpTip label="About AF-GSN-023" text="GSN 1:4.7.3" tabbable={false} />);
+    const button = byName('About AF-GSN-023');
+    expect(button.tabIndex).toBe(-1);
+    act(() => button.click());
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(text(button)!.textContent).toBe('GSN 1:4.7.3');
+    render(<HelpTip label="About AF-GSN-023" text="GSN 1:4.7.3" tabbable />);
+    expect(byName('About AF-GSN-023').tabIndex).toBe(0);
+  });
 });
 
 describe('unavailable with a reason (UT4)', () => {

@@ -46,6 +46,9 @@ const ja: Reasons = {
   'AF-OPEN-004': '開くのを取り消しました。',
 };
 
+/** Every reason, by language: for the test of their length (UT11). */
+export const REFUSAL_REASONS: Record<Language, Readonly<Reasons>> = { en, ja };
+
 const fallback: Record<Language, string> = {
   en: 'The file was not read.',
   ja: 'ファイルを読み込めませんでした。',
