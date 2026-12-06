@@ -119,7 +119,7 @@ test('a click on an ACP shows its confidence argument, or its description', asyn
   await expect(page.getByTestId('element-statement')).toHaveValue(/HAZOP of the final design/);
   // Named as what it is: not a Goal, and with no undeveloped mark.
   await expect(page.getByText('ACP description')).toBeVisible();
-  await expect(page.getByTestId('element-undeveloped')).toHaveCount(0);
+  await expect(page.getByTestId('element-support')).toHaveCount(0);
 });
 
 test('a click on the line beside an ACP selects the line', async ({ page }) => {

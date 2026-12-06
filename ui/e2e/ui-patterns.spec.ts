@@ -1,28 +1,30 @@
-// The patterns that take the place of standing sentences (U1 of
-// docs/roadmap/ui-text.md), in the running application, each where it is
-// first used: the toggletip (UT2) and the unavailable checkbox with its
-// reason (UT4) on Element Properties' Undeveloped row; the popup at the
-// control and the status line's Undo (UT3) on marking undeveloped a goal to
-// be supported by contract, which replaces that mark.
+// The patterns that take the place of standing sentences (U1 and U2 of
+// docs/roadmap/ui-text.md), in the running application, where Element
+// Properties uses them: the toggletip (UT2) on the Support choice's legend;
+// the unavailable checkbox with its reason (UT4) on a Public mark that cannot
+// be cleared; and the popup at the control with the status line's Undo (UT3)
+// when one support mark is chosen in place of the other.
 
 import { expect, test, type Page } from '@playwright/test';
 
 const SAMPLE = 'modular-contract.sacm.xmi';
+const PUBLIC = 'modular-public.sacm.xmi';
 /** DATUM's tooltip delay, and some. */
 const HOVER_MS = 600;
+const TIP = 'Undeveloped: support is still to come. By contract: it comes from another module.';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const row = (page: Page) => page.getByTestId('element-undeveloped');
-const box = (page: Page) => row(page).getByRole('checkbox', { name: 'Undeveloped' });
+const support = (page: Page) => page.getByTestId('element-support');
+const option = (page: Page, name: string) => support(page).getByRole('radio', { name });
 const revision = async (page: Page) => (await hook(page)).revision;
 /** The toggletip's live region: what a screen reader is told when it opens. */
-const helpSaid = (page: Page) => page.getByTestId('element-undeveloped-tip').getByRole('status');
+const helpSaid = (page: Page) => page.getByTestId('element-support-tip').getByRole('status');
 
-async function opened(page: Page, language = 'en') {
+async function opened(page: Page, language = 'en', sample = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SAMPLE}&theme=light&lang=${language}`);
+  await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
@@ -50,22 +52,23 @@ test.describe('the toggletip (UT2)', () => {
   test('opens and closes from the keyboard, says its text without the focus moving, and closes on Escape', async ({ page }) => {
     await opened(page);
     await select(page, 'G3');
-    const help = row(page).getByRole('button', { name: 'About Undeveloped' });
+    const help = support(page).getByRole('button', { name: 'About Support' });
     const said = helpSaid(page);
-    // No standing sentence: the meaning is behind the (?).
-    await expect(row(page)).toHaveText('Undeveloped');
-    // Tab reaches it, after the checkbox.
-    await box(page).focus();
-    await page.keyboard.press('Tab');
+    // No standing sentence: the meaning is behind the (?). (The legend, which
+    // names the group, is there for a screen reader beside the word seen.)
+    await expect(support(page)).toHaveText('SupportSupportNoneUndevelopedBy contract');
+    // Tab reaches it, before the choice.
+    await option(page, 'Undeveloped').focus();
+    await page.keyboard.press('Shift+Tab');
     await expect(help).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(said).toHaveText('Marks a Goal whose support is still to come.');
-    await expect(page.getByText('Marks a Goal whose support is still to come.')).toBeVisible();
+    await expect(said).toHaveText(TIP);
+    await expect(page.getByText(TIP)).toBeVisible();
     await expect(help).toBeFocused();
     await page.keyboard.press('Space');
     await expect(said).toHaveText('');
     await page.keyboard.press('Space');
-    await expect(said).toHaveText('Marks a Goal whose support is still to come.');
+    await expect(said).toHaveText(TIP);
     // Escape closes it, and nothing else: the selection stays, and the focus.
     await page.keyboard.press('Escape');
     await expect(said).toHaveText('');
@@ -76,8 +79,8 @@ test.describe('the toggletip (UT2)', () => {
   test('opens on hover, stays while the pointer is on its text, and closes on a press outside', async ({ page }) => {
     await opened(page);
     await select(page, 'G3');
-    const help = row(page).getByRole('button', { name: 'About Undeveloped' });
-    const text = page.getByText('Marks a Goal whose support is still to come.');
+    const help = support(page).getByRole('button', { name: 'About Support' });
+    const text = page.getByText(TIP);
     await help.hover();
     await expect(text).toBeVisible({ timeout: HOVER_MS + 2000 });
     // Onto the text: it stays (WCAG 1.4.13).
@@ -96,31 +99,42 @@ test.describe('the toggletip (UT2)', () => {
   test('is in Japanese too', async ({ page }) => {
     await opened(page, 'ja');
     await select(page, 'G3');
-    const help = row(page).getByRole('button', { name: '未展開について' });
-    await help.click();
-    await expect(helpSaid(page)).toHaveText('支持がまだ示されていないゴールに付ける印です。');
+    await support(page).getByRole('button', { name: '支持について' }).click();
+    await expect(helpSaid(page)).toHaveText('未展開: 支持はこれから示します。契約による: 支持は別のモジュールから与えられます。');
+    await expect(support(page).getByRole('radio')).toHaveCount(3);
+    await expect(option(page, '契約による')).toBeVisible();
   });
 });
 
 test.describe('the unavailable checkbox (UT4)', () => {
+  /** BA1 is public, and an away element cites it through Braking's interface (AF-EDIT-072). */
+  const REASON = 'Away elements cite it through its module’s interface: BA1 (Vehicle). Remove them first.';
+
+  async function publicOfBa1(page: Page) {
+    await opened(page, 'en', PUBLIC);
+    await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /^Braking / }).click();
+    await expect.poll(async () => (await hook(page)).diagram?.package ?? null).toBe('pkg_braking');
+    await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+    await select(page, 'BA1');
+    return page.getByTestId('element-public').getByRole('checkbox', { name: 'Public' });
+  }
+
   test('stays in the Tab order, is announced as unavailable with its reason, and says why on focus, hover and click', async ({ page }) => {
-    await opened(page);
-    // G1 is supported: it is not marked undeveloped (AF-EDIT-022).
-    await select(page, 'G1');
-    const mark = box(page);
-    const reason = page.getByRole('tooltip').filter({ hasText: 'A supported Goal is not undeveloped.' });
+    const mark = await publicOfBa1(page);
+    const reason = page.getByRole('tooltip').filter({ hasText: REASON });
+    await expect(mark).toBeChecked();
     await expect(mark).toBeDisabled();
     await expect(mark).toHaveAttribute('aria-disabled', 'true');
     await expect(mark).not.toHaveAttribute('disabled');
-    await expect(mark).toHaveAccessibleDescription('A supported Goal is not undeveloped.');
+    await expect(mark).toHaveAccessibleDescription(REASON);
     // Reached by Tab, backwards from the (?) after it; the reason shows on focus.
-    await row(page).getByRole('button', { name: 'About Undeveloped' }).focus();
+    await page.getByTestId('element-public').getByRole('button', { name: 'About Public' }).focus();
     await page.keyboard.press('Shift+Tab');
     await expect(mark).toBeFocused();
     await expect(reason).toBeVisible();
     // Space changes nothing.
     await page.keyboard.press('Space');
-    await expect(mark).not.toBeChecked();
+    await expect(mark).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(reason).toBeHidden();
     await expect(mark).toBeFocused();
@@ -128,57 +142,58 @@ test.describe('the unavailable checkbox (UT4)', () => {
     await page.getByTestId('element-type').click();
     await mark.click({ force: true });
     await expect(reason).toBeVisible();
-    await expect(mark).not.toBeChecked();
+    await expect(mark).toBeChecked();
     expect(await revision(page)).toBe(1);
     // On hover, after the tooltip delay.
     await page.getByTestId('element-type').click();
     await expect(reason).toBeHidden();
-    await row(page).getByText('Undeveloped', { exact: true }).hover();
+    await page.getByTestId('element-public').getByText('Public', { exact: true }).hover();
     await expect(reason).toBeVisible({ timeout: HOVER_MS + 2000 });
   });
 
   test('is one tip open at a time with the toggletip beside it', async ({ page }) => {
-    await opened(page);
-    await select(page, 'G1');
-    await row(page).getByRole('button', { name: 'About Undeveloped' }).click();
-    await expect(page.getByText('Marks a Goal whose support is still to come.')).toBeVisible();
-    await box(page).click({ force: true });
-    await expect(page.getByRole('tooltip').filter({ hasText: 'A supported Goal is not undeveloped.' })).toBeVisible();
-    await expect(page.getByText('Marks a Goal whose support is still to come.')).toBeHidden();
+    const mark = await publicOfBa1(page);
+    await page.getByTestId('element-public').getByRole('button', { name: 'About Public' }).click();
+    await expect(page.getByText('Other modules can cite it.')).toBeVisible();
+    await mark.click({ force: true });
+    await expect(page.getByRole('tooltip').filter({ hasText: REASON })).toBeVisible();
+    await expect(page.getByText('Other modules can cite it.')).toBeHidden();
   });
 });
 
 test.describe('saying what an edit replaced (UT3)', () => {
   const said = 'G2 marked as undeveloped, in place of its to-be-supported-by-contract mark.';
 
-  test('the edit is made, the popup at the checkbox says what it replaced with Undo, and the status line says it too', async ({ page }) => {
+  test('the edit is made, the popup at the choice says what it replaced with Undo, and the status line says it too', async ({ page }) => {
     await opened(page);
     await select(page, 'G2');
     expect(await marks(page, 'G2')).toEqual(['contract']);
-    // From the keyboard, so the focus is the checkbox's in every browser.
-    await box(page).focus();
-    await page.keyboard.press('Space');
+    await expect(option(page, 'By contract')).toBeChecked();
+    // From the keyboard: the arrow chooses the option before it.
+    await option(page, 'By contract').focus();
+    await page.keyboard.press('ArrowLeft');
     await expect.poll(() => revision(page)).toBe(2);
     await expect.poll(() => marks(page, 'G2')).toEqual(['undeveloped']);
-    const popup = page.getByTestId('element-undeveloped-consequence');
+    const popup = page.getByTestId('element-support-consequence');
     await expect(popup).toBeVisible();
     await expect(popup).toContainText(said);
-    // Said politely to a screen reader, and the focus stays on the checkbox.
-    await expect(row(page).getByRole('status').filter({ hasText: said })).toHaveCount(1);
-    await expect(box(page)).toBeFocused();
+    // Said politely to a screen reader, and the focus stays on the choice.
+    await expect(support(page).getByRole('status').filter({ hasText: said })).toHaveCount(1);
+    await expect(option(page, 'Undeveloped')).toBeFocused();
+    await expect(option(page, 'Undeveloped')).toBeChecked();
     await expect(status(page)).toHaveText(said);
     await expect(page.getByTestId('status-undo')).toHaveText('Undo');
     // No timer closes it.
     await page.waitForTimeout(3000);
     await expect(popup).toBeVisible();
-    // Its Undo follows the checkbox in the Tab order, and takes the edit back.
+    // Its Undo follows the choice in the Tab order, and takes the edit back.
     await page.keyboard.press('Tab');
     await expect(popup.getByRole('button', { name: 'Undo' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect.poll(() => marks(page, 'G2')).toEqual(['contract']);
     await expect(popup).toBeHidden();
-    await expect(box(page)).toBeFocused();
-    await expect(box(page)).not.toBeChecked();
+    await expect(support(page).getByRole('radio', { name: 'Undeveloped' })).toBeFocused();
+    await expect(option(page, 'By contract')).toBeChecked();
     await expect(status(page)).toHaveText('Undone.');
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
@@ -186,25 +201,24 @@ test.describe('saying what an edit replaced (UT3)', () => {
   test('the popup closes on Escape and on a press elsewhere; the status line’s Undo stays until the next edit', async ({ page }) => {
     await opened(page);
     await select(page, 'G2');
-    const popup = page.getByTestId('element-undeveloped-consequence');
-    await box(page).focus();
-    await page.keyboard.press('Space');
+    const popup = page.getByTestId('element-support-consequence');
+    await option(page, 'Undeveloped').check();
     await expect(popup).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(popup).toBeHidden();
-    await expect(box(page)).toBeFocused();
+    // Escape closes the popup only: the selection stays.
     expect((await hook(page)).selected).toBe('G2');
     // The status line still offers Undo, which takes it back.
     await page.getByTestId('status-undo').click();
     await expect.poll(() => marks(page, 'G2')).toEqual(['contract']);
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
     // Again, and a press elsewhere closes it.
-    await box(page).check();
+    await option(page, 'Undeveloped').check();
     await expect(popup).toBeVisible();
     await page.getByTestId('element-type').click();
     await expect(popup).toBeHidden();
     // The next edit takes the status line's Undo away.
-    await box(page).uncheck();
+    await option(page, 'None').check();
     await expect.poll(() => marks(page, 'G2')).toEqual([]);
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
     await expect(popup).toBeHidden();
@@ -217,8 +231,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await name.fill('Renamed');
     await name.press('Enter');
     await expect.poll(() => revision(page)).toBe(2);
-    await box(page).focus();
-    await page.keyboard.press('Space');
+    await option(page, 'Undeveloped').check();
     await expect.poll(() => revision(page)).toBe(3);
     // Pressed twice: the mark is taken back, and the name stays.
     await page.getByTestId('status-undo').dblclick();
@@ -228,8 +241,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
     expect(await revision(page)).toBe(4);
     // A name typed and not yet applied when Undo is clicked: the name is
     // applied as the field is left, and the mark, no longer the last edit, stays.
-    await box(page).focus();
-    await page.keyboard.press('Space');
+    await option(page, 'Undeveloped').check();
     await expect.poll(() => marks(page, 'G2')).toEqual(['undeveloped']);
     await name.fill('Typed');
     await page.getByTestId('status-undo').click();
@@ -243,12 +255,12 @@ test.describe('saying what an edit replaced (UT3)', () => {
   test('a mark that replaces nothing has no popup and no Undo in the status line', async ({ page }) => {
     await opened(page);
     await select(page, 'G3');
-    await box(page).uncheck();
+    await option(page, 'None').check();
     await expect.poll(() => marks(page, 'G3')).toEqual([]);
-    await box(page).check();
+    await option(page, 'Undeveloped').check();
     await expect.poll(() => marks(page, 'G3')).toEqual(['undeveloped']);
     await expect(status(page)).toHaveText('G3 marked as undeveloped.');
-    await expect(page.getByTestId('element-undeveloped-consequence')).toBeHidden();
+    await expect(page.getByTestId('element-support-consequence')).toBeHidden();
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 });

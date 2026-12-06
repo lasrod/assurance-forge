@@ -100,10 +100,10 @@ test('until the details of the node picked are shown, the panel showing the node
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
   await expect(properties).toHaveAttribute('aria-busy', 'true');
   for (const field of ['element-identifier', 'element-name', 'element-statement']) await expect(page.getByTestId(field)).not.toBeEditable();
-  // Its stale undeveloped mark, which a click would clear: the click does nothing.
-  const mark = page.getByTestId('element-undeveloped').getByRole('checkbox');
-  await expect(mark).toBeChecked();
-  await mark.click({ force: true });
+  // Its stale undeveloped mark, which None would clear: the click does nothing.
+  const support = page.getByTestId('element-support');
+  await expect(support.getByRole('radio', { name: 'Undeveloped' })).toBeChecked();
+  await support.getByRole('radio', { name: 'None' }).click({ force: true });
   // Once cl_sub_1's details come, they are shown and can be changed.
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: 20 * SLOW });
   await expect(properties).not.toHaveAttribute('aria-busy');

@@ -69,9 +69,15 @@ test('a proposal answering a finding shows the case as it leaves it, marked, and
   await file(page);
   await proposeOnF1(page);
   await expect(page.getByTestId('status')).toHaveText('Previewing proposal P1: your edits go into it, not the case.');
-  // Findings wait while it is open.
-  await expect(page.getByTestId('element-review-proposing')).toBeVisible();
-  await expect(page.getByTestId('element-review-file')).toHaveCount(0);
+  // Findings wait while it is open: File finding… and Propose a change… are
+  // there, unavailable, and say why when tried (EP18, UT4).
+  for (const id of ['element-review-file', 'element-review-propose']) {
+    await expect(page.getByTestId(id)).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId(id)).toHaveAccessibleDescription('Not while a proposal is previewed.');
+  }
+  await page.getByTestId('element-review-file').click({ force: true });
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('review-propose-new')).toBeDisabled();
   // The tab chooses the proposal started: its actions are in the bar (RT9).
   await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');

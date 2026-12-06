@@ -222,13 +222,14 @@ test('evidence with no location is given one, and clearing it keeps what it cite
   await expect(cells(page, 'Sn7').nth(2)).toHaveText('Resource');
 });
 
-test('a location other evidence shares says so, and changes for it too', async ({ page }) => {
+test('a location other evidence shares says so, and changes for it too, which is said when it is made', async ({ page }) => {
   await opened(page);
   await choose(page, 'Sn4');
-  await expect(page.getByTestId('location-shared')).toHaveText('Also the location of Sn5: a change here changes it for them too.');
+  await expect(page.getByTestId('location-shared')).toHaveText('Shared with Sn5');
   await location(page).fill('field/2027/braking-events.csv');
   await location(page).press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Location changed for Sn4 and Sn5.');
   await expect(cells(page, 'Sn4').nth(3)).toHaveText('field/2027/braking-events.csv');
   await expect(cells(page, 'Sn5').nth(3)).toHaveText('field/2027/braking-events.csv');
   // Evidence citing two Resources has a field for each.

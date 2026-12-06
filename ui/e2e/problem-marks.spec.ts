@@ -143,7 +143,7 @@ test('the marks shrink zoomed far out, and follow an edit', async ({ page }) => 
   const before = await colour(page, onFill(await markOf(page, 'cl_sub_2'), 4));
   expect(before.r - before.b).toBeGreaterThan(60);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /SubClaim_Verification/ }).click();
-  await page.getByRole('checkbox', { name: 'Undeveloped' }).click();
+  await page.getByTestId('element-support').getByRole('radio', { name: 'None' }).click();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect.poll(async () => {
     const after = await colour(page, onFill(await markOf(page, 'cl_sub_2'), 4));

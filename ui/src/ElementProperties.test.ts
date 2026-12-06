@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementDetails } from './core/Core';
-import { behindSelection, consequenceShown, contractHint, kindLabel, markingShown, undevelopedReason, undevelopedTip, type Details, type Marking } from './ElementProperties';
+import {
+  behindSelection,
+  consequenceShown,
+  contractReason,
+  kindLabel,
+  markingShown,
+  supportOf,
+  supportReasons,
+  supportShown,
+  supportStale,
+  supportTip,
+  undevelopedReason,
+  type Details,
+  type Marking,
+  type Support,
+} from './ElementProperties';
 import { translate } from './i18n/messages';
 
-describe('the undeveloped checkbox while the core answers', () => {
-  const asked: Marking = { id: 'g1', revision: 5, undeveloped: true, made: null };
+describe('a mark while the core answers', () => {
+  const asked: Marking<Support> = { id: 'g1', revision: 5, value: 'undeveloped', made: null };
 
   it('shows the mark asked for until the core answers, whatever details come meanwhile', () => {
     expect(markingShown(asked, 'g1', 5)).toBe(true);
@@ -59,43 +74,90 @@ describe('the kind in words (R29, MX18)', () => {
   });
 });
 
-describe('the hints of the two marks (W26, W70; UT2 to UT4)', () => {
+describe('the Support choice (UT7, R1)', () => {
   const en = (key: Parameters<typeof translate>[1]) => translate('en', key);
-
-  it('says what the mark means behind the (?), and warns of a mark out of date', () => {
-    expect(undevelopedTip({ supported: false }, false)).toEqual({ tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' });
-    expect(undevelopedTip({ supported: false }, true)).toEqual({ tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' });
-    // Marked though supported (AF-GSN-010): the warning sign.
-    expect(undevelopedTip({ supported: true }, true)).toEqual({ tone: 'warning', label: 'undevelopedWarningLabel', text: 'undevelopedStale' });
-    expect(undevelopedTip({ supported: true }, false)).toEqual({ tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' });
+  const ja = (key: Parameters<typeof translate>[1]) => translate('ja', key);
+  type Goal = Parameters<typeof supportShown>[0];
+  const goal = (over: Partial<Goal> = {}): Goal => ({
+    kind: 'goal',
+    acpDescription: false,
+    away: null,
+    supported: false,
+    undeveloped: false,
+    undevelopedRefusal: null,
+    supportedByContract: false,
+    supportedByContractRefusal: null,
+    ...over,
   });
 
-  it('gives why the checkbox is unavailable as its reason', () => {
+  it('is one of three: none, undeveloped, by contract', () => {
+    expect(supportOf(goal())).toBe('none');
+    expect(supportOf(goal({ undeveloped: true }))).toBe('undeveloped');
+    expect(supportOf(goal({ supportedByContract: true }))).toBe('contract');
+  });
+
+  it('is shown on a goal of the module with no support of its own', () => {
+    expect(supportShown(goal())).toBe(true);
+    expect(supportShown(goal({ undeveloped: true }))).toBe(true);
+    expect(supportShown(goal({ supportedByContract: true }))).toBe(true);
+    // Not on another kind, an ACP's description, an away goal, or a goal whose declaration is something else.
+    expect(supportShown(goal({ kind: 'strategy' }))).toBe(false);
+    expect(supportShown(goal({ acpDescription: true }))).toBe(false);
+    expect(supportShown(goal({ away: {} as Goal['away'] }))).toBe(false);
+    expect(supportShown(goal({ undevelopedRefusal: 'AF-EDIT-021' }))).toBe(false);
+  });
+
+  it('is hidden on a supported goal, unless its mark is out of date, which it then clears', () => {
+    expect(supportShown(goal({ supported: true, undevelopedRefusal: 'AF-EDIT-022', supportedByContractRefusal: 'AF-EDIT-077' }))).toBe(false);
+    expect(supportStale(goal({ supported: true }))).toBe(false);
+    const staleUndeveloped = goal({ supported: true, undeveloped: true, supportedByContractRefusal: 'AF-EDIT-077' });
+    expect(supportShown(staleUndeveloped)).toBe(true);
+    expect(supportStale(staleUndeveloped)).toBe(true);
+    const staleContract = goal({ supported: true, supportedByContract: true, undevelopedRefusal: 'AF-EDIT-022' });
+    expect(supportShown(staleContract)).toBe(true);
+    expect(supportStale(staleContract)).toBe(true);
+    // None clears either mark; the other mark is not offered on a supported goal.
+    expect(supportReasons(staleUndeveloped, false, en)).toEqual({ none: undefined, undeveloped: undefined, contract: 'A supported Goal is not to be supported by contract.' });
+    expect(supportReasons(staleContract, false, en)).toEqual({ none: undefined, undeveloped: 'A supported Goal is not undeveloped.', contract: undefined });
+  });
+
+  it('makes By contract unavailable on a counter goal and in a contract module, saying why', () => {
+    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-078' }), false, en).contract).toBe('A counter goal is not supported by contract.');
+    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-078' }), false, ja).contract).toBe('反論ゴールは契約による支持予定にできません。');
+    expect(supportReasons(goal(), true, en)).toEqual({ none: undefined, undeveloped: undefined, contract: 'Not in a contract module.' });
+    // Marked already, in a contract module (AF-GSN-022): still not chosen there; None clears it.
+    expect(supportReasons(goal({ supportedByContract: true }), true, en).contract).toBe('Not in a contract module.');
+    expect(supportReasons(goal(), false, en)).toEqual({ none: undefined, undeveloped: undefined, contract: undefined });
+  });
+
+  it('says what the marks mean behind the (?), and warns of a mark out of date', () => {
+    expect(supportTip(false)).toEqual({ tone: 'info', label: 'supportAbout', text: 'supportTip' });
+    expect(supportTip(true)).toEqual({ tone: 'warning', label: 'supportWarningLabel', text: 'undevelopedStale' });
+    expect(en('supportTip')).toBe('Undeveloped: support is still to come. By contract: it comes from another module.');
+  });
+
+  it('gives each refusal its reason, short, and another in its own words', () => {
     expect(undevelopedReason('AF-EDIT-022', en)).toBe('A supported Goal is not undeveloped.');
-    expect(undevelopedReason('AF-EDIT-022', (key) => translate('ja', key))).toBe('支持されているゴールは未展開ではありません。');
-    // Another refusal, in its own words; one not worded, as its code.
+    expect(undevelopedReason('AF-EDIT-022', ja)).toBe('支持されているゴールは未展開ではありません。');
     expect(undevelopedReason('AF-EDIT-020', en)).toBe(en('AF-EDIT-020'));
     expect(undevelopedReason('AF-EDIT-999', en)).toBe('AF-EDIT-999');
+    expect(contractReason('AF-EDIT-077', en)).toBe('A supported Goal is not to be supported by contract.');
+    expect(contractReason('AF-EDIT-067', en)).toBe(en('AF-EDIT-067'));
   });
 
-  it('says what the checkbox replaced from the details of the revision it made until the next change', () => {
-    const replaced = { id: 'g1', identifier: 'G1', made: 4 };
-    expect(consequenceShown(replaced, 'g1', 3)).toBe(false);
-    expect(consequenceShown(replaced, 'g1', 4)).toBe(true);
-    expect(consequenceShown(replaced, 'g1', 5)).toBe(false);
-    expect(consequenceShown(replaced, 'g2', 4)).toBe(false);
+  it('says what a mark changed besides from the details of the revision it made until the next change', () => {
+    const said = { id: 'g1', made: 4 };
+    expect(consequenceShown(said, 'g1', 3)).toBe(false);
+    expect(consequenceShown(said, 'g1', 4)).toBe(true);
+    expect(consequenceShown(said, 'g1', 5)).toBe(false);
+    expect(consequenceShown(said, 'g2', 4)).toBe(false);
   });
 
-  it('keeps each tip to one short sentence, in English and Japanese', () => {
-    for (const key of ['undevelopedTip', 'undevelopedStale', 'undevelopedSupported'] as const) {
+  it('keeps each tip and reason to one short sentence, in English and Japanese', () => {
+    for (const key of ['undevelopedStale', 'undevelopedSupported', 'supportContractSupported', 'supportContractCounter', 'supportContractInContract', 'publicTip', 'multiplicityLabelCaseHint', 'previewingReason'] as const) {
       expect(en(key).split(' ').length, key).toBeLessThanOrEqual(12);
       expect(en(key).match(/[.:;]/g), key).toHaveLength(1);
-      expect(translate('ja', key).match(/。/g), key).toHaveLength(1);
+      expect(ja(key).match(/。/g), key).toHaveLength(1);
     }
-  });
-
-  it('sends an away goal to the goal it cites to change the mark', () => {
-    expect(contractHint({ away: null })).toBe('supportedByContractHint');
-    expect(contractHint({ away: {} as ElementDetails['away'] })).toBe('supportedByContractAwayHint');
   });
 });

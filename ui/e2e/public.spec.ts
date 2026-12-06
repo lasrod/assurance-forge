@@ -63,17 +63,17 @@ test('a goal is made public from its menu, drawn and said so, cleared again, and
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Make public' }).click();
   // Steering had no interface: it has one now, and nothing cited of it is
   // affected, so nothing was asked (MX16).
-  await expect(status(page)).toHaveText('SG1 made public. Steering now has an interface, and shares only its public elements.');
+  await expect(status(page)).toHaveText('SG1 made public: Steering now shares only its public elements.');
   await expect.poll(() => revision(page)).toBe(2);
   await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
-  // Element Properties says it.
-  await expect(page.getByTestId('element-public')).toContainText('Public');
+  // Element Properties says it: its Public checkbox is ticked (UT8).
+  await expect(page.getByTestId('element-public').getByRole('checkbox', { name: 'Public' })).toBeChecked();
   // Cleared from the same item, now its other words.
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Clear the public mark' }).click();
   // The last mark of the interface the editor made: it goes too (MX16).
-  await expect(status(page)).toHaveText('Public mark of SG1 cleared. Steering has no public element left, and its interface is removed: it shares all its elements again.');
+  await expect(status(page)).toHaveText('SG1 is no longer public: Steering shares all its elements again.');
   await expect.poll(() => drawnPublic(page, 'SG1')).toBe(false);
-  await expect(page.getByTestId('element-public')).toHaveCount(0);
+  await expect(page.getByTestId('element-public').getByRole('checkbox', { name: 'Public' })).not.toBeChecked();
   // One undo step each.
   await page.keyboard.press('Control+z');
   await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
@@ -135,10 +135,10 @@ test('the first public mark of a module with no interface asks first, naming the
   await asked.getByTestId('public-narrow-confirm').click();
   await expect(asked).toBeHidden();
   await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);
-  await expect(status(page)).toHaveText('SSn1 made public. Steering now has an interface, and shares only its public elements.');
+  await expect(status(page)).toHaveText('SSn1 made public: Steering now shares only its public elements. Away elements reported: SG1 (Vehicle).');
   // Cleared again, Steering shares everything, and nothing is asked.
   await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Clear the public mark' }).click();
-  await expect(status(page)).toHaveText('Public mark of SSn1 cleared. Steering has no public element left, and its interface is removed: it shares all its elements again.');
+  await expect(status(page)).toHaveText('SSn1 is no longer public: Steering shares all its elements again.');
   await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(false);
   await expect(asked).toBeHidden();
 });
@@ -181,8 +181,116 @@ test('the menu and the dialog speak Japanese', async ({ page }) => {
   await asked.getByRole('button', { name: 'キャンセル' }).click();
   await expect(asked).toBeHidden();
   await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: '公開する' }).click();
-  await expect(status(page)).toHaveText('SG1 を公開しました。Steering にインターフェースができ、公開要素だけを共有します。');
+  await expect(status(page)).toHaveText('SG1 を公開しました。Steering は公開要素だけを共有します。');
   await showModule(page, 'Vehicle', 'pkg_vehicle');
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: '外部ゴールを追加…' }).click();
   await expect(dialog(page).getByTestId('away-published-hint')).toHaveText('このモジュールにはインターフェースがあるため、公開されている要素だけを表示しています。');
+});
+
+test.describe('the Public checkbox in Element Properties (UT8, R2)', () => {
+  const box = (page: Page) => page.getByTestId('element-public').getByRole('checkbox', { name: 'Public' });
+  const popup = (page: Page) => page.getByTestId('element-public-consequence');
+
+  async function select(page: Page, id: string) {
+    const area = (await canvas(page).boundingBox())!;
+    const state = await hook(page);
+    const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
+    const view = state.viewport!;
+    await page.mouse.click(area.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, area.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY);
+    await expect.poll(async () => (await hook(page)).selected).toBe(id);
+    await expect(page.getByTestId('element-identifier')).toHaveValue(id);
+  }
+
+  test('sets and clears the mark as the menu does; narrowing the module, and sharing it again, is said at the checkbox with Undo', async ({ page }) => {
+    await opened(page);
+    await showModule(page, 'Steering', 'pkg_steering');
+    await select(page, 'SG1');
+    await expect(box(page)).not.toBeChecked();
+    // What Public means is behind the (?), not under the checkbox.
+    await page.getByTestId('element-public').getByRole('button', { name: 'About Public' }).click();
+    await expect(page.getByTestId('element-public-tip').getByRole('status')).toHaveText('Other modules can cite it.');
+    await page.keyboard.press('Escape');
+    await box(page).check();
+    await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
+    const narrowed = 'SG1 made public: Steering now shares only its public elements.';
+    await expect(popup(page)).toContainText(narrowed);
+    await expect(status(page)).toHaveText(narrowed);
+    await expect(page.getByTestId('status-undo')).toBeVisible();
+    await expect(box(page)).toBeChecked();
+    // Cleared: the last mark, and Steering shares everything again.
+    await box(page).uncheck();
+    await expect.poll(() => drawnPublic(page, 'SG1')).toBe(false);
+    const shared = 'SG1 is no longer public: Steering shares all its elements again.';
+    await expect(popup(page)).toContainText(shared);
+    await expect(status(page)).toHaveText(shared);
+    // The popup's Undo takes that back, and only that.
+    await popup(page).getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
+    await expect(popup(page)).toBeHidden();
+    await expect(box(page)).toBeChecked();
+    await expect.poll(() => revision(page)).toBe(4);
+  });
+
+  test('the first mark, which narrows what away elements cite, asks nothing: the popup names them, and Undo takes it back', async ({ page }) => {
+    await opened(page);
+    await showModule(page, 'Steering', 'pkg_steering');
+    await select(page, 'SSn1');
+    await box(page).check();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);
+    const said = 'SSn1 made public: Steering now shares only its public elements. Away elements reported: SG1 (Vehicle).';
+    await expect(popup(page)).toContainText(said);
+    await expect(status(page)).toHaveText(said);
+    // From the status line, for whoever does not see the popup.
+    await page.getByTestId('status-undo').click();
+    await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(false);
+    await expect(box(page)).not.toBeChecked();
+    await expect(page.getByTestId('status-undo')).toHaveCount(0);
+    await expect.poll(() => revision(page)).toBe(3);
+  });
+
+  test('a mark that changes only the element is said in the status line alone', async ({ page }) => {
+    await opened(page);
+    await showModule(page, 'Braking', 'pkg_braking');
+    // Braking has an interface already: making BG2 public only adds it.
+    await select(page, 'BG2');
+    await box(page).check();
+    await expect.poll(() => drawnPublic(page, 'BG2')).toBe(true);
+    await expect(status(page)).toHaveText('BG2 made public: its module’s interface cites it.');
+    await expect(popup(page)).toBeHidden();
+    await expect(page.getByTestId('status-undo')).toHaveCount(0);
+    await box(page).uncheck();
+    await expect.poll(() => drawnPublic(page, 'BG2')).toBe(false);
+    await expect(popup(page)).toBeHidden();
+  });
+
+  test('is offered only where the menu offers it: not on a strategy, nor on an away element', async ({ page }) => {
+    await opened(page);
+    await showModule(page, 'Steering', 'pkg_steering');
+    const strategy = (await hook(page)).diagram!.diagram.nodes.find((node) => node.kind === 'strategy');
+    if (strategy) {
+      await select(page, strategy.id);
+      await expect(page.getByTestId('element-public')).toHaveCount(0);
+    }
+    await showModule(page, 'Vehicle', 'pkg_vehicle');
+    const away = (await hook(page)).diagram!.diagram.nodes.find((node) => node.away);
+    expect(away).toBeDefined();
+    const area = (await canvas(page).boundingBox())!;
+    const view = (await hook(page)).viewport!;
+    await page.mouse.click(area.x + (away!.bounds.x + away!.bounds.width / 2) * view.scale + view.offsetX, area.y + (away!.bounds.y + away!.bounds.height / 2) * view.scale + view.offsetY);
+    await expect.poll(async () => (await hook(page)).selected).toBe(away!.id);
+    await expect(page.getByTestId('element-away-open')).toBeVisible();
+    await expect(page.getByTestId('element-public')).toHaveCount(0);
+  });
+
+  test('speaks Japanese', async ({ page }) => {
+    await opened(page, 'ja');
+    await showModule(page, 'Steering', 'pkg_steering');
+    await select(page, 'SG1');
+    const ja = page.getByTestId('element-public').getByRole('checkbox', { name: '公開' });
+    await ja.check();
+    await expect(popup(page)).toContainText('SG1 を公開しました。Steering は公開要素だけを共有します。');
+    await page.getByTestId('element-public').getByRole('button', { name: '公開について' }).click();
+    await expect(page.getByTestId('element-public-tip').getByRole('status')).toHaveText('他のモジュールから引用できます。');
+  });
 });

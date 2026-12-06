@@ -194,7 +194,11 @@ test('a case’s menus offer only removing pattern notation, never adding it', a
   await expect(page.getByTestId('element-multiplicity-label')).toHaveCount(0);
   const shown = page.getByTestId('element-multiplicity-label-case');
   await expect(shown).toContainText('one per command (99)');
-  await expect(shown).toContainText('In a case, a label is only removed.');
+  // Why it is only removed: behind a (?), not standing (EP12).
+  await expect(shown).not.toContainText('pattern file');
+  await shown.getByRole('button', { name: 'About the label' }).click();
+  await expect(page.getByTestId('element-multiplicity-label-tip').getByRole('status')).toHaveText('Labels are set in a pattern file.');
+  await page.keyboard.press('Escape');
   await shown.getByRole('button', { name: 'Remove label' }).click();
   await expect.poll(() => ball(page, 'G2')).toEqual({ kind: 'many', label: null });
   await expect(page.getByTestId('element-multiplicity-label-case')).toHaveCount(0);
@@ -224,7 +228,9 @@ test('a case’s removals are worded in Japanese', async ({ page }) => {
   await closeMenus(page);
   const point = await nodeCentre(page, 'G2');
   await page.mouse.click(point.x, point.y);
-  await expect(page.getByTestId('element-multiplicity-label-case')).toContainText('ケースではラベルを削除することだけができます。');
+  await page.getByTestId('element-multiplicity-label-case').getByRole('button', { name: 'ラベルについて' }).click();
+  await expect(page.getByTestId('element-multiplicity-label-tip').getByRole('status')).toHaveText('ラベルはパターンのファイルで付けます。');
+  await page.keyboard.press('Escape');
   await page.getByTestId('element-multiplicity-label-remove').click();
   await expect.poll(() => ball(page, 'G2')).toEqual({ kind: 'many', label: null });
 });

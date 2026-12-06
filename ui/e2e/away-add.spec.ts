@@ -2,7 +2,8 @@
 // node's menu (W60 to W63 and W66 of the mapping record; M3 and M4 of the
 // modular plan): a module chosen,
 // or every module, then an element of it from a table that a filter
-// narrows; one undo step; its texts shown, not edited, with Open in module;
+// narrows; one undo step; read as a citation, its texts shown as values,
+// with Edit in its module (R3);
 // and a removal refused naming the away elements that cite it.
 
 import { expect, test, type Page } from '@playwright/test';
@@ -135,16 +136,15 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   expect(await nodes(page)).toBe(before + 1);
   expect(await addedAway(page)).toEqual(['goal', 'BG2', 'Braking']);
 
-  // Its texts are the cited goal's: shown, not edited (W62).
-  await expect(page.getByTestId('element-identifier')).toHaveValue('BG2');
-  await expect(page.getByTestId('element-identifier')).toHaveAttribute('readonly', '');
-  await expect(page.getByTestId('element-statement')).toHaveAttribute('readonly', '');
-  await expect(page.getByTestId('element-undeveloped')).toHaveCount(0);
-  await expect(page.getByTestId('element-away-module')).toHaveText('Braking');
-  await page.getByTestId('element-identifier').click();
-  await page.keyboard.type('X1');
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('element-identifier')).toHaveValue('BG2');
+  // Its texts are the cited goal's: shown as values, never as fields that
+  // refuse typing, and no sentence says why (W62; R3, EP8).
+  await expect(page.getByTestId('element-identifier')).toHaveText('BG2');
+  await expect(page.getByTestId('element-statement')).not.toBeEmpty();
+  await expect(page.getByTestId('element-properties').getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByTestId('element-support')).toHaveCount(0);
+  await expect(page.getByTestId('element-public')).toHaveCount(0);
+  await expect(page.getByTestId('element-properties')).not.toContainText('changed there');
+  await expect(page.getByTestId('element-away-open')).toHaveText('Edit in Braking');
   expect(await revision(page)).toBe(2);
 
   // Nothing is added under it (W61): its menu adds only what challenges it.
@@ -152,7 +152,7 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   await expect(awayMenu.getByRole('menuitem', { name: /^Add / })).toHaveText(['Add Counter Goal', 'Add Counter Evidence']);
   await page.keyboard.press('Escape');
 
-  // Open in module: the package that holds the cited goal, with it selected.
+  // Edit in Braking: the package that holds the cited goal, with it selected.
   await page.getByTestId('element-away-open').click();
   await expect.poll(() => shown(page)).toBe('pkg_braking');
   await expect.poll(async () => (await hook(page)).selected).toBe('BG2');
@@ -358,7 +358,7 @@ test('an away justification is added in Japanese, and taken back by undo', async
   await filter(page).fill('');
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('モジュール Braking の外部正当化 BJ1 を追加しました。');
-  await expect(page.getByTestId('element-away-open')).toHaveText('モジュールで開く');
+  await expect(page.getByTestId('element-away-open')).toHaveText('Braking で編集');
   expect(await nodes(page)).toBe(before + 1);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => nodes(page)).toBe(before);
@@ -390,14 +390,12 @@ test('an away solution and an away context are added, read-only, opened in their
 
   // Its texts are the cited solution's, read-only; its evidence is there.
   await expect(page.getByTestId('element-type')).toHaveText('Solution');
-  await expect(page.getByTestId('element-identifier')).toHaveValue('BSn1');
-  await expect(page.getByTestId('element-identifier')).toHaveAttribute('readonly', '');
-  await expect(page.getByTestId('element-statement')).toHaveAttribute('readonly', '');
-  await expect(page.getByTestId('element-away-module')).toHaveText('Braking');
+  await expect(page.getByTestId('element-identifier')).toHaveText('BSn1');
+  await expect(page.getByTestId('element-properties').getByRole('textbox')).toHaveCount(0);
+  await expect(page.getByTestId('element-away-open')).toHaveText('Edit in Braking');
   await expect(page.getByTestId('element-location')).toHaveCount(0);
-  await expect(page.getByTestId('element-away-evidence')).toHaveText(
-    'An away solution’s evidence is that of the solution it cites: its location, version and date are given there.',
-  );
+  // Its evidence is the cited solution's: no Evidence section here (EP9).
+  await expect(page.getByTestId('element-properties')).not.toContainText('Evidence');
   // Nothing is added under it (W61): only what challenges it, and the ACP
   // any Solution offers to say why it has none (SACM 2.3 cannot hold it).
   const awayMenu = await menuOf(page, solution);
@@ -416,11 +414,10 @@ test('an away solution and an away context are added, read-only, opened in their
   expect(await addedAway(page)).toEqual(['context', 'BC1', 'Braking']);
   const context = (await hook(page)).selected!;
   expect((await hook(page)).diagram!.diagram.edges.some((edge) => edge.kind === 'inContextOf' && edge.from === 'S1' && edge.to === context)).toBe(true);
-  await expect(page.getByTestId('element-statement')).toHaveAttribute('readonly', '');
-  await expect(page.getByTestId('element-away-evidence')).toHaveCount(0);
+  await expect(page.getByTestId('element-statement')).toHaveText('Public roads, dry and wet.');
   expect(await nodes(page)).toBe(before + 2);
 
-  // Open in module: the package that holds the cited context, with it selected.
+  // Edit in Braking: the package that holds the cited context, with it selected.
   await page.getByTestId('element-away-open').click();
   await expect.poll(() => shown(page)).toBe('pkg_braking');
   await expect.poll(async () => (await hook(page)).selected).toBe('BC1');
@@ -452,8 +449,8 @@ test('an away context is added in Japanese, and taken back by undo', async ({ pa
   await expect(count(page)).toHaveText('コンテキスト 1 件');
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('モジュール Braking の外部コンテキスト BC1 を追加しました。');
-  await expect(page.getByTestId('element-statement')).toHaveValue('乾いた路面と濡れた路面の公道。');
-  await expect(page.getByTestId('element-away-open')).toHaveText('モジュールで開く');
+  await expect(page.getByTestId('element-statement')).toHaveText('乾いた路面と濡れた路面の公道。');
+  await expect(page.getByTestId('element-away-open')).toHaveText('Braking で編集');
   expect(await nodes(page)).toBe(before + 1);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => nodes(page)).toBe(before);

@@ -9,7 +9,9 @@ const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
-const mark = (page: Page) => page.getByTestId('element-undeveloped');
+const mark = (page: Page) => page.getByTestId('element-support');
+/** The Support choice's option `name`: None, Undeveloped or By contract (UT7). */
+const option = (page: Page, name: string) => mark(page).getByRole('radio', { name });
 
 async function opened(page: Page, query = '') {
   await page.goto(`/?sample=${SAMPLE}${query}`);
@@ -54,39 +56,39 @@ async function line(page: Page, from: string, to: string) {
   return diagram!.diagram.edges.find((edge) => edge.from === from && edge.to === to)?.kind ?? null;
 }
 
-test('a stale mark is cleared in Element Properties, and a supported goal is then not marked', async ({ page }) => {
+test('a stale mark is cleared in Element Properties, and a supported goal then has no Support choice', async ({ page }) => {
   await opened(page);
   // The example marks `cl_sub_2` undeveloped though it has evidence.
   expect(await marked(page, 'cl_sub_2')).toBe(true);
   await select(page, 'cl_sub_2');
-  const box = mark(page).getByRole('checkbox', { name: 'Undeveloped' });
-  await expect(box).toBeChecked();
-  await expect(box).toBeEnabled();
-  // The mark is out of date: a warning sign beside it says so when it is clicked (UT2).
-  const warning = mark(page).getByRole('button', { name: 'Warning about Undeveloped' });
+  await expect(option(page, 'Undeveloped')).toBeChecked();
+  // The mark is out of date: a warning sign on the legend says so when it is clicked (UT2, EP3).
+  const warning = mark(page).getByRole('button', { name: 'Warning about Support' });
   await warning.click();
-  await expect(page.getByTestId('element-undeveloped-tip').getByRole('status')).toHaveText('It has support, so the mark is out of date.');
+  await expect(page.getByTestId('element-support-tip').getByRole('status')).toHaveText('It has support, so the mark is out of date.');
   await page.keyboard.press('Escape');
-  await box.uncheck();
+  // By contract is not offered on a supported goal, and says why (UT4).
+  await expect(option(page, 'By contract')).toHaveAttribute('aria-disabled', 'true');
+  await expect(option(page, 'By contract')).toHaveAccessibleDescription('A supported Goal is not to be supported by contract.');
+  await option(page, 'None').check();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   expect(await marked(page, 'cl_sub_2')).toBe(false);
   await expect(status(page)).toHaveText('Undeveloped mark of cl_sub_2 cleared.');
-  // Supported: the mark cannot be set, and the checkbox says why (UT4).
-  await expect(box).not.toBeChecked();
-  await expect(box).toBeDisabled();
-  await expect(box).toHaveAccessibleDescription('A supported Goal is not undeveloped.');
-  await expect(mark(page).getByRole('button', { name: 'About Undeveloped' })).toBeVisible();
+  // Supported, and no mark: nothing to choose, so no row (EP2).
+  await expect(mark(page)).toHaveCount(0);
+  await expect(page.getByTestId('element-properties')).not.toContainText('A supported Goal is not undeveloped.');
 
-  // One undo step.
+  // One undo step, and the row is back to clear it.
   await canvas(page).focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(async () => (await hook(page)).revision).toBe(3);
   expect(await marked(page, 'cl_sub_2')).toBe(true);
+  await expect(option(page, 'Undeveloped')).toBeChecked();
 });
 
 test('a goal with no support is marked from its menu and from Element Properties; other elements have no mark', async ({ page }) => {
   await opened(page);
-  // Not a Goal: no checkbox.
+  // Not a Goal: no Support choice.
   for (const id of ['ar_1', 'ev_1', 'cl_assumption_1']) {
     await select(page, id);
     await expect(page.getByTestId('element-identifier')).toHaveValue(id);
@@ -108,14 +110,17 @@ test('a goal with no support is marked from its menu and from Element Properties
   await expect(status(page)).toHaveText('G1 marked as undeveloped.');
   await expect(page.getByTestId('element-type')).toHaveText('Goal, undeveloped');
 
-  const box = mark(page).getByRole('checkbox', { name: 'Undeveloped' });
-  await expect(box).toBeChecked();
+  await expect(option(page, 'Undeveloped')).toBeChecked();
   menu = await menuOf(page, goal);
   await expect(menu.getByRole('menuitem', { name: 'Clear the undeveloped mark' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await box.uncheck();
+  await option(page, 'None').check();
   await expect.poll(async () => (await hook(page)).revision).toBe(4);
   expect(await marked(page, goal)).toBe(false);
+  await option(page, 'Undeveloped').check();
+  await expect.poll(async () => (await hook(page)).revision).toBe(5);
+  expect(await marked(page, goal)).toBe(true);
+  await expect(status(page)).toHaveText('G1 marked as undeveloped.');
 });
 
 test('the problem of an assumption joined by a support line offers its repair, which is one undo step', async ({ page }) => {
@@ -152,12 +157,11 @@ test('the problem of an assumption joined by a support line offers its repair, w
 
 test('a text left by a click on the mark is set, and then the mark is changed', async ({ page }) => {
   await opened(page);
-  // The Undeveloped checkbox, clicked with a Goal's name still being typed.
+  // None, clicked with a Goal's name still being typed.
   await select(page, 'cl_sub_2');
-  const box = mark(page).getByRole('checkbox', { name: 'Undeveloped' });
-  await expect(box).toBeChecked();
+  await expect(option(page, 'Undeveloped')).toBeChecked();
   await page.getByTestId('element-name').fill('Renamed while marking');
-  await box.click();
+  await option(page, 'None').click();
   await expect.poll(async () => (await hook(page)).revision).toBe(3);
   expect(await marked(page, 'cl_sub_2')).toBe(false);
   await expect(page.getByTestId('element-name')).toHaveValue('Renamed while marking');
@@ -167,7 +171,7 @@ test('a text left by a click on the mark is set, and then the mark is changed', 
 test('the mark and the repair are worded in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   await select(page, 'cl_sub_2');
-  await mark(page).getByRole('checkbox', { name: '未展開' }).uncheck();
+  await option(page, 'なし').check();
   await expect(status(page)).toHaveText('cl_sub_2 の未展開の印を外しました。');
   await page.getByTestId('problem-counts').getByRole('button').click();
   await page.getByRole('option').filter({ hasText: 'AF-GSN-004' }).click();

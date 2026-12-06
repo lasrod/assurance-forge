@@ -153,3 +153,33 @@ test('the Problems panel says it in Japanese', async ({ page }) => {
   await expect(rows.filter({ hasText: /other_file は別のファイルの要素を引用しています/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /names_nothing は引用ですが外部要素ではないため/ })).toHaveCount(1);
 });
+
+test('Element Properties reads an away element as a citation, its Edit in link opening the cited element in its module (R3)', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const goal = (await hook(page)).diagram!.diagram.nodes.find((node) => node.kind === 'goal' && node.away)!;
+  const at = await toPage(page, { x: goal.bounds.x + goal.bounds.width / 2, y: goal.bounds.y + goal.bounds.height / 3 });
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe(goal.id);
+  const panel = page.getByTestId('element-properties');
+  // Its identifier, name and description as values: no field refuses typing, and no sentence says why.
+  await expect(page.getByTestId('element-identifier')).toHaveText(goal.text.find((line) => line.role === 'identifier')!.text);
+  await expect(panel.getByRole('textbox')).toHaveCount(0);
+  await expect(panel).not.toContainText('changed there');
+  // Its marks are the cited goal's: no Support choice, no Public checkbox.
+  await expect(page.getByTestId('element-support')).toHaveCount(0);
+  await expect(page.getByTestId('element-public')).toHaveCount(0);
+  // Where it is edited, named.
+  const link = page.getByTestId('element-away-open');
+  await expect(link).toHaveText(`Edit in ${goal.away!.label.map((line) => line.text).join(' ')}`);
+  await link.click();
+  await expect.poll(() => shown(page)).not.toBeNull();
+  await expect.poll(async () => (await hook(page)).selected).not.toBe(goal.id);
+  // There it is the element itself, edited in fields.
+  await expect(page.getByTestId('element-identifier')).toBeEditable();
+
+  // In Japanese.
+  await opened(page, '&theme=light&lang=ja');
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe(goal.id);
+  await expect(page.getByTestId('element-away-open')).toHaveText(`${goal.away!.label.map((line) => line.text).join(' ')} で編集`);
+});
