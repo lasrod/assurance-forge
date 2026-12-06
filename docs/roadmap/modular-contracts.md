@@ -250,9 +250,9 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       followed when refusing what stands above (AF-EDIT-018), so no circle
       through a contract; a participant that is an `ArgumentPackage`
       itself not listed for citing in the dialog; a proposal that removes a
-      contract module still worded as removing a module; the dialog's
-      Create unavailable, saying why in the dialog on click and focus, with
-      no toggletip until one is in the design system. Left: adding a
+      contract module still worded as removing a module. A module that
+      cannot take part, and Create while it cannot make one, are unavailable
+      and say why on hover, focus and click (UT4 of the UI text plan). Left: adding a
       contract reference from the editor; a move and a connection in a
       contract module.
 - [ ] **K3.** The architecture view (CA9 to CA11, CA13), after M10:

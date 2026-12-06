@@ -1085,18 +1085,6 @@
     color: var(--datum-text-secondary);
   }
 
-  /* A module that cannot take part: drawn as DATUM draws a disabled
-     checkbox, but focusable, so that it says why. */
-  .af-contract-participants .datum-checkbox:has(> input[aria-disabled='true']) {
-    color: var(--datum-text-disabled);
-    cursor: not-allowed;
-  }
-
-  .af-contract-participants .datum-checkbox > input[aria-disabled='true'] {
-    border-color: var(--datum-line-divider);
-    background: var(--datum-surface-panel);
-  }
-
   .af-away-refusal {
     color: var(--datum-status-error);
     overflow-wrap: anywhere;

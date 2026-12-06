@@ -1,7 +1,7 @@
 // A new contract module (W71): its name, and the modules it relates, two or
-// more, each through its interface. A module that cannot take part is
-// offered unavailable: its reason is its title, and is said in the dialog
-// when it is focused or clicked. A refusal of the core is said there too and
+// more, each through its interface. A module that cannot take part, and
+// Create while it cannot make one, are unavailable and say why on hover,
+// focus and click (UT4). A refusal of the core is said in the dialog, and
 // the dialog stays.
 
 import { useState } from 'react';
@@ -62,8 +62,8 @@ function ContractModuleDialogBody({
 }) {
   const [name, setName] = useState(ask?.name ?? '');
   const [chosen, setChosen] = useState<string[]>([]);
-  // A refusal, of the core or of an unavailable control: said once it is
-  // asked for, cleared by the next change.
+  // A refusal of the core, or why Enter made nothing: cleared by the next
+  // change.
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refused = createRefusal(name, chosen);
@@ -94,17 +94,12 @@ function ContractModuleDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          {/* Unavailable while it cannot make one, as DATUM's `unavailable`
-              draws it, but a click and the focus still say why. */}
           <Button
             variant="primary"
-            aria-disabled={refused ? true : undefined}
+            unavailable={refused !== null}
+            reason={refused ? reason(refused) : undefined}
             disabled={busy}
-            title={refused ? reason(refused) : undefined}
             onClick={done}
-            onFocus={() => {
-              if (refused) setSaid(reason(refused));
-            }}
             data-testid="contract-module-confirm"
           >
             {t('contractModuleAdd')}
@@ -140,21 +135,9 @@ function ContractModuleDialogBody({
                 key={module.id}
                 label={module.identifier}
                 checked={chosen.includes(module.id)}
-                aria-disabled={why ? true : undefined}
-                title={why ?? undefined}
-                onChange={(event) => {
-                  if (why) return;
-                  toggle(module.id, event.target.checked);
-                }}
-                onClick={(event) => {
-                  if (!why) return;
-                  // Unavailable, not disabled: it keeps the focus and says why.
-                  event.preventDefault();
-                  setSaid(why);
-                }}
-                onFocus={() => {
-                  if (why) setSaid(why);
-                }}
+                unavailable={why !== null}
+                reason={why ?? undefined}
+                onChange={(event) => toggle(module.id, event.target.checked)}
                 data-testid={`contract-module-participant-${module.id}`}
               />
             );

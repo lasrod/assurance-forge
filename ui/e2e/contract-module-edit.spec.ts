@@ -77,12 +77,13 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(create).toHaveAttribute('aria-disabled', 'true');
   // Unavailable, not disabled: a click is taken, and says why.
   await create.click({ force: true });
-  await expect(dialog(page).getByTestId('contract-module-refusal')).toHaveText(/two or more modules/);
+  await expect(page.getByRole('tooltip').filter({ hasText: 'A contract module relates two or more modules.' })).toBeVisible();
+  await expect(create).toHaveAccessibleDescription('A contract module relates two or more modules.');
   await expect.poll(() => revision(page)).toBe(1);
   await name.fill('Braking supply');
   await vehicle.check();
   await braking.check();
-  await expect(dialog(page).getByTestId('contract-module-refusal')).toHaveCount(0);
+  await expect(create).not.toHaveAttribute('aria-disabled', 'true');
   await create.click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Contract module Braking supply made between Vehicle, Braking.');
@@ -184,7 +185,9 @@ test('a module without an interface is unavailable in the dialog and says why', 
   await expect(steering).toHaveAttribute('aria-disabled', 'true');
   await steering.click({ force: true });
   await expect(steering).not.toBeChecked();
-  await expect(dialog(page).getByTestId('contract-module-refusal')).toHaveText(/no interface/);
+  const why = 'This module has no interface: make one of its elements public first.';
+  await expect(page.getByRole('tooltip').filter({ hasText: why })).toBeVisible();
+  await expect(steering).toHaveAccessibleDescription(why);
   await page.screenshot({ path: 'test-results/contract-module-unavailable.png' });
 });
 
