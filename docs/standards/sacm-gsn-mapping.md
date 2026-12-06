@@ -1215,7 +1215,7 @@ module dependency among them):
 | Code | Severity | Reported |
 |---|---|---|
 | AF-GSN-025 | Error | Once per set of nodes that support each other in a circle, followed as above, when a citation or a reference joins two of them, so that a circle goes through it (CA12). A circle of `SupportedBy` lines alone is AF-GSN-001's, and stays that code's only; a set holding one and a circle through another module besides has both. Its elements are the set's nodes that are neither away elements nor references, which repeat or stand for others on it, in document order (every node when none is left), shown as the whole case shows them (`[Module]G1`, MX22). Two modules that support each other through separate branches are no circle. No repair |
-| AF-GSN-026 | Error | Once per Goal and contract module whose top away goal cites it, the Goal a `SupportedBy` line leaves for anything but a contract reference: a contract reference under it names a contract, whose support is not its own module's (`contract.sacm.xmi` holds its goal so). A Goal R29 marks is AF-GSN-020's, which counts every line. Its elements: the Goal, then the top away goal; its argument `contract`, the contract module's identifier (R28). No repair |
+| AF-GSN-026 | Error | Once per Goal and contract module whose top away goal cites it, the top away goal having something of the contract module under it, the Goal a `SupportedBy` line leaves for anything but a contract reference naming that contract module: such a reference stands for that contract's support, not its own module's (`contract.sacm.xmi` holds its goal so); one naming another contract is support elsewhere than in the contract (§2:9.4.3). A top away goal with nothing under it is not counted: it may be a lower away goal not yet joined, and decomposed it refers to a goal requiring support (§1:4.3.2). A Goal R29 marks is AF-GSN-020's, which counts every line. Its elements: the Goal, then the top away goal; its argument `contract`, the contract module's identifier (R28). No repair |
 
 Proposed with K4, not decided: the two codes, their numbers, severities and
 requirement; a contract module's top away goal read as reached from the goal
@@ -1224,7 +1224,8 @@ goal it cites; a module reference AF-GSN-019 reports not followed; the
 elements of AF-GSN-025 being the nodes that are neither away elements nor
 references, every node of a set when none is left; a set with an in-package
 circle and a circle through another module reported by both codes; AF-GSN-026
-not counting a contract reference as support in its module, leaving a marked
+not counting a contract reference naming that contract as support in its
+module, nor a top away goal with nothing under it, leaving a marked
 Goal to AF-GSN-020, and attached to the Goal, then the top away goal, with the
 contract's identifier as an argument; no repair for either.
 

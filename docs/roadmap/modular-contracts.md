@@ -320,8 +320,10 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       problem names the goals and Strategies on the circle as the whole
       case shows them (`[Vehicle]G1`, MX22). AF-GSN-026 is the goal, then
       the top away goal, with the contract module's identifier; a contract
-      reference under the goal is not counted (`contract.sacm.xmi` holds its
-      goal so), and a goal with the mark is left to AF-GSN-020. An agent's
+      reference under the goal naming that contract is not counted
+      (`contract.sacm.xmi` holds its goal so), a top away goal with nothing
+      under it in the contract is not counted (it may be a lower one not yet
+      joined), and a goal with the mark is left to AF-GSN-020. An agent's
       `problems` gives both with their meanings. `cross-module-checks.sacm.xmi`
       is the fixture. In English and Japanese, Chromium, Firefox and WebKit.
       Proposed with K4, not decided: the two codes, their numbers,
@@ -331,7 +333,8 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       lines and a circle through another module reported by both codes;
       AF-GSN-025 naming the nodes that are neither away elements nor
       references, every node when none is left; AF-GSN-026 not counting a
-      contract reference, leaving a marked goal to AF-GSN-020, its elements
+      contract reference naming that contract, nor a top away goal with
+      nothing under it, leaving a marked goal to AF-GSN-020, its elements
       the goal and the top away goal, and its argument `contract`; no repair
       for either; the wording of both. EV.1 and a packet's `EVIDENCE_PATH`
       are unchanged: they count a contract's top away goal as supported by

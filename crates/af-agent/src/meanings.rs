@@ -394,7 +394,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-026",
-        "The goal is cited by the top away goal of the contract module named, as the goal requiring support, yet it is supported in its own module: a goal supported by contract must not be decomposed in its host module (GSN v3 1:4.3.2, 2:9.4.3). A contract reference under it is not counted. No repair is offered: the author removes the support, or the contract cites another goal.",
+        "The goal is cited by the top away goal of the contract module named, as the goal requiring support, yet it is supported in its own module: a goal supported by contract must not be decomposed in its host module (GSN v3 1:4.3.2, 2:9.4.3). A contract reference under it naming that contract is not counted, nor a top away goal with nothing under it in the contract. No repair is offered: the author removes the support, or the contract cites another goal.",
     ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (

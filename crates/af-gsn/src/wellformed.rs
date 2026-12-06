@@ -711,16 +711,13 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
 /// requiring support (GSN v3 §2:9.4.3), so the contract supports the goal it
 /// cites, where an away goal elsewhere is supported by the goal it cites.
 fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'v str> {
-    let mut contracts: Vec<&str> = Vec::new();
-    for contract in view
+    let mut seen: HashSet<&str> = HashSet::new();
+    let contracts: Vec<&str> = view
         .nodes
         .iter()
         .filter_map(|node| node.contract.as_deref())
-    {
-        if !contracts.contains(&contract) {
-            contracts.push(contract);
-        }
-    }
+        .filter(|contract| seen.insert(contract))
+        .collect();
     let away: HashSet<&str> = view
         .nodes
         .iter()
@@ -740,36 +737,47 @@ fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'
 
 /// AF-GSN-026: a goal cited by a top away goal of a contract module (`tops`,
 /// [`contract_tops`]) that a `SupportedBy` line leaves for anything but a
-/// contract reference: one under it names a contract, whose support is not
-/// its own module's (GSN v3 §2:9.4.3, "explicitly not supported elsewhere
-/// than in the contract"; `contract.sacm.xmi` holds the goal so). A goal
-/// marked to be supported by contract is left to AF-GSN-020, which reports
-/// any line from it. Once per goal and contract module, the goal first, then
-/// the top away goal; in the view's order of the top away goals.
+/// contract reference naming that contract module: such a reference stands
+/// for the contract's support, not its own module's (GSN v3 §2:9.4.3,
+/// "explicitly not supported elsewhere than in the contract";
+/// `contract.sacm.xmi` holds the goal so). Only a top away goal that
+/// something of its contract module supports is counted: one with nothing
+/// under it there may as well be a lower away goal not yet joined, and a
+/// false error is worse than a missing one; decomposed, it refers to a goal
+/// requiring support (§1:4.3.2). A goal marked to be supported by contract
+/// is left to AF-GSN-020, which reports any line from it. Once per goal and
+/// contract module, the goal first, then the top away goal; in the view's
+/// order of the top away goals.
 fn contract_tops_supported(view: &View, tops: &HashMap<&str, &str>) -> Vec<Finding> {
     let nodes: HashMap<&str, &Node> = view
         .nodes
         .iter()
         .map(|node| (node.id.as_str(), node))
         .collect();
-    let supported: HashSet<&str> = view
+    // What each node is supported by, by `SupportedBy` lines.
+    let mut below: HashMap<&str, Vec<&Node>> = HashMap::new();
+    for edge in view
         .edges
         .iter()
-        .filter(|edge| {
-            edge.kind == EdgeKind::SupportedBy
-                && !edge.to_relationship
-                && nodes
-                    .get(edge.to.as_str())
-                    .is_some_and(|to| to.kind != NodeKind::ContractReference)
-        })
-        .map(|edge| edge.from.as_str())
-        .collect();
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.to_relationship)
+    {
+        if let Some(to) = nodes.get(edge.to.as_str()) {
+            below.entry(edge.from.as_str()).or_default().push(to);
+        }
+    }
+    let names = |node: &Node, contract: &str| {
+        node.kind == NodeKind::ContractReference
+            && node
+                .reference
+                .as_ref()
+                .is_some_and(|reference| reference.names == contract)
+    };
     let mut reported: HashSet<(&str, &str)> = HashSet::new();
     let mut findings = Vec::new();
     for top in view
         .nodes
         .iter()
-        .filter(|node| tops.contains_key(node.id.as_str()))
+        .filter(|node| tops.contains_key(node.id.as_str()) && below.contains_key(node.id.as_str()))
     {
         let Some(cited) = top
             .away
@@ -779,10 +787,13 @@ fn contract_tops_supported(view: &View, tops: &HashMap<&str, &str>) -> Vec<Findi
             continue;
         };
         let contract = tops[top.id.as_str()];
+        let supported = below
+            .get(cited.id.as_str())
+            .is_some_and(|under| under.iter().any(|node| !names(node, contract)));
         if cited.kind == NodeKind::Goal
             && cited.away.is_none()
             && !cited.supported_by_contract
-            && supported.contains(cited.id.as_str())
+            && supported
             && reported.insert((cited.id.as_str(), contract))
         {
             findings.push(Finding {
@@ -854,7 +865,9 @@ fn cycles_across_modules(
         }
     }
     // The citations and references, each a line of support between modules.
+    // What a reference stands for is read once per module it names.
     let mut across: Vec<(usize, usize)> = Vec::new();
+    let mut stands_for: HashMap<&str, Vec<&str>> = HashMap::new();
     for (at, node) in view.nodes.iter().enumerate() {
         if let Some(away) = &node.away {
             if let Some(&cited) = index.get(away.cites.as_str()) {
@@ -869,7 +882,10 @@ fn cycles_across_modules(
             .as_ref()
             .filter(|_| node.kind.is_reference() && !refers_back.contains(node.id.as_str()))
         {
-            for goal in crate::view::referenced_goals(document, view, &reference.names) {
+            let goals = stands_for
+                .entry(reference.names.as_str())
+                .or_insert_with(|| crate::view::referenced_goals(document, view, &reference.names));
+            for goal in goals.iter() {
                 if let Some(&goal) = index.get(goal) {
                     across.push((at, goal));
                 }

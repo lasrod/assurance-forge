@@ -512,6 +512,67 @@ fn a_goal_a_contract_cites_at_its_top_supported_in_its_own_module_is_an_error() 
     assert!(errors.is_empty(), "{errors:?}");
 }
 
+#[test]
+fn af_gsn_026_counts_a_reference_to_another_contract_and_not_an_away_goal_left_unjoined() {
+    // `a_G2` is supported in `a` by a reference to the contract `other`, and
+    // cited at the top of `contract`: supported elsewhere than in the
+    // contract that cites it (§2:9.4.3). `other` holds only an away goal
+    // citing `b_G1`, which has evidence, joined to nothing: it may be a
+    // lower away goal not yet joined, so it is not read as the goal
+    // requiring support.
+    let a = [
+        claim("a_G2"),
+        reference("a_to_other", "other"),
+        evidence("a_to_other", "a_G2"),
+        interface("api_a", "a", &["a_G2"]),
+    ];
+    let b = [
+        claim("b_G1"),
+        solution("b_Sn"),
+        evidence("b_Sn", "b_G1"),
+        interface("api_b", "b", &["b_G1"]),
+    ];
+    let bindings = [
+        contract(
+            "contract",
+            "api_a api_b",
+            &[
+                away("c_top", "api_a_a_G2"),
+                away("c_lower", "api_b_b_G1"),
+                supports("c_lower", "c_top"),
+            ],
+        ),
+        contract("other", "api_a api_b", &[away("o_lower", "api_b_b_G1")]),
+    ]
+    .concat();
+    let document = case(&[("a", &a), ("b", &b)], &bindings);
+    assert_eq!(
+        found(&document, Rule::ContractTopSupported),
+        [ids(&["a_G2", "c_top"])]
+    );
+    assert!(found(&document, Rule::CycleAcrossModules).is_empty());
+}
+
+#[test]
+fn a_citation_of_its_own_package_is_no_away_element_and_no_circle_across_modules() {
+    // A citation of an element of its own package is drawn neutral
+    // (AF-VIEW-004), not as an away element, so it is not followed.
+    let a = [
+        claim("a_G1"),
+        away("a_cite", "a_G1"),
+        supports("a_cite", "a_G1"),
+    ];
+    let document = case(&[("a", &a)], "");
+    let view = view(&document, "en");
+    let cite = view
+        .nodes
+        .iter()
+        .find(|node| node.id == "a_cite")
+        .expect("drawn");
+    assert!(cite.away.is_none());
+    assert!(found(&document, Rule::CycleAcrossModules).is_empty());
+}
+
 fn rules(document: &Document) -> Vec<Rule> {
     let view: View = view(document, "en");
     wellformed::check(document, &view)
