@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementDetails } from './core/Core';
-import { behindSelection, contractHint, kindLabel, markingShown, undevelopedHint, type Details, type Marking } from './ElementProperties';
+import { behindSelection, consequenceShown, contractHint, kindLabel, markingShown, undevelopedReason, undevelopedTip, type Details, type Marking } from './ElementProperties';
 import { translate } from './i18n/messages';
 
 describe('the undeveloped checkbox while the core answers', () => {
@@ -59,15 +59,39 @@ describe('the kind in words (R29, MX18)', () => {
   });
 });
 
-describe('the hints of the two marks (W26, W70)', () => {
-  const goal = (supported: boolean, supportedByContract: boolean, undevelopedRefusal: string | null) => ({ supported, supportedByContract, undevelopedRefusal });
+describe('the hints of the two marks (W26, W70; UT2 to UT4)', () => {
+  const en = (key: Parameters<typeof translate>[1]) => translate('en', key);
 
-  it('says marking undeveloped replaces the contract mark only where it may be marked', () => {
-    expect(undevelopedHint(goal(false, true, null), false)).toBe('undevelopedContract');
-    // Marked and supported (AF-GSN-020): the checkbox is refused, and says why.
-    expect(undevelopedHint(goal(true, true, 'AF-EDIT-022'), false)).toBe('undevelopedSupported');
-    expect(undevelopedHint(goal(false, false, null), false)).toBe('undevelopedHint');
-    expect(undevelopedHint(goal(true, false, null), true)).toBe('undevelopedStale');
+  it('says what the mark means behind the (?), and warns of a mark out of date', () => {
+    expect(undevelopedTip({ supported: false }, false)).toEqual({ tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' });
+    expect(undevelopedTip({ supported: false }, true)).toEqual({ tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' });
+    // Marked though supported (AF-GSN-010): the warning sign.
+    expect(undevelopedTip({ supported: true }, true)).toEqual({ tone: 'warning', label: 'undevelopedWarningLabel', text: 'undevelopedStale' });
+    expect(undevelopedTip({ supported: true }, false)).toEqual({ tone: 'info', label: 'undevelopedAbout', text: 'undevelopedTip' });
+  });
+
+  it('gives why the checkbox is unavailable as its reason', () => {
+    expect(undevelopedReason('AF-EDIT-022', en)).toBe('A supported Goal is not undeveloped.');
+    expect(undevelopedReason('AF-EDIT-022', (key) => translate('ja', key))).toBe('支持されているゴールは未展開ではありません。');
+    // Another refusal, in its own words; one not worded, as its code.
+    expect(undevelopedReason('AF-EDIT-020', en)).toBe(en('AF-EDIT-020'));
+    expect(undevelopedReason('AF-EDIT-999', en)).toBe('AF-EDIT-999');
+  });
+
+  it('says what the checkbox replaced from the details of the revision it made until the next change', () => {
+    const replaced = { id: 'g1', identifier: 'G1', made: 4 };
+    expect(consequenceShown(replaced, 'g1', 3)).toBe(false);
+    expect(consequenceShown(replaced, 'g1', 4)).toBe(true);
+    expect(consequenceShown(replaced, 'g1', 5)).toBe(false);
+    expect(consequenceShown(replaced, 'g2', 4)).toBe(false);
+  });
+
+  it('keeps each tip to one short sentence, in English and Japanese', () => {
+    for (const key of ['undevelopedTip', 'undevelopedStale', 'undevelopedSupported'] as const) {
+      expect(en(key).split(' ').length, key).toBeLessThanOrEqual(12);
+      expect(en(key).match(/[.:;]/g), key).toHaveLength(1);
+      expect(translate('ja', key).match(/。/g), key).toHaveLength(1);
+    }
   });
 
   it('sends an away goal to the goal it cites to change the mark', () => {

@@ -60,7 +60,9 @@ test('a goal to be supported by contract is drawn with the decorator and said so
   await clickNode(page, 'G2');
   await expect(page.getByTestId('element-supported-by-contract')).toContainText('To be supported by contract');
   await expect(page.getByTestId('element-properties')).toContainText('Goal, to be supported by contract');
-  await expect(page.getByTestId('element-undeveloped')).toContainText('Marked to be supported by contract: marking it undeveloped replaces that mark.');
+  // No standing sentence beside Undeveloped (UT1): marking it says what it replaced when it is done (e2e/ui-patterns.spec.ts).
+  await expect(page.getByTestId('element-undeveloped')).toHaveText('Undeveloped');
+  await expect(page.getByTestId('element-undeveloped').getByRole('checkbox', { name: 'Undeveloped' })).toBeEnabled();
 });
 
 test('the mark is set from a goal’s menu in place of the undeveloped mark, cleared again, and taken back by one undo', async ({ page }) => {

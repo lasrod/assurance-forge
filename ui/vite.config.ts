@@ -82,5 +82,5 @@ export default defineConfig({
   // The browser's core runs in a module worker (src/core/wasm.worker.ts):
   // bundled as a module too, so it loads af-wasm as the page did.
   worker: { format: 'es' },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.{ts,tsx}'] },
 });

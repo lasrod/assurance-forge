@@ -62,16 +62,20 @@ test('a stale mark is cleared in Element Properties, and a supported goal is the
   const box = mark(page).getByRole('checkbox', { name: 'Undeveloped' });
   await expect(box).toBeChecked();
   await expect(box).toBeEnabled();
-  // The mark is out of date, and the panel says so.
-  await expect(mark(page)).toContainText('This Goal is supported, so the mark is out of date: clear it.');
+  // The mark is out of date: a warning sign beside it says so when it is clicked (UT2).
+  const warning = mark(page).getByRole('button', { name: 'Warning about Undeveloped' });
+  await warning.click();
+  await expect(page.getByTestId('element-undeveloped-tip').getByRole('status')).toHaveText('It has support, so the mark is out of date.');
+  await page.keyboard.press('Escape');
   await box.uncheck();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   expect(await marked(page, 'cl_sub_2')).toBe(false);
   await expect(status(page)).toHaveText('Undeveloped mark of cl_sub_2 cleared.');
-  // Supported: the mark cannot be set, and the panel says why.
+  // Supported: the mark cannot be set, and the checkbox says why (UT4).
   await expect(box).not.toBeChecked();
   await expect(box).toBeDisabled();
-  await expect(mark(page)).toContainText('A supported Goal is not undeveloped.');
+  await expect(box).toHaveAccessibleDescription('A supported Goal is not undeveloped.');
+  await expect(mark(page).getByRole('button', { name: 'About Undeveloped' })).toBeVisible();
 
   // One undo step.
   await canvas(page).focus();

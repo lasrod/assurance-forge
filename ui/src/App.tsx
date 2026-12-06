@@ -33,6 +33,7 @@ import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } 
 import { reviewMarkdown } from './reviewMarkdown';
 import { reviewName } from './reviewFile';
 import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './ProposalBanner';
+import { undoable } from './statusUndo';
 import {
   AnchoredTooltip,
   Button,
@@ -48,6 +49,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Status,
+  StatusAction,
   StatusBar,
   Notice,
   StatusBarSpacer,
@@ -1277,6 +1279,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     [setTextWith, followEdit],
   );
   const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
+  // Undo of the edit that made `revision`, from the status line or a popup
+  // at the control (UT3): only while it is still the last edit.
+  const undoOf = useCallback(
+    (revision: number) => {
+      if (history?.canUndo && history.revision === revision) undo();
+    },
+    [history, undo],
+  );
   const redo = useCallback(() => redoWith(followEdit), [redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
@@ -2597,6 +2607,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
 
   const status = message(state, t, language);
+  const statusUndo = undoable(state, history);
   const openingShown = useOpeningShown(doc.opening);
   // What a screen reader is told of an open: "Opening safety-case.sacm…"
   // once it is shown, and how it ended, once it has (P7).
@@ -2840,6 +2851,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       t={t}
                       onText={setText}
                       onUndeveloped={setUndeveloped}
+                      onUndo={undoOf}
                       onOpenAway={(cites, pkg) => showIn(cites, pkg)}
                       onOpenModule={(pkg) => void showPackage(pkg)}
                       terms={selectedTerms}
@@ -3534,9 +3546,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {openingShown.progress && doc.opening ? (
           <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} />
         ) : (
-          <Status tone={status.tone} data-testid="status">
-            {status.text}
-          </Status>
+          <>
+            <Status tone={status.tone} data-testid="status">
+              {status.text}
+            </Status>
+            {statusUndo !== null && (
+              <StatusAction onClick={() => undoOf(statusUndo)} data-testid="status-undo">
+                {t('undo')}
+              </StatusAction>
+            )}
+          </>
         )}
         {/* The open's start and its end, said politely (P7). */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">

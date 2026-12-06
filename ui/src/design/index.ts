@@ -8,8 +8,6 @@
 import './styles.css';
 
 export {
-  Button,
-  Checkbox,
   ContextMenu,
   DatumRoot,
   Dialog,
@@ -63,8 +61,17 @@ export type {
 export { watchCanvasStyle, type CanvasStyle } from '@assurance-forge/datum-charts';
 // Until DATUM has a tooltip anchored at a rectangle: its stand-in.
 export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
+// Until DATUM has a toggletip, a consequence popup, an action beside a
+// status message, and a reason on an unavailable Button and Checkbox: their
+// stand-ins (UT2 to UT4 of docs/roadmap/ui-text.md). Button and Checkbox are
+// DATUM's, with the reason added.
+export { HelpTip, type HelpTipProps } from './HelpTip';
+export { Consequence, type ConsequenceAction, type ConsequenceProps } from './Consequence';
+export { StatusAction } from './StatusAction';
+export { Button, Checkbox, type ButtonProps, type CheckboxProps } from './Unavailable';
 export {
   Check,
+  CircleHelp,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
