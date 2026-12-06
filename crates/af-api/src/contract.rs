@@ -2934,8 +2934,9 @@ pub struct PageReading {
     /// The terms of the glossary the diagram uses, as toggletips on the
     /// terms and a list (L5).
     pub glossary: bool,
-    /// Every argument package as a view of its own, an away element's
-    /// compartment opening its module (DX6, M1).
+    /// Every argument package and contract module (R30) as a view of its
+    /// own, an away element's compartment opening its module (DX6, M1) and
+    /// a module or contract reference what it names.
     pub modules: bool,
     /// Each node's SACM class and assertion declaration.
     pub sacm: bool,

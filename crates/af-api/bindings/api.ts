@@ -2026,8 +2026,9 @@ descriptions: boolean,
  */
 glossary: boolean, 
 /**
- * Every argument package as a view of its own, an away element's
- * compartment opening its module (DX6, M1).
+ * Every argument package and contract module (R30) as a view of its
+ * own, an away element's compartment opening its module (DX6, M1) and
+ * a module or contract reference what it names.
  */
 modules: boolean, 
 /**

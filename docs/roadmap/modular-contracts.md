@@ -172,7 +172,10 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       by its kind, 003 to 007, CA6), in place of AF-GSN-016. No repairs.
       The canvas, the gallery SVG, the SVG export (the diagram shown, and
       each contract module among every module's files) and the interactive
-      page (X3) draw it through `af-layout`'s one geometry. `element` and
+      page (X3) draw it through `af-layout`'s one geometry; with X4's
+      modules, the page has it as a view of its own, as every module's SVG
+      export has it as a file, and a contract reference's two tabs and its
+      identifier open that view. `element` and
       `argument_tree` give `contract_module`, the contract module a node is
       in, and `case_overview`, `element` and `argument_tree` say what a
       contract module is. Fixtures `contract.sacm.xmi` (in the gallery) and

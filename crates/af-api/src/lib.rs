@@ -2048,23 +2048,12 @@ impl Core {
         // in document order, as the Case Explorer lists them.
         let modules: Vec<String> = match request.scope {
             contract::ExportScope::Shown => Vec::new(),
-            contract::ExportScope::Modules => {
-                let contracts: Vec<String> = self.open.as_ref().map_or_else(Vec::new, |open| {
-                    let document = open.session.document();
-                    document
-                        .elements()
-                        .filter(|element| view::is_contract_module(*element))
-                        .map(|element| element.id().as_str().to_owned())
-                        .collect()
-                });
-                self.packages()
-                    .into_iter()
-                    .filter(|package| {
-                        package.kind == "ArgumentPackage" || contracts.contains(&package.id)
-                    })
-                    .map(|package| package.id)
-                    .collect()
-            }
+            contract::ExportScope::Modules => self
+                .packages()
+                .into_iter()
+                .filter(|package| package.opens)
+                .map(|package| package.id)
+                .collect(),
         };
         let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
             return Err(EXPORT_NOTHING_OPEN);
@@ -2216,8 +2205,8 @@ impl Core {
     /// (DX11), each node's details and the argument's outline, which the
     /// viewer reads (DX13, DX22); and what `request.reading` lets readers
     /// see (X4): the descriptions, the glossary's terms the diagrams use,
-    /// every other argument package as a view of its own, and each node's
-    /// SACM class and declaration. `af_export::pack` embeds the faces and
+    /// every other argument package and contract module (R30) as a view of
+    /// its own, and each node's SACM class and declaration. `af_export::pack` embeds the faces and
     /// writes the page, as for an SVG. Nothing of the case changes.
     ///
     /// # Errors
@@ -2230,12 +2219,13 @@ impl Core {
         request: &contract::PageExport,
     ) -> Result<af_export::Export, &'static str> {
         let reading = request.reading;
-        // The argument packages, depth first in document order, as the Case
-        // Explorer lists them: each a view of its own with modules on.
+        // The argument packages and the contract modules (R30), depth first
+        // in document order, as the Case Explorer lists them: each a view of
+        // its own with modules on, as every module's SVG export has them.
         let packages: Vec<String> = if reading.modules {
             self.packages()
                 .into_iter()
-                .filter(|package| package.kind == "ArgumentPackage")
+                .filter(|package| package.opens)
                 .map(|package| package.id)
                 .collect()
         } else {
@@ -2250,7 +2240,8 @@ impl Core {
         let document = open.session.document();
         let words = &request.words;
         let language = self.language.clone();
-        // The diagram shown, then every other argument package's.
+        // The diagram shown, then every other argument package's and
+        // contract module's.
         let shown = open
             .package
             .as_deref()

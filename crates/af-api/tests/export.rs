@@ -769,3 +769,46 @@ fn k1_a_contract_module_shown_is_the_diagram_exported_and_one_of_every_module() 
         .collect();
     assert_eq!(names, ["Vehicle.svg", "Braking.svg", "BrakingContract.svg"]);
 }
+
+#[test]
+fn k1_x4_a_contract_module_is_a_view_and_its_reference_opens_it_from_either_tab() {
+    // R30 with X4: the page's views are every module's SVG export's, the
+    // contract module among them, and a contract reference opens it from
+    // its two tabs and its identifier, as the canvas does.
+    let mut core = opened("contract.sacm.xmi");
+    let modules = PageReading {
+        modules: true,
+        ..PageReading::default()
+    };
+    let whole = page_data(&mut core, modules);
+    let views: Vec<&str> = whole["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|view| view["module"]["id"].as_str())
+        .collect();
+    assert_eq!(views, ["pkg_vehicle", "pkg_braking", "contract_braking"]);
+    let reference = whole["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|node| node["id"] == "ref_contract")
+        .unwrap_or_else(|| panic!("ref_contract"));
+    assert_eq!(reference["opens"]["package"], "contract_braking");
+    assert_eq!(
+        reference["opens"]["areas"].as_array().map(Vec::len),
+        Some(3),
+        "two tabs and the identifier: {reference}"
+    );
+    // The contract module shown: it first, the two modules after.
+    assert!(core.show_package(Some("contract_braking")));
+    let shown = page_data(&mut core, modules);
+    assert_eq!(shown["module"]["id"], "contract_braking");
+    let others: Vec<&str> = shown["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|view| view["module"]["id"].as_str())
+        .collect();
+    assert_eq!(others, ["pkg_vehicle", "pkg_braking"]);
+}
