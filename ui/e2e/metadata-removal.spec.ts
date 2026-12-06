@@ -29,38 +29,55 @@ async function opened(page: Page, language: string) {
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
 }
 
-/** Opens the menu of a node by a right-click on it. */
-async function menuOf(page: Page, id: string) {
+/** The centre of the node `id` on the page. */
+async function nodeCentre(page: Page, id: string) {
   const box = (await canvas(page).boundingBox())!;
   const state = await hook(page);
   const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
   const view = state.viewport!;
-  await page.mouse.click(
-    box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX,
-    box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY,
-    { button: 'right' },
-  );
+  return {
+    x: box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX,
+    y: box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY,
+  };
+}
+
+/** Opens the menu of a node by a right-click on it. */
+async function menuOf(page: Page, id: string) {
+  const point = await nodeCentre(page, id);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
   return menu;
 }
+
+const refused = 'Nothing changed. XMI metadata in the file names what this would delete, so it stays.';
 
 test('a node XMI metadata names is not removed, and the status line says why', async ({ page }) => {
   await opened(page, 'en');
   const revision = (await hook(page)).revision;
   const before = await nodes(page);
   await (await menuOf(page, 'ev_1')).getByRole('menuitem', { name: 'Remove' }).click();
-  await expect(status(page)).toHaveText('Nothing changed. XMI metadata in the file names what this would delete, so it stays.');
+  await expect(status(page)).toHaveText(refused);
   expect((await hook(page)).revision).toBe(revision);
   expect(await nodes(page)).toBe(before);
-  // Delete on the selected node says the same.
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Delete');
-  await expect(status(page)).toHaveText('Nothing changed. XMI metadata in the file names what this would delete, so it stays.');
-  expect((await hook(page)).revision).toBe(revision);
   // A node it does not name goes as before.
   await (await menuOf(page, 'cl_assumption_1')).getByRole('menuitem', { name: 'Remove' }).click();
   await expect.poll(() => nodes(page)).toBe(before - 1);
+});
+
+test('Delete on a node XMI metadata names says the same, and nothing changes', async ({ page }) => {
+  await opened(page, 'en');
+  const revision = (await hook(page)).revision;
+  const before = await nodes(page);
+  await expect(status(page)).not.toHaveText(refused);
+  const point = await nodeCentre(page, 'ev_1');
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ev_1');
+  await page.keyboard.press('Delete');
+  await expect(status(page)).toHaveText(refused);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect((await hook(page)).revision).toBe(revision);
+  expect(await nodes(page)).toBe(before);
 });
 
 test('in Japanese, the reason is said in Japanese', async ({ page }) => {

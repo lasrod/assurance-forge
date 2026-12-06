@@ -697,6 +697,39 @@ fn a_case_repairs_a_ball_on_a_concrete_node_by_removing_the_ball() {
 }
 
 #[test]
+fn a_case_does_not_offer_removing_a_ball_xmi_metadata_names() {
+    // #799: libSACM does not delete the ball's tag while XMI metadata names
+    // it, so the repair is offered refused, as set_ball(None) refuses it.
+    let text = written(&argument(case));
+    let body = text.find("?>").map_or(text.as_str(), |at| &text[at + 2..]);
+    let named = format!(
+        r#"<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001"><xmi:Add addition="tv_c"/>{body}</xmi:XMI>"#
+    );
+    let document = strict(named.as_bytes());
+    let repairs = offered(&document, Rule::BallOnInstantiated);
+    let refused = Repair::RemoveBall {
+        relationship: "i_concrete".to_owned(),
+        from: "g".to_owned(),
+        to: "concrete".to_owned(),
+        labelled: false,
+        refusal: Some(Refusal::NamedByMetadata),
+    };
+    assert!(repairs.contains(&refused), "{repairs:?}");
+    let mut edited = document.clone();
+    let line = Line {
+        relationship: "i_concrete",
+        from: "g",
+        to: "concrete",
+    };
+    let shown = view(&document, "en");
+    assert!(matches!(
+        set_ball(&mut edited, &shown, line, None),
+        Err(AddError::Refused(Refusal::NamedByMetadata))
+    ));
+    assert!(edited == document, "unchanged");
+}
+
+#[test]
 fn a_labelled_hollow_ball_on_a_concrete_node_offers_both_repairs_and_adds_no_notation() {
     let document = argument(case);
     let found = check(&document, &view(&document, "en"));

@@ -12,10 +12,10 @@ use af_gsn::ElementKind;
 use af_gsn::commands::{
     AcpKind, AddError, Line, PatternNamed, Refusal, Target, TextField, acp_removal, add, add_acp,
     add_away, add_in, add_module, balls, choices, connect_node, connect_targets, fold_strategy,
-    label_removal, label_settable, line_removable, line_removal, move_node, move_targets, new_case,
-    new_pattern, public_change, removal, remove, remove_acp, remove_line, repair_join, repairable,
-    set_ball, set_public, set_supported_by_contract, set_text, set_undeveloped, strategy_fold,
-    supported_by_contract_change, undeveloped_change,
+    label_removal, label_settable, line_removable, line_removal, module_removal, move_node,
+    move_targets, new_case, new_pattern, public_change, removal, remove, remove_acp, remove_line,
+    remove_module, repair_join, repairable, set_ball, set_public, set_supported_by_contract,
+    set_text, set_undeveloped, strategy_fold, supported_by_contract_change, undeveloped_change,
 };
 use af_gsn::interfaces::interface_citations;
 use af_gsn::view::{
@@ -745,5 +745,20 @@ fn w56_a_label_is_not_set_while_metadata_names_a_label_tag_it_removes() {
             )
             .map(|_| ())
         },
+    );
+}
+
+#[test]
+fn w59_a_module_metadata_names_is_not_removed() {
+    let (mut document, [g1, _, _]) = chain();
+    let module = add_module(&mut document, None, "Braking")
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .element;
+    refused_for_metadata(
+        &document,
+        &module,
+        &g1,
+        |document, _| module_removal(document, &module),
+        |document, _| remove_module(document, &module).map(|_| ()),
     );
 }

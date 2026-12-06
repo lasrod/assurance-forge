@@ -290,8 +290,17 @@ fn found<'v>(
                         from,
                         to,
                     };
+                    // The None choice's refusal, as set_ball(None) says it:
+                    // XMI metadata naming the ball's tag or its label (#799).
                     let (labelled, refusal) = match balls(document, view, line) {
-                        Ok(balls) => (balls.labelled, None),
+                        Ok(balls) => (
+                            balls.labelled,
+                            balls
+                                .choices
+                                .iter()
+                                .find(|(kind, _)| kind.is_none())
+                                .and_then(|(_, refusal)| *refusal),
+                        ),
                         Err(refusal) => (false, Some(refusal)),
                     };
                     vec![Repair::RemoveBall {
