@@ -104,8 +104,11 @@ describe('the repair of a resource nothing cites (W52)', () => {
     }
     expect(repairText(repairs[0], named, en)).toBe('Join C1 as context');
     expect(repairText(repairs[0], named, ja)).toBe('C1 を文脈としてつなぐ');
-    expect(repairText(repairs[7], named, en)).toBe('Keep a on the first, renumber b as G2');
-    expect(repairText(repairs[7], named, ja)).toBe('最初の要素は a のまま、b を G2 に振り直す');
+    expect(repairText(repairs[7], named, en)).toBe('Keep a on the first, renumber the others: b as G2');
+    expect(repairText(repairs[7], named, ja)).toBe('最初の要素は a のまま、ほかを振り直す：b を G2 に');
+    // Nameless, the other reads as its new identifier: still "the others".
+    const nameless = { ...repairs[7], given: [{ element: 'b', name: null, identifier: 'G2' }] };
+    expect(repairText(nameless, named, en)).toBe('Keep a on the first, renumber the others: G2');
     expect(repairText(repairs[8], named, en)).toBe('Make S1 the reasoning under G1');
   });
 

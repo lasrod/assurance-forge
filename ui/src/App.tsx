@@ -673,7 +673,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     setNow(Date.now());
   }, [agents]);
-  const setAgentsOn = (on: boolean, then?: (state: Agents) => void) => {
+  const setAgentsOn = (on: boolean, then?: (state: Agents | null) => void) => {
     const link = core?.agents;
     if (!link) return;
     // Kept only once the shell has it: the box and what is kept agree.
@@ -685,17 +685,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         saveAgents({ on: state.on, always: state.always });
         then?.(state);
       },
-      () => undefined,
+      () => then?.(null),
     );
   };
   // The review request's Turn on agents (R10 of the UI text plan): as the
   // dialog's checkbox. In the browser an agent pairs with a code, which the
-  // dialog shows: it opens to show it.
+  // dialog shows: it opens to show it. Not turned on, or on with its link
+  // not started, the dialog opens too: it says why.
   const turnOnAgents = () =>
     setAgentsOn(true, (state) => {
-      if (!state.on) return;
-      doc.say({ kind: 'agentsTurnedOn' });
-      if (state.pairing) setAgentsShown(true);
+      if (state?.on && !state.failed) doc.say({ kind: 'agentsTurnedOn' });
+      if (!state?.on || state.failed || state.pairing) setAgentsShown(true);
     });
   const answerAgent = (id: string, answer: AgentAnswer) => {
     const link = core?.agents;
@@ -3379,7 +3379,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                                 () => doc.say({ kind: 'requestCopied', copied: false }),
                               );
                             }}
-                            onTurnOn={core?.agents ? turnOnAgents : null}
+                            // Not before the shell has said whether they are on.
+                            onTurnOn={core?.agents && agents ? turnOnAgents : null}
                           />
                         ) : null
                       }

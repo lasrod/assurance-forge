@@ -372,6 +372,9 @@ export function ReviewPanel({
   const rows = queue(review, { filter, showDone, order, nodeOrder, only });
   const counts = waitingCounts(review, only);
   const done = doneCount(review);
+  // What Show done would add where nothing waits: under the filter and the
+  // element chosen, not the whole review.
+  const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
   const covered = coverage(review, nodeOrder);
   const checked = marksByNode(review, nodeOrder, only);
   const finding = chosen?.startsWith('finding:') ? (findings.find((each) => itemKey('finding', each.id) === chosen) ?? null) : null;
@@ -482,20 +485,25 @@ export function ReviewPanel({
             {t('reviewStillApplies')}
           </Button>
         )}
-        <Menu
-          label={t('reviewMore')}
-          trigger={more('review-more', paused)}
-          onAction={(id) => {
-            if (!acting || paused) return;
-            if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
-            if (id === 'remove') ask('remove');
-          }}
-        >
-          <MenuItem id="edit">{t('reviewEdit')}</MenuItem>
-          <MenuItem id="remove" danger>
-            {t('reviewRemoveMenu')}
-          </MenuItem>
-        </Menu>
+        {paused ? (
+          // No menu to open while previewing: the button says why (RV1).
+          more('review-more', true)
+        ) : (
+          <Menu
+            label={t('reviewMore')}
+            trigger={more('review-more')}
+            onAction={(id) => {
+              if (!acting) return;
+              if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
+              if (id === 'remove') ask('remove');
+            }}
+          >
+            <MenuItem id="edit">{t('reviewEdit')}</MenuItem>
+            <MenuItem id="remove" danger>
+              {t('reviewRemoveMenu')}
+            </MenuItem>
+          </Menu>
+        )}
       </>
     );
   };
@@ -669,9 +677,9 @@ export function ReviewPanel({
                 // Nothing waits: what is done is a button away (RV3).
                 <div className="af-dock-empty af-review-none" data-testid="review-none-open">
                   <p className="datum-meta">{t('reviewNoneShown')}</p>
-                  {!showDone && done > 0 && (
+                  {doneHere > 0 && (
                     <Button variant="ghost" data-testid="review-show-done" onClick={() => setShowDone(true)}>
-                      {t('reviewShowDone', { count: done })}
+                      {t('reviewShowDone', { count: doneHere })}
                     </Button>
                   )}
                 </div>

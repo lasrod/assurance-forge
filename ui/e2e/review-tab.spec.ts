@@ -104,19 +104,26 @@ test('Show done and Selected element only', async ({ page }) => {
   await viewOption(page, /^(Show done|完了も表示)/);
   await expect(rows(page).last()).toContainText('rejected');
   await viewOption(page, /^(Show done|完了も表示)/);
-  // A filter with nothing open offers what is done beside it (RV3).
+  // Nothing open, and nothing done that the filter would show: nothing beside it.
   await panel(page).getByRole('radio', { name: 'From agents 0' }).click();
   await expect(page.getByTestId('review-none-open')).toContainText('Nothing open.');
+  await expect(page.getByTestId('review-show-done')).toHaveCount(0);
+  await panel(page).getByRole('radio', { name: 'All 3' }).click();
+  // On G1, only P2, rejected: what is done is a button away (RV3), and it
+  // counts what it would show, not the whole review.
+  await select(page, /\bG1$/, 'G1');
+  await viewOption(page, /^(Selected element only|選択中の要素のみ)/);
+  await expect(page.getByTestId('review-none-open')).toContainText('Nothing open.');
+  await expect(page.getByTestId('review-show-done')).toHaveText('Show done (1)');
   await page.getByTestId('review-show-done').click();
+  await expect(rows(page)).toHaveText([/^P2 · /]);
   await expect(page.getByTestId('review-show-done')).toHaveCount(0);
   await page.getByTestId('review-view').click();
   await expect(page.getByRole('menuitemcheckbox', { name: 'Show done (1)' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   await viewOption(page, /^(Show done|完了も表示)/);
-  await panel(page).getByRole('radio', { name: 'All 3' }).click();
   // On G3: F1, and P1 under it.
   await select(page, /\bG3$/, 'G3');
-  await viewOption(page, /^(Selected element only|選択中の要素のみ)/);
   await expect(rows(page)).toHaveText([/^F1 · /, /^P1 · /]);
   await select(page, /\bG2$/, 'G2');
   await expect(rows(page)).toHaveText([/^F2 · /]);
