@@ -36,10 +36,24 @@ export function placeBelow(anchor: Box, size: { width: number; height: number },
 /** The one tip open: opening another closes it. */
 let current: (() => void) | null = null;
 
-/** Says `close`'s tip is open, closing any other. */
+/**
+ * Says `close`'s tip is open, closing any other: another reason, and a
+ * toggletip. DATUM's Toggletip keeps a one-open rule of its own, and from
+ * outside closes only as the next interaction closes it: a wheel is the one
+ * that does nothing else. (DATUM's tooltips and an informing consequence
+ * popup close on it too, as they close on any next interaction.)
+ */
 export function claimTip(close: () => void) {
   if (current !== close) current?.();
   current = close;
+  if (document.querySelector('.datum-toggletip[aria-expanded="true"]')) document.documentElement.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+}
+
+/** Closes the tip that is open, as a toggletip opens. */
+export function closeTip() {
+  const close = current;
+  current = null;
+  close?.();
 }
 
 /** Says `close`'s tip is closed. */

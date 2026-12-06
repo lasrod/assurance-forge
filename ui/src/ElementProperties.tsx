@@ -1140,7 +1140,7 @@ function ElementSection({
             <div className="af-text-property" data-testid="element-multiplicity-label-case">
               <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
               <p className="af-text-value">
-                {details.multiplicityLabel} <HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
+                {details.multiplicityLabel}<HelpTip label={t('multiplicityLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-multiplicity-label-tip" />
               </p>
               <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind)} data-testid="element-multiplicity-label-remove">
                 {t('removeLabel')}

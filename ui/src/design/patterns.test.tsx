@@ -333,6 +333,27 @@ describe('unavailable with a reason (UT4)', () => {
     expect(live(help).textContent).toBe('One.');
     expect(shown(box)).toBe(false);
   });
+
+  it('is one open at a time with a toggletip beside it, opened with no press: by the keyboard or on hover', async () => {
+    render(
+      <>
+        <HelpTip label="About Undeveloped" text="One." />
+        <Checkbox label="Undeveloped" checked={false} unavailable reason="Two." onChange={() => undefined} />
+      </>,
+    );
+    const help = byName('About Undeveloped');
+    const box = document.querySelector('input')!;
+    // The toggletip open, the reason opens on hover: the toggletip closes.
+    act(() => help.click());
+    pointer(box.closest('label')!, true);
+    wait(TIP_DELAY);
+    expect(shown(box)).toBe(true);
+    expect(live(help).textContent).toBe('');
+    // The reason open, the toggletip opens from the keyboard: the reason closes.
+    await act(async () => help.click());
+    expect(live(help).textContent).toBe('One.');
+    expect(shown(box)).toBe(false);
+  });
 });
 
 describe('Consequence, the popup at the control (UT3)', () => {
