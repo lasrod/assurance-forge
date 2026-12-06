@@ -14,7 +14,7 @@
 // colours, as `--af-*` custom properties, and the faces.
 
 import { build } from './build';
-import { glossaryOf, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramView, type Term, type TermUse, type Unread } from './data';
+import { glossaryOf, shownIdentifier, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramView, type Term, type TermUse, type Unread } from './data';
 import { linksOf } from './links';
 import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
@@ -335,7 +335,7 @@ function mountView(
       arrow.setAttribute('aria-hidden', 'true');
       label.append(arrow, said, make(document, 'span', 'afv-hidden-text', ` (${words.reference})`));
     } else label.append(said);
-    item.append(chevron, label, make(document, 'span', 'afv-row-meta af-mono', node.identifier));
+    item.append(chevron, label, make(document, 'span', 'afv-row-meta af-mono', shownIdentifier(node)));
     return item;
   });
   tree.append(...items);
@@ -390,7 +390,7 @@ function mountView(
   const showDetails = (index: number) => {
     const node = nodes[index];
     const head = make(document, 'div', 'afv-details-head');
-    const title = make(document, 'h2', 'afv-details-title', [kindWords(words, node), node.identifier].filter(Boolean).join(' '));
+    const title = make(document, 'h2', 'afv-details-title', [kindWords(words, node), shownIdentifier(node)].filter(Boolean).join(' '));
     const close = button(document, words.close, '×', 'afv-close');
     // Not through on(): the button goes with the next selection, and its listener with it.
     close.addEventListener('click', () => closeDetails(true));

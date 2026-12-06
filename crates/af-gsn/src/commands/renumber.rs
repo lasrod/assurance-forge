@@ -82,7 +82,13 @@ impl<'v> Numbering<'v> {
             }
         }
         let mut owners: HashMap<(Option<String>, String), Vec<String>> = HashMap::new();
-        for node in view.nodes.iter().filter(|node| node.reference.is_none()) {
+        // An away element shows the cited element's identifier, of the cited
+        // module (MX4): it takes none here, as `identifier_taken` says.
+        for node in view
+            .nodes
+            .iter()
+            .filter(|node| node.reference.is_none() && node.away.is_none())
+        {
             owners
                 .entry((node.module.clone(), node.identifier.clone()))
                 .or_default()

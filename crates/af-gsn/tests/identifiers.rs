@@ -189,6 +189,18 @@ fn w15_refuses_only_an_identifier_of_the_same_module() {
 }
 
 #[test]
+fn w15_counts_no_away_element_in_the_module_that_cites() {
+    // The vehicle's away goal shows the braking module's G1, of the braking
+    // module's namespace (MX4): the vehicle's own G1 is given another
+    // identifier and then G1 again.
+    let mut document = sample(PER_MODULE);
+    identify(&mut document, "v_G1", "Top");
+    identify(&mut document, "v_G1", "G1");
+    assert!(shared(&document).is_empty());
+    assert_eq!(node(&view(&document, "en"), "v_away_G1").identifier, "G1");
+}
+
+#[test]
 fn w10_still_numbers_above_every_identifier_in_the_file() {
     // The vehicle module has Sn1 alone; the braking module has Sn2. A new
     // vehicle Solution is Sn3, so the editor makes no duplicate itself

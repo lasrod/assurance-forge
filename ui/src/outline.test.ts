@@ -42,6 +42,8 @@ describe('outlineTree', () => {
     expect(bareIdentifier(row('g2', 1))).toBe('G2');
     // An identifier that only looks like one keeps its brackets.
     expect(bareIdentifier(row('x', 1, { identifier: '[A]G1' }))).toBe('[A]G1');
+    // Anywhere a list says what it says beside `[Module]G1`.
+    expect(saidBeside('[Vehicle]G1', 'G1', 'The vehicle is safe')).toBe('The vehicle is safe');
     const { nodes } = outlineTree([vehicle]);
     expect(nodes[0].textValue).toBe('[Vehicle]G1 The vehicle is safe');
   });

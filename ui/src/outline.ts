@@ -64,7 +64,10 @@ export function outlineLabel(row: Pick<OutlineRow, 'name' | 'statement'>): strin
  * shows it (T2, T3).
  */
 export function saidBeside(identifier: string, name: string | null, statement: string | null): string {
-  const named = name && name.trim() !== '' && name.trim() !== identifier.trim() ? name : null;
+  // Shown as `[Module]G1` where two modules' nodes share it (MX22): a name
+  // that is the identifier itself is the identifier again too.
+  const bare = identifier.trim().replace(/^\[[^\]]*\]/, '');
+  const named = name && name.trim() !== '' && name.trim() !== identifier.trim() && name.trim() !== bare ? name : null;
   return outlineLabel({ name: named, statement });
 }
 

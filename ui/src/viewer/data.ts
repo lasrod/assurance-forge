@@ -52,6 +52,8 @@ export interface DiagramNode {
   element: string;
   kind: Kind;
   identifier: string;
+  /** The module identifier it is shown with, as `[Module]G1`, where the whole case shows a node of another module with the same identifier (MX22). */
+  module?: string;
   name?: string;
   statement?: string;
   undeveloped: boolean;
@@ -89,6 +91,11 @@ export interface Term {
   name?: string;
   value: string;
   definition?: string;
+}
+
+/** The identifier as it is shown: `[Module]G1` where MX22 tells it apart, else the identifier. */
+export function shownIdentifier(node: Pick<DiagramNode, 'identifier' | 'module'>): string {
+  return node.module ? `[${node.module}]${node.identifier}` : node.identifier;
 }
 
 /** A diagram the page shows: its own, or a module's (X4). */

@@ -682,12 +682,15 @@ fn identifier_operation(
 /// not, of that module. "Each argument module has its own namespace for
 /// identifiers" (GSN v3 §1:4.2.2; modular plan MX22): another module's are
 /// not counted. A module or contract reference's identifier is its
-/// module's (W69), which AF-GSN-009 does not count: it takes none.
+/// module's (W69), and an away element's is that of the element it cites,
+/// of the cited module's namespace (MX4), which AF-GSN-009 does not count:
+/// neither takes one here.
 fn identifier_taken(document: &Document, view: &View, id: &str, text: &str) -> bool {
     let module = module_of(document, id);
     view.nodes.iter().any(|node| {
         node.id != id
             && node.reference.is_none()
+            && node.away.is_none()
             && node.identifier == text
             && node.module.as_deref() == module.as_deref()
     }) || document.elements().any(|other| {
