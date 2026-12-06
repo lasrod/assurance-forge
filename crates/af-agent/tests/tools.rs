@@ -266,6 +266,11 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
             &["parent", "kind", "cites", "asContext"][..],
             "citing the element",
         ),
+        (
+            "addModuleReference",
+            &["parent", "module", "asContext"][..],
+            "module reference",
+        ),
     ] {
         let variant = variant(name);
         let mut required: Vec<String> = variant["required"]
@@ -295,8 +300,30 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
             "{kind}: {kinds:?}"
         );
     }
-    // The description says to cite, not copy, another module's element.
+    // The description says to cite, not copy, another module's element,
+    // and to name a module whose whole argument is meant (M8).
     assert!(tool.description.contains("addAway"), "{}", tool.description);
+    assert!(
+        tool.description.contains("addModuleReference"),
+        "{}",
+        tool.description
+    );
+}
+
+#[test]
+fn an_element_and_a_row_of_the_tree_say_what_a_reference_names() {
+    for name in ["element", "argument_tree"] {
+        let tool = af_agent::tool(name).unwrap_or_else(|| panic!("{name}"));
+        let schema = serde_json::to_value((tool.output)()).unwrap_or_default();
+        let names = schema
+            .pointer("/$defs/Names/properties")
+            .and_then(serde_json::Value::as_object)
+            .unwrap_or_else(|| panic!("{name}: {schema}"));
+        let mut fields: Vec<&String> = names.keys().collect();
+        fields.sort_unstable();
+        assert_eq!(fields, ["id", "name"], "{name}");
+        assert!(tool.description.contains("names"), "{name}");
+    }
 }
 
 #[test]

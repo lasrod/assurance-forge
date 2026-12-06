@@ -322,11 +322,11 @@ fn an_undeveloped_element_that_is_supported_is_reported_once() {
 #[test]
 fn every_rule_has_a_code_a_requirement_and_a_severity() {
     let codes: Vec<&str> = Rule::ALL.iter().map(|rule| rule.code()).collect();
-    let expected: Vec<String> = (1..=16).map(|n| format!("AF-GSN-{n:03}")).collect();
+    let expected: Vec<String> = (1..=19).map(|n| format!("AF-GSN-{n:03}")).collect();
     assert_eq!(codes, expected);
     for rule in Rule::ALL {
         // Core GSN's, the Pattern Extension's (PT12) and the Modular
-        // Extension's (modular plan M5, M7).
+        // Extension's (modular plan M5, M7, M8).
         let family = if rule.code() > "AF-GSN-013" {
             "GSN3-MOD-"
         } else if rule.code() > "AF-GSN-010" {

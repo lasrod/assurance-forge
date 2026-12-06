@@ -22,9 +22,11 @@ const choices: AwayChoices = {
         { id: 'bg2', kind: 'goal', identifier: 'BG2', name: 'EmergencyStop', statement: 'Emergency braking stops the vehicle' },
       ],
       interface: false,
+      referable: true,
     },
-    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false },
+    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false, referable: true },
   ],
+  reference: { refusal: null, contextRefusal: null },
 };
 
 const ids = (rows: readonly { element: { identifier: string } }[]) => rows.map((row) => row.element.identifier);
@@ -99,7 +101,7 @@ describe('the modules an away element may cite (MX7)', () => {
   });
 
   it('include a module with nothing to cite at all, as the core lists a new one, saying so', () => {
-    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false }] };
+    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false, referable: true }] };
     const modules = awayModules(withEmpty, 'goal');
     expect(modules.map((module) => [module.identifier, ids(module.rows)])).toEqual([
       ['Braking', ['BG1', 'BG2']],

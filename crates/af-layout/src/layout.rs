@@ -63,6 +63,11 @@ const TAB_WIDTH: f32 = 6.0;
 const TAB_HEIGHT: f32 = 3.0;
 /// Between the module symbol and the module identifier.
 const SYMBOL_GAP: f32 = 5.0;
+/// A module or contract reference's tab (GSN v3 Table 1:4-1): a third of
+/// the rectangle's width, short enough that a line arriving at the middle of
+/// the top meets the rectangle, not the tab.
+const REFERENCE_TAB_WIDTH: f32 = NODE_WIDTH / 3.0;
+const REFERENCE_TAB_HEIGHT: f32 = 12.0;
 /// The public decorator inside a rectangle: from its top and right sides.
 const PUBLIC_INSET: f32 = 6.0;
 /// The public decorator outside a curved outline: from the outline, and,
@@ -398,6 +403,25 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
                 text_height,
             )
         }
+        NodeKind::ModuleReference | NodeKind::ContractReference => {
+            // A rectangle, its tab or tabs outside it (Table 1:4-1): the
+            // module identifier, then the module description.
+            let (lines, _, text_height) =
+                content(node, NODE_WIDTH - 2.0 * PADDING, shaper, style, cache);
+            let height = (text_height + 2.0 * PADDING).max(MIN_HEIGHT);
+            let kind = if node.kind == NodeKind::ModuleReference {
+                ShapeKind::ModuleReference {
+                    tab_width: REFERENCE_TAB_WIDTH,
+                    tab_height: REFERENCE_TAB_HEIGHT,
+                }
+            } else {
+                ShapeKind::ContractReference {
+                    tab_width: REFERENCE_TAB_WIDTH,
+                    tab_height: REFERENCE_TAB_HEIGHT,
+                }
+            };
+            (kind, NODE_WIDTH, height, lines, text_height)
+        }
         NodeKind::Goal | NodeKind::Neutral | NodeKind::Strategy | NodeKind::Context => {
             let inset = match node.kind {
                 NodeKind::Strategy => 2.0 * SKEW,
@@ -589,6 +613,10 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
 
     let mut decorators = Vec::new();
     let mut footprint = rect;
+    // A reference's tabs are drawn outside its rectangle (Table 1:4-1).
+    for tab in shape.tabs() {
+        footprint = footprint.union(&tab);
+    }
     // Both marks sit at the bottom centre (GSN v3 Tables 1:2-1 and 1:3-2),
     // about one point: the triangle is the diamond's upper half, so the two
     // overlaid are the standard's combined mark, a diamond bisected by the
@@ -859,6 +887,11 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
             .as_ref()
             .map(|elsewhere| elsewhere.package.clone()),
         kind: node.kind,
+        opens_module: node
+            .reference
+            .as_ref()
+            .filter(|_| node.kind == NodeKind::ModuleReference)
+            .map(|reference| reference.names.clone()),
         shape: Shape {
             kind: sized.shape.kind,
             rect: move_rect(sized.shape.rect),
@@ -2697,7 +2730,7 @@ fn place_balls(
             // The other side when the first would cover a node or an
             // assurance claim point on the line (placed before the balls).
             let clear = |rect: &Rect| {
-                !nodes.iter().any(|node| rect.overlaps(&node.bounds))
+                !nodes.iter().any(|node| node.covered_by(rect))
                     && !edge.acps.iter().any(|acp| {
                         rect.overlaps(&acp.square) || rect.overlaps(&acp.label.rough_box())
                     })
@@ -2866,6 +2899,7 @@ mod tests {
             terms: Vec::new(),
             decorators,
             away: None,
+            opens_module: None,
             bounds: rect,
         }
     }

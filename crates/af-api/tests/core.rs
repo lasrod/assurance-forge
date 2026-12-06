@@ -3371,3 +3371,132 @@ fn the_public_mark_is_set_from_the_core_drawn_and_listed_with_a_removal() {
         EditResult::Refused { ref code } if code == "AF-EDIT-011"
     ));
 }
+
+#[test]
+fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
+    use af_api::contract::{EditResult, NodeKind, Shape, TextField};
+    let mut core = core("en");
+    assert!(matches!(
+        core.add_module_reference("G1", "pkg_braking", false, 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/modular-references.sacm.xmi"));
+    let revision = core.revision();
+    // The fixture's: a module reference names its module, drawn with its
+    // tab, and opens it; a contract reference does not open (AF-VIEW-022).
+    let diagram = core.diagram().expect("open");
+    let drawn = |id: &str| {
+        diagram
+            .diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .clone()
+    };
+    let braking = drawn("ref_braking");
+    assert_eq!(braking.kind, NodeKind::ModuleReference);
+    assert_eq!(braking.opens_module.as_deref(), Some("pkg_braking"));
+    let Shape::ModuleReference { rect, tab } = braking.shape else {
+        panic!("{:?}", braking.shape);
+    };
+    assert_eq!((tab.x, tab.y + tab.height), (rect.x, rect.y));
+    let contract = drawn("ref_contract");
+    assert_eq!(contract.kind, NodeKind::ContractReference);
+    assert_eq!(contract.opens_module, None);
+    let Shape::ContractReference {
+        rect,
+        tab,
+        bottom_tab,
+    } = contract.shape
+    else {
+        panic!("{:?}", contract.shape);
+    };
+    assert_eq!(
+        (bottom_tab.x + bottom_tab.width, bottom_tab.y),
+        (rect.x + rect.width, rect.y + rect.height)
+    );
+    assert_eq!(
+        (tab.width, tab.height),
+        (bottom_tab.width, bottom_tab.height)
+    );
+    let details = core.element("ref_contract").expect("drawn");
+    let named = details.reference.expect("a reference");
+    assert_eq!(
+        (named.names.as_str(), named.identifier.as_str()),
+        ("contract_brakes", "BrakingContract")
+    );
+    assert_eq!(details.identifier, "BrakingContract");
+    assert!(
+        details.codes.iter().any(|code| code.code == "AF-VIEW-022"),
+        "{:?}",
+        details.codes
+    );
+    let details = core.element("ref_braking").expect("drawn");
+    let named = details.reference.expect("a reference");
+    assert_eq!(
+        (named.names.as_str(), named.identifier.as_str()),
+        ("pkg_braking", "Braking")
+    );
+    assert!(details.away.is_none());
+    // Under G2: in support and as context, Braking and Steering, not Vehicle.
+    let choices = core.away_choices("G2").expect("open");
+    assert_eq!(choices.reference.refusal, None);
+    assert_eq!(choices.reference.context_refusal, None);
+    let referable: Vec<(&str, bool)> = choices
+        .modules
+        .iter()
+        .map(|module| (module.id.as_str(), module.referable))
+        .collect();
+    assert_eq!(referable, [("pkg_braking", true), ("pkg_steering", true)]);
+    // Under a Strategy, as context only; under a reference, nothing.
+    let strategy = core.away_choices("S1").expect("open");
+    assert_eq!(strategy.reference.refusal.as_deref(), Some("AF-EDIT-003"));
+    assert_eq!(strategy.reference.context_refusal, None);
+    let under = core.away_choices("ref_braking").expect("open");
+    assert_eq!(under.reference.refusal.as_deref(), Some("AF-EDIT-074"));
+    assert_eq!(
+        under.reference.context_refusal.as_deref(),
+        Some("AF-EDIT-074")
+    );
+    // Added at the menu's revision only, naming another module.
+    assert!(matches!(
+        core.add_module_reference("G2", "pkg_steering", false, revision + 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.add_module_reference("G2", "pkg_vehicle", false, revision),
+        EditResult::Refused { ref code } if code == "AF-EDIT-076"
+    ));
+    assert!(matches!(
+        core.add_module_reference("G2", "contract_brakes", false, revision),
+        EditResult::Refused { ref code } if code == "AF-EDIT-060"
+    ));
+    let EditResult::Applied {
+        element: Some(added),
+        ..
+    } = core.add_module_reference("G2", "pkg_steering", true, revision)
+    else {
+        panic!("not added");
+    };
+    let details = core.element(&added).expect("drawn");
+    assert_eq!(details.kind, NodeKind::ModuleReference);
+    assert_eq!(details.identifier, "Steering");
+    assert_eq!(
+        details.reference.map(|named| named.names).as_deref(),
+        Some("pkg_steering")
+    );
+    // Its identifier is the module's; its statement is its own.
+    assert!(matches!(
+        core.set_text(&added, TextField::Identifier, "M9"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-075"
+    ));
+    assert!(matches!(
+        core.set_text(&added, TextField::Statement, "Steering argument."),
+        EditResult::Applied { .. }
+    ));
+    // Two undo steps take back the text and the add.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&added).is_none());
+}

@@ -91,6 +91,7 @@ const FORWARDED: Record<Forwarded, true> = {
   add: true,
   awayChoices: true,
   addAway: true,
+  addModuleReference: true,
   removal: true,
   remove: true,
   acpRemoval: true,

@@ -709,6 +709,25 @@ pub struct Element {
     /// node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away: Option<Away>,
+    /// For a module or contract reference (GSN v3 Table 1:4-1; modular plan
+    /// MX17): what it names. Its identifier above is that module's or
+    /// contract's. Absent for any other node.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Names>,
+}
+
+/// What a module or contract reference names: a module reference stands
+/// for the whole argument of the module it names (GSN v3 §1:4.3.7), which
+/// is developed and reviewed there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Names {
+    /// The SACM id of the argument package a module reference names, or of
+    /// the argument package binding a contract reference names (a contract
+    /// module, which the application does not draw yet).
+    pub id: String,
+    /// The module or contract identifier GSN draws in it: its name, or its
+    /// id when it has none or another shares it. The case's text, data.
+    pub name: String,
 }
 
 /// What an away element repeats (MX19): it is developed, and reviewed, in
@@ -794,6 +813,10 @@ pub struct TreeRow {
     /// has nothing under it here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub away: Option<Away>,
+    /// A module or contract reference (MX17): what it names. It has nothing
+    /// under it here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<Names>,
 }
 
 /// `argument_tree`.
@@ -1033,14 +1056,14 @@ pub const TOOLS: &[Tool] = &[
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names."
     ),
     tool!(
         "argument_tree",
         true,
         TreeRequest,
         Tree,
-        "The argument as a tree, from a node or the top, to a depth of at most 6, paged."
+        "The argument as a tree, from a node or the top, to a depth of at most 6, paged. A module or contract reference's row says, in names, what it names."
     ),
     tool!(
         "problems",
@@ -1110,7 +1133,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 

@@ -102,6 +102,9 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-014 | A line leaves an away element | Remove the line (F2), as for AF-GSN-002 |
 | AF-GSN-015 | An away element's own text differs from the cited element's | None: no command changes an away element's own text (W62) |
 | AF-GSN-016 | An away element cites what its module's interface does not publish | None: the module's author makes the element public (W67), or the citing argument cites something published |
+| AF-GSN-017 | A line leaves a module or contract reference | Remove the line (F2), as for AF-GSN-002 |
+| AF-GSN-018 | A contract reference is given as context | Remove the line (F2) |
+| AF-GSN-019 | A module reference names the module that holds it, or one whose module references lead back to it | None: which module was meant is the author's |
 
 ## The pieces
 

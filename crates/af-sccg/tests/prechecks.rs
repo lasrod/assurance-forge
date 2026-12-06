@@ -385,3 +385,113 @@ fn v16_ev_1_ends_on_a_cycle_of_citations() {
     );
     assert_eq!(traced(&document), ["top", "g"]);
 }
+
+const REFERENCES: &str = include_str!("../../../testdata/sacm/modular-references.sacm.xmi");
+
+/// `testdata/sacm/modular-references.sacm.xmi` with each `(from, to)`
+/// replaced, and the claims EV.1 flags in it, sorted.
+fn referenced(edits: &[(&str, &str)]) -> Vec<String> {
+    let mut text = REFERENCES.to_owned();
+    for (from, to) in edits {
+        assert!(text.contains(from), "setup: {from}");
+        text = text.replace(from, to);
+    }
+    let mut flagged: Vec<String> = candidates(&parse(&text))
+        .into_iter()
+        .filter(|(check, _)| check == EVIDENCE_TRACE)
+        .map(|(_, element)| element)
+        .collect();
+    flagged.sort();
+    flagged
+}
+
+/// `ref_contract`, in support of G3, made a module reference to the braking
+/// module, so that G1, G2 and G3 all rest on that module.
+const ON_BRAKING: (&str, &str) = (
+    r#"xmi:id="ref_contract" referencedArtifactElement="contract_brakes""#,
+    r#"xmi:id="ref_contract" referencedArtifactElement="pkg_braking""#,
+);
+
+/// The braking module's test report no longer supports BG1.
+const UNEVIDENCED: (&str, &str) = (
+    r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">
+      <name content="ev_brake_test" />
+    </argumentElement>"#,
+    "",
+);
+
+#[test]
+fn v16_ev_1_follows_a_module_reference_into_the_module() {
+    // Decided by the user on 6 December 2026: a goal supported by a module
+    // reference has evidence when the module's top goals trace to it.
+    assert_eq!(referenced(&[ON_BRAKING]), ["SG1"]);
+    assert_eq!(
+        referenced(&[ON_BRAKING, UNEVIDENCED]),
+        ["BG1", "G1", "G2", "G3", "SG1"]
+    );
+}
+
+#[test]
+fn v16_ev_1_does_not_follow_a_contract_reference() {
+    // The contract module is not drawn: the trace cannot follow the
+    // reference, and G3 and G2, which rest on it alone, have no evidence,
+    // as a goal under an away goal whose citation cannot be read has none.
+    assert_eq!(referenced(&[]), ["G2", "G3", "SG1"]);
+}
+
+#[test]
+fn v16_ev_1_follows_a_module_reference_to_the_goals_an_interface_publishes() {
+    // A second top goal in the braking module, with no evidence.
+    let second = (
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test""#,
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="BG2"><name content="BG2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test""#,
+    );
+    let publishing = |goal: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_goal" isCitation="true" citedElement="{goal}" assertionDeclaration="asCited"><name content="" /></argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_steering">"#
+        )
+    };
+    let interface = |goal: &str| {
+        (
+            "</argumentPackage>\n  <argumentPackage xmi:id=\"pkg_steering\">",
+            publishing(goal),
+        )
+    };
+    // With no interface, either top goal is followed, and BG1 has evidence.
+    assert_eq!(referenced(&[ON_BRAKING, second]), ["BG2", "SG1"]);
+    let (from, to) = interface("BG2");
+    assert_eq!(
+        referenced(&[ON_BRAKING, second, (from, &to)]),
+        ["BG2", "G1", "G2", "G3", "SG1"]
+    );
+    let (from, to) = interface("BG1");
+    assert_eq!(
+        referenced(&[ON_BRAKING, second, (from, &to)]),
+        ["BG2", "SG1"]
+    );
+}
+
+#[test]
+fn v16_ev_1_ends_on_a_cycle_of_module_references() {
+    // BG1 rests on a reference back to the vehicle module, whose top goal
+    // G1 rests on the braking module: no Solution, and the walk ends.
+    let back = (
+        r#"source="BSn1" target="BG1""#,
+        r#"source="ref_back" target="BG1""#,
+    );
+    let reference = (
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test""#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_back" referencedArtifactElement="pkg_vehicle"><name content="" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test""#,
+    );
+    assert_eq!(
+        referenced(&[ON_BRAKING, reference, back]),
+        ["BG1", "G1", "G2", "G3", "SG1"]
+    );
+}

@@ -77,6 +77,14 @@ pub enum ShapeKind {
     /// corners square: an away context, the compartment below its text
     /// (GSN v3 Table 1:4-1).
     RoundedTop { radius: f32 },
+    /// A module reference (GSN v3 Table 1:4-1, R27): `rect` with a smaller
+    /// rectangle, `tab_width` by `tab_height`, adjoining it above its top
+    /// left corner. The tab is outside `rect`, inside the node's bounds.
+    ModuleReference { tab_width: f32, tab_height: f32 },
+    /// A contract reference (Table 1:4-1, R28): as a module reference, and a
+    /// second tab of the same size adjoining `rect` below its bottom right
+    /// corner.
+    ContractReference { tab_width: f32, tab_height: f32 },
     /// A node the view drew neutral: a rectangle drawn so it reads as neither
     /// a Goal nor anything else (dashed).
     Neutral,
@@ -101,7 +109,12 @@ impl Shape {
         }
         let (ux, uy) = (dx / length, dy / length);
         let t = match self.kind {
-            ShapeKind::Rectangle | ShapeKind::Neutral => rect_t(hw, hh, ux, uy),
+            // A reference's lines meet its rectangle; its tabs are beside
+            // the middle of each side, where none arrives.
+            ShapeKind::Rectangle
+            | ShapeKind::Neutral
+            | ShapeKind::ModuleReference { .. }
+            | ShapeKind::ContractReference { .. } => rect_t(hw, hh, ux, uy),
             ShapeKind::Ellipse => 1.0 / ((ux / hw).powi(2) + (uy / hh).powi(2)).sqrt(),
             ShapeKind::Circle => hw.min(hh),
             ShapeKind::Dome { height } => {
@@ -154,6 +167,39 @@ impl Shape {
             x: c.x + ux * t,
             y: c.y + uy * t,
         }
+    }
+
+    /// A module or contract reference's tabs (Table 1:4-1): the one adjoining
+    /// `rect` above its top left, and a contract reference's second one
+    /// below its bottom right. None for any other shape.
+    pub fn tabs(&self) -> Vec<Rect> {
+        let r = self.rect;
+        let (width, height, contract) = match self.kind {
+            ShapeKind::ModuleReference {
+                tab_width,
+                tab_height,
+            } => (tab_width, tab_height, false),
+            ShapeKind::ContractReference {
+                tab_width,
+                tab_height,
+            } => (tab_width, tab_height, true),
+            _ => return Vec::new(),
+        };
+        let mut tabs = vec![Rect {
+            x: r.x,
+            y: r.y - height,
+            width,
+            height,
+        }];
+        if contract {
+            tabs.push(Rect {
+                x: r.right() - width,
+                y: r.bottom(),
+                width,
+                height,
+            });
+        }
+        tabs
     }
 
     /// The parallelogram's corners, clockwise from top left; the rectangle's
@@ -380,9 +426,27 @@ pub struct DiagramNode {
     /// An away element's module compartment (GSN v3 Table 1:4-1): `None`
     /// for any other node.
     pub away: Option<AwayMark>,
+    /// A module reference (R27): the SACM id of the argument package it
+    /// names, which a click on it opens. `None` for any other node, a
+    /// contract reference included, whose contract module is not drawn.
+    pub opens_module: Option<String>,
     /// Everything drawn for the node, decorators included. No two nodes'
     /// bounds overlap.
     pub bounds: Rect,
+}
+
+impl DiagramNode {
+    /// Whether `rect` is drawn over the node: over its bounds, or, for a
+    /// module or contract reference, over its rectangle or a tab, so a ball
+    /// on the line into the top beside the tab is clear of it.
+    pub fn covered_by(&self, rect: &Rect) -> bool {
+        let tabs = self.shape.tabs();
+        if tabs.is_empty() {
+            rect.overlaps(&self.bounds)
+        } else {
+            rect.overlaps(&self.shape.rect) || tabs.iter().any(|tab| rect.overlaps(tab))
+        }
+    }
 }
 
 /// The lower compartment of an away element (R19 of the mapping record,

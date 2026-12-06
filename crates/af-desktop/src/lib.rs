@@ -2173,6 +2173,19 @@ fn add_away(
 }
 
 #[tauri::command]
+fn add_module_reference(
+    parent: String,
+    module: String,
+    as_context: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .add_module_reference(&parent, &module, as_context, revision))
+}
+
+#[tauri::command]
 fn add_module(
     beside: Option<String>,
     name: String,
@@ -2462,6 +2475,7 @@ pub fn run(args: Args) -> i32 {
             remove_category,
             away_choices,
             add_away,
+            add_module_reference,
             add_module,
             rename_module,
             remove_module,

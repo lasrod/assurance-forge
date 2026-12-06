@@ -454,11 +454,16 @@ fn every_command() -> Vec<Command> {
             element: s("G2"),
             public: true,
         },
+        Command::AddModuleReference {
+            parent: s("G1"),
+            module: s("AP2"),
+            as_context: false,
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 33;
+const RUNNABLE: usize = 34;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -497,6 +502,7 @@ fn listed(command: &Command) -> usize {
         Command::RemoveModule { .. } => 30,
         Command::AddAway { .. } => 31,
         Command::SetPublic { .. } => 32,
+        Command::AddModuleReference { .. } => 33,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

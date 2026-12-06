@@ -77,6 +77,8 @@ export function behindSelection(details: Details, selected: string | null): bool
 
 /** Shows the diagram of the argument package `pkg` with the element `cites` selected (MX14). */
 export type OnOpenAway = (cites: string, pkg: string) => void;
+/** Shows the diagram of the argument package `pkg`: a module reference's "Open module". */
+export type OnOpenModule = (pkg: string) => void;
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -95,6 +97,8 @@ const KINDS: Record<NodeKind, MessageKey> = {
   context: 'kindContext',
   assumption: 'kindAssumption',
   justification: 'kindJustification',
+  moduleReference: 'kindModuleReference',
+  contractReference: 'kindContractReference',
   neutral: 'kindNeutral',
 };
 
@@ -653,6 +657,7 @@ function ElementSection({
   onText,
   onUndeveloped,
   onOpenAway,
+  onOpenModule,
   terms,
   evidence,
   guidelines,
@@ -666,6 +671,7 @@ function ElementSection({
   onText: OnText;
   onUndeveloped: OnUndeveloped;
   onOpenAway: OnOpenAway;
+  onOpenModule: OnOpenModule;
   terms: TermsShown;
   evidence: EvidenceShown;
   guidelines: GuidelinesShown;
@@ -681,6 +687,9 @@ function ElementSection({
   // An away element (R19): its texts are the cited element's, shown here
   // and changed there (W62, MX4).
   const away = details.away;
+  // A module or contract reference (R27, R28): its identifier is the
+  // module's, changed by renaming the module (W69); its texts are its own.
+  const reference = details.reference;
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
@@ -722,11 +731,31 @@ function ElementSection({
             of={revision}
             waiting={behind}
             onCommit={set('identifier')}
-            hint={away ? t('awayReadOnlyHint') : t('fieldHint')}
-            readOnly={away !== null}
+            hint={away ? t('awayReadOnlyHint') : reference ? t('referenceIdentifierHint') : t('fieldHint')}
+            readOnly={away !== null || reference !== null}
             mono
             data-testid="element-identifier"
           />
+          {/* A module reference: the module it names, which opens; a
+              contract reference: the contract, which does not yet. */}
+          {reference && (
+            <div className="af-text-property" data-testid="element-reference">
+              <span className="af-text-label">{t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')}</span>
+              <p className="af-text-value">
+                <span data-testid="element-reference-module">{reference.identifier}</span>{' '}
+                {details.kind === 'moduleReference' && (
+                  <ReferenceLink onClick={() => onOpenModule(reference.names)} data-testid="element-reference-open">
+                    {t('referenceOpenModule')}
+                  </ReferenceLink>
+                )}
+              </p>
+              {details.kind === 'contractReference' && (
+                <p className="datum-meta" data-testid="element-reference-contract">
+                  {t('referenceContractHint')}
+                </p>
+              )}
+            </div>
+          )}
           {/* An away element: the module it repeats an element of, which
               opens there with that element selected (MX14). */}
           {away && (
@@ -904,6 +933,7 @@ export function ElementProperties({
   onText,
   onUndeveloped,
   onOpenAway,
+  onOpenModule,
   terms,
   evidence,
   guidelines,
@@ -917,6 +947,8 @@ export function ElementProperties({
   onUndeveloped: OnUndeveloped;
   /** Shows the diagram of the package `pkg` with the element `cites` selected: "Open in module". */
   onOpenAway: OnOpenAway;
+  /** Shows the diagram of a module a module reference names: "Open module". */
+  onOpenModule: OnOpenModule;
   /** The terms the selected element's statement uses. */
   terms: TermsShown;
   /** The selected Solution's evidence, and its location. */
@@ -934,6 +966,7 @@ export function ElementProperties({
       onText={onText}
       onUndeveloped={onUndeveloped}
       onOpenAway={onOpenAway}
+      onOpenModule={onOpenModule}
       terms={terms}
       evidence={evidence}
       guidelines={guidelines}

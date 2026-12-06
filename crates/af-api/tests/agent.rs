@@ -1756,3 +1756,97 @@ fn a_proposal_giving_a_module_its_first_interface_names_the_away_elements_it_nar
     // Braking has an interface already: nothing is narrowed.
     assert!(narrowed(&mut core, "BG2").is_empty());
 }
+
+// ===== Module and contract references (modular plan MX17, M8) =====
+
+#[test]
+fn an_element_and_the_tree_say_what_a_reference_names_and_propose_adds_one() {
+    let mut core = opened_sample("modular-references.sacm.xmi");
+    let names = |id: &str, name: &str| {
+        Some(af_agent::Names {
+            id: id.to_owned(),
+            name: name.to_owned(),
+        })
+    };
+    for (id, kind, expected) in [
+        (
+            "ref_braking",
+            "moduleReference",
+            names("pkg_braking", "Braking"),
+        ),
+        (
+            "ref_steering",
+            "moduleReference",
+            names("pkg_steering", "Steering"),
+        ),
+        (
+            "ref_contract",
+            "contractReference",
+            names("contract_brakes", "BrakingContract"),
+        ),
+        ("G1", "goal", None),
+    ] {
+        let element = modular_element(&mut core, id);
+        assert_eq!(element.node.kind.as_deref(), Some(kind), "{id}");
+        assert_eq!(element.names, expected, "{id}");
+    }
+    let Answer::Tree(tree) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            depth: Some(6),
+            ..TreeRequest::default()
+        }),
+    ) else {
+        panic!("tree");
+    };
+    let named: Vec<(&str, &str)> = tree
+        .rows
+        .iter()
+        .filter_map(|row| Some((row.node.id.as_str(), row.names.as_ref()?.id.as_str())))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("ref_steering", "pkg_steering"),
+            ("ref_braking", "pkg_braking"),
+            ("ref_braking_context", "pkg_braking"),
+            ("ref_contract", "contract_brakes"),
+        ]
+    );
+    // propose takes the editor's command; a module that may not be named is
+    // refused with its code.
+    let state = state(&mut core);
+    let Ok(Answer::Proposed(proposed)) = propose(
+        &mut core,
+        serde_json::json!([{
+            "command": "addModuleReference", "parent": "G2",
+            "module": "pkg_steering", "asContext": false
+        }]),
+        true,
+        &state,
+    ) else {
+        panic!("preview");
+    };
+    // The reference and the evidence that joins it; nothing else.
+    assert_eq!(proposed.added.len(), 2, "{proposed:?}");
+    assert!(proposed.changed.is_empty() && proposed.removed.is_empty());
+    let refused = propose(
+        &mut core,
+        serde_json::json!([{
+            "command": "addModuleReference", "parent": "G2",
+            "module": "pkg_vehicle", "asContext": false
+        }]),
+        true,
+        &state,
+    )
+    .err()
+    .unwrap_or_else(|| panic!("proposed"));
+    assert!(
+        refused.code.contains("AF-EDIT-076")
+            || refused
+                .arguments
+                .iter()
+                .any(|argument| argument.contains("AF-EDIT-076")),
+        "{refused:?}"
+    );
+}

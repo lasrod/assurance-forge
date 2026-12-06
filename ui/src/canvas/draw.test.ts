@@ -14,6 +14,7 @@ import {
   fit,
   hitAway,
   hitEdge,
+  hitModuleReference,
   hitOneEdge,
   hitId,
   hitProblemMark,
@@ -144,6 +145,7 @@ function node(id: string, x: number): DiagramNode {
     terms: [],
     decorators: [],
     away: null,
+    opensModule: null,
     bounds: rect,
   };
 }
@@ -328,6 +330,30 @@ describe('hit testing', () => {
     const far = { scale: 0.25, offsetX: 0, offsetY: 0 };
     expect(hitAway(shown, far, 100 * 0.25, 68 * 0.25)).toBeNull();
     expect(hitAway(shown, far, 65 * 0.25, 68 * 0.25)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
+  });
+
+  it("follows a module reference's tab, and opens its module from the tab or its identifier (R27)", () => {
+    const tab = { x: 0, y: -12, width: 33, height: 12 };
+    const reference: DiagramNode = {
+      ...shaped({ type: 'moduleReference', rect, tab }),
+      kind: 'moduleReference',
+      text: [{ text: 'Braking', role: 'identifier', x: 30, baseline: 20, width: 40, size: 11, weight: 400 }],
+      opensModule: 'pkg_braking',
+      bounds: { x: 0, y: -12, width: 100, height: 62 },
+    };
+    // The tab is the shape; beside it, above the rectangle, is not.
+    expect(insideShape(reference, { x: 10, y: -6 })).toBe(true);
+    expect(insideShape(reference, { x: 80, y: -6 })).toBe(false);
+    const shown: Diagram = { nodes: [reference], edges: [], bounds: reference.bounds };
+    const viewport = { scale: 1, offsetX: 0, offsetY: 0 };
+    expect(hitModuleReference(shown, viewport, 10, -6)).toBe('pkg_braking');
+    expect(hitModuleReference(shown, viewport, 50, 16)).toBe('pkg_braking');
+    expect(hitModuleReference(shown, viewport, 50, 40)).toBeNull();
+    // A contract reference opens nothing (AF-VIEW-022).
+    const bottomTab = { x: 67, y: 50, width: 33, height: 12 };
+    const contract: DiagramNode = { ...reference, kind: 'contractReference', shape: { type: 'contractReference', rect, tab, bottomTab }, opensModule: null };
+    expect(insideShape(contract, { x: 90, y: 56 })).toBe(true);
+    expect(hitModuleReference({ ...shown, nodes: [contract] }, viewport, 10, -6)).toBeNull();
   });
 
   it('finds the node under a canvas point through the viewport', () => {

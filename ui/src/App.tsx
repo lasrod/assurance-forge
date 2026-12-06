@@ -14,6 +14,7 @@ import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, kindName, publicOffered, refusalText, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
+import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
@@ -165,6 +166,8 @@ const BALL_WORDS: Record<MultiplicityKind | 'none', MessageKey> = {
 const CHALLENGE = 'challenge:';
 /** An away element of a kind, chosen in a dialog (W60). */
 const AWAY = 'away:';
+/** A module reference, its module chosen in a dialog (W68). */
+const MODULE_REFERENCE = 'moduleReference';
 const ACP = 'acp:';
 /** A Solution's or Context's Add ACP, which says why it is not yet. */
 const ACP_NODE = 'acpNode';
@@ -1196,7 +1199,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
-  const { awayChoices, addAway: addAwayWith } = doc;
+  const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
   // A pattern file (R24): the pattern editor's commands are offered (TP19).
   const isPattern = doc.pattern !== null;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, repair: repairWith, renumber: renumberWith } = doc;
@@ -1635,6 +1638,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     setAwayAsk(null);
   }, [opened]);
+  // A module reference being chosen (W68): closed as an away element's is.
+  const [referenceAsk, setReferenceAsk] = useState<ReferenceAsk | null>(null);
+  if (referenceAsk && shownRevision !== null && referenceAsk.revision !== shownRevision) setReferenceAsk(null);
+  useEffect(() => {
+    setReferenceAsk(null);
+  }, [opened]);
   useEffect(() => {
     setConfirmRemoval(null);
   }, [opened]);
@@ -1823,6 +1832,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === ACP_NODE) {
       if (menu.parent && core) void core.acpNodeRefusal(menu.parent).then((code) => code && moveRefused(code, null));
+      return;
+    }
+    if (id === MODULE_REFERENCE) {
+      if (menu.parent && menu.away) {
+        const parentIdentifier = outline.find((row) => row.id === menu.parent)?.identifier ?? menu.parent;
+        setReferenceAsk({ parent: menu.parent, parentIdentifier, about: menu.about, revision: menu.revision, choices: menu.away });
+      }
       return;
     }
     if (id.startsWith(AWAY)) {
@@ -2760,6 +2776,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onText={setText}
                       onUndeveloped={setUndeveloped}
                       onOpenAway={(cites, pkg) => showIn(cites, pkg)}
+                      onOpenModule={(pkg) => void showPackage(pkg)}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
                       guidelines={{
@@ -3060,7 +3077,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   {item.label}
                 </MenuItem>
               ))}
-            {addMenu?.parent && !moving && addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length > 0 && <MenuSeparator />}
+            {addMenu?.parent && !moving && referenceOffered(addMenu.away) && (
+              <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
+                {t('addModuleReference')}
+              </MenuItem>
+            )}
+            {addMenu?.parent &&
+              !moving &&
+              addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0 && <MenuSeparator />}
             {addMenu &&
               !moving &&
               challengeItems(addMenu.challenges ?? [], t).map((item) => (
@@ -3293,6 +3317,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded());
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
               setAwayAsk(null);
+              return null;
+            }}
+          />
+        )}
+        {hasFile && (
+          <ReferenceDialog
+            ask={referenceAsk}
+            t={t}
+            onCancel={() => setReferenceAsk(null)}
+            onDone={async (ask, module, asContext) => {
+              const answer = await addReferenceWith(ask.parent, module, asContext, ask.revision, ask.about, followAdded());
+              if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
+              setReferenceAsk(null);
               return null;
             }}
           />

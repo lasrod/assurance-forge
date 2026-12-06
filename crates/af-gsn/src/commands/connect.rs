@@ -201,12 +201,17 @@ impl Connector {
             let parent = kind_of(&edge.from)?;
             match (edge.kind, node.kind, parent) {
                 (EdgeKind::SupportedBy, NodeKind::Goal, NodeKind::Goal | NodeKind::Strategy)
-                | (EdgeKind::SupportedBy, NodeKind::Solution, NodeKind::Goal) => {
-                    Some(Role::Support)
-                }
+                | (
+                    EdgeKind::SupportedBy,
+                    NodeKind::Solution | NodeKind::ModuleReference | NodeKind::ContractReference,
+                    NodeKind::Goal,
+                ) => Some(Role::Support),
                 (
                     EdgeKind::InContextOf,
-                    NodeKind::Context | NodeKind::Assumption | NodeKind::Justification,
+                    NodeKind::Context
+                    | NodeKind::Assumption
+                    | NodeKind::Justification
+                    | NodeKind::ModuleReference,
                     NodeKind::Goal | NodeKind::Strategy,
                 ) => Some(Role::Context),
                 _ => None,
@@ -257,6 +262,10 @@ impl Connector {
             | NodeKind::Context
             | NodeKind::Assumption
             | NodeKind::Justification => return Err(Refusal::Leaf),
+            // Table 1:4-2: nothing goes under a module or contract reference.
+            NodeKind::ModuleReference | NodeKind::ContractReference => {
+                return Err(Refusal::UnderReference);
+            }
             NodeKind::Goal => self.role == Role::Support && node.undeveloped,
             NodeKind::Strategy => {
                 if self.role == Role::Support {
@@ -316,9 +325,11 @@ impl Connector {
                 (Role::Context, _) => {
                     CreateAssertedContext::new(package, name, source, to.clone()).into()
                 }
-                (Role::Support, NodeKind::Solution) => {
-                    CreateAssertedEvidence::new(package, name, source, to.clone()).into()
-                }
+                // R9, R27, R28: evidence, as a reference is written (W68).
+                (
+                    Role::Support,
+                    NodeKind::Solution | NodeKind::ModuleReference | NodeKind::ContractReference,
+                ) => CreateAssertedEvidence::new(package, name, source, to.clone()).into(),
                 (Role::Support, _) => {
                     CreateAssertedInference::new(package, name, source, to.clone()).into()
                 }

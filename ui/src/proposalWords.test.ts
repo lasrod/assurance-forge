@@ -252,6 +252,17 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
   });
 });
 
+describe('a module reference proposed (W68)', () => {
+  const at = (id: string, identifier: string, kind: ProblemElement['kind']): ProblemElement => ({ id, identifier, kind });
+  const noTerms = () => null;
+  it('names the node it goes under and the module, in support or as context', () => {
+    const reference = (asContext: boolean) => change('addModuleReference', [at('G2', 'G2', 'goal'), { id: 'pkg_steering', identifier: 'Steering', kind: null }], { asContext });
+    expect(changeWords(reference(false), en, noTerms)).toBe('Adds a module reference to Steering under G2');
+    expect(changeWords(reference(true), en, noTerms)).toBe('Adds a module reference to Steering as context of G2');
+    expect(changeWords(reference(true), ja, noTerms)).toBe('G2 のコンテキストとして Steering へのモジュール参照を追加');
+  });
+});
+
 describe('an away element proposed (W60)', () => {
   const at = (id: string, identifier: string, kind: ProblemElement['kind']): ProblemElement => ({ id, identifier, kind });
   const noTerms = () => null;

@@ -1088,6 +1088,25 @@ fn pk2_the_evidence_path_goes_on_from_the_goal_an_away_goal_cites() {
     assert_eq!(state(&g1, "EVIDENCE_PATH"), Availability::Available);
 }
 
+const REFERENCES: &str = include_str!("../../../testdata/sacm/modular-references.sacm.xmi");
+
+#[test]
+fn pk2_the_evidence_path_goes_on_into_the_module_a_module_reference_names() {
+    let held = Held::new(parse(REFERENCES), "en");
+    let g1 = held.built("G1");
+    // At the module reference, on from BG1, the braking module's top goal,
+    // to its test report (decided by the user on 6 December 2026). The
+    // contract reference under G3 is not followed.
+    assert_eq!(
+        ids(field(&g1, "EVIDENCE_PATH", "path_elements")),
+        ["ref_braking", "BG1"]
+    );
+    assert_eq!(ids(field(&g1, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+    assert_eq!(state(&g1, "EVIDENCE_PATH"), Availability::Available);
+    let g2 = held.built("G2");
+    assert!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")).is_empty());
+}
+
 #[test]
 fn pk1_an_away_element_has_no_packet_and_says_what_it_repeats() {
     let held = Held::new(parse(MODULAR), "en");

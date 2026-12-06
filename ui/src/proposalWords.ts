@@ -61,6 +61,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'addAway':
       // The node it goes under, then the element of another module it cites (W60).
       return t(change.asContext ? 'proposalChangeAddAwayContext' : 'proposalChangeAddAway', { kind, node: node(a), cited: node(b) });
+    case 'addModuleReference':
+      // The node it goes under, then the module it names (W68).
+      return t(change.asContext ? 'proposalChangeAddModuleReferenceContext' : 'proposalChangeAddModuleReference', { node: node(a), module: node(b) });
     case 'setText':
       return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'remove':

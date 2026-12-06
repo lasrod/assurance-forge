@@ -926,6 +926,36 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Adds a module reference under the node `parent`, of kind `about`,
+   * naming the argument package `module` (W68), as chosen from the menu of
+   * `revision`. Answers what the core made of it.
+   */
+  const addModuleReference = useCallback(
+    async (
+      parent: string,
+      module: string,
+      asContext: boolean,
+      revision: number,
+      about: NodeKind | null,
+      onShown: EditShown,
+    ): Promise<{ outcome: TextOutcome; code: string | null }> => {
+      let code: string | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.addModuleReference(parent, module, asContext, revision);
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'add',
+        parent,
+        about,
+        onShown,
+      );
+      return { outcome, code };
+    },
+    [edit],
+  );
+  /**
    * Adds the term `term` as context of the node `node`, of kind `about`
    * (W44), as asked at `revision`; the status names the context added.
    * Answers what the core made of it.
@@ -2016,6 +2046,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     add,
     awayChoices,
     addAway,
+    addModuleReference,
     removal,
     remove,
     acpRemoval,

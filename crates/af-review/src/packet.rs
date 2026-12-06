@@ -693,9 +693,12 @@ impl<'a> Builder<'a> {
     /// the argument's order from the node, and the Solutions reached (V16,
     /// V27). At an away goal the path goes on from the goal it cites, in
     /// its own module, as EV.1's trace does (V16): the away goal, then the
-    /// goal cited and what is below it.
+    /// goal cited and what is below it. At a module reference it goes on
+    /// from the goals it stands for (`referenced_goals`; decided by the user
+    /// on 6 December 2026).
     fn evidence_path(&self) -> Built {
         let view = self.case.view;
+        let document = self.case.document;
         let mut path: Vec<&str> = Vec::new();
         let mut evidence: Vec<&str> = Vec::new();
         let mut visited: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
@@ -704,6 +707,7 @@ impl<'a> Builder<'a> {
         // met again counts only once it is known to reach one: a node still
         // being walked, on a cycle, is not known to.
         fn walk<'v>(
+            document: &sacm::model::Document,
             view: &'v View,
             at: &'v str,
             visited: &mut HashSet<&'v str>,
@@ -740,6 +744,7 @@ impl<'a> Builder<'a> {
                             Some(cited) if visited.insert(cited.id.as_str()) => {
                                 path.push(cited.id.as_str());
                                 let found = walk(
+                                    document,
                                     view,
                                     cited.id.as_str(),
                                     visited,
@@ -756,7 +761,42 @@ impl<'a> Builder<'a> {
                             None => false,
                         }
                     }
-                    _ => walk(view, child.id.as_str(), visited, reaching, path, evidence),
+                    // On from each goal the module reference stands for,
+                    // each once.
+                    None if child.kind == NodeKind::ModuleReference => {
+                        let mut found = false;
+                        let names = child
+                            .reference
+                            .as_ref()
+                            .map(|reference| reference.names.as_str());
+                        for goal in names
+                            .map(|module| af_gsn::view::referenced_goals(document, view, module))
+                            .unwrap_or_default()
+                        {
+                            if !visited.insert(goal) {
+                                found |= reaching.contains(goal);
+                                continue;
+                            }
+                            let at_goal = path.len();
+                            path.push(goal);
+                            if walk(document, view, goal, visited, reaching, path, evidence) {
+                                reaching.insert(goal);
+                                found = true;
+                            } else {
+                                path.truncate(at_goal);
+                            }
+                        }
+                        found
+                    }
+                    _ => walk(
+                        document,
+                        view,
+                        child.id.as_str(),
+                        visited,
+                        reaching,
+                        path,
+                        evidence,
+                    ),
                 };
                 if below {
                     reaching.insert(child.id.as_str());
@@ -768,6 +808,7 @@ impl<'a> Builder<'a> {
             reached
         }
         walk(
+            document,
             view,
             self.node.id.as_str(),
             &mut visited,

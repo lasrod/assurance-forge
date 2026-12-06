@@ -1257,11 +1257,12 @@
     {
       "id": "AF-MOD-001",
       "title": "GSN module notation",
-      "description": "The module symbol is drawn in an away element's compartment; module references drawn with it are still to come.",
-      "status": "in-progress",
+      "description": "The module symbol is drawn in an away element's compartment and as a module reference.",
+      "status": "available",
       "milestone": "later",
       "tests": [
-        "ui/e2e/away.spec.ts::each away element is drawn with the cited texts and its module below a line"
+        "ui/e2e/away.spec.ts::each away element is drawn with the cited texts and its module below a line",
+        "ui/e2e/references.spec.ts::references are drawn with their tabs; a module reference opens its module, a contract reference does not"
       ],
       "docs": [
         "docs/roadmap/modular-extension.md"
@@ -1302,10 +1303,11 @@
     {
       "id": "AF-MOD-102",
       "title": "Checks across modules",
-      "description": "Problems between modules are reported: a line from an away element, an away element whose own text differs from what it cites, and one citing what its module's interface does not publish. Circular support across modules and the contract checks are still to come.",
+      "description": "Problems between modules are reported: a line from an away element or a module reference, an away element whose own text differs from what it cites, one citing what its module's interface does not publish, a contract reference as context, and a module reference to its own module. The contract checks are still to come.",
       "status": "in-progress",
       "milestone": "later",
       "tests": [
+        "crates/af-gsn/tests/references.rs::af_gsn_017_018_019_where_table_1_4_2_does_not_join_a_reference",
         "crates/af-gsn/tests/away_checks.rs::af_gsn_014_each_line_from_an_away_goal_is_an_error_repaired_by_removing_it",
         "crates/af-gsn/tests/away_checks.rs::af_gsn_015_is_a_warning_naming_the_requirement_of_its_kind",
         "crates/af-gsn/tests/public.rs::af_gsn_016_fires_on_each_away_element_citing_what_its_module_does_not_publish",
@@ -1350,10 +1352,15 @@
     {
       "id": "AF-MOD-007",
       "title": "Module references",
-      "description": "A module reference stands for a whole module in an argument and is drawn with the module symbol.",
-      "status": "planned",
+      "description": "A module reference stands for a whole module in an argument: drawn with the module symbol, it opens its module, and is added under a goal or as context.",
+      "status": "available",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-gsn/tests/references.rs::r27_r28_the_fixture_reads_its_references",
+        "crates/af-gsn/tests/references.rs::w68_a_module_reference_in_support_of_a_goal",
+        "crates/af-layout/tests/layout.rs::mx17_references_are_drawn_with_their_tabs_and_held_by_the_check_in_both_languages",
+        "ui/e2e/references.spec.ts::a module reference is added under a goal in support, its module chosen, and taken back by one undo"
+      ],
       "docs": [
         "docs/roadmap/modular-extension.md"
       ]
@@ -1372,10 +1379,12 @@
     {
       "id": "AF-MOD-008",
       "title": "Contract modules",
-      "description": "Contract modules and contract references join modules as GSN's modular extension describes.",
-      "status": "planned",
+      "description": "Contract modules and contract references join modules as GSN's modular extension describes. Contract references are read and drawn; contract modules, and adding and opening a contract reference, are still to come.",
+      "status": "in-progress",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-gsn/tests/references.rs::r27_r28_the_fixture_reads_its_references"
+      ],
       "docs": [
         "docs/roadmap/modular-contracts.md"
       ]

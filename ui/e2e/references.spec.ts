@@ -1,0 +1,163 @@
+// Module and contract references (R27, R28, W68 and W69 of the mapping
+// record; M8 of the modular plan): drawn with their tabs; a module
+// reference's tab, its module identifier and Element Properties open the
+// module it names, a contract reference's do not; one added under a Goal in
+// support or as context, and under a Strategy as context, its module chosen
+// in a dialog, its identifier the module's, and taken back by one undo.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'modular-references.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
+const status = (page: Page) => page.getByTestId('status');
+const dialog = (page: Page) => page.getByRole('dialog');
+const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' });
+const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
+const nodes = async (page: Page) => (await hook(page)).diagram!.diagram.nodes.length;
+const revision = async (page: Page) => (await hook(page)).revision;
+const moduleField = (page: Page) => dialog(page).getByTestId('reference-module').getByRole('button');
+const listbox = (page: Page) => page.getByRole('listbox');
+
+async function opened(page: Page, query = '') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+}
+
+/** A diagram point of the node `id` on the canvas: `at` picks it from the node as drawn. */
+async function pointOf(page: Page, id: string, at: (node: { shape: { rect: Rect; tab?: Rect }; bounds: Rect }) => { x: number; y: number }) {
+  const box = (await canvas(page).boundingBox())!;
+  const state = await hook(page);
+  const node = state.diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+  const point = at(node as never);
+  const view = state.viewport!;
+  return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
+}
+type Rect = { x: number; y: number; width: number; height: number };
+
+const centre = (node: { bounds: Rect }) => ({ x: node.bounds.x + node.bounds.width / 2, y: node.bounds.y + node.bounds.height * 0.75 });
+const tabCentre = (node: { shape: { tab?: Rect } }) => ({ x: node.shape.tab!.x + node.shape.tab!.width / 2, y: node.shape.tab!.y + node.shape.tab!.height / 2 });
+
+/** Opens a node's menu by a right-click inside it. */
+async function menuOf(page: Page, id: string) {
+  const point = await pointOf(page, id, centre);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** The node selected: its kind, its identifier as drawn, and the module it opens. */
+async function selectedNode(page: Page) {
+  const state = await hook(page);
+  const node = state.diagram!.diagram.nodes.find((candidate) => candidate.id === state.selected)!;
+  return [node.kind, node.text.find((line) => line.role === 'identifier')?.text ?? null, node.opensModule];
+}
+
+test('references are drawn with their tabs; a module reference opens its module, a contract reference does not', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const state = await hook(page);
+  const drawn = (id: string) => state.diagram!.diagram.nodes.find((node) => node.id === id)!;
+  expect(drawn('ref_braking').shape.type).toBe('moduleReference');
+  expect(drawn('ref_contract').shape.type).toBe('contractReference');
+  expect(drawn('ref_braking').opensModule).toBe('pkg_braking');
+  expect(drawn('ref_contract').opensModule).toBeNull();
+  await page.screenshot({ path: 'test-results/references-drawn.png' });
+
+  // Selected: its module, its identifier the module's and read-only.
+  let point = await pointOf(page, 'ref_contract', centre);
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ref_contract');
+  await expect(page.getByTestId('element-type')).toHaveText('Contract Reference');
+  await expect(page.getByTestId('element-identifier')).toHaveValue('BrakingContract');
+  await expect(page.getByTestId('element-identifier')).toHaveAttribute('readonly', '');
+  await expect(page.getByTestId('element-reference-module')).toHaveText('BrakingContract');
+  await expect(page.getByTestId('element-reference-contract')).toHaveText('The contract module it names is not drawn yet, so it does not open.');
+  await expect(page.getByTestId('element-reference-open')).toHaveCount(0);
+  // Its tab opens nothing: the click selects it.
+  point = await pointOf(page, 'ref_contract', tabCentre);
+  await page.mouse.click(point.x, point.y);
+  expect(await shown(page)).toBeNull();
+
+  // A module reference: its statement is its own and editable.
+  point = await pointOf(page, 'ref_braking', centre);
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('ref_braking');
+  await expect(page.getByTestId('element-type')).toHaveText('Module Reference');
+  await expect(page.getByTestId('element-identifier')).toHaveValue('Braking');
+  await expect(page.getByTestId('element-identifier')).toHaveAttribute('readonly', '');
+  await expect(page.getByTestId('element-statement')).not.toHaveAttribute('readonly', '');
+  await expect(page.getByTestId('element-reference-module')).toHaveText('Braking');
+  // Open module, in Element Properties.
+  await page.getByTestId('element-reference-open').click();
+  await expect.poll(() => shown(page)).toBe('pkg_braking');
+
+  // Back to the whole case: the tab opens the module too.
+  await explorer(page).getByRole('treeitem', { name: /modular-references/ }).click();
+  await expect.poll(() => shown(page)).toBeNull();
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  point = await pointOf(page, 'ref_steering', tabCentre);
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(() => shown(page)).toBe('pkg_steering');
+});
+
+test('a module reference is added under a goal in support, its module chosen, and taken back by one undo', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const before = await nodes(page);
+  const menu = await menuOf(page, 'G2');
+  await menu.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
+  await expect(dialog(page)).toHaveAccessibleName('Add a module reference under G2');
+  // The first module it may name is chosen; G2's own is not listed.
+  await expect(moduleField(page)).toContainText('Braking');
+  await moduleField(page).click();
+  await expect(listbox(page).getByRole('option')).toHaveText([/^Braking$/, /^Steering$/]);
+  await listbox(page).getByRole('option', { name: 'Steering', exact: true }).click();
+  await expect(listbox(page)).toBeHidden();
+  await expect(moduleField(page)).toContainText('Steering');
+  // In support, chosen first; as context may be chosen too.
+  const join = dialog(page).getByTestId('reference-join');
+  await expect(join.getByRole('radio', { name: 'In support' })).toBeChecked();
+  await expect(join.getByRole('radio', { name: 'As context' })).toBeEnabled();
+  await page.screenshot({ path: 'test-results/references-dialog.png' });
+  await dialog(page).getByTestId('reference-confirm').click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(status(page)).toHaveText('Module Reference Steering added.');
+  await expect.poll(() => revision(page)).toBe(2);
+  expect(await nodes(page)).toBe(before + 1);
+  expect(await selectedNode(page)).toEqual(['moduleReference', 'Steering', 'pkg_steering']);
+  // Nothing goes under it: its menu adds nothing.
+  const under = await menuOf(page, (await hook(page)).selected!);
+  await expect(under.getByRole('menuitem', { name: /^Add / })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // One undo takes it back.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  expect(await nodes(page)).toBe(before);
+});
+
+test('under a strategy a module reference is added as context only', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const menu = await menuOf(page, 'S1');
+  await menu.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
+  await expect(dialog(page)).toHaveAccessibleName('Add a module reference under S1');
+  const join = dialog(page).getByTestId('reference-join');
+  await expect(join.getByRole('radio', { name: 'As context' })).toBeChecked();
+  await expect(join.getByRole('radio', { name: /In support/ })).toBeDisabled();
+  await dialog(page).getByTestId('reference-confirm').click();
+  await expect(dialog(page)).toBeHidden();
+  await expect(status(page)).toHaveText('Module Reference Braking added.');
+  const state = await hook(page);
+  const line = state.diagram!.diagram.edges.find((edge) => edge.to === state.selected);
+  expect([line?.from, line?.kind]).toEqual(['S1', 'inContextOf']);
+});
+
+test('the dialog and the menu are in Japanese', async ({ page }) => {
+  await opened(page, '&theme=light&lang=ja');
+  const menu = await menuOf(page, 'G2');
+  await menu.getByRole('menuitem', { name: 'モジュール参照を追加…' }).click();
+  await expect(dialog(page)).toHaveAccessibleName('G2 の下にモジュール参照を追加');
+  await expect(dialog(page).getByTestId('reference-join').getByRole('radio', { name: '支持として' })).toBeChecked();
+});

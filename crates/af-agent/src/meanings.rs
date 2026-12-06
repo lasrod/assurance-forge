@@ -336,6 +336,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-016",
         "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes.",
     ),
+    // Module and contract references (modular plan M8, MX17).
+    (
+        "AF-GSN-017",
+        "The first element is a module or contract reference with a line from it to the second: in GSN nothing is joined under a reference, which stands for the whole argument of the module it names, developed there (GSN v3 Table 1:4-1, Table 1:4-2). Repaired by removing the line.",
+    ),
+    (
+        "AF-GSN-018",
+        "The first element has the second, a contract reference, as its context: in GSN a contract reference only supports a goal (GSN v3 Table 1:4-2, goal-to-contract_reference under SupportedBy). Repaired by removing the line.",
+    ),
+    (
+        "AF-GSN-019",
+        "The module reference names the module that holds it, or one that holds that module, or one whose own module references lead back to one of those: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -532,6 +545,20 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-073",
         "The element's module has an interface, and no interface of it publishes the element, so no away element cites it (GSN v3 2:9.6.7): make it public first (setPublic), in its own module.",
     ),
+    // A module reference added, and what is refused near one (W68, W69;
+    // modular plan M8), as propose's refusal names it.
+    (
+        "AF-EDIT-074",
+        "The element is a module or contract reference: nothing is added, moved or connected under it and it is not challenged, since it stands for the whole argument of the module it names (GSN v3 Table 1:4-2 lists no line from it).",
+    ),
+    (
+        "AF-EDIT-075",
+        "The element is a module or contract reference, whose identifier is the module's or contract's it names: rename that module instead (renameModule). Its name and statement are its own and can be set.",
+    ),
+    (
+        "AF-EDIT-076",
+        "A module reference names another module than the one it goes into, not one that holds that one, and not one whose module references lead back to either, whose argument would then support itself (GSN v3 1:4.3.7); or no module of the case can be named from there.",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (
@@ -660,6 +687,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-021",
         "The element is a citation whose declaration is neither asCited nor the kind of the element it cites, so it is drawn neutral rather than as an away element.",
+    ),
+    (
+        "AF-VIEW-022",
+        "The element is a contract reference: the contract module it names (an argument package binding) is not drawn yet, so it does not open. The reference itself is drawn.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

@@ -203,7 +203,9 @@ fn found<'v>(
         | Rule::LeafHasContext
         | Rule::NotContextual
         | Rule::StrategySupportedByNonGoal
-        | Rule::AwayDeveloped => line().into_iter().collect(),
+        | Rule::AwayDeveloped
+        | Rule::ReferenceDeveloped
+        | Rule::ContractAsContext => line().into_iter().collect(),
         // W27 where it can be made; under a Strategy, which W27 does not
         // repair (U7), and wherever else it cannot, the line goes.
         Rule::ContextualSupports => {
@@ -264,7 +266,8 @@ fn found<'v>(
         Rule::StrategyUnsupported
         | Rule::PatternNotation
         | Rule::AwayTextDiffers
-        | Rule::AwayNotPublished => Vec::new(),
+        | Rule::AwayNotPublished
+        | Rule::ReferenceToOwnModule => Vec::new(),
         // W65 (TP20): in a case, the ball goes, with its label.
         Rule::BallOnInstantiated if !pattern => {
             match (finding.relationship.as_deref(), finding.nodes.as_slice()) {

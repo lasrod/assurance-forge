@@ -62,6 +62,15 @@ pub struct OffDiagramOverlap {
     pub other: String,
 }
 
+/// A module or contract reference's tab (GSN v3 Table 1:4-1) that does not
+/// adjoin its rectangle where the table draws it, lies outside the node's
+/// bounds, or is drawn over the node's text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabMisplaced {
+    /// The SACM id of the node.
+    pub node: String,
+}
+
 /// What [`check`] found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
@@ -81,6 +90,8 @@ pub struct Report {
     pub public_overlaps: Vec<PublicOverlap>,
     /// Off-diagram decorators drawn over another node or crossed by a line.
     pub off_diagram_overlaps: Vec<OffDiagramOverlap>,
+    /// Reference tabs not where Table 1:4-1 draws them.
+    pub tabs_misplaced: Vec<TabMisplaced>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
     /// The total length of every edge's line, in CSS px.
@@ -93,7 +104,8 @@ impl Report {
     /// No overlap, no line through a node, no text outside its shape, no
     /// ball or label over a node or an assurance claim point, no public
     /// decorator over its node's text or across its outline, no
-    /// off-diagram decorator over another node or under a line.
+    /// off-diagram decorator over another node or under a line, and every
+    /// reference's tab where Table 1:4-1 draws it.
     pub fn is_valid(&self) -> bool {
         self.node_overlaps.is_empty()
             && self.edge_node_intersections.is_empty()
@@ -101,6 +113,7 @@ impl Report {
             && self.ball_overlaps.is_empty()
             && self.public_overlaps.is_empty()
             && self.off_diagram_overlaps.is_empty()
+            && self.tabs_misplaced.is_empty()
     }
 }
 
@@ -125,6 +138,11 @@ pub fn check(diagram: &Diagram) -> Report {
     for node in &diagram.nodes {
         if !public_clear(node) {
             report.public_overlaps.push(PublicOverlap {
+                node: node.id.clone(),
+            });
+        }
+        if !tabs_placed(node) {
+            report.tabs_misplaced.push(TabMisplaced {
                 node: node.id.clone(),
             });
         }
@@ -178,7 +196,13 @@ pub fn check(diagram: &Diagram) -> Report {
             if node.id == edge.from || (!edge.to_relationship && node.id == edge.to) {
                 continue;
             }
-            if passes_through(points, &edge.bounds, node) {
+            if passes_through(points, &edge.bounds, node)
+                || node
+                    .shape
+                    .tabs()
+                    .iter()
+                    .any(|tab| crosses_box(points, &edge.bounds, tab))
+            {
                 report.edge_node_intersections.push(Intersection {
                     relationship: edge.relationship.clone(),
                     node: node.id.clone(),
@@ -201,7 +225,7 @@ pub fn check(diagram: &Diagram) -> Report {
             drawn.push(label.rough_box());
         }
         for node in &diagram.nodes {
-            if drawn.iter().any(|rect| rect.overlaps(&node.bounds)) {
+            if drawn.iter().any(|rect| node.covered_by(rect)) {
                 report.ball_overlaps.push(BallOverlap {
                     relationship: edge.relationship.clone(),
                     node: node.id.clone(),
@@ -318,6 +342,64 @@ fn public_clear(node: &DiagramNode) -> bool {
         let all_in = points.iter().all(|point| within(node, *point, 0.01));
         let all_out = points.iter().all(|point| !within(node, *point, -0.5));
         inside_bounds && !over && (all_in || all_out)
+    })
+}
+
+/// Whether a module or contract reference's tabs adjoin its rectangle as
+/// Table 1:4-1 draws them: the first above its top left corner, a contract
+/// reference's second below its bottom right; each no wider than the
+/// rectangle, inside the node's bounds and clear of its text. True for any
+/// other node.
+fn tabs_placed(node: &DiagramNode) -> bool {
+    use crate::model::ShapeKind;
+    let tabs = node.shape.tabs();
+    let expected = match node.shape.kind {
+        ShapeKind::ModuleReference { .. } => 1,
+        ShapeKind::ContractReference { .. } => 2,
+        _ => return tabs.is_empty(),
+    };
+    let r = node.shape.rect;
+    let near = |a: f32, b: f32| (a - b).abs() <= 0.01;
+    let adjoins = |index: usize, tab: &Rect| {
+        if index == 0 {
+            near(tab.x, r.x) && near(tab.bottom(), r.y)
+        } else {
+            near(tab.right(), r.right()) && near(tab.y, r.bottom())
+        }
+    };
+    tabs.len() == expected
+        && tabs.iter().enumerate().all(|(index, tab)| {
+            adjoins(index, tab)
+                && tab.width > 0.0
+                && tab.height > 0.0
+                && tab.width < r.width
+                && tab.x >= node.bounds.x
+                && tab.y >= node.bounds.y
+                && tab.right() <= node.bounds.right()
+                && tab.bottom() <= node.bounds.bottom()
+                && !node.text.iter().any(|line| line.rough_box().overlaps(tab))
+        })
+}
+
+/// Whether the line runs more than a pixel inside the box `area`.
+fn crosses_box(points: &[Point], bounds: &Rect, area: &Rect) -> bool {
+    let inner = Rect {
+        x: area.x + 1.0,
+        y: area.y + 1.0,
+        width: (area.width - 2.0).max(0.0),
+        height: (area.height - 2.0).max(0.0),
+    };
+    if !bounds.overlaps(&inner) {
+        return false;
+    }
+    points.windows(2).any(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        let steps = (b.x - a.x).hypot(b.y - a.y).ceil().max(1.0) as usize;
+        (0..=steps).any(|step| {
+            let t = step as f32 / steps as f32;
+            let (x, y) = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            x > inner.x && x < inner.right() && y > inner.y && y < inner.bottom()
+        })
     })
 }
 

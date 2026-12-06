@@ -1111,6 +1111,55 @@ fn a_module_added_renamed_or_removed_reaches_propose() {
 }
 
 #[test]
+fn a_module_reference_reaches_propose_and_the_element_says_what_it_names() {
+    // A module reference (W68, M8) is proposed as the add menu makes it,
+    // which needs the application; element says what one names (MX17).
+    let folder = scratch("references", &["modular-references.sacm.xmi"]);
+    let dir = instances("references");
+    let _app = application(&dir, "modular-references.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let element = client.answered("element", json!({ "id": "ref_contract" }));
+    assert_eq!(element["node"]["kind"], "contractReference", "{element}");
+    assert_eq!(element["names"]["id"], "contract_brakes", "{element}");
+    assert_eq!(element["names"]["name"], "BrakingContract", "{element}");
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [
+                { "command": "addModuleReference", "parent": "G2", "module": "pkg_steering", "asContext": false },
+                { "command": "addModuleReference", "parent": "S1", "module": "pkg_steering", "asContext": true }
+            ],
+            "state": state
+        }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
+    // A module that holds the parent is not named, and the refusal says why.
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "addModuleReference", "parent": "G2", "module": "pkg_vehicle", "asContext": false }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-076"), "{said}");
+    assert!(said.to_string().contains("support itself"), "{said}");
+    // Nothing goes under a reference.
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "add", "parent": "ref_braking", "kind": "Goal", "package": null }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-074"), "{said}");
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
     // An away goal, solution, context, assumption or justification (W60 to
     // W63, W66) is proposed as the add menu makes it, which needs the

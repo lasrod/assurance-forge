@@ -720,6 +720,13 @@ impl Core {
                 module: away.module_name.clone(),
                 package: away.package.clone(),
             }),
+            reference: node
+                .reference
+                .as_ref()
+                .map(|reference| contract::ElementReference {
+                    names: reference.names.clone(),
+                    identifier: reference.identifier.clone(),
+                }),
             public: node.public,
             public_refusal: public_refusal.map(|refusal| refusal.code().to_owned()),
             public_cited_by: if public_refusal == Some(commands::Refusal::PublicCitedByAway) {
@@ -1342,9 +1349,42 @@ impl Core {
                     id: module.package,
                     identifier: module.identifier,
                     interface: module.interface,
+                    referable: module.referable,
                 })
                 .collect(),
+            reference: contract::ReferenceChoice {
+                refusal: code(choices.reference.refusal),
+                context_refusal: code(choices.reference.context_refusal),
+            },
         })
+    }
+
+    /// Adds a module reference under the node `parent`, naming the argument
+    /// package `module` (W68): in support of a Goal, by evidence, or as
+    /// context of a Goal or a Strategy when `as_context`. `revision` is the
+    /// one the add menu was made for: another is refused (AF-EDIT-009). The
+    /// reference is the element answered.
+    pub fn add_module_reference(
+        &mut self,
+        parent: &str,
+        module: &str,
+        as_context: bool,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open
+            .session
+            .add_module_reference(&open.view, parent, module, as_context)
+        {
+            Ok((added, record)) => self.changed(&record, Some(added.element)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
     }
 
     /// Adds an away element of `kind` under the node `parent`, citing the

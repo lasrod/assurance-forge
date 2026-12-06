@@ -60,6 +60,14 @@ fn away(away: &af_gsn::view::Away) -> af_agent::Away {
     }
 }
 
+/// What a module or contract reference names, as an agent reads it (MX17).
+fn names(reference: &af_gsn::view::Reference) -> af_agent::Names {
+    af_agent::Names {
+        id: reference.names.clone(),
+        name: reference.identifier.clone(),
+    }
+}
+
 /// One more of `name` in `counts`, in the order first met.
 fn tally(counts: &mut Vec<af_agent::Count>, name: &str) {
     match counts.iter_mut().find(|count| count.name == name) {
@@ -812,6 +820,7 @@ impl Core {
             marks,
             evidence,
             away: node.away.as_ref().map(away),
+            names: node.reference.as_ref().map(names),
         })))
     }
 
@@ -857,6 +866,11 @@ impl Core {
             .flat_map(|view| &view.nodes)
             .filter_map(|node| Some((node.id.as_str(), node.away.as_ref()?)))
             .collect();
+        let references: HashMap<&str, &af_gsn::view::Reference> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter_map(|node| Some((node.id.as_str(), node.reference.as_ref()?)))
+            .collect();
         let mut balls: HashMap<&str, &af_gsn::view::Multiplicity> = HashMap::new();
         for edge in view.into_iter().flat_map(|view| &view.edges) {
             if let (false, Some(ball)) = (edge.to_relationship, &edge.multiplicity) {
@@ -890,6 +904,7 @@ impl Core {
                 public: public.contains(row.id.as_str()),
                 multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
                 away: aways.get(row.id.as_str()).map(|repeated| away(repeated)),
+                names: references.get(row.id.as_str()).map(|named| names(named)),
             });
         }
         let (rows, next) = page(

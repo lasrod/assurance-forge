@@ -499,6 +499,8 @@ fn kind_class(kind: NodeKind) -> &'static str {
         NodeKind::Context => "af-context",
         NodeKind::Assumption => "af-assumption",
         NodeKind::Justification => "af-justification",
+        NodeKind::ModuleReference => "af-module-reference",
+        NodeKind::ContractReference => "af-contract-reference",
         NodeKind::Neutral => "af-neutral-node",
     }
 }
@@ -507,6 +509,14 @@ fn shape(node: &DiagramNode) -> Element {
     let r = node.shape.rect;
     match node.shape.kind {
         ShapeKind::Rectangle => rect("af-shape", r),
+        // Table 1:4-1: the rectangle, and its tab or tabs adjoining it.
+        ShapeKind::ModuleReference { .. } | ShapeKind::ContractReference { .. } => {
+            let mut g = Element::new("g").child(rect("af-shape", r));
+            for tab in node.shape.tabs() {
+                g = g.child(rect("af-shape af-tab", tab));
+            }
+            g
+        }
         ShapeKind::Neutral => rect("af-shape af-neutral", r),
         ShapeKind::RoundedRectangle { radius } => rect("af-shape", r)
             .with("rx", num(radius))

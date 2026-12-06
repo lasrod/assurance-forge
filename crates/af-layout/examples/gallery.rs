@@ -126,7 +126,7 @@ fn picture(
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 13] = [
+const FIXTURES: [(&str, &str, &str); 14] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -176,6 +176,11 @@ const FIXTURES: [(&str, &str, &str); 13] = [
         "modular.sacm.xmi",
         "en",
         "modules: away goals, assumptions, justifications, solutions and contexts, through an interface too, the public decorator on what the interface publishes, and citations drawn neutral",
+    ),
+    (
+        "modular-references.sacm.xmi",
+        "en",
+        "module and contract references: in support of a goal, as context of a goal and of a strategy",
     ),
     (
         "gallery-roots-and-cycle.sacm.xmi",

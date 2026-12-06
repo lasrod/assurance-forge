@@ -232,6 +232,13 @@ sccg: ElementSccg | null,
  */
 away: ElementAway | null, 
 /**
+ * A module or contract reference (R27, R28): what it names. Its
+ * identifier is that module's or contract's (MX5), changed there
+ * (`AF-EDIT-075`); its name and statement are its own. Null for any
+ * other node.
+ */
+reference: ElementReference | null, 
+/**
  * The public decorator (R26): an interface of its module publishes it.
  */
 public: boolean, 
@@ -356,7 +363,7 @@ code: string,
  */
 end: string | null, };
 
-export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "neutral";
+export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "neutral";
 
 export type Outline = { 
 /**
@@ -411,7 +418,7 @@ export type Point = { x: number, y: number, };
 
 export type Rect = { x: number, y: number, width: number, height: number, };
 
-export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "neutral", rect: Rect, };
+export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "moduleReference", rect: Rect, tab: Rect, } | { "type": "contractReference", rect: Rect, tab: Rect, bottomTab: Rect, } | { "type": "neutral", rect: Rect, };
 
 export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module" | "offDiagram";
 
@@ -587,6 +594,12 @@ terms: Array<TermMark>, decorators: Array<Decorator>,
  */
 away: AwayMark | null, 
 /**
+ * A module reference (R27): the SACM id of the argument package it
+ * names, whose diagram a click on its tab opens. Null for any other
+ * node, a contract reference included (`AF-VIEW-022`).
+ */
+opensModule: string | null, 
+/**
  * Everything drawn for the node. No two nodes' bounds overlap.
  */
 bounds: Rect, };
@@ -711,7 +724,27 @@ elements: Array<AwayCandidate>,
  * An interface implements it, so `elements` lists only what an
  * interface publishes (MX6 c, MX16): the dialog says so.
  */
-interface: boolean, };
+interface: boolean, 
+/**
+ * A module reference under the node may name it (W68): it is not the
+ * parent's module, does not hold it, and its module references do not
+ * lead back to either (`AF-EDIT-076`).
+ */
+referable: boolean, };
+
+export type ReferenceChoice = { 
+/**
+ * Why it cannot be added in support, by evidence, or null:
+ * `AF-EDIT-001` to `AF-EDIT-006` as an add, `AF-EDIT-011` (support
+ * under a Strategy), `AF-EDIT-066` (under an away element),
+ * `AF-EDIT-074` (under a reference), `AF-EDIT-076` (no module it may
+ * name).
+ */
+refusal: string | null, 
+/**
+ * Why it cannot be added as context, or null, with the same codes.
+ */
+contextRefusal: string | null, };
 
 export type AwayChoices = { revision: number, 
 /**
@@ -723,7 +756,11 @@ kinds: Array<AwayChoice>,
  * Every module of the case other than the parent's, in document order,
  * each with the elements one of them may cite, possibly none (MX6).
  */
-modules: Array<AwayModule>, };
+modules: Array<AwayModule>, 
+/**
+ * The module reference (W68).
+ */
+reference: ReferenceChoice, };
 
 export type RemovalCiter = { 
 /**
@@ -767,6 +804,18 @@ module: string,
  * in module" shows its diagram with `cites` selected (MX14).
  */
 package: string, };
+
+export type ElementReference = { 
+/**
+ * The SACM id of the argument package a module reference names, which
+ * "Open module" shows; of the argument package binding a contract
+ * reference names, which is not drawn yet (`AF-VIEW-022`).
+ */
+names: string, 
+/**
+ * Its module or contract identifier (MX5), the one drawn.
+ */
+identifier: string, };
 
 export type RemovalNode = { 
 /**

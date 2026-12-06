@@ -291,5 +291,14 @@
     ],
     "element": "G2",
     "public": true
+  },
+  {
+    "asContext": false,
+    "command": "addModuleReference",
+    "created": [
+      "new33"
+    ],
+    "module": "AP2",
+    "parent": "G1"
   }
 ]

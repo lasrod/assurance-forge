@@ -247,6 +247,8 @@ export function toDiagram(viewport: Viewport, x: number, y: number): Point {
 export function insideShape(node: DiagramNode, point: Point): boolean {
   const shape = node.shape;
   const { x, y, width, height } = shape.rect;
+  // A module or contract reference's tabs are its shape too.
+  if (referenceTabs(node).some((tab) => within(tab, point))) return true;
   if (point.x < x || point.x > x + width || point.y < y || point.y > y + height) return false;
   switch (shape.type) {
     case 'ellipse':
@@ -277,6 +279,25 @@ export function insideShape(node: DiagramNode, point: Point): boolean {
     default:
       return true;
   }
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+function within(rect: Box, point: Point): boolean {
+  return point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+}
+
+/**
+ * The smaller rectangles a module reference (one, at the top left) and a
+ * contract reference (two, at the top left and bottom right) have adjoining
+ * their rectangle (GSN v3 Table 1:4-1), as the core placed them; none for
+ * any other shape.
+ */
+export function referenceTabs(node: DiagramNode): Box[] {
+  const shape = node.shape;
+  if (shape.type === 'moduleReference') return [shape.tab];
+  if (shape.type === 'contractReference') return [shape.tab, shape.bottomTab];
+  return [];
 }
 
 /** The node under the canvas point (`x`, `y`) in CSS px: the one drawn last, on top. */
@@ -430,6 +451,23 @@ export function hitPackage(diagram: Diagram, viewport: Viewport, x: number, y: n
       point.y <= line.baseline + line.size * 0.3,
   );
   return on ? node.package : null;
+}
+
+/**
+ * The module a module reference names, when its tab or, near enough to
+ * read, its module identifier is under the canvas point: a click there
+ * opens that module's diagram (R27). Null anywhere else, and on a contract
+ * reference, whose contract module is not drawn (AF-VIEW-022).
+ */
+export function hitModuleReference(diagram: Diagram, viewport: Viewport, x: number, y: number): string | null {
+  const node = hitTest(diagram, viewport, x, y);
+  if (!node?.opensModule) return null;
+  const point = toDiagram(viewport, x, y);
+  const lines = isFar(node, viewport.scale) ? [] : node.text.filter((line) => line.role === 'identifier');
+  const on =
+    referenceTabs(node).some((tab) => within(tab, point)) ||
+    lines.some((line) => within({ x: line.x, y: line.baseline - line.size, width: line.width, height: line.size * 1.3 }, point));
+  return on ? node.opensModule : null;
 }
 
 /**
@@ -941,6 +979,12 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
     case 'neutral':
       context.rect(x, y, width, height);
       break;
+    case 'moduleReference':
+    case 'contractReference':
+      // The rectangle and its tabs, filled and outlined as one shape.
+      context.rect(x, y, width, height);
+      for (const tab of referenceTabs(node)) context.rect(tab.x, tab.y, tab.width, tab.height);
+      break;
     case 'parallelogram':
       context.moveTo(x + shape.skew, y);
       context.lineTo(x + width, y);
@@ -1090,8 +1134,9 @@ function drawNode(
     context.fillStyle = metadata ? palette.secondary : palette.text;
     context.font = `${line.weight} ${line.size}px ${metadata ? families.identifier : families.text}`;
     context.fillText(line.text, line.x, line.baseline);
-    // The other package's name opens it: drawn as a link is.
-    if (line.role === 'package') {
+    // The other package's name opens it, as a module reference's module
+    // identifier opens its module: drawn as a link is.
+    if (line.role === 'package' || (line.role === 'identifier' && node.opensModule)) {
       context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
     }
   }
