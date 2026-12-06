@@ -77,7 +77,7 @@ await page.getByRole('menuitem', { name: 'View', exact: true }).click();
 await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
 const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
 await dialog.getByRole('checkbox').click();
-await dialog.getByTestId('agents-state').filter({ hasText: 'On:' }).waitFor();
+await dialog.getByRole('checkbox', { checked: true }).waitFor();
 await dialog.getByTestId('agents-close').click();
 
 // The user answers each question Once, as it comes.

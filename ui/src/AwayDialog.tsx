@@ -6,7 +6,7 @@
 // (GSN v3 §1:4.3.8), chosen as the module reference dialog's join is (R5 of
 // docs/roadmap/ui-text.md). A refusal is shown and the dialog stays.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { AwayCandidate, AwayChoice, AwayChoices, ElementKind, NodeKind } from './core/Core';
 import { reasonPhrase } from './addMenu';
 import { Button, Dialog, Field, HelpTip, SegmentedControl, Select, Table, type SelectItem, type TableColumn } from './design';
@@ -236,6 +236,7 @@ function AwayDialogBody({
   const [elementId, setElementId] = useState<string | null>(() => rows[0]?.element.id ?? null);
   const chosen = rows.find((row) => row.element.id === elementId) ?? null;
   const [asContext, setAsContext] = useState(join.asContext);
+  const moduleSelect = useRef<HTMLDivElement>(null);
   const published = interfaceHint(modules, moduleId, t);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -289,16 +290,21 @@ function AwayDialogBody({
         <div className="af-away-bar">
           <div>
             {/* MX6: with an interface, only what it publishes is cited;
-                said behind a (?) by Module, which still names the select. */}
+                said behind a (?) by Module, which still names the select;
+                pressed, the label seen focuses it as the select's own does. */}
             {published && (
               <span className="af-mark-legend af-away-module-legend">
-                <span className="datum-field-label" aria-hidden>
+                <span
+                  className="datum-field-label"
+                  aria-hidden
+                  onClick={() => moduleSelect.current?.querySelector<HTMLButtonElement>('.datum-select')?.focus()}
+                >
                   {t('awayModule')}
                 </span>
                 <HelpTip label={t('awayPublishedAbout')} text={published} data-testid="away-published-hint" />
               </span>
             )}
-            <div data-testid="away-module">
+            <div ref={moduleSelect} data-testid="away-module">
               <Select
                 label={t('awayModule')}
                 hideLabel={published !== null}

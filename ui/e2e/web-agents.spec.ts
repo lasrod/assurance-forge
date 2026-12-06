@@ -153,7 +153,8 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   page.on('websocket', (socket) => dialled.push(socket.url()));
   await opened(page, port);
   const dialog = await agentsDialog(page);
-  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked();
+  await expect(dialog.getByTestId('agents-state')).toHaveText('');
   await expect(dialog.getByTestId('agents-pairing')).toHaveCount(0);
   await shot(page, 'off-light-en');
   expect(dialled).toEqual([]);

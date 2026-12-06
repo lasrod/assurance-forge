@@ -35,12 +35,21 @@ test('Agents (MCP) is off until the user turns it on, and is kept per user', asy
   await opened(page);
   await viewMenu(page, 'Agents (MCP)…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  await expect(dialog).toContainText('Assurance Forge holds no API key and calls no AI service');
-  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  // What agents can do is behind a (?) by the checkbox (DAg1); the checkbox
+  // says on or off, and the line under it nothing more (DAg3).
+  const about = dialog.getByTestId('agents-tip');
+  await about.getByRole('button', { name: 'About agents' }).click();
+  await expect(await toggletipSaid(about)).toHaveText(
+    'Agents you run yourself, such as Claude Code, can read this case and file findings. Each asks you first.',
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Let my agents reach this case' })).not.toBeChecked();
+  await expect(dialog.getByTestId('agents-state')).toHaveText('');
   await expect(dialog.getByTestId('agents-none')).toHaveText('No agent has called yet.');
   expect(await setting(page)).toEqual({ on: false, always: [] });
   await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).check();
-  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  await expect(dialog.getByTestId('agents-state')).toHaveText('');
   expect(await setting(page)).toEqual({ on: true, always: [] });
   await dialog.getByTestId('agents-close').click();
   await expect(dialog).toHaveCount(0);
@@ -352,9 +361,9 @@ test('turning agents on as the page starts is not undone by the setting kept', a
   await viewMenu(page, 'Agents (MCP)…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await dialog.getByRole('checkbox').click();
-  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
   await page.waitForTimeout(2000);
-  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
   expect(await setting(page)).toEqual({ on: true, always: [] });
 });
 
@@ -366,7 +375,7 @@ test('no agent is named once the user turns agents off', async ({ page }) => {
   await page.evaluate(() => window.__assuranceForgeAgents!.request('Claude Code', 'review_packet', null));
   await expect(page.getByTestId('agent-connected')).toHaveText('Agent: Claude Code');
   await dialog.getByRole('checkbox').uncheck();
-  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked();
   await expect(page.getByTestId('agent-connected')).toHaveCount(0);
   expect(await setting(page)).toEqual({ on: false, always: [] });
 });
@@ -402,11 +411,11 @@ test('the browser offers Agents (MCP) with its own link, off and dialling nothin
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await viewMenu(page, 'Agents (MCP)…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked();
   await expect(page.getByTestId('agent-connected')).toHaveCount(0);
   expect(dialled).toEqual([]);
   // The box follows once the core's worker has the setting, a moment later.
-  await dialog.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).click();
+  await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
   await expect(dialog.getByRole('checkbox')).toBeChecked();
   await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
   await expect.poll(() => dialled[0]).toBe('ws://127.0.0.1:47611/');

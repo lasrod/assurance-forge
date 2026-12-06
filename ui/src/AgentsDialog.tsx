@@ -58,13 +58,9 @@ export function AgentsDialog({
   onClose: () => void;
 }) {
   const pairing = agents.on ? (agents.pairing ?? null) : null;
-  const state = !agents.on
-    ? t('agentsOff')
-    : agents.failed
-      ? t('agentsFailed', { code: agents.failed })
-      : pairing
-        ? pairingText(pairing, t)
-        : t('agentsListening');
+  // The checkbox says on or off; the line says only what it does not: a
+  // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
+  const state = !agents.on ? '' : agents.failed ? t('agentsFailed', { code: agents.failed }) : pairing ? pairingText(pairing, t) : '';
   return (
     <Dialog
       title={t('agentsTitle')}
@@ -79,9 +75,10 @@ export function AgentsDialog({
         </Button>
       )}
     >
-      <p>{t('agentsIntro')}</p>
+      {/* What agents can do, behind a (?) by the checkbox (DAg1). */}
       <Checkbox
         label={t('agentsOn')}
+        toggletip={<HelpTip label={t('agentsAbout')} text={t('agentsTip')} data-testid="agents-tip" />}
         checked={agents.on}
         data-testid="agents-on"
         onChange={(event) => onSet(event.target.checked)}

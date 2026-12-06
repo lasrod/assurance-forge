@@ -186,6 +186,9 @@ test('with an interface, the add-away dialog offers only what it publishes, and 
   await published.getByRole('button', { name: 'About the elements listed' }).click();
   await expect(await toggletipSaid(published)).toHaveText('Only its public elements are listed.');
   await page.keyboard.press('Escape');
+  // The label seen beside it focuses the select, as the select's own does.
+  await dialog(page).locator('.af-away-module-legend').getByText('Module', { exact: true }).click();
+  await expect(moduleField(page)).toBeFocused();
   // Steering has none: all its goals, and no word of an interface.
   await moduleField(page).click();
   await listbox(page).getByRole('option', { name: /^Steering/ }).click();
