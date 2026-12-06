@@ -150,6 +150,8 @@ for (const [name, size, width, query] of [
   test(`a row nested under its finding keeps its label readable beside long tags: ${name}`, async ({ page }) => {
     await opened(page, { report: nested(), size, width, query });
     await expect(rows(page)).toHaveText([/^P1 · /, /^P3 · /, /^F1 · /, /^P2 · /]);
+    // The list beside the detail, as in the issue: not one pane at a time.
+    await expect(page.getByTestId('review-detail')).toBeVisible();
     const p2 = row(page, 'P2');
     await expect(p2).toHaveAttribute('data-level', '2');
     await expect(p2).toContainText(query === '&lang=en' ? 'after P1' : 'P1 の後');
