@@ -669,6 +669,48 @@ fn every_problem_of_every_sample_has_a_meaning() {
     assert!(unworded.is_empty(), "{unworded:?}");
 }
 
+#[test]
+fn k4_an_agent_sees_support_between_modules_with_its_meaning() {
+    let mut core = opened_sample("cross-module-checks.sacm.xmi");
+    let Answer::Problems(errors) = answer(
+        &mut core,
+        Request::Problems(ProblemsRequest {
+            severity: Some(vec!["error".to_owned()]),
+            ..ProblemsRequest::default()
+        }),
+    ) else {
+        panic!("problems");
+    };
+    let codes: Vec<&str> = errors.rows.iter().map(|row| row.code.as_str()).collect();
+    assert!(codes.contains(&"AF-GSN-025"), "{codes:?}");
+    assert!(codes.contains(&"AF-GSN-026"), "{codes:?}");
+    let contract = errors
+        .rows
+        .iter()
+        .find(|row| row.code == "AF-GSN-026")
+        .expect("found");
+    assert!(
+        contract
+            .arguments
+            .iter()
+            .any(|argument| argument.name == "contract" && argument.value == "SteeringContract"),
+        "{contract:?}"
+    );
+    // af-mcp adds each code's meaning (MF15).
+    let mut sent = serde_json::to_value(&errors).expect("serialized");
+    af_agent::explain(&mut sent);
+    for row in sent["rows"].as_array().expect("rows") {
+        if row["code"] == "AF-GSN-025" || row["code"] == "AF-GSN-026" {
+            assert!(
+                row["meaning"]
+                    .as_str()
+                    .is_some_and(|meaning| meaning.contains("1:4.")),
+                "{row}"
+            );
+        }
+    }
+}
+
 // ===== Proposals from an agent (milestone 5, step 2, DL8, DL9) =====
 
 /// The `state` of the case as an agent reads it (MF13).

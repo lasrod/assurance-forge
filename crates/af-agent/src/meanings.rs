@@ -387,6 +387,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-024",
         "An away element of a contract module cites an element that no interface taking part in the contract publishes: a contract module's references can only be made to elements in the interfaces of the modules it relates (GSN v3 1:4.7.3). No repair is offered: the module's author publishes the element, or the contract cites another.",
     ),
+    // Support between modules (contracts plan K4, CA12).
+    (
+        "AF-GSN-025",
+        "Circular support across modules: the elements support each other, or the one supports itself, through away elements, module or contract references, or contracts, so none of them is established. Support is followed from an away element to the element it cites, from a reference to the goals it stands for, and from the goal a contract's top away goal cites into the contract. A module may support another and be supported by it only through separate branches (GSN v3 1:4.5.2, 2:9.4.2 step 1). A circle of SupportedBy lines alone is AF-GSN-001. No repair is offered.",
+    ),
+    (
+        "AF-GSN-026",
+        "The goal is cited by the top away goal of the contract module named, as the goal requiring support, yet it is supported in its own module: a goal supported by contract must not be decomposed in its host module (GSN v3 1:4.3.2, 2:9.4.3). A contract reference under it is not counted. No repair is offered: the author removes the support, or the contract cites another goal.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",

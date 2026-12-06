@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_cross_module_checks">
+  <name content="CrossModuleChecks" />
+  <description xmi:id="d_case"><content><value lang="en" content="Support between modules that goes round in a circle, and a goal a contract cites as needing support that is already supported in its own module." /><value lang="ja" content="モジュールの間で循環する支持と、契約が支持を要するゴールとして引用しているのに自身のモジュールで既に支持されているゴール。" /></content></description>
+  <!-- The vehicle module: its braking goal is supported by the braking module's goal, through an away goal. -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G1">
+      <name content="VehicleSafe" />
+      <taggedValue xmi:id="tv_v_G1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G1" /></content></taggedValue>
+      <description xmi:id="d_v_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="v_S1">
+      <name content="ByFunction" />
+      <taggedValue xmi:id="tv_v_S1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="S1" /></content></taggedValue>
+      <description xmi:id="d_v_S1"><content><value lang="en" content="Argument over each vehicle function." /><value lang="ja" content="車両の各機能についての論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G2">
+      <name content="BrakingSafe" />
+      <taggedValue xmi:id="tv_v_G2"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G2" /></content></taggedValue>
+      <description xmi:id="d_v_G2"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G3">
+      <name content="SteeringSafe" />
+      <taggedValue xmi:id="tv_v_G3"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G3" /></content></taggedValue>
+      <description xmi:id="d_v_G3"><content><value lang="en" content="Steering is acceptably safe." /><value lang="ja" content="操舵は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="v_Sn1">
+      <name content="SteeringTests" />
+      <taggedValue xmi:id="tv_v_Sn1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn1" /></content></taggedValue>
+      <description xmi:id="d_v_Sn1"><content><value lang="en" content="Vehicle steering test report." /><value lang="ja" content="車両の操舵試験報告書。" /></content></description>
+    </argumentElement>
+    <!-- An away goal citing the braking module's top goal directly (R19; that module has no interface, so anything of it may be cited). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_away_braking" isCitation="true" citedElement="b_G1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="v_inf_functions" source="v_G2 v_G3" target="v_G1" reasoning="v_S1">
+      <name content="v_inf_functions" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="v_inf_braking" source="v_away_braking" target="v_G2">
+      <name content="v_inf_braking" />
+    </argumentElement>
+    <!-- G3 is argued here, by its evidence, although the steering contract cites it as the goal it supports (AF-GSN-026). -->
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="v_ev_steering" source="v_Sn1" target="v_G3">
+      <name content="v_ev_steering" />
+    </argumentElement>
+    <!-- Its interface publishes its top goal and its steering goal. -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_vehicle" implements="pkg_vehicle">
+      <name content="VehicleInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_v_G1" isCitation="true" citedElement="v_G1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_v_G3" isCitation="true" citedElement="v_G3" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- The braking module, numbered from G1 as the vehicle module is (MX22): its controller goal is supported by the vehicle's top goal, through the vehicle interface (MX9). So support goes round: Vehicle G1, S1, G2, Braking G1, G2, and back to Vehicle G1 (AF-GSN-025). -->
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_G1">
+      <name content="BrakingSystemSafe" />
+      <taggedValue xmi:id="tv_b_G1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G1" /></content></taggedValue>
+      <description xmi:id="d_b_G1"><content><value lang="en" content="The braking system stops the vehicle within the required distance." /><value lang="ja" content="制動システムは、要求される距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_G2">
+      <name content="ControllerSafe" />
+      <taggedValue xmi:id="tv_b_G2"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G2" /></content></taggedValue>
+      <description xmi:id="d_b_G2"><content><value lang="en" content="The brake controller is safe in every vehicle state." /><value lang="ja" content="ブレーキ制御器は、車両のどの状態でも安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_away_vehicle" isCitation="true" citedElement="api_v_G1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="b_inf_controller" source="b_G2" target="b_G1">
+      <name content="b_inf_controller" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="b_inf_vehicle" source="b_away_vehicle" target="b_G2">
+      <name content="b_inf_vehicle" />
+    </argumentElement>
+  </argumentPackage>
+  <!-- The steering module, with its evidence, and an interface publishing its goal. -->
+  <argumentPackage xmi:id="pkg_steering">
+    <name content="Steering" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_SG1">
+      <name content="SteeringSystemSafe" />
+      <taggedValue xmi:id="tv_s_SG1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="SG1" /></content></taggedValue>
+      <description xmi:id="d_s_SG1"><content><value lang="en" content="The steering system holds the commanded path." /><value lang="ja" content="操舵システムは、指令された経路を保つ。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="s_SSn1">
+      <name content="SteeringSystemTests" />
+      <taggedValue xmi:id="tv_s_SSn1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="SSn1" /></content></taggedValue>
+      <description xmi:id="d_s_SSn1"><content><value lang="en" content="Steering system test report." /><value lang="ja" content="操舵システムの試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="s_ev_tests" source="s_SSn1" target="s_SG1">
+      <name content="s_ev_tests" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_steering" implements="pkg_steering">
+      <name content="SteeringInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_s_SG1" isCitation="true" citedElement="s_SG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- The steering contract between the vehicle and steering interfaces (CA1 to CA3): its top away goal cites the vehicle's G3 as the goal requiring support (GSN v3 2:9.4.3), supported by an away goal citing the steering module's goal. -->
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract_steering" participantPackage="api_vehicle api_steering">
+    <name content="SteeringContract" />
+    <description xmi:id="d_contract"><content><value lang="en" content="How the steering module supports the vehicle's steering goal." /><value lang="ja" content="操舵モジュールが車両の操舵のゴールをどう支持するか。" /></content></description>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="c_away_required" isCitation="true" citedElement="api_v_G3" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="c_away_provided" isCitation="true" citedElement="api_s_SG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="c_inf" source="c_away_provided" target="c_away_required">
+      <name content="c_inf" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

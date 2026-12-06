@@ -276,7 +276,11 @@ fn found<'v>(
         | Rule::ReferenceInContract
         | Rule::ContractMarkInContract
         | Rule::PublicInContract
-        | Rule::AwayOutsideContract => Vec::new(),
+        | Rule::AwayOutsideContract
+        // Support between modules (CA12, K4): which line, citation,
+        // reference or support goes is the authors' of the modules to say.
+        | Rule::CycleAcrossModules
+        | Rule::ContractTopSupported => Vec::new(),
         // W65 (TP20): in a case, the ball goes, with its label.
         Rule::BallOnInstantiated if !pattern => {
             match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
