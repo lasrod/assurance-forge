@@ -4644,6 +4644,8 @@ fn write_refused(code: &str) -> WriteResult {
 /// each argument package's and contract module's argument view (R30), and
 /// each module of modules' architecture view (MX21, CA9), after its
 /// argument view when it mixes the two. `true` marks an architecture view.
+/// The export dialog counts the files by the same rule from the packages
+/// (`moduleFiles` in ui/src/ExportSvgDialog.tsx): a change here changes it.
 fn export_views(packages: Vec<Package>) -> Vec<(String, bool)> {
     let mut views = Vec::new();
     for package in packages {

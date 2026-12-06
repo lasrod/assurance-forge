@@ -127,7 +127,8 @@ export function ExportSvgDialog({
           {
             value: 'modules',
             label: t(files === 1 ? 'exportSvgModulesOne' : 'exportSvgModules', { count: files }),
-            unavailable: modules === 0 ? t('exportSvgNoModules') : undefined,
+            // Never offered as "(0 files)": the core refuses an export of no view (AF-EXPORT-004).
+            unavailable: modules === 0 || files === 0 ? t('exportSvgNoModules') : undefined,
           },
         ]}
         value={scope}
