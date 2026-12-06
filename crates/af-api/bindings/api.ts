@@ -421,11 +421,12 @@ kind: string, name: string | null,
  */
 elements: number, 
 /**
- * For an argument package, why it cannot be removed (W59):
- * `AF-EDIT-061` when it holds elements, `AF-EDIT-062` when something
- * outside it refers to it or into it, `AF-EDIT-063` when it is all the
- * file holds; null when it can be. Null for
- * every other package, which is not removed from the Case Explorer.
+ * For an argument package or a contract module the view draws, why it
+ * cannot be removed (W59, W73): `AF-EDIT-061` when it holds elements,
+ * `AF-EDIT-062` when something outside it refers to it or into it,
+ * `AF-EDIT-063` when it is all the file holds; null when it can be.
+ * Null for every other package, which is not removed from the Case
+ * Explorer.
  */
 removalRefusal: string | null, 
 /**
@@ -781,6 +782,23 @@ modules: Array<AwayModule>,
  * The module reference (W68).
  */
 reference: ReferenceChoice, };
+
+export type ContractParticipant = { 
+/**
+ * The argument package's SACM id, which the command names.
+ */
+id: string, 
+/**
+ * Its module identifier (MX5).
+ */
+identifier: string, 
+/**
+ * Why it cannot take part, or null: `AF-EDIT-083` when it has no
+ * interface, `AF-EDIT-071` when it has several.
+ */
+refusal: string | null, };
+
+export type ContractParticipants = { revision: number, modules: Array<ContractParticipant>, };
 
 export type RemovalCiter = { 
 /**

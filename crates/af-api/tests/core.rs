@@ -3636,13 +3636,94 @@ fn k1_a_contract_module_is_shown_and_its_reference_opens_it() {
     );
     // No error or warning: libSACM's validation and the GSN checks are
     // clean. What is left is information: the interfaces kept out (R15),
-    // and EV.1's candidates, which do not follow a contract reference yet.
+    // and EV.1's candidates.
     let problems = core.problems().expect("open").problems;
     let serious: Vec<_> = problems
         .iter()
         .filter(|problem| problem.severity != af_api::contract::ProblemSeverity::Info)
         .collect();
     assert!(serious.is_empty(), "{serious:?}");
+}
+
+#[test]
+fn k2_a_contract_module_is_made_given_away_elements_and_removed() {
+    use af_api::contract::{EditResult, ElementKind};
+    let mut core = core("en");
+    core.open(&testdata("sacm/contract.sacm.xmi"));
+    // The dialog's modules: both have an interface.
+    let participants = core.contract_participants().expect("open");
+    let offered: Vec<(&str, Option<&str>)> = participants
+        .modules
+        .iter()
+        .map(|module| (module.id.as_str(), module.refusal.as_deref()))
+        .collect();
+    assert_eq!(offered, [("pkg_vehicle", None), ("pkg_braking", None)]);
+    // Made, it is the element answered, and the Case Explorer lists it,
+    // opening it, removable while it holds nothing (W73).
+    let EditResult::Applied { element, .. } = core.add_contract_module(
+        "Second",
+        &["pkg_vehicle".to_owned(), "pkg_braking".to_owned()],
+    ) else {
+        panic!("made");
+    };
+    let k = element.expect("the contract module");
+    let row = core
+        .packages()
+        .into_iter()
+        .find(|package| package.id == k)
+        .expect("listed");
+    assert!(row.opens);
+    assert_eq!(row.removal_refusal, None);
+    // Shown, its canvas adds no element of its own (CA4)...
+    assert!(core.show_package(Some(&k)));
+    let canvas = core.add_choices(None).expect("open");
+    assert_eq!(
+        canvas.choices[0].refusal.as_deref(),
+        Some("AF-EDIT-080"),
+        "{canvas:?}"
+    );
+    assert!(canvas.choices.iter().all(|choice| choice.refusal.is_some()));
+    // ...but its top away goal, from the participants (W72).
+    let away = core.away_choices(&k).expect("open");
+    let goal = away
+        .kinds
+        .iter()
+        .find(|choice| choice.kind == ElementKind::Goal)
+        .expect("listed");
+    assert_eq!(goal.refusal, None);
+    let revision = away.revision;
+    let EditResult::Applied { element, .. } =
+        core.add_away(&k, ElementKind::Goal, "G2", false, revision)
+    else {
+        panic!("added");
+    };
+    let top = element.expect("the away goal");
+    let revision = core.away_choices(&top).expect("open").revision;
+    assert!(matches!(
+        core.add_away(&top, ElementKind::Goal, "BG1", false, revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        core.diagram().expect("open").package.as_deref(),
+        Some(k.as_str())
+    );
+    // Not removed while it holds anything (AF-EDIT-061)...
+    let row = core
+        .packages()
+        .into_iter()
+        .find(|package| package.id == k)
+        .expect("listed");
+    assert_eq!(row.removal_refusal.as_deref(), Some("AF-EDIT-061"));
+    let revision = core.away_choices(&top).expect("open").revision;
+    assert!(matches!(
+        core.remove_module(&k, revision),
+        EditResult::Refused { .. }
+    ));
+    // ...and each step is undone.
+    for _ in 0..3 {
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    }
+    assert!(core.packages().iter().all(|package| package.id != k));
 }
 
 #[test]

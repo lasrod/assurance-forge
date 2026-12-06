@@ -1069,6 +1069,22 @@
     text-align: end;
   }
 
+  /* New contract module (W71): the modules it relates, one under another. */
+  .af-contract-participants {
+    margin: var(--datum-space-12) 0 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: var(--datum-space-8);
+  }
+
+  .af-contract-participants legend {
+    padding: 0;
+    margin-block-end: var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
   .af-away-refusal {
     color: var(--datum-status-error);
     overflow-wrap: anywhere;

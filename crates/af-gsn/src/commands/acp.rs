@@ -64,13 +64,27 @@ pub struct AcpGoal {
     pub refusal: Option<Refusal>,
 }
 
+/// AF-EDIT-079 as an add of an element of its own says it in a contract
+/// module: AF-EDIT-080 (CA4, W74).
+fn own(refusal: Refusal) -> Refusal {
+    match refusal {
+        Refusal::InContractModule => Refusal::ContractOwnElement,
+        other => other,
+    }
+}
+
 /// W33 and W36: the ACPs the line may take. Either both new kinds may, or
 /// neither, for the same reason, which every goal then also carries.
 pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoices {
     let refusal = plan(document, view, line).err();
     AcpChoices {
         identifier: Identifiers::of(document, view).next_prefixed(ACP_PREFIX),
-        choices: ACP_KINDS.iter().map(|kind| (*kind, refusal)).collect(),
+        // A new ACP's Claim is an element of its own, which a contract
+        // module does not hold (CA4, W74).
+        choices: ACP_KINDS
+            .iter()
+            .map(|kind| (*kind, refusal.map(own)))
+            .collect(),
         goals: acp_goals(document, view, line, refusal),
     }
 }
@@ -229,7 +243,7 @@ pub fn add_acp(
     kind: AcpKind,
     package_name: &str,
 ) -> Result<Added, AddError> {
-    let plan = plan(document, view, line).map_err(AddError::Refused)?;
+    let plan = plan(document, view, line).map_err(|refusal| AddError::Refused(own(refusal)))?;
     let identifier = Identifiers::of(document, view).next_prefixed(ACP_PREFIX);
     let named: Vec<ElementId> = document
         .get(plan.relationship.as_str())

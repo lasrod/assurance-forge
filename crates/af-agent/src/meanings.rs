@@ -593,7 +593,33 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-079",
-        "The element, or the diagram shown, is in a contract module (an argument package binding), which the editor does not change yet: nothing is added, connected, moved, made public or challenged there, and nothing goes into a module around it instead.",
+        "The element is in a contract module (an argument package binding), where the editor does not make this change: there it adds away elements and the lines between them (addAway), and removes them, but does not move or connect a node, repair a join, renumber, fold a strategy, link an ACP, or set the undeveloped, uninstantiated or multiplicity marks.",
+    ),
+    // A contract module made and edited (W71 to W74; contracts plan K2), as
+    // propose's refusal names it.
+    (
+        "AF-EDIT-080",
+        "A contract module holds only away elements and the lines between them: SACM 2.3 cannot hold an element of its own in an argument package binding (its 11.5 constraint), so no goal, strategy, solution, context, assumption, justification, counter goal, counter evidence or ACP is added in one, and nothing is added under an element of its own that the file holds there. Add an away element (addAway) citing what a participant's interface publishes.",
+    ),
+    (
+        "AF-EDIT-081",
+        "A module or contract reference cannot be used within a contract module (GSN v3 Table 1:4-1).",
+    ),
+    (
+        "AF-EDIT-082",
+        "The public and to-be-supported-by-contract decorators are not set within a contract module, which has no interface of its own and publishes nothing (GSN v3 1:4.7.3, Table 1:4-1). A mark the file left there can be cleared.",
+    ),
+    (
+        "AF-EDIT-083",
+        "A contract module relates the interfaces of the modules it names (SACM 2.3 11.5): the module named has no interface. Make one of its elements public first (setPublic), which gives it one.",
+    ),
+    (
+        "AF-EDIT-084",
+        "A contract module relates two or more different modules (SACM 2.3 11.5, participantPackage[2..*]).",
+    ),
+    (
+        "AF-EDIT-085",
+        "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface. Make it public in its module (setPublic), if that module takes part.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

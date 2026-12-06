@@ -1096,7 +1096,8 @@ fn pk2_the_evidence_path_goes_on_into_the_module_a_module_reference_names() {
     let g1 = held.built("G1");
     // At the module reference, on from BG1, the braking module's top goal,
     // to its test report (decided by the user on 6 December 2026). The
-    // contract reference under G3 is not followed.
+    // contract reference under G3 names an empty contract module, which
+    // stands for no goal.
     assert_eq!(
         ids(field(&g1, "EVIDENCE_PATH", "path_elements")),
         ["ref_braking", "BG1"]
@@ -1105,6 +1106,80 @@ fn pk2_the_evidence_path_goes_on_into_the_module_a_module_reference_names() {
     assert_eq!(state(&g1, "EVIDENCE_PATH"), Availability::Available);
     let g2 = held.built("G2");
     assert!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")).is_empty());
+}
+
+const CONTRACT: &str = include_str!("../../../testdata/sacm/contract.sacm.xmi");
+
+#[test]
+fn pk2_the_evidence_path_goes_on_into_the_contract_module_a_contract_reference_names() {
+    // At the contract reference, on from the contract module's top goal,
+    // the away goal of G2, through the away goal below it to BG1 it cites,
+    // and its test report (decided by the user on 6 December 2026, with
+    // the contracts plan's K2).
+    let held = Held::new(parse(CONTRACT), "en");
+    let g2 = held.built("G2");
+    assert_eq!(
+        ids(field(&g2, "EVIDENCE_PATH", "path_elements")),
+        ["ref_contract", "away_required", "away_provided", "BG1"]
+    );
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+    assert_eq!(state(&g2, "EVIDENCE_PATH"), Availability::Available);
+    // Without the report, nothing; and a cycle back through the contract
+    // module ends.
+    let back = CONTRACT.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">"#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_back" referencedArtifactElement="contract_braking"><name content="" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="ref_back" target="BG1">"#,
+    );
+    assert_ne!(back, CONTRACT, "setup");
+    let held = Held::new(parse(&back), "en");
+    let g2 = held.built("G2");
+    assert!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")).is_empty());
+}
+
+#[test]
+fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways() {
+    // As EV.1 counts it (V16): an away goal of a contract module goes on to
+    // the goal it cites and to what supports it there. A middle away goal
+    // citing G2, the packet's own node, still leads on to the away goal
+    // below it.
+    let middle = CONTRACT
+        .replace(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided" target="away_required">"#,
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_middle" isCitation="true" citedElement="api_G2" assertionDeclaration="asCited"><name content="" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_middle" source="away_provided" target="away_middle"><name content="inf_middle" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_middle" target="away_required">"#,
+        );
+    assert_ne!(middle, CONTRACT, "setup");
+    let held = Held::new(parse(&middle), "en");
+    let g2 = held.built("G2");
+    assert_eq!(
+        ids(field(&g2, "EVIDENCE_PATH", "path_elements")),
+        [
+            "ref_contract",
+            "away_required",
+            "away_middle",
+            "away_provided",
+            "BG1"
+        ]
+    );
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+    // With no line between them, each away goal is a top goal, and the one
+    // citing BG1 leads on to its report through its citation alone.
+    let apart = CONTRACT.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided" target="away_required">
+      <name content="inf_contract" />
+    </argumentElement>"#,
+        "",
+    );
+    assert_ne!(apart, CONTRACT, "setup");
+    let held = Held::new(parse(&apart), "en");
+    let g2 = held.built("G2");
+    assert_eq!(
+        ids(field(&g2, "EVIDENCE_PATH", "path_elements")),
+        ["ref_contract", "away_provided", "BG1"]
+    );
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
 }
 
 #[test]

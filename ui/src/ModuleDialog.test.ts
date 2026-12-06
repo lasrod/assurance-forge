@@ -17,3 +17,10 @@ describe('a new module’s name (W57)', () => {
     ).toBe('New module 4');
   });
 });
+
+describe('a new contract module’s name (W71)', () => {
+  it('is none a contract module has as its name or id', () => {
+    expect(freshModuleName('New contract', [pkg('k', 'ArgumentPackageBinding', 'New contract')])).toBe('New contract 2');
+    expect(freshModuleName('New module', [pkg('New module', 'ArgumentPackageBinding', null)])).toBe('New module 2');
+  });
+});

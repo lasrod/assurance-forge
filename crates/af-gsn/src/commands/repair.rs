@@ -49,6 +49,10 @@ pub fn undeveloped_change(
     if node.kind == NodeKind::Goal && node.away.is_some() {
         return Err(Refusal::AwayRepeats);
     }
+    // W74: not in a contract module, where the editor does not set it.
+    if node.contract.is_some() {
+        return Err(Refusal::InContractModule);
+    }
     if node.kind != NodeKind::Goal || !free {
         return Err(Refusal::NotAGoal);
     }

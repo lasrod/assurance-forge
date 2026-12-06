@@ -76,6 +76,8 @@ const FORWARDED: Record<Forwarded, true> = {
   setCategoryName: true,
   removeCategory: true,
   addModule: true,
+  contractParticipants: true,
+  addContractModule: true,
   renameModule: true,
   removeModule: true,
   problems: true,

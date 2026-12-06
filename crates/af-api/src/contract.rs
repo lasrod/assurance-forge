@@ -479,11 +479,12 @@ pub struct Package {
     /// How many elements it holds directly, utility elements (descriptions,
     /// notes, tagged values) aside.
     pub elements: u32,
-    /// For an argument package, why it cannot be removed (W59):
-    /// `AF-EDIT-061` when it holds elements, `AF-EDIT-062` when something
-    /// outside it refers to it or into it, `AF-EDIT-063` when it is all the
-    /// file holds; null when it can be. Null for
-    /// every other package, which is not removed from the Case Explorer.
+    /// For an argument package or a contract module the view draws, why it
+    /// cannot be removed (W59, W73): `AF-EDIT-061` when it holds elements,
+    /// `AF-EDIT-062` when something outside it refers to it or into it,
+    /// `AF-EDIT-063` when it is all the file holds; null when it can be.
+    /// Null for every other package, which is not removed from the Case
+    /// Explorer.
     pub removal_refusal: Option<String>,
     /// Whether its row opens a diagram (`show_package`): an argument
     /// package, or a contract module the view draws (R30).
@@ -905,6 +906,31 @@ pub struct AwayChoices {
     pub modules: Vec<AwayModule>,
     /// The module reference (W68).
     pub reference: ReferenceChoice,
+}
+
+/// A module the New Contract Module dialog offers as a participant (W71;
+/// contracts plan CA2, CA8).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ContractParticipant {
+    /// The argument package's SACM id, which the command names.
+    pub id: String,
+    /// Its module identifier (MX5).
+    pub identifier: String,
+    /// Why it cannot take part, or null: `AF-EDIT-083` when it has no
+    /// interface, `AF-EDIT-071` when it has several.
+    pub refusal: Option<String>,
+}
+
+/// The modules a new contract module may relate, at `revision`, in
+/// document order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ContractParticipants {
+    pub revision: u32,
+    pub modules: Vec<ContractParticipant>,
 }
 
 /// An away element that cites what a removal would delete (W63, MX13).
@@ -3110,6 +3136,8 @@ pub fn typescript() -> String {
         AwayModule::decl(&cfg),
         ReferenceChoice::decl(&cfg),
         AwayChoices::decl(&cfg),
+        ContractParticipant::decl(&cfg),
+        ContractParticipants::decl(&cfg),
         RemovalCiter::decl(&cfg),
         PublicNarrowing::decl(&cfg),
         ElementAway::decl(&cfg),

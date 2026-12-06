@@ -1389,7 +1389,7 @@
     {
       "id": "AF-MOD-008",
       "title": "Contract modules",
-      "description": "Contract modules and contract references join modules as GSN's modular extension describes. A contract module is read and drawn as a diagram of its own, opened from the Case Explorer and from a contract reference naming it. Making contract modules, and adding a contract reference, are still to come.",
+      "description": "Contract modules and contract references join modules as GSN's modular extension describes. A contract module is read and drawn as a diagram of its own, opened from the Case Explorer and from a contract reference naming it; it is made from the Case Explorer between two or more modules with an interface, given away elements citing what their interfaces publish, renamed and removed when empty. Adding a contract reference is still to come.",
       "status": "in-progress",
       "milestone": "later",
       "tests": [
@@ -1398,7 +1398,12 @@
         "crates/af-gsn/tests/contract_module.rs::r28_a_contract_reference_opens_its_contract_module",
         "crates/af-layout/tests/layout.rs::k1_a_contract_module_is_laid_out_as_an_argument_view",
         "ui/e2e/contract-module.spec.ts::a contract module opens from its Case Explorer row, drawn as away elements citing the interfaces taking part",
-        "ui/e2e/contract-module.spec.ts::a contract reference opens its contract module from either tab and from Element Properties"
+        "ui/e2e/contract-module.spec.ts::a contract reference opens its contract module from either tab and from Element Properties",
+        "crates/af-gsn/tests/contract_edit.rs::w71_a_contract_module_relates_the_interfaces_of_the_modules_named",
+        "crates/af-gsn/tests/contract_edit.rs::w72_away_elements_are_added_and_joined_as_table_1_4_2_allows",
+        "crates/af-gsn/tests/contract_edit.rs::w73_a_contract_module_is_renamed_and_removed_when_empty",
+        "crates/af-gsn/tests/contract_edit.rs::w74_what_a_contract_module_may_not_hold_is_refused_and_nothing_changes",
+        "ui/e2e/contract-module-edit.spec.ts::a contract module is made between two modules, given away elements, emptied and removed"
       ],
       "docs": [
         "docs/roadmap/modular-contracts.md"

@@ -698,7 +698,10 @@ impl<'a> Builder<'a> {
     /// its own module, as EV.1's trace does (V16): the away goal, then the
     /// goal cited and what is below it. At a module reference it goes on
     /// from the goals it stands for (`referenced_goals`; decided by the user
-    /// on 6 December 2026).
+    /// on 6 December 2026), and at a contract reference from its contract
+    /// module's top goals, the away goals no node of it supports, on
+    /// through the goals their away goals cite (decided by the user on 6
+    /// December 2026, with the contracts plan's K2).
     fn evidence_path(&self) -> Built {
         let view = self.case.view;
         let document = self.case.document;
@@ -741,32 +744,12 @@ impl<'a> Builder<'a> {
                 let at_path = path.len();
                 path.push(child.id.as_str());
                 let below = match &child.away {
-                    // V16: on from the goal cited, each node once.
-                    Some(away) if child.kind == NodeKind::Goal => {
-                        match view.nodes.iter().find(|node| node.id == away.cites) {
-                            Some(cited) if visited.insert(cited.id.as_str()) => {
-                                path.push(cited.id.as_str());
-                                let found = walk(
-                                    document,
-                                    view,
-                                    cited.id.as_str(),
-                                    visited,
-                                    reaching,
-                                    path,
-                                    evidence,
-                                );
-                                if found {
-                                    reaching.insert(cited.id.as_str());
-                                }
-                                found
-                            }
-                            Some(cited) => reaching.contains(cited.id.as_str()),
-                            None => false,
-                        }
+                    Some(_) if child.kind == NodeKind::Goal => {
+                        cited_and_below(document, view, child, visited, reaching, path, evidence)
                     }
-                    // On from each goal the module reference stands for,
-                    // each once.
-                    None if child.kind == NodeKind::ModuleReference => {
+                    // On from each goal the module or contract reference
+                    // stands for, each once.
+                    None if child.kind.is_reference() => {
                         let mut found = false;
                         let names = child
                             .reference
@@ -782,7 +765,14 @@ impl<'a> Builder<'a> {
                             }
                             let at_goal = path.len();
                             path.push(goal);
-                            if walk(document, view, goal, visited, reaching, path, evidence) {
+                            let below = match view.nodes.iter().find(|node| node.id == goal) {
+                                // A contract module's top away goal.
+                                Some(node) if node.away.is_some() => cited_and_below(
+                                    document, view, node, visited, reaching, path, evidence,
+                                ),
+                                _ => walk(document, view, goal, visited, reaching, path, evidence),
+                            };
+                            if below {
                                 reaching.insert(goal);
                                 found = true;
                             } else {
@@ -809,6 +799,53 @@ impl<'a> Builder<'a> {
                 }
             }
             reached
+        }
+        // An away goal (V16): on from the goal it cites, each node once;
+        // and, in a contract module, where lines from it are drawn (W72),
+        // on through what supports it there too, as EV.1 counts both.
+        fn cited_and_below<'v>(
+            document: &sacm::model::Document,
+            view: &'v View,
+            away_goal: &'v Node,
+            visited: &mut HashSet<&'v str>,
+            reaching: &mut HashSet<&'v str>,
+            path: &mut Vec<&'v str>,
+            evidence: &mut Vec<&'v str>,
+        ) -> bool {
+            let mut found = false;
+            let cites = away_goal.away.as_ref().map(|away| away.cites.as_str());
+            match cites.and_then(|cites| view.nodes.iter().find(|node| node.id == cites)) {
+                Some(cited) if visited.insert(cited.id.as_str()) => {
+                    let at_cited = path.len();
+                    path.push(cited.id.as_str());
+                    if walk(
+                        document,
+                        view,
+                        cited.id.as_str(),
+                        visited,
+                        reaching,
+                        path,
+                        evidence,
+                    ) {
+                        reaching.insert(cited.id.as_str());
+                        found = true;
+                    } else {
+                        path.truncate(at_cited);
+                    }
+                }
+                Some(cited) => found |= reaching.contains(cited.id.as_str()),
+                None => {}
+            }
+            found |= walk(
+                document,
+                view,
+                away_goal.id.as_str(),
+                visited,
+                reaching,
+                path,
+                evidence,
+            );
+            found
         }
         walk(
             document,

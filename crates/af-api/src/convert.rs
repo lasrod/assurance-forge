@@ -654,6 +654,7 @@ pub(crate) fn proposal(
                     element.kind(),
                     sacm::model::ElementKind::ArgumentPackage
                         | sacm::model::ElementKind::ArgumentPackageInterface
+                        | sacm::model::ElementKind::ArgumentPackageBinding
                 )
                 .then(|| af_gsn::view::module_identifier(document, &id))
                 .flatten()
@@ -704,6 +705,7 @@ pub(crate) fn proposal(
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
                 | Command::AddModule { name, .. }
+                | Command::AddContractModule { name, .. }
                 | Command::RenameModule { name, .. } => vec![name.clone()],
                 // A description's text is set by a later change; an argument
                 // goes into a package of this name.

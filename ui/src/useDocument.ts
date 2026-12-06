@@ -39,6 +39,7 @@ import type {
   MoveTargets,
   MultiplicityChoices,
   AwayChoices,
+  ContractParticipants,
   MultiplicityKind,
   Removal,
   RemovalCiter,
@@ -151,8 +152,10 @@ export type DocumentState =
   | { kind: 'resourceRemoved'; name: string | null }
   /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
   | { kind: 'moduleAdded'; name: string }
-  | { kind: 'moduleRenamed'; name: string }
-  | { kind: 'moduleRemoved'; name: string }
+  /** A contract module made (W71), between the modules `modules` names. */
+  | { kind: 'contractModuleAdded'; name: string; modules: string }
+  | { kind: 'moduleRenamed'; name: string; contract?: boolean }
+  | { kind: 'moduleRemoved'; name: string; contract?: boolean }
   | { kind: 'undone' }
   | { kind: 'redone' }
   /** A refusal; `citedBy`, the away elements that refuse a removal (AF-EDIT-068). */
@@ -1582,10 +1585,26 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       moduleEdit((on) => on.addModule(beside, name), onShown, { kind: 'moduleAdded', name: name.trim() }),
     [moduleEdit],
   );
-  /** Renames the argument package `id` (W58). */
+  /**
+   * Makes a contract module named `name` relating `participants` (W71),
+   * said with `modules`, their identifiers. Answers the contract module
+   * made, which the caller shows.
+   */
+  const addContractModule = useCallback(
+    (name: string, participants: string[], modules: string, onShown: EditShown) =>
+      moduleEdit((on) => on.addContractModule(name, participants), onShown, { kind: 'contractModuleAdded', name: name.trim(), modules }),
+    [moduleEdit],
+  );
+  /** The modules a new contract module may relate (W71), or null when nothing is open. */
+  const contractParticipants = useCallback(async (): Promise<ContractParticipants | null> => {
+    const on = coreRef.current;
+    if (!on) return null;
+    return on.contractParticipants();
+  }, []);
+  /** Renames the argument package or, when `contract`, the contract module `id` (W58, W73). */
   const renameModule = useCallback(
-    (id: string, name: string, onShown: EditShown) =>
-      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim() }),
+    (id: string, name: string, onShown: EditShown, contract = false) =>
+      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim(), contract }),
     [moduleEdit],
   );
   /**
@@ -1594,9 +1613,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * refuses it as out of date.
    */
   const removeModule = useCallback(
-    (id: string, name: string, onShown: EditShown) => {
+    (id: string, name: string, onShown: EditShown, contract = false) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name });
+      return moduleEdit(async (on) => on.removeModule(id, await followingEdits(revision)), onShown, { kind: 'moduleRemoved', name, contract });
     },
     [moduleEdit, followingEdits],
   );
@@ -2135,6 +2154,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setCategoryName,
     removeCategory,
     addModule,
+    addContractModule,
+    contractParticipants,
     renameModule,
     removeModule,
     glossaryUses,

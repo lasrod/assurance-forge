@@ -200,9 +200,64 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       refuses; AF-GSN-014 leaving out only an away element whose nearest
       module is a contract module; a binding kept out by an argument
       package's interface as well.
-- [ ] **K2.** Contract modules made (CA2 to CA4, CA8), after M7 and M8:
+- [x] **K2.** Contract modules made (CA2 to CA4, CA8), after M7 and M8:
       every refusal leaving the document as it was, a write read back
       strictly with no diagnostic; both languages, browser tests.
+      Built on 6 December 2026: W71 to W74 of the mapping record,
+      AF-EDIT-080 to 085, AF-EDIT-079 narrowed, and V16 and V27 amended.
+      New Contract Module… in the Case Explorer asks a name and lists every
+      argument package, one with no interface (AF-EDIT-083) or several
+      (AF-EDIT-071) unavailable with its reason; Create makes an
+      `ArgumentPackageBinding` between the interfaces of the two or more
+      modules chosen (AF-EDIT-084), held in the nearest package that holds
+      them all, or at the top of the file (W71, CA3), and shows it. Its
+      canvas adds its top away goal; under an away goal, an away goal by
+      support and an away context, assumption or justification as context
+      (Table 1:4-2), each from what a participant's interface publishes
+      (AF-EDIT-085), through the same add menu and dialog as M3 (W72). An
+      element of its own, a counter goal, counter evidence or an ACP is
+      refused (AF-EDIT-080, CA4); a module or contract reference
+      (AF-EDIT-081) and the public and contract marks (AF-EDIT-082) too, a
+      mark a file left there being cleared (CA7, W74). It is renamed, and
+      removed when empty and named by no contract reference, from its row
+      (W73). AF-EDIT-079 is kept for what K2 does not edit there: a move, a
+      connection, a repair, a renumbering, a Strategy folded, an ACP linked,
+      and the undeveloped, uninstantiated and multiplicity marks. The
+      session command `addContractModule` reaches `propose`; each code has
+      its meaning in `af_agent::meanings`. **The evidence trace follows a
+      contract reference** (decided by the user on 6 December 2026, with
+      K2): EV.1 (V16) and a packet's `EVIDENCE_PATH` (V27) go on into the
+      contract module a contract reference names, from its top goals, the
+      away goals that no node of it supports, through the away goals that
+      support them to the goals those cite, each node walked once, as M8
+      made them follow a module reference; this replaces K1's "not
+      followed". In English and Japanese, Chromium, Firefox and WebKit.
+      Proposed with K2, not decided: the codes 080 to 085, their numbers
+      and wording; an away element there citing the participant
+      interface's citation rather than the element (R20 reads it either
+      way); a participant named as its module, taking part through the one
+      interface that implements it, several being AF-EDIT-071; CA3's holder
+      as the nearest `ArgumentPackage` or `AssuranceCasePackage` holding
+      every participant, else the top of the file; module and contract
+      module names unique across both, so W57 and W58 now refuse a
+      contract module's name too; the top away goal added with the
+      contract module as its parent (`addAway`); only an away goal on its
+      canvas, and an away solution or an away goal as context refused
+      under an away goal (AF-EDIT-066); nothing added under an element of
+      its own (AF-EDIT-080); an ACP added refused with 080 while an ACP
+      linked, a move and a connection keep 079; the public and contract
+      marks cleared there; a contract module renamed; a citation chain,
+      and a contract reference to the contract module, followed when
+      refusing what stands above (AF-EDIT-018), so no circle through a
+      contract; a packet's evidence path going on from an away goal of a
+      contract module both to the goal it cites and to what supports it
+      there, as EV.1 counts it; a participant that is an `ArgumentPackage`
+      itself not listed for citing in the dialog; a proposal that removes a
+      contract module still worded as removing a module. A module that
+      cannot take part, and Create while it cannot make one, are unavailable
+      and say why on hover, focus and click (UT4 of the UI text plan). Left: adding a
+      contract reference from the editor; a move and a connection in a
+      contract module.
 - [ ] **K3.** The architecture view (CA9 to CA11, CA13), after M10:
       from the Case Explorer, for the whole case and for a module that holds
       modules; `af_layout::check` on the gallery's.

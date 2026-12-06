@@ -607,7 +607,7 @@ fn af_gsn_024_a_participant_package_without_an_interface_lends_what_it_holds() {
     assert_eq!(outside, [vec!["away_c".to_owned()]]);
 }
 
-// ===== The editor (K2 edits a contract module) =====
+// ===== The editor (K2 edits a contract module: tests/contract_edit.rs) =====
 
 /// A module `outer` holding a module `a`, with its interface, and a
 /// contract module `k` holding an element of its own, `own`: the commands'
@@ -629,7 +629,7 @@ const NESTED: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </sacm:AssuranceCasePackage>"#;
 
 #[test]
-fn af_edit_079_the_editor_changes_nothing_in_a_contract_module() {
+fn af_edit_080_and_082_the_editor_adds_nothing_of_its_own_in_a_contract_module() {
     use af_gsn::ElementKind;
     use af_gsn::commands::{self, AddError, Refusal, Target};
 
@@ -638,7 +638,8 @@ fn af_edit_079_the_editor_changes_nothing_in_a_contract_module() {
     let whole = view(&document, "en");
     assert_eq!(node(&whole, "own").contract.as_deref(), Some("k"));
     // A Goal from the empty canvas of the contract module shown goes into
-    // no other module (W9).
+    // no other module (W9): a contract module holds none of its own (CA4,
+    // W74; K2 replaced K1's AF-EDIT-079 here).
     let refused = commands::add_in(
         &mut document,
         &whole,
@@ -647,10 +648,11 @@ fn af_edit_079_the_editor_changes_nothing_in_a_contract_module() {
         Some("k"),
     );
     assert!(
-        matches!(refused, Err(AddError::Refused(Refusal::InContractModule))),
+        matches!(refused, Err(AddError::Refused(Refusal::ContractOwnElement))),
         "{refused:?}"
     );
     assert_eq!(Refusal::InContractModule.code(), "AF-EDIT-079");
+    assert_eq!(Refusal::ContractOwnElement.code(), "AF-EDIT-080");
     // Nor under its own goal, into the module around it.
     let refused = commands::add(
         &mut document,
@@ -659,13 +661,13 @@ fn af_edit_079_the_editor_changes_nothing_in_a_contract_module() {
         ElementKind::Goal,
     );
     assert!(
-        matches!(refused, Err(AddError::Refused(Refusal::InContractModule))),
+        matches!(refused, Err(AddError::Refused(Refusal::ContractOwnElement))),
         "{refused:?}"
     );
     // Nor made public by the interface of the module around it (CA7).
     assert_eq!(
         commands::public_change(&document, &whole, "own", true),
-        Err(Refusal::InContractModule)
+        Err(Refusal::DecoratorInContract)
     );
     assert_eq!(bytes(&document), before);
     // A Goal from the empty canvas of a module goes into it, as before.

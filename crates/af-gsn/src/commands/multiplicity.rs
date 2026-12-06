@@ -216,6 +216,10 @@ fn lower<'d>(
     if node.kind == NodeKind::Neutral {
         return Err(Refusal::KindUnknown);
     }
+    // W74: not in a contract module, where the editor does not set it.
+    if node.contract.is_some() {
+        return Err(Refusal::InContractModule);
+    }
     // PT7: the ball is the element's, and GSN means it on one line. R18
     // draws none on an element several lines reach (AF-VIEW-017); a tag a
     // file has there may still be removed.
