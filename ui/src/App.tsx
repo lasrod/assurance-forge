@@ -152,6 +152,7 @@ const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
 const UNDEVELOPED = 'undeveloped';
 /** The Case Explorer's menu items (W57 to W59). */
 const NEW_MODULE = 'new-module';
+const NEW_MODULE_INSIDE = 'new-module-inside';
 const RENAME_MODULE = 'rename-module';
 const REMOVE_MODULE = 'remove-module';
 const NEW_CONTRACT_MODULE = 'new-contract-module';
@@ -398,6 +399,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
     case 'moduleAdded':
       return { text: t('moduleAdded', { name: state.name }) };
+    case 'moduleAddedInside':
+      return { text: t('moduleAddedInside', { name: state.name, inside: state.inside }) };
+    case 'moduleOfModules':
+      return { text: t('moduleOfModules', { name: state.name }) };
     case 'contractModuleAdded':
       return { text: t('contractModuleAdded', { name: state.name, modules: state.modules }) };
     case 'moduleRenamed':
@@ -1229,7 +1234,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
-  const { addModule: addModuleWith, renameModule: renameModuleWith, removeModule: removeModuleWith } = doc;
+  const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, removeModule: removeModuleWith } = doc;
   const { addContractModule: addContractModuleWith, contractParticipants } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
@@ -1591,7 +1596,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         }
         if (parent) setSelected(parent);
         const awayOffered = away !== null && away.revision === answer.revision && awayItems(away.kinds, t).length > 0;
-        if (!parent && answer.choices.every((choice) => choice.refusal !== null) && !awayOffered) return;
+        if (!parent && answer.choices.every((choice) => choice.refusal !== null) && !awayOffered) {
+          // A canvas takes only a Goal: when that is refused too, as in a
+          // module that holds modules (AF-EDIT-086), no menu opens and the
+          // status says why.
+          const goal = answer.choices.find((choice) => choice.kind === 'goal')?.refusal;
+          if (goal) moveRefused(goal, null);
+          return;
+        }
         const about = parent ? (diagram?.diagram.nodes.find((node) => node.id === parent)?.kind ?? null) : null;
         // Challenges of another revision than the add choices are not offered.
         const challenges = challenged && challenged.revision === answer.revision ? challenged.choices : [];
@@ -1637,7 +1649,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, core, packages, shownContract, shownPackage, t],
+    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, moveRefused, core, packages, shownContract, shownPackage, t],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -2044,7 +2056,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // The Case Explorer: the file, and its packages under it.
   const explorer = useMemo(() => {
-    const kind = (item: Package) => packageKind(item.kind, t, item.opens);
+    const kind = (item: Package) => packageKind(item.kind, t, item.opens, item.holdsModules);
     const built = packageTree(packages, kind);
     return fileName === null ? [] : [{ value: FILE_ROW, label: <span title={fileName}>{fileName}</span>, textValue: fileName, children: built.nodes }];
   }, [packages, fileName, t]);
@@ -2057,11 +2069,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // ACP plan): the Case Explorer's row for it is the selected one, whatever
   // showed it.
   useEffect(() => setExplorerSelected(shownPackage ?? FILE_ROW), [shownPackage]);
-  /** The file's row shows the whole case, an argument package's or a contract module's row that diagram (R30); another row is only selected. */
+  /**
+   * The file's row shows the whole case, an argument package's or a contract
+   * module's row that diagram (R30); another row is only selected. A module
+   * of modules with no argument has no argument view: the status says so
+   * (MX21 a), until its architecture view (CA9).
+   */
   const chooseExplorerRow = (row: string | null) => {
     setExplorerSelected(row);
+    const item = packages.find((each) => each.id === row);
     if (row === FILE_ROW) void showPackage(null);
-    else if (row && packages.some((item) => item.id === row && item.opens)) void showPackage(row);
+    else if (item?.opens) void showPackage(item.id);
+    else if (item?.holdsModules) doc.say({ kind: 'moduleOfModules', name: item.name?.trim() || item.id });
   };
   // The Case Explorer's menu (W57 to W59): a new module beside the row's
   // argument package, or the one shown; an argument package's row renamed
@@ -2079,12 +2098,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     packages.find((item) => item.id === explorerMenuRow && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens))) ??
     null;
   const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
+  /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
+  const menuInside = !menuContract && menuModule?.holdsModules === true && menuModule.insideRefusal === null;
   const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
   const chooseExplorerMenu = (id: string) => {
     const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage')?.id ?? null;
     const beside = menuContract ? null : (menuModule?.id ?? null);
-    if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: freshModuleName(t('newModuleName'), packages) });
+    const fresh = freshModuleName(t('newModuleName'), packages);
+    // MX21 (a): New Module… on a module of modules' row adds one inside it;
+    // New Module Inside… does so on an argument package that holds none.
+    const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || into.id }, name: fresh });
+    if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
+    else if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: fresh });
+    else if (id === NEW_MODULE_INSIDE && menuModule && !menuContract && menuModule.insideRefusal === null) inside(menuModule);
     else if (id === NEW_CONTRACT_MODULE) {
       // An answer that comes after another file was opened is of that one.
       const request = contractRequest.current;
@@ -2116,7 +2143,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
   const moduleDone = async (ask: ModuleAsk, name: string): Promise<string | null> => {
     const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
-    const answer = ask.mode === 'add' ? await addModuleWith(ask.beside, name, shownAfter) : await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false);
+    const answer =
+      ask.mode === 'rename'
+        ? await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false)
+        : ask.inside
+          ? await addModuleInsideWith(ask.inside.id, ask.inside.name, name, shownAfter)
+          : await addModuleWith(ask.beside, name, shownAfter);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
     setModuleAsk(null);
     if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
@@ -2866,6 +2898,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           onAction={(id) => chooseExplorerMenu(String(id))}
                         >
                           <MenuItem id={NEW_MODULE}>{t('newModule')}</MenuItem>
+                          {menuModule && !menuContract && !menuInside && (
+                            <MenuItem
+                              id={NEW_MODULE_INSIDE}
+                              unavailable={menuModule.insideRefusal !== null}
+                              note={menuModule.insideRefusal ? t('moduleHoldsArgument') : undefined}
+                            >
+                              {t('newModuleInside')}
+                            </MenuItem>
+                          )}
                           <MenuItem id={NEW_CONTRACT_MODULE}>{t('newContractModule')}</MenuItem>
                           {menuModule && <MenuItem id={RENAME_MODULE}>{t(menuContract ? 'renameContractModule' : 'renameModule')}</MenuItem>}
                           {menuModule && <MenuSeparator />}

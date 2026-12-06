@@ -265,6 +265,7 @@ export function createWasmCalls(
     setCategoryName: async (id, name) => answered<EditResult>(core.setCategoryName(id, name)),
     removeCategory: async (id) => answered<EditResult>(core.removeCategory(id)),
     addModule: async (beside, name) => answered<EditResult>(core.addModule(beside ?? undefined, name)),
+    addModuleInside: async (inside, name) => answered<EditResult>(core.addModuleInside(inside, name)),
     contractParticipants: async () => parse<ContractParticipants>(core.contractParticipants()),
     addContractModule: async (name, participants) => answered<EditResult>(core.addContractModule(name, participants)),
     renameModule: async (id, name) => answered<EditResult>(core.renameModule(id, name)),

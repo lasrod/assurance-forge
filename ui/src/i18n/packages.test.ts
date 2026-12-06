@@ -22,6 +22,14 @@ describe('packageKind', () => {
     expect(packageKind('AssuranceCasePackageBinding', en)).toBe('Assurance case binding');
   });
 
+  it('words an argument package that holds modules as a module of modules (MX21 a)', () => {
+    expect(packageKind('ArgumentPackage', en, false, true)).toBe('Modules');
+    expect(packageKind('ArgumentPackage', ja, false, true)).toBe('モジュール群');
+    // One that mixes them, as a file may, opens its argument.
+    expect(packageKind('ArgumentPackage', en, true, true)).toBe('Argument and modules');
+    expect(packageKind('ArgumentPackage', en, true, false)).toBe('Argument');
+  });
+
   it('shows a class it does not know by its name', () => {
     expect(packageKind('SomethingNew', en)).toBe('SomethingNew');
     expect(packageKind('Interface', en)).toBe('Interface');

@@ -357,6 +357,12 @@ export interface Core {
    * `beside`, or where W57 puts one for null; `element` is the package.
    */
   addModule(beside: string | null, name: string): Promise<EditResult>;
+  /**
+   * Adds an empty argument package named `name` inside the argument package
+   * `inside`, which then holds modules (W57, MX21 a); refused (AF-EDIT-087)
+   * inside one that holds an argument. `element` is the package.
+   */
+  addModuleInside(inside: string, name: string): Promise<EditResult>;
   /** The modules a new contract module may relate (W71), each with why it cannot when it has no interface or several; null when nothing is open. */
   contractParticipants(): Promise<ContractParticipants | null>;
   /**

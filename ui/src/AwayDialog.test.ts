@@ -23,8 +23,9 @@ const choices: AwayChoices = {
       ],
       interface: false,
       referable: true,
+      holdsModules: false,
     },
-    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false, referable: true },
+    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false, referable: true, holdsModules: false },
   ],
   reference: { refusal: null, contextRefusal: null },
 };
@@ -100,8 +101,22 @@ describe('the modules an away element may cite (MX7)', () => {
     expect(allGoals).toMatchObject({ label: 'All modules', detail: '3 goals' });
   });
 
+  it('leave out a module of modules with nothing of its own, whose modules are listed each by itself (MX21 a)', () => {
+    const nested: AwayChoices = {
+      ...choices,
+      modules: [{ id: 's', identifier: 'System', elements: [], interface: false, referable: true, holdsModules: true }, ...choices.modules],
+    };
+    expect(awayModules(nested, 'goal').map((module) => module.identifier)).toEqual(['Braking', 'Steering']);
+    // One that mixes them, as a file may, is listed with its own elements.
+    const mixed: AwayChoices = {
+      ...choices,
+      modules: [{ ...choices.modules[0]!, holdsModules: true }, ...choices.modules.slice(1)],
+    };
+    expect(awayModules(mixed, 'goal').map((module) => module.identifier)).toEqual(['Braking', 'Steering']);
+  });
+
   it('include a module with nothing to cite at all, as the core lists a new one, saying so', () => {
-    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false, referable: true }] };
+    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false, referable: true, holdsModules: false }] };
     const modules = awayModules(withEmpty, 'goal');
     expect(modules.map((module) => [module.identifier, ids(module.rows)])).toEqual([
       ['Braking', ['BG1', 'BG2']],

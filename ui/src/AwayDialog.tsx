@@ -46,10 +46,12 @@ export const ALL_MODULES = ':all';
 /**
  * Every module the core offers, each with its elements of the kind only
  * (MX7). A module with none of the kind is kept: the select lists it as
- * unavailable, saying why.
+ * unavailable, saying why. A module of modules with nothing of its own to
+ * cite is left out: its elements are its modules', each listed by itself
+ * (MX21 a).
  */
 export function awayModules(choices: AwayChoices, kind: ElementKind): AwayModuleRows[] {
-  return choices.modules.map((module) => {
+  return choices.modules.filter((module) => !module.holdsModules || module.elements.length > 0).map((module) => {
     const holder = { id: module.id, identifier: module.identifier };
     return {
       ...holder,

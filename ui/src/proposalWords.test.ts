@@ -251,6 +251,9 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(changeWords(change('renameModule', [pkg('pkg_b', 'Braking')], { texts: ['Brakes'] }), en, noTerms)).toBe('Renames the module Braking');
     expect(changeWords(change('removeModule', [pkg('pkg_b', 'Braking')]), ja, noTerms)).toBe('モジュール Braking を削除');
     expect(changeWords(change('removeModule', [pkg('new3')]), en, noTerms)).toBe('Removes the module new3');
+    // MX21 (a): inside the module it names.
+    expect(changeWords(change('addModuleInside', [pkg('pkg_s', 'System')], { texts: ['Steering'] }), en, noTerms)).toBe('Adds a module inside System');
+    expect(changeWords(change('addModuleInside', [pkg('pkg_s')], { texts: ['Steering'] }), ja, noTerms)).toBe('pkg_s の中にモジュールを追加');
   });
 });
 

@@ -9,8 +9,8 @@ const choices = (refusal: string | null, contextRefusal: string | null, referabl
   revision: 4,
   kinds: [],
   modules: [
-    { id: 'pkg_braking', identifier: 'Braking', elements: [], interface: false, referable: referable[0]! },
-    { id: 'pkg_vehicle', identifier: 'Vehicle', elements: [], interface: false, referable: referable[1]! },
+    { id: 'pkg_braking', identifier: 'Braking', elements: [], interface: false, referable: referable[0]!, holdsModules: false },
+    { id: 'pkg_vehicle', identifier: 'Vehicle', elements: [], interface: false, referable: referable[1]!, holdsModules: false },
   ],
   reference: { refusal, contextRefusal },
 });

@@ -127,6 +127,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return named('proposalChangeRemoveCategory', 'proposalChangeCategoryGeneric', a);
     case 'addModule':
       return t('proposalChangeAddModule');
+    case 'addModuleInside':
+      // Inside the module it names, by its module identifier (MX5, MX21 a).
+      return t('proposalChangeAddModuleInside', { module: a ? (a.identifier ?? a.id) : '' });
     case 'addContractModule':
       // The modules it relates, by their module identifiers (W71).
       return t('proposalChangeAddContractModule', { modules: change.elements.map((each) => each.identifier ?? each.id).join(', ') });
