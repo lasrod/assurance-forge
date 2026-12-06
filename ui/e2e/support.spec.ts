@@ -148,6 +148,15 @@ test('the arrow keys pass options without marking them: the choice is made where
   await canvas(page).focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => marks(page, 'G3')).toEqual([]);
+  await expect.poll(() => revision(page)).toBe(5);
+  // A click after the keys is the choice, not the option they passed.
+  await option(page, 'None').focus();
+  await page.keyboard.press('ArrowRight');
+  await option(page, 'By contract').click();
+  await expect.poll(() => marks(page, 'G3')).toEqual(['contract']);
+  await page.waitForTimeout(1000);
+  expect(await revision(page)).toBe(6);
+  expect(await marks(page, 'G3')).toEqual(['contract']);
 });
 
 test('a contract mark out of date on a supported goal keeps the choice, with a warning, to clear it', async ({ page }) => {

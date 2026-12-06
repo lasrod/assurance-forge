@@ -746,6 +746,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (!on || shown.current === null) return 'refused';
       const request = latest.current;
       const from = shown.current;
+      // Undo, redo and a proposal change the argument other than the click
+      // that sent them: a command decided before they are shown is refused.
+      const followable = what !== 'undo' && what !== 'redo' && what !== 'proposal' && what !== 'restore';
       let result: EditResult;
       try {
         result = await run(on);
@@ -792,7 +795,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // and relayout are taken as current and bring the picture back.
         if (request === latest.current) {
           shown.current = result.revision;
-          followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
+          if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
           setState({ kind: 'relayoutFailed' });
           readProblems(on, request);
         }
@@ -802,7 +805,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // Another file was opened meanwhile, or a later command is on its way.
       if (request !== latest.current || !next || next.revision !== result.revision) return 'applied';
       shown.current = result.revision;
-      followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
+      if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision }];
       readProblems(on, request);
       onShown(diagramRef.current, next, anchor, added);
       // As every answer: shown only if no older a layout than the one shown.

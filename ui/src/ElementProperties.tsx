@@ -902,6 +902,11 @@ function ElementSection({
   chosen.current = chooseSupport;
   const settle = () => {
     window.clearTimeout(resting.current);
+    // The choice before it is still on its way: held until it is answered.
+    if (heldNow.current && supportMarking !== null && supportMarking.id === details.id && supportMarking.made === null) {
+      resting.current = window.setTimeout(() => settled.current(), 200);
+      return;
+    }
     const choice = heldNow.current;
     heldNow.current = null;
     setHeld(null);
@@ -916,7 +921,13 @@ function ElementSection({
   }, [details.id]);
   useEffect(() => () => window.clearTimeout(resting.current), []);
   const supportChanged = (to: Support) => {
-    if (!arrowed.current) return chooseSupport(to);
+    if (!arrowed.current) {
+      // A click after the keys: it is the choice, not what they passed.
+      window.clearTimeout(resting.current);
+      heldNow.current = null;
+      setHeld(null);
+      return chooseSupport(to);
+    }
     if (behind || reasons[to] !== undefined) return;
     heldNow.current = { id: details.id, value: to };
     setHeld(heldNow.current);
@@ -931,8 +942,10 @@ function ElementSection({
     onKeyUp: () => {
       arrowed.current = false;
     },
+    // Focus gone elsewhere settles it; gone nowhere (WebKit, on a press on
+    // another option), the click decides, or the keys' rest does.
     onBlur: (event: FocusEvent) => {
-      if (heldNow.current && !event.currentTarget.contains(event.relatedTarget as Node | null)) settle();
+      if (heldNow.current && event.relatedTarget !== null && !event.currentTarget.contains(event.relatedTarget as Node)) settle();
     },
   };
   const supportValue = held && held.id === details.id ? held.value : support;
