@@ -17,9 +17,13 @@ This page shows a sample case through the kit:
 
 The dialog asks what readers can see, as **Interactive Diagram…** does:
 descriptions, the glossary, the SACM details and, for a case of more than one
-argument package, its modules. The browser downloads `<case>.zip`; the
-desktop asks where to save it. The kit holds every element's text, as the
-case does: publish it only where the case may go.
+argument package, its modules; and, each off until you turn it on, evidence
+locations, the problems and the open review findings. A location is a link
+only when it is an `https:`, `http:` or `mailto:` address; a path is shown as
+text, which still tells readers how your disk is laid out. A finding carries
+its guidelines and its text, never who filed it. The browser downloads
+`<case>.zip`; the desktop asks where to save it. The kit holds every
+element's text, as the case does: publish it only where the case may go.
 
 | File | What it is |
 |---|---|
