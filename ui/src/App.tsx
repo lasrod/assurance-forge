@@ -508,6 +508,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       };
     case 'reviewAsked':
       return { text: t('reviewAskedStatus', { id: state.id }) };
+    case 'pairingCopied':
+      return { text: t('agentsPairingCopied') };
     case 'reviewWithdrawn':
       return { text: t('reviewWithdrawnStatus', { id: state.id }) };
     case 'reviewRequestRefused':
@@ -836,8 +838,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     const link = core?.agents;
     if (!link || !agentsReach) return;
-    link.tell(reviewAsk, selectedNode).catch(() => undefined);
-  }, [core, agentsReach, reviewAsk, selectedNode]);
+    link.tell(reviewAsk, selectedNode, fileName ?? null).catch(() => undefined);
+  }, [core, agentsReach, reviewAsk, selectedNode, fileName]);
   const nodeName = (id: string) => {
     const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
     return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
@@ -3896,6 +3898,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           t={t}
           time={(at) => new Date(at).toLocaleTimeString(language)}
           onSet={setAgentsOn}
+          onCopy={(code) => {
+            navigator.clipboard?.writeText(code).then(
+              () => doc.say({ kind: 'pairingCopied' }),
+              () => undefined,
+            );
+          }}
           onClose={() => setAgentsShown(false)}
         />
       )}

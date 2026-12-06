@@ -234,7 +234,9 @@ describe('the browser core on the page', () => {
     ]);
     // Nothing of the page's own reached the worker.
     expect(Object.hasOwn(core, 'recoveryKeep')).toBe(false);
-    expect(core.agents).toBeNull();
+    // The web link to agents is the page's (milestone 5, step 3), off: nothing of it reached the worker.
+    expect(core.agents).not.toBeNull();
+    expect(worker.sent.slice(4)).toEqual([]);
     expect(core.saveAs).toBeNull();
   });
 

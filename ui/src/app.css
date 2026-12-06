@@ -471,6 +471,22 @@
     inline-size: min(40rem, 100%);
   }
 
+  /* The web page's pairing code (WL11): large enough to read out, in the
+     monospace face, beside its Copy button. */
+  .af-agents-pairing {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
+  .af-agents-code {
+    font-family: var(--datum-font-family-mono);
+    font-size: 1.25em;
+    letter-spacing: 0.08em;
+    user-select: all;
+  }
+
   /* Ask an agent to review… (DL16): the three scopes on one row where they
      fit, apart from the words around them. */
   .af-ask-review-dialog {

@@ -345,6 +345,14 @@ surface; if its plan is decided in time, that plan carries its checks
 (ASVS V4.4.2, V4.4.3, V16.3.1 for the pairing), and the threat model (SR3)
 gains its boundary.
 
+The web link was built on 6 December 2026 (milestone 5, step 3), with its
+open details proposed for the user to decide (WL3, WL4, WL5, WL7 and WL10 in
+[ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#the-web-link)).
+Its threats, controls and tests are [the OWASP plan's](../security/owasp.md#the-web-link):
+V4.4.2 and V4.4.3 are held by tests; V4.4.1 is a recorded gap (`ws://` on
+the loopback address); V16.3.1 is met only as far as af-mcp's log on stderr
+goes. Whether it is in 1.0 still waits on that decision.
+
 ### SD21. The security assurance case
 
 Decided: in this repository, at `docs/assurance/security-1-0.sacm`. G1 and

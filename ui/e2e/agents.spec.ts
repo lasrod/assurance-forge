@@ -1,10 +1,10 @@
 // Agents over MCP in the interface (milestone 5, step 2; DL5 to DL10, DL15, DL19):
 // the setting, off until the user turns it on and kept per user; the
 // questions before an agent reads or files, Escape being Not now; what an
-// agent files said in the status bar; the agents that called listed. The
-// browser has no link yet (step 3): a build for the tests stands one in
-// with `?agents=fake`, which asks and files as af-mcp would through the
-// desktop.
+// agent files said in the status bar; the agents that called listed. A
+// build for the tests stands a link in with `?agents=fake`, which asks and
+// files as af-mcp would through either shell's link; the browser's own link
+// to a real af-mcp is web-agents.spec.ts's (step 3).
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -384,13 +384,21 @@ test('a client is shown by its title and allowed by its name', async ({ page }) 
   await expect(listed.locator('strong')).toHaveText('Claude Code');
 });
 
-test('the browser, which has no link yet, offers no Agents (MCP)', async ({ page }) => {
+test('the browser offers Agents (MCP) with its own link, off and dialling nothing until turned on (step 3)', async ({ page }) => {
+  const dialled: string[] = [];
+  page.on('websocket', (socket) => dialled.push(socket.url()));
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SAMPLE}&lang=en`);
+  // A port nothing listens on: the page dials it and finds nothing.
+  await page.goto(`/?sample=${SAMPLE}&lang=en&agentsPort=47611`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  const view = page.getByRole('menu', { name: 'View' });
-  await expect(view.getByRole('menuitem', { name: 'Appearance' })).toBeVisible();
-  await expect(view.getByRole('menuitem', { name: 'Agents (MCP)…' })).toHaveCount(0);
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
   await expect(page.getByTestId('agent-connected')).toHaveCount(0);
+  expect(dialled).toEqual([]);
+  // The box follows once the core's worker has the setting, a moment later.
+  await dialog.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).click();
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
+  await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
+  await expect.poll(() => dialled[0]).toBe('ws://127.0.0.1:47611/');
 });

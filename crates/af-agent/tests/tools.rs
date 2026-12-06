@@ -24,6 +24,7 @@ fn the_tool_list_is_held() {
             "file_finding",
             "mark_nothing_found",
             "save_review",
+            "pair",
             "outcome",
             "propose",
         ]

@@ -9,6 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+# The messages, shared with the web link (step 3).
+af-agent = { path = "../af-agent" }
 # The token, 256 bits from the operating system (DL1).
 getrandom = "0.4.3"
 # A named pipe with a security descriptor, or a Unix socket with a mode,

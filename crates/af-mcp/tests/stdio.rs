@@ -249,6 +249,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "file_finding",
                 "mark_nothing_found",
                 "save_review",
+                "pair",
                 "outcome",
                 "propose"
             ],
@@ -264,6 +265,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "file_finding",
                 "mark_nothing_found",
                 "save_review",
+                "pair",
                 "propose",
             ];
             assert_eq!(
@@ -1489,11 +1491,16 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                 allowed_folders: 0,
                 applications: 1,
                 waiting: false,
+                web: None,
             })
             .unwrap_or_default()),
-            Ok(Call::Cases | Call::OpenCase(_) | Call::SaveReview | Call::Outcome(_)) => {
-                Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
-            }
+            Ok(
+                Call::Cases
+                | Call::OpenCase(_)
+                | Call::SaveReview
+                | Call::Outcome(_)
+                | Call::Pair(_),
+            ) => Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new())),
             Ok(Call::Propose(asked)) => core
                 .answer(Request::Propose(asked), context)
                 .map(|answer| answer.to_value()),
@@ -2122,6 +2129,13 @@ const ENTRIES: &[Entry] = &[
     Entry {
         tool: "outcome",
         calls: |_| vec![json!({ "request": "A1" })],
+        case_text: NONE,
+    },
+    // A code that is not one: refused before af-mcp listens, so the probe
+    // binds no port (the web link's own tests pair, in tests/web.rs).
+    Entry {
+        tool: "pair",
+        calls: |_| vec![json!({ "code": "not-a-code" })],
         case_text: NONE,
     },
     Entry {

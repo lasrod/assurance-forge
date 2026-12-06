@@ -20,7 +20,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{GenericFilePath, ListenerOptions, Stream};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 /// The folder of instance records, set by the tests and by nothing else:
 /// in use, the record is where the platform keeps a user's runtime files.
@@ -70,38 +69,10 @@ pub struct Welcome {
     pub instance: String,
 }
 
-/// A tool call, as af-mcp was given it, for the application to read and
-/// answer: the tool, its arguments, the client that made it (MCP's
-/// `clientInfo`) and when, by af-mcp's clock.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Call {
-    pub tool: String,
-    pub arguments: Option<Value>,
-    /// The client's `name`: what the user's grants are kept by.
-    pub client: Option<String>,
-    /// The client's `title`, meant for people, when it gives one: what the
-    /// application shows ("Claude Code" for `claude-code`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// The af-mcp process that made it: a grant **Once** is for it (DL6).
-    pub session: Option<String>,
-    pub at: f64,
-}
-
-/// The application's answer to a [`Call`]: the tool's answer, or a refusal
-/// with its code and arguments.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "reply", rename_all = "camelCase", deny_unknown_fields)]
-pub enum Reply {
-    Answer {
-        answer: Value,
-    },
-    Refused {
-        code: String,
-        arguments: Vec<String>,
-    },
-}
+/// A tool call and the application's reply: the same messages on the web
+/// page's WebSocket (step 3), so they are `af-agent`'s, which builds for
+/// WebAssembly.
+pub use af_agent::link::{Call, MALFORMED, Reply};
 
 /// The folder of instance records: [`INSTANCES_VARIABLE`] when set;
 /// otherwise `%LOCALAPPDATA%\AssuranceForge\instances` (Windows),
@@ -432,9 +403,6 @@ fn answer(
     }
     Ok(())
 }
-
-/// A call that is not one of this link's: af-mcp of another version.
-pub const MALFORMED: &str = "AF-MCP-011";
 
 /// af-mcp's side of the link: a connection greeted and welcomed by the
 /// instance its record names.

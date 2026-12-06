@@ -6,8 +6,8 @@
 // it in the Review tab, with how far it has come, and on the diagram, until
 // it is withdrawn. The review keeps it: a report saved and opened again
 // brings it back. Nothing is copied to the clipboard: the user asks their
-// agent in their own words. The browser has no link yet (step 3): a build
-// for the tests stands one in with `?agents=fake`.
+// agent in their own words. A build for the tests stands a link in with
+// `?agents=fake`.
 
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';

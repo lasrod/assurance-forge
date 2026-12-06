@@ -14,6 +14,7 @@
 //! tool's description, a prompt or an instruction (MF10).
 
 pub mod grants;
+pub mod link;
 pub mod meanings;
 
 pub use meanings::{explain, explain_with, meaning, refusal_meaning};
@@ -75,6 +76,20 @@ pub mod codes {
     /// again since, withdrew it, or opened or closed a case. The arguments
     /// are the request named and the active one, if any (DL17).
     pub const NOT_THE_LATEST_REQUEST: &str = "AF-MCP-018";
+    /// `pair`: the web link cannot listen, its port on 127.0.0.1 being
+    /// taken, by another af-mcp or another program; the port is the
+    /// argument (WL4).
+    pub const WEB_PORT_TAKEN: &str = "AF-MCP-019";
+    /// To a page: af-mcp holds no pairing code, or the one it was given
+    /// expired before a page used it, or was dropped after wrong proofs
+    /// (WL5). The user gives the agent the page's code again.
+    pub const NOT_PAIRED: &str = "AF-MCP-020";
+    /// To a page: its proof of the pairing code is wrong; or, said by the
+    /// page, af-mcp's (WL5). The code the agent was given is not the
+    /// page's.
+    pub const CODE_MISMATCH: &str = "AF-MCP-021";
+    /// To a page: another page is connected; one page at a time (WL6).
+    pub const ANOTHER_PAGE: &str = "AF-MCP-022";
 }
 
 /// At most this many rows in one page (MF6).
@@ -453,6 +468,31 @@ pub struct Status {
     /// until its review is saved (DL3), as every answer's `of` says.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waiting: bool,
+    /// The web link (WL): `waiting` once a pairing code is given and no
+    /// page has connected with it, `connected` while a page is, `expired`
+    /// once the code expired unused or was dropped; absent before any code
+    /// is given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web: Option<String>,
+}
+
+/// `pair`: the pairing code the web page shows (WL5), as the user gave it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PairRequest {
+    /// The code Assurance Forge shows in the browser, under View, Agents
+    /// (MCP): 16 letters and digits, in groups of four.
+    pub code: String,
+}
+
+/// `pair`: whether the page has connected with the code (WL5), and the
+/// port af-mcp listens on, on 127.0.0.1.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Paired {
+    /// `connected`, or `waiting` for the page to dial (it does every few
+    /// seconds while Agents (MCP) is on there).
+    pub page: String,
+    pub port: u16,
 }
 
 /// `cases`: the SACM files in the allowed folders, by path.
@@ -1151,6 +1191,13 @@ pub const TOOLS: &[Tool] = &[
         "Writes the review as a report beside the case, which Assurance Forge opens. The case file is never written."
     ),
     tool!(
+        "pair",
+        false,
+        PairRequest,
+        Paired,
+        "Pairs with Assurance Forge open in a web browser on this computer: the code is the one the page shows under View, Agents (MCP). Call it when the user gives you such a code. Afterwards your calls go to that page, which asks its user before you read or file."
+    ),
+    tool!(
         "outcome",
         true,
         OutcomeRequest,
@@ -1182,7 +1229,7 @@ To build part of an argument on a proposal not yet accepted, as evidence under a
 call propose with after naming it. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. \
-Nothing you file changes the case: a person reviews it.";
+When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. Nothing you file changes the case: a person reviews it.";
 
 /// A resource af-mcp serves (MF11), readable before anything is open.
 pub const RESOURCES: &[(&str, &str)] = &[(
@@ -1279,6 +1326,8 @@ pub enum Call {
     /// The application's: the user's review request and selection (DL16),
     /// with the request named (DL17); refused on a file.
     ReviewRequest(WhichRequest),
+    /// af-mcp's own: the web page's pairing code (WL5).
+    Pair(PairRequest),
     Ask(Request),
 }
 
@@ -1303,6 +1352,7 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "propose" => Call::Propose(read(given)?),
         "outcome" => Call::Outcome(read(given)?),
         "review_request" => Call::ReviewRequest(read(given)?),
+        "pair" => Call::Pair(read(given)?),
         "case_overview" => read::<Nothing>(given).map(|_| Call::Ask(Request::CaseOverview))?,
         "element" => Call::Ask(Request::Element(read(given)?)),
         "argument_tree" => Call::Ask(Request::ArgumentTree(read(given)?)),

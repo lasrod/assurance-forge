@@ -6,6 +6,9 @@
 //! MF7), and every other tool handed to the core (`Core::answer`). [`Mcp`]
 //! speaks MCP over stdio through `rmcp` and hands each call to it.
 //!
+//! The web page's link is [`web`] (step 3): af-mcp listens for the page
+//! once its agent has paired them.
+//!
 //! The case file is never written. The report is written only beside the
 //! case, in an allowed folder, whole, and never over a report that changed
 //! since it was read.
@@ -30,6 +33,8 @@ use rmcp::model::{
 };
 use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
 use serde_json::Value;
+
+pub mod web;
 
 /// AF-SAVE-005: the system refused to write the file (the desktop's code
 /// for the same).
@@ -96,6 +101,8 @@ pub struct Server {
     openings: u32,
     core: Core,
     open: Option<OnFile>,
+    /// The web page's link (step 3): it listens once paired.
+    web: web::Web,
 }
 
 impl Server {
@@ -115,7 +122,16 @@ impl Server {
             openings: 0,
             core: Core::without_fonts(Style::default(), "en"),
             open: None,
+            web: web::Web::new(web::DEFAULT_PORT, &[], instance),
         }
+    }
+
+    /// The server listening for the web page on `port` once paired, and
+    /// letting in `origins` beside the built-in ones (WL3, WL4).
+    #[must_use]
+    pub fn with_web(mut self, port: u16, origins: &[String]) -> Self {
+        self.web = web::Web::new(port, origins, &self.instance);
+        self
     }
 
     /// The server looking for the application in `dir`, the folder of
@@ -162,7 +178,16 @@ impl Server {
         at: f64,
     ) -> Result<Value, Refusal> {
         let call = af_agent::call(name, arguments)?;
+        // af-mcp's own, in any mode: the web page's code (WL5).
+        if let Call::Pair(asked) = &call {
+            return to_value(&self.web.pair(&asked.code)?);
+        }
         let holding = self.open.is_some() && self.core.history().review_modified;
+        // A page paired and connected is the one the user chose: it is
+        // answered before any desktop application (WL7).
+        if !holding && self.web.connected() {
+            return self.over_web(name, arguments, call, client, at);
+        }
         let found = self
             .instances
             .as_deref()
@@ -186,7 +211,7 @@ impl Server {
                 af_link::Found::None => {}
             }
         }
-        let waiting = holding && applications > 0;
+        let waiting = holding && (applications > 0 || self.web.connected());
         let mut answer = self.on_file(call, client.map(Client::shown), at, applications)?;
         if waiting {
             if let Some(of) = answer.get_mut("of").and_then(Value::as_object_mut) {
@@ -217,14 +242,7 @@ impl Server {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
         let status = matches!(call, Call::Status);
-        let message = af_link::Call {
-            tool: name.to_owned(),
-            arguments: arguments.cloned(),
-            client: client.map(|client| client.name.clone()),
-            title: client.and_then(|client| client.title.clone()),
-            session: Some(self.instance.clone()),
-            at,
-        };
+        let message = self.message(name, arguments, client, at);
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match link.call(&message) {
             Ok(reply) => replied(reply),
@@ -242,15 +260,76 @@ impl Server {
         };
         // The application's status, which names the case once it lets this
         // client read it (DL6), with af-mcp's own folders.
-        answer.map(|mut answer| {
-            if status && let Some(fields) = answer.as_object_mut() {
-                fields.insert(
-                    "allowed_folders".to_owned(),
-                    Value::from(u32::try_from(self.allowed.len()).unwrap_or(u32::MAX)),
-                );
+        answer.map(|answer| self.with_own_status(status, answer))
+    }
+
+    /// A call answered by the web page connected (WL7), as the desktop's
+    /// over the link: a read the connection closed during is tried once
+    /// more if the page dials again within a few seconds (WL8); a change
+    /// never is (AF-MCP-014). A page gone for good leaves af-mcp as it
+    /// would be without it.
+    fn over_web(
+        &mut self,
+        name: &str,
+        arguments: Option<&Value>,
+        call: Call,
+        client: Option<&Client>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
+        if matches!(call, Call::Cases | Call::OpenCase(_) | Call::SaveReview) {
+            return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
+        }
+        let status = matches!(call, Call::Status);
+        let message = self.message(name, arguments, client, at);
+        let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
+        let answer = match self.web.call(&message) {
+            Ok(reply) => replied(reply),
+            // Never sent: the page went first. Answered as without it.
+            Err(error) if error.kind() == std::io::ErrorKind::NotConnected => {
+                return self.answer(name, arguments, client, at);
             }
-            answer
-        })
+            Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
+            Err(_) if self.web.redialled() => self
+                .web
+                .call(&message)
+                .map_err(|_| Refusal::new(codes::LINK_CLOSED, Vec::new()))
+                .and_then(replied),
+            Err(_) => return self.answer(name, arguments, client, at),
+        };
+        answer.map(|answer| self.with_own_status(status, answer))
+    }
+
+    /// The call `name` as an application is sent it, from this session.
+    fn message(
+        &self,
+        name: &str,
+        arguments: Option<&Value>,
+        client: Option<&Client>,
+        at: f64,
+    ) -> af_link::Call {
+        af_link::Call {
+            tool: name.to_owned(),
+            arguments: arguments.cloned(),
+            client: client.map(|client| client.name.clone()),
+            title: client.and_then(|client| client.title.clone()),
+            session: Some(self.instance.clone()),
+            at,
+        }
+    }
+
+    /// An application's `status` with af-mcp's own: its folders and the
+    /// web link.
+    fn with_own_status(&self, status: bool, mut answer: Value) -> Value {
+        if status && let Some(fields) = answer.as_object_mut() {
+            fields.insert(
+                "allowed_folders".to_owned(),
+                Value::from(u32::try_from(self.allowed.len()).unwrap_or(u32::MAX)),
+            );
+            if let Some(web) = self.web.status() {
+                fields.insert("web".to_owned(), Value::String(web));
+            }
+        }
+        answer
     }
 
     /// A call answered on a file (step 1), `client` named as people are
@@ -268,6 +347,8 @@ impl Server {
             Call::OpenCase(open) => to_value(&self.open_case(&open, client, at)?),
             Call::SaveReview => to_value(&self.save_review(client, at)?),
             Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
+            // Answered before any mode is chosen (`answer`).
+            Call::Pair(_) => Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()])),
             // Nothing is asked on a file: no ask has an outcome here.
             Call::Outcome(_) => Err(Refusal::new(codes::ARGUMENT, vec!["request".to_owned()])),
             // A selection and the user's review requests are the
@@ -305,6 +386,7 @@ impl Server {
             allowed_folders: u32::try_from(self.allowed.len()).unwrap_or(u32::MAX),
             applications: u32::try_from(applications).unwrap_or(u32::MAX),
             waiting: false,
+            web: self.web.status(),
         }
     }
 

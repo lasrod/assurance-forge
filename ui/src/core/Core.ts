@@ -6,7 +6,7 @@
 import type {
   AgentFiled,
   ArtifactField,
-  Agents,
+  Agents as ShellAgents,
   ReviewAsk,
   ReviewScope,
   AcpChoices,
@@ -145,9 +145,26 @@ export interface LineEnds {
 export type AgentAnswer = 'once' | 'whileOpen' | 'always' | 'notNow';
 
 /**
- * Agents over MCP (milestone 5, step 2): the setting, the questions the
- * user answers, the clients that have called. Null where the shell has no
- * link yet: the browser until step 3.
+ * The web page's pairing with af-mcp (milestone 5, step 3, WL5): the code it
+ * shows, and how far it got: dialing af-mcp, connected, refused with a code
+ * (AF-MCP-020 to AF-MCP-022), or blocked by the browser's local network
+ * access (WL10).
+ */
+export interface AgentsPairing {
+  code: string;
+  state: 'dialing' | 'connected' | 'refused' | 'blocked';
+  refused: string | null;
+}
+
+export type { ShellAgents };
+
+/** The agents as a shell has them, with the web page's pairing; the desktop has none. */
+export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
+
+/**
+ * Agents over MCP (milestone 5, steps 2 and 3): the setting, the questions
+ * the user answers, the clients that have called. The desktop's link
+ * (tauriCore.ts) and the browser's (webAgents.ts).
  */
 export interface AgentsLink {
   /** The agents as they are now. */
@@ -158,8 +175,8 @@ export interface AgentsLink {
   answer(id: string, answer: AgentAnswer): Promise<Agents>;
   /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
   listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
-  /** The user's active review request and the node selected now, for an agent's `review_request` (DL16). */
-  tell(asked: ReviewAsk | null, selected: string | null): Promise<void>;
+  /** The user's active review request and the node selected now, for an agent's `review_request` (DL16); in the browser, the case's name as the page shows it, which answers name it by (the desktop knows its own). */
+  tell(asked: ReviewAsk | null, selected: string | null, caseName?: string | null): Promise<void>;
 }
 
 /**

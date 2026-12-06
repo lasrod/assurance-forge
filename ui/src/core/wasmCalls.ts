@@ -5,6 +5,9 @@
 
 import type { WasmCore } from '../wasm/af_wasm';
 import type {
+  AgentAnswer,
+  ReviewAsk,
+  ShellAgents,
   AcpChoices,
   AcpRemoval,
   LineRemoval,
@@ -109,6 +112,16 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   recoveryRestore: Core['recovery']['restore'];
   recoveryDiscard: Core['recovery']['discard'];
   recoveryKeep: Core['recovery']['keep'];
+  /** The web link (milestone 5, step 3, WL9): af-mcp's call answered on the core as the desktop answers it; `AgentReplied` as JSON text. */
+  agentReply(instance: string, call: string): Promise<string>;
+  /** The agents, with the page's own `on`, `listening` and `failed` (DL10). */
+  agentsState(on: boolean, listening: boolean, failed: string | null): Promise<ShellAgents>;
+  /** Agents (MCP) on or off, with the clients always allowed to file (DL5, DL7). */
+  setAgents(on: boolean, always: string[]): Promise<void>;
+  /** The user's answer to an agent's question (DL6, DL7). */
+  answerAgent(id: string, answer: AgentAnswer): Promise<void>;
+  /** The review request, the node selected and the case's name, for `review_request` and the answers (DL16). */
+  tellAgents(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
 }
 
 /**
@@ -378,5 +391,11 @@ export function createWasmCalls(
     recoveryRestore: () => recovery.restore(),
     recoveryDiscard: () => recovery.discard(),
     recoveryKeep: (name, revision) => recovery.keep(name, revision),
+    agentReply: async (instance, call) => core.agentReply(instance, call),
+    agentsState: async (on, listening, failed) => answered<ShellAgents>(core.agentsState(on, listening, failed ?? undefined)),
+    setAgents: async (on, always) => core.setAgents(on, JSON.stringify(always)),
+    answerAgent: async (id, answer) => core.answerAgent(id, answer),
+    tellAgents: async (asked, selected, caseName) =>
+      core.tellAgents(asked ? JSON.stringify(asked) : undefined, selected ?? undefined, caseName ?? undefined),
   };
 }

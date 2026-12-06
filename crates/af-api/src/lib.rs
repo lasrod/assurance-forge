@@ -31,6 +31,7 @@
 //! revision (`af-problems`): what libSACM reported reading the file, kept
 //! from the open, and what validation, the GSN checks and the view find now.
 
+pub mod agents;
 pub mod contract;
 pub use agent::{Context as AgentContext, resource as agent_resource};
 
