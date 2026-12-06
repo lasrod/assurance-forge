@@ -13,7 +13,9 @@ test('the core sample draws 8 nodes and 7 edges', async ({ page }) => {
 
 test('a file chosen in the picker opens', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('status')).toContainText('Open a SACM 2.3 file');
+  // The Welcome screen says how to start; the status line says nothing (R11).
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await expect(page.getByTestId('status')).toHaveText('');
   await page.getByTestId('open-file').setInputFiles('../testdata/sacm/safety-case-sanitized-strict.sacm.xmi');
   // 133 Claims, 29 ArgumentReasonings and 109 ArtifactReferences. Fitted at the
   // smallest zoom it is still wider than the canvas, so fewer are drawn.

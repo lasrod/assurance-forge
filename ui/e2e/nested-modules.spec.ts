@@ -6,6 +6,7 @@
 // that holds modules); and a file that mixes them drawn as it is.
 
 import { expect, test, type Page } from '@playwright/test';
+import { menuReason } from './patterns';
 
 const NESTED = 'nested-modules.sacm.xmi';
 const MIXED = 'nested-modules-mixed.sacm.xmi';
@@ -118,8 +119,10 @@ test('a module is not made inside a module that holds an argument: the item says
   const menu = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
   const inside = menu.getByRole('menuitem', { name: /^New Module Inside…/ });
   await expect(inside).toHaveAttribute('aria-disabled', 'true');
-  await expect(inside).toContainText('Holds an argument');
+  await expect(inside).toHaveText('New Module Inside…');
   await inside.click({ force: true });
+  await expect((await menuReason(inside)).shown).toHaveText('Holds an argument');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   expect(await revision(page)).toBe(1);

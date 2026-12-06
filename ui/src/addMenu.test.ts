@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AddChoice, ElementDetails, ElementKind, RemovalCiter } from './core/Core';
-import { addItems, citerNames, contractOffered, publicOffered, refusalText } from './addMenu';
+import { addItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -93,10 +93,27 @@ describe('a node menu’s public item (W67, MX16)', () => {
     // Cited through the interface: offered, unavailable, naming the citers.
     const cited = publicOffered(details(true, 'AF-EDIT-072', citedBy), 2);
     expect(cited?.refusal).toBe('AF-EDIT-072');
-    expect(refusalText('AF-EDIT-072', 'goal', en, citerNames(cited!.citedBy, en))).toBe(
-      'Away elements cite it through its module’s interface: BA1 (Vehicle). Remove them first.',
-    );
+    expect(refusalText('AF-EDIT-072', 'goal', en, citerNames(cited!.citedBy, en))).toBe('Cited by BA1 (Vehicle)');
     expect(refusalText('AF-EDIT-072', 'goal', ja, citerNames(cited!.citedBy, ja))).toContain('BA1 (Vehicle)');
+    // Without names, the code's own words.
+    expect(refusalText('AF-EDIT-072', 'goal', en)).toBe('Away elements cite it through its module’s interface: remove them first.');
+  });
+});
+
+describe('the reason of an unavailable menu item or control (UT4, UT5)', () => {
+  it('is a phrase where the code has one, in either language', () => {
+    expect(reasonPhrase('AF-EDIT-061', null, en)).toBe('Not empty');
+    expect(reasonPhrase('AF-EDIT-062', null, en)).toBe('In use');
+    expect(reasonPhrase('AF-EDIT-063', null, en)).toBe('The only module');
+    expect(reasonPhrase('AF-EDIT-054', null, en)).toBe('Under several parents');
+    expect(reasonPhrase('AF-EDIT-071', 'goal', en)).toBe('Its module has several interfaces');
+    expect(reasonPhrase('AF-EDIT-061', null, ja)).toBe('空ではありません');
+  });
+
+  it('is the code’s words where it has none, naming the away elements that cite it', () => {
+    expect(reasonPhrase('AF-EDIT-072', 'goal', en, 'BA1 (Vehicle), BA1 (Steering)')).toBe('Cited by BA1 (Vehicle), BA1 (Steering)');
+    expect(reasonPhrase('AF-EDIT-069', null, en)).toBe('Pattern notation is added in a pattern file. In a case it is only removed.');
+    expect(reasonPhrase('NOT-A-CODE', null, en)).toBe('NOT-A-CODE');
   });
 });
 

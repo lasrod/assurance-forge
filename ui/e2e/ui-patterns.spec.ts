@@ -110,7 +110,7 @@ test.describe('the toggletip (UT2)', () => {
 
 test.describe('the unavailable checkbox (UT4)', () => {
   /** BA1 is public, and an away element cites it through Braking's interface (AF-EDIT-072). */
-  const REASON = 'Away elements cite it through its module’s interface: BA1 (Vehicle). Remove them first.';
+  const REASON = 'Cited by BA1 (Vehicle)';
 
   async function publicOfBa1(page: Page) {
     await opened(page, 'en', PUBLIC);
@@ -200,7 +200,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 
-  test('the popup closes on Escape and on a press elsewhere; the status line’s Undo stays until the next edit', async ({ page }) => {
+  test('the popup closes on Escape and on a press elsewhere; the status line’s Undo stays, for the last edit', async ({ page }) => {
     await opened(page);
     await select(page, 'G2');
     const popup = consequence(page);
@@ -219,11 +219,13 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect(popup).toBeVisible();
     await page.getByTestId('element-type').click();
     await expect(popup).toBeHidden();
-    // The next edit takes the status line's Undo away.
+    // The next edit has an Undo of its own, which takes back that edit only.
     await option(page, 'None').check();
     await expect.poll(() => marks(page, 'G2')).toEqual([]);
-    await expect(page.getByTestId('status-undo')).toHaveCount(0);
     await expect(popup).toBeHidden();
+    await page.getByTestId('status-undo').click();
+    await expect.poll(() => marks(page, 'G2')).toEqual(['undeveloped']);
+    await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 
   test('Undo takes back that edit only: pressed twice, or after a field left by its click', async ({ page }) => {
@@ -254,7 +256,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect(name).toHaveValue('Typed');
   });
 
-  test('a mark that replaces nothing has no popup and no Undo in the status line', async ({ page }) => {
+  test('a mark that replaces nothing has no popup; the status line says it with Undo', async ({ page }) => {
     await opened(page);
     await select(page, 'G3');
     await option(page, 'None').check();
@@ -263,6 +265,9 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect.poll(() => marks(page, 'G3')).toEqual(['undeveloped']);
     await expect(status(page)).toHaveText('G3 marked as undeveloped.');
     await expect(consequence(page)).toBeHidden();
+    await page.getByTestId('status-undo').click();
+    await expect.poll(() => marks(page, 'G3')).toEqual([]);
+    await expect(status(page)).toHaveText('Undone.');
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 });

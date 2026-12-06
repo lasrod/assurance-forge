@@ -14,7 +14,7 @@ import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, DiagramNode, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
@@ -42,6 +42,7 @@ import {
   ChevronUp,
   ContextMenu,
   DatumRoot,
+  HelpTip,
   MenuItem,
   MenuSection,
   MenuSeparator,
@@ -217,7 +218,7 @@ function multiplicityItem(offered: MultiplicityChoices, t: T) {
   const refused = offered.choices.find((choice) => choice.refusal !== null)?.refusal;
   if (refused && offered.choices.every((choice) => choice.refusal !== null)) {
     return (
-      <MenuItem id={MULTIPLICITY} unavailable note={refusalText(refused, null, t)}>
+      <MenuItem id={MULTIPLICITY} unavailable reason={reasonPhrase(refused, null, t)}>
         {t('multiplicity')}
       </MenuItem>
     );
@@ -233,8 +234,8 @@ function multiplicityItem(offered: MultiplicityChoices, t: T) {
           <MenuItem
             key={key(choice.kind)}
             id={`${MULTIPLICITY_CHOICE}${key(choice.kind)}`}
-            disabled={choice.refusal !== null}
-            note={choice.refusal ? refusalText(choice.refusal, null, t) : undefined}
+            unavailable={choice.refusal !== null}
+            reason={choice.refusal ? reasonPhrase(choice.refusal, null, t) : undefined}
           >
             {t(BALL_WORDS[key(choice.kind)])}
           </MenuItem>
@@ -294,8 +295,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       if (state.code === 'font-unreadable') return { text: t('fontUnreadable', { face: state.detail }), tone: 'error' };
       if (state.code === 'font-missing') return { text: t('fontMissing'), tone: 'error' };
       return { text: t('failed'), tone: 'error' };
+    // The Welcome screen says how to start (R11).
     case 'empty':
-      return { text: t('empty') };
+      return { text: '' };
     case 'openCancelled':
       return { text: state.name ? t('openCancelled', { name: state.name }) : t('openCancelledUnnamed') };
     case 'recentGone':
@@ -2824,7 +2826,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
         onExportPage={() => setExportingPage(true)}
-        exportSvgNote={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
+        exportReason={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
         history={hasFile ? history : null}
         onUndo={undo}
         onRedo={redo}
@@ -2973,7 +2975,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                             <MenuItem
                               id={NEW_MODULE_INSIDE}
                               unavailable={menuModule.insideRefusal !== null}
-                              note={menuModule.insideRefusal ? t('moduleHoldsArgument') : undefined}
+                              reason={menuModule.insideRefusal ? t('moduleHoldsArgument') : undefined}
                             >
                               {t('newModuleInside')}
                             </MenuItem>
@@ -2986,7 +2988,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               id={REMOVE_MODULE}
                               danger
                               unavailable={menuModule.removalRefusal !== null}
-                              note={menuModule.removalRefusal ? refusalText(menuModule.removalRefusal, null, t) : undefined}
+                              reason={menuModule.removalRefusal ? reasonPhrase(menuModule.removalRefusal, null, t) : undefined}
                             >
                               {t(menuContract ? 'removeContractModule' : 'removeModule')}
                             </MenuItem>
@@ -3404,7 +3406,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               <MenuItem
                 id={PUBLIC}
                 unavailable={addMenu.public.refusal !== null}
-                note={addMenu.public.refusal ? refusalText(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
+                reason={addMenu.public.refusal ? reasonPhrase(addMenu.public.refusal, addMenu.about, t, citerNames(addMenu.public.citedBy, t)) : undefined}
               >
                 {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
               </MenuItem>
@@ -3725,7 +3727,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} />
         ) : (
           <>
-            <Status tone={status.tone} data-testid="status">
+            {/* Nothing to say, as beside the Welcome screen: not even its sign. */}
+            <Status tone={status.tone} className={status.text ? undefined : 'af-status-quiet'} data-testid="status">
               {status.text}
             </Status>
             {statusUndo !== null && (
@@ -3742,10 +3745,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         <StatusBarSpacer />
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.
-          <Status title={t('patternModeTip')} data-testid="pattern-mode">
-            {pattern.identifier
-              ? t('patternModeNamed', { identifier: pattern.identifier, version: pattern.version ?? '' }).trim()
-              : t('patternMode')}
+          <Status>
+            <span data-testid="pattern-mode">
+              {pattern.identifier
+                ? t('patternModeNamed', { identifier: pattern.identifier, version: pattern.version ?? '' }).trim()
+                : t('patternMode')}
+            </span>
+            <HelpTip label={t('aboutPatternMode')} text={t('patternModeTip')} data-testid="pattern-mode-tip" />
           </Status>
         )}
         {hasFile && (doc.problems || problemsFreshness === 'checking' || doc.problemsUnread) && (
@@ -3791,7 +3797,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           </Status>
         )}
         {modified && (
-          <Status title={t('modifiedTip')} data-testid="modified">
+          <Status data-testid="modified">
             {t('modified')}
           </Status>
         )}

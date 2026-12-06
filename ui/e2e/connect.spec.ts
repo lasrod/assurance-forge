@@ -61,7 +61,7 @@ test('Connect… then a click on a goal puts the node under it too, and Undo tak
   await opened(page);
   expect(await parents(page, 'ev_2')).toEqual(['cl_sub_2']);
   await startConnect(page, 'ev_2');
-  await expect(banner(page)).toContainText('Connecting Solution ev_2 to another parent');
+  await expect(banner(page)).toContainText('Connecting ev_2: click its other parent.');
   // A connection goes under a node: no top level.
   await expect(banner(page).getByRole('button')).toHaveText(['Cancel connecting']);
 
@@ -145,7 +145,7 @@ async function startConnectRefused(page: Page, id: string) {
 test('the connection is worded in Japanese', async ({ page }) => {
   await opened(page, 'ja');
   await startConnect(page, 'ev_2', '別の親にもつなぐ…');
-  await expect(banner(page)).toContainText('つなぎ先をクリックしてください');
+  await expect(banner(page)).toContainText('ev_2 をつないでいます: もう一つの親をクリックしてください。');
   await click(page, 'cl_sub_1');
   await expect(status(page)).toContainText('の下にもつながりました');
 });

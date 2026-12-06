@@ -1,7 +1,8 @@
 // The stand-in for an unavailable control's reason (UT4 of
 // docs/roadmap/ui-text.md), which DATUM does not have yet: where its bubble
 // goes beside the control, its timing on hover, and the rule that one is
-// open at a time. When DATUM has it, this file goes with Unavailable.tsx.
+// open at a time. When DATUM has it, this file goes with Unavailable.tsx and
+// MenuItem.tsx, which uses it for a menu item's reason (UT5).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 
@@ -31,6 +32,25 @@ export function placeBelow(anchor: Box, size: { width: number; height: number },
   const y = below + size.height <= room.height - EDGE ? below : Math.max(EDGE, anchor.y - GAP - size.height);
   const x = Math.min(Math.max(EDGE, anchor.x), room.width - EDGE - size.width);
   return { x: Math.max(EDGE, x), y };
+}
+
+/**
+ * Where a bubble of `size` goes beside a menu item at `item`, in the menu at
+ * `menu`: past the menu's end edge, level with the item, as DATUM places a
+ * menu item's help; before its start edge where it does not fit after; below
+ * the whole menu, or above it, where it fits beside neither, so it never
+ * covers the menu's other items. Kept in the window.
+ */
+export function placeBeside(item: Box, menu: Box, size: { width: number; height: number }, room: { width: number; height: number }): { x: number; y: number } {
+  const after = menu.x + menu.width + GAP;
+  const before = menu.x - GAP - size.width;
+  const y = Math.max(EDGE, Math.min(item.y, room.height - EDGE - size.height));
+  if (after + size.width <= room.width - EDGE) return { x: after, y };
+  if (before >= EDGE) return { x: before, y };
+  const x = Math.max(EDGE, Math.min(menu.x, room.width - EDGE - size.width));
+  const below = menu.y + menu.height + GAP;
+  if (below + size.height <= room.height - EDGE) return { x, y: below };
+  return { x, y: Math.max(EDGE, menu.y - GAP - size.height) };
 }
 
 /** The one tip open: opening another closes it. */
@@ -90,11 +110,15 @@ const CLOSED: Open = { pinned: false, hovered: false, focused: false };
 /**
  * A tip's state and the handlers that open and close it. `anchor` is the
  * control, `bubble` the tip; a press outside both, Escape, and a window blur
- * close it; opening it closes any other.
+ * close it; opening it closes any other. Escape on the control closes the
+ * tip alone; with `keepEscape` only while the tip was asked for (a click,
+ * Enter or Space), so a tip that opened on hover lets it through.
  */
-export function useTip(anchor: RefObject<HTMLElement | null>, bubble: RefObject<HTMLElement | null>) {
+export function useTip(anchor: RefObject<HTMLElement | null>, bubble: RefObject<HTMLElement | null>, keepEscape: 'always' | 'pinned' = 'always') {
   const [why, setWhy] = useState<Open>(CLOSED);
   const open = why.pinned || why.hovered || why.focused;
+  const pinned = useRef(false);
+  pinned.current = why.pinned;
   const openTimer = useRef<number | undefined>(undefined);
   const closeTimer = useRef<number | undefined>(undefined);
   // Closed by a click or Escape while the pointer is on it: hover does not
@@ -118,7 +142,7 @@ export function useTip(anchor: RefObject<HTMLElement | null>, bubble: RefObject<
     // control: a dialog it is in stays open. Elsewhere, the key does what it does there too.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return;
-      if (inside(event.target)) {
+      if (inside(event.target) && (keepEscape === 'always' || pinned.current)) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -137,7 +161,7 @@ export function useTip(anchor: RefObject<HTMLElement | null>, bubble: RefObject<
       window.removeEventListener('blur', close);
       releaseTip(close);
     };
-  }, [open, close, anchor, bubble]);
+  }, [open, close, anchor, bubble, keepEscape]);
 
   useEffect(
     () => () => {
@@ -194,12 +218,21 @@ export function useTip(anchor: RefObject<HTMLElement | null>, bubble: RefObject<
   };
 }
 
+/** Where a bubble of `size` goes for the control `from`, in a window of `room`. */
+export type Placer = (from: HTMLElement, size: { width: number; height: number }, room: { width: number; height: number }) => { x: number; y: number };
+
 /**
  * Keeps `bubble` beside `anchor` while `open`: in the top layer where the
  * browser has popovers, so no panel clips it, and placed again when the page
  * scrolls or the window changes size.
  */
-export function usePlaced(open: boolean, anchor: RefObject<HTMLElement | null>, bubble: RefObject<HTMLElement | null>, content: unknown): CSSProperties {
+export function usePlaced(
+  open: boolean,
+  anchor: RefObject<HTMLElement | null>,
+  bubble: RefObject<HTMLElement | null>,
+  content: unknown,
+  place: Placer = (from, size, room) => placeBelow(from.getBoundingClientRect(), size, room),
+): CSSProperties {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   useLayoutEffect(() => {
     const element = bubble.current;
@@ -212,26 +245,27 @@ export function usePlaced(open: boolean, anchor: RefObject<HTMLElement | null>, 
     } catch {
       // A browser with no popovers: it is placed in the page, fixed.
     }
-    const place = () => {
+    const placeNow = () => {
       const from = anchor.current;
       if (!from) return;
-      const box = from.getBoundingClientRect();
       const room = document.documentElement;
-      const next = placeBelow(box, { width: element.offsetWidth, height: element.offsetHeight }, { width: room.clientWidth, height: room.clientHeight });
+      const next = place(from, { width: element.offsetWidth, height: element.offsetHeight }, { width: room.clientWidth, height: room.clientHeight });
       setAt((now) => (now?.x === next.x && now?.y === next.y ? now : next));
     };
-    place();
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
+    placeNow();
+    window.addEventListener('scroll', placeNow, true);
+    window.addEventListener('resize', placeNow);
     return () => {
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', placeNow, true);
+      window.removeEventListener('resize', placeNow);
       try {
         if (element.isConnected && element.matches(':popover-open')) element.hidePopover();
       } catch {
         // A browser with no popovers: `hidden` hides it.
       }
     };
+    // The placer is the caller's rule, not a value that changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, anchor, bubble, content]);
   return { left: at?.x ?? 0, top: at?.y ?? 0, visibility: at ? 'visible' : 'hidden' };
 }
@@ -245,6 +279,8 @@ export function TipBubble({
   onPointerEnter,
   onPointerLeave,
   children,
+  place,
+  silent,
   'data-testid': testId,
 }: {
   open: boolean;
@@ -254,9 +290,13 @@ export function TipBubble({
   onPointerEnter: () => void;
   onPointerLeave: (event: { pointerType: string }) => void;
   children: ReactNode;
+  /** Where it goes: below the control unless said otherwise. */
+  place?: Placer;
+  /** Kept from a screen reader, which hears the text elsewhere. */
+  silent?: boolean;
   'data-testid'?: string;
 }) {
-  const style = usePlaced(open, anchor, bubble, children);
+  const style = usePlaced(open, anchor, bubble, children, place);
   return (
     <span
       ref={bubble}
@@ -265,6 +305,7 @@ export function TipBubble({
       popover="manual"
       hidden={!open}
       className="datum-tooltip af-tip"
+      aria-hidden={silent || undefined}
       style={style}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}

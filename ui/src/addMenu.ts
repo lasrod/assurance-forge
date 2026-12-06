@@ -44,6 +44,31 @@ export function refusalText(code: string, kind: NodeKind | null, t: T, names?: s
 }
 
 /**
+ * Refusals an unavailable menu item or control says in a few words (UT4,
+ * UT5): the code's own sentence is for the status line, where an edit tried
+ * another way is refused.
+ */
+const MENU_REASONS: Partial<Record<string, MessageKey>> = {
+  'AF-EDIT-052': 'menuReasonInstance',
+  'AF-EDIT-053': 'menuReasonLine',
+  'AF-EDIT-054': 'menuReasonSeveralParents',
+  'AF-EDIT-061': 'menuReasonNotEmpty',
+  'AF-EDIT-062': 'menuReasonInUse',
+  'AF-EDIT-063': 'menuReasonOnlyModule',
+  'AF-EDIT-071': 'menuReasonInterfaces',
+};
+
+/**
+ * Why a menu item or a control is unavailable, for its `reason` (UT4, UT5):
+ * a phrase where the code has one, else the code's words as `refusalText`
+ * gives them.
+ */
+export function reasonPhrase(code: string, kind: NodeKind | null, t: T, names?: string): string {
+  const short = MENU_REASONS[code];
+  return short ? t(short) : refusalText(code, kind, t, names);
+}
+
+/**
  * The away elements a removal is refused for (AF-EDIT-068), for
  * `refusalText`'s `names`: each by its identifier, which is the cited
  * element's (MX4), and the module it is in. Two that would read the same,

@@ -201,7 +201,7 @@ test('a node under several parents takes no ball, and one with a ball keeps its 
   await lineMenu(page, 'i2', 'both');
   const item = menu(page).getByRole('menuitem', { name: 'Multiplicity' });
   await expect(item).toHaveAttribute('aria-disabled', 'true');
-  await expect(item).toHaveAccessibleDescription('This element is under several parents, so a ball could not say which line it is on.');
+  await expect(item).toHaveAccessibleDescription('Under several parents');
   await page.keyboard.press('Escape');
 
   // PT9: the mark the ball needs is not cleared.

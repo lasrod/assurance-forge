@@ -15,3 +15,14 @@ export async function toggletipSaid(tip: Locator): Promise<Locator> {
 
 /** The popup at a control that is open: there is one at a time. */
 export const consequence = (page: Page) => page.locator('.datum-consequence[data-open]');
+
+/**
+ * An unavailable menu item's reason (UT5): the bubble beside the menu, which
+ * its description names, and the live region after it, which is what a
+ * screen reader is told when the item is chosen, and empty until then.
+ */
+export async function menuReason(item: Locator): Promise<{ shown: Locator; said: Locator }> {
+  const id = (await item.getAttribute('aria-describedby'))!.split(' ').at(-1);
+  const shown = item.page().locator(`[id="${id}"]`);
+  return { shown, said: shown.locator('xpath=following-sibling::*[@data-testid="menu-reason-said"][1]') };
+}

@@ -1144,6 +1144,11 @@
     font-style: italic;
   }
 
+  /* The status line with nothing to say. */
+  .af-status-quiet {
+    display: none;
+  }
+
   /* Words for a screen reader that the screen shows by a sign. */
   .af-visually-hidden {
     position: absolute;
