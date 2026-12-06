@@ -336,3 +336,43 @@ fn as_a_view_it_is_one_node_per_symbol_and_one_edge_per_link() {
     assert_eq!(context.kind, EdgeKind::InContextOf);
     assert!(drawn.findings.is_empty());
 }
+
+#[test]
+fn an_interface_of_a_held_module_is_not_drawn_on_its_holder() {
+    // Operations' away goal cites the braking module's interface, which
+    // implements a module System holds: at the whole case's level the line
+    // reaches System, and no connector is drawn for an interface that is
+    // not System's (proposed with K3).
+    let path = format!(
+        "{}/../../testdata/sacm/nested-modules.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let cited = "xmi:id=\"OG2\" isCitation=\"true\" citedElement=\"api_system_BG1\"";
+    assert!(
+        text.contains(cited),
+        "setup: OG2 cites the system's interface"
+    );
+    let changed = text.replace(
+        cited,
+        "xmi:id=\"OG2\" isCitation=\"true\" citedElement=\"api_BG1\"",
+    );
+    let read = xmi::read(
+        changed.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let document = read.document();
+    let case = of(document, None);
+    let above = link(&case, "pkg_operations", "pkg_system");
+    assert_eq!(runs(above, "pkg_operations"), SUPPORT);
+    assert!(at(above, "pkg_system").is_empty(), "{above:?}");
+    // In System's own view the same interface is the braking module's.
+    let system = of(document, Some("pkg_system"));
+    assert!(
+        system
+            .links
+            .iter()
+            .all(|link| link.from != "pkg_operations")
+    );
+}

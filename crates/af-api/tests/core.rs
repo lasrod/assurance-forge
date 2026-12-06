@@ -3760,7 +3760,7 @@ fn k1_a_contract_module_shown_stays_shown_across_an_edit_and_its_undo() {
 }
 
 #[test]
-fn a_module_of_modules_opens_no_argument_view_and_takes_a_module_inside() {
+fn a_module_of_modules_opens_its_architecture_view_and_takes_a_module_inside() {
     // MX21 (a), M10.
     use af_api::contract::EditResult;
     let mut core = core("en");
