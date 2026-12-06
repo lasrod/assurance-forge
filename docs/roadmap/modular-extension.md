@@ -587,7 +587,8 @@ As decided:
       (AF-GSN-020), with no repair. SCCG's EV.1, the CSE register's
       AF-REG-004 and a packet's `undeveloped` read it as they read the
       undeveloped mark. `element` and `argument_tree` give
-      `supported_by_contract`. CA7 (not in a contract module) waits for
+      `supported_by_contract`; the interactive page's data (X3) gives
+      `supportedByContract`, and its viewer says it. CA7 (not in a contract module) waits for
       the contracts plan's K1: no contract module is drawn. Fixtures
       `modular-contract.sacm.xmi` and `modular-contract-checks.sacm.xmi`.
       In English and Japanese, Chromium, Firefox and WebKit.
@@ -601,7 +602,8 @@ As decided:
       refused (MX7); the switch between the two marks both ways, and a
       stray tag changed only by setting the mark; the menu item offered
       on every Goal it may mark, in a case of one module too, and not
-      shown where it is refused, as the undeveloped item; SCCG's
+      shown where it is refused, as the undeveloped item; the page's
+      `supportedByContract` required in format version 1; SCCG's
       `undeveloped` true for it; the agent's tree row saying it only when
       true.
 

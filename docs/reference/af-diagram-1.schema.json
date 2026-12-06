@@ -38,7 +38,7 @@
     },
     "node": {
       "type": "object",
-      "required": ["id", "element", "kind", "identifier", "undeveloped", "uninstantiated", "public", "bounds"],
+      "required": ["id", "element", "kind", "identifier", "undeveloped", "uninstantiated", "public", "supportedByContract", "bounds"],
       "properties": {
         "id": { "type": "string", "description": "The SACM id." },
         "element": { "type": "string", "description": "The id of the node's <g> in the drawing." },
@@ -49,6 +49,7 @@
         "undeveloped": { "type": "boolean" },
         "uninstantiated": { "type": "boolean" },
         "public": { "type": "boolean", "description": "An interface of its module cites it (the public decorator)." },
+        "supportedByContract": { "type": "boolean", "description": "A goal to be supported by contract (the decorator of GSN v3 Table 1:4-1), never also undeveloped." },
         "away": {
           "type": "object",
           "description": "An away element: the module identifier it names.",

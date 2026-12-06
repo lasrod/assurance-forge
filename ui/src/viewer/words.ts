@@ -27,6 +27,7 @@ const en = {
   undeveloped: 'Undeveloped',
   uninstantiated: 'Uninstantiated',
   public: 'Public',
+  supportedByContract: 'To be supported by contract',
   repeated: 'repeated',
   goal: 'Goal',
   strategy: 'Strategy',
@@ -69,6 +70,7 @@ const ja: Words = {
   undeveloped: '未展開',
   uninstantiated: '未具体化',
   public: '公開',
+  supportedByContract: '契約による支持予定',
   repeated: '再掲',
   goal: 'ゴール',
   strategy: '戦略',
@@ -109,7 +111,11 @@ export function kindWords(words: Words, node: Pick<DiagramNode, 'kind' | 'away'>
 /** What a node is called to a screen reader and in the details' heading: its kind, identifier and name, or statement when it has no name. */
 export function nodeLabel(words: Words, node: DiagramNode): string {
   const text = (node.name?.trim() || node.statement?.trim()) ?? '';
-  const marks = [node.undeveloped ? words.undeveloped : null, node.uninstantiated ? words.uninstantiated : null].filter(Boolean);
+  const marks = [
+    node.undeveloped ? words.undeveloped : null,
+    node.supportedByContract ? words.supportedByContract : null,
+    node.uninstantiated ? words.uninstantiated : null,
+  ].filter(Boolean);
   const head = [kindWords(words, node), node.identifier.trim()].filter(Boolean).join(' ');
   const withMarks = marks.length > 0 ? `${head} (${marks.join(', ')})` : head;
   return text ? `${withMarks}: ${text}` : withMarks;
