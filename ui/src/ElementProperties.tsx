@@ -66,8 +66,6 @@ export interface MarksShown {
   onPublic: OnPublic;
   /** The case's argument packages: with one, no other module could cite a node, so none is made public (MX16). */
   modules: number;
-  /** Whether the package `id` is a contract module (R30), where a Goal is not to be supported by contract (GSN v3 Table 1:4-1). */
-  inContractModule: (id: string | null) => boolean;
 }
 
 /**
@@ -158,27 +156,27 @@ export function undevelopedReason(refusal: string, t: T): string {
   return isMessageKey(refusal) ? t(refusal) : refusal;
 }
 
-/** Why By contract cannot be chosen (UT4): the Goal is supported (AF-EDIT-077), or a counter goal (AF-EDIT-078). */
+/**
+ * Why By contract cannot be chosen (UT4): the Goal is supported
+ * (AF-EDIT-077), a counter goal (AF-EDIT-078), or in a contract module,
+ * where GSN does not use the mark (AF-EDIT-082).
+ */
 export function contractReason(refusal: string, t: T): string {
   if (refusal === 'AF-EDIT-077') return t('supportContractSupported');
   if (refusal === 'AF-EDIT-078') return t('supportContractCounter');
+  if (refusal === 'AF-EDIT-082') return t('supportContractInContract');
   return isMessageKey(refusal) ? t(refusal) : refusal;
 }
 
 /**
  * Why each Support option cannot be chosen, or undefined where it can: a
- * mark is always cleared (None); one is refused as the core refuses it, and
- * By contract in a contract module, where GSN does not use it (AF-GSN-022).
+ * mark is always cleared (None); one is refused as the core refuses it.
  */
-export function supportReasons(details: SupportDetails, inContractModule: boolean, t: T): Record<Support, string | undefined> {
+export function supportReasons(details: SupportDetails, t: T): Record<Support, string | undefined> {
   return {
     none: undefined,
     undeveloped: !details.undeveloped && details.undevelopedRefusal !== null ? undevelopedReason(details.undevelopedRefusal, t) : undefined,
-    contract: inContractModule
-      ? t('supportContractInContract')
-      : !details.supportedByContract && details.supportedByContractRefusal !== null
-        ? contractReason(details.supportedByContractRefusal, t)
-        : undefined,
+    contract: !details.supportedByContract && details.supportedByContractRefusal !== null ? contractReason(details.supportedByContractRefusal, t) : undefined,
   };
 }
 
@@ -859,7 +857,7 @@ function ElementSection({
 
   // Support (UT7, R1): one mark in place of the other is one edit of the
   // core (W26, W70), said at the choice and in the status line (UT3).
-  const reasons = supportReasons(details, marks.inContractModule(details.package), t);
+  const reasons = supportReasons(details, t);
   const chooseSupport = (to: Support) => {
     // Inert already; never sent for an element the user has left.
     if (behind || to === support || reasons[to] !== undefined) return;

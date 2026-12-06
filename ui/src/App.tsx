@@ -1295,13 +1295,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // How Element Properties sets a Goal's support marks and a node's public
   // mark (UT7, UT8), and where it offers them: as the node's menu does.
   const argumentPackages = packages.filter((item) => item.kind === 'ArgumentPackage').length;
-  const contractModules = useMemo(() => new Set(packages.filter((item) => item.kind === 'ArgumentPackageBinding').map((item) => item.id)), [packages]);
   const selectedMarks: MarksShown = {
     onUndeveloped: setUndeveloped,
     onContract: setSupportedByContract,
     onPublic: setPublic,
     modules: argumentPackages,
-    inContractModule: (id) => id !== null && contractModules.has(id),
   };
   // The first public mark of a module with no interface, waiting for the
   // user: the away elements it narrows are listed first (MX16).

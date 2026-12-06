@@ -117,17 +117,16 @@ describe('the Support choice (UT7, R1)', () => {
     expect(supportShown(staleContract)).toBe(true);
     expect(supportStale(staleContract)).toBe(true);
     // None clears either mark; the other mark is not offered on a supported goal.
-    expect(supportReasons(staleUndeveloped, false, en)).toEqual({ none: undefined, undeveloped: undefined, contract: 'A supported Goal is not to be supported by contract.' });
-    expect(supportReasons(staleContract, false, en)).toEqual({ none: undefined, undeveloped: 'A supported Goal is not undeveloped.', contract: undefined });
+    expect(supportReasons(staleUndeveloped, en)).toEqual({ none: undefined, undeveloped: undefined, contract: 'A supported Goal is not to be supported by contract.' });
+    expect(supportReasons(staleContract, en)).toEqual({ none: undefined, undeveloped: 'A supported Goal is not undeveloped.', contract: undefined });
   });
 
   it('makes By contract unavailable on a counter goal and in a contract module, saying why', () => {
-    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-078' }), false, en).contract).toBe('A counter goal is not supported by contract.');
-    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-078' }), false, ja).contract).toBe('反論ゴールは契約による支持予定にできません。');
-    expect(supportReasons(goal(), true, en)).toEqual({ none: undefined, undeveloped: undefined, contract: 'Not in a contract module.' });
-    // Marked already, in a contract module (AF-GSN-022): still not chosen there; None clears it.
-    expect(supportReasons(goal({ supportedByContract: true }), true, en).contract).toBe('Not in a contract module.');
-    expect(supportReasons(goal(), false, en)).toEqual({ none: undefined, undeveloped: undefined, contract: undefined });
+    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-078' }), en).contract).toBe('A counter goal is not supported by contract.');
+    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-078' }), ja).contract).toBe('反論ゴールは契約による支持予定にできません。');
+    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-082' }), en)).toEqual({ none: undefined, undeveloped: undefined, contract: 'Not in a contract module.' });
+    expect(supportReasons(goal({ supportedByContractRefusal: 'AF-EDIT-082' }), ja).contract).toBe('契約モジュールではできません。');
+    expect(supportReasons(goal(), en)).toEqual({ none: undefined, undeveloped: undefined, contract: undefined });
   });
 
   it('says what the marks mean behind the (?), and warns of a mark out of date', () => {

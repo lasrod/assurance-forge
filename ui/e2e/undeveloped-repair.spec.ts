@@ -70,7 +70,8 @@ test('a stale mark is cleared in Element Properties, and a supported goal then h
   // By contract is not offered on a supported goal, and says why (UT4).
   await expect(option(page, 'By contract')).toHaveAttribute('aria-disabled', 'true');
   await expect(option(page, 'By contract')).toHaveAccessibleDescription('A supported Goal is not to be supported by contract.');
-  await option(page, 'None').check();
+  // A click, not check(): the row goes with the mark, before check() could see it checked.
+  await option(page, 'None').click();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   expect(await marked(page, 'cl_sub_2')).toBe(false);
   await expect(status(page)).toHaveText('Undeveloped mark of cl_sub_2 cleared.');

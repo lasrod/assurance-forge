@@ -134,7 +134,8 @@ test('a contract mark out of date on a supported goal keeps the choice, with a w
   await expect(page.getByRole('tooltip').filter({ hasText: 'A supported Goal is not undeveloped.' })).toBeVisible();
   expect(await revision(page)).toBe(1);
   // None clears it, and the row goes with the mark.
-  await option(page, 'None').check();
+  // A click, not check(): the row goes with the mark, before check() could see it checked.
+  await option(page, 'None').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('To-be-supported-by-contract mark of G1 cleared.');
   await expect(support(page)).toHaveCount(0);
