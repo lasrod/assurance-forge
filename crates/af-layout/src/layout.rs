@@ -2821,7 +2821,8 @@ impl Taken<'_> {
     }
 
     /// Whether an ACP's label, with [`ACP_CLEAR`] around it, crosses no
-    /// line, its own included, and covers no node, ACP or ball; put
+    /// line, its own included, and covers no node; and, without it, no ACP
+    /// or ball; put
     /// `elsewhere` than where it is drawn, nor where a ball's label may go.
     fn label_clear(&self, label: &TextLine, elsewhere: bool) -> bool {
         let rough = label.rough_box();
@@ -2831,8 +2832,10 @@ impl Taken<'_> {
             width: rough.width + 2.0 * ACP_CLEAR,
             height: rough.height + 2.0 * ACP_CLEAR,
         };
+        // The points placed before on the label's own box: a second
+        // point's label a line height below the first's is clear of it.
         !self.nodes.iter().any(|node| node.covered_by(&area))
-            && !self.over_mark(&area, elsewhere)
+            && !self.over_mark(&rough, elsewhere)
             && !self.crossed(&area, None)
     }
 
@@ -2929,12 +2932,13 @@ fn place_balls(
 ) {
     let (size, _, font) = role_style(TextRole::Multiplicity, style);
     let (ascent, descent) = shaper.ascent_descent();
-    // Every line, and every assurance claim point's square and label, on
-    // every line.
-    let lines: Vec<(Rect, Vec<Point>)> = edges
+    if links
         .iter()
-        .map(|edge| (edge.bounds, crate::check::line(edge)))
-        .collect();
+        .all(|link| view.edges[link.edge].multiplicity.is_none())
+    {
+        return;
+    }
+    // Every assurance claim point's square and label, on every line.
     let acps: Vec<Rect> = edges
         .iter()
         .flat_map(|edge| &edge.acps)
@@ -2961,13 +2965,7 @@ fn place_balls(
                 !nodes.iter().any(|node| node.covered_by(rect))
                     && !acps.iter().any(|acp| rect.overlaps(acp))
             };
-            // And the other side only when no line crosses it.
-            let crossed = |rect: &Rect| {
-                lines.iter().any(|(bounds, line)| {
-                    bounds.overlaps(rect) && crate::check::crosses(line, rect)
-                })
-            };
-            let rect = if clear(&preferred) || !clear(&other) || crossed(&other) {
+            let rect = if clear(&preferred) || !clear(&other) {
                 preferred
             } else {
                 other

@@ -2302,7 +2302,7 @@ fn e11_two_assurance_claim_points_where_lines_part_keep_clear_of_each_other_and_
         .cloned()
         .unwrap_or_else(|| panic!("setup: no ACP2"));
     view.acps.push(af_gsn::view::Acp {
-        claim: "G1".to_owned(),
+        claim: "ACP9".to_owned(),
         label: "ACP9[ElsewhereConfidence]".to_owned(),
         ..first
     });
