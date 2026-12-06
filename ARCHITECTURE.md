@@ -811,6 +811,14 @@ viewer, its data and its faces, under its own policy, and in it, as the
 dialog chooses, descriptions, the glossary, every module as a view and the
 SACM details. The website kit (X5 on) is next.
 
+How a case is challenged once it is written is planned in
+[the challenge round](docs/roadmap/challenge-round.md) (issue #775; its
+main decisions made, the rest proposed): a round the user asks for as they
+ask for a review, in which their agent files each doubt as a finding that
+says its kind; each finding fixed, refuted with a reason, or recorded in
+the case as a counter goal; and the findings exported as Markdown and CSV.
+Nothing of it is built.
+
 Requirements editing places on the parts already built:
 
 - A small edit keeps the order of unrelated branches, does not move context to
