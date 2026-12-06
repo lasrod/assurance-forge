@@ -4,10 +4,11 @@
 // identifiers, so a link names a node by its identifier first; the SACM id
 // is the fallback, and a node whose SACM id is another's identifier has none.
 // An away element shows the identifier of what it repeats: the identifier
-// names the element itself, and the away element is named by its SACM id
-// (X4, where every module's nodes are linked at once).
+// names the element itself, and the away element is named by its SACM id.
+// With every module a view (X4), an identifier is read over every view's
+// nodes, and where views share it, in the view shown.
 
-import type { DiagramNode } from './data';
+import { distinctNodes, type DiagramNode, type DiagramView } from './data';
 
 /**
  * The node the identifier `identifier` names alone in `nodes`, or -1: the one
@@ -22,43 +23,54 @@ export function ownerOf(nodes: readonly DiagramNode[], identifier: string): numb
   return own.length === 1 ? own[0].index : -1;
 }
 
-/**
- * What names `nodes[index]` in a link: its identifier when it names it
- * alone ({@link ownerOf}), else its SACM id; null when that SACM id is
- * another node's identifier, which a link names first, so no link can name
- * it without naming the other.
- */
-export function anchorOf(nodes: readonly DiagramNode[], index: number): string | null {
-  const identifier = nodes[index].identifier.trim();
-  if (ownerOf(nodes, identifier) === index) return identifier;
-  const id = nodes[index].id;
-  return nodes.some((node, each) => each !== index && node.identifier.trim() === id) ? null : id;
-}
-
-/** The fragment of a link to `nodes[index]` in the diagram mounted on the element `elementId`, null when none names it alone. */
-export function fragmentOf(elementId: string, nodes: readonly DiagramNode[], index: number): string | null {
-  if (!nodes[index]) return null;
-  const anchor = anchorOf(nodes, index);
-  return anchor === null ? null : `#${elementId}.${encodeURIComponent(anchor)}`;
+/** The links of a page of several views (X4): what a fragment names, and the fragment that names a node. */
+export interface Links {
+  /** The SACM id of the node `hash` names: `null` when it is not a link into the page, `{ missing }` when it names none. */
+  read(hash: string): string | { missing: string } | null;
+  /** The fragment that names the node of SACM id `id`, null when none names it alone. */
+  write(id: string): string | null;
 }
 
 /**
- * What the fragment `hash` names in the diagram on `elementId`: `null` when
- * it is not a link into it, `{ missing }` when it names no node of it, else
- * the node's index. An identifier is read first, then a SACM id.
+ * The links of the views `views` on the element `elementId` (DX21, X4): an
+ * identifier names the one node of every view's nodes, each once, that has
+ * it, an element before an away element that repeats it; where views share
+ * it, the one of the page's own view, as a page of one view reads it, so
+ * `#case.G1` names the G1 of the module shown even when other modules have a
+ * G1 of their own. A node is named by its identifier where that reads back
+ * to it, else by its SACM id where that does.
  */
-export function nodeOfFragment(hash: string, elementId: string, nodes: readonly DiagramNode[]): number | { missing: string } | null {
-  const fragment = hash.startsWith('#') ? hash.slice(1) : hash;
-  const prefix = `${elementId}.`;
-  if (!fragment.startsWith(prefix)) return null;
-  let name: string;
-  try {
-    name = decodeURIComponent(fragment.slice(prefix.length));
-  } catch {
-    return { missing: fragment.slice(prefix.length) };
-  }
-  const owner = ownerOf(nodes, name);
-  if (owner >= 0) return owner;
-  const byId = nodes.findIndex((node) => node.id === name);
-  return byId >= 0 ? byId : { missing: name };
+export function linksOf(elementId: string, views: readonly DiagramView[]): Links {
+  const own = views[0]?.nodes ?? [];
+  const all = views.length > 1 ? distinctNodes(views) : own;
+  const read = (hash: string): string | { missing: string } | null => {
+    const fragment = hash.startsWith('#') ? hash.slice(1) : hash;
+    const prefix = `${elementId}.`;
+    if (!fragment.startsWith(prefix)) return null;
+    let name: string;
+    try {
+      name = decodeURIComponent(fragment.slice(prefix.length));
+    } catch {
+      return { missing: fragment.slice(prefix.length) };
+    }
+    // The identifier over every view, where an element is read before an away element that repeats
+    // its identifier; where views share it, in the view shown; then a SACM id.
+    const anywhere = ownerOf(all, name);
+    if (anywhere >= 0) return all[anywhere].id;
+    const here = ownerOf(own, name);
+    if (here >= 0) return own[here].id;
+    return all.find((node) => node.id === name)?.id ?? { missing: name };
+  };
+  const write = (id: string): string | null => {
+    const node = all.find((each) => each.id === id);
+    if (!node) return null;
+    for (const anchor of [node.identifier.trim(), id]) {
+      if (anchor === '') continue;
+      const fragment = `#${elementId}.${encodeURIComponent(anchor)}`;
+      if (read(fragment) === id) return fragment;
+    }
+    return null;
+  };
+  return { read, write };
 }
+

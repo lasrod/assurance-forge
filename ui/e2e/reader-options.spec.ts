@@ -274,6 +274,10 @@ test('a term’s definition is a toggletip: by keyboard with Escape, and by the 
   // A click elsewhere closes it.
   await reader.mouse.click(stage.x + 5, stage.y + 5);
   await expect(tip).toBeHidden();
+  // The glossary's text is not drawn, so it is in the reader's own face, not a subset that lacks its letters.
+  for (const shown of [reader.locator('#case .afv-glossary dd').first(), reader.locator('#case .afv-glossary dt').first()]) {
+    expect(await shown.evaluate((element) => getComputedStyle(element).fontFamily)).not.toMatch(/AF Export/);
+  }
   // Placing the tip broke no policy: its place is set through the CSSOM.
   expect(await violations()).toEqual([]);
   expect(outside()).toEqual([]);
@@ -345,6 +349,36 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await linked.locator('#case .afv-view-picker').selectOption('0');
   await clickNode(linked, away);
   await expect(linked.locator('#case .afv-details')).toContainText('asCited');
+
+  // Exported with Braking shown, a link to Vehicle's G1 opens Vehicle's view as the page opens, and the
+  // view first mounted is torn down whole: one view's listener for links is live, not two.
+  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem', { name: /^Braking\b/ }).click();
+  const fromBraking = await exported(page, info, { modules: true });
+  const shownData = dataOf(fromBraking.html);
+  expect(shownData.module?.id).toBe('pkg_braking');
+  const vehicle = 1 + (shownData.modules ?? []).findIndex((view) => view.module?.id === 'pkg_vehicle');
+  expect(vehicle).toBeGreaterThan(0);
+  const startedThere = await context.newPage();
+  await startedThere.setViewportSize({ width: 1280, height: 800 });
+  // Which of the page's listeners for a link are live: one view's, however the page opened.
+  await startedThere.addInitScript(() => {
+    const live = new Set<unknown>();
+    const add = EventTarget.prototype.addEventListener;
+    const remove = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+      if (this === window && type === 'hashchange') live.add(listener);
+      return add.call(this, type, listener, options);
+    };
+    EventTarget.prototype.removeEventListener = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+      if (this === window && type === 'hashchange') live.delete(listener);
+      return remove.call(this, type, listener, options);
+    };
+    (window as unknown as { __linkListeners: () => number }).__linkListeners = () => live.size;
+  });
+  await openedFromDisk(startedThere, fromBraking.path, '#case.G1');
+  await expect(startedThere.locator('#case .afv-view-picker')).toHaveValue(String(vehicle));
+  await expect(startedThere.locator('#case .afv-details').getByRole('heading')).toContainText('G1');
+  expect(await startedThere.evaluate(() => (window as unknown as { __linkListeners: () => number }).__linkListeners())).toBe(1);
 
   expect(await violations()).toEqual([]);
   expect(outside()).toEqual([]);

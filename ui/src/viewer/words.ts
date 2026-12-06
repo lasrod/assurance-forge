@@ -143,9 +143,12 @@ export function kindAndMarks(words: Words, node: Pick<DiagramNode, 'kind' | 'awa
 /**
  * What a row of the Argument Navigator says beside its identifier, as the
  * app's does: the node's name, else its statement, else nothing; a name that
- * is the identifier again, or only spaces, says nothing more.
+ * is the identifier again, or only spaces, says nothing more. The data says
+ * it as `label` since X4, so it is there with Descriptions off.
  */
-export function rowLabel(node: Pick<DiagramNode, 'identifier' | 'name' | 'statement'>): string {
+export function rowLabel(node: Pick<DiagramNode, 'identifier' | 'name' | 'statement' | 'label'>): string {
+  // The core's, written whatever is chosen; an earlier page's from its name and statement.
+  if (node.label !== undefined) return node.label;
   const name = node.name && node.name.trim() !== '' && node.name.trim() !== node.identifier.trim() ? node.name : null;
   const text = name || node.statement || '';
   return text.trim() === node.identifier.trim() ? '' : text;

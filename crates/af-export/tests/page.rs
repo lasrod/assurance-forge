@@ -959,6 +959,44 @@ fn x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen() {
 }
 
 #[test]
+fn x4_the_navigators_row_says_what_the_apps_does_with_descriptions_off() {
+    // Descriptions is the details' (X4): the Navigator's row is the name, or
+    // the statement where the name says nothing more, as the app's is.
+    let mut by_statement = 0;
+    for (file, language) in FIXTURES {
+        let case = everything(&testdata(&format!("sacm/{file}")), language);
+        let page = case.page(language, &Reading::default(), false);
+        let data = data_of(&case.engine, &page);
+        let view = &case.views[0].1;
+        for node in data["nodes"].as_array().expect("nodes") {
+            let id = node["id"].as_str().expect("id");
+            let viewed = view
+                .nodes
+                .iter()
+                .find(|each| each.id == id)
+                .unwrap_or_else(|| panic!("{file}: {id} is a node of the view"));
+            assert!(node.get("statement").is_none(), "{file}: {id}");
+            let identifier = viewed.identifier.trim();
+            let name = viewed
+                .name
+                .as_deref()
+                .filter(|name| !name.trim().is_empty() && name.trim() != identifier);
+            let expected = name
+                .or(viewed.statement.as_deref())
+                .filter(|text| !text.trim().is_empty() && text.trim() != identifier);
+            assert_eq!(node["label"].as_str(), expected, "{file}: {id}");
+            if name.is_none() && expected.is_some() {
+                by_statement += 1;
+            }
+        }
+    }
+    assert!(
+        by_statement > 0,
+        "a fixture has a node whose row says its statement"
+    );
+}
+
+#[test]
 fn x4_a_terms_and_a_descriptions_text_cannot_end_the_data_block_or_open_a_comment() {
     let term = "</script>";
     let definition = "Ends </SCRIPT > early, <!-- opens -->, & \u{2028}line\u{2029}para";

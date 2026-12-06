@@ -57,6 +57,7 @@
         "identifier": { "type": "string", "description": "The GSN identifier." },
         "name": { "type": "string" },
         "statement": { "type": "string", "description": "The node's description: its statement as T3 reads it in the export's language. Only with descriptions chosen (X4)." },
+        "label": { "type": "string", "description": "What the Argument Navigator says beside the identifier, as the app's: the name, else the statement as drawn; absent where that is blank or only the identifier again. Written whatever is chosen, Descriptions being the details' (X4)." },
         "undeveloped": { "type": "boolean" },
         "uninstantiated": { "type": "boolean" },
         "public": { "type": "boolean", "description": "An interface of its module cites it (the public decorator)." },

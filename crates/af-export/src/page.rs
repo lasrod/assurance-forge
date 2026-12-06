@@ -220,6 +220,14 @@ fn view_data(
         if let Some(statement) = statement {
             entry.insert("statement".into(), json!(statement));
         }
+        // The Argument Navigator's row, whatever is chosen: Descriptions is the details' (X4).
+        if let Some(label) = row_label(
+            &node.identifier,
+            node.name.as_deref(),
+            node.statement.as_deref(),
+        ) {
+            entry.insert("label".into(), json!(label));
+        }
         entry.insert("undeveloped".into(), json!(node.undeveloped));
         entry.insert("uninstantiated".into(), json!(node.uninstantiated));
         entry.insert("public".into(), json!(node.public));
@@ -667,4 +675,18 @@ pub fn assemble(page: &Page, faces: &str) -> String {
         code = page.script,
     );
     out
+}
+
+/// What the Argument Navigator says beside a node's identifier, as the app's
+/// does: its name, else its statement as the view draws it (T3); none where
+/// that is blank or only the identifier again. A name that is the
+/// identifier again, or blank, says nothing more, so the statement is said.
+pub fn row_label<'a>(
+    identifier: &str,
+    name: Option<&'a str>,
+    statement: Option<&'a str>,
+) -> Option<&'a str> {
+    let named = name.filter(|name| !name.trim().is_empty() && name.trim() != identifier.trim());
+    let text = named.or(statement.filter(|statement| !statement.is_empty()))?;
+    (!text.trim().is_empty() && text.trim() != identifier.trim()).then_some(text)
 }

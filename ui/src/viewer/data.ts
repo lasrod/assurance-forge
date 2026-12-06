@@ -57,6 +57,8 @@ export interface DiagramNode {
   public: boolean;
   /** A goal to be supported by contract (GSN v3 Table 1:4-1), never also undeveloped. Absent from a page written before it was. */
   supportedByContract?: boolean;
+  /** What the Argument Navigator says beside the identifier (X4); a page written before has none, and the name or statement says it. */
+  label?: string;
   /** An away element: the module identifier it names. */
   away?: { module: string };
   /** x, y, width, height: everything drawn for the node. */

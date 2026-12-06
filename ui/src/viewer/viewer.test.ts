@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { builds, buildsElement } from './build';
 import { distinctNodes, glossaryOf, isUnread, readData, statementParts, termLabel, viewsOf, type DiagramData, type DiagramNode, type Row } from './data';
-import { anchorOf, fragmentOf, nodeOfFragment } from './links';
+import { linksOf } from './links';
 import { placeOf, reachable, rowOfNode, step, toggle, unfoldTo } from './tree';
 import { fit, panBy, reveal, shows, viewBox, zoomAt, ZOOM_STEP } from './view';
 import { viewHolding } from './viewer';
@@ -78,14 +78,38 @@ describe('what readers can see (X4)', () => {
     const linked = distinctNodes(viewsOf(data));
     expect(linked.map((each) => each.id)).toEqual(['g1', 'away', 'bg1']);
     // The away element repeats BG1's identifier: the identifier names BG1, the away element its SACM id.
-    expect(fragmentOf('case', linked, 0)).toBe('#case.G1');
-    expect(fragmentOf('case', linked, 1)).toBe('#case.away');
-    expect(fragmentOf('case', linked, 2)).toBe('#case.BG1');
-    expect(nodeOfFragment('#case.BG1', 'case', linked)).toBe(2);
-    expect(nodeOfFragment('#case.away', 'case', linked)).toBe(1);
+    const links = linksOf('case', viewsOf(data));
+    expect(['g1', 'away', 'bg1'].map((id) => links.write(id))).toEqual(['#case.G1', '#case.away', '#case.BG1']);
+    expect(links.read('#case.BG1')).toBe('bg1');
+    expect(links.read('#case.away')).toBe('away');
     // Two elements of one identifier, each repeated, are named by their SACM ids.
-    const twice = [node('a', 'G9'), node('b', 'G9'), node('c', 'G9', { away: { module: 'M' } })];
-    expect([0, 1, 2].map((index) => fragmentOf('case', twice, index))).toEqual(['#case.a', '#case.b', '#case.c']);
+    const twice = linksOf('case', [{ title: 't', drawing, outline: [], nodes: [node('a', 'G9'), node('b', 'G9'), node('c', 'G9', { away: { module: 'M' } })] }]);
+    expect(['a', 'b', 'c'].map((id) => twice.write(id))).toEqual(['#case.a', '#case.b', '#case.c']);
+  });
+
+  it('read a link in the module shown first, so modules that number alike each keep their identifiers (DX21)', () => {
+    const view = (title: string, id: string, nodes: DiagramNode[]) => ({ title, module: { id, identifier: title }, drawing, outline: [], nodes });
+    const braking = view('Braking', 'pkg_b', [node('b_g1', 'G1'), node('b_g2', 'G2')]);
+    const vehicle = view('Vehicle', 'pkg_v', [node('v_g1', 'G1'), node('v_s1', 'S1')]);
+    // Braking shown, Vehicle a view beside it: G1 is Braking's; Vehicle's G1 is named by its SACM id.
+    const shown = linksOf('case', [braking, vehicle]);
+    expect(shown.read('#case.G1')).toBe('b_g1');
+    expect(shown.write('b_g1')).toBe('#case.G1');
+    expect(shown.write('v_g1')).toBe('#case.v_g1');
+    expect(shown.read('#case.v_g1')).toBe('v_g1');
+    // An identifier only another view holds names its node there.
+    expect(shown.read('#case.S1')).toBe('v_s1');
+    expect(shown.write('v_s1')).toBe('#case.S1');
+    expect(shown.read('#case.NOPE')).toEqual({ missing: 'NOPE' });
+    expect(shown.read('#other.G1')).toBeNull();
+    // The whole case shown, holding both: G1 names neither, and each is named by its SACM id.
+    const whole = { title: 'Whole', drawing, outline: [], nodes: [...braking.nodes, ...vehicle.nodes] };
+    const both = linksOf('case', [whole, braking, vehicle]);
+    expect(both.read('#case.G1')).toEqual({ missing: 'G1' });
+    expect([both.write('b_g1'), both.write('v_g1'), both.write('b_g2')]).toEqual(['#case.b_g1', '#case.v_g1', '#case.G2']);
+    // An away element repeating BG1's identifier: the identifier names BG1 (X4).
+    expect(linksOf('case', viewsOf(data)).read('#case.BG1')).toBe('bg1');
+    expect(linksOf('case', viewsOf(data)).write('away')).toBe('#case.away');
   });
 
   it('open a link to a node the view shown lacks in its own module’s view, not where it is another package’s', () => {
@@ -130,35 +154,34 @@ describe('what readers can see (X4)', () => {
 });
 
 describe('links to a node (DX21)', () => {
+  const one = (nodes: DiagramNode[]) => linksOf('case', [{ title: 't', drawing: { name: 'svg', attributes: {}, children: [] }, outline: [], nodes }]);
   const nodes = [node('n1', 'G1'), node('n2', 'G2'), node('n3', 'G2'), node('n4', ''), node('n.5', 'ゴール 5')];
+  const links = one(nodes);
 
   it('name a node by its identifier, or by its SACM id where it has none or shares it', () => {
-    expect(anchorOf(nodes, 0)).toBe('G1');
-    expect(anchorOf(nodes, 1)).toBe('n2');
-    expect(anchorOf(nodes, 3)).toBe('n4');
-    expect(fragmentOf('case', nodes, 0)).toBe('#case.G1');
-    expect(fragmentOf('case', nodes, 4)).toBe(`#case.${encodeURIComponent('ゴール 5')}`);
+    expect(links.write('n1')).toBe('#case.G1');
+    expect(links.write('n2')).toBe('#case.n2');
+    expect(links.write('n4')).toBe('#case.n4');
+    expect(links.write('n.5')).toBe(`#case.${encodeURIComponent('ゴール 5')}`);
+    expect(links.write('nowhere')).toBeNull();
   });
 
   it('are read back to the node they name, by identifier first', () => {
-    for (let index = 0; index < nodes.length; index++) {
-      expect(nodeOfFragment(fragmentOf('case', nodes, index) ?? '', 'case', nodes)).toBe(index);
-    }
-    expect(nodeOfFragment('#case.n1', 'case', nodes)).toBe(0);
-    expect(nodeOfFragment('#case.G9', 'case', nodes)).toEqual({ missing: 'G9' });
-    expect(nodeOfFragment('#case.%E0%A4', 'case', nodes)).toEqual({ missing: '%E0%A4' });
-    expect(nodeOfFragment('#other.G1', 'case', nodes)).toBeNull();
-    expect(nodeOfFragment('', 'case', nodes)).toBeNull();
+    for (const each of nodes) expect(links.read(links.write(each.id) ?? '')).toBe(each.id);
+    expect(links.read('#case.n1')).toBe('n1');
+    expect(links.read('#case.G9')).toEqual({ missing: 'G9' });
+    expect(links.read('#case.%E0%A4')).toEqual({ missing: '%E0%A4' });
+    expect(links.read('#other.G1')).toBeNull();
+    expect(links.read('')).toBeNull();
   });
 
   it('never name another node: a SACM id that is another node’s identifier names none', () => {
     // A shares G1 with B, so falls back to its SACM id, G2, which is C's identifier.
-    const clash = [node('G2', 'G1'), node('b', 'G1'), node('c', 'G2')];
-    expect(anchorOf(clash, 0)).toBeNull();
-    expect(fragmentOf('case', clash, 0)).toBeNull();
-    expect(nodeOfFragment('#case.G2', 'case', clash)).toBe(2);
-    expect(anchorOf(clash, 1)).toBe('b');
-    for (const index of [1, 2]) expect(nodeOfFragment(fragmentOf('case', clash, index) ?? '', 'case', clash)).toBe(index);
+    const clash = one([node('G2', 'G1'), node('b', 'G1'), node('c', 'G2')]);
+    expect(clash.write('G2')).toBeNull();
+    expect(clash.read('#case.G2')).toBe('c');
+    expect(clash.write('b')).toBe('#case.b');
+    for (const id of ['b', 'c']) expect(clash.read(clash.write(id) ?? '')).toBe(id);
   });
 });
 

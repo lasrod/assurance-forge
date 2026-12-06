@@ -360,6 +360,11 @@ body {
 .afv-details-list dd.af-mono {
   font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
 }
+/* The glossary's text (X4) is not drawn, so the page's faces do not carry it: the reader's own, as the page's words are. */
+.afv-reader-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 /* The SACM details (X4) are not drawn, so the page's faces do not carry them: the reader's own. */
 .afv-details-list dd.afv-literal {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;

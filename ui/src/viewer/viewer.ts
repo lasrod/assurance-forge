@@ -14,8 +14,8 @@
 // colours, as `--af-*` custom properties, and the faces.
 
 import { build } from './build';
-import { distinctNodes, glossaryOf, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramView, type Term, type TermUse, type Unread } from './data';
-import { fragmentOf, nodeOfFragment } from './links';
+import { glossaryOf, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramView, type Term, type TermUse, type Unread } from './data';
+import { linksOf } from './links';
 import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
 import { fill, kindAndMarks, kindWords, rowLabel, wordsFor, type Words } from './words';
@@ -89,9 +89,25 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
   const views = viewsOf(data);
   const kept: Kept = { navigatorHidden: false, glossaryHidden: false };
   let teardown: () => void = () => {};
+  // A view that opens another as it mounts (a link to a node only another view holds) has the other
+  // opened once it has mounted, so the first is torn down whole and nothing of it stays listening.
+  let mounting = false;
+  let next: [number, Opening] | null = null;
   const open = (view: number, opening: Opening) => {
+    if (mounting) {
+      next = [view, opening];
+      return;
+    }
     teardown();
-    teardown = mountView(host, data, views, view, opening, kept, page, open);
+    mounting = true;
+    try {
+      teardown = mountView(host, data, views, view, opening, kept, page, open);
+    } finally {
+      mounting = false;
+    }
+    const after = next;
+    next = null;
+    if (after) open(...after);
   };
   open(0, { select: null, focus: null, follow: true });
   return () => teardown();
@@ -117,9 +133,8 @@ function mountView(
   const rows = shown.outline;
   const glossary: Term[] = glossaryOf(data);
   // Links name a node of any view (DX21): each once, by SACM id.
-  const linked = distinctNodes(views);
-  const linkedAt = new Map(linked.map((node, index) => [node.id, index]));
-  const fragmentOfNode = (index: number) => fragmentOf(elementId, linked, linkedAt.get(nodes[index].id) ?? -1);
+  const links = linksOf(elementId, views);
+  const fragmentOfNode = (index: number) => links.write(nodes[index].id);
   /** The view of the argument package `id`, -1 when the page does not show it. */
   const viewOfPackage = (id: string) => views.findIndex((view) => view.module?.id === id);
   const cleanups: (() => void)[] = [];
@@ -434,16 +449,19 @@ function mountView(
     page.window.clearTimeout(tipTimer);
     tipTimer = 0;
   };
+  // A view torn down leaves no definition waiting to show or go.
+  cleanups.push(clearTipTimer);
   const openTip = (shownTerm: Term, anchor: Element, owner: Element, hovered = false) => {
     clearTipTimer();
     if (tipFor && tipFor !== owner && tipFor instanceof HTMLElement) tipFor.setAttribute('aria-expanded', 'false');
     tipFor = owner;
     tipHovered = hovered;
     const label = termLabel(shownTerm);
-    const head = make(document, 'p', 'afv-tip-term afv-case-text', label);
+    // The glossary's text is not drawn, so the page's faces do not carry it: in the reader's own.
+    const head = make(document, 'p', 'afv-tip-term afv-reader-text', label);
     const said: HTMLElement[] = [head];
-    if (label !== shownTerm.value) said.push(make(document, 'p', 'afv-tip-value afv-case-text', shownTerm.value));
-    said.push(make(document, 'p', shownTerm.definition ? 'afv-tip-definition afv-case-text' : 'afv-tip-definition afv-tip-none', shownTerm.definition ?? words.noDefinition));
+    if (label !== shownTerm.value) said.push(make(document, 'p', 'afv-tip-value afv-reader-text', shownTerm.value));
+    said.push(make(document, 'p', shownTerm.definition ? 'afv-tip-definition afv-reader-text' : 'afv-tip-definition afv-tip-none', shownTerm.definition ?? words.noDefinition));
     tip.replaceChildren(...said);
     tip.hidden = false;
     if (owner instanceof HTMLElement) owner.setAttribute('aria-expanded', 'true');
@@ -753,22 +771,21 @@ function mountView(
     const list = make(document, 'dl', 'afv-glossary-list');
     for (const each of glossary) {
       const label = termLabel(each);
-      const name = make(document, 'dt', 'afv-glossary-term afv-case-text', label);
+      const name = make(document, 'dt', 'afv-glossary-term afv-reader-text', label);
       if (label !== each.value) name.append(' ', make(document, 'span', 'afv-glossary-value', `(${each.value})`));
-      list.append(name, make(document, 'dd', each.definition ? 'afv-case-text' : 'afv-tip-none', each.definition ?? words.noDefinition));
+      list.append(name, make(document, 'dd', each.definition ? 'afv-reader-text' : 'afv-tip-none', each.definition ?? words.noDefinition));
     }
     glossaryPane.append(title, list);
   }
 
   // Links to a node (DX21): opening one selects it and shows it, in the view that holds it (X4).
   const follow = () => {
-    const named = nodeOfFragment(page.window.location.hash, elementId, linked);
-    if (named === null) return;
-    if (typeof named !== 'number') {
-      status.textContent = fill(words.noSuchNode, { name: named.missing });
+    const id = links.read(page.window.location.hash);
+    if (id === null) return;
+    if (typeof id !== 'string') {
+      status.textContent = fill(words.noSuchNode, { name: id.missing });
       return;
     }
-    const id = linked[named].id;
     const here = nodes.findIndex((node) => node.id === id);
     if (here < 0) {
       const there = viewHolding(views, id);

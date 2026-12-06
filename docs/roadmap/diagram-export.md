@@ -659,15 +659,20 @@ As decided:
       another package's element (A6) opens that package with itself
       selected; the picker clears the page's link; a link names an element
       whose identifier away elements share (they repeat it, Table 1:4-1),
-      where X3 left it without one; the SACM details are the class, the
-      declaration and the SACM id, in the reader's monospace, since the
-      faces carry only what is drawn; Modules is on by default when offered.
+      where X3 left it without one, and an identifier modules share names
+      the one of the view the page shows, else none; the SACM details are the class, the
+      declaration and the SACM id, in the reader's monospace, and the
+      glossary's names and definitions in the reader's own face, since the
+      faces carry only what is drawn; Modules is on by default when offered,
+      and a module whose text shapes beyond what a subset carries refuses
+      the page as it refuses Diagram as SVG… of every module (AF-EXPORT-006).
       **The Argument Navigator**, decided by the user on 6 December 2026:
       the page's outline is replaced by the Argument Navigator, the toolbar's
       Outline button its toggle, named in the app's words ("Argument
       Navigator", 論証ナビゲーター). Its rows are the app's: the outline's
       rows in the argument's order, a node by its name, or its statement
-      where it has no name, with its identifier after it, a second parent's
+      where it has no name (the data's `label`, written whatever is
+      chosen, since Descriptions is the details'), with its identifier after it, a second parent's
       child a reference (↪, SP8), a chevron on each branch, every branch
       expanded at first; no statement under a row, which the details show.
       It is the one tree: X3's tree moved out of the drawing, which is a
