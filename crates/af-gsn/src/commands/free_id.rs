@@ -18,9 +18,9 @@ use sacm::model::{Document, ElementId, LangString};
 
 /// Whether `id` is free in `document`: no element, part, preserved content
 /// or XMI metadata holds it, and no reference, typed or preserved, nor any
-/// IDREF of XMI metadata names it; `None` when that cannot be told because
-/// `id` is no id libSACM accepts (no `NCName`), which an operation given it
-/// is refused for.
+/// IDREF of XMI metadata names it. `None` when libSACM refuses the test:
+/// for an `id` that is no `NCName`, which an operation given it is refused
+/// for too.
 pub(super) fn is_free(document: &Document, id: &str) -> Option<bool> {
     let mut probe = Document::new();
     edit::apply(
@@ -38,4 +38,33 @@ pub(super) fn is_free(document: &Document, id: &str) -> Option<bool> {
             .map(ElementId::as_str)
             == Some(id),
     )
+}
+
+/// The first of `candidates` that is free ([`is_free`]) and that `refused`
+/// does not refuse. `None`, for the caller to let libSACM generate an id,
+/// when libSACM cannot tell whether one is free, or once `refusals` free
+/// candidates have been refused: the caller counts what `refused` can
+/// refuse, such as the modules' names, so that the search ends. The
+/// candidates passed over as not free are finitely many, each held or named
+/// by something in the document.
+pub(super) fn first_free(
+    document: &Document,
+    candidates: impl IntoIterator<Item = String>,
+    refused: impl Fn(&str) -> bool,
+    refusals: usize,
+) -> Option<String> {
+    let mut passed = 0usize;
+    for candidate in candidates {
+        if !is_free(document, &candidate)? {
+            continue;
+        }
+        if !refused(&candidate) {
+            return Some(candidate);
+        }
+        passed += 1;
+        if passed > refusals {
+            return None;
+        }
+    }
+    None
 }

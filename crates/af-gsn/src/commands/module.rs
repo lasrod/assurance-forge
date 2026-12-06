@@ -220,8 +220,8 @@ pub fn remove_module(document: &mut Document, package: &str) -> Result<BatchMuta
 /// (W57, W71): libSACM's generated one when none has it, else the next
 /// `<prefix><n>` that is free (no element, part or preserved content holds
 /// it, and no reference or XMI metadata names it: #778), that libSACM
-/// accepts and that none has as its name. `with_id` gives the operation an
-/// id.
+/// accepts and that none has as its name; libSACM's generated one again
+/// when there is none. `with_id` gives the operation an id.
 pub(super) fn unnamed_id<O>(
     document: &Document,
     operation: O,
@@ -231,12 +231,6 @@ pub(super) fn unnamed_id<O>(
 where
     O: Clone + Into<edit::Operation>,
 {
-    let named = |id: &str| {
-        document.elements().any(|element| {
-            is_named_module(element.kind())
-                && element.name().and_then(LangString::content).map(str::trim) == Some(id)
-        })
-    };
     let Ok(preview) = edit::preview(document, &operation.clone().into()) else {
         // The batch says why.
         return operation;
@@ -248,31 +242,30 @@ where
     else {
         return operation;
     };
-    if !named(&generated) {
+    if !module_named(document, &generated) {
         return operation;
     }
     let first = generated
         .strip_prefix(prefix)
         .and_then(|n| n.parse::<u64>().ok())
         .unwrap_or(0);
-    // Each candidate passed over is held or named by something in the
-    // document, or is a module's name. Past these tries, libSACM's
-    // generated id is kept: it is free, though a module has it as its name.
-    let tries = document.elements().count() * 4 + 2;
-    (1..=tries as u64)
-        .map(|step| format!("{prefix}{}", first.saturating_add(step)))
-        .find(|candidate| {
-            !named(candidate)
-                && super::free_id::is_free(document, candidate) == Some(true)
-                && edit::check(
-                    document,
-                    &with_id(operation.clone(), candidate.clone()).into(),
-                )
-                .is_ok()
-        })
-        .map_or(operation.clone(), |candidate| {
-            with_id(operation.clone(), candidate)
-        })
+    let candidates = (1u64..)
+        .map_while(|step| first.checked_add(step))
+        .map(|n| format!("{prefix}{n}"));
+    // A free candidate is refused only for a module's name, or by libSACM
+    // for what refuses every id, so the search ends past the names.
+    let refused = |candidate: &str| {
+        module_named(document, candidate)
+            || edit::check(
+                document,
+                &with_id(operation.clone(), candidate.to_owned()).into(),
+            )
+            .is_err()
+    };
+    match super::free_id::first_free(document, candidates, refused, module_names(document)) {
+        Some(candidate) => with_id(operation, candidate),
+        None => operation,
+    }
 }
 
 /// What a module's or a contract module's name must not be another's of:
@@ -280,6 +273,25 @@ where
 /// identifier would otherwise fall back to its id.
 fn is_named_module(kind: SacmKind) -> bool {
     is_module(kind) || kind == SacmKind::ArgumentPackageBinding
+}
+
+/// Whether a module, an interface or a contract module ([`is_named_module`])
+/// has `id` as its name, without the space around it: an id a new one must
+/// not have, or that one would be drawn by its id (MX5, R28).
+pub(super) fn module_named(document: &Document, id: &str) -> bool {
+    document.elements().any(|element| {
+        is_named_module(element.kind())
+            && element.name().and_then(LangString::content).map(str::trim) == Some(id)
+    })
+}
+
+/// How many modules, interfaces and contract modules ([`is_named_module`])
+/// there are: at most that many names [`module_named`] finds.
+pub(super) fn module_names(document: &Document) -> usize {
+    document
+        .elements()
+        .filter(|element| is_named_module(element.kind()))
+        .count()
 }
 
 /// The argument package `id`, or the contract module `id` (W73: an

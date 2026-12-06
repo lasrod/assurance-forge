@@ -260,3 +260,63 @@ fn w71_a_new_contract_module_takes_no_id_metadata_or_a_reference_names() {
         );
     }
 }
+
+#[test]
+fn w67_the_interface_made_takes_no_id_a_contract_module_has_as_its_name() {
+    // R28: a contract module named by another's id is drawn by its own id.
+    let packages = r#"
+<argumentPackage xmi:id="a"><name content="A"/><argumentElement xmi:type="sacm:Claim" xmi:id="ag"><name content="ag"/></argumentElement><argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="a_api" implements="a"><name content=""/></argumentElement></argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="bg"><name content="bg"/></argumentElement><argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="b_api" implements="b"><name content=""/></argumentElement></argumentPackage>
+<argumentPackage xmi:id="braking"><name content="Braking"/><argumentElement xmi:type="sacm:Claim" xmi:id="kg"><name content="kg"/></argumentElement></argumentPackage>
+<argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract" participantPackage="a_api b_api"><name content="braking_interface"/></argumentPackage>"#;
+    let mut document = read(&file("", packages));
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, "kg", true).expect("set");
+    assert!(!document.contains("braking_interface"));
+    assert_eq!(
+        document
+            .get("braking_interface_2")
+            .map(|element| element.kind()),
+        Some(SacmKind::ArgumentPackageInterface)
+    );
+    reads_back(&document, "braking_interface", "a contract module's name");
+}
+
+#[test]
+fn w57_more_ids_named_than_elements_are_all_passed_over() {
+    // Twenty ids one xmi:Add names, in a file of three elements.
+    let named: Vec<String> = (2..=21).map(|n| format!("argument_package_{n}")).collect();
+    let top = format!(r#"<xmi:Add addition="{}"/>"#, named.join(" "));
+    let packages = r#"
+<argumentPackage xmi:id="m"><name content="argument_package_1"/><argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement></argumentPackage>"#;
+    let mut document = read(&file(&top, packages));
+    let refused = strict_refusal(&document);
+    let added = add_module(&mut document, Some("m"), "Steering").expect("added");
+    assert_eq!(added.element, "argument_package_22");
+    for id in &named {
+        assert!(!document.contains(id.as_str()), "{id}");
+    }
+    assert_eq!(strict_refusal(&document), refused);
+    reads_back(&document, "argument_package_21", "twenty named");
+}
+
+#[test]
+fn mx16_clearing_the_last_mark_keeps_an_interface_metadata_names() {
+    // The editor's interface, unnamed and holding only the citation, that
+    // XMI metadata names: deleting it would leave the metadata naming
+    // nothing, which libSACM refuses, so it stays and the mark is cleared.
+    let packages = r#"
+<argumentPackage xmi:id="vehicle"><name content="Vehicle"/><argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement></argumentPackage>
+<argumentPackage xmi:id="braking"><name content="Braking"/><argumentElement xmi:type="sacm:Claim" xmi:id="bg"><name content="bg"/></argumentElement><argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="braking_interface" implements="braking"><name content=""/><argumentElement xmi:type="sacm:Claim" xmi:id="api_bg" isCitation="true" citedElement="bg" assertionDeclaration="asCited"><name content=""/></argumentElement></argumentElement></argumentPackage>"#;
+    let mut document = read(&file(
+        r#"<xmi:Add addition="braking_interface"/>"#,
+        packages,
+    ));
+    let shown = view(&document, "en");
+    assert!(af_gsn::commands::public_widening(&document, &shown, "bg").is_empty());
+    set_public(&mut document, &shown, "bg", false).expect("cleared");
+    assert!(!document.contains("api_bg"));
+    assert!(document.contains("braking_interface"), "kept");
+    assert!(bytes(&document).contains(r#"<xmi:Add addition="braking_interface""#));
+    reads_back(&document, "api_bg", "metadata names the interface");
+}

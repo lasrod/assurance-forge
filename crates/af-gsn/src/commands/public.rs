@@ -17,9 +17,10 @@ use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd, SacmElement,
 };
 
+use super::module::{module_named, module_names};
 use super::{AddError, Refusal, TextSet, argument_package, package_of};
 use crate::interfaces::{Interfaced, emptied_interfaces, interface_citations, package_interfaces};
-use crate::view::{NodeKind, View, is_module};
+use crate::view::{NodeKind, View};
 
 /// W67: why the public mark of the node `id` cannot be set to `public`, or
 /// `Ok` with whether that would change anything.
@@ -236,15 +237,16 @@ pub fn set_public(
             let interface = match (&existing, &made) {
                 (Some(interface), _) => interface.clone(),
                 (None, Some(made)) => {
-                    tx.apply(
-                        CreateArgumentPackageInterface::new(
-                            package.clone(),
-                            LangString::default(),
-                            package.clone(),
-                        )
-                        .with_id(made.clone()),
-                    )?;
-                    made.clone()
+                    let create = CreateArgumentPackageInterface::new(
+                        package.clone(),
+                        LangString::default(),
+                        package.clone(),
+                    );
+                    let create = match made {
+                        Some(id) => create.with_id(id.clone()),
+                        None => create,
+                    };
+                    tx.apply(create)?.created_ids()[0].clone()
                 }
                 (None, None) => unreachable!("an id is made when there is no interface"),
             };
@@ -282,22 +284,18 @@ pub fn set_public(
 /// An id for a new interface of `package`: `<package>_interface`, or the
 /// first `<package>_interface_<n>` from 2, that is free (no element, part
 /// or preserved content holds it, and no reference or XMI metadata names
-/// it, so that none comes to name the interface: #778) and that no module
-/// has as its name (MX5: a module named by another's id is drawn by its own
-/// id). One that is no `NCName` is taken as it is, for libSACM to refuse.
-fn interface_id(document: &Document, package: &str) -> ElementId {
-    let named = |id: &str| {
-        document.elements().any(|element| {
-            is_module(element.kind())
-                && element.name().and_then(LangString::content).map(str::trim) == Some(id)
-        })
-    };
+/// it, so that none comes to name the interface: #778) and that no module,
+/// interface or contract module has as its name (MX5, R28: one named by
+/// another's id is drawn by its own id). `None`, for libSACM to generate
+/// one, when there is none: for a package whose id is no `NCName`.
+fn interface_id(document: &Document, package: &str) -> Option<ElementId> {
     let base = format!("{package}_interface");
-    std::iter::once(base.clone())
-        .chain((2u64..).map(|n| format!("{base}_{n}")))
-        .find(|candidate| {
-            !named(candidate) && super::free_id::is_free(document, candidate) != Some(false)
-        })
-        .map(ElementId::from)
-        .unwrap_or_else(|| ElementId::from(base))
+    let candidates = std::iter::once(base.clone()).chain((2u64..).map(|n| format!("{base}_{n}")));
+    super::free_id::first_free(
+        document,
+        candidates,
+        |candidate| module_named(document, candidate),
+        module_names(document),
+    )
+    .map(ElementId::from)
 }

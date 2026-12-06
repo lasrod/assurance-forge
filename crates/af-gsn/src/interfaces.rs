@@ -14,6 +14,7 @@
 
 use std::collections::HashSet;
 
+use sacm::edit::{self, DeleteElement, PackageDeletePolicy};
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 /// The interface a citation is held in: its parent, when that is an
@@ -153,7 +154,9 @@ impl Interfaced {
 /// leave holding nothing, and that the editor made (W67): unnamed, with
 /// the id it gives one (`<package>_interface`, or `<package>_interface_<n>`),
 /// nothing else held (a description included), no element of another file
-/// and no content libSACM keeps without reading, and nothing naming them. Clearing the last public mark
+/// and no content libSACM keeps without reading, and nothing naming them:
+/// no reference, and no XMI metadata, which libSACM would refuse the
+/// delete for (#778). Clearing the last public mark
 /// removes such an interface with it, so the module shares everything
 /// again (MX16, decided by the user on 6 December 2026). A named
 /// interface, or one with another id, is the file's: it stays.
@@ -188,6 +191,13 @@ pub fn emptied_interfaces(document: &Document, citations: &[ElementId]) -> Vec<E
             && editors_id
             && nothing_else
             && document.referrers(interface.id().as_str()).is_empty()
+            && edit::check(
+                document,
+                &DeleteElement::new(interface.id().clone())
+                    .with_package_policy(PackageDeletePolicy::DeleteRecursively)
+                    .into(),
+            )
+            .is_ok()
         {
             emptied.push(interface.id().clone());
         }
