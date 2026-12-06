@@ -548,8 +548,18 @@ operation changes.
       core makes them, the Export button says what it makes, and how to
       pick where to split is behind a (?) by Split, drawn outside the
       group so it is not part of its name (part of #761).
-- [ ] **U7. The panels** (R8 to R11; W, N1, PP, RV, RQ, PB, the empty
-      states).
+- [x] **U7. The panels** (R8 to R11; W, N1, PP, RV, RQ, PB, the empty
+      states). The welcome page has no sentence under its buttons: a file
+      dragged over the window outlines it (R11), and what a pattern is and
+      what the browser keeps are behind a (?). A repair is a button that
+      names it, several a Repair menu, and one that cannot be made here
+      Repair unavailable with its reason. While a proposal is previewed
+      the Review tab's actions are unavailable, each saying why when
+      tried; Nothing open has Show done beside it; a proposal's "after P1"
+      is explained behind a (?); Still applies is said once done. The
+      review request strip copies what to ask the agent (R9) and turns
+      agents on (R10), in the browser opening Agents (MCP) for its pairing
+      code (part of #761).
 - [ ] **U8. The long problem and refusal messages**, each at most 25 words,
       with the standard's clause in a toggletip on the problem row.
 - [ ] **U9. The guard** (UT11): the unit test of message length, with the

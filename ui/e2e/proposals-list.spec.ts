@@ -124,7 +124,8 @@ test('an edit elsewhere keeps a proposal current; one to its node holds it stale
   await page.locator('canvas.af-canvas').focus();
   await proposalsShown(page);
   await choose(page, 'P1');
-  await expect(page.getByTestId('review-proposal-stale')).toBeVisible();
+  // In a few words, with the change that holds it (RV8).
+  await expect(page.getByTestId('review-proposal-stale')).toContainText('The case changed since. G3 changed');
   await expect(page.getByTestId('review-proposal-held')).toHaveText('G3 changed in the case after this was proposed, and this proposal changes it too.');
   // Stale, it is not previewed, and is not accepted.
   await expect(banner(page)).toHaveCount(0);

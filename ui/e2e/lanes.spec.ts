@@ -83,7 +83,7 @@ test('an edit waits only for the check already sent, and the checks of the revis
 
 test('a problem list being made again is kept, dimmed and headed Checking…, and its repair waits for the list of the revision on screen', async ({ page }) => {
   await opened(page);
-  const repair = page.getByTestId('problem-repair').getByRole('button', { name: 'Repair' });
+  const repair = page.getByTestId('problem-repair').getByRole('button');
   await expect(repair).toBeEnabled();
   await expect(note(page)).toHaveCount(0);
 

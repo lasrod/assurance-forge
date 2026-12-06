@@ -5,9 +5,10 @@
 // hands it and the selection to the shell for `review_request`, and shows
 // it in the Review tab, with how far it has come, and on the diagram, until
 // it is withdrawn. The review keeps it: a report saved and opened again
-// brings it back. Nothing is copied to the clipboard: the user asks their
-// agent in their own words. A build for the tests stands a link in with
-// `?agents=fake`.
+// brings it back. Asking copies nothing: Copy the request for your agent
+// puts what to ask on the clipboard when the user chooses it (R9), and Turn
+// on agents turns Agents (MCP) on from the strip (R10). A build for the
+// tests stands a link in with `?agents=fake`.
 
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
@@ -161,9 +162,13 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G2 and the 7 under it');
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 8 checked');
   await expect(strip(page)).toContainText('Review request R1');
-  await expect(strip(page).getByTestId('review-request-how')).toHaveText('Ask your agent to review your request in Assurance Forge.');
+  // No sentence on how to start it: a button that copies what to ask (R9, RQ1).
+  await expect(strip(page).locator('p')).toHaveText([/^Review request R1/, /^On the diagram/]);
+  await expect(strip(page).getByTestId('review-request-copy')).toHaveText('Copy the request for your agent');
   await expect(strip(page).getByTestId('review-request-legend')).toContainText('To check');
-  await expect(strip(page).getByTestId('review-request-unreachable')).toHaveCount(0);
+  await expect(strip(page).getByTestId('review-request-turn-on')).toHaveCount(0);
+  // Withdraw says what it is, with no tooltip (RQ4).
+  await expect(strip(page).getByTestId('review-request-withdraw')).not.toHaveAttribute('title');
   // The tab's name counts what waits on the user: the request is not that.
   await expect(page.getByRole('tab', { name: 'Review', exact: true }).or(page.getByRole('button', { name: 'Review', exact: true })).first()).toBeAttached();
   // Its nodes marked on the diagram, none checked yet.
@@ -207,7 +212,9 @@ test('a node is checked by a finding or a mark made since the request; once all 
   await fileFinding(page);
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('1 of 1 checked');
   await expect(strip(page)).toHaveAttribute('data-done', 'true');
-  await expect(strip(page).getByTestId('review-request-how')).toHaveText('Every element of it is checked.');
+  // The count says it is done: no sentence, and nothing to copy (RQ2).
+  await expect(strip(page).locator('p')).toHaveText([/^Review request R1/, /^On the diagram/]);
+  await expect(strip(page).getByTestId('review-request-copy')).toHaveCount(0);
   await expect(strip(page).getByTestId('review-request-withdraw')).toHaveCount(0);
   await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: ['G3'] });
   await expect(strip(page).getByTestId('review-request-legend')).toContainText('Checked');
@@ -247,25 +254,45 @@ test('Withdraw ends the request: the shell is told none, and the marks go', asyn
   await expect(strip(page)).toContainText('Review request R2');
 });
 
-test('with Agents (MCP) turned off, the strip says agents cannot reach the case, and opens the dialog', async ({ page }) => {
+test('Copy the request for your agent puts what to ask on the clipboard, and says so', async ({ page }) => {
   await withAgents(page);
   await select(page, /\bG3$/, 'G3');
   await askForSelected(page);
-  await expect(strip(page).getByTestId('review-request-unreachable')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__copied)).toEqual([]);
+  await strip(page).getByTestId('review-request-copy').click();
+  await expect.poll(() => page.evaluate(() => window.__copied)).toEqual(['Review my request R1 in Assurance Forge.']);
+  await expect(page.getByTestId('status')).toHaveText("Copied: paste it into your agent's chat.");
+  // Nothing else is sent: the shell is told only the request, as before.
+  expect((await told(page)).asked?.id).toBe('R1');
+});
+
+test('with Agents (MCP) turned off, the strip offers to turn it on', async ({ page }) => {
+  await withAgents(page);
+  await select(page, /\bG3$/, 'G3');
+  await askForSelected(page);
+  await expect(strip(page).getByTestId('review-request-turn-on')).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();
   await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
   const agents = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await agents.getByRole('checkbox', { name: 'Let my agents reach this case' }).uncheck();
   await agents.getByTestId('agents-close').click();
   await expect(agents).toHaveCount(0);
-  // The request stays, and says why no agent can read it.
-  const unreachable = strip(page).getByTestId('review-request-unreachable');
-  await expect(unreachable).toContainText('Agents cannot reach this case: Agents (MCP) is off.');
-  await unreachable.getByTestId('review-request-agents').click();
-  await expect(agents).toBeVisible();
-  await agents.getByRole('checkbox', { name: 'Let my agents reach this case' }).check();
+  // The request stays: a button turns agents on, in place of Copy, and no sentence stands (R10, RQ3).
+  const turnOn = strip(page).getByTestId('review-request-turn-on');
+  await expect(turnOn).toHaveText('Turn on agents');
+  await expect(strip(page).getByTestId('review-request-copy')).toHaveCount(0);
+  await expect(strip(page)).not.toContainText('cannot reach');
+  await turnOn.click();
+  await expect(page.getByTestId('status')).toHaveText('Agents (MCP) turned on.');
+  await expect(turnOn).toHaveCount(0);
+  await expect(strip(page).getByTestId('review-request-copy')).toBeVisible();
+  // As the dialog's checkbox does: kept, and the dialog says it is on. No dialog opens here, with no code to pair.
+  await expect(agents).toHaveCount(0);
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('assurance-forge.agents.v1')))!).on).toBe(true);
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  await expect(agents.getByRole('checkbox', { name: 'Let my agents reach this case' })).toBeChecked();
   await agents.getByTestId('agents-close').click();
-  await expect(strip(page).getByTestId('review-request-unreachable')).toHaveCount(0);
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
 });
 
@@ -279,8 +306,14 @@ test('the marks are not drawn while a proposal is open, nor the legend shown', a
   await expect.poll(() => requested(page)).toBeNull();
   await expect(strip(page)).toBeVisible();
   await expect(strip(page).getByTestId('review-request-legend')).toHaveCount(0);
-  // The review changes nothing while a proposal is open (PP8).
-  await expect(strip(page).getByTestId('review-request-withdraw')).toBeDisabled();
+  // The review changes nothing while a proposal is open (PP8): Withdraw is
+  // there, unavailable, and says why when tried (RQ5).
+  const withdraw = strip(page).getByTestId('review-request-withdraw');
+  await expect(withdraw).toHaveAttribute('aria-disabled', 'true');
+  await expect(withdraw).toHaveAccessibleDescription('Not while a proposal is previewed.');
+  await withdraw.click({ force: true });
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
+  await expect(strip(page)).toContainText('Review request R1');
 });
 
 test('not offered while a proposal is open, whose elements an agent does not read', async ({ page }) => {
@@ -384,6 +417,29 @@ test('in Japanese', async ({ page }) => {
   await expect(strip(page)).toContainText('レビュー依頼 R1');
   await expect(strip(page).getByTestId('review-request-what')).toHaveText('ゴール G2 とその下の 7 件');
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('8 件中 0 件を確認済み');
-  await expect(strip(page).getByTestId('review-request-how')).toHaveText('Assurance Forge の依頼をレビューするよう、エージェントに頼んでください。');
+  await expect(strip(page).getByTestId('review-request-copy')).toHaveText('エージェント用に依頼をコピー');
   expect(await page.evaluate(() => window.__copied)).toEqual([]);
+});
+
+test('in the browser, Turn on agents opens Agents (MCP) to show the code an agent pairs with', async ({ page }) => {
+  // The page's own web link, not the stand-in: on, it has a pairing code.
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await askForSelected(page);
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
+  const agents = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  // The web link answers after a moment: clicked, and waited for.
+  await agents.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
+  await expect(agents.getByRole('checkbox', { name: 'Let my agents reach this case' })).not.toBeChecked();
+  await expect(agents.getByTestId('agents-pairing')).toHaveCount(0);
+  await agents.getByTestId('agents-close').click();
+  await expect(agents).toHaveCount(0);
+  await strip(page).getByTestId('review-request-turn-on').click();
+  await expect(agents).toBeVisible();
+  await expect(agents.getByRole('checkbox', { name: 'Let my agents reach this case' })).toBeChecked();
+  await expect(agents.getByTestId('agents-pairing-code')).not.toHaveText('');
+  await agents.getByTestId('agents-close').click();
+  await expect(strip(page).getByTestId('review-request-copy')).toBeVisible();
 });

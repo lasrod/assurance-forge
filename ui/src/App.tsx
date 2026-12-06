@@ -512,6 +512,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('reviewAskedStatus', { id: state.id }) };
     case 'pairingCopied':
       return { text: t('agentsPairingCopied') };
+    case 'requestCopied':
+      return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
+    case 'agentsTurnedOn':
+      return { text: t('agentsTurnedOn') };
+    case 'findingConfirmed':
+      return { text: t('findingStillApplies', { id: state.id }) };
     case 'reviewWithdrawn':
       return { text: t('reviewWithdrawnStatus', { id: state.id }) };
     case 'reviewRequestRefused':
@@ -667,7 +673,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     setNow(Date.now());
   }, [agents]);
-  const setAgentsOn = (on: boolean) => {
+  const setAgentsOn = (on: boolean, then?: (state: Agents) => void) => {
     const link = core?.agents;
     if (!link) return;
     // Kept only once the shell has it: the box and what is kept agree.
@@ -677,10 +683,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       (state) => {
         setAgents(state);
         saveAgents({ on: state.on, always: state.always });
+        then?.(state);
       },
       () => undefined,
     );
   };
+  // The review request's Turn on agents (R10 of the UI text plan): as the
+  // dialog's checkbox. In the browser an agent pairs with a code, which the
+  // dialog shows: it opens to show it.
+  const turnOnAgents = () =>
+    setAgentsOn(true, (state) => {
+      if (!state.on) return;
+      doc.say({ kind: 'agentsTurnedOn' });
+      if (state.pairing) setAgentsShown(true);
+    });
   const answerAgent = (id: string, answer: AgentAnswer) => {
     const link = core?.agents;
     if (!link) return;
@@ -909,7 +925,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     },
     resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
     reopen: (id) => answered((on) => on.reopenFinding(id)),
-    confirm: (id) => answered((on) => on.confirmFinding(id)),
+    // Said once done (RV5 of the UI text plan).
+    confirm: async (id) => {
+      const result = await doc.changeReview((on) => on.confirmFinding(id));
+      if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+      // A mark it took is the more urgent news.
+      if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
+      else doc.say({ kind: 'findingConfirmed', id });
+      return null;
+    },
     remove: (id) => answered((on) => on.removeFinding(id)),
     openGuideline: (id, role) => openGuideline(id, role),
     // Set below, with the proposal open.
@@ -3347,7 +3371,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                             }}
                             t={t}
                             onWithdraw={() => void endReviewRequest()}
-                            onAgents={core?.agents ? showAgents : null}
+                            onCopy={(text) => {
+                              // Nothing is sent: the user pastes it in their agent's chat (R9).
+                              const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
+                              written.then(
+                                () => doc.say({ kind: 'requestCopied', copied: true }),
+                                () => doc.say({ kind: 'requestCopied', copied: false }),
+                              );
+                            }}
+                            onTurnOn={core?.agents ? turnOnAgents : null}
                           />
                         ) : null
                       }

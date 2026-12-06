@@ -1,7 +1,9 @@
 // The repairs a problem offers (milestone 2, step 8, G2; F1 and F4): a
 // cycle offers each of its lines, a stale undeveloped mark is cleared, and a
-// problem whose repairs cannot be made here says why. Each repair is the
-// edit it names, one undo step.
+// problem whose repairs cannot be made here says why when Repair is tried.
+// Each repair is the edit it names, one undo step; one alone is a button
+// that names it, several a Repair menu, with no sentence beside either (R8
+// and PP1 to PP4 of docs/roadmap/ui-text.md).
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -25,17 +27,19 @@ test('a cycle offers each of its lines, and one removed breaks it', async ({ pag
   // Ca, Cb and Cc support each other in a circle: one row, and a menu of
   // its lines.
   await cycles.first().click();
-  await expect(offered(page)).toContainText('Choose one of 3 repairs.');
-  await offered(page).getByRole('button', { name: 'Repair…' }).click();
+  // A menu button alone: no sentence beside it.
+  await expect(offered(page)).toHaveText('Repair', { useInnerText: true });
+  await expect(offered(page).getByRole('button')).toHaveText('Repair');
+  await offered(page).getByRole('button', { name: 'Repair' }).click();
   const menu = page.getByRole('menu');
   await expect(menu.getByRole('menuitem')).toHaveText([
-    'Remove the line from Ca to Cb.',
-    'Remove the line from Cb to Cc.',
-    'Remove the line from Cc to Ca.',
+    'Remove the line from Ca to Cb',
+    'Remove the line from Cb to Cc',
+    'Remove the line from Cc to Ca',
   ]);
   // The list stays in view.
   await expect(cycles.first()).toBeInViewport();
-  await menu.getByRole('menuitem', { name: 'Remove the line from Cb to Cc.' }).click();
+  await menu.getByRole('menuitem', { name: 'Remove the line from Cb to Cc' }).click();
 
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(status(page)).toHaveText('Line from Cb to Cc removed.');
@@ -48,8 +52,8 @@ test('a cycle offers each of its lines, and one removed breaks it', async ({ pag
 test('a stale undeveloped mark is cleared from its problem', async ({ page }) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi');
   await rows(page).filter({ hasText: 'AF-GSN-010' }).click();
-  await expect(offered(page)).toContainText('Clear the undeveloped mark of cl_sub_2.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Clear the undeveloped mark of cl_sub_2');
+  await offered(page).getByRole('button').click();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(rows(page).filter({ hasText: 'AF-GSN-010' })).toHaveCount(0);
 });
@@ -74,18 +78,25 @@ test('a problem whose repair cannot be made here says why', async ({ page }) => 
   await page.getByTestId('problem-counts').getByRole('button').click();
   await rows(page).filter({ hasText: 'AF-GSN-005' }).click();
   await expect(offered(page)).toHaveCount(0);
-  await expect(page.getByTestId('problem-repair-refused')).toHaveText(
-    'It cannot be repaired here. This line is challenged, so it is not removed on its own. Remove or move the challenge first.',
-  );
+  // Repair is there, unavailable: no sentence stands, and it says why when tried (PP4).
+  const refused = page.getByTestId('problem-repair-refused');
+  await expect(refused).toHaveText('Repair', { useInnerText: true });
+  const repair = refused.getByRole('button', { name: 'Repair' });
+  await expect(repair).toHaveAttribute('aria-disabled', 'true');
+  const why = 'This line is challenged, so it is not removed on its own. Remove or move the challenge first.';
+  await expect(repair).toHaveAccessibleDescription(why);
+  await repair.click({ force: true });
+  await expect(page.getByRole('tooltip').filter({ hasText: why })).toBeVisible();
+  expect((await hook(page)).revision).toBe(1);
 });
 
 test('the repairs are worded in Japanese', async ({ page }) => {
   await opened(page, 'gallery-roots-and-cycle.sacm.xmi', '&lang=ja');
   // The list is named in Japanese too.
   await page.getByRole('option').filter({ hasText: 'AF-GSN-001' }).first().click();
-  await expect(offered(page)).toContainText('3 通りの修復から選んでください。');
-  await offered(page).getByRole('button', { name: '修復…' }).click();
-  await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveText('Ca から Cb への線を削除します。');
+  await expect(offered(page)).toHaveText('修復', { useInnerText: true });
+  await offered(page).getByRole('button', { name: '修復' }).click();
+  await expect(page.getByRole('menu').getByRole('menuitem').first()).toHaveText('Ca から Cb への線を削除');
 });
 
 test('a shared identifier is renumbered from its problem, and Undo takes it back', async ({ page }) => {
@@ -106,8 +117,8 @@ test('a shared identifier is renumbered from its problem, and Undo takes it back
   await page.getByTestId('problem-counts').getByRole('button').click();
   const shared = rows(page).filter({ hasText: 'AF-GSN-009' });
   await shared.click();
-  await expect(offered(page)).toContainText('Keep G1 on the first in the file, and renumber the others: b as G2.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Keep G1 on the first, renumber b as G2');
+  await offered(page).getByRole('button').click();
 
   await expect(status(page)).toHaveText('Renumbered as G2.');
   await expect(shared).toHaveCount(0);
@@ -146,8 +157,8 @@ test('a Strategy at an end is made the reasoning between its Goals, and Undo tak
   const atEnd = rows(page).filter({ hasText: 'AF-GSN-007' });
   await expect(atEnd).toHaveCount(2);
   await atEnd.first().click();
-  await expect(offered(page)).toContainText('Make s the reasoning between g and the Goals under it.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Make s the reasoning under g');
+  await offered(page).getByRole('button').click();
 
   await expect(status(page)).toHaveText('s is now the reasoning under g.');
   await expect(atEnd).toHaveCount(0);
@@ -166,16 +177,16 @@ test('a Strategy that supports two Goals says why it is not made the reasoning',
   );
   await rows(page).filter({ hasText: 'AF-GSN-007' }).first().click();
   await expect(offered(page)).toHaveCount(0);
-  await expect(page.getByTestId('problem-repair-refused')).toHaveText(
-    'It cannot be repaired here. This Strategy supports no Goal, several, or one together with something else, so there is no one line above it to make it the reasoning of.',
+  await expect(page.getByTestId('problem-repair-refused').getByRole('button', { name: 'Repair' })).toHaveAccessibleDescription(
+    'This Strategy supports no Goal, several, or one together with something else, so there is no one line above it to make it the reasoning of.',
   );
 });
 
 test('making a Strategy the reasoning is worded in Japanese', async ({ page }) => {
   await openXml(page, strategyAtEnd(), '?lang=ja');
   await page.getByRole('option').filter({ hasText: 'AF-GSN-007' }).first().click();
-  await expect(offered(page)).toContainText('s を、g とその下のゴールのあいだの推論にします。');
-  await offered(page).getByRole('button', { name: '修復' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('s を g の下の推論にする');
+  await offered(page).getByRole('button').click();
   await expect(status(page)).toHaveText('s を g の下の推論にしました。');
 });
 
@@ -194,9 +205,9 @@ test('a repair that takes an ACP with its line is made at once, said, and Undo o
 </sacm:AssuranceCasePackage>`;
   await openXml(page, xml);
   await rows(page).filter({ hasText: 'AF-GSN-001' }).click();
-  const trigger = offered(page).getByRole('button', { name: 'Repair…' });
+  const trigger = offered(page).getByRole('button', { name: 'Repair' });
   await trigger.click();
-  await page.getByRole('menu').getByRole('menuitem', { name: 'Remove the line from a to b.' }).click();
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Remove the line from a to b' }).click();
   // The ACP goes with the line: nothing asked (R4), and said with Undo.
   await expect(status(page)).toHaveText('Line from a to b removed, with ACP1.');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
@@ -213,8 +224,8 @@ test('a resource nothing cites is removed from its problem, and undo brings it b
   await opened(page, 'problems-registers.sacm.xmi');
   const old = rows(page).filter({ hasText: 'The resource “Old report” is cited by nothing.' });
   await old.click();
-  await expect(offered(page)).toContainText('Remove the resource, with its location and what is written for it.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the resource');
+  await offered(page).getByRole('button').click();
 
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(status(page)).toHaveText('Resource “Old report” removed.');
@@ -231,8 +242,8 @@ test('a resource nothing cites is removed in Japanese too', async ({ page }) => 
   await opened(page, 'problems-registers.sacm.xmi', '&lang=ja');
   const unnamed = page.getByRole('listbox', { name: '問題' }).getByRole('option').filter({ hasText: 'リソース（RES_unnamed）はどこからも引用されていません。' });
   await unnamed.click();
-  await expect(offered(page)).toContainText('リソースを、その場所と記載内容ごと削除します。');
-  await offered(page).getByRole('button', { name: '修復' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('リソースを削除');
+  await offered(page).getByRole('button').click();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(status(page)).toHaveText('リソースを削除しました。');
   await expect(unnamed).toHaveCount(0);

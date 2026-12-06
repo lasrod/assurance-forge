@@ -157,7 +157,7 @@ test('the Argument Navigator lists a node under each parent; its other rows sele
   // C2 is context of G2 and G3: its own row, and a reference under G3.
   const rows = navigator.getByRole('treeitem', { name: /\bC2\b/ });
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText('also under this parent');
+  await expect(rows.nth(1)).toContainText('also here');
   await rows.nth(1).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('C2');
   // A connection to a leaf adds a row under it, and opens it to show it.

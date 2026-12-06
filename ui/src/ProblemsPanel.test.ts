@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Problem } from './core/Core';
+import type { Problem, ProblemRepair } from './core/Core';
 import { translate } from './i18n/messages';
 import { problemName, repairText, revealWhenShown, shown, sourceFilter, toggled, type Frames } from './ProblemsPanel';
 
@@ -50,36 +50,63 @@ describe('the repair of a resource nothing cites (W52)', () => {
   const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
   const named = (id: string) => id;
 
-  it('is worded in both languages, saying what goes with it', () => {
+  it('is worded in both languages, as the button that makes it (R8)', () => {
     const repair = { kind: 'removeResource', resource: 'RES_old', refusal: null } as const;
-    expect(repairText(repair, named, en)).toBe('Remove the resource, with its location and what is written for it.');
-    expect(repairText(repair, named, ja)).toBe('リソースを、その場所と記載内容ごと削除します。');
+    expect(repairText(repair, named, en)).toBe('Remove the resource');
+    expect(repairText(repair, named, ja)).toBe('リソースを削除');
   });
 
   it('words the repairs of a pattern in both languages (PT6, W55)', () => {
     const mark = { kind: 'markUninstantiated', element: 'G2', refusal: null } as const;
-    expect(repairText(mark, named, en)).toBe('Mark G2 as uninstantiated.');
-    expect(repairText(mark, named, ja)).toBe('G2 を未具体化にします。');
+    expect(repairText(mark, named, en)).toBe('Mark G2 as uninstantiated');
+    expect(repairText(mark, named, ja)).toBe('G2 を未具体化にする');
     const unlabel = { kind: 'removeLabel', relationship: 'I2', from: 'G2', to: 'G4', marks: false, refusal: null } as const;
-    expect(repairText(unlabel, named, en)).toBe('Remove the label of the hollow ball on the line from G2 to G4.');
-    expect(repairText(unlabel, named, ja)).toBe('G2 から G4 への線の白丸のラベルを削除します。');
+    expect(repairText(unlabel, named, en)).toBe('Remove the label on the line from G2 to G4');
+    expect(repairText(unlabel, named, ja)).toBe('G2 から G4 への線のラベルを削除');
     // Setting the hollow ball again marks a node not yet uninstantiated (PT6): the repair says so.
     const marking = { ...unlabel, marks: true };
-    expect(repairText(marking, named, en)).toBe('Remove the label of the hollow ball on the line from G2 to G4, and mark G4 as uninstantiated.');
-    expect(repairText(marking, named, ja)).toBe('G2 から G4 への線の白丸のラベルを削除し、G4 を未具体化にします。');
+    expect(repairText(marking, named, en)).toBe('Remove the label on the line from G2 to G4, and mark G4 as uninstantiated');
+    expect(repairText(marking, named, ja)).toBe('G2 から G4 への線のラベルを削除し、G4 を未具体化にする');
   });
 
   it('words the repairs of a case in both languages: notation removed, none added (W65)', () => {
     const ball = { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: false, refusal: null } as const;
-    expect(repairText(ball, named, en)).toBe('Remove the ball on the line from G2 to G4.');
-    expect(repairText(ball, named, ja)).toBe('G2 から G4 への線の丸を外します。');
+    expect(repairText(ball, named, en)).toBe('Remove the ball on the line from G2 to G4');
+    expect(repairText(ball, named, ja)).toBe('G2 から G4 への線の丸を外す');
     // A labelled ball's label goes with it, and the repair says so.
     const labelled = { ...ball, labelled: true };
-    expect(repairText(labelled, named, en)).toBe('Remove the ball on the line from G2 to G4, and its label.');
-    expect(repairText(labelled, named, ja)).toBe('G2 から G4 への線の丸を、そのラベルと一緒に外します。');
+    expect(repairText(labelled, named, en)).toBe('Remove the ball and its label on the line from G2 to G4');
+    expect(repairText(labelled, named, ja)).toBe('G2 から G4 への線の丸とラベルを外す');
     const label = { kind: 'clearLabel', element: 'G4', refusal: null } as const;
-    expect(repairText(label, named, en)).toBe('Remove the label of G4, and keep its ball.');
-    expect(repairText(label, named, ja)).toBe('G4 のラベルを削除し、丸はそのままにします。');
+    expect(repairText(label, named, en)).toBe('Remove the label of G4, keeping its ball');
+    expect(repairText(label, named, ja)).toBe('G4 のラベルを削除し、丸は残す');
+  });
+
+  it('words every repair as its button: a phrase, with no full stop, in both languages (R8)', () => {
+    const repairs = [
+      { kind: 'makeContext', element: 'C1', relationship: 'I1' },
+      { kind: 'removeLine', relationship: 'I1', from: 'G1', to: 'G2', refusal: null },
+      { kind: 'clearUndeveloped', element: 'G1', refusal: null },
+      { kind: 'markUninstantiated', element: 'G2', refusal: null },
+      { kind: 'removeLabel', relationship: 'I2', from: 'G2', to: 'G4', marks: true, refusal: null },
+      { kind: 'removeBall', relationship: 'I2', from: 'G2', to: 'G4', labelled: true, refusal: null },
+      { kind: 'clearLabel', element: 'G4', refusal: null },
+      { kind: 'renumber', nodes: ['a', 'b'], given: [{ element: 'b', name: 'b', identifier: 'G2' }], refusal: null },
+      { kind: 'foldStrategy', strategy: 'S1', goal: 'G1', goalIdentifier: null, refusal: null },
+      { kind: 'removeResource', resource: 'RES_old', refusal: null },
+    ] satisfies ProblemRepair[];
+    for (const repair of repairs) {
+      for (const t of [en, ja]) {
+        const text = repairText(repair, named, t);
+        expect(text, repair.kind).not.toMatch(/[.。]$/);
+        expect(text.split(/\s+/).length, repair.kind).toBeLessThanOrEqual(16);
+      }
+    }
+    expect(repairText(repairs[0], named, en)).toBe('Join C1 as context');
+    expect(repairText(repairs[0], named, ja)).toBe('C1 を文脈としてつなぐ');
+    expect(repairText(repairs[7], named, en)).toBe('Keep a on the first, renumber b as G2');
+    expect(repairText(repairs[7], named, ja)).toBe('最初の要素は a のまま、b を G2 に振り直す');
+    expect(repairText(repairs[8], named, en)).toBe('Make S1 the reasoning under G1');
   });
 
   it('names the resource for the status as its problem does, or not at all', () => {

@@ -202,3 +202,32 @@ test('View ▸ Panels turns a panel off and on', async ({ page }) => {
   // Turned on, it shows, its dock open.
   await expect(problems).toBeVisible();
 });
+
+test('a file with no argument elements says so in each panel, in a few words', async ({ page }) => {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/></argumentPackage>
+</sacm:AssuranceCasePackage>`;
+  for (const [language, said] of [
+    ['en', ['The file has no argument elements to show.', 'Nothing is selected.', 'The case has no terms.', 'The case has no evidence.', 'Nothing to review yet.']],
+    ['ja', ['このファイルに表示できる論証要素はありません。', '何も選択されていません。', 'このケースに用語はありません。', 'このケースには証拠がありません。', 'レビューするものはまだありません。']],
+  ] as const) {
+    await page.goto(`/?lang=${language}`);
+    await page.getByTestId('open-file').setInputFiles({ name: 'empty.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+    await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+    const [navigatorEmpty, nothingSelected, noTerms, noEvidence, noReview] = said;
+    await expect(page.locator('.af-dock-empty').filter({ hasText: navigatorEmpty })).toBeVisible();
+    await expect(page.getByRole('tree', { name: /^(Argument Navigator|論証ナビゲーター)$/ })).toHaveCount(0);
+    await expect(page.locator('.af-dock-empty').filter({ hasText: nothingSelected })).toBeVisible();
+    // The bottom tabs: each says it is empty, and nothing more.
+    for (const [tab, text] of [
+      [/^(Glossary|用語集)$/, noTerms],
+      [/^(Evidence|証拠)$/, noEvidence],
+      [/^(Review|レビュー)$/, noReview],
+    ] as const) {
+      await page.getByRole('tab', { name: tab }).or(page.getByRole('button', { name: tab })).filter({ visible: true }).first().click();
+      await expect(page.getByText(text, { exact: true })).toBeVisible();
+    }
+  }
+});

@@ -180,7 +180,10 @@ test('a finding whose node changed is stale until it still applies; one filed by
   await rows(page).first().click();
   await expect(rows(page).first()).toContainText('element changed since');
   await expect(page.getByTestId('review-finding-stale')).toContainText('Unintended braking is mitigated.');
+  // What Still applies does is said once it is done (RV5), not in a tooltip before.
+  await expect(page.getByTestId('review-confirm')).not.toHaveAttribute('title');
   await page.getByTestId('review-confirm').click();
+  await expect(page.getByTestId('status')).toHaveText('F1 still applies.');
   await expect(page.getByTestId('review-finding-stale')).toHaveCount(0);
   await expect(rows(page).first()).not.toContainText('element changed since');
 
@@ -188,6 +191,8 @@ test('a finding whose node changed is stale until it still applies; one filed by
   await page.getByRole('menuitem', { name: 'Remove…' }).click();
   await page.getByTestId('review-remove-confirm').click();
   await expect(panel(page)).toContainText('Nothing to review yet.');
+  // Only that: how to file one is Element Properties' to show (RV2).
+  await expect(panel(page)).not.toContainText('Select an element');
 });
 
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
@@ -203,7 +208,7 @@ test('a finding whose node is gone counts apart, and says why it cannot be edite
   await expect(rows(page)).toHaveCount(0);
   await viewOption(page, /^(Show done|完了も表示)/);
   await rows(page).first().click();
-  await expect(page.getByTestId('review-finding-orphaned')).toBeVisible();
+  await expect(page.getByTestId('review-finding-orphaned')).toHaveText('Its element was removed.');
   await page.getByTestId('review-more').click();
   await page.getByRole('menuitem', { name: 'Edit…' }).click();
   await expect(detail(page).getByRole('alert')).toHaveText('Its node is gone, or has no review profile now: the finding can be resolved or removed.');

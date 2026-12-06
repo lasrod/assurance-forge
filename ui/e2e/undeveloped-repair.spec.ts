@@ -136,11 +136,11 @@ test('the problem of an assumption joined by a support line offers its repair, w
   // Nothing is offered until a problem is chosen; each offers its own repair.
   await expect(page.getByTestId('problem-repair')).toHaveCount(0);
   await rows.filter({ hasText: 'AF-GSN-010' }).click();
-  await expect(page.getByTestId('problem-repair')).toContainText('Clear the undeveloped mark of cl_sub_2.');
+  await expect(page.getByTestId('problem-repair').getByRole('button')).toHaveText('Clear the undeveloped mark of cl_sub_2');
   await rows.filter({ hasText: 'AF-GSN-004' }).click();
   const repair = page.getByTestId('problem-repair');
-  await expect(repair).toContainText('Join cl_assumption_1 as context, in place of the support line.');
-  await repair.getByRole('button', { name: 'Repair' }).click();
+  await expect(repair.getByRole('button')).toHaveText('Join cl_assumption_1 as context');
+  await repair.getByRole('button').click();
 
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   expect(await line(page, 'cl_sub_1', 'cl_assumption_1')).toBe('inContextOf');
@@ -177,6 +177,6 @@ test('the mark and the repair are worded in Japanese', async ({ page }) => {
   await expect(status(page)).toHaveText('cl_sub_2 の未展開の印を外しました。');
   await page.getByTestId('problem-counts').getByRole('button').click();
   await page.getByRole('option').filter({ hasText: 'AF-GSN-004' }).click();
-  await page.getByTestId('problem-repair').getByRole('button', { name: '修復' }).click();
+  await page.getByTestId('problem-repair').getByRole('button').click();
   await expect(status(page)).toContainText('を文脈としてつなぎました。');
 });

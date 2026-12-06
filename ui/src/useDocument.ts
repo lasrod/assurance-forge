@@ -220,6 +220,12 @@ type Said =
   | { kind: 'reviewAsked'; id: string }
   /** The web page's pairing code copied, for the user's agent (WL11). */
   | { kind: 'pairingCopied' }
+  /** The review request's words copied for the user's agent, or not (R9 of the UI text plan). */
+  | { kind: 'requestCopied'; copied: boolean }
+  /** Agents (MCP) turned on from the review request (R10). */
+  | { kind: 'agentsTurnedOn' }
+  /** A stale finding said to still apply (RV5). */
+  | { kind: 'findingConfirmed'; id: string }
   /** The review request withdrawn in the Review tab (DL16). */
   | { kind: 'reviewWithdrawn'; id: string }
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */

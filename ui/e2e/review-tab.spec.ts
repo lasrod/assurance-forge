@@ -1,9 +1,10 @@
 // The Review tab as one list (FI9 and PP9 as amended, from a review of the
 // interface): what waits on the user first, a proposal under the finding it
-// answers, the done behind Show done; kind as a filter, From agents with what
-// is new marked; Selected element only; how far the review got; the review
-// paused while a proposal is previewed, and the banner that says so; a
-// finding's element as a link with its statement, and its guidelines' titles.
+// answers, the done behind Show done, which Nothing open offers too; kind as
+// a filter, From agents with what is new marked; Selected element only; how
+// far the review got; while a proposal is previewed, the tab's actions
+// unavailable, each saying why when tried, and the banner; a finding's
+// element as a link with its statement, and its guidelines' titles.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -84,7 +85,9 @@ test('one list: proposals to decide first, a proposal under the finding it answe
   await filter.getByRole('radio', { name: 'Findings 2' }).click();
   await expect(rows(page)).toHaveText([/^F2 · /, /^F1 · /]);
   await filter.getByRole('radio', { name: 'From agents 0' }).click();
-  await expect(panel(page)).toContainText('Nothing waits here.');
+  // Nothing waits, and nothing is done: no Show done beside it (RV3).
+  await expect(page.getByTestId('review-none-open')).toHaveText('Nothing open.', { useInnerText: true });
+  await expect(page.getByTestId('review-show-done')).toHaveCount(0);
 });
 
 test('Show done and Selected element only', async ({ page }) => {
@@ -101,6 +104,16 @@ test('Show done and Selected element only', async ({ page }) => {
   await viewOption(page, /^(Show done|完了も表示)/);
   await expect(rows(page).last()).toContainText('rejected');
   await viewOption(page, /^(Show done|完了も表示)/);
+  // A filter with nothing open offers what is done beside it (RV3).
+  await panel(page).getByRole('radio', { name: 'From agents 0' }).click();
+  await expect(page.getByTestId('review-none-open')).toContainText('Nothing open.');
+  await page.getByTestId('review-show-done').click();
+  await expect(page.getByTestId('review-show-done')).toHaveCount(0);
+  await page.getByTestId('review-view').click();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Show done (1)' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await viewOption(page, /^(Show done|完了も表示)/);
+  await panel(page).getByRole('radio', { name: 'All 3' }).click();
   // On G3: F1, and P1 under it.
   await select(page, /\bG3$/, 'G3');
   await viewOption(page, /^(Selected element only|選択中の要素のみ)/);
@@ -163,7 +176,7 @@ test('a finding shows its element as a link, its statement as it is now, and its
   await expect(page.getByTestId('review-resolve-start')).toBeVisible();
 });
 
-test('while a proposal is previewed the review says it is paused, and the banner steps through what it marks', async ({ page }) => {
+test('while a proposal is previewed the review waits, saying why when tried, and the banner steps through what it marks', async ({ page }) => {
   await opened(page);
   await filled(page);
   // Choosing it previews it (RT9).
@@ -171,11 +184,18 @@ test('while a proposal is previewed the review says it is paused, and the banner
   await expect(banner(page)).toContainText('Previewing P1 · for finding F1');
   // Accept and Reject are the tab's, beside the proposal, not the banner's.
   await expect(banner(page).getByRole('button', { name: /^(Accept|Reject)/ })).toHaveCount(0);
-  await expect(page.getByTestId('proposal-edits-note')).toHaveText('Edits you make now go into the proposal.');
+  // That edits go into it is said once, as it starts (PB1); no sentence stands in the tab (RV1).
+  await expect(page.getByTestId('status')).toHaveText('Previewing proposal P1: your edits go into it, not the case.');
+  await expect(banner(page)).not.toContainText('Edits you make now');
   await expect(page.getByTestId('proposal-legend')).toHaveText(/added\s+changed/);
-  await expect(page.getByTestId('review-paused')).toHaveText(
-    'You cannot file or change findings while you preview P1. Agents still file against the case, and what they file appears here.',
-  );
+  await expect(panel(page)).not.toContainText('You cannot file');
+  // Propose changes… is there, unavailable, and says why when tried.
+  const propose = page.getByTestId('review-propose-new');
+  await expect(propose).toHaveAttribute('aria-disabled', 'true');
+  await expect(propose).toHaveAccessibleDescription('Not while a proposal is previewed.');
+  await propose.click({ force: true });
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
+  await expect(banner(page)).toContainText('Previewing P1');
   await select(page, /\bG1$/, 'G1');
   await page.getByTestId('proposal-step-next').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
@@ -184,7 +204,7 @@ test('while a proposal is previewed the review says it is paused, and the banner
   await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');
   await expect(page.getByTestId('review-proposal-quote')).toHaveText([PROPOSED]);
   await page.getByTestId('proposal-close').click();
-  await expect(page.getByTestId('review-paused')).toHaveCount(0);
+  await expect(page.getByTestId('review-propose-new')).not.toHaveAttribute('aria-disabled', 'true');
 });
 
 test('in Japanese', async ({ page }) => {

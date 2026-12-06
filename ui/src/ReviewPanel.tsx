@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
-import { Button, ChevronDown, ChevronLeft, Field, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
+import { Button, ChevronDown, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
 import { firstLine } from './ElementProperties';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
@@ -444,45 +444,49 @@ export function ReviewPanel({
       if (why === null) toDiagram(id, null);
       return why;
     });
-  const more = (testId: string) => (
-    <Button variant="ghost" icon={<ChevronDown />} unavailable={checking} data-testid={testId}>
+  // While a proposal is shown nothing else in the review changes (PP8): a
+  // finding's actions are there, unavailable, and say why when tried (RV1,
+  // RV10 of docs/roadmap/ui-text.md).
+  const paused = actions.propose === null;
+  const pausedReason = paused ? t('previewingReason') : undefined;
+  const more = (testId: string, held = false) => (
+    <Button variant="ghost" icon={<ChevronDown />} unavailable={checking || held} reason={held ? pausedReason : undefined} data-testid={testId}>
       {t('reviewMore')}
     </Button>
   );
   /** What can be done to the finding chosen, the commonest first (RT6). */
   const findingBar = (chosenFinding: ReviewFinding) => {
-    // While a proposal is shown nothing else in the review changes (PP8):
-    // choosing the finding goes back to the case first.
-    if (!actions.propose) return null;
     const gone = chosenFinding.state.state === 'orphaned';
+    const held = checking || paused;
     return (
       <>
         {chosenFinding.status.status === 'open' ? (
           <>
-            <Button variant="primary" data-testid="review-resolve-start" unavailable={checking} onClick={() => ask('resolve')}>
+            <Button variant="primary" data-testid="review-resolve-start" unavailable={held} reason={pausedReason} onClick={() => !paused && ask('resolve')}>
               {t('reviewResolveStart')}
             </Button>
             {!gone && (
-              <Button data-testid="review-propose" unavailable={checking} onClick={() => acting && actions.propose?.(chosenFinding)}>
+              <Button data-testid="review-propose" unavailable={held} reason={pausedReason} onClick={() => acting && actions.propose?.(chosenFinding)}>
                 {t('reviewProposeFix')}
               </Button>
             )}
           </>
         ) : (
-          <Button data-testid="review-reopen" unavailable={checking} onClick={() => run(() => actions.reopen(chosenFinding.id))}>
+          <Button data-testid="review-reopen" unavailable={held} reason={pausedReason} onClick={() => !paused && run(() => actions.reopen(chosenFinding.id))}>
             {t('reviewReopen')}
           </Button>
         )}
         {chosenFinding.state.state === 'stale' && (
-          <Button data-testid="review-confirm" title={t('reviewStillAppliesTip')} unavailable={checking} onClick={() => run(() => actions.confirm(chosenFinding.id))}>
+          // What it does is said once it is done (RV5).
+          <Button data-testid="review-confirm" unavailable={held} reason={pausedReason} onClick={() => !paused && run(() => actions.confirm(chosenFinding.id))}>
             {t('reviewStillApplies')}
           </Button>
         )}
         <Menu
           label={t('reviewMore')}
-          trigger={more('review-more')}
+          trigger={more('review-more', paused)}
           onAction={(id) => {
-            if (!acting) return;
+            if (!acting || paused) return;
             if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
             if (id === 'remove') ask('remove');
           }}
@@ -506,13 +510,14 @@ export function ReviewPanel({
     return (
       <>
         {offers.includes('accept') && (
+          // Not alone after another, nor with nothing to accept: unavailable,
+          // saying why when tried (RV6).
           <Button
             variant="primary"
             data-testid="review-proposal-accept"
-            disabled={after !== null || nothing}
-            unavailable={waits}
-            title={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : undefined}
-            onClick={() => !waits && actions.proposals.accept(id)}
+            unavailable={waits || after !== null || nothing}
+            reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : undefined}
+            onClick={() => !waits && after === null && !nothing && actions.proposals.accept(id)}
           >
             {t('proposalAccept')}
           </Button>
@@ -619,7 +624,7 @@ export function ReviewPanel({
               <MenuItem id="guideline">{t('reviewByGuideline')}</MenuItem>
             </MenuSection>
           </Menu>
-          <Button data-testid="review-propose-new" disabled={!actions.propose} title={t('proposalNewTip')} onClick={() => actions.propose?.(null)}>
+          <Button data-testid="review-propose-new" unavailable={paused} reason={pausedReason} onClick={() => actions.propose?.(null)}>
             {t('proposalNew')}
           </Button>
           {barFor && barId && (
@@ -634,11 +639,6 @@ export function ReviewPanel({
         <CheckingNote freshness={freshness} t={t} />
       </div>
       {request}
-      {open && (
-        <p className="af-review-paused" role="status" data-testid="review-paused">
-          {t('reviewPaused', { id: open })}
-        </p>
-      )}
       {empty ? (
         <p className="datum-meta af-dock-empty">{t('reviewNone')}</p>
       ) : (
@@ -663,7 +663,19 @@ export function ReviewPanel({
               </p>
             )}
             {items.length === 0 ? (
-              <p className="datum-meta af-dock-empty">{t(filter === 'checked' ? 'reviewNoneChecked' : 'reviewNoneShown')}</p>
+              filter === 'checked' ? (
+                <p className="datum-meta af-dock-empty">{t('reviewNoneChecked')}</p>
+              ) : (
+                // Nothing waits: what is done is a button away (RV3).
+                <div className="af-dock-empty af-review-none" data-testid="review-none-open">
+                  <p className="datum-meta">{t('reviewNoneShown')}</p>
+                  {!showDone && done > 0 && (
+                    <Button variant="ghost" data-testid="review-show-done" onClick={() => setShowDone(true)}>
+                      {t('reviewShowDone', { count: done })}
+                    </Button>
+                  )}
+                </div>
+              )
             ) : (
               <ListBox
                 label={t('review')}
@@ -847,12 +859,6 @@ function FindingDetail({
         {tag && <span className="af-finding-tag">{tag}</span>}
       </h3>
       {asks}
-      {!actions.propose && (
-        // While a proposal is open, nothing else in the review changes (PP8).
-        <p className="datum-meta" data-testid="review-proposing">
-          {t('proposalFindingsWait')}
-        </p>
-      )}
       {statement && (
         <p className="datum-meta af-review-statement" data-testid="review-finding-statement">
           {statement}
@@ -968,7 +974,14 @@ function ProposalDetail({
   return (
     <article className="af-finding" data-testid="review-proposal">
       <h3>
-        {t('proposalShown', { id: proposal.id })} <span className="af-finding-tag">{proposalTag(proposal, open, t, checking)}</span>
+        {t('proposalShown', { id: proposal.id })}{' '}
+        <span className="af-finding-tag">
+          {proposalTag(proposal, open, t, checking)}
+          {/* Its tag ends "after P1": what that means, behind a (?) (RV7). */}
+          {status === 'open' && proposal.after && (
+            <HelpTip label={t('proposalBuiltOnAbout', { id: proposal.after })} text={t('proposalBuiltOn', { id: proposal.after })} data-testid="review-proposal-after-tip" />
+          )}
+        </span>
       </h3>
       {asks}
       {proposal.answers && (
@@ -987,7 +1000,6 @@ function ProposalDetail({
         {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: proposal.client ?? '', time: when(proposal.madeAt) })}
         {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}
       </p>
-      {status === 'open' && proposal.after && <p data-testid="review-proposal-after">{t('proposalBuiltOn', { id: proposal.after })}</p>}
       {status === 'accepted' && proposal.status.status === 'accepted' && (
         <p data-testid="review-proposal-accepted">
           {t(proposal.status.by ? 'proposalAcceptedBy' : 'proposalAcceptedAnonymous', { reviewer: proposal.status.by ?? '', time: when(proposal.status.at) })}

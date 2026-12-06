@@ -14,9 +14,10 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
  * Says that the diagram shows a proposal previewed, whose it is, how many
- * changes it makes (a button that shows them in the Review tab), what it
- * removes, and that edits go into it; steps through the nodes it marks; and
- * offers Back to the case. A legend says what the marks on the diagram mean.
+ * changes it makes (a button that shows them in the Review tab) and what it
+ * removes; steps through the nodes it marks; and offers Back to the case.
+ * That edits go into it is said once, as it starts (PB1 of
+ * docs/roadmap/ui-text.md). A legend says what the marks on the diagram mean.
  * It is accepted or rejected in the Review tab, where it is chosen (RT9).
  */
 export function ProposalBanner({
@@ -85,9 +86,6 @@ export function ProposalBanner({
             <span className="af-proposal-key af-proposal-key-theirs" aria-hidden="true" /> {t('proposalLegendTheirs', { ids: proposing.after.ids.join(', ') })}
           </span>
         )}
-      </span>
-      <span className="datum-meta" data-testid="proposal-edits-note">
-        {t('proposalEditsGoIn')}
       </span>
       <Button data-testid="proposal-close" onClick={onClose}>
         {t('proposalClose')}
