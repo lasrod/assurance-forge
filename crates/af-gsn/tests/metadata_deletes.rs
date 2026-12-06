@@ -12,9 +12,9 @@ use af_gsn::ElementKind;
 use af_gsn::commands::{
     AcpKind, AddError, Line, PatternNamed, Refusal, Target, TextField, acp_removal, add, add_acp,
     add_away, add_in, add_module, balls, choices, connect_node, connect_targets, fold_strategy,
-    label_removal, line_removable, line_removal, move_node, move_targets, new_case, new_pattern,
-    public_change, removal, remove, remove_acp, remove_line, repair_join, repairable, set_ball,
-    set_public, set_supported_by_contract, set_text, set_undeveloped, strategy_fold,
+    label_removal, label_settable, line_removable, line_removal, move_node, move_targets, new_case,
+    new_pattern, public_change, removal, remove, remove_acp, remove_line, repair_join, repairable,
+    set_ball, set_public, set_supported_by_contract, set_text, set_undeveloped, strategy_fold,
     supported_by_contract_change, undeveloped_change,
 };
 use af_gsn::interfaces::interface_citations;
@@ -669,4 +669,81 @@ fn w55_w56_a_ball_or_label_metadata_names_is_not_removed() {
             },
         );
     }
+}
+
+#[test]
+fn w56_a_label_is_not_set_while_metadata_names_a_label_tag_it_removes() {
+    let made = new_pattern(
+        "Pattern",
+        "Argument",
+        PatternNamed {
+            identifier: "P1",
+            version: "1",
+        },
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut document = made.document;
+    let g1 = made.goal;
+    let g2 = added(&mut document, &g1, ElementKind::Goal);
+    let named = relationship(&document, &g1, &g2);
+    let line = Line {
+        relationship: &named,
+        from: &g1,
+        to: &g2,
+    };
+    let at = shown(&document);
+    set_ball(&mut document, &at, line, Some(MultiplicityKind::Many))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let at = shown(&document);
+    set_text(
+        &mut document,
+        &at,
+        &g2,
+        TextField::MultiplicityLabel,
+        "one per hazard",
+        "en",
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let element = document.get(g2.as_str()).unwrap_or_else(|| panic!("setup"));
+    let first = tag_with(element, MULTIPLICITY_LABEL_KEY)
+        .id()
+        .as_str()
+        .to_owned();
+    // A second label tag that names nothing: the tags disagree, so R18
+    // draws no label, and a new one removes every label tag but the first.
+    let written = xmi::write(&document, &WriteOptions::default())
+        .unwrap_or_else(|error| panic!("setup: not written: {error:?}"));
+    let anchor = format!(r#"<taggedValue xmi:id="{first}">"#);
+    let close = "</taggedValue>";
+    let at = written
+        .find(&anchor)
+        .and_then(|start| {
+            written[start..]
+                .find(close)
+                .map(|end| start + end + close.len())
+        })
+        .unwrap_or_else(|| panic!("setup: no {anchor}"));
+    let extra = format!(
+        r#"<taggedValue xmi:id="second_label"><content><value content="nothing"/></content><key><value content="{MULTIPLICITY_LABEL_KEY}"/></key></taggedValue>"#
+    );
+    let text = format!("{}{extra}{}", &written[..at], &written[at..]);
+    let base = read(&text);
+    assert!(base.contains("second_label"), "setup: the second tag");
+    refused_for_metadata(
+        &base,
+        "second_label",
+        &first,
+        |document, at| label_settable(document, at, &g2),
+        |document, at| {
+            set_text(
+                document,
+                at,
+                &g2,
+                TextField::MultiplicityLabel,
+                "one per hazard and mode",
+                "en",
+            )
+            .map(|_| ())
+        },
+    );
 }
