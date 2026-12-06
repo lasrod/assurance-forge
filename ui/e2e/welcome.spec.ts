@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 /** The example the welcome page opens (testdata/sacm/assurance-forge-example.sacm.xmi). */
@@ -38,6 +39,50 @@ test('with nothing open the window shows the welcome page, and no empty panels',
   await expect(welcome(page)).toContainText('No recent files');
   await expect(page.getByRole('region', { name: 'Diagram' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Case Explorer' })).toHaveCount(0);
+  // No sentence under the buttons (W1 to W4 of docs/roadmap/ui-text.md):
+  // the tagline and the empty list are the page's only lines.
+  await expect(welcome(page).locator('p')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
+});
+
+test('what a pattern is is behind a (?) beside New pattern (W3)', async ({ page }) => {
+  await page.goto('/');
+  const tip = page.getByTestId('welcome-new-pattern-tip');
+  const about = tip.getByRole('button', { name: 'About New pattern' });
+  await expect(about).toBeVisible();
+  // Not part of the button's name.
+  await expect(page.getByTestId('welcome-new-pattern')).toHaveAccessibleName('New pattern…');
+  await about.click();
+  await expect(await toggletipSaid(tip)).toHaveText('A reusable argument with pattern notation.');
+  await page.keyboard.press('Escape');
+  await expect(await toggletipSaid(tip)).toHaveText('');
+});
+
+test('a file dragged over the page outlines it, which takes the drop (R11)', async ({ page }) => {
+  await page.goto('/');
+  const block = welcome(page).locator('.af-welcome-block');
+  await expect(block).not.toHaveAttribute('data-dropping');
+  const files = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['<x/>'], 'case.sacm.xmi', { type: 'application/xml' }));
+    return data;
+  });
+  await welcome(page).dispatchEvent('dragenter', { dataTransfer: files });
+  await expect(block).toHaveAttribute('data-dropping', 'true');
+  await expect(block).toHaveCSS('outline-style', 'dashed');
+  // Crossing a child keeps it; leaving the page ends it.
+  await page.getByRole('heading', { name: 'Assurance Forge' }).dispatchEvent('dragenter', { dataTransfer: files });
+  await welcome(page).dispatchEvent('dragleave', { dataTransfer: files });
+  await expect(block).toHaveAttribute('data-dropping', 'true');
+  await page.getByRole('heading', { name: 'Assurance Forge' }).dispatchEvent('dragleave', { dataTransfer: files });
+  await expect(block).not.toHaveAttribute('data-dropping');
+  // Text dragged over it is not a file: no outline.
+  const text = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'G1');
+    return data;
+  });
+  await welcome(page).dispatchEvent('dragenter', { dataTransfer: text });
+  await expect(block).not.toHaveAttribute('data-dropping');
 });
 
 test('the welcome page opens a file from the chooser', async ({ page }) => {
@@ -62,8 +107,13 @@ test('the example opens, File ▸ Close returns to the welcome page, and the fil
   await expect(recent(page).getByRole('option')).toHaveCount(1);
   await expect(recent(page).getByRole('option')).toContainText(EXAMPLE);
   await expect(recent(page).getByRole('option')).toContainText('15 nodes, 13 edges');
-  // The browser keeps a copy, and says so.
-  await expect(welcome(page)).toContainText('This browser keeps a copy');
+  // The browser keeps a copy, and says so behind a (?) by the heading (W5).
+  await expect(welcome(page)).not.toContainText('This browser keeps a copy');
+  const tip = page.getByTestId('welcome-recent-tip');
+  await tip.getByRole('button', { name: 'About recent files' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText('This browser keeps a copy of each. Nothing is sent.');
+  // Beside the heading, not in it.
+  await expect(page.getByRole('heading', { name: 'Recent files', exact: true })).toBeVisible();
 });
 
 test('a recent file opens again after the page is loaded again, most recent first', async ({ page }) => {
@@ -181,4 +231,5 @@ test('the welcome page follows the language', async ({ page }) => {
   await page.goto('/?lang=ja');
   await expect(page.getByRole('button', { name: 'ファイルを開く…' })).toBeVisible();
   await expect(welcome(page)).toContainText('最近使ったファイルはありません');
+  await expect(page.getByTestId('welcome-new-pattern-tip').getByRole('button', { name: '新しいパターンについて' })).toBeVisible();
 });

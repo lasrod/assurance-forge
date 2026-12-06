@@ -2,10 +2,14 @@
 // work in one click: open a file, start a new case, open the example, or
 // open a recent file again. One block of panel on the frame, in DATUM's
 // parts: the product's name over a line, buttons for the actions, a list
-// for the files.
+// for the files. No sentence under the buttons (W1 to W5 of
+// docs/roadmap/ui-text.md): a file dragged over the window outlines the
+// block, which takes it (R11), and what a pattern is and what the browser
+// keeps are behind a (?).
 
+import { useRef, useState, type DragEvent } from 'react';
 import type { RecentFile } from './core/Core';
-import { Button, FilePlus, FileText, FolderOpen, ListBox } from './design';
+import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
 // The application's mark (assets/icon.png), 96 px high: drawn at 48.
@@ -32,15 +36,46 @@ interface WelcomeProps {
   keepsCopies: boolean;
 }
 
+/** Whether a drag carries files: a drag of text or of a link is not dropped here. */
+function carriesFiles(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+}
+
 /** When a file was opened, as a date in the interface language. */
 export function openedOn(openedAt: number, language: Language): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(openedAt));
 }
 
 export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, newCaseShortcut, onExample, recent, onRecent, onClearRecent, keepsCopies }: WelcomeProps) {
+  // A file dragged over the page outlines the block (R11). The window takes
+  // the drop; entering and leaving each child is counted, so the outline
+  // stays while the pointer crosses them.
+  const [dragging, setDragging] = useState(false);
+  const inside = useRef(0);
+  const leave = () => {
+    inside.current = 0;
+    setDragging(false);
+  };
   return (
-    <main className="af-welcome" aria-labelledby="af-welcome-title" data-testid="welcome">
-      <div className="af-welcome-block">
+    <main
+      className="af-welcome"
+      aria-labelledby="af-welcome-title"
+      data-testid="welcome"
+      onDragEnter={(event) => {
+        if (!carriesFiles(event)) return;
+        inside.current += 1;
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!carriesFiles(event)) return;
+        inside.current = Math.max(0, inside.current - 1);
+        if (inside.current === 0) setDragging(false);
+      }}
+      // The window opens the file: the outline goes with the drag.
+      onDropCapture={leave}
+      onDragEndCapture={leave}
+    >
+      <div className="af-welcome-block" data-dropping={dragging || undefined}>
         <header className="af-welcome-header">
           {/* Decoration: the heading beside it already names the product. */}
           <img className="af-welcome-mark" src={markUrl} alt="" width={93} height={96} />
@@ -71,7 +106,6 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                   {/* The key the File menu shows for the same command. */}
                   <kbd className="af-welcome-shortcut">{openShortcut()}</kbd>
                 </div>
-                <p className="af-welcome-hint">{t('openFileHint')}</p>
               </li>
               <li>
                 <div className="af-welcome-action">
@@ -85,15 +119,14 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                   </Button>
                   {newCaseShortcut && <kbd className="af-welcome-shortcut">{newCaseKey()}</kbd>}
                 </div>
-                <p className="af-welcome-hint">{t('newCaseHint')}</p>
               </li>
               <li>
                 <div className="af-welcome-action">
                   <Button icon={<FilePlus aria-hidden="true" />} onClick={onNewPattern} unavailable={!ready} data-testid="welcome-new-pattern">
                     {t('newPattern')}
                   </Button>
+                  <HelpTip label={t('newPatternAbout')} text={t('newPatternHint')} data-testid="welcome-new-pattern-tip" />
                 </div>
-                <p className="af-welcome-hint">{t('newPatternHint')}</p>
               </li>
               <li>
                 <div className="af-welcome-action">
@@ -101,14 +134,17 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                     {t('openExample')}
                   </Button>
                 </div>
-                <p className="af-welcome-hint">{t('openExampleHint')}</p>
               </li>
             </ul>
           </section>
           <section className="af-welcome-files" aria-labelledby="af-welcome-recent">
-            <h2 id="af-welcome-recent" className="af-welcome-heading">
-              {t('recentFiles')}
-            </h2>
+            <div className="af-welcome-heading-row">
+              <h2 id="af-welcome-recent" className="af-welcome-heading">
+                {t('recentFiles')}
+              </h2>
+              {/* What the browser keeps, beside the heading rather than in it (W5). */}
+              {keepsCopies && recent.length > 0 && <HelpTip label={t('recentCopiesAbout')} text={t('recentCopies')} data-testid="welcome-recent-tip" />}
+            </div>
             {recent.length === 0 ? (
               <p className="af-welcome-empty">{t('noRecent')}</p>
             ) : (
@@ -140,7 +176,6 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                   })}
                 />
                 <div className="af-welcome-foot">
-                  {keepsCopies && <p className="af-welcome-note">{t('recentCopies')}</p>}
                   <Button variant="ghost" onClick={onClearRecent}>
                     {t('clearRecent')}
                   </Button>

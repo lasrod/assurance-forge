@@ -78,7 +78,8 @@ test('a proposal answering a finding shows the case as it leaves it, marked, and
   await page.getByTestId('element-review-file').click({ force: true });
   await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByTestId('review-propose-new')).toBeDisabled();
+  await expect(page.getByTestId('review-propose-new')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('review-propose-new')).toHaveAccessibleDescription('Not while a proposal is previewed.');
   // The tab chooses the proposal started: its actions are in the bar (RT9).
   await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');
   await expect(page.getByTestId('review-actions')).toContainText('P1:');

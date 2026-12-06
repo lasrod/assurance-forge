@@ -148,7 +148,11 @@ test('File ▸ New Pattern… asks for the name, identifier and version, and ope
 test('New pattern on the welcome page is worded in Japanese, and the window says パターン', async ({ page }) => {
   await page.goto('/?lang=ja');
   const welcome = page.getByTestId('welcome');
-  await expect(welcome).toContainText('ケースで再利用するパターンです。');
+  // What a pattern is, behind its (?) (W3 of the UI text plan).
+  const tip = welcome.getByTestId('welcome-new-pattern-tip');
+  await tip.getByRole('button', { name: '新しいパターンについて' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText('パターン表記を持つ、再利用できる論証です。');
+  await page.keyboard.press('Escape');
   await page.getByTestId('welcome-new-pattern').click();
   const dialog = page.getByRole('dialog', { name: '新しいパターン' });
   await expect(dialog).toBeVisible();

@@ -712,16 +712,22 @@
     }
   }
 
-  /* How far the review got, under the bar; and, while a proposal is
-     previewed, that the review waits, in the proposal's colour. */
-  .af-review-paused,
+  /* How far the review got, under the bar. */
   .af-review-coverage {
     margin: 0;
     padding: var(--datum-space-4) var(--datum-space-8);
   }
 
-  .af-review-paused {
-    border-inline-start: 3px solid var(--af-diagram-proposed);
+  /* Nothing waits: that, and Show done beside it when there is any. */
+  .af-review-none {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  .af-review-none > p {
+    margin: 0;
   }
 
   /* The user's active review request (DL16), above the list: its outline
@@ -1346,6 +1352,13 @@
     container-type: inline-size;
   }
 
+  /* A file dragged over the window: the block takes it (R11 of the UI text
+     plan), and its outline says so in place of a sentence. */
+  .af-welcome-block[data-dropping] {
+    outline: var(--datum-focus-width) dashed var(--datum-selection-indicator);
+    outline-offset: var(--datum-space-4);
+  }
+
   /* The product's name, with its mark, over a line that closes the header. */
   .af-welcome-header {
     display: flex;
@@ -1426,6 +1439,13 @@
     }
   }
 
+  /* A heading with its (?) beside it, not in it. */
+  .af-welcome-heading-row {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
   .af-welcome-heading {
     margin: 0;
     font-size: var(--datum-type-control-size);
@@ -1467,15 +1487,9 @@
     color: var(--datum-text-secondary);
   }
 
-  .af-welcome-hint,
-  .af-welcome-note,
   .af-welcome-empty {
     margin: 0;
     color: var(--datum-text-secondary);
-  }
-
-  .af-welcome-hint {
-    max-inline-size: 24rem;
   }
 
   /* The rows' text starts under the heading; their hover reaches past it. */
@@ -1507,19 +1521,10 @@
     white-space: nowrap;
   }
 
-  /* What the list is, and the way to empty it, on one line when there is room. */
+  /* The way to empty the list, at its end. */
   .af-welcome-foot {
     display: flex;
-    flex-wrap: wrap;
-    align-items: start;
     justify-content: end;
-    gap: var(--datum-space-8) var(--datum-space-16);
-  }
-
-  .af-welcome-note {
-    flex: 1 1 16rem;
-    font-size: var(--datum-type-metadata-size);
-    line-height: var(--datum-type-metadata-line-height);
   }
 
   .af-welcome-foot > .datum-button {

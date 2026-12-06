@@ -61,7 +61,8 @@ test('New case on the welcome page opens a case of one goal, G1, which the user 
   await expect(welcome(page)).toBeVisible();
   // Beside opening a file and the example, with what it makes in words.
   await expect(welcome(page).getByRole('button')).toContainText(['Open a file…', 'New case', 'Open the example']);
-  await expect(welcome(page)).toContainText('An argument with one top-level goal, G1, to build under. It has no file until you save it.');
+  // No sentence under the buttons (W2 of the UI text plan).
+  await expect(welcome(page)).not.toContainText('It has no file until you save it.');
   // The browser keeps Ctrl+N for a window of its own: none is offered.
   await expect(welcome(page).getByRole('button', { name: 'New case' })).not.toHaveAttribute('aria-keyshortcuts');
 

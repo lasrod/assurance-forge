@@ -9,6 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/chain.review.json', import.meta.url)), 'utf-8');
@@ -44,10 +45,21 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await opened(page);
   await expect(row(page, 'P2')).toContainText('after P1');
   await choose(page, 'P2');
-  await expect(page.getByTestId('review-proposal-after')).toContainText('Built on P1');
-  // Not on its own: with P1, or after it.
-  await expect(page.getByTestId('review-proposal-accept')).toBeDisabled();
-  await expect(page.getByTestId('review-proposal-accept')).toHaveAttribute('title', 'Accepted with P1, or once P1 is accepted.');
+  // Its tag says "after P1"; what that means is behind a (?) beside it (RV7).
+  const detail = page.getByTestId('review-proposal');
+  await expect(detail.getByRole('heading', { level: 3 })).toContainText('after P1');
+  await expect(detail).not.toContainText('Built on P1');
+  const about = page.getByTestId('review-proposal-after-tip').getByRole('button', { name: 'About after P1' });
+  await about.click();
+  await expect(await toggletipSaid(page.getByTestId('review-proposal-after-tip'))).toHaveText('Accepted with P1 or after it.');
+  await page.keyboard.press('Escape');
+  // Not on its own: with P1, or after it. Unavailable, saying why when tried (RV6).
+  const accept = page.getByTestId('review-proposal-accept');
+  await expect(accept).toHaveAttribute('aria-disabled', 'true');
+  await expect(accept).toHaveAccessibleDescription('Accepted with P1, or once P1 is accepted.');
+  await accept.click({ force: true });
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Accepted with P1, or once P1 is accepted.' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-accept-chain')).toHaveCount(0);
   // The first, previewed as it is chosen, accepts the chain from the bar.
   await choose(page, 'P1');

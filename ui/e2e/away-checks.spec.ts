@@ -42,8 +42,8 @@ test('a line from an away goal is an error under GSN3-MOD-003, repaired by remov
   await expect(developed.nth(1)).toContainText('to Context C1');
   await developed.first().click();
   await expect(offered(page)).toHaveCount(1);
-  await expect(offered(page)).toContainText('Remove the line from BG1 to G2.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the line from BG1 to G2');
+  await offered(page).getByRole('button').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(problems(page).filter({ hasText: 'AF-GSN-014' })).toHaveCount(1);
   // One undo step.

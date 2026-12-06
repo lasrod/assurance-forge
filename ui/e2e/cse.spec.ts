@@ -214,5 +214,5 @@ test('in Japanese: the menu, the tab, the headings and the words', async ({ page
 test('a case with no evidence says so', async ({ page }) => {
   await turnedOn(page, 'terms.sacm.xmi');
   await expect(rows(page)).toHaveCount(0);
-  await expect(table(page)).toContainText('No evidence in the case supports or challenges a claim.');
+  await expect(table(page)).toContainText('No claim has evidence.');
 });

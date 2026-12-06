@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Problem, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
 import { refusalText } from './addMenu';
-import { Button, CircleX, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
+import { Button, ChevronDown, CircleX, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
 import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
 import type { Language, MessageKey } from './i18n/messages';
 import { problemMeta, wordProblem } from './i18n/problems';
@@ -97,10 +97,11 @@ const MARKS: Record<ProblemSeverity, { icon: typeof CircleX; name: MessageKey }>
  * The problem list (plan decision P7): one row per problem, errors first,
  * each with its severity, its words and its code. Choosing a row shows the
  * first element it names. The list follows the revision on screen. A
- * problem the editor can repair says so above the list once it is chosen:
- * each repair it offers, worded by what it does, with the action that makes
- * it (`onRepair`); or, when none can be made here, why (F4 of the repair
- * plan).
+ * problem the editor can repair offers it above the list once it is chosen:
+ * a button that names the repair and makes it (`onRepair`), or a Repair
+ * menu of several; or, when none can be made here, Repair unavailable,
+ * saying why when it is tried (F4 of the repair plan; R8 and PP1 to PP4 of
+ * docs/roadmap/ui-text.md).
  */
 export function ProblemsPanel({
   problems,
@@ -306,28 +307,26 @@ export function ProblemsPanel({
       )}
       {term && (
         <div className="af-problem-repair" data-testid="problem-term">
-          <span>{t('problemTermNote')}</span>
           <Button onClick={() => onOpenTerm(term.id)}>{t('problemOpenTerm')}</Button>
         </div>
       )}
       {picked && offered.length === 1 && (
+        // The button is the repair: it says what it does (R8).
         <div className="af-problem-repair" data-testid="problem-repair">
-          <span>{repairText(offered[0].repair, named, t)}</span>
           <Button disabled={busy} unavailable={checking} onClick={() => make(offered[0].repair)}>
-            {t('repair')}
+            {repairText(offered[0].repair, named, t)}
           </Button>
         </div>
       )}
       {picked && offered.length > 1 && (
-        // Several, as a cycle's lines: one row, and a menu of them, so the
-        // list stays in view.
+        // Several, as a cycle's lines: a menu of them, so the list stays in
+        // view.
         <div className="af-problem-repair" data-testid="problem-repair">
-          <span>{t('repairChoose', { count: offered.length })}</span>
           <Menu
             label={t('repairs')}
             trigger={
-              <Button disabled={busy} unavailable={checking}>
-                {t('repairMenu')}
+              <Button icon={<ChevronDown />} disabled={busy} unavailable={checking}>
+                {t('repair')}
               </Button>
             }
             onAction={(id) => {
@@ -344,8 +343,12 @@ export function ProblemsPanel({
         </div>
       )}
       {picked && refused && (
+        // None can be made here: Repair is there, unavailable, and says why
+        // when it is tried (PP4, UT4).
         <div className="af-problem-repair" data-testid="problem-repair-refused">
-          <span>{t('repairNotHere', { reason: refusalText(refused, null, t) })}</span>
+          <Button unavailable reason={refusalText(refused, null, t)}>
+            {t('repair')}
+          </Button>
         </div>
       )}
       {items.length === 0 ? (

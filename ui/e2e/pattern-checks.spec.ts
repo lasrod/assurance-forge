@@ -85,8 +85,8 @@ test('in a case, a ball on a node that is not uninstantiated is a warning, repai
   await expect(warning).toHaveCount(1);
   await warning.click();
   await expect(offered(page)).toHaveCount(1);
-  await expect(offered(page)).toContainText('Remove the ball on the line from G1 to Concrete.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the ball on the line from G1 to Concrete');
+  await offered(page).getByRole('button').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('The ball on the line to Concrete is removed.');
   // Nothing is added: the node stays unmarked.
@@ -108,11 +108,11 @@ test('in a case, a labelled hollow ball on a concrete node is offered both remov
   await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
   await problemsPanel(page);
   await rows(page).filter({ hasText: 'AF-GSN-013' }).click();
-  await expect(offered(page)).toContainText('Remove the label of OptionalLabelled, and keep its ball.');
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the label of OptionalLabelled, keeping its ball');
   const ballWarning = rows(page).filter({ hasText: 'AF-GSN-012' }).filter({ hasText: 'OptionalLabelled' });
   await ballWarning.click();
-  await expect(offered(page)).toContainText('Remove the ball on the line from G1 to OptionalLabelled, and its label.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the ball and its label on the line from G1 to OptionalLabelled');
+  await offered(page).getByRole('button').click();
   await expect.poll(() => revision(page)).toBe(2);
   expect(await ball(page, 'OptionalLabelled')).toBeNull();
   expect(await marked(page, 'OptionalLabelled')).toBe(false);
@@ -128,8 +128,8 @@ test('in a pattern file, a ball on a node that is not uninstantiated is a warnin
   await expect(warning).toHaveCount(1);
   await expect(warning).toContainText('The line from Goal G1 to Goal Concrete has a multiplicity ball, but Goal Concrete is not uninstantiated');
   await warning.click();
-  await expect(offered(page)).toContainText('Mark Concrete as uninstantiated.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Mark Concrete as uninstantiated');
+  await offered(page).getByRole('button').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Concrete marked as uninstantiated.');
   expect(await marked(page, 'Concrete')).toBe(true);
@@ -146,8 +146,8 @@ test('in a case, a label on a hollow ball is a warning, repaired by removing the
   await expect(warning).toHaveCount(1);
   await warning.click();
   await expect(offered(page)).toHaveCount(1);
-  await expect(offered(page)).toContainText('Remove the label of OptionalLabelled, and keep its ball.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the label of OptionalLabelled, keeping its ball');
+  await offered(page).getByRole('button').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(rows(page).filter({ hasText: 'AF-GSN-013' })).toHaveCount(0);
   expect(await ball(page, 'OptionalLabelled')).toEqual({ kind: 'optional', label: null });
@@ -159,8 +159,8 @@ test('in a pattern file, a label on a hollow ball is a warning, repaired by sett
   const warning = rows(page).filter({ hasText: 'AF-GSN-013' });
   await expect(warning).toHaveCount(1);
   await warning.click();
-  await expect(offered(page)).toContainText('Remove the label of the hollow ball on the line from G1 to OptionalLabelled.');
-  await offered(page).getByRole('button', { name: 'Repair' }).click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the label on the line from G1 to OptionalLabelled');
+  await offered(page).getByRole('button').click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('The line to OptionalLabelled has a hollow ball: optional. Its label is removed.');
   await expect(rows(page).filter({ hasText: 'AF-GSN-013' })).toHaveCount(0);
@@ -229,9 +229,9 @@ test('the checks and the status are worded in Japanese', async ({ page }) => {
   await expect(listed.filter({ hasText: 'AF-GSN-013' })).toContainText('白丸（任意）にラベルがありますが、ラベルを付けられるのは黒丸だけです。');
   await expect(listed.filter({ hasText: 'AF-GSN-011' }).first()).toContainText('パターンの記法です');
   await listed.filter({ hasText: 'AF-GSN-012' }).click();
-  await expect(offered(page)).toContainText('G1 から Concrete への線の丸を外します。');
+  await expect(offered(page).getByRole('button')).toHaveText('G1 から Concrete への線の丸を外す');
   await listed.filter({ hasText: 'AF-GSN-013' }).click();
-  await expect(offered(page)).toContainText('OptionalLabelled のラベルを削除し、丸はそのままにします。');
+  await expect(offered(page).getByRole('button')).toHaveText('OptionalLabelled のラベルを削除し、丸は残す');
 });
 
 test('in a pattern file the repairs are worded in Japanese', async ({ page }) => {
@@ -240,5 +240,5 @@ test('in a pattern file the repairs are worded in Japanese', async ({ page }) =>
   const listed = page.getByRole('listbox', { name: '問題' }).getByRole('option');
   await expect(listed.filter({ hasText: 'AF-GSN-011' })).toHaveCount(0);
   await listed.filter({ hasText: 'AF-GSN-012' }).click();
-  await expect(offered(page)).toContainText('Concrete を未具体化にします。');
+  await expect(offered(page).getByRole('button')).toHaveText('Concrete を未具体化にする');
 });
