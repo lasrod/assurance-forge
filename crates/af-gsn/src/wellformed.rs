@@ -39,7 +39,12 @@
 //! contract module may not hold: a module or contract reference, the
 //! to-be-supported-by-contract decorator, a public element (Table 1:4-1,
 //! §1:4.7.3), and an away element citing what no interface taking part in
-//! it publishes (§1:4.7.3).
+//! it publishes (§1:4.7.3). AF-GSN-025 and 026 (K4, CA12) are about support
+//! between modules: support that, followed through away elements to what they
+//! cite, module and contract references to the goals they stand for, and
+//! contracts, comes back to where it began (§1:4.5.2, §2:9.4.2 step 1); and a
+//! goal cited at the top of a contract that is supported in its own module
+//! (§1:4.3.2, §2:9.4.3).
 
 use std::collections::{HashMap, HashSet};
 
@@ -137,6 +142,21 @@ pub enum Rule {
     /// interfaces that have been made visible to it" (GSN v3 §1:4.7.3;
     /// CA6). It takes the place of AF-GSN-016 there.
     AwayOutsideContract,
+    /// AF-GSN-025: support, followed through away elements to what they
+    /// cite, module and contract references to the goals they stand for, and
+    /// contracts, comes back to where it began: a module may support another
+    /// and be supported by it "provided that this does not create
+    /// circularity within the argument" (GSN v3 §1:4.5.2; §2:9.4.2 step 1;
+    /// contracts plan CA12). A circle of `SupportedBy` lines alone is
+    /// AF-GSN-001's, and one through a module reference AF-GSN-019 reports
+    /// is that one's.
+    CycleAcrossModules,
+    /// AF-GSN-026: a goal that the top away goal of a contract module cites,
+    /// the goal requiring support, is supported in its own module: it "must
+    /// not be decomposed in its host module" (GSN v3 §1:4.3.2), "explicitly
+    /// not supported elsewhere than in the contract" (§2:9.4.3). A goal
+    /// marked to be supported by contract is AF-GSN-020's.
+    ContractTopSupported,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -152,7 +172,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 24] = [
+    pub const ALL: [Rule; 26] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -177,6 +197,8 @@ impl Rule {
         Rule::ContractMarkInContract,
         Rule::PublicInContract,
         Rule::AwayOutsideContract,
+        Rule::CycleAcrossModules,
+        Rule::ContractTopSupported,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -206,6 +228,8 @@ impl Rule {
             Rule::ContractMarkInContract => "AF-GSN-022",
             Rule::PublicInContract => "AF-GSN-023",
             Rule::AwayOutsideContract => "AF-GSN-024",
+            Rule::CycleAcrossModules => "AF-GSN-025",
+            Rule::ContractTopSupported => "AF-GSN-026",
         }
     }
 
@@ -251,6 +275,9 @@ impl Rule {
             // Table 1:4-1 defines the public decorator; §1:4.7.3 forbids it
             // in a contract module.
             Rule::PublicInContract => "GSN3-MOD-012",
+            // The conformance matrix's cross-module contract and dependency
+            // rules, circular module dependency among them.
+            Rule::CycleAcrossModules | Rule::ContractTopSupported => "GSN3-MOD-014",
         }
     }
 
@@ -633,6 +660,7 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
 
     // AF-GSN-019: once per module reference naming a module it is part of,
     // or one that leads back to one by its own module references (§1:4.3.7).
+    let mut refers_back_to_own: HashSet<&str> = HashSet::new();
     for node in &view.nodes {
         let Some(reference) = node
             .reference
@@ -642,6 +670,7 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
             continue;
         };
         if refers_back(document, &node.id, &reference.names) {
+            refers_back_to_own.insert(node.id.as_str());
             findings.push(Finding {
                 rule: Rule::ReferenceToOwnModule,
                 nodes: vec![node.id.clone()],
@@ -650,13 +679,261 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
+    // AF-GSN-026: once per goal and contract module whose top away goal
+    // cites it, the goal being supported in its own module (§1:4.3.2).
+    let tops = contract_tops(document, view);
+    findings.extend(contract_tops_supported(view, &tops));
+
     // AF-GSN-001: cycles of support (P4).
     findings.extend(cycles(view).into_iter().map(|nodes| Finding {
         rule: Rule::Cycle,
         nodes,
         relationship: None,
     }));
+
+    // AF-GSN-025: cycles of support between modules (CA12).
+    findings.extend(
+        cycles_across_modules(document, view, &tops, &refers_back_to_own)
+            .into_iter()
+            .map(|nodes| Finding {
+                rule: Rule::CycleAcrossModules,
+                nodes,
+                relationship: None,
+            }),
+    );
     findings
+}
+
+/// The top away goals of every contract module `view` draws, each with the
+/// SACM id of its contract module: the away goals no node of the contract
+/// module supports, as a contract reference stands for them
+/// ([`crate::view::referenced_goals`]; K2's evidence trace). Each cites a goal
+/// requiring support (GSN v3 §2:9.4.3), so the contract supports the goal it
+/// cites, where an away goal elsewhere is supported by the goal it cites.
+fn contract_tops<'v>(document: &Document, view: &'v View) -> HashMap<&'v str, &'v str> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let contracts: Vec<&str> = view
+        .nodes
+        .iter()
+        .filter_map(|node| node.contract.as_deref())
+        .filter(|contract| seen.insert(contract))
+        .collect();
+    let away: HashSet<&str> = view
+        .nodes
+        .iter()
+        .filter(|node| node.away.is_some())
+        .map(|node| node.id.as_str())
+        .collect();
+    let mut tops = HashMap::new();
+    for contract in contracts {
+        for goal in crate::view::referenced_goals(document, view, contract) {
+            if away.contains(goal) {
+                tops.insert(goal, contract);
+            }
+        }
+    }
+    tops
+}
+
+/// AF-GSN-026: a goal cited by a top away goal of a contract module (`tops`,
+/// [`contract_tops`]) that a `SupportedBy` line leaves for anything but a
+/// contract reference naming that contract module: such a reference stands
+/// for the contract's support, not its own module's (GSN v3 §2:9.4.3,
+/// "explicitly not supported elsewhere than in the contract";
+/// `contract.sacm.xmi` holds the goal so). Only a top away goal that
+/// something of its contract module supports is counted: one with nothing
+/// under it there may as well be a lower away goal not yet joined, and a
+/// false error is worse than a missing one; decomposed, it refers to a goal
+/// requiring support (§1:4.3.2). A goal marked to be supported by contract
+/// is left to AF-GSN-020, which reports any line from it. Once per goal and
+/// contract module, the goal first, then the top away goal; in the view's
+/// order of the top away goals.
+fn contract_tops_supported(view: &View, tops: &HashMap<&str, &str>) -> Vec<Finding> {
+    let nodes: HashMap<&str, &Node> = view
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node))
+        .collect();
+    // What each node is supported by, by `SupportedBy` lines.
+    let mut below: HashMap<&str, Vec<&Node>> = HashMap::new();
+    for edge in view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.to_relationship)
+    {
+        if let Some(to) = nodes.get(edge.to.as_str()) {
+            below.entry(edge.from.as_str()).or_default().push(to);
+        }
+    }
+    let names = |node: &Node, contract: &str| {
+        node.kind == NodeKind::ContractReference
+            && node
+                .reference
+                .as_ref()
+                .is_some_and(|reference| reference.names == contract)
+    };
+    let mut reported: HashSet<(&str, &str)> = HashSet::new();
+    let mut findings = Vec::new();
+    for top in view
+        .nodes
+        .iter()
+        .filter(|node| tops.contains_key(node.id.as_str()) && below.contains_key(node.id.as_str()))
+    {
+        let Some(cited) = top
+            .away
+            .as_ref()
+            .and_then(|away| nodes.get(away.cites.as_str()))
+        else {
+            continue;
+        };
+        let contract = tops[top.id.as_str()];
+        let supported = below
+            .get(cited.id.as_str())
+            .is_some_and(|under| under.iter().any(|node| !names(node, contract)));
+        if cited.kind == NodeKind::Goal
+            && cited.away.is_none()
+            && !cited.supported_by_contract
+            && supported
+            && reported.insert((cited.id.as_str(), contract))
+        {
+            findings.push(Finding {
+                rule: Rule::ContractTopSupported,
+                nodes: vec![cited.id.clone(), top.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+    findings
+}
+
+/// The contract module whose top away goal an AF-GSN-026 finding names, its
+/// second node: the SACM id of the `ArgumentPackageBinding`. Its identifier
+/// (R28) is the problem's `contract`.
+pub fn contract_of_finding(view: &View, finding: &Finding) -> Option<String> {
+    let top = finding.nodes.get(1)?;
+    view.nodes
+        .iter()
+        .find(|node| node.id == *top)
+        .and_then(|node| node.contract.clone())
+}
+
+/// AF-GSN-025 (CA12): the sets of nodes that support each other in a circle
+/// that goes through an away element, a module or contract reference, or a
+/// contract. Support is followed as the evidence trace follows it (EV.1,
+/// V16, K2), in the direction of support, each node once: a `SupportedBy`
+/// line; an away element to the element it cites (R20, read through
+/// interface citations, MX9), except that a contract module's top away goal
+/// (`tops`) is reached from the goal it cites, which the contract supports
+/// (§2:9.4.3; CA10, as the architecture view reads it); and a module or
+/// contract reference to the goals it stands for
+/// ([`crate::view::referenced_goals`]: an interface's published goals, else
+/// the top goals; a contract module's top away goals). A module reference
+/// AF-GSN-019 reports (`refers_back`) is not followed: its circle is that
+/// one's. A set is reported when a citation or a reference joins two of its
+/// nodes, so that a circle goes through it; one of `SupportedBy` lines alone
+/// is AF-GSN-001's. Each set names its nodes that are neither away elements
+/// nor references, which repeat or stand for others on it, in document
+/// order, or every node of it when none is left; the sets in the document
+/// order of their first node.
+fn cycles_across_modules(
+    document: &Document,
+    view: &View,
+    tops: &HashMap<&str, &str>,
+    refers_back: &HashSet<&str>,
+) -> Vec<Vec<String>> {
+    let crossing = |node: &Node| node.away.is_some() || node.kind.is_reference();
+    if !view.nodes.iter().any(crossing) {
+        return Vec::new();
+    }
+    let index: HashMap<&str, usize> = view
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(at, node)| (node.id.as_str(), at))
+        .collect();
+    let count = view.nodes.len();
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); count];
+    for edge in view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy)
+    {
+        if let (Some(&from), Some(&to)) =
+            (index.get(edge.from.as_str()), index.get(edge.to.as_str()))
+        {
+            next[from].push(to);
+        }
+    }
+    // The citations and references, each a line of support between modules.
+    // What a reference stands for is read once per module it names.
+    let mut across: Vec<(usize, usize)> = Vec::new();
+    let mut stands_for: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (at, node) in view.nodes.iter().enumerate() {
+        if let Some(away) = &node.away {
+            if let Some(&cited) = index.get(away.cites.as_str()) {
+                across.push(if tops.contains_key(node.id.as_str()) {
+                    (cited, at)
+                } else {
+                    (at, cited)
+                });
+            }
+        } else if let Some(reference) = node
+            .reference
+            .as_ref()
+            .filter(|_| node.kind.is_reference() && !refers_back.contains(node.id.as_str()))
+        {
+            let goals = stands_for
+                .entry(reference.names.as_str())
+                .or_insert_with(|| crate::view::referenced_goals(document, view, &reference.names));
+            for goal in goals.iter() {
+                if let Some(&goal) = index.get(goal) {
+                    across.push((at, goal));
+                }
+            }
+        }
+    }
+    if across.is_empty() {
+        return Vec::new();
+    }
+    for &(from, to) in &across {
+        next[from].push(to);
+    }
+    let sets = strongly_connected(&next);
+    let mut part = vec![usize::MAX; count];
+    for (number, set) in sets.iter().enumerate() {
+        for &member in set {
+            part[member] = number;
+        }
+    }
+    let mut circling = vec![false; sets.len()];
+    for &(from, to) in &across {
+        if part[from] == part[to] {
+            circling[part[from]] = true;
+        }
+    }
+    let mut found: Vec<Vec<usize>> = sets
+        .into_iter()
+        .zip(circling)
+        .filter(|(_, circling)| *circling)
+        .map(|(mut set, _)| {
+            set.sort_unstable();
+            let named: Vec<usize> = set
+                .iter()
+                .copied()
+                .filter(|&at| !crossing(&view.nodes[at]))
+                .collect();
+            if named.is_empty() { set } else { named }
+        })
+        .collect();
+    found.sort_unstable_by_key(|set| set[0]);
+    found
+        .into_iter()
+        .map(|set| {
+            set.into_iter()
+                .map(|at| view.nodes[at].id.clone())
+                .collect()
+        })
+        .collect()
 }
 
 /// AF-GSN-019 (and W68's refusal, AF-EDIT-076): whether a module reference

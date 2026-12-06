@@ -159,7 +159,9 @@ pub fn problems(
 /// argument `differs`, which of its texts differ, by
 /// [`wellformed::OwnText::as_str`], separated by spaces; for an away element
 /// its module does not publish (AF-GSN-016), `module`, that module's
-/// identifier (MX5).
+/// identifier (MX5); for a goal cited at the top of a contract that is
+/// supported in its own module (AF-GSN-026), `contract`, the contract
+/// module's identifier (R28).
 fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Problem {
     let arguments = if finding.rule == wellformed::Rule::AwayTextDiffers {
         let differs: Vec<&str> = finding
@@ -175,6 +177,11 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
     } else if finding.rule == wellformed::Rule::AwayNotPublished {
         wellformed::unpublished_module(document, view, &finding)
             .map(|module| vec![("module".to_owned(), Value::Text(module))])
+            .unwrap_or_default()
+    } else if finding.rule == wellformed::Rule::ContractTopSupported {
+        wellformed::contract_of_finding(view, &finding)
+            .and_then(|contract| af_gsn::view::module_identifier(document, &contract))
+            .map(|contract| vec![("contract".to_owned(), Value::Text(contract))])
             .unwrap_or_default()
     } else {
         Vec::new()

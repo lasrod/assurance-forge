@@ -110,6 +110,8 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-022 | A goal in a contract module marked to be supported by contract | None: W70 clears the mark; the goal is one SACM 2.3 cannot hold there (CA4) |
 | AF-GSN-023 | An element of a contract module that an interface publishes | None: the interface is another module's, and which is wrong is the author's |
 | AF-GSN-024 | An away element in a contract module cites what no participant publishes | None, as AF-GSN-016 |
+| AF-GSN-025 | Support goes round in a circle through away elements, references or contracts | None: which line, citation or reference goes is the modules' authors' to say ([contracts plan](modular-contracts.md) K4) |
+| AF-GSN-026 | A goal a contract cites at its top is supported in its own module | None: removing the support or citing another goal is the author's choice |
 
 ## The pieces
 

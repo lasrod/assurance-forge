@@ -3591,6 +3591,60 @@ fn the_contract_mark_is_set_from_the_core_drawn_and_refused_where_gsn_refuses_it
 }
 
 #[test]
+fn k4_support_between_modules_is_checked_in_the_problem_list() {
+    use af_api::contract::{ArgumentValue, ProblemSeverity};
+    let mut core = core("en");
+    core.open(&testdata("sacm/cross-module-checks.sacm.xmi"));
+    let problems = core.problems().expect("open");
+    let of = |code: &str| -> Vec<&af_api::contract::Problem> {
+        problems
+            .problems
+            .iter()
+            .filter(|problem| problem.code == code)
+            .collect()
+    };
+    // CA12: the circle through the two modules' away goals, its goals and
+    // Strategy named as the whole case shows them (MX22), an error under
+    // the cross-module rules' requirement, with no repair.
+    let circle = of("AF-GSN-025");
+    assert_eq!(circle.len(), 1, "{circle:?}");
+    assert!(matches!(circle[0].severity, ProblemSeverity::Error));
+    assert_eq!(circle[0].requirement.as_deref(), Some("GSN3-MOD-014"));
+    let shown: Vec<Option<&str>> = circle[0]
+        .elements
+        .iter()
+        .map(|element| element.identifier.as_deref())
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            Some("[Vehicle]G1"),
+            Some("S1"),
+            Some("[Vehicle]G2"),
+            Some("[Braking]G1"),
+            Some("[Braking]G2")
+        ]
+    );
+    assert!(circle[0].repairs.is_empty());
+    assert!(of("AF-GSN-001").is_empty());
+    // The contract check: G3, supported here, cited at the steering
+    // contract's top, which the problem names by its identifier (R28).
+    let supported = of("AF-GSN-026");
+    assert_eq!(supported.len(), 1, "{supported:?}");
+    assert!(matches!(supported[0].severity, ProblemSeverity::Error));
+    assert_eq!(supported[0].requirement.as_deref(), Some("GSN3-MOD-014"));
+    assert_eq!(supported[0].elements[0].id, "v_G3");
+    assert_eq!(supported[0].elements[1].id, "c_away_required");
+    assert_eq!(supported[0].arguments.len(), 1);
+    assert_eq!(supported[0].arguments[0].name, "contract");
+    assert_eq!(
+        supported[0].arguments[0].value,
+        ArgumentValue::Text("SteeringContract".to_owned())
+    );
+    assert!(supported[0].repairs.is_empty());
+}
+
+#[test]
 fn k1_a_contract_module_is_shown_and_its_reference_opens_it() {
     use af_api::contract::NodeKind;
     let mut core = core("en");

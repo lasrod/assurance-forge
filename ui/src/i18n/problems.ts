@@ -36,6 +36,9 @@ const en: Words = {
   'AF-GSN-022': '{a} is marked to be supported by contract in a contract module, where that mark cannot be used (GSN Table 1:4-1).',
   'AF-GSN-023': '{a} is public, but a contract module cannot publish public elements (GSN 1:4.7.3).',
   'AF-GSN-024': '{a} is an away element citing an element that no interface taking part in its contract module publishes (GSN 1:4.7.3).',
+  'AF-GSN-025': 'Circular support across modules: {all} support each other through away elements, references or contracts.',
+  'AF-GSN-025-self': 'Circular support across modules: {a} supports itself through away elements, references or contracts.',
+  'AF-GSN-026': '{a} is supported in its own module, yet the contract module {contract} cites it as a goal requiring support.',
   'AF-REG-001': '{a} is evidence for nothing: it supports and challenges nothing.',
   'AF-REG-002': '{a} has no location: it cites no resource with a location, and no other document.',
   'AF-REG-003': 'The resource “{name}” is cited by nothing.',
@@ -116,6 +119,9 @@ const ja: Words = {
   'AF-GSN-022': '{a} は契約モジュールの中で契約による支持予定の印が付いています。契約モジュールではこの印は使えません（GSN 表 1:4-1）。',
   'AF-GSN-023': '{a} は公開されていますが、契約モジュールは公開要素を公開できません（GSN 1:4.7.3）。',
   'AF-GSN-024': '{a} は、その契約モジュールに参加するどのインターフェースも公開していない要素を引用する外部要素です（GSN 1:4.7.3）。',
+  'AF-GSN-025': 'モジュールをまたぐ循環した支持：{all} が外部要素・参照・契約を通じて互いを支持しています。',
+  'AF-GSN-025-self': 'モジュールをまたぐ循環した支持：{a} が外部要素・参照・契約を通じて自分自身を支持しています。',
+  'AF-GSN-026': '{a} は自身のモジュールで支持されていますが、契約モジュール {contract} が支持を要するゴールとして引用しています。',
   'AF-GSN-015': '{a} は外部要素ですが、ファイル内の自身の文が引用先の要素と一致しません（{differs}）。GSN では引用先をそのまま繰り返し（GSN 表 1:4-1）、図には引用先の要素の文を描いています。',
   'AF-REG-001': '{a} は何も支持せず、何にも異議を唱えていない証拠です。',
   'AF-REG-002': '{a} には場所がありません。場所のあるリソースも、他の文書も引用していません。',
@@ -260,6 +266,8 @@ export function wordProblem(problem: Problem, language: Language): string {
       differs: ownTexts(String(argument('differs') ?? ''), language),
       // The module that does not publish what an away element cites (AF-GSN-016).
       module: String(argument('module') ?? ''),
+      // The contract module whose top away goal cites a supported goal (AF-GSN-026).
+      contract: String(argument('contract') ?? ''),
     };
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.
@@ -271,7 +279,7 @@ export function wordProblem(problem: Problem, language: Language): string {
 /** Which form of the code's words fits: one element or several, an end named or not. */
 function variant(problem: Problem, hasEnd: boolean): string {
   const many = problem.elements.length > 1;
-  if (problem.code === 'AF-GSN-001' && !many) return 'AF-GSN-001-self';
+  if ((problem.code === 'AF-GSN-001' || problem.code === 'AF-GSN-025') && !many) return `${problem.code}-self`;
   if (problem.code === 'AF-GSN-007' && many) return 'AF-GSN-007-many';
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
   if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';

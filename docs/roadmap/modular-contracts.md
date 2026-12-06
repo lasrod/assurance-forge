@@ -299,6 +299,46 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
       architecture SVG named `<module>-architecture.svg`, and the whole
       case's only when it is the view shown; an architecture view never
       split.
-- [ ] **K4.** Circular support across modules (CA12), and the contract
+- [x] **K4.** Circular support across modules (CA12), and the contract
       check, in the problem list.
+      Built on 6 December 2026: AF-GSN-025 and 026 of the mapping record
+      ("Support between modules"), errors under GSN3-MOD-014. K1 and K2 had
+      built what a contract module may not hold (AF-GSN-021 to 024) and the
+      mark's check (AF-GSN-020, M9); the codes table's contract check, a
+      goal cited at the top of a contract that is supported in its own
+      module, was not built, and is AF-GSN-026. Support is followed in its
+      direction, each node once, through `SupportedBy` lines, an away
+      element to what it cites (through interface citations, MX9), a module
+      or contract reference to the goals it stands for (`referenced_goals`,
+      as K2's evidence trace) and a contract: its top away goal reached from
+      the goal it cites (§2:9.4.3, as CA10 reads it), its lower away goals
+      supported by theirs. A set of nodes that support each other is
+      AF-GSN-025 when a citation or a reference joins two of them; one of
+      lines alone stays AF-GSN-001, and a module reference AF-GSN-019
+      reports is not followed, so neither circle is said twice. Two modules
+      that support each other through separate branches are no problem. The
+      problem names the goals and Strategies on the circle as the whole
+      case shows them (`[Vehicle]G1`, MX22). AF-GSN-026 is the goal, then
+      the top away goal, with the contract module's identifier; a contract
+      reference under the goal naming that contract is not counted
+      (`contract.sacm.xmi` holds its goal so), a top away goal with nothing
+      under it in the contract is not counted (it may be a lower one not yet
+      joined), and a goal with the mark is left to AF-GSN-020. An agent's
+      `problems` gives both with their meanings. `cross-module-checks.sacm.xmi`
+      is the fixture. In English and Japanese, Chromium, Firefox and WebKit.
+      Proposed with K4, not decided: the two codes, their numbers,
+      severities and requirement; a contract's top away goal reached from the
+      goal it cites, and its other away goals supported by theirs; a module
+      reference AF-GSN-019 reports not followed; a set holding a circle of
+      lines and a circle through another module reported by both codes;
+      AF-GSN-025 naming the nodes that are neither away elements nor
+      references, every node when none is left; AF-GSN-026 not counting a
+      contract reference naming that contract, nor a top away goal with
+      nothing under it, leaving a marked goal to AF-GSN-020, its elements
+      the goal and the top away goal, and its argument `contract`; no repair
+      for either; the wording of both. EV.1 and a packet's `EVIDENCE_PATH`
+      are unchanged: they count a contract's top away goal as supported by
+      the goal it cites (K2), the other way round from this walk, so the
+      check builds its own successor list from the same pieces
+      (`referenced_goals`, the citations) and `wellformed`'s Tarjan walk.
 - [ ] **K5.** The contract table (CA14) and what an agent sees (CA15).

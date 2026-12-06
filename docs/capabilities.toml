@@ -1166,8 +1166,8 @@ docs = ["docs/roadmap/modular-extension.md"]
 [[capability]]
 id = "AF-MOD-102"
 title = "Checks across modules"
-description = "Problems between modules are reported: a line from an away element or a module reference, an away element whose own text differs from what it cites, one citing what its module's interface does not publish, a contract reference as context, a module reference to its own module, a goal to be supported by contract that is supported in its own module, and what a contract module may not hold: a module or contract reference, the contract mark, a public element, or an away element citing what no module taking part publishes. Circular support across modules is still to come."
-status = "in-progress"
+description = "Problems between modules are reported: a line from an away element or a module reference, an away element whose own text differs from what it cites, one citing what its module's interface does not publish, a contract reference as context, a module reference to its own module, a goal to be supported by contract that is supported in its own module, and what a contract module may not hold: a module or contract reference, the contract mark, a public element, or an away element citing what no module taking part publishes; support that goes round between modules, through away elements, module and contract references or contracts, and a goal a contract cites as needing support that is already supported in its own module."
+status = "available"
 milestone = "later"
 tests = [
   "crates/af-gsn/tests/references.rs::af_gsn_017_018_019_where_table_1_4_2_does_not_join_a_reference",
@@ -1180,6 +1180,11 @@ tests = [
   "ui/e2e/away-checks.spec.ts::a line from an away goal is an error under GSN3-MOD-003, repaired by removing the line",
   "ui/e2e/contract-module.spec.ts::what a contract module may not hold is said in the Problems panel",
   "ui/e2e/away-checks.spec.ts::an away solution whose own text differs is a warning under GSN3-MOD-004, with no repair, in either language",
+  "crates/af-gsn/tests/cross_module.rs::a_cycle_through_away_goals_across_two_modules_is_an_error",
+  "crates/af-gsn/tests/cross_module.rs::a_cycle_through_a_contract_is_an_error",
+  "crates/af-gsn/tests/cross_module.rs::modules_that_support_each_other_through_separate_branches_are_no_problem",
+  "crates/af-gsn/tests/cross_module.rs::a_goal_a_contract_cites_at_its_top_supported_in_its_own_module_is_an_error",
+  "ui/e2e/cross-module-checks.spec.ts::a circle of support across modules and a supported goal a contract cites are errors in the Problems panel",
 ]
 docs = ["docs/roadmap/modular-extension.md", "docs/roadmap/modular-contracts.md"]
 
