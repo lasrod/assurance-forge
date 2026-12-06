@@ -3801,6 +3801,26 @@ fn a_module_of_modules_opens_no_argument_view_and_takes_a_module_inside() {
     // Undo takes it back as one step.
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(listed(&core, "pkg_system").holds_modules);
+    // A module shown that a module is added inside, as a proposal may: it
+    // has no argument view after, so the whole case is shown.
+    let EditResult::Applied {
+        element: Some(empty),
+        ..
+    } = core.add_module(Some("pkg_operations"), "Platform")
+    else {
+        panic!("not added");
+    };
+    assert!(core.show_package(Some(&empty)));
+    assert_eq!(
+        core.diagram().expect("drawn").package.as_deref(),
+        Some(empty.as_str())
+    );
+    assert!(matches!(
+        core.add_module_inside(&empty, "Chassis"),
+        EditResult::Applied { .. }
+    ));
+    assert!(!listed(&core, &empty).opens);
+    assert_eq!(core.diagram().expect("drawn").package, None);
 }
 
 #[test]

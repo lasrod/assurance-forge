@@ -4028,12 +4028,12 @@ impl Core {
             open.problems = None;
             open.kept = Kept::default();
             // A package the command took away, as an undo of the add that
-            // made it: the whole case is shown. A contract module shown
+            // made it, or one it made a module of modules with no argument
+            // (MX21 a): the whole case is shown. A contract module shown
             // stays (R30), as `show_package` takes it.
             let gone = open.package.as_deref().is_some_and(|package| {
                 open.session.document().get(package).is_none_or(|element| {
-                    element.kind() != sacm::model::ElementKind::ArgumentPackage
-                        && !view::is_contract_module(element)
+                    !view::has_argument_view(element) && !view::is_contract_module(element)
                 })
             });
             if gone {

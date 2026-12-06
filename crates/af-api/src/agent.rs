@@ -594,31 +594,25 @@ impl Core {
 
     fn overview(&mut self, of: Of) -> Result<Overview, Refusal> {
         // Each by its name, its class and, when named, its id, which
-        // propose names it by; and a module of a module of modules by the
-        // id of the one that holds it (MX21 a).
-        let holders: Vec<Option<String>> = self.open.as_ref().map_or_else(Vec::new, |open| {
-            self.packages()
-                .iter()
-                .map(|package| {
+        // propose names it by; and one held in an argument package by the
+        // id of that package (MX21 a).
+        let rows = self.packages();
+        let packages = rows
+            .into_iter()
+            .map(|package| {
+                let holder = self.open.as_ref().and_then(|open| {
                     open.session
                         .document()
                         .get(&package.id)
                         .and_then(|element| element.parent())
                         .filter(|holder| holder.kind() == sacm::model::ElementKind::ArgumentPackage)
                         .map(|holder| holder.id().as_str().to_owned())
-                })
-                .collect()
-        });
-        let packages = self
-            .packages()
-            .into_iter()
-            .enumerate()
-            .map(|(index, package)| {
+                });
                 let named = match package.name.filter(|name| !name.trim().is_empty()) {
                     Some(name) => format!("{name} ({}, id {}", package.kind, package.id),
                     None => format!("{} ({}", package.id, package.kind),
                 };
-                let held = match holders.get(index).cloned().flatten() {
+                let held = match holder {
                     Some(holder) => format!(", in {holder})"),
                     None => ")".to_owned(),
                 };

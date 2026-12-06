@@ -12,7 +12,8 @@ use af_gsn::ElementKind;
 use af_gsn::commands::{
     AcpKind, AddError, Challenged, Line, Refusal, Target, TextSet, add, add_acp, add_away,
     add_contract_module, add_in, add_module, add_module_inside, add_module_reference, away_choices,
-    challenge, choices, contract_participants, module_removal, remove_module, rename_module,
+    challenge, choices, contract_participants, module_removal, move_challenge, remove_module,
+    rename_module,
 };
 use af_gsn::view::{
     self, has_argument_view, holds_argument, holds_modules, module_identifier, of_package, view,
@@ -539,5 +540,60 @@ fn a_contract_module_between_contained_modules_is_held_by_the_module_of_modules(
             .iter()
             .any(|code| code == "SACM-PKG-001")
     );
+    reads_back(&document);
+}
+
+/// A file whose mixed package holds a counter goal of SG2 already: moving
+/// that challenge onto SG1 changes only what it challenges, so W76 does not
+/// refuse it, while a new one there is refused (AF-EDIT-086).
+#[test]
+fn a_challenge_in_a_mixed_package_is_moved_but_none_is_added() {
+    let path = format!("{}/../../testdata/sacm/{MIXED}", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&path).expect("setup: the mixed fixture");
+    let counter = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="CG1">
+      <name content="HazardMissed" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH1" source="CG1" target="SG2" isCounter="true">
+      <name content="CH1" />
+    </argumentElement>
+    "#;
+    let text = text.replacen(
+        r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_braking">"#,
+        &format!(
+            r#"{counter}<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_braking">"#
+        ),
+        1,
+    );
+    let read = strict(text.as_bytes());
+    assert!(read.diagnostics().is_empty(), "{:?}", read.diagnostics());
+    let original = read.document().clone();
+    let shown = view(&original, "en");
+    // A new challenge of SG1 is refused, and the document is as it was.
+    let mut document = original.clone();
+    assert_eq!(
+        refused(challenge(
+            &mut document,
+            &shown,
+            Challenged::Node("SG1"),
+            ElementKind::Goal
+        )),
+        Refusal::HoldsModules
+    );
+    assert_eq!(document, original);
+    // The one there is moved onto SG1.
+    move_challenge(&mut document, &shown, "CG1", Challenged::Node("SG1"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let targets: Vec<String> = document
+        .elements()
+        .filter(|element| {
+            element.is_counter()
+                && element
+                    .sources()
+                    .iter()
+                    .any(|source| source.as_str() == "CG1")
+        })
+        .filter_map(|element| element.target().map(|id| id.as_str().to_owned()))
+        .collect();
+    assert_eq!(targets, vec!["SG1".to_owned()]);
     reads_back(&document);
 }

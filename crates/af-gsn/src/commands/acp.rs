@@ -73,8 +73,11 @@ fn own(refusal: Refusal) -> Refusal {
     }
 }
 
-/// W33 and W36: the ACPs the line may take. Either both new kinds may, or
-/// neither, for the same reason, which every goal then also carries.
+/// W33 and W36: the ACPs the line may take. Where the line refuses an ACP,
+/// both new kinds and every goal carry that reason; otherwise each kind may
+/// still be refused where it would go (MX21 a): a description in a package
+/// that holds modules, a confidence argument's package beside a module that
+/// holds an argument.
 pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoices {
     let planned = plan(document, view, line);
     let refusal = planned.as_ref().err().copied();

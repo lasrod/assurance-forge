@@ -1599,9 +1599,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         if (!parent && answer.choices.every((choice) => choice.refusal !== null) && !awayOffered) {
           // A canvas takes only a Goal: when that is refused too, as in a
           // module that holds modules (AF-EDIT-086), no menu opens and the
-          // status says why.
+          // status says why. A contract module's canvas offers its away
+          // goal instead, so its own refusal is not said.
           const goal = answer.choices.find((choice) => choice.kind === 'goal')?.refusal;
-          if (goal) moveRefused(goal, null);
+          if (goal && !shownContract) moveRefused(goal, null);
           return;
         }
         const about = parent ? (diagram?.diagram.nodes.find((node) => node.id === parent)?.kind ?? null) : null;

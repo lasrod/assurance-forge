@@ -492,7 +492,8 @@ pub struct Overview {
     pub of: Of,
     /// The packages, depth first: each by its name, its SACM class and,
     /// when named, its id; one held in an argument package says so, `in`
-    /// the holder's id: a module of modules, which holds no node (MX21).
+    /// the id of that package, a module's interface in its module, a module
+    /// in a module of modules (MX21).
     pub packages: Vec<Count>,
     /// The nodes the diagram draws, by GSN kind.
     pub nodes: Vec<Count>,
