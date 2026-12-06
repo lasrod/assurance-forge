@@ -1110,6 +1110,7 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-020 | A citation of an element of another file, by `href`, which the view does not open (R21) |
 | AF-VIEW-021 | A citation whose declaration is neither `asCited` nor the kind of the element it cites (R23) |
 | AF-VIEW-022 | A contract reference, drawn; the contract module it names, an `ArgumentPackageBinding`, is not drawn yet (R15), so it does not open (R28) |
+| AF-VIEW-023 | A to-be-supported-by-contract tag that is not drawn: its element is not drawn as a Goal declared `needsSupport`, or a value of the tag is not `true`. The tag is kept as the file has it (R29) |
 
 ## Writing GSN as SACM
 
@@ -1746,7 +1747,7 @@ was refused. Nothing changes.
 | AF-EDIT-064 | An away element cites an element of another module of the file: that one is in the parent's own module or in none, or no other module holds one of the kind (W60) |
 | AF-EDIT-065 | The element is not one an away element of the kind repeats: not a node drawn as that kind, or a citation, a held place or a counter goal (W60; MX7) |
 | AF-EDIT-066 | Nothing goes under an away element: no add, move, connection or term context (W61; MX8) |
-| AF-EDIT-067 | An away element's identifier, name, statement and undeveloped mark are the cited element's (W62; MX4) |
+| AF-EDIT-067 | An away element's identifier, name, statement, undeveloped mark and to-be-supported-by-contract mark are the cited element's (W62, W70; MX4) |
 | AF-EDIT-068 | Away elements cite what the removal would delete; the answer names them (W63; MX13) |
 | AF-EDIT-069 | Pattern notation is added only in a pattern file (R24): in a case the uninstantiated mark is not set, no ball is put on a line or changed, and no label is given; they are only removed (W65; TP20) |
 | AF-EDIT-070 | Only a node an away element may repeat is made public: not a Strategy, a counter goal or counter evidence, a held place or an away element (W67; MX16, MX7) |
@@ -1756,6 +1757,8 @@ was refused. Nothing changes.
 | AF-EDIT-074 | Nothing is joined to a module or contract reference but the line it is used by: no add, move or connection under it, and no challenge of it (W69; Table 1:4-2) |
 | AF-EDIT-075 | A module or contract reference's identifier is the module's it names, changed by renaming the module (W69; Table 1:4-1) |
 | AF-EDIT-076 | A module reference names another module than the one it goes into, than one that holds that one, and than one whose module references lead back to either, whose argument would support itself; or there is no such module (W68; §1:4.3.7) |
+| AF-EDIT-077 | A goal to be supported by contract has no support in its module: the mark is not set on a Goal a `SupportedBy` line leaves, and nothing is added, moved or connected in support under a Goal that has it (W70; §1:4.3.2) |
+| AF-EDIT-078 | Only a Goal is marked to be supported by contract: not another kind, a neutral node or a counter goal (W70; Table 1:4-1; MX7) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

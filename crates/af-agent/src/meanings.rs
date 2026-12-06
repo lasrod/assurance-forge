@@ -349,6 +349,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-019",
         "The module reference names the module that holds it, or one that holds that module, or one whose own module references lead back to one of those: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's.",
     ),
+    // To be supported by contract (modular plan M9, MX18).
+    (
+        "AF-GSN-020",
+        "The goal is marked to be supported by contract, yet it is supported in its own module: a goal whose support is to come from another module by a contract must not be decomposed where it is (GSN v3 1:4.3.2). No repair is offered: the author either clears the mark (setSupportedByContract false) or removes the support.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -356,7 +361,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-trace",
-        "The element has no evidence below it and is not marked undeveloped: a candidate finding under EV.1, for a reviewer to judge.",
+        "The element has no evidence below it and is not marked undeveloped or to be supported by contract: a candidate finding under EV.1, for a reviewer to judge.",
     ),
     (
         "check-evidence-citation-precision",
@@ -385,7 +390,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REG-004",
-        "The Goal has no evidence and no argument under it, and is not marked undeveloped.",
+        "The Goal has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.",
     ),
     // The uninstantiated mark refused (W54), as propose's refusal names it.
     (
@@ -515,7 +520,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-067",
-        "An away element's identifier, name, statement and undeveloped mark are those of the element it cites, so they are changed there, not on the away element.",
+        "An away element's identifier, name, statement, undeveloped mark and to-be-supported-by-contract mark are those of the element it cites, so they are changed there, not on the away element.",
     ),
     (
         "AF-EDIT-068",
@@ -558,6 +563,16 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-076",
         "A module reference names another module than the one it goes into, not one that holds that one, and not one whose module references lead back to either, whose argument would then support itself (GSN v3 1:4.3.7); or no module of the case can be named from there.",
+    ),
+    // The to-be-supported-by-contract mark (W70; modular plan M9, MX18), as
+    // propose's refusal names it.
+    (
+        "AF-EDIT-077",
+        "A goal to be supported by contract has no support in its own module (GSN v3 1:4.3.2): the mark is not set on a goal something supports, and nothing is added, moved or connected in support under a goal that has it. Clear the mark first (setSupportedByContract false) to develop the goal here.",
+    ),
+    (
+        "AF-EDIT-078",
+        "Only a goal is marked to be supported by contract (GSN v3 Table 1:4-1): not a strategy, solution, context, assumption, justification, module or contract reference or neutral node, and not a counter goal, whose support no contract can provide since no away goal repeats it.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
@@ -691,6 +706,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-022",
         "The element is a contract reference: the contract module it names (an argument package binding) is not drawn yet, so it does not open. The reference itself is drawn.",
+    ),
+    (
+        "AF-VIEW-023",
+        "The element carries the to-be-supported-by-contract tag (assuranceForge.gsn.supportedByContract), but the tag is not drawn: the element is not a goal declared needsSupport, or the tag's value is not true. The tag is kept as the file has it.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

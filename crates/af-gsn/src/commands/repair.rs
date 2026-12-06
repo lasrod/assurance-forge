@@ -66,7 +66,10 @@ pub fn undeveloped_change(
     Ok(true)
 }
 
-/// W26: marks the Goal `id` undeveloped, or clears the mark.
+/// W26: marks the Goal `id` undeveloped, or clears the mark. A Goal to be
+/// supported by contract marked undeveloped loses its contract tags (W70):
+/// the two marks share the declaration `needsSupport` and exclude each
+/// other (GSN v3 Table 1:4-1), so the one set replaces the other.
 ///
 /// # Errors
 ///
@@ -80,17 +83,28 @@ pub fn set_undeveloped(
     if !undeveloped_change(document, view, id, undeveloped).map_err(AddError::Refused)? {
         return Ok(TextSet::Unchanged);
     }
-    let element = document
+    let held = document
         .get(id)
-        .ok_or(AddError::Refused(Refusal::NotANode))?
-        .id()
-        .clone();
+        .ok_or(AddError::Refused(Refusal::NotANode))?;
+    let element = held.id().clone();
+    let by_contract = view
+        .nodes
+        .iter()
+        .any(|node| node.id == id && node.supported_by_contract);
+    let tags = if undeveloped && by_contract {
+        super::contract::contract_tags(held)
+    } else {
+        Vec::new()
+    };
     let declaration = if undeveloped {
         AssertionDeclaration::NeedsSupport
     } else {
         AssertionDeclaration::Asserted
     };
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+        for tag in tags {
+            tx.apply(DeleteElement::new(tag))?;
+        }
         tx.apply(SetAssertionDeclaration::new(element, declaration))?;
         Ok(())
     })

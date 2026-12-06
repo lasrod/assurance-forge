@@ -87,11 +87,15 @@ pub enum Code {
     /// names, an `ArgumentPackageBinding`, is not drawn yet (R15), so it does
     /// not open (R28).
     ContractNotDrawn,
+    /// AF-VIEW-023: a to-be-supported-by-contract tag that is not drawn: its
+    /// element is not a Goal declared `needsSupport`, or a value of the tag
+    /// is not `true` (R29).
+    ContractMarkNotDrawn,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 22] = [
+    pub const ALL: [Code; 23] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -114,6 +118,7 @@ impl Code {
         Code::CitesAnotherFile,
         Code::AwayDeclaration,
         Code::ContractNotDrawn,
+        Code::ContractMarkNotDrawn,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -141,6 +146,7 @@ impl Code {
             Code::CitesAnotherFile => "AF-VIEW-020",
             Code::AwayDeclaration => "AF-VIEW-021",
             Code::ContractNotDrawn => "AF-VIEW-022",
+            Code::ContractMarkNotDrawn => "AF-VIEW-023",
         }
     }
 }
@@ -219,8 +225,15 @@ pub struct Node {
     /// The SACM id.
     pub id: String,
     pub kind: NodeKind,
-    /// The undeveloped decorator (R3).
+    /// The undeveloped decorator (R3). Never set together with
+    /// `supported_by_contract`: the two share the declaration `needsSupport`.
     pub undeveloped: bool,
+    /// The to-be-supported-by-contract decorator (R29; GSN v3 Table 1:4-1;
+    /// modular plan MX18): a Goal declared `needsSupport` and tagged
+    /// `assuranceForge.gsn.supportedByContract` = `true`, whose support is
+    /// to come from another module by a contract not yet named. Drawn
+    /// instead of the undeveloped decorator, which it excludes.
+    pub supported_by_contract: bool,
     /// The uninstantiated decorator: the element is abstract (R13).
     pub uninstantiated: bool,
     /// The GSN identifier (T1).
@@ -249,6 +262,16 @@ pub struct Node {
     /// identifier is then the module's or contract's (Table 1:4-1). `None`
     /// for any other node.
     pub reference: Option<Reference>,
+}
+
+impl Node {
+    /// Whether the node is a Goal left without support on purpose: marked
+    /// undeveloped (R3), or to be supported by contract (R29). Both are the
+    /// declaration `needsSupport`; what reads a Goal's missing support as
+    /// deliberate reads either.
+    pub fn needs_support(&self) -> bool {
+        self.undeveloped || self.supported_by_contract
+    }
 }
 
 /// What a module or contract reference names (GSN v3 Table 1:4-1; R27 and
@@ -448,6 +471,10 @@ pub const MULTIPLICITY_OPTIONAL: &str = "optional";
 /// gives a constraint, a `UtilityElement`, no tagged values (§8.6), so the
 /// tag cannot be on the constraint itself.
 pub const MULTIPLICITY_LABEL_KEY: &str = "assuranceForge.gsn.multiplicity.label";
+/// R29: the tag of a Goal declared `needsSupport` whose support is to come
+/// by contract (modular plan MX18), and the one value drawn.
+pub const SUPPORTED_BY_CONTRACT_KEY: &str = "assuranceForge.gsn.supportedByContract";
+pub const SUPPORTED_BY_CONTRACT_VALUE: &str = "true";
 /// The GSN namespaces a recorded type may name (mapping record, Namespaces).
 const GSN_NAMESPACES: [&str; 3] = [
     "http://scsc.acwg.gsn/2.0",
@@ -1385,6 +1412,7 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
     let node = &mut builder.nodes[index];
     node.kind = repeated.kind;
     node.undeveloped = repeated.undeveloped;
+    node.supported_by_contract = repeated.supported_by_contract;
     node.identifier = repeated.identifier;
     node.name = repeated.name;
     node.statement = repeated.statement;
@@ -1469,7 +1497,7 @@ fn node(
 
     // R12, then R1, then R27 and R28, then R2 to R11. A citation is neutral
     // until `away` reads it (R19 to R23), which sends its code.
-    let (kind, undeveloped) = if element.is_citation() {
+    let (kind, mut undeveloped) = if element.is_citation() {
         (NodeKind::Neutral, false)
     } else {
         let recorded = match recorded_type(element) {
@@ -1505,6 +1533,21 @@ fn node(
         }
     };
 
+    // R29 (MX18): the declaration `needsSupport` is the one slot both marks
+    // share, and the tag says which. A citation's own tags are kept and not
+    // drawn (R12).
+    let mut supported_by_contract = false;
+    if !element.is_citation() {
+        match contract_mark(element) {
+            None => {}
+            Some(true) if kind == NodeKind::Goal && undeveloped => {
+                undeveloped = false;
+                supported_by_contract = true;
+            }
+            Some(_) => builder.finding(Code::ContractMarkNotDrawn, id, None),
+        }
+    }
+
     // R13 is drawn, as the node's `uninstantiated`; E11.
     if !element.meta_claims().is_empty() {
         builder.finding(Code::MetaClaimNotDrawn, id, None);
@@ -1531,6 +1574,7 @@ fn node(
         elsewhere: None,
         kind,
         undeveloped,
+        supported_by_contract,
         uninstantiated: element.is_abstract(),
         identifier,
         name,
@@ -1760,6 +1804,18 @@ fn agrees_with(
         ElementKind::Strategy => class == SacmKind::ArgumentReasoning,
         ElementKind::Solution | ElementKind::Context => class == SacmKind::ArtifactReference,
     }
+}
+
+/// R29: whether the element's to-be-supported-by-contract tags all say
+/// `true`; `None` when it has none.
+fn contract_mark(element: SacmElement<'_>) -> Option<bool> {
+    let mut values = element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(SUPPORTED_BY_CONTRACT_KEY))
+        .map(|tag| first_content(tag.content()) == Some(SUPPORTED_BY_CONTRACT_VALUE))
+        .peekable();
+    values.peek()?;
+    Some(values.all(|value| value))
 }
 
 /// The first value's content of a tagged value's key or content.

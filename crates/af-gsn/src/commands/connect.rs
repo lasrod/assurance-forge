@@ -266,6 +266,11 @@ impl Connector {
             NodeKind::ModuleReference | NodeKind::ContractReference => {
                 return Err(Refusal::UnderReference);
             }
+            // W70 (§1:4.3.2): nothing supports a goal to be supported by
+            // contract in its module.
+            NodeKind::Goal if self.role == Role::Support && node.supported_by_contract => {
+                return Err(Refusal::ContractGoalSupported);
+            }
             NodeKind::Goal => self.role == Role::Support && node.undeveloped,
             NodeKind::Strategy => {
                 if self.role == Role::Support {

@@ -649,6 +649,13 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
                 .with("class", "af-public")
                 .child(rect("af-mark", *tab))
                 .child(rect("af-mark", *symbol)),
+            // Table 1:4-1's miniature contract module symbol (R29), outlined
+            // as the other marks are.
+            Decorator::Contract { symbol, tabs } => Element::new("g")
+                .with("class", "af-contract")
+                .child(rect("af-mark", tabs[0]))
+                .child(rect("af-mark", tabs[1]))
+                .child(rect("af-mark", *symbol)),
             // GSN's off-diagram decorator (§1:2.2.20, DX9): the shaded
             // triangle and the other diagram's name.
             Decorator::OffDiagram {

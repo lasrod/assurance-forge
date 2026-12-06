@@ -32,7 +32,9 @@
 //! publishes, when that module has one (§2:9.6.7). AF-GSN-017 to 019 (M8)
 //! are about module and contract references (Table 1:4-1, Table 1:4-2,
 //! §1:4.3.7): a line from one, a contract reference as context, and a
-//! module reference naming a module it is part of.
+//! module reference naming a module it is part of. AF-GSN-020 (M9) is a
+//! goal to be supported by contract that is supported in its module
+//! (§1:4.3.2).
 
 use std::collections::{HashMap, HashSet};
 
@@ -106,6 +108,12 @@ pub enum Rule {
     /// made in the referenced argument module" (GSN v3 §1:4.3.7), which then
     /// holds the parent goal itself, so the argument would support itself.
     ReferenceToOwnModule,
+    /// AF-GSN-020: a goal to be supported by contract is supported: "the
+    /// goal requiring support, which is addressed via a contract, must not
+    /// be decomposed in its host module" (GSN v3 §1:4.3.2; Table 1:4-1;
+    /// modular plan MX18). Not an away goal, whose mark is the cited
+    /// goal's (AF-GSN-014).
+    ContractGoalSupported,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -121,7 +129,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 19] = [
+    pub const ALL: [Rule; 20] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -141,6 +149,7 @@ impl Rule {
         Rule::ReferenceDeveloped,
         Rule::ContractAsContext,
         Rule::ReferenceToOwnModule,
+        Rule::ContractGoalSupported,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -165,6 +174,7 @@ impl Rule {
             Rule::ReferenceDeveloped => "AF-GSN-017",
             Rule::ContractAsContext => "AF-GSN-018",
             Rule::ReferenceToOwnModule => "AF-GSN-019",
+            Rule::ContractGoalSupported => "AF-GSN-020",
         }
     }
 
@@ -199,6 +209,9 @@ impl Rule {
             // its kind's ([`Finding::requirement`]).
             Rule::ReferenceDeveloped | Rule::ReferenceToOwnModule => "GSN3-MOD-008",
             Rule::ContractAsContext => "GSN3-MOD-009",
+            // Table 1:4-1 defines the decorator, §1:4.3.2 forbids
+            // decomposing the goal it marks.
+            Rule::ContractGoalSupported => "GSN3-MOD-013",
         }
     }
 
@@ -471,6 +484,17 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         {
             findings.push(Finding {
                 rule: Rule::UndevelopedSupported,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+        // AF-GSN-020, likewise once per goal: §1:4.3.2 forbids what
+        // AF-GSN-010 finds stale. Which of the mark and the support is
+        // wrong is the author's to say, so it has no repair.
+        if node.supported_by_contract && node.away.is_none() && supports.contains(node.id.as_str())
+        {
+            findings.push(Finding {
+                rule: Rule::ContractGoalSupported,
                 nodes: vec![node.id.clone()],
                 relationship: None,
             });

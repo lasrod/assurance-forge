@@ -380,6 +380,16 @@ pub enum Decorator {
     /// ("where this is not practical … as long as the association with the
     /// element is clear").
     Public { symbol: Rect, tab: Rect },
+    /// The to-be-supported-by-contract decorator (GSN v3 Table 1:4-1, R29):
+    /// a miniature contract module symbol "attached centrally immediately
+    /// below the goal": its `symbol`, with `tabs` of equal size adjoining
+    /// it, the first above its top left, its top on the goal's bottom edge,
+    /// the second below its bottom right. Drawn instead of
+    /// [`Decorator::Undeveloped`], which it excludes; with
+    /// [`Decorator::Uninstantiated`] about the same centre, the triangle's
+    /// apex on the first tab's top and its base across the symbol, it is
+    /// the table's combined mark.
+    Contract { symbol: Rect, tabs: [Rect; 2] },
     /// GSN's off-diagram decorator (§1:2.2.20, Figure 1:2-12), only in a
     /// split export (DX9 of the diagram export plan): a shaded triangle a
     /// third of the node's bottom edge wide, at its right, pointing down, on

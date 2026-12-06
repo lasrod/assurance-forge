@@ -412,6 +412,14 @@ impl Mover {
             NodeKind::Goal if self.role == Role::Misjoined && node.undeveloped => {
                 return Err(Refusal::WouldSupportUndeveloped);
             }
+            // W70 (§1:4.3.2): nothing supports a goal to be supported by
+            // contract in its module.
+            NodeKind::Goal
+                if matches!(self.role, Role::Support | Role::Misjoined)
+                    && node.supported_by_contract =>
+            {
+                return Err(Refusal::ContractGoalSupported);
+            }
             NodeKind::Goal => self.role == Role::Support && node.undeveloped,
             NodeKind::Strategy => {
                 // The line kept is a support line, which a Strategy takes
