@@ -17,6 +17,7 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement};
 
+use super::named::unnamed;
 use super::{AddError, Refusal};
 use crate::view::{Code, View};
 
@@ -53,7 +54,9 @@ pub struct ConfidenceArgument {
 ///
 /// # Errors
 ///
-/// [`Refusal::NotAnAcp`] when the view draws no such ACP.
+/// [`Refusal::NotAnAcp`] when the view draws no such ACP;
+/// [`Refusal::NamedByMetadata`] when XMI metadata names the description
+/// that goes with it (#799).
 pub fn acp_removal(
     document: &Document,
     view: &View,
@@ -72,6 +75,11 @@ pub fn acp_removal(
         referrer.end() == ReferenceEnd::MetaClaim && referrer.holder().id().as_str() == relationship
     });
     let description = (described && only_ours).then(|| claim.to_owned());
+    // #799: a description XMI metadata names would leave it naming nothing,
+    // which libSACM refuses; it goes with the ACP, so the ACP stays.
+    if let Some(element) = description.as_deref().and_then(|id| document.get(id)) {
+        unnamed(document, [element.id()])?;
+    }
     let argument = match &acp.package {
         Some(package) => Some(confidence_argument(
             document,
@@ -254,7 +262,13 @@ fn confidence_argument(
     Ok(ConfidenceArgument {
         package: package.to_owned(),
         nodes,
-        refusal: (!(contents && incoming && outgoing)).then_some(Refusal::Entangled),
+        // #799: nor deleted while XMI metadata outside it names it or what
+        // it holds.
+        refusal: if contents && incoming && outgoing {
+            unnamed(document, [element.id()]).err()
+        } else {
+            Some(Refusal::Entangled)
+        },
     })
 }
 

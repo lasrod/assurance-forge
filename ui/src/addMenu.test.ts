@@ -33,10 +33,12 @@ describe('the add menu', () => {
   });
 
   it('words every code in both languages, and leaves an unknown one as it is', () => {
-    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-011 (W42), AF-EVID-009 (W53).
+    // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-012 (#799), AF-EVID-009 (W53);
+    // and AF-EDIT-089, what XMI metadata names (#799).
     const codes = [
       ...Array.from({ length: 47 }, (_, n) => `AF-EDIT-${String(n + 1).padStart(3, '0')}`),
-      ...Array.from({ length: 11 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
+      'AF-EDIT-089',
+      ...Array.from({ length: 12 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
       ...Array.from({ length: 9 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
     ];
     for (const code of codes) {
@@ -44,7 +46,7 @@ describe('the add menu', () => {
       expect(refusalText(code, 'goal', ja)).not.toBe(code);
     }
     expect(refusalText('AF-EDIT-099', null, en)).toBe('AF-EDIT-099');
-    expect(refusalText('AF-TERM-012', null, en)).toBe('AF-TERM-012');
+    expect(refusalText('AF-TERM-099', null, en)).toBe('AF-TERM-099');
     expect(refusalText('AF-EVID-010', null, en)).toBe('AF-EVID-010');
     expect(addItems(choices(() => null), ja)[0].label).toBe('ゴールを追加');
   });

@@ -452,3 +452,62 @@ fn w43_a_term_or_a_category_is_removed_only_when_nothing_refers_to_it() {
         .collect();
     assert_eq!(categories, ["cat_risk"]);
 }
+
+/// The terms sample, with `metadata` at the top of the file, under
+/// `xmi:XMI`.
+fn sample_with_metadata(metadata: &str) -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/terms.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let root = text
+        .find("<sacm:")
+        .unwrap_or_else(|| panic!("setup: no root"));
+    read(
+        format!(
+            r#"<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001">{metadata}{}</xmi:XMI>"#,
+            &text[root..]
+        )
+        .as_bytes(),
+    )
+}
+
+#[test]
+fn w43_what_xmi_metadata_names_is_not_removed() {
+    // #799: libSACM refuses to leave metadata naming nothing (LIB-EDIT-026),
+    // so the removal is refused with a code of its own, and the metadata is
+    // not changed. The term's definition goes with it, so metadata naming
+    // that refuses it too; a category the same.
+    for (element, attribute) in [
+        ("xmi:Add", "addition"),
+        ("xmi:Difference", "container"),
+        ("xmi:Replace", "replacement"),
+    ] {
+        for named in ["term_safety", "d_term_safety"] {
+            let mut document =
+                sample_with_metadata(&format!(r#"<{element} {attribute}="{named}"/>"#));
+            let original = document.clone();
+            assert_eq!(
+                refusal(remove_term(&mut document, "term_safety")),
+                Refusal::NamedByMetadata,
+                "{named} named by {element}"
+            );
+            assert_eq!(document, original);
+        }
+        let mut document =
+            sample_with_metadata(&format!(r#"<{element} {attribute}="cat_scope"/>"#));
+        set_term_categories(&mut document, "term_odd", &[]).expect("set");
+        let original = document.clone();
+        assert_eq!(
+            refusal(remove_category(&mut document, "cat_scope")),
+            Refusal::NamedByMetadata
+        );
+        assert_eq!(document, original);
+    }
+    assert_eq!(Refusal::NamedByMetadata.code(), "AF-TERM-012");
+    // Metadata naming another term refuses nothing.
+    let mut document = sample_with_metadata(r#"<xmi:Add addition="term_odd"/>"#);
+    remove_term(&mut document, "term_safety").expect("removed");
+    assert!(!document.contains("term_safety"));
+}

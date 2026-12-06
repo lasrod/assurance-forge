@@ -13,6 +13,7 @@ use sacm::model::{
     AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd,
 };
 
+use super::named::unnamed;
 use super::{AddError, Refusal, TextSet, changeable, deletable, package_of};
 use crate::view::{EdgeKind, NodeKind, View};
 
@@ -24,7 +25,9 @@ use crate::view::{EdgeKind, NodeKind, View};
 /// [`Refusal::NotANode`]; [`Refusal::NotAGoal`] for anything but a Goal
 /// whose declaration is `asserted` or `needsSupport`;
 /// [`Refusal::AwayRepeats`] for an away goal, whose mark is the cited
-/// goal's (W62); [`Refusal::GoalSupported`] when a supported Goal would be marked.
+/// goal's (W62); [`Refusal::GoalSupported`] when a supported Goal would be
+/// marked; [`Refusal::NamedByMetadata`] when XMI metadata names a tag
+/// marking it deletes (#799).
 pub fn undeveloped_change(
     document: &Document,
     view: &View,
@@ -66,6 +69,11 @@ pub fn undeveloped_change(
         .any(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == id);
     if undeveloped && supported {
         return Err(Refusal::GoalSupported);
+    }
+    // #799: marking it deletes its to-be-supported-by-contract tags, which
+    // are not deleted while XMI metadata names one.
+    if undeveloped {
+        unnamed(document, &super::contract::contract_tags(element))?;
     }
     Ok(true)
 }
@@ -191,6 +199,8 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
     // support its target, is not replaced, nor has a source taken out.
     if sole {
         deletable(document, held.id())?;
+        // #799: nor one XMI metadata names, which libSACM would refuse.
+        unnamed(document, [held.id()])?;
     } else {
         changeable(document, held.id())?;
     }

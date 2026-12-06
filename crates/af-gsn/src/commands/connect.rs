@@ -20,6 +20,7 @@ use sacm::edit::{
 use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
 
 use super::move_node::{Strategies, below};
+use super::named::{Names, deleted_by, unnamed};
 use super::{AddError, Nodes, Refusal, argument_package, changeable, held_place, package_of};
 use crate::view::{EdgeKind, NodeKind, View};
 
@@ -67,6 +68,7 @@ pub fn connect_targets(
     let under = below(view, id).nodes;
     let strategies = Strategies::of(document, view);
     let index = Nodes::of(view);
+    let names = Names::new(document);
     let nodes = view
         .nodes
         .iter()
@@ -79,7 +81,8 @@ pub fn connect_targets(
                 .and_then(|develops| {
                     connector
                         .steps(document, view, &strategies, &node.id, develops)
-                        .map(|_| develops)
+                        .and_then(|steps| names.unnamed(deleted_by(&steps)))
+                        .map(|()| develops)
                 });
             ConnectTarget {
                 node: node.id.clone(),
@@ -115,6 +118,9 @@ pub fn connect_node(
     let steps = connector
         .steps(document, view, &strategies, to, develops)
         .map_err(AddError::Refused)?;
+    // #799: the place a Strategy held is not deleted while XMI metadata
+    // names it, as the menu says.
+    unnamed(document, deleted_by(&steps)).map_err(AddError::Refused)?;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         for step in steps {
             tx.apply(step)?;

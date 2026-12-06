@@ -18,6 +18,7 @@ use sacm::model::{
 };
 
 use super::module::{module_named, module_names};
+use super::named::unnamed;
 use super::{AddError, Refusal, TextSet, argument_package, package_of};
 use crate::interfaces::{Interfaced, emptied_interfaces, interface_citations, package_interfaces};
 use crate::view::{NodeKind, View};
@@ -34,7 +35,8 @@ use crate::view::{NodeKind, View};
 /// interfaces implement its package. When clearing it,
 /// [`Refusal::PublicCitedByAway`] while an away element cites one of the
 /// citations it would remove ([`public_citers`] names them), and
-/// [`Refusal::Entangled`] when anything else refers to one.
+/// [`Refusal::Entangled`] when anything else refers to one, and
+/// [`Refusal::NamedByMetadata`] when XMI metadata names one (#799).
 pub fn public_change(
     document: &Document,
     view: &View,
@@ -96,6 +98,10 @@ pub fn public_change(
                 }
             }
         }
+        // #799: a citation XMI metadata names would leave it naming
+        // nothing, which libSACM refuses. An emptied interface it names
+        // stays ([`emptied_interfaces`]).
+        unnamed(document, &citations)?;
     }
     Ok(true)
 }

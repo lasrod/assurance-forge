@@ -26,6 +26,7 @@ use sacm::model::{
     MultiLangString, SacmElement,
 };
 
+use super::named::unnamed;
 use super::{AddError, Refusal, TextSet};
 use crate::view::{
     EdgeKind, NodeKind, SUPPORTED_BY_CONTRACT_KEY, SUPPORTED_BY_CONTRACT_VALUE, View,
@@ -40,9 +41,10 @@ use crate::view::{
 /// mark is the cited goal's (W62, MX4); [`Refusal::NotAContractGoal`] for
 /// anything but a Goal whose declaration is `asserted` or `needsSupport`,
 /// and for a counter goal; [`Refusal::ContractGoalSupported`] when a
-/// supported Goal would be marked (GSN v3 §1:4.3.2). Clearing is always
-/// allowed on a Goal, so a mark the file left on a supported Goal
-/// (AF-GSN-020) is cleared.
+/// supported Goal would be marked (GSN v3 §1:4.3.2); and
+/// [`Refusal::NamedByMetadata`] when XMI metadata names a tag the change
+/// deletes (#799). Clearing is otherwise always allowed on a Goal, so a
+/// mark the file left on a supported Goal (AF-GSN-020) is cleared.
 pub fn supported_by_contract_change(
     document: &Document,
     view: &View,
@@ -99,6 +101,15 @@ pub fn supported_by_contract_change(
             return Err(Refusal::ContractGoalSupported);
         }
     }
+    // #799: a tag the change deletes (every one when clearing, all but the
+    // first when setting) is not deleted while XMI metadata names it.
+    let tags = contract_tags(element);
+    let deleted = if contract {
+        tags.get(1..)
+    } else {
+        tags.get(..)
+    };
+    unnamed(document, deleted.unwrap_or_default())?;
     Ok(true)
 }
 

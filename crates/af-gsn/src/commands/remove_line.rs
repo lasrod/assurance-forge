@@ -23,6 +23,7 @@ use sacm::edit::{
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
+use super::named::unnamed;
 use super::{AddError, Line, Refusal, deletable, package_of, placeholder};
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -56,7 +57,8 @@ pub struct LineRemoved {
 /// What [`remove_line`] refuses, found by making the removal on a copy of
 /// the document: [`Refusal::NotARemovableLine`],
 /// [`Refusal::StrategyLine`], [`Refusal::LineChallenged`],
-/// [`Refusal::Entangled`] and [`Refusal::KindFromLine`] (W37).
+/// [`Refusal::Entangled`] and [`Refusal::KindFromLine`] (W37), and
+/// [`Refusal::NamedByMetadata`] when XMI metadata names what goes (#799).
 pub fn line_removal(
     document: &Document,
     view: &View,
@@ -88,7 +90,8 @@ pub fn line_removal(
 /// # Errors
 ///
 /// [`Refusal::NotARemovableLine`], [`Refusal::StrategyLine`],
-/// [`Refusal::LineChallenged`] and [`Refusal::Entangled`] (W37).
+/// [`Refusal::LineChallenged`] and [`Refusal::Entangled`] (W37), and
+/// [`Refusal::NamedByMetadata`] (#799).
 pub fn line_removable(document: &Document, view: &View, line: Line<'_>) -> Result<(), Refusal> {
     Plan::of(document, view, line).map(|_| ())
 }
@@ -142,7 +145,26 @@ struct Plan {
 }
 
 impl Plan {
+    /// The removal of `line`, refused when XMI metadata, or a reference to
+    /// a name or a text, names what it deletes (#799): libSACM would refuse
+    /// the delete.
     fn of(document: &Document, view: &View, line: Line<'_>) -> Result<Plan, Refusal> {
+        let plan = Plan::worked_out(document, view, line)?;
+        let relationship = match &plan.change {
+            Change::Delete { relationship } => Some(relationship),
+            Change::HoldPlace { .. } | Change::Scrub { .. } => None,
+        };
+        unnamed(
+            document,
+            relationship
+                .into_iter()
+                .chain(&plan.descriptions)
+                .chain(&plan.ball),
+        )?;
+        Ok(plan)
+    }
+
+    fn worked_out(document: &Document, view: &View, line: Line<'_>) -> Result<Plan, Refusal> {
         // A support or context line the view draws; not a challenge, which
         // goes with its challenger (W18), nor a neutral line.
         let drawn = view.edges.iter().find(|edge| {

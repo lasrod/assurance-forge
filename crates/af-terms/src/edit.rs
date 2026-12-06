@@ -12,8 +12,9 @@ use std::fmt;
 
 use sacm::edit::{
     self, BatchError, BatchMutation, CreateCategory, CreateDescription, CreateTerm,
-    CreateTerminologyPackage, DeleteElement, Operation, PackageDeletePolicy, SetContent,
-    SetExternalReference, SetName, SetReferences, SetValue,
+    CreateTerminologyPackage, CrossPackageReferencePolicy, DeleteElement, EditError, Operation,
+    PackageDeletePolicy, ReferenceDeletePolicy, SetContent, SetExternalReference, SetName,
+    SetReferences, SetValue,
 };
 use sacm::model::{
     AbstractClass, Document, ElementId, ElementKind as SacmKind, LangString, MultiLangString,
@@ -48,6 +49,11 @@ pub enum Refusal {
     TextIsExpression,
     /// A category needs a name: it is shown by it (W42).
     CategoryNameEmpty,
+    /// XMI metadata in the file (an `xmi:Add`'s `addition`, an
+    /// `xmi:Difference`'s `container`, an `xmi:Replace`'s `replacement`)
+    /// names it or what it holds, and would then name nothing: libSACM
+    /// refuses the delete (LIB-EDIT-026), so it is refused first (#799).
+    NamedByMetadata,
 }
 
 impl Refusal {
@@ -65,6 +71,7 @@ impl Refusal {
             Refusal::InUse => "AF-TERM-009",
             Refusal::TextIsExpression => "AF-TERM-010",
             Refusal::CategoryNameEmpty => "AF-TERM-011",
+            Refusal::NamedByMetadata => "AF-TERM-012",
         }
     }
 }
@@ -377,7 +384,8 @@ pub fn uses(document: &Document, id: &str) -> Vec<Use> {
 ///
 /// # Errors
 ///
-/// AF-TERM-005 when `id` is no term, AF-TERM-009 when [`uses`] finds any.
+/// AF-TERM-005 when `id` is no term, AF-TERM-009 when [`uses`] finds any,
+/// AF-TERM-012 when XMI metadata names it or what it holds (#799).
 pub fn remove_term(document: &mut Document, id: &str) -> Result<BatchMutation, TermError> {
     term(document, id)?;
     remove(document, id)
@@ -388,7 +396,7 @@ pub fn remove_term(document: &mut Document, id: &str) -> Result<BatchMutation, T
 /// # Errors
 ///
 /// AF-TERM-006 when `id` is no category, AF-TERM-009 when [`uses`] finds
-/// any.
+/// any, AF-TERM-012 when XMI metadata names it or what it holds (#799).
 pub fn remove_category(document: &mut Document, id: &str) -> Result<BatchMutation, TermError> {
     category(document, id)?;
     remove(document, id)
@@ -397,6 +405,18 @@ pub fn remove_category(document: &mut Document, id: &str) -> Result<BatchMutatio
 fn remove(document: &mut Document, id: &str) -> Result<BatchMutation, TermError> {
     if !uses(document, id).is_empty() {
         return Err(Refusal::InUse.into());
+    }
+    // #799: asked with every reference scrubbed, so that only what names it
+    // from where no reference is read refuses it: XMI metadata, or a
+    // reference to its name or a text, which `uses` does not list.
+    let scrubbed = DeleteElement::new(id)
+        .with_package_policy(PackageDeletePolicy::DeleteRecursively)
+        .with_reference_policy(ReferenceDeletePolicy::ScrubReferences)
+        .with_cross_package_policy(CrossPackageReferencePolicy::ApplyReferencePolicy);
+    match edit::check(document, &scrubbed.into()) {
+        Err(EditError::MetadataReference { .. }) => return Err(Refusal::NamedByMetadata.into()),
+        Err(EditError::PartReference { .. }) => return Err(Refusal::InUse.into()),
+        _ => {}
     }
     let operation =
         DeleteElement::new(id).with_package_policy(PackageDeletePolicy::DeleteRecursively);

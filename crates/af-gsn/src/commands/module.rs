@@ -152,7 +152,9 @@ pub fn rename_module(
 /// # Errors
 ///
 /// [`Refusal::NotAModule`], [`Refusal::ModuleNotEmpty`],
-/// [`Refusal::ModuleReferredTo`] or [`Refusal::ModuleIsTheFile`].
+/// [`Refusal::ModuleReferredTo`], [`Refusal::ModuleIsTheFile`], or
+/// [`Refusal::NamedByMetadata`] when XMI metadata names it or what it holds
+/// (#799).
 pub fn module_removal(document: &Document, package: &str) -> Result<(), Refusal> {
     let element = module(document, package)?;
     let held: Vec<SacmElement<'_>> = std::iter::once(element)
@@ -183,9 +185,8 @@ pub fn module_removal(document: &Document, package: &str) -> Result<(), Refusal>
         return Err(Refusal::ModuleReferredTo);
     }
     match edit::check(document, &removal(package).into()) {
-        Err(EditError::PartReference { .. } | EditError::MetadataReference { .. }) => {
-            Err(Refusal::ModuleReferredTo)
-        }
+        Err(EditError::PartReference { .. }) => Err(Refusal::ModuleReferredTo),
+        Err(EditError::MetadataReference { .. }) => Err(Refusal::NamedByMetadata),
         // Any other refusal is a fault in these rules: the command says it.
         _ => Ok(()),
     }
