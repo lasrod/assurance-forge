@@ -439,8 +439,8 @@ for (const entry of CASE_LIST) {
     result.picks = { goal, child, solution, other };
     const hover: Timed[] = [];
     const select: Timed[] = [];
-    const menus: Record<string, Timed[]> = { 'node menu': [], 'Move…': [], 'Connect…': [], Remove: [], 'line menu': [] };
-    const edits: Record<string, Timed[]> = { add: [], remove: [], undo: [], redo: [], 'text set': [] };
+    const menus: Record<string, Timed[]> = { 'node menu': [], 'Move…': [], 'Connect…': [], 'line menu': [] };
+    const edits: Record<string, Timed[]> = { add: [], remove: [], 'remove a branch': [], undo: [], redo: [], 'text set': [] };
     const save: Timed[] = [];
     const edit = { diagram: { kind: 'revision' }, current: { kind: 'reads' } } as const;
     const menu = page.getByRole('menu');
@@ -463,7 +463,7 @@ for (const entry of CASE_LIST) {
       edits.add.push(await timed(page, { on: ['click'], until: edit }, () => menu.getByRole('menuitem', { name: 'Add Solution' }).click()));
       const added = await field(page, 'selected');
       if (!added || added === goal) throw new Error('the Solution added is not selected');
-      // Removed with Delete (a leaf: no question), then Undo and Redo of that.
+      // Removed with Delete (a leaf), then Undo and Redo of that.
       await canvas(page).focus();
       edits.remove.push(await timed(page, { on: ['keydown'], key: 'Delete', until: edit }, () => page.keyboard.press('Delete')));
       edits.undo.push(await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+z')));
@@ -478,7 +478,7 @@ for (const entry of CASE_LIST) {
       await name.fill(`Timed name, run ${run + 1}`);
       edits['text set'].push(await timed(page, { on: ['keydown'], key: 'Enter', until: edit }, () => name.press('Enter')));
 
-      // The menus that ask the core: Move…, Connect… of a Solution, Remove of the Goal (it asks first), a line's menu.
+      // The menus that ask the core: Move…, Connect… of a Solution, a line's menu; and Remove of the Goal, an edit at once (R4).
       at = await inView(page, goal);
       await page.mouse.click(at.x, at.y, { button: 'right' });
       await menu.waitFor({ timeout: 30_000 });
@@ -498,9 +498,10 @@ for (const entry of CASE_LIST) {
       at = await inView(page, goal);
       await page.mouse.click(at.x, at.y, { button: 'right' });
       await menu.waitFor({ timeout: 30_000 });
-      menus.Remove.push(await timed(page, { on: ['click'], until: { shown: { kind: 'shown', selector: '[role="alertdialog"]' } } }, () => menu.getByRole('menuitem', { name: 'Remove', exact: true }).click()));
-      await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-      await page.getByRole('alertdialog').waitFor({ state: 'hidden', timeout: 30_000 });
+      edits['remove a branch'].push(await timed(page, { on: ['click'], until: edit }, () => menu.getByRole('menuitem', { name: 'Remove', exact: true }).click()));
+      // Taken back, not timed: the Goal and what is under it are needed again.
+      await canvas(page).focus();
+      await timed(page, { on: ['keydown'], key: 'z', until: edit }, () => page.keyboard.press('ControlOrMeta+z'));
       // The line into the child, on the canvas: the child brought into view if it is not.
       await inView(page, goal);
       let line = await onLine(page, goal, child);

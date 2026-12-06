@@ -1,0 +1,44 @@
+{
+  "format": "assurance-forge-review",
+  "version": 4,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "modular-public.sacm.xmi",
+    "digest": "sha256:3f471b971d7e6e2a6670f41f3607f9b78670329831bbd3a16ae341b7392e0aa5"
+  },
+  "savedAt": 1796555891861,
+  "reviewers": [],
+  "findings": [],
+  "marks": [],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": null,
+      "by": null,
+      "madeAt": 1796555891084,
+      "editedAt": 1796555891701,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:3f471b971d7e6e2a6670f41f3607f9b78670329831bbd3a16ae341b7392e0aa5",
+      "commands": [
+        {
+          "command": "setPublic",
+          "created": [
+            "pkg_steering_interface",
+            "artifact_reference_1"
+          ],
+          "element": "SSn1",
+          "public": true
+        }
+      ],
+      "client": "Claude Code"
+    }
+  ],
+  "requests": [],
+  "next": {
+    "finding": 1,
+    "proposal": 2,
+    "request": 1
+  }
+}

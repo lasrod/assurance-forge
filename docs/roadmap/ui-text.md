@@ -523,9 +523,16 @@ operation changes.
       `MenuItem` in `ui/src/design/` until DATUM has one. Every edit's
       message in the status line, a proposal accepted included, has Undo
       while it is the last edit (part of #761).
-- [ ] **U4. No confirm for undoable edits** (R4, R6; DPu1, DPu2, DRm1 to
+- [x] **U4. No confirm for undoable edits** (R4, R6; DPu1, DPu2, DRm1 to
       DRm6). `PublicDialog`, `RemoveDialog`, `LineRemoveDialog` and
       `AcpRemoveDialog` go, with their keys; UT3's popup says the rest.
+      Remove, Remove Line and Make public act at once; where more changed
+      than what was chosen, the status line's sentence is also a popup on
+      the canvas, at the node, or where the node or the line removed was
+      drawn (the point its menu opened at). Remove ACP is two items of the
+      line's menu, the second counting the confidence argument. Accepting
+      a proposal that sets a public mark says what it changed in modules'
+      sharing as the menu does (#753) (part of #761).
 - [ ] **U5. The other dialogs** (R5; DA, DR, DM, DP, DU, DRc, DAg, DAA,
       DAR, DRv, DF, DPk, DPr, DG). DAA2 as UT10 decides.
 - [ ] **U6. The export dialogs** (UT9; R7, R12; X1 to X11).
