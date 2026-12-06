@@ -1,8 +1,9 @@
 // The interactive page's viewer (X3 of docs/roadmap/diagram-export.md): the
-// drawing the core made (DX11 b), read as a tree by keyboard (DX13), with
-// pan and zoom by pointer, wheel and buttons, the details of the node
-// selected, the outline beside it, light and dark, print, and links to a
-// node (DX21). And what readers can see (X4), as the data carries it: each
+// drawing the core made (DX11 b), with pan and zoom by pointer, wheel, keys
+// and buttons, the Argument Navigator beside it, read as a tree by keyboard
+// and sharing the selection with the drawing (DX13, decided by the user on
+// 6 December 2026), the details of the node selected, light and dark, print,
+// and links to a node (DX21). And what readers can see (X4), as the data carries it: each
 // node's description, the glossary's terms as toggletips on the drawing and
 // in the details with a list of them, every module a view of its own that an
 // away element's compartment opens, and the SACM details. It draws nothing of
@@ -15,9 +16,9 @@
 import { build } from './build';
 import { distinctNodes, glossaryOf, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramView, type Term, type TermUse, type Unread } from './data';
 import { fragmentOf, nodeOfFragment } from './links';
-import { hasChildren, hiddenNodes, isTreeKey, placeOf, step, unfoldTo } from './tree';
+import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
-import { fill, kindWords, nodeLabel, wordsFor, type Words } from './words';
+import { fill, kindAndMarks, kindWords, rowLabel, wordsFor, type Words } from './words';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -79,14 +80,14 @@ interface Opening {
 
 /** What stays as the reader left it when another view opens. */
 interface Kept {
-  outlineHidden: boolean;
+  navigatorHidden: boolean;
   glossaryHidden: boolean;
 }
 
 /** The viewer of `data` in `host`, whose `id` names it in links (DX21): its own view first, and the view of each module it carries (X4). Returns what tears it down. */
 export function mount(host: HTMLElement, data: DiagramData, page: Page = { window, document }): () => void {
   const views = viewsOf(data);
-  const kept: Kept = { outlineHidden: false, glossaryHidden: false };
+  const kept: Kept = { navigatorHidden: false, glossaryHidden: false };
   let teardown: () => void = () => {};
   const open = (view: number, opening: Opening) => {
     teardown();
@@ -127,13 +128,13 @@ function mountView(
     cleanups.push(() => target.removeEventListener(type, listener as EventListener, options));
   };
 
-  // The frame: the bar of buttons, the outline, the drawing and the details.
+  // The frame: the bar of buttons, the drawing, the details and the Argument Navigator.
   const bar = make(document, 'header', 'afv-bar');
   const heading = make(document, 'h1', 'afv-title', shown.title);
   const tools = make(document, 'div', 'afv-tools');
   tools.setAttribute('role', 'group');
   tools.setAttribute('aria-label', words.toolbar);
-  const outlineButton = button(document, words.outline, words.outline, 'afv-outline-toggle');
+  const navigatorButton = button(document, words.navigator, words.navigator, 'afv-navigator-toggle');
   const zoomOutButton = button(document, words.zoomOut, '−', 'afv-zoom-out');
   const zoomInButton = button(document, words.zoomIn, '+', 'afv-zoom-in');
   const fitButton = button(document, words.fit, words.fit, 'afv-fit');
@@ -148,7 +149,7 @@ function mountView(
   ).map(([label, shown, className, dx, dy]) => ({ made: button(document, label, shown, className), dx, dy }));
   const darkButton = button(document, words.dark, words.dark, 'afv-dark');
   const glossaryButton = glossary.length > 0 ? button(document, words.glossary, words.glossary, 'afv-glossary-toggle') : null;
-  tools.append(outlineButton, ...(glossaryButton ? [glossaryButton] : []), zoomOutButton, zoomInButton, fitButton, zoomLevel, ...pans.map((pan) => pan.made), darkButton);
+  tools.append(navigatorButton, ...(glossaryButton ? [glossaryButton] : []), zoomOutButton, zoomInButton, fitButton, zoomLevel, ...pans.map((pan) => pan.made), darkButton);
   // The views of the modules (X4): a picker, when there is more than one.
   let picker: HTMLSelectElement | null = null;
   if (views.length > 1) {
@@ -167,12 +168,23 @@ function mountView(
   } else bar.append(heading, tools);
 
   const body = make(document, 'div', 'afv-body');
-  const outline = make(document, 'nav', 'afv-outline');
-  outline.id = `${prefix}outline`;
-  outline.setAttribute('aria-label', words.outline);
-  outlineButton.setAttribute('aria-controls', outline.id);
-  outlineButton.setAttribute('aria-pressed', 'true');
+  // The Argument Navigator: the argument as the app's Navigator shows it, the one tree the keys walk (DX13).
+  const navigator = make(document, 'nav', 'afv-navigator');
+  navigator.id = `${prefix}navigator`;
+  const navigatorTitle = make(document, 'h2', 'afv-navigator-title', words.navigator);
+  navigatorTitle.id = `${prefix}navigator-title`;
+  navigator.setAttribute('aria-labelledby', navigatorTitle.id);
+  navigatorButton.setAttribute('aria-controls', navigator.id);
+  navigatorButton.setAttribute('aria-pressed', 'true');
+  const tree = make(document, 'ul', 'afv-tree');
+  tree.setAttribute('role', 'tree');
+  tree.setAttribute('aria-labelledby', navigatorTitle.id);
+  navigator.append(navigatorTitle, tree);
+  // The drawing: a region of its own, one tab stop, whose keys pan and zoom.
   const stage = make(document, 'div', 'afv-stage');
+  stage.tabIndex = 0;
+  stage.setAttribute('role', 'region');
+  stage.setAttribute('aria-label', fill(words.drawing, { title: shown.title }));
   const details = make(document, 'aside', 'afv-details');
   details.id = `${prefix}details`;
   details.setAttribute('aria-label', words.details);
@@ -182,7 +194,11 @@ function mountView(
   status.setAttribute('role', 'status');
   const hint = make(document, 'p', 'afv-hidden-text', words.hint);
   hint.id = `${prefix}hint`;
-  // The glossary's terms the diagrams use (X4, L5), beside the outline.
+  tree.setAttribute('aria-describedby', hint.id);
+  const panHint = make(document, 'p', 'afv-hidden-text', words.panHint);
+  panHint.id = `${prefix}pan-hint`;
+  stage.setAttribute('aria-describedby', panHint.id);
+  // The glossary's terms the diagrams use (X4, L5), under the Argument Navigator.
   const glossaryPane = glossary.length > 0 ? make(document, 'section', 'afv-glossary') : null;
   // One toggletip for every term: its definition, said as it opens (WCAG 1.4.13).
   const tip = make(document, 'div', 'afv-tip');
@@ -190,10 +206,10 @@ function mountView(
   // A live region, said as it opens; the page's one status is the status line's.
   tip.setAttribute('aria-live', 'polite');
   tip.hidden = true;
-  // The drawing first, so the tree is the first stop after the buttons.
-  body.append(stage, details, outline, ...(glossaryPane ? [glossaryPane] : []));
+  // The drawing first, then the details and the Navigator, as they are seen.
+  body.append(stage, details, navigator, ...(glossaryPane ? [glossaryPane] : []));
   body.classList.toggle('afv-has-glossary', glossaryPane !== null);
-  host.replaceChildren(bar, body, status, hint, tip);
+  host.replaceChildren(bar, body, status, hint, panHint, tip);
 
   // The drawing, as the core made it.
   const svg = build(document, shown.drawing, prefix) as SVGSVGElement | null;
@@ -205,14 +221,8 @@ function mountView(
   svg.setAttribute('width', '100%');
   svg.setAttribute('height', '100%');
   svg.setAttribute('preserveAspectRatio', 'xMinYMin meet');
-  // An interactive drawing is not one picture: its nodes are reached (DX13).
-  svg.removeAttribute('role');
+  // The drawing is one picture, as the core made it (DX4): the Navigator is its text and its tree.
   stage.append(svg);
-  for (const group of svg.querySelectorAll('.af-edges, .af-ground')) group.setAttribute('aria-hidden', 'true');
-  const tree = svg.querySelector('.af-nodes');
-  tree?.setAttribute('role', 'tree');
-  tree?.setAttribute('aria-label', shown.title);
-  tree?.setAttribute('aria-describedby', hint.id);
   const marks = document.createElementNS(SVG, 'g');
   marks.setAttribute('class', 'afv-marks');
   marks.setAttribute('aria-hidden', 'true');
@@ -247,7 +257,7 @@ function mountView(
   });
   svg.append(hits);
 
-  // What the viewer shows: the view, the row the keys are on, the rows folded.
+  // What the viewer shows: the view, the row the keys are on, the rows collapsed, the node selected.
   let view: View = { x: 0, y: 0, scale: 1 };
   let size: Size = { width: 1, height: 1 };
   let fitted = true;
@@ -256,31 +266,44 @@ function mountView(
   let treeFocused = false;
   let beforePrint: View | null = null;
 
-  // Each node's element, and the first row that lists it.
+  // Each node's element in the drawing, which a click selects.
   const elements: (SVGGElement | null)[] = nodes.map((node) => svg.querySelector<SVGGElement>(`[id="${CSS.escape(prefix + node.element)}"]`));
-  const firstRow = nodes.map((_, index) => rows.findIndex((row) => row.node === index && !row.reference));
-  nodes.forEach((node, index) => {
+  nodes.forEach((_, index) => {
     const element = elements[index];
-    if (!element) return;
-    element.dataset.node = String(index);
-    element.setAttribute('role', 'treeitem');
-    element.setAttribute('tabindex', '-1');
-    element.setAttribute('aria-label', nodeLabel(words, node));
-    const at = firstRow[index];
-    if (at >= 0) describeRow(element, at);
+    if (element) element.dataset.node = String(index);
   });
 
-
-  function describeRow(element: Element, row: number) {
-    const place = placeOf(rows, row);
-    element.setAttribute('aria-level', String(rows[row].level));
-    element.setAttribute('aria-posinset', String(place.position));
-    element.setAttribute('aria-setsize', String(place.size));
-    if (hasChildren(rows, row)) element.setAttribute('aria-expanded', String(!folded.has(row)));
-    else element.removeAttribute('aria-expanded');
-    const node = nodes[rows[row].node];
-    element.setAttribute('aria-label', rows[row].reference ? `${nodeLabel(words, node)} (${words.repeated})` : nodeLabel(words, node));
-  }
+  // The Navigator's rows (DX13): each node by its name, or its statement where it has none, with its
+  // identifier after it, as the app's are; a node under a second parent again, as a reference (SP8).
+  const items: HTMLLIElement[] = rows.map((row, index) => {
+    const node = nodes[row.node];
+    const item = make(document, 'li', row.reference ? 'afv-row afv-reference' : 'afv-row');
+    item.setAttribute('role', 'treeitem');
+    item.tabIndex = -1;
+    item.dataset.row = String(index);
+    item.dataset.node = String(row.node);
+    const place = placeOf(rows, index);
+    item.setAttribute('aria-level', String(row.level));
+    item.setAttribute('aria-posinset', String(place.position));
+    item.setAttribute('aria-setsize', String(place.size));
+    item.setAttribute('aria-selected', 'false');
+    // Indented through the CSSOM, which the page's policy allows where a style attribute it would not.
+    item.style.setProperty('--afv-level', String(row.level));
+    const chevron = make(document, 'span', 'afv-row-toggle');
+    chevron.setAttribute('aria-hidden', 'true');
+    const said = rowLabel(node);
+    const label = make(document, 'span', 'afv-row-label afv-case-text');
+    if (said) label.title = said;
+    label.append(make(document, 'span', 'afv-hidden-text', `${kindAndMarks(words, node)} `));
+    if (row.reference) {
+      const arrow = make(document, 'span', '', '↪ ');
+      arrow.setAttribute('aria-hidden', 'true');
+      label.append(arrow, said, make(document, 'span', 'afv-hidden-text', ` (${words.reference})`));
+    } else label.append(said);
+    item.append(chevron, label, make(document, 'span', 'afv-row-meta af-mono', node.identifier));
+    return item;
+  });
+  tree.append(...items);
 
   const setRect = (rect: SVGRectElement, box: Box | null, pad: number) => {
     if (!box) {
@@ -306,35 +329,24 @@ function mountView(
   };
   const boxOf = (index: number): Box => nodes[index].bounds;
 
-  /** The roving tab stop on the row `row`'s node, and the ring on it while the tree has the focus. */
-  const showRow = (row: number) => {
-    for (const element of elements) element?.setAttribute('tabindex', '-1');
-    if (row < 0) return;
-    const element = elements[rows[row].node];
-    if (!element) return;
-    element.setAttribute('tabindex', '0');
-    describeRow(element, row);
-    setRect(ring, treeFocused ? boxOf(rows[row].node) : null, 5);
-  };
-  /** The nodes folding hides shown faint, and each row's node saying whether it is folded. */
-  const faint = () => {
-    const hidden = hiddenNodes(rows, folded);
-    elements.forEach((element, index) => {
-      if (!element) return;
-      element.classList.toggle('afv-faint', hidden.has(index));
-      const row = at >= 0 && rows[at].node === index ? at : firstRow[index];
-      if (row >= 0 && hasChildren(rows, row)) element.setAttribute('aria-expanded', String(!folded.has(row)));
+  /** The rows as they are: those under a collapsed row hidden, each branch saying whether it is expanded, the tab stop on `at`, and the ring in the drawing round its node while the tree has the focus. */
+  const showTree = () => {
+    const shownRows = new Set(reachable(rows, folded));
+    items.forEach((item, index) => {
+      item.hidden = !shownRows.has(index);
+      if (hasChildren(rows, index)) item.setAttribute('aria-expanded', String(!folded.has(index)));
+      item.tabIndex = index === at ? 0 : -1;
     });
+    setRect(ring, treeFocused && at >= 0 ? boxOf(rows[at].node) : null, 5);
   };
-  /** The keys on the row `row`, every row above it unfolded so they reach it. */
-  const goTo = (row: number) => {
-    at = row;
-    const next = unfoldTo(rows, folded, row);
-    if (next !== folded) {
-      folded = next;
-      faint();
-    }
-    showRow(row);
+  /** The row `row` scrolled into the Navigator's view, the page left where it is. */
+  const scrollToRow = (row: number) => {
+    const item = items[row];
+    if (!item || navigator.hidden) return;
+    const pane = navigator.getBoundingClientRect();
+    const box = item.getBoundingClientRect();
+    if (box.top < pane.top) navigator.scrollTop -= pane.top - box.top + 4;
+    else if (box.bottom > pane.bottom) navigator.scrollTop += box.bottom - pane.bottom + 4;
   };
 
   const term = (list: HTMLDListElement, label: string, value: string, className = '') => {
@@ -407,7 +419,7 @@ function mountView(
     if (details.hidden) return;
     closeTip(false);
     details.hidden = true;
-    if (focusTree && at >= 0) elements[rows[at].node]?.focus({ preventScroll: true });
+    if (focusTree && at >= 0) items[at].focus({ preventScroll: true });
   };
 
   // The toggletip (WCAG 1.4.13): shown by a click or a press, or by the pointer resting on a term in the
@@ -509,11 +521,21 @@ function mountView(
     closeTip(false);
   });
 
-  /** Selects `index`: its details shown, its link written in place of the page's (DX21), and the view moved to show it. */
-  const select = (index: number) => {
-    elements.forEach((element, each) => {
-      if (element) element.setAttribute('aria-selected', String(each === index));
-    });
+  /**
+   * Selects `index`, from the drawing, the Navigator or a link: its row in the Navigator selected, the rows
+   * above it expanded and it scrolled into view, and the keys on it unless `keepRow` (a reference row chosen
+   * stays where it is); its details shown, its link written in place of the page's (DX21), and the view moved
+   * to show it.
+   */
+  const select = (index: number, keepRow = false) => {
+    const own = rowOfNode(rows, folded, index);
+    if (own) {
+      folded = own.folded;
+      if (!keepRow) at = own.row;
+    }
+    items.forEach((item, row) => item.setAttribute('aria-selected', String(row === own?.row)));
+    showTree();
+    if (own) scrollToRow(own.row);
     setRect(selectionMark, boxOf(index), 3);
     showDetails(index);
     status.textContent = '';
@@ -528,54 +550,78 @@ function mountView(
     });
   };
 
+  /** The keys on the row `row`: it focused, and its node ringed and moved into view (DX13). */
   const focusRow = (row: number) => {
-    goTo(row);
-    const index = rows[row].node;
-    elements[index]?.focus({ preventScroll: true });
-    moveTo(reveal(view, boxOf(index), size));
+    at = row;
+    showTree();
+    items[row].focus({ preventScroll: true });
+    scrollToRow(row);
+    moveTo(reveal(view, boxOf(rows[row].node), size));
   };
 
-  // The tree, by keyboard (DX13).
-  on<KeyboardEvent>(svg, 'keydown', (event) => {
+  // The Navigator, by keyboard (DX13): the APG's tree, Enter or Space selecting.
+  on<KeyboardEvent>(tree, 'keydown', (event) => {
     if (at < 0) return;
     if (isTreeKey(event.key)) {
       event.preventDefault();
       const next = step(rows, folded, at, event.key);
-      const refold = next.folded !== folded;
       folded = next.folded;
-      if (refold) faint();
       focusRow(next.at);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      select(rows[at].node);
+      select(rows[at].node, true);
     } else if (event.key === 'Escape') {
       if (tipFor) closeTip(false);
       else closeDetails(true);
+    }
+  });
+  // By the pointer: a chevron expands or collapses its row; anywhere else on a row selects its node.
+  on<MouseEvent>(tree, 'click', (event) => {
+    const item = (event.target as Element).closest?.('[role=treeitem]') as HTMLLIElement | null;
+    if (!item) return;
+    const row = Number(item.dataset.row);
+    if ((event.target as Element).closest('.afv-row-toggle') && hasChildren(rows, row)) {
+      const next = toggle(rows, folded, row, at);
+      folded = next.folded;
+      at = next.at;
+      showTree();
+      return;
+    }
+    at = row;
+    item.focus({ preventScroll: true });
+    select(rows[row].node, true);
+  });
+  on<FocusEvent>(tree, 'focusin', (event) => {
+    treeFocused = true;
+    const item = (event.target as Element).closest?.('[role=treeitem]') as HTMLLIElement | null;
+    if (item) at = Number(item.dataset.row);
+    showTree();
+  });
+  on<FocusEvent>(tree, 'focusout', () => {
+    treeFocused = false;
+    setRect(ring, null, 0);
+  });
+
+  // The drawing, by keyboard: the arrows pan, + and - zoom, Escape closes the definition or the details.
+  on<KeyboardEvent>(stage, 'keydown', (event) => {
+    if (event.target !== stage) return;
+    const pans: Record<string, [number, number]> = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+    const pan = pans[event.key];
+    if (pan) {
+      event.preventDefault();
+      moveTo(panBy(view, pan[0] * size.width * PAN_STEP, pan[1] * size.height * PAN_STEP));
     } else if (event.key === '+' || event.key === '=') {
       moveTo(zoomAt(view, ZOOM_STEP, { x: size.width / 2, y: size.height / 2 }));
     } else if (event.key === '-') {
       moveTo(zoomAt(view, 1 / ZOOM_STEP, { x: size.width / 2, y: size.height / 2 }));
+    } else if (event.key === 'Escape') {
+      if (tipFor) closeTip(false);
+      else closeDetails(false);
     }
   });
   on<KeyboardEvent>(details, 'keydown', (event) => {
     if (event.key === 'Escape' && !tipFor) closeDetails(true);
   });
-  on<FocusEvent>(svg, 'focusin', (event) => {
-    const element = (event.target as Element).closest?.('[data-node]');
-    if (!element) return;
-    treeFocused = true;
-    const index = Number((element as SVGElement).dataset.node);
-    if (at < 0 || rows[at].node !== index) {
-      const row = firstRow[index];
-      if (row >= 0) goTo(row);
-      else showRow(at);
-    } else showRow(at);
-  });
-  on<FocusEvent>(svg, 'focusout', () => {
-    treeFocused = false;
-    setRect(ring, null, 0);
-  });
-
   // Pan by dragging, select by clicking (DX13; the buttons do both without dragging, 2.5.7).
   let press: { id: number; x: number; y: number; dragging: boolean } | null = null;
   on<PointerEvent>(stage, 'pointerdown', (event) => {
@@ -617,20 +663,13 @@ function mountView(
     const termHit = target.closest?.('.afv-hit-term') as SVGElement | null;
     const named = termHit ? termOfHit(termHit) : null;
     if (termHit && named) {
-      const row = firstRow[named.node];
-      if (row >= 0) goTo(row);
-      elements[named.node]?.focus({ preventScroll: true });
       select(named.node);
       openTip(named.term, termHit, termHit);
       return;
     }
     const element = target.closest?.('[data-node]');
     if (!element) return;
-    const index = Number((element as SVGElement).dataset.node);
-    const row = firstRow[index];
-    if (row >= 0) goTo(row);
-    (element as SVGElement).focus({ preventScroll: true });
-    select(index);
+    select(Number((element as SVGElement).dataset.node));
   };
   on<PointerEvent>(stage, 'pointerup', release);
   on<PointerEvent>(stage, 'pointercancel', release);
@@ -662,14 +701,14 @@ function mountView(
   for (const pan of pans) {
     on(pan.made, 'click', () => moveTo(panBy(view, pan.dx * size.width * PAN_STEP, pan.dy * size.height * PAN_STEP)));
   }
-  on(outlineButton, 'click', () => {
-    outline.hidden = !outline.hidden;
-    kept.outlineHidden = outline.hidden;
-    outlineButton.setAttribute('aria-pressed', String(!outline.hidden));
+  on(navigatorButton, 'click', () => {
+    navigator.hidden = !navigator.hidden;
+    kept.navigatorHidden = navigator.hidden;
+    navigatorButton.setAttribute('aria-pressed', String(!navigator.hidden));
     page.window.requestAnimationFrame(() => measure());
   });
-  outline.hidden = kept.outlineHidden;
-  outlineButton.setAttribute('aria-pressed', String(!outline.hidden));
+  navigator.hidden = kept.navigatorHidden;
+  navigatorButton.setAttribute('aria-pressed', String(!navigator.hidden));
   if (glossaryButton && glossaryPane) {
     glossaryPane.id = `${prefix}glossary`;
     glossaryButton.setAttribute('aria-controls', glossaryPane.id);
@@ -706,42 +745,6 @@ function mountView(
   if (darkQuery) on(darkQuery, 'change', showTheme);
   showTheme();
 
-  // The outline: the argument as a nested list, the text alternative and what prints (DX13).
-  const lists: HTMLUListElement[] = [make(document, 'ul', 'afv-outline-list')];
-  outline.append(make(document, 'h2', 'afv-outline-title', words.outline), lists[0]);
-  let lastItem: HTMLLIElement | null = null;
-  for (const row of rows) {
-    while (lists.length > row.level) lists.pop();
-    while (lists.length < row.level && lastItem) {
-      const nested = make(document, 'ul', 'afv-outline-list');
-      lastItem.append(nested);
-      lists.push(nested);
-    }
-    const node = nodes[row.node];
-    const item = make(document, 'li', row.reference ? 'afv-outline-item afv-reference' : 'afv-outline-item');
-    const link = make(document, 'a', 'afv-outline-link');
-    link.href = fragmentOfNode(row.node) ?? `#${elementId}`;
-    link.dataset.node = String(row.node);
-    const kind = make(document, 'span', 'afv-outline-kind', kindWords(words, node));
-    const identifier = make(document, 'span', 'afv-outline-identifier af-mono', node.identifier);
-    link.append(kind, ' ', identifier);
-    if (node.name) link.append(' ', make(document, 'span', 'afv-case-text', node.name));
-    item.append(link);
-    if (row.reference) item.append(' ', make(document, 'span', 'afv-outline-repeated', `(${words.repeated})`));
-    else if (node.statement) item.append(make(document, 'p', 'afv-outline-statement afv-case-text', node.statement));
-    lists[lists.length - 1].append(item);
-    lastItem = item;
-  }
-  on<MouseEvent>(outline, 'click', (event) => {
-    const link = (event.target as Element).closest?.('a[data-node]');
-    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    const index = Number((link as HTMLElement).dataset.node);
-    const row = firstRow[index];
-    if (row >= 0) goTo(row);
-    select(index);
-  });
-
   // The glossary (X4): each term the diagrams use, with its definition.
   if (glossaryPane) {
     const title = make(document, 'h2', 'afv-glossary-title', words.glossary);
@@ -772,8 +775,6 @@ function mountView(
       if (there >= 0 && there !== viewAt) open(there, { select: id, focus: null, follow: false });
       return;
     }
-    const row = firstRow[here];
-    if (row >= 0) goTo(row);
     select(here);
   };
   on(page.window, 'hashchange', follow);
@@ -791,7 +792,7 @@ function mountView(
   observer.observe(stage);
   cleanups.push(() => observer.disconnect());
 
-  // Print the whole drawing, and the outline after it.
+  // Print the whole drawing, and the Navigator after it, every row shown (in the style).
   on(page.window, 'beforeprint', () => {
     beforePrint = view;
     const [x, y, width, height] = bounds;
@@ -806,21 +807,17 @@ function mountView(
   size = { width: Math.max(1, stage.clientWidth), height: Math.max(1, stage.clientHeight) };
   view = fit(bounds, size);
   apply();
-  showRow(at);
+  showTree();
   if (opening.follow) follow();
   else if (opening.select !== null) {
     const index = nodes.findIndex((node) => node.id === opening.select);
-    if (index >= 0) {
-      const row = firstRow[index];
-      if (row >= 0) goTo(row);
-      select(index);
-    }
+    if (index >= 0) select(index);
   } else {
     // A view opened with nothing selected: the address names no node of it.
     status.textContent = '';
   }
   if (opening.focus === 'picker') picker?.focus();
-  else if (opening.focus === 'tree' && at >= 0) elements[rows[at].node]?.focus({ preventScroll: true });
+  else if (opening.focus === 'tree' && at >= 0) items[at].focus({ preventScroll: true });
   return () => {
     for (const cleanup of cleanups.splice(0)) cleanup();
     host.replaceChildren();

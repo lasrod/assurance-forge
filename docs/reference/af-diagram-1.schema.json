@@ -19,7 +19,7 @@
     },
     "outline": {
       "type": "array",
-      "description": "The argument as the Argument Navigator nests it, depth first: the keyboard tree and the outline (DX13).",
+      "description": "The argument as the Argument Navigator nests it, depth first: the rows of the page's Argument Navigator, the tree the keys walk (DX13).",
       "items": { "$ref": "#/$defs/row" }
     },
     "module": { "$ref": "#/$defs/module", "description": "The argument package the diagram is of; absent for the whole case." },

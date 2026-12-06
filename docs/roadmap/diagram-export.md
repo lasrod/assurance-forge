@@ -297,9 +297,9 @@ and a folder or a `.zip` in the desktop (DX17).
 | The argument as drawn | Always | Shapes, identifiers, names, statements, decorators, ACPs, balls, away compartments: what the canvas draws (DX2) |
 | Element details | On | A panel on selection: identifier, name, statement, kind in GSN words, the undeveloped and uninstantiated marks |
 | Descriptions | On | The element's description in the details panel |
-| Glossary | On | Terms underlined (L5); a definition on focus or click, as a toggletip; a Glossary list beside the outline |
+| Glossary | On | Terms underlined (L5); a definition on focus or click, as a toggletip; a Glossary list under the Argument Navigator |
 | Modules | On when the case has more than one argument package | Each package as a view of its own; an away element's compartment opens its module (M1); a view picker |
-| Outline | On | The argument as a nested list beside or below the diagram, the text alternative and what prints |
+| Argument Navigator | On, the toolbar's button hiding it | The argument as the app's Argument Navigator shows it, beside or below the diagram: each node by its name and identifier, a chevron on each branch to collapse and expand it, the selection shared with the drawing both ways; the tree the keys walk (DX13), the text alternative, and what prints, every row shown. It replaces the outline, a nested list with each statement: decided by the user on 6 December 2026 ("It is easier to navigate and the details about elements exists anyway") |
 | Evidence locations | Off | A Solution's location as a link, web addresses only (DX15) |
 | SACM details | Off | Each element's SACM class and declaration beside its GSN kind, which the website's GSN/SACM switch needs (#564) |
 | Problems | Off (DX16) | The problem list's errors and warnings on their nodes, as at the revision exported |
@@ -434,7 +434,7 @@ a command the website's build runs (X6).
 | DX10 | **What a fragment holds when the argument is not a tree** | A context, assumption or justification of the cut node goes with it into its fragment; a node with a second parent in another fragment is drawn where its first parent is and repeated, with the decorator, under the other; a challenge goes with what it challenges | As listed, checked on the gallery's `shared-support` and `attachments` fixtures. Decided by the user on 5 December 2026 (accepted as a set) | §1:2.2.20 repeats the element at the cut, and §1:2.2.2 allows several parents. Each element is drawn whole in exactly one fragment | Decided |
 | DX11 | **How the interactive viewer draws** | (a) the viewer builds SVG from the render model in TypeScript, a second renderer; (b) the data carries the drawing of DX1 as an SVG tree (element, attributes, children) and the viewer builds it with `createElementNS`, adding behaviour: pan, zoom, focus, selection, details, toggletips; (c) the viewer reuses the canvas's `draw.ts` | (b). Decided by the user on 5 December 2026 (accepted as a set) | One drawing for both exports, made where the geometry is. The viewer stays small and has no drawing code to drift. Building with `createElementNS` and `textContent` passes a site's Trusted Types without a policy, which parsing an SVG string does not. A canvas (c) is one bitmap to a screen reader. #564 said the data is "the diagram the core already lays out"; (b) is that, drawn | Decided |
 | DX12 | **The element** | `<af-diagram>`, an ES module defining it once (guarded); attributes `src`, `view` (an argument package), `show`, `highlight`, `selected`, `outline` (`beside`, `below`, `none`), `theme` (`auto`, `light`, `dark`), `lang`; `src` resolved against the page and the fonts against the viewer's own URL (`import.meta.url`), so no path assumes the site's root; the event `af-select`; colours as `--af-*` custom properties; parts for the toolbar, details and outline; a shadow root with its styles adopted, not inlined; ids prefixed per instance | As listed; the attribute list is #564's. Decided by the user on 5 December 2026 (accepted as a set) | #564's list, and the isolation and theming the research found missing in Mermaid. The tag name stays `af-diagram` across minor versions; a second major would be `af-diagram-2` only if two must share a page | Decided |
-| DX13 | **Reading the argument without a mouse** | The diagram is one tab stop, a tree (`tree`, `treeitem`, `aria-level`, `aria-expanded`) in the argument's order, as the Argument Navigator nests it (a second parent's child a reference, SP8); arrow keys move, Enter opens details, Escape closes a toggletip; the focused node is panned into view clear of the details; buttons for zoom in, out, fit and pan; the outline beside it; focus visible at 2 px with 3:1 contrast; motion off under `prefers-reduced-motion`; system colours under `forced-colors` | As listed. Decided by the user on 5 December 2026 (accepted as a set) | WCAG 2.2 AA (2.1.1, 2.4.7, 2.4.11, 2.5.7, 2.5.8, 1.4.13), and #564: "reach every element by keyboard, and read the argument as an outline" | Decided |
+| DX13 | **Reading the argument without a mouse** | The Argument Navigator beside the diagram is one tab stop, a tree (`tree`, `treeitem`, `aria-level`, `aria-expanded`, `aria-selected`) in the argument's order, as the app's Navigator nests it (a second parent's child a reference, SP8), its rows the app's, every branch expanded at first; Up, Down, Home and End move, Left and Right collapse and expand or go to the parent or the first child, Enter or Space select, Escape closes a toggletip; the row's node is ringed in the drawing and panned into view clear of the details; the selection is shared with the drawing both ways, a node selected there or by a link (DX21) expanding the rows above its row and scrolling it into view; collapsing a row changes nothing in the drawing; the drawing is a region of its own, one tab stop, whose arrows pan and whose `+` and `-` zoom; buttons for zoom in, out, fit and pan; focus visible at 2 px with 3:1 contrast; motion off under `prefers-reduced-motion`; system colours under `forced-colors` | As listed. Decided by the user on 5 December 2026 (accepted as a set), with the tree in the drawing and an outline beside it; the tree moved to the Argument Navigator, which replaces the outline, decided by the user on 6 December 2026 | WCAG 2.2 AA (2.1.1, 2.4.7, 2.4.11, 2.5.7, 2.5.8, 1.4.13), and #564: "reach every element by keyboard, and read the argument as an outline" | Decided |
 | DX14 | **CSP and no network** | The interactive page carries `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-…'; style-src 'sha256-…'; font-src data:; img-src data:">` and its data as a JSON data block. That data is written with every `<` as `\u003c`, every `>` as `\u003e` and every `&` as `\u0026`, and U+2028 and U+2029 as `\u2028` and `\u2029`, so no text of the case can end the block (`</script>`), open a comment in it (`<!--`) or break a reader that treats it as script; the viewer reads it with `JSON.parse` of the block's text. The `<meta>` policy only adds to a CSP header the server sends with the file, so the page works where the server sends none or one that allows its hashes; a site that sends a strict header for every file uses the kit. The kit needs only `script-src 'self'`, `connect-src 'self'` and `font-src 'self'`: no inline script, style or `style=""`, fonts loaded from files beside the viewer, the data fetched from `src` and nothing else | As listed; that adopted stylesheets need no `'unsafe-inline'` is checked in Chromium, Firefox and WebKit in X3. Decided by the user on 5 December 2026 (accepted as a set) | #564: "it loads nothing from the network", and the website's CSP. A policy in the file makes the promise enforced, not only kept | Decided |
 | DX15 | **Evidence locations** | (a) never; (b) offered, off by default: a location that is an `https:`, `http:` or `mailto:` address is a link with `rel="noopener noreferrer"`; a path is shown as text, never a link; (c) on by default | (b). Decided by the user on 5 December 2026 | EV12 kept opening a location in the application for a step of its own, because a location arrives in a file the user may not have written. A reader's browser following a web address is not the application opening it, but a path would publish the author's disk layout, and a `file:` link resolves on nobody else's machine | Decided |
 | DX16 | **Problems and review findings** | (a) never in an export; (b) offered, off by default, from the revision exported: problems on their nodes with their codes' meanings, open findings with their guidelines, without reviewers' or agents' names; (c) problems only | (b), in a late step (X7). Decided by the user on 5 December 2026 | A published diagram usually shows the argument, not its work in progress (PL6 kept marks out of the SVG). An internal review site may want both. Names are personal data and stay out. Review packets and agent data never go (DL18) | Decided |
@@ -455,7 +455,7 @@ a command the website's build runs (X6).
 | A new crate: the export options, the fragments of a split, the font subsets (DX3), the SVG file, the viewer's data (the drawing, each element's details from the GSN view, the glossary, the evidence register, the modules) and its JSON Schema (DX22). Pure, built for `wasm32-unknown-unknown`, tested alone | `af-export` (new) |
 | `Core::export_svg` and `Core::export_diagram`, returning bytes and file names; TypeScript bindings | `af-api` |
 | Pass-through | `af-wasm`, `af-desktop` |
-| The viewer: the element, pan and zoom, the tree and outline, details, toggletips, modules, deep links, print and themes. TypeScript with no dependency on React or DATUM, built as one ES module; MIT, the repository's licence | `viewer/` (new, a package of its own) |
+| The viewer: the element, pan and zoom, the Argument Navigator, details, toggletips, modules, deep links, print and themes. TypeScript with no dependency on React or DATUM, built as one ES module; MIT, the repository's licence | `viewer/` (new, a package of its own) |
 | The dialogs, the assembly of the interactive page (the viewer, its hashes, the data block) and of the kit and its `.zip`, the snippets | `ui/src/export/` |
 | The command that makes the website's files (DX19) | an example of `af-export`, as the gallery is of `af-layout` |
 | The mapping record's off-diagram section, the conformance and capability matrices' rows (GSN3-CORE-012, AF-GSN-013), the coverage inventory, a user guide page "Put a diagram on your documentation site" | `docs/` |
@@ -540,7 +540,8 @@ As decided:
       is drawn there plainly, without the decorator: it does not continue
       anywhere.
 - [x] **X3. The interactive page** (DX11, DX13, DX14, DX21 to DX23): one
-      file, the argument as drawn, details, outline, keyboard, pan and zoom,
+      file, the argument as drawn, details, the Argument Navigator (an
+      outline when X3 was built), keyboard, pan and zoom,
       light and dark, print; File ▸ Export ▸ Interactive Diagram… with "A
       file to send or open". The data block escaped as DX14 says, with the
       closing-tag test under [how it is tested](#how-it-is-tested).
@@ -561,14 +562,19 @@ As decided:
       the desktop at once and in the browser in `af-export-wasm`. The viewer
       (`ui/src/viewer/`, no React and nothing of DATUM) builds the drawing
       with `createElementNS` and text nodes, and only the elements and
-      attributes a drawing has; it is one tab stop, a tree of the outline's
-      rows (`treeitem`, `aria-level`, `aria-posinset`, `aria-setsize`,
-      `aria-expanded`); Enter shows the details, Escape closes them; the
-      focused node is moved into view; the buttons zoom, fit and pan, the
-      pointer drags, the wheel pans and with Ctrl zooms; the outline is a list
-      of links beside the drawing; Dark follows the reader's choice until
-      pressed; print hides the controls and prints the whole drawing and the
-      outline; `#case.G1` selects and shows its node, and selection writes it
+      attributes a drawing has; the Argument Navigator beside it is one tab
+      stop, a tree of the outline's rows (`treeitem`, `aria-level`,
+      `aria-posinset`, `aria-setsize`, `aria-expanded`, `aria-selected`),
+      each a node's name and identifier as the app's Navigator shows it,
+      sharing the selection with the drawing both ways (as amended on
+      6 December 2026: X3 built the tree in the drawing, with an outline of
+      links and statements beside it); Enter shows the details, Escape
+      closes them; the focused node is moved into view; the buttons zoom,
+      fit and pan, the pointer drags, the wheel pans and with Ctrl zooms,
+      and the drawing's own arrows pan; Dark follows the reader's choice
+      until pressed; print hides the controls and prints the whole drawing
+      and the Navigator, every row shown; `#case.G1` selects and shows its
+      node, expanding the rows above it, and selection writes it
       with `replaceState`. Its words are English and Japanese. The browser
       tests open the file from disk in Chromium, Firefox and WebKit: the
       policy holds and refuses a style, a script and an image put in later,
@@ -587,14 +593,15 @@ As decided:
       element or shadow root, which are the kit's (DX12); the faces' licence
       is an HTML comment in the head; ids in the drawing are prefixed with
       the element's id; the focus ring and the selection are rectangles the
-      viewer draws round the node's bounds; Left folds a row and Right
-      unfolds it, a folded row's nodes faint in the drawing; choosing a
-      faint node, or a link to one, unfolds the rows above it; Enter and
-      Space select; `+` and `-` zoom; nothing moves by animation, so reduced motion
-      holds; the look is the reader's with a Dark button, not chosen in the
-      dialog; the drawing comes first, then the details and the outline on
-      the right, below on a narrow screen, so the tree is the first stop after
-      the buttons; where the panes are below the drawing, the wheel scrolls
+      viewer draws round the node's bounds; Left collapses a row and Right
+      expands it (that a collapsed row's nodes went faint in the drawing
+      was replaced on 6 December 2026: collapsing changes nothing there, as
+      in the app); Enter and Space select; `+` and `-` zoom; nothing moves
+      by animation, so reduced motion holds; the look is the reader's with
+      a Dark button, not chosen in the dialog; the drawing comes first,
+      then the details and the Argument Navigator on the right, below on a
+      narrow screen, the order they are seen in, so the details are one
+      stop back from the tree; where the panes are below the drawing, the wheel scrolls
       the page and Ctrl or ⌘ with it zooms; a node whose SACM id is
       another node's identifier has no link of its own, since the identifier
       is read first; the dialog offers "A file to send or open" and "A
@@ -631,7 +638,7 @@ As decided:
       hover after 300 ms, kept while the pointer is on the term or on it,
       pinned by a click or Enter, closed by Escape without moving the focus
       or by a click elsewhere (WCAG 1.4.13); the Glossary list is a pane
-      under the outline with a button that hides it, and prints. Words in
+      under the Argument Navigator with a button that hides it, and prints. Words in
       English and Japanese. The browser tests open the files from disk in
       Chromium, Firefox and WebKit: each option on and off, the toggletip by
       keyboard and pointer, a module opened by its compartment, the picker,
@@ -639,18 +646,41 @@ As decided:
       Choices of this step that no decision above makes, **proposed**:
       Descriptions is the element's description as the view draws it (T3,
       the app's "Description"), shown in the details, now labelled
-      Description, and in the outline; off, the data carries no statement
-      and the drawing still shows it, since the argument as drawn is always
-      there; the Element details and the Outline are not checkboxes, they
-      are always on; the glossary lists only the terms the views use; a term
-      is reached by keyboard in the details and the Glossary list, not in
-      the tree; a contract reference opens nothing (R15); a node drawn as
+      Description; off, the data carries no statement and the drawing still
+      shows it, since the argument as drawn is always there, and a row of the
+      Navigator of a node with no name says nothing beside its identifier;
+      the Element details and the Argument Navigator are not checkboxes,
+      they are always on; the glossary lists only the terms the views use; a
+      term is reached by keyboard in the details' description, and read in
+      the Glossary list, not in the tree; a contract reference opens nothing (R15); a node drawn as
       another package's element (A6) opens that package with itself
       selected; the picker clears the page's link; a link names an element
       whose identifier away elements share (they repeat it, Table 1:4-1),
       where X3 left it without one; the SACM details are the class, the
       declaration and the SACM id, in the reader's monospace, since the
       faces carry only what is drawn; Modules is on by default when offered.
+      **The Argument Navigator**, decided by the user on 6 December 2026:
+      the page's outline is replaced by the Argument Navigator, the toolbar's
+      Outline button its toggle, named in the app's words ("Argument
+      Navigator", 論証ナビゲーター). Its rows are the app's: the outline's
+      rows in the argument's order, a node by its name, or its statement
+      where it has no name, with its identifier after it, a second parent's
+      child a reference (↪, SP8), a chevron on each branch, every branch
+      expanded at first; no statement under a row, which the details show.
+      It is the one tree: X3's tree moved out of the drawing, which is a
+      region of its own whose arrows pan and whose `+` and `-` zoom, the
+      drawing one picture again (its role and title, DX4). Choosing a row
+      selects its node and pans it into view; a node selected in the drawing
+      or by a link selects its own row, expands the rows above it and
+      scrolls it into the Navigator's view; collapsing changes nothing in
+      the drawing. It looks like the app's tree, indent, chevrons and the
+      row selected, in the viewer's own style and `--af-*` colours, and
+      prints after the drawing with every row shown. The glossary is under
+      it. Choices of this part, **proposed**: a row's kind and marks are
+      said to a screen reader before its text, which the app's rows do not
+      show; a reference row chosen selects its node and keeps the keys
+      where they are; the drawing's region is named "Diagram" and the view's
+      title; the data's `outline` keeps its name and meaning.
 - [ ] **X5. The website kit** (DX12): the element and its attributes for
       #564, the `.zip`, the snippets and the Hugo shortcode, the user guide
       page. This repository's own documentation site (MkDocs) shows a sample

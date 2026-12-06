@@ -71,19 +71,19 @@ body {
 }
 .afv-body {
   display: grid;
-  grid-template-areas: 'stage details outline';
+  grid-template-areas: 'stage details navigator';
   grid-template-columns: minmax(0, 1fr) auto auto;
   min-height: 0;
 }
-/* The glossary (X4) under the outline, each scrolling on its own. */
+/* The glossary (X4) under the Argument Navigator, each scrolling on its own. */
 .afv-body.afv-has-glossary {
-  grid-template-areas: 'stage details outline' 'stage details glossary';
+  grid-template-areas: 'stage details navigator' 'stage details glossary';
   grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
 }
-.afv-has-glossary .afv-outline[hidden] + .afv-glossary {
+.afv-has-glossary .afv-navigator[hidden] + .afv-glossary {
   grid-row: 1 / -1;
 }
-.afv-has-glossary .afv-outline:has(+ .afv-glossary[hidden]) {
+.afv-has-glossary .afv-navigator:has(+ .afv-glossary[hidden]) {
   grid-row: 1 / -1;
 }
 .afv-glossary {
@@ -189,50 +189,101 @@ body {
 .afv-tip-definition {
   margin-top: 4px;
 }
-.afv-outline {
-  grid-area: outline;
-  width: 18rem;
+.afv-navigator {
+  grid-area: navigator;
+  /* As wide as the glossary under it, whose padding is at its sides: the rows' is in them. */
+  width: calc(18rem + 24px);
   overflow: auto;
-  padding: 8px 12px;
+  padding: 8px 0;
   border-left: 1px solid var(--af-secondary);
   background: var(--af-fill);
 }
-.afv-outline-title,
+.afv-navigator-title {
+  margin: 0 12px 8px;
+}
+.afv-navigator-title,
 .afv-details-title {
-  margin: 0 0 8px;
   font-size: 0.95rem;
   font-weight: 600;
 }
-.afv-outline-list {
+.afv-details-title {
+  margin: 0 0 8px;
+}
+/* The Argument Navigator's rows, as the app's tree draws them: indented by level, a chevron on a branch,
+   the row selected filled with an edge at its start (DX13, decided by the user on 6 December 2026). */
+.afv-tree {
   margin: 0;
-  padding-left: 1.1em;
+  padding: 0;
   list-style: none;
 }
-.afv-outline > .afv-outline-list {
-  padding-left: 0;
+.afv-row {
+  --afv-level: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 12px 0 calc(4px + (var(--afv-level) - 1) * 16px);
+  cursor: pointer;
 }
-.afv-outline-item {
-  margin: 4px 0;
+.afv-row[hidden] {
+  display: none;
 }
-.afv-outline-link {
-  color: var(--af-text);
-  text-decoration: none;
+.afv-row:hover {
+  background: var(--af-ground);
 }
-.afv-outline-link:hover .afv-outline-identifier,
-.afv-outline-link:focus-visible .afv-outline-identifier {
-  text-decoration: underline;
+.afv-row[aria-selected='true'] {
+  background: var(--af-module);
+  box-shadow: inset 3px 0 0 var(--af-line);
 }
-.afv-outline-kind,
-.afv-outline-repeated {
+.af-viewer .afv-row:focus-visible {
+  outline: 2px solid var(--af-text);
+  outline-offset: -2px;
+}
+.afv-row:focus:not(:focus-visible) {
+  outline: none;
+}
+.afv-row-toggle {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--af-secondary);
+}
+.afv-row[aria-expanded] > .afv-row-toggle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateX(-2px) rotate(-45deg);
+}
+.afv-row[aria-expanded='true'] > .afv-row-toggle::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+/* A 24px target (WCAG 2.5.8), reaching into the row's own indent. */
+.afv-row[aria-expanded] > .afv-row-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px -4px;
+}
+.afv-row-label.afv-case-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.afv-row-meta {
+  flex: none;
   color: var(--af-secondary);
   font-size: 0.85em;
+  white-space: nowrap;
 }
-.afv-outline-identifier {
-  font-weight: 600;
-}
-.afv-outline-statement {
-  margin: 2px 0 0;
-  color: var(--af-secondary);
+.afv-row-meta.af-mono {
+  font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
 }
 .afv-stage {
   grid-area: stage;
@@ -256,11 +307,8 @@ body {
 .afv-stage [data-node] {
   cursor: pointer;
 }
-.afv-stage [data-node]:focus {
-  outline: none;
-}
-.afv-faint {
-  opacity: 0.35;
+.af-viewer .afv-stage:focus-visible {
+  outline-offset: -2px;
 }
 /* In CSS pixels at every zoom: the focus is seen however small the drawing (DX13). */
 .afv-ring {
@@ -309,8 +357,7 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.afv-details-list dd.af-mono,
-.afv-outline-identifier.af-mono {
+.afv-details-list dd.af-mono {
   font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
 }
 /* The SACM details (X4) are not drawn, so the page's faces do not carry them: the reader's own. */
@@ -341,12 +388,12 @@ body {
 @media (max-width: 760px) {
   .afv-body,
   .afv-body.afv-has-glossary {
-    grid-template-areas: 'stage' 'details' 'outline' 'glossary';
+    grid-template-areas: 'stage' 'details' 'navigator' 'glossary';
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(55vh, 1fr) auto auto auto;
     overflow: auto;
   }
-  .afv-outline,
+  .afv-navigator,
   .afv-glossary,
   .afv-details {
     width: auto;
@@ -366,6 +413,14 @@ body {
   }
   .afv-tip {
     border-color: CanvasText;
+  }
+  .afv-row[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .af-viewer .afv-row[aria-selected='true']:focus-visible {
+    outline: 4px double CanvasText;
+    outline-offset: -4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -402,8 +457,8 @@ body {
     height: auto;
     max-height: 100vh;
   }
-  .afv-outline,
-  .afv-outline[hidden],
+  .afv-navigator,
+  .afv-navigator[hidden],
   .afv-glossary,
   .afv-glossary[hidden] {
     display: block;
@@ -411,5 +466,22 @@ body {
     border: 0;
     background: none;
     break-before: page;
+  }
+  /* The Navigator prints every row, as the text of the drawing above it. */
+  .afv-row,
+  .afv-row[hidden] {
+    display: flex;
+    min-height: 0;
+  }
+  .afv-row[aria-selected='true'] {
+    background: none;
+    box-shadow: none;
+  }
+  .afv-row-toggle {
+    display: none;
+  }
+  .afv-row-label.afv-case-text {
+    overflow: visible;
+    white-space: pre-wrap;
   }
 }

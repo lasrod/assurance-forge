@@ -11,10 +11,10 @@ import { describe, expect, it } from 'vitest';
 import { builds, buildsElement } from './build';
 import { distinctNodes, glossaryOf, isUnread, readData, statementParts, termLabel, viewsOf, type DiagramData, type DiagramNode, type Row } from './data';
 import { anchorOf, fragmentOf, nodeOfFragment } from './links';
-import { hiddenNodes, placeOf, reachable, step, unfoldTo } from './tree';
+import { placeOf, reachable, rowOfNode, step, toggle, unfoldTo } from './tree';
 import { fit, panBy, reveal, shows, viewBox, zoomAt, ZOOM_STEP } from './view';
 import { viewHolding } from './viewer';
-import { kindWords, nodeLabel, wordsFor } from './words';
+import { kindAndMarks, kindWords, rowLabel, wordsFor } from './words';
 
 const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
   id,
@@ -162,7 +162,7 @@ describe('links to a node (DX21)', () => {
   });
 });
 
-describe('the keyboard tree (DX13)', () => {
+describe('the Argument Navigator’s tree (DX13, decided on 6 December 2026)', () => {
   // G1 > (S1 > (G2, G3), C1); G3 again under C1's sibling as a reference.
   const rows: Row[] = [
     { node: 0, level: 1, reference: false },
@@ -197,7 +197,7 @@ describe('the keyboard tree (DX13)', () => {
     expect(step(rows, none, 3, 'ArrowLeft').at).toBe(1);
   });
 
-  it('from a row folding hides (a faint node clicked), unfolds to it and moves on from it', () => {
+  it('from a row collapsing hides, unfolds to it and moves on from it', () => {
     const folded = new Set([0, 1]);
     expect([...unfoldTo(rows, folded, 2)]).toEqual([]);
     expect(unfoldTo(rows, folded, 0)).toBe(folded);
@@ -220,10 +220,27 @@ describe('the keyboard tree (DX13)', () => {
     expect(placeOf(rows, 5)).toEqual({ position: 1, size: 1 });
   });
 
-  it('shows faint only the nodes no row reached shows', () => {
-    // G3 is still reached as the reference under C1.
-    expect([...hiddenNodes(rows, new Set([1]))]).toEqual([2]);
-    expect([...hiddenNodes(rows, new Set([0]))].sort()).toEqual([1, 2, 3, 4]);
+  it('selects a node on its own row, never a reference, with the rows above it expanded to show it', () => {
+    // G3 is listed twice: its own row under S1, and a reference under C1's sibling.
+    const collapsed = new Set([0, 1]);
+    const selected = rowOfNode(rows, collapsed, 3)!;
+    expect(selected.row).toBe(3);
+    expect([...selected.folded]).toEqual([]);
+    expect(reachable(rows, selected.folded)).toContain(3);
+    // A row not collapsed above it is left as it was, the same set.
+    expect(rowOfNode(rows, new Set([4]), 2)).toEqual({ row: 2, folded: new Set([4]) });
+    expect(rowOfNode(rows, none, 9)).toBeNull();
+  });
+
+  it('collapses and expands a row by its chevron, the keys moved to it when they were under it', () => {
+    const collapsed = toggle(rows, none, 1, 3);
+    expect([...collapsed.folded]).toEqual([1]);
+    expect(collapsed.at).toBe(1);
+    expect(toggle(rows, none, 1, 4)).toEqual({ at: 4, folded: new Set([1]) });
+    expect(toggle(rows, collapsed.folded, 1, 1)).toEqual({ at: 1, folded: new Set() });
+    // A leaf and a reference have no chevron to press.
+    expect(toggle(rows, none, 2, 0)).toEqual({ at: 0, folded: none });
+    expect(toggle(rows, none, 5, 0)).toEqual({ at: 0, folded: none });
   });
 });
 
@@ -287,13 +304,18 @@ describe('the words (DX23)', () => {
     expect(wordsFor('sv').goal).toBe('Goal');
   });
 
-  it('name a node by its kind, identifier, marks and text', () => {
+  it('label a row as the app’s Navigator does, its kind and marks said before it', () => {
     const en = wordsFor('en');
-    expect(nodeLabel(en, node('n', 'G1', { name: ' Safe ', undeveloped: true }))).toBe('Goal G1 (Undeveloped): Safe');
-    expect(nodeLabel(en, node('n', 'S1', { kind: 'strategy', statement: 'Argue' }))).toBe('Strategy S1: Argue');
+    expect(rowLabel(node('n', 'G1', { name: 'Safe', statement: 'The system is safe.' }))).toBe('Safe');
+    // No name, or the identifier again: the statement; neither: nothing beside the identifier.
+    expect(rowLabel(node('n', 'S1', { kind: 'strategy', statement: 'Argue' }))).toBe('Argue');
+    expect(rowLabel(node('n', 'G2', { name: ' G2 ', statement: 'Hazards are controlled.' }))).toBe('Hazards are controlled.');
+    expect(rowLabel(node('n', 'G3', { name: ' ' }))).toBe('');
+    expect(kindAndMarks(en, node('n', 'G1', { undeveloped: true }))).toBe('Goal (Undeveloped)');
+    expect(kindAndMarks(wordsFor('ja'), node('n', 'S1', { kind: 'strategy' }))).toBe('戦略');
     // To be supported by contract (M9); a page written before it was has no such field.
-    expect(nodeLabel(en, node('n', 'G2', { name: 'Braking', supportedByContract: true }))).toBe('Goal G2 (To be supported by contract): Braking');
-    expect(nodeLabel(wordsFor('ja'), node('n', 'G2', { name: '制動', supportedByContract: true }))).toBe('ゴール G2 (契約による支持予定): 制動');
+    expect(kindAndMarks(en, node('n', 'G2', { name: 'Braking', supportedByContract: true }))).toBe('Goal (To be supported by contract)');
+    expect(kindAndMarks(wordsFor('ja'), node('n', 'G2', { name: '制動', supportedByContract: true }))).toBe('ゴール (契約による支持予定)');
     expect(kindWords(en, { kind: 'goal', away: { module: 'M' } })).toBe('Away goal');
     expect(kindWords(wordsFor('ja'), { kind: 'goal', away: { module: 'M' } })).toBe('外部ゴール');
   });

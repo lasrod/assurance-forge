@@ -108,17 +108,20 @@ async function openedFromDisk(page: Page, path: string, hash = '') {
 }
 
 /** Tab until the focus is on what `is` says, at most 30 presses. */
-async function tabTo(page: Page, is: (element: Element) => boolean) {
+async function tabTo(page: Page, is: (element: Element) => boolean, key: 'Tab' | 'Shift+Tab' = 'Tab') {
   for (let presses = 0; presses < 30; presses++) {
     if (await page.evaluate(`(${is.toString()})(document.activeElement)`)) return;
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
   }
   throw new Error('not reached by Tab');
 }
 
-const treeItem = (page: Page, index: number) => page.locator(`#case g[data-node="${index}"]`);
+/** A node in the drawing. */
+const drawnNode = (page: Page, index: number) => page.locator(`#case .afv-stage g[data-node="${index}"]`);
+/** A node's own row in the Argument Navigator, not a reference to it. */
+const treeItem = (page: Page, index: number) => page.locator(`#case [role=treeitem][data-node="${index}"]:not(.afv-reference)`);
 /** A click on a node's top left, where its identifier is, clear of the terms and the compartment over it. */
-const clickNode = (page: Page, index: number) => treeItem(page, index).click({ position: { x: 8, y: 6 } });
+const clickNode = (page: Page, index: number) => drawnNode(page, index).click({ position: { x: 8, y: 6 } });
 const indexOf = (view: View, identifier: string) => view.nodes.findIndex((node) => node.identifier === identifier);
 
 test('each thing readers can see is in the file only when its checkbox is on, and is kept for the next export', async ({ page, context }, info) => {
@@ -209,12 +212,13 @@ test('a term’s definition is a toggletip: by keyboard with Escape, and by the 
   const tip = reader.locator('#case-tip');
   await expect(tip).toBeHidden();
 
-  // By keyboard: the tree, Enter for the details, Tab to the term, Enter to open, Escape to close.
+  // By keyboard: the Navigator, Enter for the details, back to the term, Enter to open, Escape to close.
   await tabTo(reader, (element) => element.getAttribute('role') === 'treeitem');
   const g1 = indexOf(data, 'G1');
   while ((await reader.evaluate(() => document.activeElement?.getAttribute('data-node'))) !== String(g1)) await reader.keyboard.press('ArrowDown');
   await reader.keyboard.press('Enter');
-  await tabTo(reader, (element) => element.classList.contains('afv-term'));
+  // The details are beside the Navigator, before it: back one stop and more.
+  await tabTo(reader, (element) => element.classList.contains('afv-term') && element.textContent === 'safety case', 'Shift+Tab');
   const term = reader.locator('#case .afv-term').first();
   await expect(term).toBeFocused();
   await expect(term).toHaveText('safety case');
@@ -297,10 +301,10 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await reader.locator(`#case .afv-hit-open[data-open="${away}"]`).click();
   await expect(picker).toHaveValue(String(braking));
   await expect(reader.locator('#case .afv-title')).toHaveText(modules[braking - 1].title);
-  // The drawing is the module's, not the whole case's, and the tree is named for it.
+  // The drawing is the module's, not the whole case's, and its region is named for it.
   const drawn = reader.locator('#case svg.af-diagram');
   await expect(drawn.locator('g.af-node')).toHaveCount(modules[braking - 1].nodes.length);
-  await expect(reader.getByRole('tree', { name: modules[braking - 1].title })).toBeVisible();
+  await expect(reader.getByRole('region', { name: `Diagram ${modules[braking - 1].title}` })).toBeVisible();
   const details = reader.locator('#case .afv-details');
   await expect(details.getByRole('heading')).toContainText('BG1');
   const selected = reader.locator('#case [aria-selected=true]');
@@ -318,7 +322,7 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await reader.keyboard.press('Enter');
   const opener = details.getByRole('button', { name: 'Open module Braking' });
   await expect(opener).toBeVisible();
-  await tabTo(reader, (element) => element.classList.contains('afv-open-module'));
+  await tabTo(reader, (element) => element.classList.contains('afv-open-module'), 'Shift+Tab');
   await reader.keyboard.press('Enter');
   await expect(picker).toHaveValue(String(braking));
   await expect(selected).toBeFocused();

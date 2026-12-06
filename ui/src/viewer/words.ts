@@ -15,7 +15,8 @@ const en = {
   panRight: 'Pan right',
   panUp: 'Pan up',
   panDown: 'Pan down',
-  outline: 'Outline',
+  navigator: 'Argument Navigator',
+  drawing: 'Diagram {title}',
   details: 'Details',
   close: 'Close',
   dark: 'Dark',
@@ -37,7 +38,7 @@ const en = {
   uninstantiated: 'Uninstantiated',
   public: 'Public',
   supportedByContract: 'To be supported by contract',
-  repeated: 'repeated',
+  reference: 'also under this parent; its own row is elsewhere in the tree',
   goal: 'Goal',
   strategy: 'Strategy',
   solution: 'Solution',
@@ -50,6 +51,7 @@ const en = {
   away: 'Away {kind}',
   zoomLevel: 'Zoom {percent}%',
   hint: 'Arrow keys move between elements; Enter shows the details.',
+  panHint: 'Arrow keys pan the diagram; + and − zoom.',
   noSuchNode: 'This diagram has no element {name}.',
   refusedFormat: 'This file does not hold a diagram this viewer can show.',
   refusedVersion: 'This diagram is of format version {version}, which this viewer cannot show. Export it again, or open it with the viewer of that version.',
@@ -66,7 +68,8 @@ const ja: Words = {
   panRight: '右へ移動',
   panUp: '上へ移動',
   panDown: '下へ移動',
-  outline: 'アウトライン',
+  navigator: '論証ナビゲーター',
+  drawing: 'ダイアグラム {title}',
   details: '詳細',
   close: '閉じる',
   dark: 'ダーク',
@@ -88,7 +91,7 @@ const ja: Words = {
   uninstantiated: '未具体化',
   public: '公開',
   supportedByContract: '契約による支持予定',
-  repeated: '再掲',
+  reference: 'この親の下にも。本来の行はツリーの別の場所',
   goal: 'ゴール',
   strategy: '戦略',
   solution: 'ソリューション',
@@ -101,6 +104,7 @@ const ja: Words = {
   away: '外部{kind}',
   zoomLevel: '{percent}% 表示',
   hint: '矢印キーで要素を移動し、Enter で詳細を表示します。',
+  panHint: '矢印キーでダイアグラムを動かし、+ と − で拡大・縮小します。',
   noSuchNode: 'このダイアグラムに要素 {name} はありません。',
   refusedFormat: 'このファイルには、このビューアーで表示できるダイアグラムがありません。',
   refusedVersion: 'このダイアグラムは形式バージョン {version} で、このビューアーでは表示できません。もう一度書き出すか、そのバージョンのビューアーで開いてください。',
@@ -125,15 +129,24 @@ export function kindWords(words: Words, node: Pick<DiagramNode, 'kind' | 'away'>
   return fill(words.away, { kind: words === ja ? kind : kind.toLowerCase() });
 }
 
-/** What a node is called to a screen reader and in the details' heading: its kind, identifier and name, or statement when it has no name. */
-export function nodeLabel(words: Words, node: DiagramNode): string {
-  const text = (node.name?.trim() || node.statement?.trim()) ?? '';
+/** What a Navigator's row says of its node to a screen reader before its text, which the drawing shows: its kind and marks. */
+export function kindAndMarks(words: Words, node: Pick<DiagramNode, 'kind' | 'away' | 'undeveloped' | 'supportedByContract' | 'uninstantiated'>): string {
   const marks = [
     node.undeveloped ? words.undeveloped : null,
     node.supportedByContract ? words.supportedByContract : null,
     node.uninstantiated ? words.uninstantiated : null,
   ].filter(Boolean);
-  const head = [kindWords(words, node), node.identifier.trim()].filter(Boolean).join(' ');
-  const withMarks = marks.length > 0 ? `${head} (${marks.join(', ')})` : head;
-  return text ? `${withMarks}: ${text}` : withMarks;
+  const kind = kindWords(words, node);
+  return marks.length > 0 ? `${kind} (${marks.join(', ')})` : kind;
+}
+
+/**
+ * What a row of the Argument Navigator says beside its identifier, as the
+ * app's does: the node's name, else its statement, else nothing; a name that
+ * is the identifier again, or only spaces, says nothing more.
+ */
+export function rowLabel(node: Pick<DiagramNode, 'identifier' | 'name' | 'statement'>): string {
+  const name = node.name && node.name.trim() !== '' && node.name.trim() !== node.identifier.trim() ? node.name : null;
+  const text = name || node.statement || '';
+  return text.trim() === node.identifier.trim() ? '' : text;
 }

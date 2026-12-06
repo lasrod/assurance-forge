@@ -1,9 +1,10 @@
 // File ▸ Export ▸ Interactive Diagram… (X3 of docs/roadmap/diagram-export.md):
 // the browser downloads `<case>.html`, one file with the viewer, its faces and
 // the drawing as data, which is then opened from disk. Its policy holds and no
-// request leaves it (DX14); the tree is walked by keyboard and details open
-// (DX13); pan, zoom and fit work by buttons, pointer and wheel; light and dark
-// both draw; and a link to a node selects it (DX21).
+// request leaves it (DX14); the Argument Navigator is walked by keyboard,
+// shares the selection with the drawing and details open (DX13); pan, zoom and
+// fit work by buttons, pointer, wheel and keys; light and dark both draw; and a
+// link to a node selects it (DX21).
 
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -80,7 +81,9 @@ test('Interactive Diagram… downloads one page that opens from disk, holds its 
 
   const reader = await context.newPage();
   const { violations, outside } = await openedFromDisk(reader, file.path);
-  await expect(reader.locator('#case [role=treeitem]')).toHaveCount(drawn);
+  await expect(reader.locator('#case .afv-stage g[data-node]')).toHaveCount(drawn);
+  // The Argument Navigator lists every row of the outline, a reference among them (SP8).
+  await expect(reader.locator('#case [role=tree] [role=treeitem]')).toHaveCount(dataOf(file.html).outline.length);
   // Its faces are its own, loaded from the file.
   const faces = await reader.evaluate(() => [...document.fonts].map((face) => `${face.family.replaceAll('"', '')} ${face.status}`));
   expect(faces.length).toBeGreaterThan(0);
@@ -123,74 +126,182 @@ test('Interactive Diagram… downloads one page that opens from disk, holds its 
   await reader.screenshot({ path: info.outputPath('page.png') });
 });
 
-test('the tree is walked by keyboard, details open with Enter and close with Escape', async ({ page, context }, info) => {
+test('the Argument Navigator is walked by keyboard, details open with Enter and close with Escape', async ({ page, context }, info) => {
   await opened(page, 'sacm_example_core_argument.sacm.xmi');
   const file = await exported(page, info);
   const data = dataOf(file.html);
   const reader = await context.newPage();
   await reader.setViewportSize({ width: 1280, height: 800 });
   await openedFromDisk(reader, file.path);
-  const focusedLabel = () => reader.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
-  // One tab stop after the buttons: the first row of the tree.
+  const navigator = reader.getByRole('navigation', { name: 'Argument Navigator' });
+  await expect(navigator.getByRole('tree', { name: 'Argument Navigator' })).toBeVisible();
+  const focusedRow = () => reader.evaluate(() => document.activeElement?.getAttribute('data-row'));
+  // One tab stop for the tree: its first row.
   let tabs = 0;
-  while ((await reader.evaluate(() => document.activeElement?.getAttribute('role'))) !== 'treeitem' && tabs < 20) {
+  while ((await reader.evaluate(() => document.activeElement?.getAttribute('role'))) !== 'treeitem' && tabs < 30) {
     await reader.keyboard.press('Tab');
     tabs += 1;
   }
-  const first = data.nodes[data.outline[0].node];
-  expect(await focusedLabel()).toContain(first.identifier);
+  expect(await focusedRow()).toBe('0');
   const focused = reader.locator('#case [role=treeitem][tabindex="0"]');
+  await expect(focused).toHaveCount(1);
   await expect(focused).toHaveAttribute('aria-level', '1');
-  await expect(reader.locator('#case [role=treeitem][tabindex="0"]')).toHaveCount(1);
-  // The ring is two CSS pixels at every zoom, the fitted drawing's too.
+  const first = data.nodes[data.outline[0].node];
+  await expect(focused.locator('.afv-row-meta')).toHaveText(first.identifier);
+  // The row says its node's name, not its statement, as the app's Navigator does.
+  if (first.name && first.name !== first.identifier) await expect(focused.locator('.afv-row-label')).toContainText(first.name);
+  if (first.statement && first.name) await expect(focused).not.toContainText(first.statement);
+  // While the tree has the focus, its row's node is ringed in the drawing: two CSS pixels at every zoom.
+  await expect(reader.locator('#case .afv-ring')).toBeVisible();
   expect(await reader.locator('#case .afv-ring').evaluate((ring) => getComputedStyle(ring).vectorEffect)).toBe('non-scaling-stroke');
+  // The focus is seen: two pixels, in the text's colour.
+  expect(await focused.evaluate((row) => [getComputedStyle(row).outlineStyle, getComputedStyle(row).outlineWidth])).toEqual(['solid', '2px']);
 
-  // Down to the second row, Up back, Right in, Left out.
+  // Down to the second row, Left to its parent, Left collapses, Right expands, Right in.
   await reader.keyboard.press('ArrowDown');
-  const second = data.nodes[data.outline[1].node];
-  expect(await focusedLabel()).toContain(second.identifier);
+  expect(await focusedRow()).toBe('1');
   await expect(focused).toHaveAttribute('aria-level', String(data.outline[1].level));
   await reader.keyboard.press('ArrowLeft');
-  expect(await focusedLabel()).toContain(first.identifier);
+  expect(await focusedRow()).toBe('0');
   await reader.keyboard.press('ArrowLeft');
   await expect(focused).toHaveAttribute('aria-expanded', 'false');
+  const second = reader.locator('#case [role=treeitem][data-row="1"]');
+  await expect(second).toBeHidden();
+  // Collapsing fades nothing in the drawing.
+  expect(await reader.locator('#case .afv-stage g[data-node]').evaluateAll((all) => all.filter((each) => getComputedStyle(each).opacity !== '1').length)).toBe(0);
   await reader.keyboard.press('ArrowRight');
   await expect(focused).toHaveAttribute('aria-expanded', 'true');
+  await expect(second).toBeVisible();
   await reader.keyboard.press('ArrowRight');
-  expect(await focusedLabel()).toContain(second.identifier);
+  expect(await focusedRow()).toBe('1');
   await reader.keyboard.press('End');
-  const last = data.nodes[data.outline[data.outline.length - 1].node];
-  expect(await focusedLabel()).toContain(last.identifier);
+  expect(await focusedRow()).toBe(String(data.outline.length - 1));
   await reader.keyboard.press('Home');
+  expect(await focusedRow()).toBe('0');
 
-  // Enter shows the details; the link names the node; Escape closes them and keeps the focus.
+  // Enter shows the details and selects the row; the link names the node; Escape closes them and keeps the focus.
   await reader.keyboard.press('ArrowDown');
   await reader.keyboard.press('Enter');
   const details = reader.locator('#case .afv-details');
+  const node = data.nodes[data.outline[1].node];
   await expect(details).toBeVisible();
-  await expect(details.getByRole('heading')).toContainText(second.identifier);
-  if (second.statement) await expect(details).toContainText(second.statement);
-  await expect(focused).toHaveAttribute('aria-selected', 'true');
-  expect(await reader.evaluate(() => location.hash)).toBe(`#case.${encodeURIComponent(second.identifier)}`);
+  await expect(details.getByRole('heading')).toContainText(node.identifier);
+  if (node.statement) await expect(details).toContainText(node.statement);
+  await expect(second).toHaveAttribute('aria-selected', 'true');
+  await expect(reader.locator('#case [aria-selected=true]')).toHaveCount(1);
+  expect(await reader.evaluate(() => location.hash)).toBe(`#case.${encodeURIComponent(node.identifier)}`);
   // The node selected is in view, clear of the details.
   const [x, y, width, height] = await viewBox(reader);
-  const [bx, by, bw, bh] = second.bounds;
+  const [bx, by, bw, bh] = node.bounds;
   expect(bx >= x && by >= y && bx + bw <= x + width && by + bh <= y + height).toBe(true);
-  await reader.screenshot({ path: info.outputPath('details.png') });
+  await reader.screenshot({ path: info.outputPath('navigator-keyboard.png') });
   await reader.keyboard.press('Escape');
   await expect(details).toBeHidden();
-  expect(await focusedLabel()).toContain(second.identifier);
+  expect(await focusedRow()).toBe('1');
+  // Space selects too.
+  await reader.keyboard.press('Space');
+  await expect(details).toBeVisible();
+});
 
-  // A node folding hides is faint; clicking it unfolds to it, and the keys go on from it.
-  await reader.keyboard.press('Home');
-  await reader.keyboard.press('ArrowLeft');
-  const secondNode = reader.locator(`#case g[data-node="${data.outline[1].node}"]`);
-  await expect(secondNode).toHaveClass(/afv-faint/);
-  await secondNode.click();
-  await expect(secondNode).not.toHaveClass(/afv-faint/);
-  await expect(reader.locator(`#case g[data-node="${data.outline[0].node}"]`)).toHaveAttribute('aria-expanded', 'true');
-  await reader.keyboard.press('ArrowDown');
-  expect(await focusedLabel()).toContain(data.nodes[data.outline[2].node].identifier);
+test('the Argument Navigator and the drawing share the selection, and a link opens the rows above its node', async ({ page, context }, info) => {
+  await opened(page, 'assurance-forge-example.sacm.xmi');
+  const file = await exported(page, info);
+  const data = dataOf(file.html);
+  const reader = await context.newPage();
+  await reader.setViewportSize({ width: 1280, height: 800 });
+  await openedFromDisk(reader, file.path);
+  const row = (index: number) => reader.locator(`#case [role=treeitem][data-row="${index}"]`);
+  const chevron = (index: number) => row(index).locator('.afv-row-toggle');
+  const ownRow = (node: number) => data.outline.findIndex((each) => each.node === node && !each.reference);
+  // Every branch starts expanded, as the app's do.
+  const branches = await reader.locator('#case [role=treeitem][aria-expanded]').count();
+  expect(branches).toBeGreaterThan(0);
+  await expect(reader.locator('#case [role=treeitem][aria-expanded=false]')).toHaveCount(0);
+
+  // The chevron collapses and expands its row, and selects nothing.
+  await chevron(0).click();
+  await expect(row(0)).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(1)).toBeHidden();
+  await expect(reader.locator('#case [aria-selected=true]')).toHaveCount(0);
+  await expect(reader.locator('#case .afv-details')).toBeHidden();
+  await chevron(0).click();
+  await expect(row(0)).toHaveAttribute('aria-expanded', 'true');
+  await expect(row(1)).toBeVisible();
+
+  // From the drawing to the Navigator: a node clicked under a collapsed row selects its own row, opens the
+  // rows above it and scrolls it into view.
+  // The last row of its own under the first root, as deep as the first root's rows go.
+  let end = 1;
+  while (end < data.outline.length && data.outline[end].level > 1) end += 1;
+  let deep = end - 1;
+  while (deep > 1 && data.outline[deep].reference) deep -= 1;
+  expect(data.outline[deep].level).toBeGreaterThan(1);
+  const deepNode = data.outline[deep].node;
+  await chevron(0).click();
+  await expect(row(deep)).toBeHidden();
+  const drawn = reader.locator(`#case .afv-stage g[data-node="${deepNode}"]`);
+  await reader.getByRole('button', { name: 'Fit to view' }).click();
+  const box = (await drawn.boundingBox())!;
+  await reader.mouse.click(box.x + 8, box.y + 6);
+  await expect(row(deep)).toBeVisible();
+  await expect(row(deep)).toHaveAttribute('aria-selected', 'true');
+  await expect(row(0)).toHaveAttribute('aria-expanded', 'true');
+  const inPane = async (index: number) => {
+    const pane = (await reader.locator('#case .afv-navigator').boundingBox())!;
+    const shown = (await row(index).boundingBox())!;
+    return shown.y >= pane.y - 1 && shown.y + shown.height <= pane.y + pane.height + 1;
+  };
+  await expect.poll(() => inPane(deep)).toBe(true);
+  await reader.screenshot({ path: info.outputPath('navigator-from-drawing.png') });
+
+  // From the Navigator to the drawing: a row clicked selects its node, marks it and moves it into view.
+  const top = data.nodes[data.outline[0].node];
+  await row(0).click();
+  await expect(row(0)).toHaveAttribute('aria-selected', 'true');
+  await expect(row(deep)).toHaveAttribute('aria-selected', 'false');
+  await expect(reader.locator('#case .afv-details').getByRole('heading')).toContainText(top.identifier);
+  const mark = reader.locator('#case .afv-selection');
+  await expect(mark).toBeVisible();
+  expect(Number(await mark.getAttribute('x'))).toBeCloseTo(top.bounds[0] - 3, 1);
+  expect(Number(await mark.getAttribute('y'))).toBeCloseTo(top.bounds[1] - 3, 1);
+  await expect
+    .poll(async () => {
+      const [x, y, width, height] = await viewBox(reader);
+      const [bx, by, bw, bh] = top.bounds;
+      return bx >= x && by >= y && bx + bw <= x + width && by + bh <= y + height;
+    })
+    .toBe(true);
+
+  // A link to a node whose rows are collapsed opens them and selects its row (DX21).
+  await chevron(0).click();
+  await expect(row(deep)).toBeHidden();
+  const target = data.nodes[deepNode];
+  await reader.evaluate((hash) => (location.hash = hash), `#case.${encodeURIComponent(target.identifier)}`);
+  await expect(row(deep)).toBeVisible();
+  await expect(row(deep)).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => inPane(deep)).toBe(true);
+  expect(ownRow(deepNode)).toBe(deep);
+
+  // The drawing is a region of its own whose arrows pan and whose + zooms.
+  const stage = reader.getByRole('region', { name: `Diagram ${data.title}` });
+  await stage.focus();
+  const before = await viewBox(reader);
+  await reader.keyboard.press('ArrowRight');
+  expect((await viewBox(reader))[0]).toBeGreaterThan(before[0]);
+  await reader.keyboard.press('+');
+  expect((await viewBox(reader))[2]).toBeLessThan(before[2]);
+
+  // Printed, every row shows, the collapsed ones too, after the drawing.
+  await chevron(0).click();
+  await expect(row(1)).toBeHidden();
+  await reader.emulateMedia({ media: 'print' });
+  for (const index of [1, deep]) await expect(row(index)).toBeVisible();
+  const visible = await reader.locator('#case [role=treeitem]').evaluateAll((all) => all.filter((each) => (each as HTMLElement).offsetParent !== null).length);
+  expect(visible).toBe(data.outline.length);
+  const drawing = (await reader.locator('#case .afv-stage').boundingBox())!;
+  const navigatorBox = (await reader.locator('#case .afv-navigator').boundingBox())!;
+  expect(navigatorBox.y).toBeGreaterThanOrEqual(drawing.y + drawing.height - 1);
+  await reader.emulateMedia({ media: 'screen' });
 });
 
 test('pan, zoom and fit work by buttons, by dragging and by the wheel', async ({ page, context }, info) => {
@@ -259,10 +370,10 @@ test('light and dark both draw, by the reader’s choice and by the page’s but
   await reader.emulateMedia({ colorScheme: 'light' });
   await dark.click();
   expect(await ground()).toBe('rgb(10, 13, 18)');
-  // Printed, the controls go and the outline follows the drawing.
+  // Printed, the controls go and the Argument Navigator follows the drawing.
   await reader.emulateMedia({ media: 'print' });
   await expect(reader.getByRole('group', { name: 'Diagram controls' })).toBeHidden();
-  await expect(reader.locator('#case .afv-outline')).toBeVisible();
+  await expect(reader.locator('#case .afv-navigator')).toBeVisible();
 });
 
 test('a link to a node selects it and shows it; choosing another writes its link', async ({ page, context }, info) => {
@@ -278,7 +389,7 @@ test('a link to a node selects it and shows it; choosing another writes its link
   const details = reader.locator('#case .afv-details');
   await expect(details.getByRole('heading')).toContainText(target.identifier);
   await expect(reader.locator('#case [aria-selected=true]')).toHaveCount(1);
-  await expect(reader.locator('#case [aria-selected=true]')).toHaveAttribute('aria-label', new RegExp(target.identifier));
+  await expect(reader.locator('#case [aria-selected=true] .afv-row-meta')).toHaveText(target.identifier);
   await expect
     .poll(async () => {
       const [x, y, width, height] = await viewBox(reader);
@@ -286,9 +397,9 @@ test('a link to a node selects it and shows it; choosing another writes its link
       return bx >= x && by >= y && bx + bw <= x + width && by + bh <= y + height;
     })
     .toBe(true);
-  // A link from the outline selects its node, and the page's address names it.
+  // A row of the Argument Navigator selects its node, and the page's address names it.
   const other = data.nodes[data.outline[0].node];
-  await reader.locator('#case .afv-outline').getByRole('link', { name: new RegExp(`\\b${other.identifier}\\b`) }).first().click();
+  await reader.locator('#case [role=treeitem][data-row="0"]').click();
   await expect(details.getByRole('heading')).toContainText(other.identifier);
   expect(await reader.evaluate(() => location.hash)).toBe(`#case.${encodeURIComponent(other.identifier)}`);
   // A link to no node says so.
