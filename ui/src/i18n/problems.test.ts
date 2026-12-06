@@ -64,6 +64,33 @@ describe('problem words', () => {
     expect(wordProblem(three, 'en')).toBe('Circular support: Goal G1, Strategy S1, Goal G2 support each other, so none of them is established.');
   });
 
+  it('words a cycle across modules of one and of several, and a supported goal a contract cites (K4)', () => {
+    const one = problem({ code: 'AF-GSN-025', requirement: 'GSN3-MOD-014', elements: [element('g', 'G1', 'goal')] });
+    expect(wordProblem(one, 'en')).toBe('Circular support across modules: Goal G1 supports itself through away elements, references or contracts.');
+    expect(wordProblem(one, 'ja')).toBe('モジュールをまたぐ循環した支持：ゴール G1 が外部要素・参照・契約を通じて自分自身を支持しています。');
+    const two = problem({
+      code: 'AF-GSN-025',
+      requirement: 'GSN3-MOD-014',
+      elements: [element('a', '[Vehicle]G1', 'goal'), element('b', '[Braking]G1', 'goal')],
+    });
+    expect(wordProblem(two, 'en')).toBe(
+      'Circular support across modules: Goal [Vehicle]G1, Goal [Braking]G1 support each other through away elements, references or contracts.',
+    );
+    expect(wordProblem(two, 'ja')).toBe('モジュールをまたぐ循環した支持：ゴール [Vehicle]G1、ゴール [Braking]G1 が外部要素・参照・契約を通じて互いを支持しています。');
+    const supported = problem({
+      code: 'AF-GSN-026',
+      requirement: 'GSN3-MOD-014',
+      arguments: [{ name: 'contract', value: { type: 'text', value: 'BrakingContract' } }],
+      elements: [element('G2', 'G2', 'goal'), element('top', 'G2', 'goal')],
+    });
+    expect(wordProblem(supported, 'en')).toBe(
+      'Goal G2 is supported in its own module, yet the contract module BrakingContract cites it as a goal requiring support.',
+    );
+    expect(wordProblem(supported, 'ja')).toBe(
+      'ゴール G2 は自身のモジュールで支持されていますが、契約モジュール BrakingContract が支持を要するゴールとして引用しています。',
+    );
+  });
+
   it('names an element the diagram does not draw by its SACM id', () => {
     const unplaced = problem({ code: 'AF-VIEW-003', source: 'diagram', severity: 'info', elements: [element('ref_9', null, null)] });
     expect(wordProblem(unplaced, 'en')).toBe('ref_9 is neither plainly evidence nor plainly context: it is drawn neutral.');
