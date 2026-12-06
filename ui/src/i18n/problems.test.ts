@@ -148,8 +148,8 @@ describe('problem words', () => {
 
   it('has words for every GSN rule in both languages', () => {
     // AF-GSN-011 to 013: the Pattern Extension's (PT12); 014 to 016 the
-    // Modular Extension's (modular plan M5, M7).
-    for (let n = 1; n <= 16; n += 1) {
+    // Modular Extension's (modular plan M5, M7), 017 to 020 too (M8, M9).
+    for (let n = 1; n <= 20; n += 1) {
       const code = `AF-GSN-${String(n).padStart(3, '0')}`;
       const twoElements = problem({ code, elements: [element('x', 'X1', 'goal'), element('y', 'Y1', 'goal')] });
       for (const language of ['en', 'ja'] as const) {
@@ -192,6 +192,6 @@ describe('the problems of the registers and the glossary (step 4)', () => {
 
   it('words the CSE register’s', () => {
     const g3 = problem({ source: 'cse', code: 'AF-REG-004', elements: [element('G3', 'G3', 'goal')] });
-    expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped.');
+    expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.');
   });
 });

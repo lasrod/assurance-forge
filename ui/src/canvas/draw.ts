@@ -1116,6 +1116,18 @@ function drawNode(
         context.fill();
         context.stroke();
       }
+    } else if (decorator.type === 'contract') {
+      // GSN's to-be-supported-by-contract decorator (Table 1:4-1): a
+      // miniature contract module symbol, tab above at the left and below
+      // at the right, under the goal; outlined and unshaded as the public
+      // decorator is.
+      for (const rect of [decorator.tabs[0], decorator.tabs[1], decorator.symbol]) {
+        context.beginPath();
+        context.rect(rect.x, rect.y, rect.width, rect.height);
+        context.fillStyle = palette.ground;
+        context.fill();
+        context.stroke();
+      }
     } else if (!far) {
       context.fillStyle = palette.text;
       context.font = `600 ${decorator.size}px ${families.text}`;

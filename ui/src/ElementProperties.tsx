@@ -41,7 +41,7 @@ export interface MarkOutcome {
 }
 
 /** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`, and answers what the core made of it. */
-export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string) => Promise<MarkOutcome>;
+export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract?: boolean) => Promise<MarkOutcome>;
 
 /** The undeveloped mark the checkbox asked for, of the element `id` at the revision `revision`. */
 export interface Marking {
@@ -109,11 +109,12 @@ const RELATIONSHIPS: Record<EdgeKind, MessageKey> = {
   neutral: 'relNeutral',
 };
 
-/** The GSN kind in words, and whether it is undeveloped. */
-export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'acpDescription'>, t: T): string {
+/** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
+export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription'>, t: T): string {
   // A confidence Claim an ACP shows: not a node of the argument.
   if (details.acpDescription) return t('acpDescription');
   const kind = t(KINDS[details.kind]);
+  if (details.supportedByContract) return t('kindSupportedByContract', { kind });
   return details.undeveloped ? t('kindUndeveloped', { kind }) : kind;
 }
 
@@ -706,7 +707,9 @@ function ElementSection({
     const asked: Marking = { id: details.id, revision, undeveloped: to, made: null };
     setMarking(asked);
     const answered = (made: number | null) => setMarking((now) => (now !== asked ? now : made !== null ? { ...asked, made } : null));
-    onUndeveloped(details.id, to, revision, details.identifier).then(
+    // Marking a Goal to be supported by contract undeveloped replaces that
+    // mark (GSN v3 Table 1:4-1): the status says so.
+    onUndeveloped(details.id, to, revision, details.identifier, to && details.supportedByContract).then(
       ({ outcome, revision: made }) => answered(outcome === 'applied' ? made : null),
       () => answered(null),
     );
@@ -849,8 +852,23 @@ function ElementSection({
                 onChange={(event) => markUndeveloped(event.target.checked)}
               />
               <p className="datum-meta af-undeveloped-hint">
-                {t(!details.supported ? 'undevelopedHint' : undeveloped ? 'undevelopedStale' : 'undevelopedSupported')}
+                {t(
+                  details.supportedByContract && !undeveloped
+                    ? 'undevelopedContract'
+                    : !details.supported
+                      ? 'undevelopedHint'
+                      : undeveloped
+                        ? 'undevelopedStale'
+                        : 'undevelopedSupported',
+                )}
               </p>
+            </div>
+          )}
+          {/* The to-be-supported-by-contract decorator (R29, MX18): set and cleared from the goal's menu. */}
+          {details.supportedByContract && (
+            <div className="af-text-property" data-testid="element-supported-by-contract">
+              <span className="af-text-label">{t('propertySupportedByContract')}</span>
+              <p className="datum-meta">{t('supportedByContractHint')}</p>
             </div>
           )}
           {/* The public decorator (R26, MX16): set and cleared from the node's menu. */}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AddChoice, ElementDetails, ElementKind, RemovalCiter } from './core/Core';
-import { addItems, citerNames, publicOffered, refusalText } from './addMenu';
+import { addItems, citerNames, contractOffered, publicOffered, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -97,5 +97,28 @@ describe('a node menu’s public item (W67, MX16)', () => {
       'Away elements cite it through its module’s interface: BA1 (Vehicle). Remove them first.',
     );
     expect(refusalText('AF-EDIT-072', 'goal', ja, citerNames(cited!.citedBy, ja))).toContain('BA1 (Vehicle)');
+  });
+});
+
+describe('a node menu’s to-be-supported-by-contract item (W70, MX18)', () => {
+  const details = (kind: string, supportedByContract: boolean, supportedByContractRefusal: string | null, undeveloped = false) =>
+    ({ id: 'G2', identifier: 'G2', kind, acpDescription: false, undeveloped, supportedByContract, supportedByContractRefusal }) as unknown as ElementDetails;
+
+  it('offers to mark a goal that can be, saying whether it replaces the undeveloped mark, and to clear a marked one', () => {
+    expect(contractOffered(details('goal', false, null))).toEqual({ marked: false, identifier: 'G2', undeveloped: false });
+    expect(contractOffered(details('goal', false, null, true))).toEqual({ marked: false, identifier: 'G2', undeveloped: true });
+    expect(contractOffered(details('goal', true, null))).toEqual({ marked: true, identifier: 'G2', undeveloped: false });
+  });
+
+  it('offers nothing where the core refuses it: a supported, away or counter goal, or another kind', () => {
+    for (const code of ['AF-EDIT-077', 'AF-EDIT-067', 'AF-EDIT-078']) expect(contractOffered(details('goal', false, code))).toBeNull();
+    expect(contractOffered(details('strategy', false, 'AF-EDIT-078'))).toBeNull();
+    expect(contractOffered({ ...details('goal', false, null), acpDescription: true } as unknown as ElementDetails)).toBeNull();
+    expect(contractOffered(null)).toBeNull();
+  });
+
+  it('words the refusals in both languages', () => {
+    expect(refusalText('AF-EDIT-077', 'goal', en)).toBe('A goal to be supported by contract has no support in its own module: clear the mark first to develop it here.');
+    expect(refusalText('AF-EDIT-078', 'goal', ja)).toBe('契約による支持予定にできるのはゴールだけで、反論ゴールはできません。');
   });
 });

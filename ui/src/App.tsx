@@ -13,7 +13,7 @@ import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AcpRemoval, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, ElementKind, LineEnds, LineRemoval, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, PacketResult, Problem, PublicNarrowing, Removal, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, kindName, publicOffered, refusalText, type PublicOffer } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
@@ -154,6 +154,8 @@ const REMOVE_MODULE = 'remove-module';
 const UNINSTANTIATED = 'uninstantiated';
 /** The menu item that makes a node public, or private (W67, MX16). */
 const PUBLIC = 'public';
+/** The menu item that marks a Goal to be supported by contract, or clears the mark (W70, MX18). */
+const CONTRACT = 'supported-by-contract';
 /** A line's ball (W55): the submenu, and its choices by this prefix and `none`, `many` or `optional`. */
 const MULTIPLICITY = 'multiplicity';
 const MULTIPLICITY_CHOICE = 'multiplicity:';
@@ -342,7 +344,18 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'challengeMoved':
       return { text: t('challengeMoved', { identifier: state.identifier, to: state.to }) };
     case 'undevelopedSet':
-      return { text: t(state.undeveloped ? 'markedUndeveloped' : 'clearedUndeveloped', { identifier: state.identifier }) };
+      return {
+        text: t(state.undeveloped ? (state.wasContract ? 'markedUndevelopedReplaced' : 'markedUndeveloped') : 'clearedUndeveloped', {
+          identifier: state.identifier,
+        }),
+      };
+    case 'contractSet':
+      return {
+        text: t(
+          state.supportedByContract ? (state.wasUndeveloped ? 'markedSupportedByContractReplaced' : 'markedSupportedByContract') : 'clearedSupportedByContract',
+          { identifier: state.identifier },
+        ),
+      };
     case 'uninstantiatedSet':
       return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
     case 'publicSet':
@@ -1203,6 +1216,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // A pattern file (R24): the pattern editor's commands are offered (TP19).
   const isPattern = doc.pattern !== null;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, repair: repairWith, renumber: renumberWith } = doc;
+  const { setSupportedByContract: setSupportedByContractWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
   const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
@@ -1212,11 +1226,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
-    async (id: string, undeveloped: boolean, revision: number, identifier: string): Promise<MarkOutcome> => {
+    async (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract = false): Promise<MarkOutcome> => {
       let made: number | null = null;
-      const outcome = await setUndevelopedWith(id, undeveloped, revision, identifier, followEdit, (at) => {
-        made = at;
-      });
+      const outcome = await setUndevelopedWith(
+        id,
+        undeveloped,
+        revision,
+        identifier,
+        followEdit,
+        (at) => {
+          made = at;
+        },
+        wasContract,
+      );
       return { outcome, revision: made };
     },
     [setUndevelopedWith, followEdit],
@@ -1226,6 +1248,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null) =>
       setUninstantiatedWith(id, uninstantiated, revision, identifier, about, followEdit),
     [setUninstantiatedWith, followEdit],
+  );
+  /** The to-be-supported-by-contract mark of a Goal set or cleared (W70, MX18); the view keeps the Goal in place. */
+  const setSupportedByContract = useCallback(
+    (id: string, supportedByContract: boolean, revision: number, identifier: string, wasUndeveloped: boolean) =>
+      setSupportedByContractWith(id, supportedByContract, revision, identifier, wasUndeveloped, followEdit),
+    [setSupportedByContractWith, followEdit],
   );
   /** The public mark of a node set or cleared (W67, MX16); the view keeps the node in place. */
   const setPublic = useCallback(
@@ -1260,8 +1288,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     at: { x: number; y: number };
     source: ContextMenuSource;
     choices: AddChoice[];
-    /** For a Goal whose undeveloped mark can be changed: what it is now, and its identifier. */
-    undeveloped?: { marked: boolean; identifier: string } | null;
+    /**
+     * For a Goal whose undeveloped mark can be changed: what it is now, its
+     * identifier, and whether marking it replaces its to-be-supported-by-contract mark.
+     */
+    undeveloped?: { marked: boolean; identifier: string; contract: boolean } | null;
+    /** For a Goal whose to-be-supported-by-contract mark can be changed (W70, MX18). */
+    contract?: ContractOffer | null;
     /**
      * For a node of a known kind: its uninstantiated mark now, and its
      * identifier (W54). Choosing the item asks the core, which says why
@@ -1550,7 +1583,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             setAddMenu({
               ...menu,
               undeveloped:
-                details && about === 'goal' && details.undevelopedRefusal === null ? { marked: details.undeveloped, identifier: details.identifier } : null,
+                details && about === 'goal' && details.undevelopedRefusal === null
+                  ? { marked: details.undeveloped, identifier: details.identifier, contract: details.supportedByContract }
+                  : null,
+              contract: about === 'goal' ? contractOffered(details) : null,
               // In a case, only to clear it (W65).
               uninstantiated: markOffered(details),
               public: publicOffered(details, packages.filter((item) => item.kind === 'ArgumentPackage').length),
@@ -1857,7 +1893,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return;
     }
     if (id === UNDEVELOPED) {
-      if (menu.parent && menu.undeveloped) setUndeveloped(menu.parent, !menu.undeveloped.marked, menu.revision, menu.undeveloped.identifier);
+      if (menu.parent && menu.undeveloped)
+        setUndeveloped(menu.parent, !menu.undeveloped.marked, menu.revision, menu.undeveloped.identifier, !menu.undeveloped.marked && menu.undeveloped.contract);
+      return;
+    }
+    if (id === CONTRACT) {
+      // Sent at the menu's revision: the core refuses a change of another
+      // (AF-EDIT-009) and says why it cannot make one (AF-EDIT-077, 078).
+      const mark = menu.contract;
+      if (menu.parent && mark) setSupportedByContract(menu.parent, !mark.marked, menu.revision, mark.identifier, !mark.marked && mark.undeveloped);
       return;
     }
     if (id === UNINSTANTIATED) {
@@ -3155,6 +3199,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {addMenu?.parent && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.acpNode) && <MenuSeparator />}
             {addMenu?.parent && !moving && addMenu.undeveloped && (
               <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
+            )}
+            {addMenu?.parent && !moving && addMenu.contract && (
+              <MenuItem id={CONTRACT}>{t(addMenu.contract.marked ? 'clearSupportedByContract' : 'markSupportedByContract')}</MenuItem>
             )}
             {addMenu?.parent && !moving && addMenu.uninstantiated && (
               <MenuItem id={UNINSTANTIATED}>{t(addMenu.uninstantiated.marked ? 'clearUninstantiated' : 'markUninstantiated')}</MenuItem>
