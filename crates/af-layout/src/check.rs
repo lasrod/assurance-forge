@@ -42,6 +42,21 @@ pub struct BallOverlap {
     pub node: String,
 }
 
+/// An assurance claim point's label (E11) crossed by a line, of another
+/// relationship or of its own away from its square, or drawn over a node:
+/// a line under the label runs through its text. Or its square or label
+/// drawn over another assurance claim point's, but for two squares on one
+/// line too short for them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AcpLabelOverlap {
+    /// The SACM id of the confidence `Claim` of the assurance claim point.
+    pub claim: String,
+    /// The SACM id of the relationship whose line crosses the label, of
+    /// the node it is drawn over, or of the other point's confidence
+    /// `Claim`.
+    pub other: String,
+}
+
 /// A public decorator (R26) drawn over its node's text, its letter or its
 /// away compartment, or across its outline: it is drawn wholly inside the
 /// shape or wholly outside it.
@@ -111,6 +126,8 @@ pub struct Report {
     /// Balls and their labels drawn over a node, its marks included, or
     /// over an assurance claim point.
     pub ball_overlaps: Vec<BallOverlap>,
+    /// Assurance claim points' labels crossed by a line or over a node.
+    pub acp_label_overlaps: Vec<AcpLabelOverlap>,
     /// Public decorators over their node's text or across its outline.
     pub public_overlaps: Vec<PublicOverlap>,
     /// Off-diagram decorators drawn over another node or crossed by a line.
@@ -132,7 +149,8 @@ pub struct Report {
 
 impl Report {
     /// No overlap, no line through a node, no text outside its shape, no
-    /// ball or label over a node or an assurance claim point, no public
+    /// ball or label over a node or an assurance claim point, no assurance
+    /// claim point's label crossed by a line or over a node, no public
     /// decorator over its node's text or across its outline, no
     /// off-diagram decorator over another node or under a line, and every
     /// reference's tab and to-be-supported-by-contract decorator where
@@ -142,6 +160,7 @@ impl Report {
             && self.edge_node_intersections.is_empty()
             && self.text_escapes.is_empty()
             && self.ball_overlaps.is_empty()
+            && self.acp_label_overlaps.is_empty()
             && self.public_overlaps.is_empty()
             && self.off_diagram_overlaps.is_empty()
             && self.tabs_misplaced.is_empty()
@@ -279,6 +298,52 @@ pub fn check(diagram: &Diagram) -> Report {
                 report.ball_overlaps.push(BallOverlap {
                     relationship: edge.relationship.clone(),
                     node: acp.claim.clone(),
+                });
+            }
+        }
+    }
+
+    // The assurance claim points' labels (E11): under no line and over no
+    // node. The label sits beside its square, which is on its own line, so
+    // its own line is measured too: it must not run back under the label.
+    // Each point's square and label over no other point's; but two squares
+    // on one line too short for them are drawn closer together than their
+    // size, as the layout means them to be.
+    let acps: Vec<(usize, &crate::model::AcpMark)> = diagram
+        .edges
+        .iter()
+        .enumerate()
+        .flat_map(|(index, edge)| edge.acps.iter().map(move |acp| (index, acp)))
+        .collect();
+    for (i, &(line_a, a)) in acps.iter().enumerate() {
+        for &(line_b, b) in &acps[i + 1..] {
+            let squares = line_a != line_b && a.square.overlaps(&b.square);
+            let labels = a.label.rough_box().overlaps(&b.label.rough_box())
+                || a.label.rough_box().overlaps(&b.square)
+                || a.square.overlaps(&b.label.rough_box());
+            if squares || labels {
+                report.acp_label_overlaps.push(AcpLabelOverlap {
+                    claim: a.claim.clone(),
+                    other: b.claim.clone(),
+                });
+            }
+        }
+    }
+    for (_, acp) in &acps {
+        let label = acp.label.rough_box();
+        for node in &diagram.nodes {
+            if node.covered_by(&label) {
+                report.acp_label_overlaps.push(AcpLabelOverlap {
+                    claim: acp.claim.clone(),
+                    other: node.id.clone(),
+                });
+            }
+        }
+        for (edge, points) in diagram.edges.iter().zip(&lines) {
+            if edge.bounds.overlaps(&label) && crosses(points, &label) {
+                report.acp_label_overlaps.push(AcpLabelOverlap {
+                    claim: acp.claim.clone(),
+                    other: edge.relationship.clone(),
                 });
             }
         }
@@ -616,7 +681,7 @@ fn perimeter(rect: Rect) -> Vec<Point> {
 }
 
 /// An edge's whole line: its points, and on to the arrowhead's tip.
-fn line(edge: &DiagramEdge) -> Vec<Point> {
+pub(crate) fn line(edge: &DiagramEdge) -> Vec<Point> {
     let mut line = edge.points.clone();
     if line.last() != Some(&edge.head[0]) {
         line.push(edge.head[0]);
@@ -708,9 +773,17 @@ fn passes_through(points: &[Point], bounds: &Rect, node: &DiagramNode) -> bool {
 }
 
 /// Whether the line runs inside `rect` anywhere, sampled every pixel.
-fn crosses(points: &[Point], rect: &Rect) -> bool {
+pub(crate) fn crosses(points: &[Point], rect: &Rect) -> bool {
     points.windows(2).any(|pair| {
         let (a, b) = (pair[0], pair[1]);
+        // A segment wholly to one side of the box has no sample inside it.
+        if a.x.max(b.x) <= rect.x
+            || a.x.min(b.x) >= rect.right()
+            || a.y.max(b.y) <= rect.y
+            || a.y.min(b.y) >= rect.bottom()
+        {
+            return false;
+        }
         let steps = (b.x - a.x).hypot(b.y - a.y).ceil().max(1.0) as usize;
         (0..=steps).any(|step| {
             let t = step as f32 / steps as f32;

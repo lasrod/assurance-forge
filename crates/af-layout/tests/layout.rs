@@ -2211,6 +2211,191 @@ fn the_geometry_check_finds_a_ball_or_its_label_over_a_node() {
     assert_eq!(report.ball_overlaps[0].node, "G1");
 }
 
+// ===== Assurance claim points' labels (E11, #754) =====
+
+/// Every sample in `testdata/sacm`, in English and in Japanese: no
+/// assurance claim point's label crossed by a line or over a node.
+#[test]
+fn e11_no_assurance_claim_points_label_crosses_a_line_or_covers_a_node_in_any_sample() {
+    let dir = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|error| panic!("setup: {dir}: {error}"))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".sacm.xmi"))
+        .collect();
+    names.sort();
+    let mut labels = 0;
+    for name in &names {
+        let bytes = testdata(&format!("sacm/{name}"));
+        let read = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+            .or_else(|_| xmi::read(&bytes, &ReadOptions::default()))
+            .unwrap_or_else(|error| panic!("setup: {name}: {error:?}"));
+        for language in ["en", "ja"] {
+            let diagram = engine().layout(&view(read.document(), language));
+            labels += diagram
+                .edges
+                .iter()
+                .map(|edge| edge.acps.len())
+                .sum::<usize>();
+            let report = check(&diagram);
+            assert_eq!(report.acp_label_overlaps, [], "{name} {language}");
+        }
+    }
+    // The samples hold assurance claim points: the check measured some.
+    assert!(labels >= 18, "{labels}");
+}
+
+/// The example's ACP2, on the line from G2 to Sn1 where G2's two lines
+/// part: its label clear of both lines, and the check finds it where it was
+/// drawn before, to the right of its square, across its own line.
+#[test]
+fn e11_an_assurance_claim_points_label_where_lines_part_is_clear_of_them() {
+    let diagram = engine().layout(&sample_view("assurance-forge-example.sacm.xmi", "en"));
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let edge = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G2" && edge.to == "Sn1")
+        .unwrap_or_else(|| panic!("setup: no line from G2 to Sn1"));
+    assert_eq!(edge.acps.len(), 1, "setup: ACP2 is on the line");
+    assert_eq!(edge.acps[0].label.text, "ACP2[FmeaConfidence]");
+
+    // Put back to the right of its square, centred on it.
+    let mut before = diagram.clone();
+    let acp = before
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "G2" && edge.to == "Sn1")
+        .and_then(|edge| edge.acps.first_mut())
+        .unwrap_or_else(|| panic!("setup: no point"));
+    acp.label.x = acp.square.right() + 4.0;
+    acp.label.baseline = acp.square.centre().y + 0.35 * acp.label.size;
+    let report = check(&before);
+    assert!(!report.is_valid());
+    assert!(
+        report
+            .acp_label_overlaps
+            .iter()
+            .all(|overlap| overlap.claim == "ACP2")
+            && report
+                .acp_label_overlaps
+                .iter()
+                .any(|overlap| overlap.other == "E1"),
+        "{:?}",
+        report.acp_label_overlaps
+    );
+}
+
+/// Where G2's lines part, the example's line to Sn1 given a second
+/// assurance claim point, and each of G2's lines a labelled ball: every
+/// label clear of every line, node, ball and other point, and no two
+/// points' squares on each other.
+#[test]
+fn e11_two_assurance_claim_points_where_lines_part_keep_clear_of_each_other_and_of_balls() {
+    let mut view = sample_view("assurance-forge-example.sacm.xmi", "en");
+    let first = view
+        .acps
+        .iter()
+        .find(|acp| acp.claim == "ACP2")
+        .cloned()
+        .unwrap_or_else(|| panic!("setup: no ACP2"));
+    view.acps.push(af_gsn::view::Acp {
+        claim: "ACP9".to_owned(),
+        label: "ACP9[ElsewhereConfidence]".to_owned(),
+        ..first
+    });
+    for edge in view.edges.iter_mut().filter(|edge| edge.from == "G2") {
+        edge.multiplicity = Some(Multiplicity {
+            kind: MultiplicityKind::Many,
+            label: Some("one per brake channel".to_owned()),
+        });
+    }
+    let diagram = engine().layout(&view);
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let squares: Vec<af_layout::Rect> = diagram
+        .edges
+        .iter()
+        .flat_map(|edge| edge.acps.iter().map(|acp| acp.square))
+        .collect();
+    assert_eq!(squares.len(), 3, "setup: three points");
+    for (i, a) in squares.iter().enumerate() {
+        for b in &squares[i + 1..] {
+            assert!(!a.overlaps(b), "{a:?} {b:?}");
+        }
+    }
+    assert_eq!(
+        diagram
+            .edges
+            .iter()
+            .filter(|edge| edge.multiplicity.is_some())
+            .count(),
+        2,
+        "setup: two balls"
+    );
+}
+
+#[test]
+fn the_geometry_check_finds_an_assurance_claim_point_over_another() {
+    let diagram = engine().layout(&sample_view("acps.sacm.xmi", "en"));
+    assert_eq!(check(&diagram).acp_label_overlaps, []);
+    let marks: Vec<(String, af_layout::Rect)> = diagram
+        .edges
+        .iter()
+        .flat_map(|edge| &edge.acps)
+        .map(|acp| (acp.claim.clone(), acp.square))
+        .collect();
+    assert!(marks.len() >= 2, "setup: {marks:?}");
+    // The second point's label moved onto the first point's square.
+    let mut moved = diagram.clone();
+    let second = moved
+        .edges
+        .iter_mut()
+        .flat_map(|edge| &mut edge.acps)
+        .nth(1)
+        .unwrap_or_else(|| panic!("setup: no second point"));
+    second.label.x = marks[0].1.x;
+    second.label.baseline = marks[0].1.bottom();
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert!(
+        report
+            .acp_label_overlaps
+            .iter()
+            .any(|overlap| { [&overlap.claim, &overlap.other] == [&marks[0].0, &marks[1].0] }),
+        "{:?}",
+        report.acp_label_overlaps
+    );
+}
+
+#[test]
+fn the_geometry_check_finds_an_assurance_claim_points_label_over_a_node() {
+    let diagram = engine().layout(&sample_view("acps.sacm.xmi", "en"));
+    assert_eq!(check(&diagram).acp_label_overlaps, []);
+    let mut moved = diagram.clone();
+    let target = moved.nodes[0].clone();
+    let acp = moved
+        .edges
+        .iter_mut()
+        .find_map(|edge| edge.acps.first_mut())
+        .unwrap_or_else(|| panic!("setup: no assurance claim point"));
+    let claim = acp.claim.clone();
+    acp.label.x = target.shape.rect.x;
+    acp.label.baseline = target.shape.rect.centre().y;
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert!(
+        report
+            .acp_label_overlaps
+            .iter()
+            .any(|overlap| overlap.claim == claim && overlap.other == target.id),
+        "{:?}",
+        report.acp_label_overlaps
+    );
+}
+
 // ===== Away elements (R19, MX14 of the modular plan) =====
 
 #[test]

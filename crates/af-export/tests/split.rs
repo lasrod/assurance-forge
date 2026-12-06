@@ -293,6 +293,46 @@ fn every_fixture_split_at_every_node_it_may_be_cut_at_holds_together() {
     );
 }
 
+/// The example cut at G2 (#754): in the second fragment, ACP2's label on
+/// the line from G2 to Sn1 is clear of both of G2's lines, and the check
+/// finds it where it was drawn before, above its square and centred on it,
+/// across both.
+#[test]
+fn the_label_of_an_assurance_claim_point_where_a_fragments_lines_part_crosses_neither() {
+    let view = view_of("assurance-forge-example.sacm.xmi", "en");
+    let split = holds("assurance-forge-example.sacm.xmi", &view, &["G2"]);
+    let (fragment, diagram) = &split[1];
+    assert_eq!(fragment.cut.as_deref(), Some("G2"));
+    let report = check(diagram);
+    assert_eq!(report.acp_label_overlaps, [], "{report:?}");
+    let edge = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G2" && edge.to == "Sn1")
+        .unwrap_or_else(|| panic!("setup: no line from G2 to Sn1"));
+    assert_eq!(edge.acps.len(), 1, "setup: ACP2 is on the line");
+
+    let mut before = diagram.clone();
+    let acp = before
+        .edges
+        .iter_mut()
+        .find(|edge| edge.from == "G2" && edge.to == "Sn1")
+        .and_then(|edge| edge.acps.first_mut())
+        .unwrap_or_else(|| panic!("setup: no point"));
+    acp.label.x = acp.square.centre().x - acp.label.width / 2.0;
+    acp.label.baseline = acp.square.y - 4.0 - 0.25 * acp.label.size;
+    let crossing: BTreeSet<String> = check(&before)
+        .acp_label_overlaps
+        .into_iter()
+        .map(|overlap| overlap.other)
+        .collect();
+    assert_eq!(
+        crossing,
+        BTreeSet::from(["E1".to_owned(), "E2".to_owned()]),
+        "{crossing:?}"
+    );
+}
+
 #[test]
 fn a_cut_at_a_goal_repeats_it_at_the_bottom_of_one_fragment_and_the_top_of_the_next() {
     // G1 supported through S1 by G2 and G3 (the gallery's shared support).
