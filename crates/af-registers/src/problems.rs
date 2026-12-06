@@ -109,7 +109,7 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
 
 /// The CSE register's findings (AF-REG-004): each Goal, in the view's
 /// order, that no `SupportedBy` line leaves and that is not marked
-/// undeveloped. A challenge and context are not support. A node of another
+/// undeveloped or to be supported by contract (R29, MX18). A challenge and context are not support. A node of another
 /// package drawn in this one is not reported, nor is an away goal: it is
 /// supported in the module it cites, and nothing goes under it here
 /// (§1:4.3.2, AF-GSN-014; MX20, "reviewed where it belongs").
@@ -124,7 +124,7 @@ pub fn cse(view: &View) -> Vec<Finding> {
         .iter()
         .filter(|node| {
             node.kind == NodeKind::Goal
-                && !node.undeveloped
+                && !node.needs_support()
                 && node.elsewhere.is_none()
                 && node.away.is_none()
         })

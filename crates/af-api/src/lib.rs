@@ -652,6 +652,19 @@ impl Core {
             )
             .err()
             .map(|refusal| refusal.code().to_owned()),
+            supported_by_contract: node.supported_by_contract,
+            supported_by_contract_refusal: if described.is_some() {
+                Some(commands::Refusal::NotANode)
+            } else {
+                commands::supported_by_contract_change(
+                    open.session.document(),
+                    view,
+                    id,
+                    !node.supported_by_contract,
+                )
+                .err()
+            }
+            .map(|refusal| refusal.code().to_owned()),
             uninstantiated: node.uninstantiated,
             uninstantiated_refusal: commands::uninstantiated_change(
                 open.session.document(),
@@ -1830,6 +1843,33 @@ impl Core {
             return refused(OUT_OF_DATE);
         }
         match open.session.set_public(&open.view, id, public) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Marks the Goal with SACM id `id` to be supported by contract, or
+    /// clears the mark (W70; modular plan MX18), as asked at `revision`:
+    /// asked at another, it is refused (AF-EDIT-009). `Unchanged` when it
+    /// was that already.
+    pub fn set_supported_by_contract(
+        &mut self,
+        id: &str,
+        supported_by_contract: bool,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open
+            .session
+            .set_supported_by_contract(&open.view, id, supported_by_contract)
+        {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),

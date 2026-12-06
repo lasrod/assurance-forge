@@ -479,8 +479,11 @@ impl<'a> Builder<'a> {
             json!(element_type(self.case, self.role).unwrap_or_default()),
         );
         map.insert("text".to_owned(), json!(text(self.node)));
+        // SCCG's `undeveloped` is notation-neutral, "deliberately marked
+        // undeveloped": a goal to be supported by contract is left without
+        // support here on purpose too (R29, MX18).
         if definition.is_some_and(|package| package.has_field("undeveloped")) {
-            map.insert("undeveloped".to_owned(), json!(self.node.undeveloped));
+            map.insert("undeveloped".to_owned(), json!(self.node.needs_support()));
         }
         Built::Fields(map)
     }

@@ -239,6 +239,17 @@ pub struct ElementDetails {
     /// (`AF-EDIT-075`); its name and statement are its own. Null for any
     /// other node.
     pub reference: Option<ElementReference>,
+    /// The to-be-supported-by-contract decorator (R29; modular plan MX18):
+    /// a Goal whose support is to come from another module by a contract
+    /// not yet named. Never with `undeveloped`, which it excludes; set and
+    /// cleared from the node's menu (W70).
+    pub supported_by_contract: bool,
+    /// Why the to-be-supported-by-contract mark cannot be changed to what
+    /// it is not (W70): `AF-EDIT-078`, not a Goal, or a counter goal;
+    /// `AF-EDIT-067`, an away goal, which shows the cited goal's mark;
+    /// `AF-EDIT-077`, the Goal is supported (GSN v3 §1:4.3.2). Null when it
+    /// can.
+    pub supported_by_contract_refusal: Option<String>,
     /// The public decorator (R26): an interface of its module publishes it.
     pub public: bool,
     /// Why the public mark cannot be changed to what it is not (W67):
@@ -621,6 +632,12 @@ pub enum Decorator {
     /// right, its `tab` on the top left of its `symbol`, outlined and not
     /// shaded (GSN v3 Table 1:4-1).
     Public { symbol: Rect, tab: Rect },
+    /// The to-be-supported-by-contract decorator (R29): a miniature
+    /// contract module symbol centred immediately below a Goal, `tabs` of
+    /// equal size adjoining its `symbol` at the top left and the bottom
+    /// right, outlined (GSN v3 Table 1:4-1). Drawn before a triangle about
+    /// the same centre, the two are the table's combined mark.
+    Contract { symbol: Rect, tabs: [Rect; 2] },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

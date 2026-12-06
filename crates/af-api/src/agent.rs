@@ -810,6 +810,7 @@ impl Core {
             name: node.name.clone(),
             statement: node.statement.clone(),
             undeveloped: node.undeveloped,
+            supported_by_contract: node.supported_by_contract,
             uninstantiated: node.uninstantiated,
             public: node.public,
             above,
@@ -861,6 +862,12 @@ impl Core {
             .filter(|node| node.public)
             .map(|node| node.id.as_str())
             .collect();
+        let by_contract: HashSet<&str> = view
+            .into_iter()
+            .flat_map(|view| &view.nodes)
+            .filter(|node| node.supported_by_contract)
+            .map(|node| node.id.as_str())
+            .collect();
         let aways: HashMap<&str, &af_gsn::view::Away> = view
             .into_iter()
             .flat_map(|view| &view.nodes)
@@ -901,6 +908,7 @@ impl Core {
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
                 uninstantiated: uninstantiated.contains(row.id.as_str()),
+                supported_by_contract: by_contract.contains(row.id.as_str()),
                 public: public.contains(row.id.as_str()),
                 multiplicity: balls.get(row.id.as_str()).map(|ball| multiplicity(ball)),
                 away: aways.get(row.id.as_str()).map(|repeated| away(repeated)),

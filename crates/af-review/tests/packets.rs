@@ -1159,3 +1159,28 @@ fn pk2_an_away_parent_gives_only_the_fields_sccg_publishes() {
         }
     }
 }
+
+#[test]
+fn mx18_a_goal_to_be_supported_by_contract_is_deliberately_undeveloped_in_its_packet() {
+    // SCCG's undeveloped field says the claim was deliberately left without
+    // support here: a goal to be supported by contract is (R29, MX18), as an
+    // undeveloped one is (R3); a plain goal is not.
+    let held = Held::new(
+        parse(include_str!(
+            "../../../testdata/sacm/modular-contract.sacm.xmi"
+        )),
+        "en",
+    );
+    assert_eq!(
+        field(&held.built("G2"), "SELECTED_CLAIM", "undeveloped"),
+        true
+    );
+    assert_eq!(
+        field(&held.built("G3"), "SELECTED_CLAIM", "undeveloped"),
+        true
+    );
+    assert_eq!(
+        field(&held.built("G1"), "SELECTED_CLAIM", "undeveloped"),
+        false
+    );
+}

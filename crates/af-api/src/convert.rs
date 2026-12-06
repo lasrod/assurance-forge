@@ -158,6 +158,10 @@ fn decorator(decorator: &layout::Decorator) -> Option<Decorator> {
             symbol: rect(symbol),
             tab: rect(tab),
         },
+        layout::Decorator::Contract { symbol, tabs } => Decorator::Contract {
+            symbol: rect(symbol),
+            tabs: tabs.map(rect),
+        },
         layout::Decorator::OffDiagram { .. } => return None,
     })
 }

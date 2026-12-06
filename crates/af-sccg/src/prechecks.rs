@@ -80,7 +80,9 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 if supported_by_claim(view, node) {
                     candidate(EXPLICIT_STRATEGY, &node.id, Vec::new());
                 }
-                if !node.undeveloped && !reaching.contains(node.id.as_str()) {
+                // A goal left without support on purpose, undeveloped or to
+                // be supported by contract (MX18), is no candidate.
+                if !node.needs_support() && !reaching.contains(node.id.as_str()) {
                     candidate(EVIDENCE_TRACE, &node.id, Vec::new());
                 }
             }

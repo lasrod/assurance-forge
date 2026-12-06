@@ -1850,3 +1850,80 @@ fn an_element_and_the_tree_say_what_a_reference_names_and_propose_adds_one() {
         "{refused:?}"
     );
 }
+
+// ===== To be supported by contract (modular plan MX18, M9) =====
+
+#[test]
+fn an_element_and_the_tree_say_a_goal_is_to_be_supported_by_contract_and_propose_sets_it() {
+    let mut core = opened_sample("modular-contract.sacm.xmi");
+    for (id, contract, undeveloped) in [
+        ("G2", true, false),
+        ("G3", false, true),
+        ("G4", true, false),
+        ("G1", false, false),
+    ] {
+        let element = modular_element(&mut core, id);
+        assert_eq!(element.supported_by_contract, contract, "{id}");
+        assert_eq!(element.undeveloped, undeveloped, "{id}");
+    }
+    let Answer::Tree(tree) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            depth: Some(6),
+            ..TreeRequest::default()
+        }),
+    ) else {
+        panic!("tree");
+    };
+    let marked: Vec<&str> = tree
+        .rows
+        .iter()
+        .filter(|row| row.supported_by_contract)
+        .map(|row| row.node.id.as_str())
+        .collect();
+    assert_eq!(marked, ["G2", "G4"]);
+    // Said only where it is set.
+    let unmarked = tree
+        .rows
+        .iter()
+        .find(|row| row.node.id == "G1")
+        .expect("G1");
+    let said = serde_json::to_value(unmarked).expect("serialized");
+    assert!(said.get("supported_by_contract").is_none(), "{said}");
+
+    // propose takes the editor's command; a supported goal is refused with
+    // its code (GSN v3 1:4.3.2).
+    let state = state(&mut core);
+    let Ok(Answer::Proposed(proposed)) = propose(
+        &mut core,
+        serde_json::json!([{
+            "command": "setSupportedByContract", "element": "G3",
+            "supportedByContract": true
+        }]),
+        true,
+        &state,
+    ) else {
+        panic!("preview");
+    };
+    assert_eq!(proposed.changed, ["G3"], "{proposed:?}");
+    assert!(proposed.added.is_empty() && proposed.removed.is_empty());
+    let refused = propose(
+        &mut core,
+        serde_json::json!([{
+            "command": "setSupportedByContract", "element": "G1",
+            "supportedByContract": true
+        }]),
+        true,
+        &state,
+    )
+    .err()
+    .unwrap_or_else(|| panic!("proposed"));
+    assert!(
+        refused.code.contains("AF-EDIT-077")
+            || refused
+                .arguments
+                .iter()
+                .any(|argument| argument.contains("AF-EDIT-077")),
+        "{refused:?}"
+    );
+}

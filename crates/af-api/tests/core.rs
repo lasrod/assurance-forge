@@ -1050,7 +1050,9 @@ fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
                 .filter_map(|decorator| match decorator {
                     Decorator::Undeveloped { centre, .. }
                     | Decorator::Uninstantiated { centre, .. } => Some((centre.x, centre.y)),
-                    Decorator::Letter { .. } | Decorator::Public { .. } => None,
+                    Decorator::Letter { .. }
+                    | Decorator::Public { .. }
+                    | Decorator::Contract { .. } => None,
                 })
                 .collect()
         })
@@ -3499,4 +3501,88 @@ fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert!(core.element(&added).is_none());
+}
+
+#[test]
+fn the_contract_mark_is_set_from_the_core_drawn_and_refused_where_gsn_refuses_it() {
+    // W70, R29, AF-GSN-020 (MX18): set, drawn instead of the undeveloped
+    // diamond, said in the details, refused on a supported goal, on what is
+    // no goal and on an away goal, and checked.
+    use af_api::contract::{Decorator, EditResult};
+    let mut core = core("en");
+    assert!(matches!(
+        core.set_supported_by_contract("G2", true, 0),
+        EditResult::Refused { ref code } if code == "AF-EDIT-007"
+    ));
+    core.open(&testdata("sacm/modular-contract.sacm.xmi"));
+    let marks = |core: &mut Core, id: &str| -> (bool, bool) {
+        let node = core
+            .diagram()
+            .and_then(|at| at.diagram.nodes.into_iter().find(|node| node.id == id))
+            .unwrap_or_else(|| panic!("{id} drawn"));
+        (
+            node.decorators
+                .iter()
+                .any(|decorator| matches!(decorator, Decorator::Contract { .. })),
+            node.decorators
+                .iter()
+                .any(|decorator| matches!(decorator, Decorator::Undeveloped { .. })),
+        )
+    };
+    assert_eq!(marks(&mut core, "G2"), (true, false));
+    assert_eq!(marks(&mut core, "G3"), (false, true));
+    let details = core.element("G2").expect("G2");
+    assert!(details.supported_by_contract && !details.undeveloped);
+    assert_eq!(details.supported_by_contract_refusal, None);
+    let refusal = |core: &Core, id: &str| {
+        core.element(id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .supported_by_contract_refusal
+    };
+    assert_eq!(refusal(&core, "G1").as_deref(), Some("AF-EDIT-077"));
+    assert_eq!(refusal(&core, "S1").as_deref(), Some("AF-EDIT-078"));
+    assert_eq!(refusal(&core, "G3"), None);
+    assert!(matches!(
+        core.set_supported_by_contract("G1", true, 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-077"
+    ));
+    // The undeveloped goal marked: drawn with the contract symbol instead.
+    assert!(matches!(
+        core.set_supported_by_contract("G3", true, 1),
+        EditResult::Applied { revision: 2, .. }
+    ));
+    assert_eq!(marks(&mut core, "G3"), (true, false));
+    // Nothing is added in support under it; the menu says why.
+    let choices = core.add_choices(Some("G3")).expect("open");
+    assert!(
+        choices
+            .choices
+            .iter()
+            .filter(|choice| matches!(
+                choice.kind,
+                af_api::contract::ElementKind::Goal
+                    | af_api::contract::ElementKind::Strategy
+                    | af_api::contract::ElementKind::Solution
+            ))
+            .all(|choice| choice.refusal.as_deref() == Some("AF-EDIT-077"))
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(marks(&mut core, "G3"), (false, true));
+
+    // A file's mark on a supported goal is an error, AF-GSN-020, with no
+    // repair; the away goal repeating a marked goal is not reported.
+    core.open(&testdata("sacm/modular-contract-checks.sacm.xmi"));
+    let problems = core.problems().expect("open");
+    let found: Vec<_> = problems
+        .problems
+        .iter()
+        .filter(|problem| problem.code == "AF-GSN-020")
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].requirement.as_deref(), Some("GSN3-MOD-013"));
+    assert!(found[0].repairs.is_empty());
+    assert_eq!(
+        refusal(&core, "away_braking").as_deref(),
+        Some("AF-EDIT-067")
+    );
 }

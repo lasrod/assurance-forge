@@ -495,3 +495,21 @@ fn v16_ev_1_ends_on_a_cycle_of_module_references() {
         ["BG1", "G1", "G2", "G3", "SG1"]
     );
 }
+
+#[test]
+fn mx18_ev_1_treats_a_goal_to_be_supported_by_contract_as_it_treats_an_undeveloped_one() {
+    // G2 and G4 are to be supported by contract, G3 undeveloped: each is
+    // left without support on purpose, so none is an EV.1 candidate. G1,
+    // above them, reaches no evidence, as above an undeveloped goal alone.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-contract.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let traced: Vec<String> = candidates(&parse(&text))
+        .into_iter()
+        .filter(|(check, _)| check == EVIDENCE_TRACE)
+        .map(|(_, element)| element)
+        .collect();
+    assert_eq!(traced, ["G1"]);
+}
