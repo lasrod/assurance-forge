@@ -46,6 +46,8 @@ interface MenuBarProps {
   exportReason: string | null;
   /** File ▸ Export ▸ Interactive Diagram… (X3), unavailable as Diagram as SVG… is. */
   onExportPage: () => void;
+  /** File ▸ Export ▸ Diagram for a Website… (X5): the website kit. */
+  onExportKit: () => void;
   /** What Undo and Redo can do now; null while nothing is open. */
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
@@ -90,6 +92,7 @@ export function MenuBar({
   onExportSvg,
   exportReason,
   onExportPage,
+  onExportKit,
   history,
   onUndo,
   onRedo,
@@ -190,6 +193,15 @@ export function MenuBar({
             onAction={onExportPage}
           >
             {t('exportPageMenu')}
+          </MenuItem>
+          <MenuItem
+            id="exportKit"
+            textValue={t('exportKitMenu')}
+            unavailable={!canClose || exportReason !== null}
+            reason={canClose && exportReason !== null ? exportReason : undefined}
+            onAction={onExportKit}
+          >
+            {t('exportKitMenu')}
           </MenuItem>
         </Submenu>
         <MenuSeparator />

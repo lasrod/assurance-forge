@@ -129,7 +129,7 @@ with a context, or a strategy choice with the pattern's choice.
 
 | Construct | Rust tool | Evidence | Plan |
 |---|---|---|---|
-| SVG export (one geometry with the canvas) | Built: File ▸ Export ▸ Diagram as SVG…, the diagram shown or every module, light or dark, the faces subset and embedded; the gallery writes through it | `crates/af-layout/src/svg.rs`, `crates/af-export` | [Diagram export plan](diagram-export.md) X1, built; the split in X2; its interactive sibling (issue #564) in X3 to X6 |
+| SVG export (one geometry with the canvas) | Built: File ▸ Export ▸ Diagram as SVG…, the diagram shown or every module, light or dark, the faces subset and embedded; the gallery writes through it | `crates/af-layout/src/svg.rs`, `crates/af-export` | [Diagram export plan](diagram-export.md) X1, built; the split in X2; its interactive sibling (issue #564) in X3 to X6, the page (X3, X4) and the website kit (X5) built |
 | GSN Metamodel files (`gsn_:` types) | Not built: libSACM keeps a foreign class only when the application declares it (its ADR 0044), and Assurance Forge declares none; a type recorded in a tag is read (R1) | R1 | [GSN Metamodel files plan](gsn-metamodel-files.md): read-only first, imported later (GM1, decided 5 December 2026) |
 
 ## What is missing

@@ -3124,6 +3124,22 @@ pub struct PageExport {
     pub viewer: ExportViewer,
     /// What readers can see (X4), as the dialog's checkboxes leave it.
     pub reading: PageReading,
+    /// The website kit in place of the page (X5): `<case>.zip` of the
+    /// viewer as a module, its data, its faces and its README; `viewer` is
+    /// then the module and its style. `None` for the page.
+    #[serde(default)]
+    pub kit: Option<ExportKit>,
+}
+
+/// What the website kit (X5 of `docs/roadmap/diagram-export.md`) holds
+/// beside the viewer: the README, in the interface's words, which the core
+/// fills with `{title}`, `{stem}`, `{data}` (the data's file as a URL),
+/// `{script}` and `{version}`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportKit {
+    pub readme: String,
 }
 
 /// What readers of the interactive page can see (X4 of
@@ -3435,6 +3451,7 @@ pub fn typescript() -> String {
         ExportSplitOffer::decl(&cfg),
         PageExport::decl(&cfg),
         ExportViewer::decl(&cfg),
+        ExportKit::decl(&cfg),
         PageReading::decl(&cfg),
     ];
     let mut out = String::from(

@@ -1,0 +1,565 @@
+:host{color-scheme:light dark;--af-ground:#e4e9ef;--af-fill:#ffffff;--af-line:#364250;--af-text:#161c23;--af-secondary:#4d5a69;--af-module:#e1e5d8}@media (prefers-color-scheme:dark){:host{--af-ground:#0a0d12;--af-fill:#1b232e;--af-line:#93a3b5;--af-text:#eef2f6;--af-secondary:#a7b4c2;--af-module:#313839}}:host([theme=light]){color-scheme:light;--af-ground:#e4e9ef;--af-fill:#ffffff;--af-line:#364250;--af-text:#161c23;--af-secondary:#4d5a69;--af-module:#e1e5d8}:host([theme=dark]){color-scheme:dark;--af-ground:#0a0d12;--af-fill:#1b232e;--af-line:#93a3b5;--af-text:#eef2f6;--af-secondary:#a7b4c2;--af-module:#313839}@media (forced-colors:active){:host,:host([theme]){--af-ground:Canvas;--af-fill:Canvas;--af-line:CanvasText;--af-text:CanvasText;--af-secondary:CanvasText;--af-module:Canvas}}.af-diagram{stroke-linejoin:round}.af-ground{fill:var(--af-ground,#e4e9ef)}.af-shape{fill:var(--af-fill,#ffffff);stroke:var(--af-line,#364250)}.af-neutral{stroke-dasharray:4 3}.af-line{fill:none;stroke:var(--af-line,#364250)}.af-dashed{stroke-dasharray:6 4}.af-dotted{stroke-dasharray:1.5 3.5;stroke-linecap:round}.af-head-filled,.af-ball-many{fill:var(--af-line,#364250);stroke:var(--af-line,#364250)}.af-head-hollow,.af-ball-optional,.af-mark{fill:var(--af-ground,#e4e9ef);stroke:var(--af-line,#364250)}.af-head-open{fill:none;stroke:var(--af-line,#364250)}.af-acp{fill:var(--af-line,#364250)}.af-divider{stroke:var(--af-line,#364250)}.af-module{fill:var(--af-module,#e1e5d8);stroke:var(--af-secondary,#4d5a69)}.af-off-diagram{fill:var(--af-secondary,#4d5a69);stroke:var(--af-line,#364250)}.af-text{fill:var(--af-text,#161c23)}.af-meta,.af-underline{fill:var(--af-secondary,#4d5a69)}.af-sans{font-family:var(--afv-sans)}.af-mono{font-family:var(--afv-mono)}/* The interactive page's viewer (X3 of docs/roadmap/diagram-export.md). Its
+   colours are the page's --af-* custom properties, the drawing's own, light
+   and dark (DX20); nothing of DATUM. The core puts it in the page after them
+   and names it by its SHA-256 (DX14). The drawing's classes are af-*; the
+   viewer's own are afv-*. The website kit (X5) adopts it in its element's
+   shadow root, before kit.css, where there is no html or body; its sizes are
+   in px, since a rem there is the host page's, which a site may enlarge. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+body {
+  background: var(--af-ground);
+}
+.af-viewer {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+  background: var(--af-ground);
+  color: var(--af-text);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+}
+.afv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 6px 12px;
+  background: var(--af-fill);
+  border-bottom: 1px solid var(--af-secondary);
+}
+.afv-title {
+  flex: 1 1 256px;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.afv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.afv-button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid var(--af-secondary);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+  font: inherit;
+  cursor: pointer;
+}
+.afv-button[aria-pressed='true'] {
+  background: var(--af-module);
+  border-color: var(--af-line);
+  font-weight: 600;
+}
+.afv-zoom-level {
+  min-width: 4.5em;
+  text-align: center;
+  color: var(--af-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.af-viewer :focus-visible {
+  outline: 2px solid var(--af-text);
+  outline-offset: 2px;
+}
+.afv-body {
+  display: grid;
+  grid-template-areas: 'stage details navigator';
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 0;
+}
+/* The glossary (X4) under the Argument Navigator, each scrolling on its own. */
+.afv-body.afv-has-glossary {
+  grid-template-areas: 'stage details navigator' 'stage details glossary';
+  grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+}
+/* Beside the drawing, one pane hidden leaves the other the whole height; stacked under it, each keeps its row. */
+@media (min-width: 761px) {
+  .afv-has-glossary .afv-navigator[hidden] + .afv-glossary {
+    grid-row: 1 / -1;
+  }
+  .afv-has-glossary .afv-navigator:has(+ .afv-glossary[hidden]) {
+    grid-row: 1 / -1;
+  }
+}
+.afv-glossary {
+  grid-area: glossary;
+  width: 288px;
+  overflow: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--af-secondary);
+  border-top: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-glossary-title {
+  margin: 0 0 8px;
+  font-size: 15.2px;
+  font-weight: 600;
+}
+.afv-glossary-list {
+  margin: 0;
+}
+.afv-glossary-list dt {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.afv-glossary-list dd {
+  margin: 0;
+}
+.afv-glossary-value {
+  color: var(--af-secondary);
+  font-weight: 400;
+}
+.afv-tip-none {
+  color: var(--af-secondary);
+  font-style: italic;
+}
+/* The views of the modules (X4). */
+.afv-view {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.afv-view-label {
+  color: var(--af-secondary);
+  font-size: 0.85em;
+}
+.afv-view-picker {
+  min-height: 32px;
+  max-width: 384px;
+  border: 1px solid var(--af-secondary);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+  font: inherit;
+}
+.afv-open-module {
+  margin-top: 12px;
+}
+/* Where a click opens a term or a module: over the drawing, drawing nothing. */
+.afv-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+  cursor: pointer;
+}
+.afv-hit-term {
+  cursor: help;
+}
+/* A term in a description: a button in the sentence, its definition a toggletip (WCAG 1.4.13). */
+.afv-term {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.afv-term[aria-expanded='true'] {
+  text-decoration-style: solid;
+}
+.afv-tip {
+  position: fixed;
+  z-index: 10;
+  max-width: min(352px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--af-line);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+}
+.afv-tip p {
+  margin: 0;
+}
+.afv-tip-term {
+  font-weight: 600;
+}
+.afv-tip-value {
+  color: var(--af-secondary);
+}
+.afv-tip-definition {
+  margin-top: 4px;
+}
+.afv-navigator {
+  grid-area: navigator;
+  /* As wide as the glossary under it, whose padding is at its sides: the rows' is in them. */
+  width: calc(288px + 24px);
+  overflow: auto;
+  padding: 8px 0;
+  border-left: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-navigator-title {
+  margin: 0 12px 8px;
+}
+.afv-navigator-title,
+.afv-details-title {
+  font-size: 15.2px;
+  font-weight: 600;
+}
+.afv-details-title {
+  margin: 0 0 8px;
+}
+/* The Argument Navigator's rows, as the app's tree draws them: indented by level, a chevron on a branch,
+   the row selected filled with an edge at its start (DX13, decided by the user on 6 December 2026). */
+.afv-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.afv-row {
+  --afv-level: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 12px 0 calc(4px + (var(--afv-level) - 1) * 16px);
+  cursor: pointer;
+}
+.afv-row[hidden] {
+  display: none;
+}
+.afv-row:hover {
+  background: var(--af-ground);
+}
+.afv-row[aria-selected='true'] {
+  background: var(--af-module);
+  box-shadow: inset 3px 0 0 var(--af-line);
+}
+.af-viewer .afv-row:focus-visible {
+  outline: 2px solid var(--af-text);
+  outline-offset: -2px;
+}
+.afv-row:focus:not(:focus-visible) {
+  outline: none;
+}
+.afv-row-toggle {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--af-secondary);
+}
+.afv-row[aria-expanded] > .afv-row-toggle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateX(-2px) rotate(-45deg);
+}
+.afv-row[aria-expanded='true'] > .afv-row-toggle::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+/* A 24px target (WCAG 2.5.8), reaching into the row's own indent. */
+.afv-row[aria-expanded] > .afv-row-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px -4px;
+}
+.afv-row-label.afv-case-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.afv-row-meta {
+  flex: none;
+  color: var(--af-secondary);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+/* The page's faces; in the kit (X5), the element's own, which it names --afv-mono and --afv-sans. */
+.afv-row-meta.af-mono {
+  font-family: var(--afv-mono, 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace);
+}
+.afv-stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--af-ground);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.afv-stage.afv-dragging {
+  cursor: grabbing;
+}
+.afv-stage > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.afv-stage [data-node] {
+  cursor: pointer;
+}
+.af-viewer .afv-stage:focus-visible {
+  outline-offset: -2px;
+}
+/* In CSS pixels at every zoom: the focus is seen however small the drawing (DX13). */
+.afv-ring {
+  fill: none;
+  stroke: var(--af-text);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.afv-selection {
+  fill: none;
+  stroke: var(--af-line);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 6 3;
+}
+/* The nodes the kit's page marks (X5, highlight): a halo, apart from the selection's dashes. */
+.afv-highlight {
+  fill: none;
+  stroke: var(--af-highlight, var(--af-text));
+  stroke-opacity: 0.6;
+  stroke-width: 5;
+  vector-effect: non-scaling-stroke;
+}
+.afv-hide {
+  display: none;
+}
+.afv-details {
+  grid-area: details;
+  width: 320px;
+  overflow: auto;
+  padding: 8px 12px;
+  border-left: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-details-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.afv-details-list {
+  margin: 0;
+}
+.afv-details-list dt {
+  margin-top: 8px;
+  color: var(--af-secondary);
+  font-size: 0.85em;
+}
+.afv-details-list dd {
+  margin: 0;
+}
+.afv-case-text {
+  font-family: var(--afv-sans, 'AF Export Sans', 'AF Export Sans JP', system-ui, sans-serif);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.afv-details-list dd.af-mono {
+  font-family: var(--afv-mono, 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace);
+}
+/* The glossary's text (X4) is not drawn, so the page's faces do not carry it: the reader's own, as the page's words are. */
+.afv-reader-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The SACM details (X4) are not drawn, so the page's faces do not carry them: the reader's own. */
+.afv-details-list dd.afv-literal {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.afv-status {
+  margin: 0;
+  padding: 4px 12px;
+  background: var(--af-fill);
+  border-top: 1px solid var(--af-secondary);
+}
+.afv-status:empty {
+  display: none;
+}
+.afv-hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.afv-refused {
+  margin: 32px;
+}
+@media (max-width: 760px) {
+  .afv-body,
+  .afv-body.afv-has-glossary {
+    grid-template-areas: 'stage' 'details' 'navigator' 'glossary';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(55vh, 1fr) auto auto auto;
+    overflow: auto;
+  }
+  .afv-navigator,
+  .afv-glossary,
+  .afv-details {
+    width: auto;
+    border: 0;
+    border-top: 1px solid var(--af-secondary);
+  }
+}
+/* The panes below the drawing where the kit's page places them, or its element is narrow (X5): as a narrow screen has them. */
+.af-viewer.afv-below .afv-body {
+  grid-template-areas: 'stage' 'details' 'navigator' 'glossary';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(60%, 1fr) auto auto auto;
+  overflow: auto;
+}
+.af-viewer.afv-below .afv-navigator,
+.af-viewer.afv-below .afv-glossary,
+.af-viewer.afv-below .afv-details {
+  width: auto;
+  border: 0;
+  border-top: 1px solid var(--af-secondary);
+}
+.af-viewer.afv-below .afv-has-glossary .afv-navigator[hidden] + .afv-glossary,
+.af-viewer.afv-below .afv-has-glossary .afv-navigator:has(+ .afv-glossary[hidden]) {
+  grid-row: auto;
+}
+@media (forced-colors: active) {
+  .afv-highlight {
+    stroke: Mark;
+    stroke-opacity: 1;
+  }
+  .afv-ring {
+    stroke: Highlight;
+  }
+  .afv-selection {
+    stroke: Highlight;
+  }
+  .afv-button[aria-pressed='true'] {
+    border-color: Highlight;
+  }
+  .afv-tip {
+    border-color: CanvasText;
+  }
+  .afv-row[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .af-viewer .afv-row[aria-selected='true']:focus-visible {
+    outline: 4px double CanvasText;
+    outline-offset: -4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none;
+    transition: none;
+    scroll-behavior: auto;
+  }
+}
+@media print {
+  .afv-tools,
+  .afv-view,
+  .afv-details,
+  .afv-status,
+  .afv-tip,
+  .afv-hits,
+  .afv-marks {
+    display: none;
+  }
+  .af-viewer,
+  .afv-body {
+    display: block;
+    height: auto;
+  }
+  .afv-bar {
+    border: 0;
+    background: none;
+  }
+  .afv-stage {
+    overflow: visible;
+    background: none;
+  }
+  .afv-stage > svg {
+    height: auto;
+    max-height: 100vh;
+  }
+  .afv-navigator,
+  .afv-navigator[hidden],
+  .afv-glossary,
+  .afv-glossary[hidden] {
+    display: block;
+    width: auto;
+    border: 0;
+    background: none;
+    break-before: page;
+  }
+  /* The Navigator prints every row, as the text of the drawing above it. */
+  .afv-row,
+  .afv-row[hidden] {
+    display: flex;
+    min-height: 0;
+  }
+  .afv-row[aria-selected='true'] {
+    background: none;
+    box-shadow: none;
+  }
+  .afv-row-toggle {
+    display: none;
+  }
+  .afv-row-label.afv-case-text {
+    overflow: visible;
+    white-space: pre-wrap;
+  }
+}
+/* The website kit's element (X5 of docs/roadmap/diagram-export.md), after
+   viewer.css in the style its shadow root adopts, so that the viewer fills
+   the element rather than the window: the element is a block of the page,
+   70% of the window high unless the page says otherwise, which it can, since
+   a page's rule for af-diagram comes before the element's own.
+   Its colours are --af-* custom properties on it (DX12, DX20), which a page
+   sets to follow its theme; its pieces are parts (toolbar, diagram, details,
+   outline, glossary). */
+:host {
+  display: block;
+  position: relative;
+  height: 70vh;
+  min-height: 320px;
+}
+:host([hidden]) {
+  display: none;
+}
+.af-viewer {
+  box-sizing: border-box;
+  height: 100%;
+  border: 1px solid var(--af-secondary);
+  /* The page's own line height and size are not the viewer's. */
+  text-align: start;
+}
+.afv-refused {
+  margin: 16px;
+}
+/* Printed, the element is as high as the drawing and the panes viewer.css stacks under it. */
+@media print {
+  :host,
+  .af-viewer {
+    height: auto;
+  }
+}

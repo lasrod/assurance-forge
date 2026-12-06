@@ -2225,9 +2225,17 @@ words: ExportWords, viewer: ExportViewer,
 /**
  * What readers can see (X4), as the dialog's checkboxes leave it.
  */
-reading: PageReading, };
+reading: PageReading, 
+/**
+ * The website kit in place of the page (X5): `<case>.zip` of the
+ * viewer as a module, its data, its faces and its README; `viewer` is
+ * then the module and its style. `None` for the page.
+ */
+kit: ExportKit | null, };
 
 export type ExportViewer = { script: string, style: string, };
+
+export type ExportKit = { readme: string, };
 
 export type PageReading = { 
 /**

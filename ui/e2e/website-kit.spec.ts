@@ -1,0 +1,398 @@
+// File ▸ Export ▸ Diagram for a Website… (X5 of docs/roadmap/diagram-export.md):
+// the browser downloads `<case>.zip`, the website kit, which is unpacked and
+// served from a local server under a path prefix (/prefix/af/), as a
+// documentation site serves it, with the kit's policy as a header:
+// `script-src 'self'; connect-src 'self'; font-src 'self'` and nothing else
+// (DX14). A page of its own, with no inline script or style, holds the
+// `<af-diagram>` elements. Each attribute works (DX12), `af-select` tells the
+// page, two elements on one page share no id and each draws with its own
+// faces, the policy holds, and nothing is asked for but the kit's files and
+// the page.
+
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { dirname, extname, join, normalize, sep } from 'node:path';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+
+/** The kit's policy, sent as a header with every file (DX14). */
+const POLICY = "default-src 'none'; script-src 'self'; connect-src 'self'; font-src 'self'";
+
+async function opened(page: Page, sample: string, language = 'en') {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${sample}&lang=${language}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+/** The files of a stored `.zip`, read by its central directory. */
+function unzipped(zip: Buffer): Map<string, Buffer> {
+  const end = zip.length - 22;
+  expect(zip.readUInt32LE(end)).toBe(0x06054b50);
+  let at = zip.readUInt32LE(end + 16);
+  const files = new Map<string, Buffer>();
+  for (let n = zip.readUInt16LE(end + 10); n > 0; n--) {
+    expect(zip.readUInt32LE(at)).toBe(0x02014b50);
+    const size = zip.readUInt32LE(at + 24);
+    const nameLength = zip.readUInt16LE(at + 28);
+    const header = zip.readUInt32LE(at + 42);
+    const name = zip.subarray(at + 46, at + 46 + nameLength).toString('utf-8');
+    const data = header + 30 + zip.readUInt16LE(header + 26) + zip.readUInt16LE(header + 28);
+    files.set(name, zip.subarray(data, data + size));
+    at += 46 + nameLength;
+  }
+  return files;
+}
+
+/** File ▸ Export ▸ Diagram for a Website…, with Modules on when `modules`; the kit's files. */
+async function kitOf(page: Page, info: TestInfo, modules = false) {
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Export', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Diagram for a Website…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export a diagram for a website' });
+  await expect(dialog).toBeVisible();
+  if (modules) await dialog.getByTestId('export-page-modules').check();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('export-page-export').click();
+  const done = await download;
+  const path = info.outputPath(done.suggestedFilename());
+  await done.saveAs(path);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return { name: done.suggestedFilename(), files: unzipped(readFileSync(path)) };
+}
+
+interface Data {
+  title: string;
+  nodes: { id: string; identifier: string; kind: string; bounds: [number, number, number, number]; away?: unknown }[];
+  outline: { node: number; level: number; reference: boolean }[];
+  modules?: { title: string; module: { id: string; identifier: string } }[];
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/**
+ * The folder `root` served on a port the system gives, every file with the
+ * kit's policy as a header; the paths asked for are recorded.
+ */
+async function served(root: string): Promise<{ origin: string; asked: string[]; close: () => Promise<void> }> {
+  const asked: string[] = [];
+  const server: Server = createServer((request, response) => {
+    const path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    asked.push(path);
+    const file = normalize(join(root, path.endsWith('/') ? `${path}index.html` : path));
+    if (!file.startsWith(root + sep)) {
+      response.statusCode = 403;
+      response.end();
+      return;
+    }
+    try {
+      const bytes = readFileSync(file);
+      response.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
+      response.setHeader('Content-Security-Policy', POLICY);
+      response.end(bytes);
+    } catch {
+      response.statusCode = 404;
+      response.end();
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return {
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    asked,
+    // The reader's page may still hold a connection open, which close alone would wait for.
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}
+
+/** The kit unpacked into `<site>/prefix/af/`, and `pages` (name and body) beside it in `<site>/prefix/guide/case/`. */
+function site(info: TestInfo, files: Map<string, Buffer>, pages: Record<string, string>): string {
+  const root = info.outputPath('site');
+  for (const [name, bytes] of files) {
+    const path = join(root, 'prefix', 'af', ...name.split('/'));
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, bytes);
+  }
+  for (const [name, body] of Object.entries(pages)) {
+    const path = join(root, 'prefix', 'guide', 'case', name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, body);
+  }
+  return root;
+}
+
+/** A page with no inline script or style: the viewer as a module, then `body`. */
+function htmlPage(body: string, language = 'en', more = ''): string {
+  return `<!DOCTYPE html>\n<html lang="${language}">\n<head>\n<meta charset="utf-8">\n<title>A page of a site</title>\n<script type="module" src="../../af/af-diagram-1.js"></script>${more}\n</head>\n<body>\n<h1>A page of a site</h1>\n${body}\n</body>\n</html>\n`;
+}
+
+/** `page` at `url`, every request and every violation of the policy recorded. */
+async function visit(page: Page, url: string) {
+  const requests: string[] = [];
+  const errors: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __violations: string[] }).__violations = seen;
+    document.addEventListener('securitypolicyviolation', (event) => seen.push(`${event.violatedDirective} ${event.blockedURI}`));
+  });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(url);
+  // Firefox's own request for an icon, which the test's policy refuses, is not the kit's.
+  const violations = async () => (await page.evaluate(() => (window as unknown as { __violations: string[] }).__violations)).filter((each) => !each.endsWith('/favicon.ico'));
+  return { requests, errors, violations };
+}
+
+/** Whether each node of `element` is drawn. */
+const drawnNodes = (page: Page, element: string) =>
+  page.locator(`${element} .afv-stage g[data-node]`).evaluateAll((all) => all.map((each) => getComputedStyle(each).display !== 'none'));
+
+test('Diagram for a Website… downloads a kit whose elements, served under a prefix and the kit’s policy, draw as chosen and ask for nothing else', async ({ page, context }, info) => {
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  const kit = await kitOf(page, info);
+  expect(kit.name).toBe('sacm_example_core_argument.zip');
+  await expect(page.getByTestId('status')).toHaveText("Downloaded sacm_example_core_argument.zip: its README.txt says how to put it on a site. It holds every element's text.");
+  const stem = 'sacm_example_core_argument';
+  expect([...kit.files.keys()].sort()).toEqual(
+    [
+      'README.txt',
+      'index.html',
+      'af-diagram-1.js',
+      'af-diagram-1.css',
+      `${stem}.diagram.json`,
+      `${stem}.svg`,
+      `${stem}.sans.woff2`,
+      `${stem}.sans-semibold.woff2`,
+      `${stem}.mono.woff2`,
+      'OFL.txt',
+      'layouts/shortcodes/af-diagram.html',
+    ].sort(),
+  );
+  const readme = kit.files.get('README.txt')!.toString('utf-8');
+  expect(readme).toContain(`<af-diagram src="../af/${stem}.diagram.json"></af-diagram>`);
+  expect(readme).toContain("{{< af-diagram src=\"af/" + stem + '.diagram.json" >}}');
+  const data = JSON.parse(kit.files.get(`${stem}.diagram.json`)!.toString('utf-8')) as Data;
+  const root = data.nodes[data.outline[0].node];
+  const child = data.nodes[data.outline[1].node];
+
+  const src = `../../af/${stem}.diagram.json`;
+  const server = await served(
+    site(info, kit.files, {
+      'index.html': htmlPage(
+        `<af-diagram id="one" src="${src}" show="${root.identifier} ${child.identifier}" highlight="${child.identifier}"></af-diagram>\n` +
+          `<af-diagram id="two" src="${src}" theme="dark" lang="ja" outline="below"></af-diagram>\n` +
+          `<af-diagram src="${src}" outline="none" theme="light"></af-diagram>`,
+      ),
+    }),
+  );
+  try {
+    const reader = await context.newPage();
+    const { requests, errors, violations } = await visit(reader, `${server.origin}/prefix/guide/case/`);
+    for (const element of ['#one', '#two', 'af-diagram:nth-of-type(3)']) await expect(reader.locator(`${element} [role=tree]`)).toBeAttached();
+    await reader.evaluate(() => document.fonts.ready);
+
+    // show: the nodes named, at their places, and the line between them; highlight marks one (DX12).
+    expect(await drawnNodes(reader, '#one')).toEqual(data.nodes.map((node) => node === root || node === child));
+    await expect(reader.locator('#one .af-edges > g:not(.afv-hide)')).toHaveCount(1);
+    await expect(reader.locator('#one [role=treeitem]')).toHaveCount(2);
+    await expect(reader.locator('#one .afv-highlight')).toHaveCount(1);
+    expect((await drawnNodes(reader, '#two')).every(Boolean)).toBe(true);
+    // theme: the second dark, whatever the reader's; the third light. lang: the second's words Japanese.
+    const ground = (element: string) => reader.locator(element).evaluate((host) => getComputedStyle(host.shadowRoot!.querySelector('.afv-stage')!).backgroundColor);
+    expect(await ground('#two')).toBe('rgb(10, 13, 18)');
+    expect(await ground('af-diagram:nth-of-type(3)')).toBe('rgb(228, 233, 239)');
+    await expect(reader.locator('#two .afv-fit')).toHaveAttribute('aria-label', '全体を表示');
+    await expect(reader.locator('#one .afv-fit')).toHaveAttribute('aria-label', 'Fit to view');
+    // Each viewer fills its element, 70% of the window high, and no more.
+    for (const element of ['#one', '#two', 'af-diagram:nth-of-type(3)']) {
+      const heights = await reader.locator(element).evaluate((host) => [host.getBoundingClientRect().height, host.shadowRoot!.querySelector('.af-viewer')!.getBoundingClientRect().height]);
+      expect(heights).toEqual([700, 700]);
+    }
+    // outline: beside, below, and none until its button is pressed.
+    const navigatorBox = async (element: string) => (await reader.locator(`${element} .afv-navigator`).boundingBox())!;
+    const stageBox = async (element: string) => (await reader.locator(`${element} .afv-stage`).boundingBox())!;
+    expect((await navigatorBox('#one')).x).toBeGreaterThan((await stageBox('#one')).x + 100);
+    await reader.locator('#two').scrollIntoViewIfNeeded();
+    expect((await navigatorBox('#two')).y).toBeGreaterThan((await stageBox('#two')).y + 100);
+    await expect(reader.locator('af-diagram:nth-of-type(3) .afv-navigator')).toBeHidden();
+    await reader.locator('af-diagram:nth-of-type(3) .afv-navigator-toggle').click();
+    await expect(reader.locator('af-diagram:nth-of-type(3) .afv-navigator')).toBeVisible();
+    // The titles are not headings: the page's own outline stays its own.
+    await expect(reader.getByRole('heading')).toHaveCount(1);
+
+    // Each element's ids start with its own prefix, and no two elements share one.
+    const ids = await reader.locator('af-diagram').evaluateAll((hosts) => hosts.map((host) => [...host.shadowRoot!.querySelectorAll('[id]')].map((each) => each.id)));
+    const prefixes = ids.map((each) => new Set(each.map((id) => /^af-diagram-\d+-/.exec(id)?.[0] ?? '')));
+    for (const each of prefixes) expect([...each]).toHaveLength(1);
+    expect(new Set(prefixes.map((each) => [...each][0])).size).toBe(3);
+    // Each draws with faces of its own, loaded beside the viewer, under the policy.
+    const faces = await reader.evaluate(() => [...document.fonts].map((face) => `${face.family.replaceAll('"', '')} ${face.weight} ${face.status}`));
+    expect(faces.length).toBeGreaterThan(0);
+    for (const face of faces) expect(face).toMatch(/^af-diagram-\d+-(sans|sans-jp|mono) (400|600) loaded$/);
+    const family = await reader.locator('#one .afv-stage text.af-sans').first().evaluate((text) => getComputedStyle(text).fontFamily);
+    expect(family).toMatch(/^"?af-diagram-\d+-sans"?,/);
+
+    // Nothing but the page and the kit's own files is asked for, each once, and nothing breaks the policy.
+    expect(await violations()).toEqual([]);
+    expect(errors).toEqual([]);
+    const own = new Set([
+      `${server.origin}/prefix/guide/case/`,
+      `${server.origin}/prefix/af/af-diagram-1.js`,
+      `${server.origin}/prefix/af/af-diagram-1.css`,
+      `${server.origin}/prefix/af/${stem}.diagram.json`,
+      `${server.origin}/prefix/af/${stem}.sans.woff2`,
+      `${server.origin}/prefix/af/${stem}.sans-semibold.woff2`,
+      `${server.origin}/prefix/af/${stem}.mono.woff2`,
+    ]);
+    // The browser's own request for an icon is not the kit's.
+    expect(requests.filter((url) => !own.has(url) && !url.endsWith('/favicon.ico'))).toEqual([]);
+    expect(server.asked.filter((path) => path.endsWith('.diagram.json'))).toHaveLength(1);
+
+    // The policy is in force: a style or a script put in the page now is refused.
+    const injected = await reader.evaluate(() => {
+      const style = document.createElement('style');
+      style.textContent = 'h1 { color: rgb(255, 0, 0) !important }';
+      document.head.append(style);
+      const script = document.createElement('script');
+      script.textContent = 'window.__ran = true';
+      document.body.append(script);
+      return { red: getComputedStyle(document.querySelector('h1')!).color === 'rgb(255, 0, 0)', ran: (window as unknown as { __ran?: boolean }).__ran ?? false };
+    });
+    expect(injected).toEqual({ red: false, ran: false });
+    await reader.locator('#one').scrollIntoViewIfNeeded();
+    await reader.screenshot({ path: info.outputPath('kit-page.png'), fullPage: true });
+  } finally {
+    await server.close();
+  }
+});
+
+test('af-select tells the page the reader’s choice, selected moves it both ways, and a new show adds nodes without moving the others', async ({ page, context }, info) => {
+  await opened(page, 'sacm_example_core_argument.sacm.xmi');
+  const kit = await kitOf(page, info);
+  const stem = 'sacm_example_core_argument';
+  const data = JSON.parse(kit.files.get(`${stem}.diagram.json`)!.toString('utf-8')) as Data;
+  const root = data.nodes[data.outline[0].node];
+  const child = data.nodes[data.outline[1].node];
+  const server = await served(
+    site(info, kit.files, {
+      'index.html': htmlPage(`<af-diagram id="case" src="../../af/${stem}.diagram.json" show="${root.identifier}"></af-diagram>`),
+    }),
+  );
+  try {
+    const reader = await context.newPage();
+    const { violations } = await visit(reader, `${server.origin}/prefix/guide/case/`);
+    await expect(reader.locator('#case [role=treeitem]')).toHaveCount(1);
+    await reader.evaluate(() => {
+      const seen: unknown[] = [];
+      (window as unknown as { __chosen: unknown[] }).__chosen = seen;
+      document.addEventListener('af-select', (event) => seen.push((event as CustomEvent).detail));
+    });
+    const chosen = () => reader.evaluate(() => (window as unknown as { __chosen: { identifier: string; selected: string; kind: string }[] }).__chosen);
+
+    // The reader clicks the node: the page is told, and `selected` says it.
+    const rootBox = async () => (await reader.locator(`#case .afv-stage g[data-node="${data.nodes.indexOf(root)}"]`).boundingBox())!;
+    await reader.locator(`#case .afv-stage g[data-node="${data.nodes.indexOf(root)}"]`).click();
+    await expect.poll(chosen).toEqual([expect.objectContaining({ identifier: root.identifier, selected: root.identifier, kind: root.kind })]);
+    await expect(reader.locator('#case')).toHaveAttribute('selected', root.identifier);
+    // A link names the node in the element of that id (DX21).
+    expect(await reader.evaluate(() => location.hash)).toBe(`#case.${encodeURIComponent(root.identifier)}`);
+    // Where it is drawn on the screen once its details are open, which a later subset leaves where it is.
+    await expect(reader.locator('#case .afv-details')).toBeVisible();
+    await reader.waitForTimeout(100);
+    const before = await rootBox();
+
+    // The page grows the subset: the node shown before stays where it was (DX12, "without jumping").
+    await reader.locator('#case').evaluate((host, names) => host.setAttribute('show', names), `${root.identifier} ${child.identifier}`);
+    await expect(reader.locator('#case [role=treeitem]')).toHaveCount(2);
+    await expect
+      .poll(async () => {
+        const after = await rootBox();
+        return Math.abs(after.x - before.x) + Math.abs(after.y - before.y);
+      })
+      .toBeLessThan(1);
+
+    // The page selects: the row follows, and the page is not told of its own choice.
+    await reader.locator('#case').evaluate((host, name) => host.setAttribute('selected', name), child.identifier);
+    await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveAttribute('data-node', String(data.nodes.indexOf(child)));
+    expect(await chosen()).toHaveLength(1);
+    // The page's choice leaves the address as the reader's choice left it.
+    expect(await reader.evaluate(() => location.hash)).toBe(`#case.${encodeURIComponent(root.identifier)}`);
+    // The reader chooses again, and the page sets back what it set before: the selection moves back.
+    await reader.locator(`#case [role=treeitem][data-node="${data.nodes.indexOf(root)}"]`).click();
+    await expect(reader.locator('#case')).toHaveAttribute('selected', root.identifier);
+    await reader.locator('#case').evaluate((host, name) => host.setAttribute('selected', name), child.identifier);
+    await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveAttribute('data-node', String(data.nodes.indexOf(child)));
+    // The page takes `selected` away: nothing is selected, and a redraw selects nothing again.
+    await reader.locator('#case').evaluate((host) => host.removeAttribute('selected'));
+    await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveCount(0);
+    await expect(reader.locator('#case .afv-details')).toBeHidden();
+    // highlight added by the page marks the node.
+    await reader.locator('#case').evaluate((host, name) => host.setAttribute('highlight', name), child.identifier);
+    await expect(reader.locator('#case .afv-highlight')).toHaveCount(1);
+    await expect(reader.locator(`#case [role=treeitem][aria-selected=true]`)).toHaveCount(0);
+    // The theme set by the page; the Dark button sets it too.
+    await reader.locator('#case').evaluate((host) => host.setAttribute('theme', 'dark'));
+    await expect(reader.locator('#case .afv-dark')).toHaveAttribute('aria-pressed', 'true');
+    await reader.locator('#case .afv-dark').click();
+    await expect(reader.locator('#case')).toHaveAttribute('theme', 'light');
+    expect(await violations()).toEqual([]);
+  } finally {
+    await server.close();
+  }
+});
+
+test('view opens a module, a second copy of the viewer defines nothing again, and data of another major is refused in its place', async ({ page, context }, info) => {
+  await opened(page, 'modular.sacm.xmi');
+  const kit = await kitOf(page, info, true);
+  const stem = 'modular';
+  const json = kit.files.get(`${stem}.diagram.json`)!.toString('utf-8');
+  const data = JSON.parse(json) as Data;
+  const module = data.modules![0];
+  const later = JSON.stringify({ ...JSON.parse(json), version: 2 });
+  const files = new Map(kit.files);
+  files.set('later.diagram.json', Buffer.from(later));
+  const server = await served(
+    site(info, files, {
+      'index.html': htmlPage(
+        `<af-diagram id="m" src="../../af/${stem}.diagram.json" view="${module.module.identifier}"></af-diagram>\n<af-diagram id="later" src="../../af/later.diagram.json"></af-diagram>`,
+        'en',
+        // The same viewer again, under another address: its define is guarded.
+        '\n<script type="module" src="../../af/af-diagram-1.js?again"></script>',
+      ),
+    }),
+  );
+  try {
+    const reader = await context.newPage();
+    const { errors, violations } = await visit(reader, `${server.origin}/prefix/guide/case/`);
+    await expect(reader.locator('#m .afv-title')).toHaveText(module.title);
+    await expect(reader.locator('#m .afv-view-picker')).toHaveValue('1');
+    // Another major: said in the diagram's place, in the page's language (DX22).
+    await expect(reader.locator('#later .afv-refused')).toHaveText(
+      'This diagram is of format version 2, which this viewer cannot show. Export it again, or open it with the viewer of that version.',
+    );
+    // The page changes the view.
+    await reader.locator('#m').evaluate((host) => host.removeAttribute('view'));
+    await expect(reader.locator('#m .afv-title')).toHaveText(data.title);
+    expect(await reader.evaluate(() => typeof customElements.get('af-diagram'))).toBe('function');
+    expect(errors).toEqual([]);
+    expect(await violations()).toEqual([]);
+  } finally {
+    await server.close();
+  }
+});

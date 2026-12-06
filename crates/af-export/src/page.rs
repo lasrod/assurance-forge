@@ -309,6 +309,24 @@ fn view_data(
             Some(json!({ "node": at, "level": row.level, "reference": row.reference }))
         })
         .collect();
+    // Each line's ends, in the drawing's order (the `<g>`s of `af-edges`),
+    // which the kit's `show` reads to draw the lines between the nodes it
+    // shows (X5, DX12): a relationship's SACM id, and the SACM ids of the
+    // node it is from and of the node, or the relationship, it points at.
+    let edges: Vec<Value> = diagram
+        .edges
+        .iter()
+        .map(|edge| {
+            let mut entry = Map::new();
+            entry.insert("relationship".into(), json!(edge.relationship));
+            entry.insert("from".into(), json!(edge.from));
+            entry.insert("to".into(), json!(edge.to));
+            if edge.to_relationship {
+                entry.insert("toRelationship".into(), json!(true));
+            }
+            Value::Object(entry)
+        })
+        .collect();
     let mut out = Map::new();
     out.insert("title".into(), json!(shown.title));
     if shown.architecture {
@@ -317,6 +335,7 @@ fn view_data(
     out.insert("drawing".into(), tree(drawing));
     out.insert("nodes".into(), Value::Array(nodes));
     out.insert("outline".into(), Value::Array(outline));
+    out.insert("edges".into(), Value::Array(edges));
     out
 }
 
@@ -431,6 +450,9 @@ fn module_data(module: &Module) -> Value {
 ///   first, each row a node's index in `nodes`, its level (1 for a root)
 ///   and whether it is a reference to a node listed under another parent
 ///   (SP8);
+/// - `edges`: each line drawn, in the drawing's order, with the SACM ids
+///   of its relationship, of the node it is from and of what it points at,
+///   which the kit's `show` reads (X5);
 /// - `module`: the argument package `main` is of, when it is one;
 /// - `glossary`: with the glossary chosen, the terms the diagrams use;
 /// - `modules`: with modules chosen, each other argument package as a view
@@ -569,6 +591,16 @@ pub fn data_block(json: &str) -> String {
 /// reader's choice by default, the page's `data-theme` when the viewer sets
 /// one, and the system's colours under `forced-colors` (DX13).
 pub fn colours() -> String {
+    themed_colours(":root", ":root[data-theme]", |theme| {
+        format!(":root[data-theme={theme}]")
+    })
+}
+
+/// The colours of [`colours`] on `root`, the selector of the element that
+/// holds them, on `chosen(theme)`, the selector of that element with
+/// `theme` chosen, and on `any`, with a theme chosen: the interactive
+/// page's root, or the kit's element (X5).
+pub(crate) fn themed_colours(root: &str, any: &str, chosen: impl Fn(&str) -> String) -> String {
     let properties = |theme: Theme| {
         let c = theme.colours();
         format!(
@@ -578,12 +610,13 @@ pub fn colours() -> String {
     };
     let light = properties(Theme::Light);
     let dark = properties(Theme::Dark);
+    let (as_light, as_dark) = (chosen("light"), chosen("dark"));
     format!(
-        ":root{{color-scheme:light dark;{light}}}\
-         @media (prefers-color-scheme:dark){{:root{{{dark}}}}}\
-         :root[data-theme=light]{{color-scheme:light;{light}}}\
-         :root[data-theme=dark]{{color-scheme:dark;{dark}}}\
-         @media (forced-colors:active){{:root,:root[data-theme]{{--af-ground:Canvas;--af-fill:Canvas;--af-line:CanvasText;--af-text:CanvasText;--af-secondary:CanvasText;--af-module:Canvas}}}}"
+        "{root}{{color-scheme:light dark;{light}}}\
+         @media (prefers-color-scheme:dark){{{root}{{{dark}}}}}\
+         {as_light}{{color-scheme:light;{light}}}\
+         {as_dark}{{color-scheme:dark;{dark}}}\
+         @media (forced-colors:active){{{root},{any}{{--af-ground:Canvas;--af-fill:Canvas;--af-line:CanvasText;--af-text:CanvasText;--af-secondary:CanvasText;--af-module:Canvas}}}}"
     )
 }
 
@@ -625,7 +658,27 @@ pub fn page(
         engine,
         &shown.iter().map(|each| each.diagram).collect::<Vec<_>>(),
     )?;
-    let drawings: Vec<Element> = shown
+    let drawings = drawings(&shown, language);
+    let data = data(main, modules, &drawings, language, reading);
+    let mut style = colours();
+    style.push_str(&svg::style(Theme::Light, FAMILIES));
+    style.push_str(&viewer.style);
+    Ok(Page {
+        title: main.title.to_owned(),
+        language: language.to_owned(),
+        licence: crate::licence(notice),
+        data: data_block(&data.to_string()),
+        script: viewer.script.clone(),
+        style,
+        faces,
+    })
+}
+
+/// Each of `shown` drawn by [`svg::drawing`] with its title and
+/// description in `language`, each node titled as [`crate::node_title`]
+/// says.
+pub(crate) fn drawings(shown: &[&Shown<'_>], language: &str) -> Vec<Element> {
+    shown
         .iter()
         .map(|each| {
             let titles = |drawn: &af_layout::DiagramNode| {
@@ -642,20 +695,7 @@ pub fn page(
             };
             svg::drawing(each.diagram, &words, titles)
         })
-        .collect();
-    let data = data(main, modules, &drawings, language, reading);
-    let mut style = colours();
-    style.push_str(&svg::style(Theme::Light, FAMILIES));
-    style.push_str(&viewer.style);
-    Ok(Page {
-        title: main.title.to_owned(),
-        language: language.to_owned(),
-        licence: crate::licence(notice),
-        data: data_block(&data.to_string()),
-        script: viewer.script.clone(),
-        style,
-        faces,
-    })
+        .collect()
 }
 
 /// The SHA-256 of `text` in Base64, as a CSP source names it.
@@ -664,7 +704,7 @@ pub fn sha256(text: &str) -> String {
 }
 
 /// `text` escaped for HTML text and attribute values.
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

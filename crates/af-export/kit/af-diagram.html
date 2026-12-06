@@ -1,0 +1,26 @@
+{{- /*
+  Assurance Forge's interactive diagram, from its website kit (X5 of
+  docs/roadmap/diagram-export.md). Copy this file to
+  layouts/shortcodes/af-diagram.html, put the kit's files in static/af/,
+  and write in a page:
+
+    {{< af-diagram src="af/case.diagram.json" >}}
+
+  src is a path in the site, without a leading slash; relURL puts the
+  site's baseURL path before it, as before the viewer's. The element's
+  other attributes may be given too: id, view, show, highlight, selected,
+  outline, theme and lang. kit="..." names another folder than af. A
+  module script is run once however often a page names it.
+*/ -}}
+{{- $kit := .Get "kit" | default "af" -}}
+<script type="module" src="{{ printf "%s/af-diagram-1.js" $kit | relURL }}"></script>
+<af-diagram src="{{ .Get "src" | relURL }}"
+  {{- with .Get "id" }} id="{{ . }}"{{ end }}
+  {{- with .Get "view" }} view="{{ . }}"{{ end }}
+  {{- with .Get "show" }} show="{{ . }}"{{ end }}
+  {{- with .Get "highlight" }} highlight="{{ . }}"{{ end }}
+  {{- with .Get "selected" }} selected="{{ . }}"{{ end }}
+  {{- with .Get "outline" }} outline="{{ . }}"{{ end }}
+  {{- with .Get "theme" }} theme="{{ . }}"{{ end }}
+  {{- with .Get "lang" }} lang="{{ . }}"{{ end -}}
+></af-diagram>

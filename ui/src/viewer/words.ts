@@ -56,6 +56,7 @@ const en = {
   noSuchNode: 'This diagram has no element {name}.',
   refusedFormat: 'This file does not hold a diagram this viewer can show.',
   refusedVersion: 'This diagram is of format version {version}, which this viewer cannot show. Export it again, or open it with the viewer of that version.',
+  refusedLoad: 'The diagram could not be loaded.',
 };
 
 export type Words = typeof en;
@@ -110,6 +111,7 @@ const ja: Words = {
   noSuchNode: 'このダイアグラムに要素 {name} はありません。',
   refusedFormat: 'このファイルには、このビューアーで表示できるダイアグラムがありません。',
   refusedVersion: 'このダイアグラムは形式バージョン {version} で、このビューアーでは表示できません。もう一度書き出すか、そのバージョンのビューアーで開いてください。',
+  refusedLoad: 'ダイアグラムを読み込めませんでした。',
 };
 
 /** The words for `language`, a BCP 47 tag: Japanese for `ja`, else English. */

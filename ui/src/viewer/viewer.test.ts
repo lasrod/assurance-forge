@@ -391,6 +391,27 @@ describe('DATUM stays out (DX20)', () => {
       expect(style.toLowerCase(), word).not.toContain(word);
     }
   }, 60_000);
+
+  it("the website kit's viewer is one ES module that defines its element, with nothing of DATUM or React in it (X5)", async () => {
+    const { script, style } = await import('virtual:af-viewer-kit');
+    expect(script.length).toBeGreaterThan(1000);
+    // Its style and faces are found beside it, not at the site's root (DX12).
+    expect(script).toContain('import.meta.url');
+    expect(script).toContain('af-diagram-1.css');
+    expect(script).toContain('customElements');
+    expect(script).toContain('"af-diagram"');
+    // One file: it imports nothing.
+    expect(script).not.toMatch(/\bimport\s*\(|\brequire\s*\(|^import\s|\bimport\s*["'{*]/m);
+    // The viewer's style, then the kit's, which sizes the viewer to its element rather than the window.
+    expect(style.indexOf(':host')).toBeGreaterThan(style.indexOf('.afv-bar'));
+    expect(style.lastIndexOf('height: 100%')).toBeGreaterThan(style.lastIndexOf('height: 100vh'));
+    // No size in rem, which in a shadow root is the host page's.
+    expect(style).not.toMatch(/[0-9.]rem\b/);
+    for (const word of ['@assurance-forge', 'datum-', '--datum', 'react']) {
+      expect(script.toLowerCase(), word).not.toContain(word);
+      expect(style.toLowerCase(), word).not.toContain(word);
+    }
+  }, 60_000);
 });
 
 describe('a toggletip is kept in the window (WCAG 1.4.13)', () => {

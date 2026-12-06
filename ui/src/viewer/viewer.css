@@ -2,7 +2,9 @@
    colours are the page's --af-* custom properties, the drawing's own, light
    and dark (DX20); nothing of DATUM. The core puts it in the page after them
    and names it by its SHA-256 (DX14). The drawing's classes are af-*; the
-   viewer's own are afv-*. */
+   viewer's own are afv-*. The website kit (X5) adopts it in its element's
+   shadow root, before kit.css, where there is no html or body; its sizes are
+   in px, since a rem there is the host page's, which a site may enlarge. */
 html,
 body {
   margin: 0;
@@ -10,15 +12,16 @@ body {
 }
 body {
   background: var(--af-ground);
-  color: var(--af-text);
-  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
-  font-size: 15px;
-  line-height: 1.4;
 }
 .af-viewer {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100vh;
+  background: var(--af-ground);
+  color: var(--af-text);
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
 }
 .afv-bar {
   display: flex;
@@ -30,10 +33,10 @@ body {
   border-bottom: 1px solid var(--af-secondary);
 }
 .afv-title {
-  flex: 1 1 16rem;
+  flex: 1 1 256px;
   min-width: 0;
   margin: 0;
-  font-size: 1rem;
+  font-size: 16px;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -91,7 +94,7 @@ body {
 }
 .afv-glossary {
   grid-area: glossary;
-  width: 18rem;
+  width: 288px;
   overflow: auto;
   padding: 8px 12px;
   border-left: 1px solid var(--af-secondary);
@@ -100,7 +103,7 @@ body {
 }
 .afv-glossary-title {
   margin: 0 0 8px;
-  font-size: 0.95rem;
+  font-size: 15.2px;
   font-weight: 600;
 }
 .afv-glossary-list {
@@ -133,7 +136,7 @@ body {
 }
 .afv-view-picker {
   min-height: 32px;
-  max-width: 24rem;
+  max-width: 384px;
   border: 1px solid var(--af-secondary);
   border-radius: 4px;
   background: var(--af-fill);
@@ -173,7 +176,7 @@ body {
 .afv-tip {
   position: fixed;
   z-index: 10;
-  max-width: min(22rem, calc(100vw - 16px));
+  max-width: min(352px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
   overflow: auto;
   padding: 8px 10px;
@@ -197,7 +200,7 @@ body {
 .afv-navigator {
   grid-area: navigator;
   /* As wide as the glossary under it, whose padding is at its sides: the rows' is in them. */
-  width: calc(18rem + 24px);
+  width: calc(288px + 24px);
   overflow: auto;
   padding: 8px 0;
   border-left: 1px solid var(--af-secondary);
@@ -208,7 +211,7 @@ body {
 }
 .afv-navigator-title,
 .afv-details-title {
-  font-size: 0.95rem;
+  font-size: 15.2px;
   font-weight: 600;
 }
 .afv-details-title {
@@ -287,8 +290,9 @@ body {
   font-size: 0.85em;
   white-space: nowrap;
 }
+/* The page's faces; in the kit (X5), the element's own, which it names --afv-mono and --afv-sans. */
 .afv-row-meta.af-mono {
-  font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
+  font-family: var(--afv-mono, 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace);
 }
 .afv-stage {
   grid-area: stage;
@@ -329,12 +333,20 @@ body {
   vector-effect: non-scaling-stroke;
   stroke-dasharray: 6 3;
 }
+/* The nodes the kit's page marks (X5, highlight): a halo, apart from the selection's dashes. */
+.afv-highlight {
+  fill: none;
+  stroke: var(--af-highlight, var(--af-text));
+  stroke-opacity: 0.6;
+  stroke-width: 5;
+  vector-effect: non-scaling-stroke;
+}
 .afv-hide {
   display: none;
 }
 .afv-details {
   grid-area: details;
-  width: 20rem;
+  width: 320px;
   overflow: auto;
   padding: 8px 12px;
   border-left: 1px solid var(--af-secondary);
@@ -358,12 +370,12 @@ body {
   margin: 0;
 }
 .afv-case-text {
-  font-family: 'AF Export Sans', 'AF Export Sans JP', system-ui, sans-serif;
+  font-family: var(--afv-sans, 'AF Export Sans', 'AF Export Sans JP', system-ui, sans-serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .afv-details-list dd.af-mono {
-  font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
+  font-family: var(--afv-mono, 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace);
 }
 /* The glossary's text (X4) is not drawn, so the page's faces do not carry it: the reader's own, as the page's words are. */
 .afv-reader-text {
@@ -393,7 +405,7 @@ body {
   white-space: nowrap;
 }
 .afv-refused {
-  margin: 2rem;
+  margin: 32px;
 }
 @media (max-width: 760px) {
   .afv-body,
@@ -411,7 +423,29 @@ body {
     border-top: 1px solid var(--af-secondary);
   }
 }
+/* The panes below the drawing where the kit's page places them, or its element is narrow (X5): as a narrow screen has them. */
+.af-viewer.afv-below .afv-body {
+  grid-template-areas: 'stage' 'details' 'navigator' 'glossary';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(60%, 1fr) auto auto auto;
+  overflow: auto;
+}
+.af-viewer.afv-below .afv-navigator,
+.af-viewer.afv-below .afv-glossary,
+.af-viewer.afv-below .afv-details {
+  width: auto;
+  border: 0;
+  border-top: 1px solid var(--af-secondary);
+}
+.af-viewer.afv-below .afv-has-glossary .afv-navigator[hidden] + .afv-glossary,
+.af-viewer.afv-below .afv-has-glossary .afv-navigator:has(+ .afv-glossary[hidden]) {
+  grid-row: auto;
+}
 @media (forced-colors: active) {
+  .afv-highlight {
+    stroke: Mark;
+    stroke-opacity: 1;
+  }
   .afv-ring {
     stroke: Highlight;
   }

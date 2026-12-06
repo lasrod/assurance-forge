@@ -12,10 +12,15 @@
 //
 // It uses no React and nothing of DATUM (DX20): the page carries only the
 // colours, as `--af-*` custom properties, and the faces.
+//
+// The website kit's element (X5, element.ts) mounts it in its shadow root with
+// what the page chooses (Options): the view, a subset of the nodes shown, the
+// nodes marked, the selection, where the Argument Navigator is, and the language.
 
 import { build } from './build';
-import { glossaryOf, shownIdentifier, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramView, type Term, type TermUse, type Unread } from './data';
+import { glossaryOf, shownIdentifier, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramNode, type DiagramView, type Term, type TermUse, type Unread } from './data';
 import { linksOf } from './links';
+import { nameOf, nodeNamed, shownEdges, shownNodes, shownRows } from './subset';
 import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
 import { fill, kindAndMarks, kindWords, rowLabel, wordsFor, type Words } from './words';
@@ -48,14 +53,106 @@ function button(document: Document, label: string, shown: string, className: str
 /** Says in `host`, in the page's language, why the data is not shown (DX22). */
 export function refuse(host: HTMLElement, unread: Unread, language: string): void {
   const words = wordsFor(language);
-  const said = unread.refused === 'version' ? fill(words.refusedVersion, { version: unread.version }) : words.refusedFormat;
+  const said = unread.refused === 'version' ? fill(words.refusedVersion, { version: unread.version }) : unread.refused === 'load' ? words.refusedLoad : words.refusedFormat;
   host.replaceChildren(make(host.ownerDocument, 'p', 'afv-refused', said));
 }
 
+/** Light and dark as the Dark button reads and sets them: the page's own, or the kit's element's (X5). */
+export interface Theme {
+  isDark(): boolean;
+  toggle(): void;
+  /** Calls `listener` whenever it may have changed; returns what stops it. */
+  watch(listener: () => void): () => void;
+}
+
 /** What the viewer holds of the page it runs in. */
-interface Page {
+export interface Page {
   window: Window;
   document: Document;
+  /** Where the focus is read: the document, or the kit's shadow root (X5). */
+  root: Document | ShadowRoot;
+  theme: Theme;
+}
+
+/** The interactive page's light and dark: the reader's, until the Dark button sets the root's `data-theme`. */
+export function documentTheme(window: Window, document: Document): Theme {
+  const root = document.documentElement;
+  const query = window.matchMedia?.('(prefers-color-scheme: dark)');
+  const listeners = new Set<() => void>();
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : (query?.matches ?? false));
+  return {
+    isDark,
+    toggle: () => {
+      root.dataset.theme = isDark() ? 'light' : 'dark';
+      for (const listener of listeners) listener();
+    },
+    watch: (listener) => {
+      listeners.add(listener);
+      query?.addEventListener('change', listener);
+      return () => {
+        listeners.delete(listener);
+        query?.removeEventListener('change', listener);
+      };
+    },
+  };
+}
+
+/** The page the viewer runs in, as the interactive page is. */
+export function pageOf(window: Window, document: Document): Page {
+  return { window, document, root: document, theme: documentTheme(window, document) };
+}
+
+/** Where the Argument Navigator is (the kit's `outline`, DX12): beside the drawing, below it, or hidden until its button is pressed. */
+export type OutlinePlace = 'beside' | 'below' | 'none';
+
+/** A node the reader chose: its data, the name a page reads it by (`selected`), and the view it is in. */
+export interface Chosen {
+  node: DiagramNode;
+  name: string;
+  view: DiagramView;
+}
+
+/** What a page chooses of a viewer: the kit's attributes (DX12). The interactive page takes the defaults. */
+export interface Options {
+  /** The id a link names the diagram by (DX21): the host's, else `case`; null reads and writes no link. */
+  elementId: string | null;
+  /** What every id the viewer makes starts with, so two viewers on a page share none. */
+  prefix: string;
+  /** The language of the viewer's words; the data's when null (DX23). */
+  language: string | null;
+  /** The view shown first: an argument package by its module identifier or SACM id; the data's own when null. */
+  view: string | null;
+  /** The nodes drawn, by identifier or SACM id, at their places in the whole layout; every node when null. */
+  show: readonly string[] | null;
+  /** The nodes marked. */
+  highlight: readonly string[];
+  /** The node selected, by identifier or SACM id. */
+  selected: string | null;
+  outline: OutlinePlace;
+  /** The width of the viewer at or below which its panes go below the drawing; null where the page's style decides. */
+  narrowAt: number | null;
+  /** Whether its titles are headings: the interactive page's are; the kit's are not, so the outline of a page's headings stays the page's. */
+  headings: boolean;
+  /** Whether the wheel pans without Ctrl or ⌘; in the kit it scrolls the page the diagram sits in. */
+  wheelPans: boolean;
+  /** Told when the reader selects a node. */
+  onSelect: ((chosen: Chosen) => void) | null;
+}
+
+/** A viewer mounted, which a page can change. */
+export interface Viewer {
+  /** Takes the page's new choices: a new selection moves to its node; anything else draws the view again, where it was. */
+  update(options: Partial<Options>): void;
+  destroy(): void;
+}
+
+/** The view of `views` an argument package's module identifier or SACM id names, its argument view before its architecture view; -1 for none. */
+export function viewNamed(views: readonly DiagramView[], name: string | null): number {
+  if (name === null || name.trim() === '') return -1;
+  const token = name.trim();
+  const named = (view: DiagramView) => view.module !== undefined && (view.module.identifier === token || view.module.id === token);
+  const argument = views.findIndex((view) => named(view) && view.architecture !== true);
+  return argument >= 0 ? argument : views.findIndex(named);
 }
 
 /**
@@ -97,19 +194,57 @@ interface Opening {
   focus: 'tree' | 'picker' | null;
   /** Whether the page's link is followed, as when the page opens. */
   follow: boolean;
+  /** Whether the view stays where it was: the same view drawn again for a page's new choice (X5). */
+  keepView?: boolean;
 }
 
-/** What stays as the reader left it when another view opens. */
+/** What stays as the reader left it when another view opens, and, when the page changes a choice, what the view was. */
 interface Kept {
-  navigatorHidden: boolean;
+  /** Null until the Navigator's button is pressed: then the place chosen (`outline`) says. */
+  navigatorHidden: boolean | null;
   glossaryHidden: boolean;
+  /** Where the view was, and whether it was fitted, kept when the same view is drawn again. */
+  view: View | null;
+  fitted: boolean;
+  /** The SACM id of the node selected. */
+  selected: string | null;
 }
 
-/** The viewer of `data` in `host`, whose `id` names it in links (DX21): its own view first, and the view of each module it carries (X4). Returns what tears it down. */
-export function mount(host: HTMLElement, data: DiagramData, page: Page = { window, document }): () => void {
+/** A view mounted: what tears it down, and its selection by a page. */
+interface Mounted {
+  teardown(): void;
+  /** Selects the node the page names, telling no one and leaving the address as it is. */
+  select(name: string): void;
+  /** Selects nothing: the page took its `selected` away. */
+  clear(): void;
+}
+
+/**
+ * The viewer of `data` in `host` (DX21): its own view first, and the view of
+ * each module it carries (X4), with what `chosen` chooses (the kit's
+ * attributes, X5).
+ */
+export function mount(host: HTMLElement, data: DiagramData, page: Page = pageOf(window, document), chosen: Partial<Options> = {}): Viewer {
   const views = viewsOf(data);
-  const kept: Kept = { navigatorHidden: false, glossaryHidden: false };
-  let teardown: () => void = () => {};
+  const elementId = chosen.elementId === undefined ? host.id || 'case' : chosen.elementId;
+  let options: Options = {
+    elementId,
+    prefix: `${elementId ?? 'case'}-`,
+    language: null,
+    view: null,
+    show: null,
+    highlight: [],
+    selected: null,
+    outline: 'beside',
+    narrowAt: null,
+    headings: true,
+    wheelPans: true,
+    onSelect: null,
+    ...chosen,
+  };
+  const kept: Kept = { navigatorHidden: null, glossaryHidden: false, view: null, fitted: true, selected: null };
+  let current: Mounted = { teardown: () => {}, select: () => {}, clear: () => {} };
+  let shownAt = 0;
   // A view that opens another as it mounts (a link to a node only another view holds) has the other
   // opened once it has mounted, so the first is torn down whole and nothing of it stays listening.
   let mounting = false;
@@ -119,10 +254,16 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
       next = [view, opening];
       return;
     }
-    teardown();
+    current.teardown();
+    // Another view starts where it fits, nothing selected but what opens it.
+    if (view !== shownAt) {
+      kept.view = null;
+      kept.selected = null;
+    }
+    shownAt = view;
     mounting = true;
     try {
-      teardown = mountView(host, data, views, view, opening, kept, page, open);
+      current = mountView(host, data, views, view, opening, kept, page, open, options);
     } finally {
       mounting = false;
     }
@@ -130,8 +271,36 @@ export function mount(host: HTMLElement, data: DiagramData, page: Page = { windo
     next = null;
     if (after) open(...after);
   };
-  open(0, { select: null, focus: null, follow: true });
-  return () => teardown();
+  const first = viewNamed(views, options.view);
+  open(first >= 0 ? first : 0, { select: null, focus: null, follow: true });
+  const same = (a: unknown, b: unknown) => (Array.isArray(a) && Array.isArray(b) ? a.join(' ') === b.join(' ') : a === b);
+  return {
+    update(next: Partial<Options>) {
+      const was = options;
+      options = { ...options, ...next };
+      const changed = (key: keyof Options) => key in next && !same(was[key], options[key]);
+      if (changed('view')) {
+        const named = viewNamed(views, options.view);
+        open(named >= 0 ? named : 0, { select: null, focus: null, follow: false });
+        return;
+      }
+      if (changed('outline')) kept.navigatorHidden = null;
+      const redraws: (keyof Options)[] = ['language', 'show', 'highlight', 'outline', 'narrowAt', 'headings', 'wheelPans', 'elementId', 'prefix'];
+      if (redraws.some(changed)) open(shownAt, { select: kept.selected, focus: null, follow: false, keepView: true });
+      // The page's `selected` against what is selected now, which the reader may have changed since
+      // the page last set it: setting back what it set before moves the selection back.
+      if ('selected' in next) {
+        if (options.selected === null) {
+          if (kept.selected !== null) current.clear();
+        } else {
+          const { nodes } = views[shownAt];
+          const index = nodeNamed(nodes, options.selected);
+          if (index >= 0 && nodes[index].id !== kept.selected) current.select(options.selected);
+        }
+      }
+    },
+    destroy: () => current.teardown(),
+  };
 }
 
 /** The view `views[at]` of `data` in `host`, opened as `opening` says; `open` opens another. Returns what tears it down. */
@@ -144,18 +313,22 @@ function mountView(
   kept: Kept,
   page: Page,
   open: (view: number, opening: Opening) => void,
-): () => void {
+  options: Options,
+): Mounted {
   const { document } = page;
-  const words: Words = wordsFor(data.language);
-  const elementId = host.id || 'case';
-  const prefix = `${elementId}-`;
+  const words: Words = wordsFor(options.language ?? data.language);
+  const { elementId, prefix } = options;
   const shown = views[viewAt];
   const nodes = shown.nodes;
-  const rows = shown.outline;
+  // The nodes the page shows (X5): every node, or the subset `show` names, at their places in the whole layout.
+  const visible = shownNodes(nodes, options.show);
+  const rows = shownRows(shown.outline, visible);
   const glossary: Term[] = glossaryOf(data);
-  // Links name a node of any view (DX21): each once, by SACM id.
-  const links = linksOf(elementId, views);
-  const fragmentOfNode = (index: number) => links.write(nodes[index].id);
+  // Links name a node of any view (DX21): each once, by SACM id; none where the element has no id (X5).
+  const links = elementId === null ? null : linksOf(elementId, views);
+  const fragmentOfNode = (index: number) => links?.write(nodes[index].id) ?? null;
+  // The kit's titles are not headings, so a page's outline of headings stays the page's (X5).
+  const heading = (level: 1 | 2, className: string, text: string): HTMLElement => make(document, options.headings ? (level === 1 ? 'h1' : 'h2') : 'p', className, text);
   const viewOfPackage = (id: string, architecture = false) => viewOf(views, id, architecture);
   const cleanups: (() => void)[] = [];
   const on = <E extends Event>(target: EventTarget, type: string, listener: (event: E) => void, options?: AddEventListenerOptions) => {
@@ -165,7 +338,8 @@ function mountView(
 
   // The frame: the bar of buttons, the drawing, the details and the Argument Navigator.
   const bar = make(document, 'header', 'afv-bar');
-  const heading = make(document, 'h1', 'afv-title', shown.title);
+  bar.setAttribute('part', 'toolbar');
+  const title = heading(1, 'afv-title', shown.title);
   const tools = make(document, 'div', 'afv-tools');
   tools.setAttribute('role', 'group');
   tools.setAttribute('aria-label', words.toolbar);
@@ -199,14 +373,15 @@ function mountView(
       option.selected = index === viewAt;
       picker!.append(option);
     });
-    bar.append(heading, label, tools);
-  } else bar.append(heading, tools);
+    bar.append(title, label, tools);
+  } else bar.append(title, tools);
 
   const body = make(document, 'div', 'afv-body');
   // The Argument Navigator: the argument as the app's Navigator shows it, the one tree the keys walk (DX13).
   const navigator = make(document, 'nav', 'afv-navigator');
   navigator.id = `${prefix}navigator`;
-  const navigatorTitle = make(document, 'h2', 'afv-navigator-title', words.navigator);
+  navigator.setAttribute('part', 'outline');
+  const navigatorTitle = heading(2, 'afv-navigator-title', words.navigator);
   navigatorTitle.id = `${prefix}navigator-title`;
   navigator.setAttribute('aria-labelledby', navigatorTitle.id);
   navigatorButton.setAttribute('aria-controls', navigator.id);
@@ -217,11 +392,13 @@ function mountView(
   navigator.append(navigatorTitle, tree);
   // The drawing: a region of its own, one tab stop, whose keys pan and zoom.
   const stage = make(document, 'div', 'afv-stage');
+  stage.setAttribute('part', 'diagram');
   stage.tabIndex = 0;
   stage.setAttribute('role', 'region');
   stage.setAttribute('aria-label', fill(words.drawing, { title: shown.title }));
   const details = make(document, 'aside', 'afv-details');
   details.id = `${prefix}details`;
+  details.setAttribute('part', 'details');
   details.setAttribute('aria-label', words.details);
   details.setAttribute('aria-live', 'polite');
   details.hidden = true;
@@ -235,6 +412,7 @@ function mountView(
   stage.setAttribute('aria-describedby', panHint.id);
   // The glossary's terms the diagrams use (X4, L5), under the Argument Navigator.
   const glossaryPane = glossary.length > 0 ? make(document, 'section', 'afv-glossary') : null;
+  glossaryPane?.setAttribute('part', 'glossary');
   // One toggletip for every term: its definition, said as it opens (WCAG 1.4.13).
   const tip = make(document, 'div', 'afv-tip');
   tip.id = `${prefix}tip`;
@@ -249,8 +427,8 @@ function mountView(
   // The drawing, as the core made it.
   const svg = build(document, shown.drawing, prefix) as SVGSVGElement | null;
   if (!svg) {
-    refuse(host, { refused: 'format' }, data.language);
-    return () => {};
+    refuse(host, { refused: 'format' }, options.language ?? data.language);
+    return { teardown: () => {}, select: () => {}, clear: () => {} };
   }
   const bounds = (shown.drawing.attributes.viewBox ?? '0 0 1 1').split(/\s+/).map(Number) as unknown as Box;
   svg.setAttribute('width', '100%');
@@ -261,6 +439,18 @@ function mountView(
   const marks = document.createElementNS(SVG, 'g');
   marks.setAttribute('class', 'afv-marks');
   marks.setAttribute('aria-hidden', 'true');
+  // The nodes the page marks (X5), under the selection and the focus.
+  const highlighted = new Set(options.highlight.map((name) => nodeNamed(nodes, name)).filter((index) => index >= 0 && visible[index]));
+  for (const index of highlighted) {
+    const mark = document.createElementNS(SVG, 'rect');
+    mark.setAttribute('class', 'afv-highlight');
+    const [x, y, width, height] = nodes[index].bounds;
+    mark.setAttribute('x', String(x - 6));
+    mark.setAttribute('y', String(y - 6));
+    mark.setAttribute('width', String(width + 12));
+    mark.setAttribute('height', String(height + 12));
+    marks.append(mark);
+  }
   const selectionMark = document.createElementNS(SVG, 'rect');
   selectionMark.setAttribute('class', 'afv-selection afv-hide');
   const ring = document.createElementNS(SVG, 'rect');
@@ -283,6 +473,7 @@ function mountView(
     hits.append(rect);
   };
   nodes.forEach((node, index) => {
+    if (!visible[index]) return;
     if (node.opens && viewOfPackage(node.opens.package, node.opens.architecture) >= 0) {
       for (const area of node.opens.areas ?? []) hit(area, 'afv-hit-open', { open: String(index) });
     }
@@ -305,8 +496,19 @@ function mountView(
   const elements: (SVGGElement | null)[] = nodes.map((node) => svg.querySelector<SVGGElement>(`[id="${CSS.escape(prefix + node.element)}"]`));
   nodes.forEach((_, index) => {
     const element = elements[index];
-    if (element) element.dataset.node = String(index);
+    if (!element) return;
+    element.dataset.node = String(index);
+    // A node the page does not show is not drawn, nor reached (X5).
+    if (!visible[index]) element.classList.add('afv-hide');
   });
+  // The lines between the nodes shown (X5).
+  const lines = svg.querySelector('.af-edges')?.children ?? null;
+  if (lines && !visible.every(Boolean)) {
+    const drawn = shownEdges(shown.edges, lines.length, nodes, visible);
+    [...lines].forEach((line, index) => {
+      if (!drawn[index]) line.classList.add('afv-hide');
+    });
+  }
 
   // The Navigator's rows (DX13): each node by its name, or its statement where it has none, with its
   // identifier after it, as the app's are; a node under a second parent again, as a reference (SP8).
@@ -360,6 +562,8 @@ function mountView(
   const moveTo = (next: View, keepFit = false) => {
     view = next;
     fitted = keepFit;
+    kept.view = view;
+    kept.fitted = fitted;
     apply();
   };
   const boxOf = (index: number): Box => nodes[index].bounds;
@@ -549,11 +753,12 @@ function mountView(
   on<KeyboardEvent>(page.document, 'keydown', (event) => {
     if (event.key !== 'Escape' || !tipFor) return;
     event.stopPropagation();
-    closeTip(tipFor instanceof HTMLElement && page.document.activeElement === tipFor);
+    closeTip(tipFor instanceof HTMLElement && page.root.activeElement === tipFor);
   });
   on<PointerEvent>(page.document, 'pointerdown', (event) => {
     if (!tipFor) return;
-    const target = event.target as Node;
+    // Where it was pressed, inside the kit's shadow root too (X5), not the element the page sees.
+    const target = (event.composedPath()[0] ?? event.target) as Node;
     if (tip.contains(target) || target === tipFor || (tipFor instanceof HTMLElement && tipFor.contains(target))) return;
     closeTip(false);
   });
@@ -562,9 +767,13 @@ function mountView(
    * Selects `index`, from the drawing, the Navigator or a link: its row in the Navigator selected, the rows
    * above it expanded and it scrolled into view, and the keys on it unless `keepRow` (a reference row chosen
    * stays where it is); its details shown, its link written in place of the page's (DX21), and the view moved
-   * to show it.
+   * to show it. The page is told of a node the reader chose (`af-select`, X5); a node it does not show is not
+   * selected. A node the page selects (`quiet`: its `selected`, or the selection kept as it redraws) leaves
+   * the address as it is, which may name the page's own anchor or another diagram's node (X5).
    */
-  const select = (index: number, keepRow = false) => {
+  const select = (index: number, keepRow = false, byReader = false, quiet = false) => {
+    if (!visible[index]) return;
+    kept.selected = nodes[index].id;
     const own = rowOfNode(rows, folded, index);
     if (own) {
       folded = own.folded;
@@ -577,9 +786,12 @@ function mountView(
     showDetails(index);
     status.textContent = '';
     // A node no link names alone leaves the address naming none, not another.
-    const location = page.window.location;
-    const fragment = fragmentOfNode(index) ?? '';
-    if (location.hash !== fragment) page.window.history.replaceState(null, '', fragment || `${location.pathname}${location.search}`);
+    if (links && !quiet) {
+      const location = page.window.location;
+      const fragment = fragmentOfNode(index) ?? '';
+      if (location.hash !== fragment) page.window.history.replaceState(null, '', fragment || `${location.pathname}${location.search}`);
+    }
+    if (byReader) options.onSelect?.({ node: nodes[index], name: nameOf(nodes, index), view: shown });
     // The details take room from the drawing: shown once it is laid out again.
     page.window.requestAnimationFrame(() => {
       measure();
@@ -606,7 +818,7 @@ function mountView(
       focusRow(next.at);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      select(rows[at].node, true);
+      select(rows[at].node, true, true);
     } else if (event.key === 'Escape') {
       if (tipFor) closeTip(false);
       else closeDetails(true);
@@ -626,7 +838,7 @@ function mountView(
     }
     at = row;
     item.focus({ preventScroll: true });
-    select(rows[row].node, true);
+    select(rows[row].node, true, true);
   });
   on<FocusEvent>(tree, 'focusin', (event) => {
     treeFocused = true;
@@ -700,13 +912,13 @@ function mountView(
     const termHit = target.closest?.('.afv-hit-term') as SVGElement | null;
     const named = termHit ? termOfHit(termHit) : null;
     if (termHit && named) {
-      select(named.node);
+      select(named.node, false, true);
       openTip(named.term, termHit, termHit);
       return;
     }
     const element = target.closest?.('[data-node]');
     if (!element) return;
-    select(Number((element as SVGElement).dataset.node));
+    select(Number((element as SVGElement).dataset.node), false, true);
   };
   on<PointerEvent>(stage, 'pointerup', release);
   on<PointerEvent>(stage, 'pointercancel', release);
@@ -716,8 +928,8 @@ function mountView(
     'wheel',
     (event) => {
       const zooming = event.ctrlKey || event.metaKey;
-      // Where the panes are below the drawing (a narrow screen), the wheel scrolls to them.
-      if (!zooming && body.scrollHeight > body.clientHeight) return;
+      // Where the panes are below the drawing (a narrow screen), the wheel scrolls to them; in the kit, the page (X5).
+      if (!zooming && (!options.wheelPans || body.scrollHeight > body.clientHeight)) return;
       event.preventDefault();
       const rect = stage.getBoundingClientRect();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
@@ -744,7 +956,8 @@ function mountView(
     navigatorButton.setAttribute('aria-pressed', String(!navigator.hidden));
     page.window.requestAnimationFrame(() => measure());
   });
-  navigator.hidden = kept.navigatorHidden;
+  // Hidden where the page places it nowhere (X5), until its button is pressed.
+  navigator.hidden = kept.navigatorHidden ?? options.outline === 'none';
   navigatorButton.setAttribute('aria-pressed', String(!navigator.hidden));
   if (glossaryButton && glossaryPane) {
     glossaryPane.id = `${prefix}glossary`;
@@ -767,16 +980,13 @@ function mountView(
     });
   }
 
-  // Light and dark: the reader's by default, the button's once pressed.
-  const root = document.documentElement;
-  const darkQuery = page.window.matchMedia?.('(prefers-color-scheme: dark)');
-  const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : (darkQuery?.matches ?? false));
-  const showTheme = () => darkButton.setAttribute('aria-pressed', String(isDark()));
+  // Light and dark: the reader's by default, the button's once pressed; in the kit, the element's `theme` (X5).
+  const showTheme = () => darkButton.setAttribute('aria-pressed', String(page.theme.isDark()));
   on(darkButton, 'click', () => {
-    root.dataset.theme = isDark() ? 'light' : 'dark';
+    page.theme.toggle();
     showTheme();
   });
-  if (darkQuery) on(darkQuery, 'change', showTheme);
+  cleanups.push(page.theme.watch(showTheme));
   showTheme();
 
   // The glossary (X4): each term the diagrams use, with its definition.
@@ -796,6 +1006,7 @@ function mountView(
 
   // Links to a node (DX21): opening one selects it and shows it, in the view that holds it (X4).
   const follow = () => {
+    if (!links) return;
     const id = links.read(page.window.location.hash);
     if (id === null) return;
     if (typeof id !== 'string') {
@@ -803,6 +1014,11 @@ function mountView(
       return;
     }
     const here = nodes.findIndex((node) => node.id === id);
+    // A node the page does not show is none to the reader (X5).
+    if (here >= 0 && !visible[here]) {
+      status.textContent = fill(words.noSuchNode, { name: page.window.location.hash.slice(1) });
+      return;
+    }
     if (here < 0) {
       const there = viewHolding(views, id);
       if (there >= 0 && there !== viewAt) open(there, { select: id, focus: null, follow: false });
@@ -810,19 +1026,26 @@ function mountView(
     }
     select(here);
   };
-  on(page.window, 'hashchange', follow);
+  if (links) on(page.window, 'hashchange', follow);
 
+  // The panes below the drawing where the page places them there, or the viewer is narrow (X5).
+  const place = () => host.classList.toggle('afv-below', options.outline === 'below' || (options.narrowAt !== null && host.clientWidth <= options.narrowAt));
   // The viewport's size, and the view kept across a change of it.
   const measure = () => {
+    place();
     const next = { width: Math.max(1, stage.clientWidth), height: Math.max(1, stage.clientHeight) };
     if (next.width === size.width && next.height === size.height) return;
     size = next;
-    if (fitted) view = fit(bounds, size);
+    if (fitted) {
+      view = fit(bounds, size);
+      kept.view = view;
+    }
     // While printing, the whole drawing stays drawn (beforeprint): the view is put back after.
     if (!beforePrint) apply();
   };
   const observer = new ResizeObserver(() => measure());
   observer.observe(stage);
+  observer.observe(host);
   cleanups.push(() => observer.disconnect());
 
   // Print the whole drawing, and the Navigator after it, every row shown (in the style).
@@ -837,24 +1060,46 @@ function mountView(
     apply();
   });
 
+  place();
   size = { width: Math.max(1, stage.clientWidth), height: Math.max(1, stage.clientHeight) };
-  view = fit(bounds, size);
+  // The same view drawn again for a page's new choice stays where it was (X5), and fitted if it was.
+  const again = opening.keepView === true ? kept.view : null;
+  fitted = again === null || kept.fitted;
+  view = fitted ? fit(bounds, size) : again!;
+  kept.view = view;
+  kept.fitted = fitted;
   apply();
   showTree();
-  if (opening.follow) follow();
+  // The page's selection (X5), unless a link names a node.
+  const selectNamed = (name: string) => {
+    const index = nodeNamed(nodes, name);
+    if (index >= 0) select(index, false, false, true);
+  };
+  const hash = links ? page.window.location.hash : '';
+  if (opening.follow && links && links.read(hash) !== null) follow();
   else if (opening.select !== null) {
     const index = nodes.findIndex((node) => node.id === opening.select);
-    if (index >= 0) select(index);
-  } else {
+    if (index >= 0) select(index, false, false, opening.keepView === true);
+  } else if (opening.follow && options.selected !== null) selectNamed(options.selected);
+  else if (!opening.follow) {
     // A view opened with nothing selected (the picker, a module's reference): the address names no node of it.
     status.textContent = '';
     const location = page.window.location;
-    if (location.hash.startsWith(`#${elementId}.`)) page.window.history.replaceState(null, '', `${location.pathname}${location.search}`);
+    if (links && location.hash.startsWith(`#${elementId}.`)) page.window.history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
   if (opening.focus === 'picker') picker?.focus();
   else if (opening.focus === 'tree' && at >= 0) items[at].focus({ preventScroll: true });
-  return () => {
-    for (const cleanup of cleanups.splice(0)) cleanup();
-    host.replaceChildren();
+  return {
+    teardown: () => {
+      for (const cleanup of cleanups.splice(0)) cleanup();
+      host.replaceChildren();
+    },
+    select: selectNamed,
+    clear: () => {
+      kept.selected = null;
+      items.forEach((item) => item.setAttribute('aria-selected', 'false'));
+      setRect(selectionMark, null, 3);
+      closeDetails(false);
+    },
   };
 }

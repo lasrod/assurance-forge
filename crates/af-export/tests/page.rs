@@ -1228,3 +1228,158 @@ fn k3_an_architecture_view_is_data_of_the_schema_its_symbols_opening_their_views
     assert_eq!(node("pkg_platform")["opens"]["architecture"], true);
     assert!(node("pkg_vehicle").get("opens").is_none());
 }
+
+impl Everything {
+    /// The website kit of the whole case (X5), with every module as a view,
+    /// as `reading` chooses.
+    fn kit(&self, language: &str, stem: &str) -> af_export::kit::Kit {
+        let shown: Vec<Shown<'_>> = self
+            .views
+            .iter()
+            .map(|(module, view, diagram)| Shown {
+                view,
+                diagram,
+                title: "A <view> & \"one\"",
+                description: "Goals: 3.",
+                module: module.clone(),
+                architecture: false,
+            })
+            .collect();
+        af_export::kit::kit(
+            &self.engine,
+            &shown[0],
+            &shown[1..],
+            language,
+            af_export::NOTICE,
+            &Viewer {
+                script: "export {};".to_owned(),
+                style: ".afv-stage{cursor:grab}".to_owned(),
+            },
+            &self.reading,
+            stem,
+            "{title} {data}",
+        )
+        .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"))
+    }
+}
+
+/// The `<g>` of each line in `drawing`, in its order.
+fn edge_groups(drawing: &Value) -> usize {
+    drawing["children"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|child| child["attributes"]["class"] == "af-edges")
+        .and_then(|edges| edges["children"].as_array())
+        .map_or(0, Vec::len)
+}
+
+#[test]
+fn x5_every_fixtures_kit_data_is_in_the_schema_naming_its_faces_and_each_lines_ends() {
+    let schema = schema();
+    let mut challenges = 0;
+    for (file, language) in FIXTURES {
+        let case = everything(&testdata(&format!("sacm/{file}")), language);
+        let kit = case.kit(language, "brake #2");
+        let data: Value = serde_json::from_str(&kit.data)
+            .unwrap_or_else(|error| panic!("{file}: the data reads as JSON: {error}"));
+        validate(&data, &schema, &schema, file);
+        // Every view says the ends of each line it draws, in the drawing's order (show, DX12).
+        for (at, view) in views_of(&data).into_iter().enumerate() {
+            let edges = view["edges"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{file}: edges"));
+            assert_eq!(
+                edges.len(),
+                edge_groups(&view["drawing"]),
+                "{file}: a line each"
+            );
+            let (_, _, diagram) = &case.views[at];
+            let nodes: std::collections::HashSet<&str> =
+                diagram.nodes.iter().map(|node| node.id.as_str()).collect();
+            let relationships: std::collections::HashSet<&str> = diagram
+                .edges
+                .iter()
+                .map(|edge| edge.relationship.as_str())
+                .collect();
+            for edge in edges {
+                assert!(
+                    nodes.contains(edge["from"].as_str().unwrap_or_default()),
+                    "{file}: from"
+                );
+                let to = edge["to"].as_str().unwrap_or_default();
+                if edge["toRelationship"] == true {
+                    challenges += 1;
+                    assert!(relationships.contains(to), "{file}: a challenge's line");
+                } else {
+                    assert!(nodes.contains(to), "{file}: to");
+                }
+            }
+        }
+        // It names the faces of every view, each a file of its own, beside the viewer.
+        let fonts = data["fonts"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{file}: fonts"));
+        let used = kit.faces.iter().filter(|used| used.is_some()).count();
+        assert_eq!(fonts.len(), used, "{file}: a file for each face drawn with");
+        let files = af_export::kit::files(&kit, &|face| case.engine.fonts().bytes(face))
+            .unwrap_or_else(|refusal| panic!("{file}: {refusal:?}"));
+        for font in fonts {
+            let name = font["file"].as_str().unwrap_or_default();
+            assert!(
+                name.starts_with("brake #2.") && !name.contains('/'),
+                "{file}: {name}"
+            );
+            let (_, bytes) = files
+                .iter()
+                .find(|(each, _)| each == name)
+                .unwrap_or_else(|| panic!("{file}: {name} in the kit"));
+            assert_eq!(&bytes[..4], b"wOF2", "{file}: {name}");
+        }
+        // Its data is JSON as written: a file, not a block in a page.
+        assert!(
+            !kit.data.contains("\\u003c"),
+            "{file}: not escaped for a page"
+        );
+    }
+    assert!(challenges > 0, "a challenge of a line among the fixtures");
+}
+
+#[test]
+fn x5_the_kits_preview_and_style_need_nothing_inline_and_nothing_outside_it() {
+    let case = everything(&testdata("sacm/sacm_example_core_argument.sacm.xmi"), "en");
+    let kit = case.kit("en", "brake");
+    // The preview: the kit's policy and no more, the module, the element; no inline script or style.
+    let index = &kit.index;
+    assert_eq!(
+        directive(index, "script-src"),
+        ["self"],
+        "the preview's own policy"
+    );
+    for (name, allowed) in [
+        ("default-src", "none"),
+        ("connect-src", "self"),
+        ("font-src", "self"),
+    ] {
+        assert_eq!(directive(index, name), [allowed], "{name}");
+    }
+    assert!(directive(index, "style-src").is_empty());
+    assert_eq!(index.matches("<script").count(), 1);
+    assert!(index.contains("<script type=\"module\" src=\"af-diagram-1.js\"></script>"));
+    assert!(index.contains("<af-diagram id=\"case\" src=\"brake.diagram.json\"></af-diagram>"));
+    assert!(!index.contains("<style") && !index.contains(" style="));
+    assert!(index.contains("<title>A &lt;view&gt; &amp; &quot;one&quot;</title>"));
+    // The style: the colours on the element, light and dark, its theme, forced colours.
+    let style = &kit.style;
+    assert!(style.starts_with(":host{color-scheme:light dark;--af-ground:"));
+    assert!(style.contains("@media (prefers-color-scheme:dark){:host{--af-ground:"));
+    assert!(style.contains(":host([theme=light]){color-scheme:light;"));
+    assert!(style.contains(":host([theme=dark]){color-scheme:dark;"));
+    assert!(style.contains("@media (forced-colors:active){:host,:host([theme]){"));
+    assert!(!style.contains(":root"), "nothing of the page's root");
+    assert!(!style.contains("url("), "it loads nothing");
+    assert!(style.contains(".af-mono{font-family:var(--afv-mono)}"));
+    assert!(style.ends_with(".afv-stage{cursor:grab}"));
+    // The README filled, the title as given (a text file, not HTML).
+    assert_eq!(kit.readme, "A <view> & \"one\" brake.diagram.json");
+}

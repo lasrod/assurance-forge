@@ -1397,7 +1397,7 @@ docs = ["docs/roadmap/diagram-export.md", "docs/standards/sacm-gsn-mapping.md#of
 [[capability]]
 id = "AF-ENG-108"
 title = "Interactive diagram for documentation sites"
-description = "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard in an Argument Navigator: one HTML file to send or open is built, showing as chosen the descriptions, the glossary's definitions, every module as a view and the SACM details; the kit for a documentation site is not yet."
+description = "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard in an Argument Navigator: one HTML file to send or open, showing as chosen the descriptions, the glossary's definitions, every module as a view and the SACM details; and the website kit, an <af-diagram> element with its data, style and fonts as files a documentation site serves under a strict Content-Security-Policy, with the snippet for each documentation system and a Hugo shortcode. The website's own diagrams made in CI, and evidence links, problems and review findings, are not yet."
 status = "in-progress"
 milestone = "later"
 tests = [
@@ -1420,8 +1420,17 @@ tests = [
   "ui/e2e/reader-options.spec.ts::each thing readers can see is in the file only when its checkbox is on, and is kept for the next export",
   "ui/e2e/reader-options.spec.ts::a term’s definition is a toggletip: by keyboard with Escape, and by the pointer, hoverable and persistent",
   "ui/e2e/reader-options.spec.ts::every module is a view: a compartment opens the module of what it repeats, and a link opens the module that holds its node",
+  "crates/af-export/tests/page.rs::x5_every_fixtures_kit_data_is_in_the_schema_naming_its_faces_and_each_lines_ends",
+  "crates/af-export/tests/page.rs::x5_the_kits_preview_and_style_need_nothing_inline_and_nothing_outside_it",
+  "crates/af-api/tests/export.rs::x5_the_kit_is_a_zip_of_the_viewer_its_style_data_faces_picture_and_readme",
+  "crates/af-api/tests/export.rs::x5_the_kit_is_refused_as_the_page_is",
+  "ui/src/viewer/element.test.ts::by the module, and not again by a second copy or another major",
+  "ui/src/viewer/element.test.ts::share no id, and each draws what its page chose",
+  "ui/e2e/website-kit.spec.ts::Diagram for a Website… downloads a kit whose elements, served under a prefix and the kit’s policy, draw as chosen and ask for nothing else",
+  "ui/e2e/website-kit.spec.ts::af-select tells the page the reader’s choice, selected moves it both ways, and a new show adds nodes without moving the others",
+  "ui/e2e/website-kit.spec.ts::view opens a module, a second copy of the viewer defines nothing again, and data of another major is refused in its place",
 ]
-docs = ["docs/roadmap/diagram-export.md", "docs/reference/af-diagram-1.schema.json"]
+docs = ["docs/roadmap/diagram-export.md", "docs/reference/af-diagram-1.schema.json", "docs/user-guide/website-kit.md"]
 
 [[capability]]
 id = "AF-METH-005"
