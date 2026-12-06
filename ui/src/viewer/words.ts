@@ -1,8 +1,10 @@
 // The viewer's own words (DX23 of docs/roadmap/diagram-export.md), in English
 // and Japanese: its buttons, its panes, the GSN kinds and, for what readers
-// can see (X4), the glossary, the views of modules and the SACM details. The data carries
-// codes and the case's text, never sentences; the page is in the language it
-// was exported in.
+// can see (X4), the glossary, the views of modules and the SACM details; and
+// the headings of evidence locations, problems and findings (X7), whose
+// problems it words with the app's own (src/i18n/problems.ts). The data
+// carries codes and the case's text, never sentences; the page is in the
+// language it was exported in.
 
 import type { DiagramNode, Kind } from './data';
 
@@ -50,6 +52,14 @@ const en = {
   contract: 'Contract module',
   neutral: 'GSN type unknown',
   away: 'Away {kind}',
+  location: 'Location',
+  problems: 'Problems',
+  error: 'Error',
+  warning: 'Warning',
+  findings: 'Review findings',
+  finding: 'Finding {id}',
+  stale: 'Changed since it was filed',
+  repair: 'Suggested fix',
   zoomLevel: 'Zoom {percent}%',
   hint: 'Arrow keys move between elements; Enter shows the details.',
   panHint: 'Arrow keys pan the diagram; + and − zoom.',
@@ -105,6 +115,14 @@ const ja: Words = {
   contract: '契約モジュール',
   neutral: 'GSN 種別不明',
   away: '外部{kind}',
+  location: '場所',
+  problems: '問題',
+  error: 'エラー',
+  warning: '警告',
+  findings: 'レビューの指摘',
+  finding: '指摘 {id}',
+  stale: '記録後の変更',
+  repair: '修正案',
   zoomLevel: '{percent}% 表示',
   hint: '矢印キーで要素を移動し、Enter で詳細を表示します。',
   panHint: '矢印キーでダイアグラムを動かし、+ と − で拡大・縮小します。',
@@ -116,7 +134,12 @@ const ja: Words = {
 
 /** The words for `language`, a BCP 47 tag: Japanese for `ja`, else English. */
 export function wordsFor(language: string): Words {
-  return language.toLowerCase().split('-')[0] === 'ja' ? ja : en;
+  return languageOf(language) === 'ja' ? ja : en;
+}
+
+/** The interface language of `language`, a BCP 47 tag: Japanese for `ja`, else English. */
+export function languageOf(language: string): 'en' | 'ja' {
+  return language.toLowerCase().split('-')[0] === 'ja' ? 'ja' : 'en';
 }
 
 /** `template` with each `{name}` of `values` put in. */
@@ -133,12 +156,17 @@ export function kindWords(words: Words, node: Pick<DiagramNode, 'kind' | 'away'>
   return fill(words.away, { kind: words === ja ? kind : kind.toLowerCase() });
 }
 
-/** What a Navigator's row says of its node to a screen reader before its text, which the drawing shows: its kind and marks. */
-export function kindAndMarks(words: Words, node: Pick<DiagramNode, 'kind' | 'away' | 'undeveloped' | 'supportedByContract' | 'uninstantiated'>): string {
+/** What a Navigator's row says of its node to a screen reader before its text, which the drawing shows: its kind and marks, and the worst of its problems and findings (X7), which the drawing marks. */
+export function kindAndMarks(
+  words: Words,
+  node: Pick<DiagramNode, 'kind' | 'away' | 'undeveloped' | 'supportedByContract' | 'uninstantiated'>,
+  worst: 'error' | 'warning' | null = null,
+): string {
   const marks = [
     node.undeveloped ? words.undeveloped : null,
     node.supportedByContract ? words.supportedByContract : null,
     node.uninstantiated ? words.uninstantiated : null,
+    worst === 'error' ? words.error : worst === 'warning' ? words.warning : null,
   ].filter(Boolean);
   const kind = kindWords(words, node);
   return marks.length > 0 ? `${kind} (${marks.join(', ')})` : kind;

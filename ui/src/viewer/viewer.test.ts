@@ -367,16 +367,27 @@ describe('DATUM stays out (DX20)', () => {
   const folder = resolve(__dirname);
   const sources = readdirSync(folder).filter((name) => /\.(ts|css)$/.test(name) && !name.endsWith('.test.ts'));
 
-  it('the viewer imports nothing but its own modules', () => {
+  /** The one module of the app the viewer shares: the app's words for problems (X7), which imports nothing but types. */
+  const SHARED = '../i18n/problems';
+
+  it('the viewer imports nothing but its own modules, and the app’s words for problems', () => {
     expect(sources.length).toBeGreaterThan(4);
     for (const name of sources) {
       const text = readFileSync(resolve(folder, name), 'utf-8');
       const imported = [...text.matchAll(/(?:import|export)[^'"]*from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]|@import\s+['"]?([^'";]+)/g)].map(
         (match) => match[1] ?? match[2] ?? match[3],
       );
-      for (const specifier of imported) expect(specifier, `${name}: ${specifier}`).toMatch(/^\.\/[\w.]+$/);
-      expect(text, name).not.toMatch(/@assurance-forge|datum-|--datum|\/design\b|\.\.\//i);
+      for (const specifier of imported) expect(specifier, `${name}: ${specifier}`).toMatch(/^(\.\/[\w.]+|\.\.\/i18n\/problems)$/);
+      expect(text.replaceAll(`'${SHARED}'`, ''), name).not.toMatch(/@assurance-forge|datum-|--datum|\/design\b|\.\.\//i);
     }
+  });
+
+  it('the app’s words for problems, which the viewer shares (X7), import nothing at run time', () => {
+    const text = readFileSync(resolve(folder, `${SHARED}.ts`), 'utf-8');
+    const statements = [...text.matchAll(/^\s*(?:import|export)\b[^;]*\bfrom\b[^;]*;/gm)].map((match) => match[0].trim());
+    expect(statements.length).toBeGreaterThan(0);
+    for (const statement of statements) expect(statement).toMatch(/^import type\b/);
+    expect(text).not.toMatch(/\bimport\s*\(|\brequire\s*\(|@assurance-forge|datum-|--datum|\/design\b|react/i);
   });
 
   it('the built viewer is one script the page can hold, with nothing of DATUM or React in it', async () => {

@@ -6,9 +6,13 @@
 // and links to a node (DX21). And what readers can see (X4), as the data carries it: each
 // node's description, the glossary's terms as toggletips on the drawing and
 // in the details with a list of them, every module a view of its own that an
-// away element's compartment opens, and the SACM details. It draws nothing of
-// its own but the focus, the selection and where a click opens a term or a
-// module, and holds no word of the core's: its words are its own (DX23).
+// away element's compartment opens, and the SACM details. And, each only when
+// the export chose it (X7): evidence locations, a link only for a web address;
+// the problem list's errors and warnings, worded with the app's own words; and
+// the review's open findings, without who filed them. It draws nothing of its
+// own but the focus, the selection, where a click opens a term or a module,
+// and the marks of problems and findings, and holds no word of the core's: its
+// words are its own (DX23).
 //
 // It uses no React and nothing of DATUM (DX20): the page carries only the
 // colours, as `--af-*` custom properties, and the faces.
@@ -17,13 +21,33 @@
 // what the page chooses (Options): the view, a subset of the nodes shown, the
 // nodes marked, the selection, where the Argument Navigator is, and the language.
 
+import { wordProblem } from '../i18n/problems';
 import { build } from './build';
-import { glossaryOf, shownIdentifier, statementParts, termLabel, viewsOf, type Area, type DiagramData, type DiagramNode, type DiagramView, type Term, type TermUse, type Unread } from './data';
+import {
+  findingsOf,
+  glossaryOf,
+  onNode,
+  problemsOf,
+  shownIdentifier,
+  statementParts,
+  termLabel,
+  viewsOf,
+  type Area,
+  type DiagramData,
+  type DiagramNode,
+  type DiagramView,
+  type Finding,
+  type Problem,
+  type Term,
+  type TermUse,
+  type Unread,
+} from './data';
 import { linksOf } from './links';
+import { locationElement } from './locations';
 import { nameOf, nodeNamed, shownEdges, shownNodes, shownRows } from './subset';
 import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
-import { fill, kindAndMarks, kindWords, rowLabel, wordsFor, type Words } from './words';
+import { fill, kindAndMarks, kindWords, languageOf, rowLabel, wordsFor, type Words } from './words';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -324,6 +348,11 @@ function mountView(
   const visible = shownNodes(nodes, options.show);
   const rows = shownRows(shown.outline, visible);
   const glossary: Term[] = glossaryOf(data);
+  // The problems and findings on each node (X7), when the export chose them.
+  const problems = problemsOf(data);
+  const findings = findingsOf(data);
+  const onNodes = nodes.map((node) => onNode(node, problems, findings));
+  const language = languageOf(options.language ?? data.language);
   // Links name a node of any view (DX21): each once, by SACM id; none where the element has no id (X5).
   const links = elementId === null ? null : linksOf(elementId, views);
   const fragmentOfNode = (index: number) => links?.write(nodes[index].id) ?? null;
@@ -451,6 +480,16 @@ function mountView(
     mark.setAttribute('height', String(height + 12));
     marks.append(mark);
   }
+  // The marks of problems and findings (X7, as the app's PL4), over the nodes and under the selection.
+  const problemMarks = document.createElementNS(SVG, 'g');
+  problemMarks.setAttribute('class', 'afv-problem-marks');
+  problemMarks.setAttribute('aria-hidden', 'true');
+  nodes.forEach((node, index) => {
+    const { worst } = onNodes[index];
+    if (!worst || !visible[index] || !Array.isArray(node.mark)) return;
+    problemMarks.append(problemMark(document, node.mark, worst));
+  });
+  svg.append(problemMarks);
   const selectionMark = document.createElementNS(SVG, 'rect');
   selectionMark.setAttribute('class', 'afv-selection afv-hide');
   const ring = document.createElementNS(SVG, 'rect');
@@ -531,7 +570,7 @@ function mountView(
     const said = rowLabel(node);
     const label = make(document, 'span', 'afv-row-label afv-case-text');
     if (said) label.title = said;
-    label.append(make(document, 'span', 'afv-hidden-text', `${kindAndMarks(words, node)} `));
+    label.append(make(document, 'span', 'afv-hidden-text', `${kindAndMarks(words, node, onNodes[row.node].worst)} `));
     if (row.reference) {
       const arrow = make(document, 'span', '', '↪ ');
       arrow.setAttribute('aria-hidden', 'true');
@@ -642,7 +681,19 @@ function mountView(
       (each): each is string => typeof each === 'string',
     );
     if (marked.length > 0) term(list, words.marks, marked.join(', '));
+    // Its evidence locations (X7, DX15): a web address a link, anything else text.
+    const locations = (Array.isArray(node.locations) ? node.locations : []).filter((location): location is string => typeof location === 'string');
+    if (locations.length > 0) list.append(make(document, 'dt', '', words.location));
+    for (const location of locations) {
+      const value = make(document, 'dd', 'afv-location-value');
+      value.append(locationElement(document, location));
+      list.append(value);
+    }
     const parts: HTMLElement[] = [head, list];
+    // Its problems and findings (X7, DX16), each in the app's words.
+    const on = onNodes[index];
+    if (on.problems.length > 0) parts.push(problemSection(document, words, language, on.problems));
+    if (on.findings.length > 0) parts.push(findingSection(document, words, on.findings));
     // What a click on its compartment opens (X4), by keyboard too.
     const target = node.opens ? viewOfPackage(node.opens.package, node.opens.architecture) : -1;
     if (node.opens && target >= 0) {
@@ -1102,4 +1153,77 @@ function mountView(
       closeDetails(false);
     },
   };
+}
+
+/** A problem mark (X7, as the app's PL4) centred at `at`: an error a circle with a cross, a warning a triangle with a bar and a dot, 16 units across. */
+function problemMark(document: Document, at: [number, number], severity: 'error' | 'warning'): SVGGElement {
+  const [x, y] = at.map((each) => (Number.isFinite(each) ? each : 0));
+  const group = document.createElementNS(SVG, 'g');
+  group.setAttribute('class', `afv-problem-mark afv-${severity}`);
+  const shape = (name: string, attributes: Record<string, string | number>) => {
+    const made = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) made.setAttribute(key, String(value));
+    group.append(made);
+  };
+  if (severity === 'error') {
+    shape('circle', { class: 'afv-mark-ground', cx: x, cy: y, r: 8 });
+    shape('path', { class: 'afv-mark-glyph', d: `M${x - 3.2} ${y - 3.2}L${x + 3.2} ${y + 3.2}M${x + 3.2} ${y - 3.2}L${x - 3.2} ${y + 3.2}` });
+  } else {
+    shape('path', { class: 'afv-mark-ground', d: `M${x} ${y - 8}L${x + 8.5} ${y + 7}L${x - 8.5} ${y + 7}Z` });
+    shape('path', { class: 'afv-mark-glyph', d: `M${x} ${y - 3}L${x} ${y + 1.5}M${x} ${y + 4.2}L${x} ${y + 4.3}` });
+  }
+  return group;
+}
+
+/** A node's problems (X7, DX16): each its severity, the app's words for it, and its code and requirement. */
+function problemSection(document: Document, words: Words, language: 'en' | 'ja', problems: readonly Problem[]): HTMLElement {
+  const section = make(document, 'section', 'afv-problems');
+  const list = make(document, 'ul', 'afv-issue-list');
+  for (const problem of problems) {
+    const item = make(document, 'li', `afv-problem afv-${problem.severity}`);
+    const worded = wordProblem(
+      {
+        code: problem.code,
+        arguments: problem.arguments,
+        elements: problem.elements.map((element) => ({ id: String(element.id), identifier: element.identifier ?? null, kind: element.kind ?? null })),
+      },
+      language,
+    );
+    item.append(
+      make(document, 'span', 'afv-severity', problem.severity === 'error' ? words.error : words.warning),
+      make(document, 'span', 'afv-issue-text afv-reader-text', worded),
+      make(document, 'span', 'afv-issue-meta afv-literal', [problem.code, problem.requirement].filter(Boolean).join(' · ')),
+    );
+    list.append(item);
+  }
+  section.append(make(document, 'h3', 'afv-section-title', words.problems), list);
+  return section;
+}
+
+/** A node's open findings (X7, DX16): each its id, the guidelines it cites, what is wrong and how to repair it; never who filed it. */
+function findingSection(document: Document, words: Words, findings: readonly Finding[]): HTMLElement {
+  const section = make(document, 'section', 'afv-findings');
+  const list = make(document, 'ul', 'afv-issue-list');
+  for (const finding of findings) {
+    const item = make(document, 'li', 'afv-finding');
+    const head = make(document, 'p', 'afv-finding-head', fill(words.finding, { id: finding.id }));
+    if (finding.stale === true) head.append(' ', make(document, 'span', 'afv-finding-stale', `(${words.stale})`));
+    const guidelines = make(document, 'ul', 'afv-guidelines');
+    for (const guideline of finding.guidelines) {
+      if (typeof guideline?.id !== 'string') continue;
+      const each = make(document, 'li', '');
+      each.append(make(document, 'span', 'afv-literal', guideline.id));
+      if (typeof guideline.title === 'string' && guideline.title !== '') each.append(' ', make(document, 'span', 'afv-reader-text', guideline.title));
+      guidelines.append(each);
+    }
+    item.append(head, guidelines, make(document, 'p', 'afv-issue-text afv-reader-text', finding.problem));
+    if (typeof finding.repair === 'string' && finding.repair !== '') {
+      const repair = make(document, 'dl', 'afv-finding-repair');
+      repair.append(make(document, 'dt', '', words.repair), make(document, 'dd', 'afv-reader-text', finding.repair));
+      item.append(repair);
+    }
+    list.append(item);
+  }
+  section.append(make(document, 'h3', 'afv-section-title', words.findings), list);
+  return section;
 }

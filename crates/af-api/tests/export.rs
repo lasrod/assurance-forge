@@ -598,6 +598,7 @@ fn x4_what_the_dialog_chooses_is_what_the_data_carries() {
             glossary: true,
             modules: true,
             sacm: true,
+            ..PageReading::default()
         },
     );
     // The descriptions, in the interface's language.
@@ -1228,4 +1229,290 @@ fn x5_the_kit_is_refused_as_the_page_is() {
     let mut core = opened("sacm_example_core_argument.sacm.xmi");
     core.start_proposal(None, None, 1.0);
     assert_eq!(core.export_page(&asked).err(), Some("AF-EXPORT-002"));
+}
+
+/// X7's choices, every one on.
+fn x7_all() -> PageReading {
+    PageReading {
+        evidence: true,
+        problems: true,
+        findings: true,
+        ..PageReading::default()
+    }
+}
+
+/// `export-reading.sacm.xmi` with its review: F1 on G1 by a person who gave
+/// a name, F2 on G3 by an agent's client, F3 resolved by a person, F4 on the
+/// evidence Sn5, as the report the interface's tests open
+/// (`ui/e2e/fixtures`) holds them.
+fn x7_review() -> String {
+    let mut core = opened("export-reading.sacm.xmi");
+    for (node, problem, repair, reviewer) in [
+        (
+            "G1",
+            "“Acceptably safe” is not defined.",
+            Some("Name the risk acceptance criteria."),
+            Some("Alice Example"),
+        ),
+        ("G3", "Two claims in one.", None, None),
+        ("G2", "Says nothing of how far.", None, Some("Bob Example")),
+    ] {
+        let filed = core.file_finding(
+            node,
+            &["CL.1".to_owned()],
+            problem,
+            repair,
+            reviewer,
+            1_764_000_000_000.0,
+        );
+        assert!(
+            matches!(filed, af_api::contract::ReviewResult::Done { .. }),
+            "setup: {filed:?}"
+        );
+    }
+    let resolved = core.resolve_finding(
+        "F3",
+        Some("Bob Example"),
+        Some("Done by Bob Example."),
+        1_764_000_000_001.0,
+    );
+    assert!(
+        matches!(resolved, af_api::contract::ReviewResult::Done { .. }),
+        "setup: {resolved:?}"
+    );
+    let filed = core.file_finding(
+        "Sn5",
+        &["EV.4".to_owned()],
+        "Cites the whole report.",
+        Some("Give the section and the table."),
+        Some("Alice Example"),
+        1_764_000_000_001.0,
+    );
+    assert!(
+        matches!(filed, af_api::contract::ReviewResult::Done { .. }),
+        "setup: {filed:?}"
+    );
+    let json = match core.write_review("export-reading.sacm.xmi", 1_764_000_000_002.0) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("setup: {other:?}"),
+    };
+    // F2 as an agent's client filed it (MF8): the report holds the name.
+    let mut report: serde_json::Value =
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    report["findings"][1]["client"] = serde_json::json!("Claude Code");
+    let mut written = serde_json::to_string_pretty(&report).unwrap_or_default();
+    written.push('\n');
+    written
+}
+
+fn x7_opened() -> Core {
+    let mut core = opened("export-reading.sacm.xmi");
+    let opened = core.open_review(x7_review().as_bytes(), 1_764_000_000_003.0);
+    assert!(
+        matches!(opened, af_api::contract::ReviewOpened::Opened { .. }),
+        "setup: {opened:?}"
+    );
+    core
+}
+
+/// The review the interface's tests open: written again with
+/// `AF_UPDATE_FIXTURES` set.
+#[test]
+fn x7_the_interface_fixture_is_the_review() {
+    let json = x7_review();
+    let path = format!(
+        "{}/../../ui/e2e/fixtures/export-reading.review.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("AF_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap_or_else(|error| panic!("{path}: {error}"));
+    }
+    let held = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    assert_eq!(
+        held.replace("\r\n", "\n"),
+        json,
+        "the fixture is the report"
+    );
+    // It names its reviewers and the agent, which the export never does.
+    for name in ["Alice Example", "Bob Example", "Claude Code"] {
+        assert!(json.contains(name), "setup: {name}");
+    }
+}
+
+#[test]
+fn x7_evidence_problems_and_findings_are_in_the_data_only_when_chosen() {
+    let mut core = x7_opened();
+    let none = page_data(&mut core, PageReading::default());
+    assert!(none.get("problems").is_none() && none.get("findings").is_none());
+    for key in ["locations", "problems", "findings", "mark"] {
+        assert!(
+            none["nodes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .all(|node| node.get(key).is_none()),
+            "no {key}"
+        );
+    }
+    // Each alone carries only itself.
+    let mut only = |reading: PageReading| page_data(&mut core, reading);
+    let evidence = only(PageReading {
+        evidence: true,
+        ..PageReading::default()
+    });
+    assert!(evidence.get("problems").is_none() && evidence.get("findings").is_none());
+    assert!(node(&evidence, "Sn1").get("locations").is_some());
+    assert!(node(&evidence, "G2").get("mark").is_none());
+    let problems = only(PageReading {
+        problems: true,
+        ..PageReading::default()
+    });
+    assert!(problems.get("findings").is_none() && problems.get("problems").is_some());
+    assert!(node(&problems, "Sn1").get("locations").is_none());
+    assert!(node(&problems, "G1").get("mark").is_none());
+    let findings = only(PageReading {
+        findings: true,
+        ..PageReading::default()
+    });
+    assert!(findings.get("problems").is_none() && findings.get("findings").is_some());
+    assert!(node(&findings, "G1").get("mark").is_some());
+    assert!(node(&findings, "G2").get("mark").is_none());
+}
+
+#[test]
+fn x7_locations_are_the_cases_as_written_and_never_a_link() {
+    let mut core = x7_opened();
+    let data = page_data(&mut core, x7_all());
+    assert_eq!(
+        node(&data, "Sn1")["locations"],
+        serde_json::json!([
+            "https://example.org/reports/brake-0412.pdf",
+            "mailto:safety@example.org",
+            "C:\\Users\\author\\Documents\\brake-report.docx"
+        ])
+    );
+    assert_eq!(
+        node(&data, "Sn2")["locations"][0],
+        "javascript:alert(document.domain)"
+    );
+    // The data says no link: the viewer makes one only of a web address
+    // (DX15), with the browser's own parser.
+    let json = data.to_string();
+    assert!(!json.contains("href") && !json.contains("\"link\""));
+    // A goal has no locations, nor evidence that cites none.
+    assert!(node(&data, "G1").get("locations").is_none());
+}
+
+#[test]
+fn x7_problems_are_the_lists_errors_and_warnings_as_codes() {
+    let mut core = x7_opened();
+    let data = page_data(&mut core, x7_all());
+    let problems = data["problems"].as_array().cloned().unwrap_or_default();
+    let codes: Vec<(&str, &str)> = problems
+        .iter()
+        .map(|problem| {
+            (
+                problem["code"].as_str().unwrap_or_default(),
+                problem["severity"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    // The error, then the warning; no information (the pre-checks'
+    // candidates), and no open finding as a problem: findings are their own.
+    assert_eq!(
+        codes,
+        [
+            ("AF-GSN-005", "error"),
+            ("AF-GSN-010", "warning"),
+            ("AF-REG-001", "warning")
+        ]
+    );
+    assert_eq!(
+        problems[0]["elements"],
+        serde_json::json!([
+            { "id": "G3", "identifier": "G3", "kind": "goal" },
+            { "id": "G4", "identifier": "G4", "kind": "goal" }
+        ])
+    );
+    assert_eq!(problems[0]["requirement"], "GSN3-CORE-015");
+    assert_eq!(problems[0]["arguments"], serde_json::json!([]));
+    // On every node it names, by its index; the mark at the shape's corner.
+    assert_eq!(node(&data, "G3")["problems"], serde_json::json!([0]));
+    assert_eq!(node(&data, "G4")["problems"], serde_json::json!([0]));
+    assert_eq!(node(&data, "G2")["problems"], serde_json::json!([1]));
+    assert_eq!(node(&data, "Sn5")["problems"], serde_json::json!([2]));
+    let g2 = node(&data, "G2");
+    assert_eq!(
+        g2["mark"][0],
+        g2["bounds"][0].as_f64().unwrap_or_default() + g2["bounds"][2].as_f64().unwrap_or_default()
+    );
+    assert!(node(&data, "S1").get("problems").is_none());
+    // Codes, never the core's sentences (DX23).
+    for problem in &problems {
+        assert!(problem.get("message").is_none() && problem.get("text").is_none());
+    }
+}
+
+#[test]
+fn x7_open_findings_have_their_guidelines_and_no_ones_name() {
+    let mut core = x7_opened();
+    let data = page_data(&mut core, x7_all());
+    // Never a reviewer's or an agent's name, nor when it was filed (DX16).
+    let json = data.to_string();
+    for name in ["Alice Example", "Bob Example", "Claude Code"] {
+        assert!(!json.contains(name), "{name} is in the data");
+    }
+    let findings = data["findings"].as_array().cloned().unwrap_or_default();
+    // F3 is resolved: not shown.
+    let ids: Vec<&str> = findings
+        .iter()
+        .map(|f| f["id"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(ids, ["F1", "F2", "F4"]);
+    assert_eq!(findings[0]["node"], "G1");
+    assert_eq!(findings[0]["guidelines"][0]["id"], "CL.1");
+    assert!(
+        findings[0]["guidelines"][0]["title"]
+            .as_str()
+            .is_some_and(|title| !title.is_empty())
+    );
+    assert_eq!(findings[0]["problem"], "“Acceptably safe” is not defined.");
+    assert_eq!(findings[0]["repair"], "Name the risk acceptance criteria.");
+    assert!(findings[1].get("repair").is_none() && findings[1].get("stale").is_none());
+    assert_eq!(node(&data, "G1")["findings"], serde_json::json!([0]));
+    assert_eq!(node(&data, "G3")["findings"], serde_json::json!([1]));
+    assert_eq!(node(&data, "Sn5")["findings"], serde_json::json!([2]));
+    assert_eq!(findings[2]["guidelines"][0]["id"], "EV.4");
+    for key in [
+        "reviewer",
+        "client",
+        "filedAt",
+        "editedAt",
+        "by",
+        "sccgVersion",
+        "filedAgainst",
+    ] {
+        assert!(
+            !json.contains(&format!("\"{key}\"")),
+            "{key} is in the data"
+        );
+    }
+    // Nor as a problem, which names the agent in the app (FI10).
+    assert!(!json.contains("AF-REVIEW-"));
+}
+
+#[test]
+fn x7_a_stale_finding_says_so() {
+    let mut core = x7_opened();
+    let edited = core.set_text(
+        "G1",
+        af_api::contract::TextField::Statement,
+        "The braking function is safe.",
+    );
+    assert!(
+        !matches!(edited, af_api::contract::EditResult::Refused { .. }),
+        "setup: {edited:?}"
+    );
+    let data = page_data(&mut core, x7_all());
+    assert_eq!(data["findings"][0]["stale"], true);
 }

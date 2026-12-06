@@ -7,7 +7,8 @@
 //! option in the data only when chosen, and in the schema; the glossary's
 //! terms where the statements use them; every module a view, its
 //! compartments opening the views the data holds; and the faces carrying
-//! every view's characters.
+//! every view's characters. And evidence locations, problems and findings
+//! (X7): in the schema, on the nodes they name, and escaped as any text.
 
 use af_export::page::{self, Reading, Shown, Viewer};
 use af_layout::{Diagram, Engine, Fonts, Style};
@@ -179,6 +180,7 @@ fn everything(xmi_bytes: &[u8], language: &str) -> Everything {
             descriptions: true,
             glossary: Some(glossary),
             sacm: Some(sacm),
+            ..Reading::default()
         },
     }
 }
@@ -1382,4 +1384,134 @@ fn x5_the_kits_preview_and_style_need_nothing_inline_and_nothing_outside_it() {
     assert!(style.ends_with(".afv-stage{cursor:grab}"));
     // The README filled, the title as given (a text file, not HTML).
     assert_eq!(kit.readme, "A <view> & \"one\" brake.diagram.json");
+}
+
+#[test]
+fn x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escaped() {
+    let case = everything(&testdata("sacm/export-reading.sacm.xmi"), "en");
+    let hostile = "</script><!-- \u{2028}<a href=\"javascript:alert(1)\">x</a>";
+    let named = |id: &str| page::Named {
+        id: id.to_owned(),
+        identifier: Some(id.to_owned()),
+        kind: Some(af_gsn::view::NodeKind::Goal),
+    };
+    let reading = Reading {
+        locations: Some(
+            [(
+                "Sn1".to_owned(),
+                vec!["https://example.org/a.pdf".to_owned(), hostile.to_owned()],
+            )]
+            .into_iter()
+            .collect(),
+        ),
+        problems: Some(vec![
+            page::Problem {
+                code: "AF-GSN-005".to_owned(),
+                requirement: Some("GSN3-CORE-015".to_owned()),
+                severity: page::Severity::Error,
+                arguments: vec![
+                    ("text".to_owned(), page::Argument::Text(hostile.to_owned())),
+                    ("count".to_owned(), page::Argument::Count(2)),
+                ],
+                elements: vec![named("G3"), named("G4")],
+            },
+            // Naming nothing drawn: not carried, and the next takes its place.
+            page::Problem {
+                code: "AF-REG-003".to_owned(),
+                requirement: None,
+                severity: page::Severity::Warning,
+                arguments: Vec::new(),
+                elements: vec![page::Named {
+                    id: "RES_web".to_owned(),
+                    identifier: None,
+                    kind: None,
+                }],
+            },
+            page::Problem {
+                code: "AF-GSN-010".to_owned(),
+                requirement: None,
+                severity: page::Severity::Warning,
+                arguments: Vec::new(),
+                elements: vec![named("G2"), named("G2")],
+            },
+        ]),
+        findings: Some(vec![
+            page::Finding {
+                id: "F1".to_owned(),
+                node: "G1".to_owned(),
+                guidelines: vec![("CL.1".to_owned(), Some("Atomic claim".to_owned()))],
+                problem: hostile.to_owned(),
+                repair: Some(hostile.to_owned()),
+                stale: true,
+            },
+            page::Finding {
+                id: "F2".to_owned(),
+                node: "gone".to_owned(),
+                guidelines: Vec::new(),
+                problem: "On no node drawn.".to_owned(),
+                repair: None,
+                stale: false,
+            },
+        ]),
+        ..Reading::default()
+    };
+    let page = case.page("en", &reading, false);
+    let html = written(&case.engine, &page);
+    // Nothing of the case's text ends the block or opens a comment in it.
+    let block = data_block(&html);
+    for raw in ['<', '>', '&', '\u{2028}'] {
+        assert!(!block.contains(raw), "the block holds a raw {raw:?}");
+    }
+    assert_eq!(html.to_ascii_lowercase().matches("</script").count(), 2);
+    assert_eq!(html.matches("<!--").count(), 1);
+    let data: Value = serde_json::from_str(block).unwrap_or_else(|error| panic!("{error}"));
+    let schema = schema();
+    validate(&data, &schema, &schema, "export-reading");
+    let node = |id: &str| {
+        data["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|node| node["id"] == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .clone()
+    };
+    // Each reads back as written.
+    assert_eq!(
+        node("Sn1")["locations"],
+        serde_json::json!(["https://example.org/a.pdf", hostile])
+    );
+    let problems = data["problems"].as_array().cloned().unwrap_or_default();
+    assert_eq!(problems.len(), 2, "only problems on a node drawn");
+    assert_eq!(problems[0]["arguments"][0]["value"]["value"], hostile);
+    assert_eq!(
+        problems[0]["arguments"][1]["value"],
+        serde_json::json!({"type": "count", "value": 2})
+    );
+    assert_eq!(problems[1]["code"], "AF-GSN-010");
+    assert_eq!(node("G3")["problems"], serde_json::json!([0]));
+    assert_eq!(node("G4")["problems"], serde_json::json!([0]));
+    // A node named twice is on it once.
+    assert_eq!(node("G2")["problems"], serde_json::json!([1]));
+    let findings = data["findings"].as_array().cloned().unwrap_or_default();
+    assert_eq!(findings.len(), 1, "only findings on a node drawn");
+    assert_eq!(findings[0]["problem"], hostile);
+    assert_eq!(findings[0]["stale"], true);
+    assert_eq!(findings[0]["guidelines"][0]["title"], "Atomic claim");
+    assert_eq!(node("G1")["findings"], serde_json::json!([0]));
+    // The mark on each node with either, and on none other.
+    for id in ["G1", "G2", "G3", "G4"] {
+        assert!(node(id)["mark"].is_array(), "{id}'s mark");
+    }
+    for id in ["S1", "Sn1", "Sn2"] {
+        assert!(node(id).get("mark").is_none(), "{id} has no mark");
+    }
+    // A goal's at its box's top right corner; a circle's on its curve.
+    let g1 = node("G1");
+    let (x, y, w) = (
+        g1["bounds"][0].as_f64().unwrap_or_default(),
+        g1["bounds"][1].as_f64().unwrap_or_default(),
+        g1["bounds"][2].as_f64().unwrap_or_default(),
+    );
+    assert_eq!(g1["mark"], serde_json::json!([x + w, y]));
 }

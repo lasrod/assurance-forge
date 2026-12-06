@@ -146,6 +146,105 @@ body {
 .afv-open-module {
   margin-top: 12px;
 }
+/* Evidence locations (X7, DX15): a web address a link, anything else text. */
+.afv-location {
+  overflow-wrap: anywhere;
+}
+a.afv-location {
+  color: var(--af-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Problems and review findings (X7, DX16), under the details. */
+.afv-problems,
+.afv-findings {
+  margin-top: 12px;
+}
+.afv-section-title {
+  margin: 0 0 4px;
+  font-size: 15.2px;
+  font-weight: 600;
+}
+.afv-issue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.afv-issue-list > li + li {
+  margin-top: 8px;
+}
+.afv-severity {
+  display: block;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.afv-error .afv-severity {
+  color: var(--af-error, #ad3328);
+}
+.afv-warning .afv-severity {
+  color: var(--af-warning, #79500a);
+}
+.afv-issue-text {
+  display: block;
+  margin: 0;
+}
+.afv-issue-meta {
+  display: block;
+  color: var(--af-secondary);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 0.8em;
+}
+.afv-finding-head {
+  margin: 0;
+  font-weight: 600;
+}
+.afv-finding-stale {
+  color: var(--af-secondary);
+  font-weight: 400;
+}
+.afv-guidelines {
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9em;
+}
+.afv-guidelines .afv-literal {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+}
+.afv-finding-repair {
+  margin: 4px 0 0;
+}
+.afv-finding-repair dt {
+  color: var(--af-secondary);
+  font-size: 0.85em;
+}
+.afv-finding-repair dd {
+  margin: 0;
+}
+/* The marks of problems and findings (X7, as the app's PL4): the status colours, and a glyph that reads on each. */
+.afv-problem-marks {
+  pointer-events: none;
+}
+.afv-problem-mark .afv-mark-ground {
+  stroke: none;
+}
+.afv-problem-mark.afv-error .afv-mark-ground {
+  fill: var(--af-error, #ad3328);
+}
+.afv-problem-mark.afv-warning .afv-mark-ground {
+  fill: var(--af-warning, #79500a);
+}
+.afv-problem-mark .afv-mark-glyph {
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.afv-problem-mark.afv-error .afv-mark-glyph {
+  stroke: var(--af-on-error, #ffffff);
+}
+.afv-problem-mark.afv-warning .afv-mark-glyph {
+  stroke: var(--af-on-warning, #ffffff);
+}
 /* Where a click opens a term or a module: over the drawing, drawing nothing. */
 .afv-hit {
   fill: transparent;
@@ -442,6 +541,11 @@ body {
   grid-row: auto;
 }
 @media (forced-colors: active) {
+  /* The fills are the system's: an outline of the mark, as the canvas draws it. */
+  .afv-problem-mark .afv-mark-ground {
+    stroke: CanvasText;
+    stroke-width: 1;
+  }
   .afv-highlight {
     stroke: Mark;
     stroke-opacity: 1;

@@ -135,6 +135,9 @@ test('each thing readers can see is in the file only when its checkbox is on, an
     ['descriptions', true],
     ['glossary', true],
     ['sacm', false],
+    ['evidence', false],
+    ['problems', false],
+    ['findings', false],
   ] as const) {
     await expect(page.getByTestId(`export-page-${key}`)).toBeChecked({ checked: on });
   }
@@ -142,7 +145,7 @@ test('each thing readers can see is in the file only when its checkbox is on, an
   // dialog: no choice of where it goes, no note of what it holds (UT9).
   await expect(page.getByRole('dialog').locator('p')).toHaveCount(0);
   await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(0);
-  await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(3);
+  await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(6);
   await page.getByRole('dialog').screenshot({ path: info.outputPath('dialog.png') });
   await expect(page.getByTestId('export-page-modules')).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel' }).click();

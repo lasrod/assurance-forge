@@ -1,4 +1,4 @@
-:host{color-scheme:light dark;--af-ground:#e4e9ef;--af-fill:#ffffff;--af-line:#364250;--af-text:#161c23;--af-secondary:#4d5a69;--af-module:#e1e5d8}@media (prefers-color-scheme:dark){:host{--af-ground:#0a0d12;--af-fill:#1b232e;--af-line:#93a3b5;--af-text:#eef2f6;--af-secondary:#a7b4c2;--af-module:#313839}}:host([theme=light]){color-scheme:light;--af-ground:#e4e9ef;--af-fill:#ffffff;--af-line:#364250;--af-text:#161c23;--af-secondary:#4d5a69;--af-module:#e1e5d8}:host([theme=dark]){color-scheme:dark;--af-ground:#0a0d12;--af-fill:#1b232e;--af-line:#93a3b5;--af-text:#eef2f6;--af-secondary:#a7b4c2;--af-module:#313839}@media (forced-colors:active){:host,:host([theme]){--af-ground:Canvas;--af-fill:Canvas;--af-line:CanvasText;--af-text:CanvasText;--af-secondary:CanvasText;--af-module:Canvas}}.af-diagram{stroke-linejoin:round}.af-ground{fill:var(--af-ground,#e4e9ef)}.af-shape{fill:var(--af-fill,#ffffff);stroke:var(--af-line,#364250)}.af-neutral{stroke-dasharray:4 3}.af-line{fill:none;stroke:var(--af-line,#364250)}.af-dashed{stroke-dasharray:6 4}.af-dotted{stroke-dasharray:1.5 3.5;stroke-linecap:round}.af-head-filled,.af-ball-many{fill:var(--af-line,#364250);stroke:var(--af-line,#364250)}.af-head-hollow,.af-ball-optional,.af-mark{fill:var(--af-ground,#e4e9ef);stroke:var(--af-line,#364250)}.af-head-open{fill:none;stroke:var(--af-line,#364250)}.af-acp{fill:var(--af-line,#364250)}.af-divider{stroke:var(--af-line,#364250)}.af-module{fill:var(--af-module,#e1e5d8);stroke:var(--af-secondary,#4d5a69)}.af-off-diagram{fill:var(--af-secondary,#4d5a69);stroke:var(--af-line,#364250)}.af-text{fill:var(--af-text,#161c23)}.af-meta,.af-underline{fill:var(--af-secondary,#4d5a69)}.af-sans{font-family:var(--afv-sans)}.af-mono{font-family:var(--afv-mono)}/* The interactive page's viewer (X3 of docs/roadmap/diagram-export.md). Its
+:host{color-scheme:light dark;--af-ground:#e4e9ef;--af-fill:#ffffff;--af-line:#364250;--af-text:#161c23;--af-secondary:#4d5a69;--af-module:#e1e5d8;--af-error:#ad3328;--af-on-error:#ffffff;--af-warning:#79500a;--af-on-warning:#ffffff}@media (prefers-color-scheme:dark){:host{--af-ground:#0a0d12;--af-fill:#1b232e;--af-line:#93a3b5;--af-text:#eef2f6;--af-secondary:#a7b4c2;--af-module:#313839;--af-error:#ffa394;--af-on-error:#0a0d12;--af-warning:#f4c56d;--af-on-warning:#0a0d12}}:host([theme=light]){color-scheme:light;--af-ground:#e4e9ef;--af-fill:#ffffff;--af-line:#364250;--af-text:#161c23;--af-secondary:#4d5a69;--af-module:#e1e5d8;--af-error:#ad3328;--af-on-error:#ffffff;--af-warning:#79500a;--af-on-warning:#ffffff}:host([theme=dark]){color-scheme:dark;--af-ground:#0a0d12;--af-fill:#1b232e;--af-line:#93a3b5;--af-text:#eef2f6;--af-secondary:#a7b4c2;--af-module:#313839;--af-error:#ffa394;--af-on-error:#0a0d12;--af-warning:#f4c56d;--af-on-warning:#0a0d12}@media (forced-colors:active){:host,:host([theme]){--af-ground:Canvas;--af-fill:Canvas;--af-line:CanvasText;--af-text:CanvasText;--af-secondary:CanvasText;--af-module:Canvas;--af-error:Mark;--af-on-error:MarkText;--af-warning:Mark;--af-on-warning:MarkText}}.af-diagram{stroke-linejoin:round}.af-ground{fill:var(--af-ground,#e4e9ef)}.af-shape{fill:var(--af-fill,#ffffff);stroke:var(--af-line,#364250)}.af-neutral{stroke-dasharray:4 3}.af-line{fill:none;stroke:var(--af-line,#364250)}.af-dashed{stroke-dasharray:6 4}.af-dotted{stroke-dasharray:1.5 3.5;stroke-linecap:round}.af-head-filled,.af-ball-many{fill:var(--af-line,#364250);stroke:var(--af-line,#364250)}.af-head-hollow,.af-ball-optional,.af-mark{fill:var(--af-ground,#e4e9ef);stroke:var(--af-line,#364250)}.af-head-open{fill:none;stroke:var(--af-line,#364250)}.af-acp{fill:var(--af-line,#364250)}.af-divider{stroke:var(--af-line,#364250)}.af-module{fill:var(--af-module,#e1e5d8);stroke:var(--af-secondary,#4d5a69)}.af-off-diagram{fill:var(--af-secondary,#4d5a69);stroke:var(--af-line,#364250)}.af-text{fill:var(--af-text,#161c23)}.af-meta,.af-underline{fill:var(--af-secondary,#4d5a69)}.af-sans{font-family:var(--afv-sans)}.af-mono{font-family:var(--afv-mono)}/* The interactive page's viewer (X3 of docs/roadmap/diagram-export.md). Its
    colours are the page's --af-* custom properties, the drawing's own, light
    and dark (DX20); nothing of DATUM. The core puts it in the page after them
    and names it by its SHA-256 (DX14). The drawing's classes are af-*; the
@@ -145,6 +145,105 @@ body {
 }
 .afv-open-module {
   margin-top: 12px;
+}
+/* Evidence locations (X7, DX15): a web address a link, anything else text. */
+.afv-location {
+  overflow-wrap: anywhere;
+}
+a.afv-location {
+  color: var(--af-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* Problems and review findings (X7, DX16), under the details. */
+.afv-problems,
+.afv-findings {
+  margin-top: 12px;
+}
+.afv-section-title {
+  margin: 0 0 4px;
+  font-size: 15.2px;
+  font-weight: 600;
+}
+.afv-issue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.afv-issue-list > li + li {
+  margin-top: 8px;
+}
+.afv-severity {
+  display: block;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+.afv-error .afv-severity {
+  color: var(--af-error, #ad3328);
+}
+.afv-warning .afv-severity {
+  color: var(--af-warning, #79500a);
+}
+.afv-issue-text {
+  display: block;
+  margin: 0;
+}
+.afv-issue-meta {
+  display: block;
+  color: var(--af-secondary);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  font-size: 0.8em;
+}
+.afv-finding-head {
+  margin: 0;
+  font-weight: 600;
+}
+.afv-finding-stale {
+  color: var(--af-secondary);
+  font-weight: 400;
+}
+.afv-guidelines {
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9em;
+}
+.afv-guidelines .afv-literal {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+}
+.afv-finding-repair {
+  margin: 4px 0 0;
+}
+.afv-finding-repair dt {
+  color: var(--af-secondary);
+  font-size: 0.85em;
+}
+.afv-finding-repair dd {
+  margin: 0;
+}
+/* The marks of problems and findings (X7, as the app's PL4): the status colours, and a glyph that reads on each. */
+.afv-problem-marks {
+  pointer-events: none;
+}
+.afv-problem-mark .afv-mark-ground {
+  stroke: none;
+}
+.afv-problem-mark.afv-error .afv-mark-ground {
+  fill: var(--af-error, #ad3328);
+}
+.afv-problem-mark.afv-warning .afv-mark-ground {
+  fill: var(--af-warning, #79500a);
+}
+.afv-problem-mark .afv-mark-glyph {
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.afv-problem-mark.afv-error .afv-mark-glyph {
+  stroke: var(--af-on-error, #ffffff);
+}
+.afv-problem-mark.afv-warning .afv-mark-glyph {
+  stroke: var(--af-on-warning, #ffffff);
 }
 /* Where a click opens a term or a module: over the drawing, drawing nothing. */
 .afv-hit {
@@ -442,6 +541,11 @@ body {
   grid-row: auto;
 }
 @media (forced-colors: active) {
+  /* The fills are the system's: an outline of the mark, as the canvas draws it. */
+  .afv-problem-mark .afv-mark-ground {
+    stroke: CanvasText;
+    stroke-width: 1;
+  }
   .afv-highlight {
     stroke: Mark;
     stroke-opacity: 1;

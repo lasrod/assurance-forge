@@ -3,6 +3,10 @@
 // words it in the interface language. A GSN code names its elements by kind
 // and identifier, as the diagram shows them. libSACM's codes are worded by
 // code, as a refusal is, with the arguments that name what is wrong.
+//
+// The interactive export's viewer words the problems it carries with these
+// same words (X7 of docs/roadmap/diagram-export.md), so this module imports
+// nothing but types: the viewer holds nothing of the app's design system (DX20).
 
 import type { NodeKind, Problem, ProblemElement } from '../core/Core';
 import type { Language } from './messages';
@@ -285,8 +289,11 @@ export function elementName(element: ProblemElement, language: Language): string
   return element.kind ? `${KINDS[language][element.kind]} ${element.identifier}` : element.identifier;
 }
 
-/** The problem in words, without its code: what the Problems panel shows. */
-export function wordProblem(problem: Problem, language: Language): string {
+/** What a problem's words read of it: its code, its arguments and the elements it names. */
+export type WordedProblem = Pick<Problem, 'code' | 'arguments' | 'elements'>;
+
+/** The problem in words, without its code: what the Problems panel shows, and an export's viewer (X7). */
+export function wordProblem(problem: WordedProblem, language: Language): string {
   const words = language === 'ja' ? ja : en;
   const [a, b] = problem.elements;
   const argument = (name: string) => problem.arguments.find((each) => each.name === name)?.value.value;
@@ -325,7 +332,7 @@ export function wordProblem(problem: Problem, language: Language): string {
 }
 
 /** Which form of the code's words fits: one element or several, an end named or not. */
-function variant(problem: Problem, hasEnd: boolean): string {
+function variant(problem: WordedProblem, hasEnd: boolean): string {
   const many = problem.elements.length > 1;
   if ((problem.code === 'AF-GSN-001' || problem.code === 'AF-GSN-025') && !many) return `${problem.code}-self`;
   if (problem.code === 'AF-GSN-007' && many) return 'AF-GSN-007-many';
@@ -336,7 +343,7 @@ function variant(problem: Problem, hasEnd: boolean): string {
 }
 
 /** `sentence`, then the arguments that name what is wrong: ids, names, counts. */
-function withArguments(sentence: string, problem: Problem): string {
+function withArguments(sentence: string, problem: WordedProblem): string {
   const named = problem.arguments
     .filter((argument) => !PROSE.has(argument.name))
     .filter((argument) => argument.value.type === 'count' || argument.value.value.length <= 80)

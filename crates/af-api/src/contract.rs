@@ -3160,6 +3160,17 @@ pub struct PageReading {
     pub modules: bool,
     /// Each node's SACM class and assertion declaration.
     pub sacm: bool,
+    /// Each piece of evidence's locations (X7, DX15), a web address a link.
+    #[serde(default)]
+    pub evidence: bool,
+    /// The problem list's errors and warnings on their nodes, at the
+    /// revision exported (X7, DX16).
+    #[serde(default)]
+    pub problems: bool,
+    /// The review's open findings on their nodes, with their guidelines and
+    /// without who filed them (X7, DX16).
+    #[serde(default)]
+    pub findings: bool,
 }
 
 /// The viewer of the interactive page as the interface built it

@@ -2256,4 +2256,18 @@ modules: boolean,
 /**
  * Each node's SACM class and assertion declaration.
  */
-sacm: boolean, };
+sacm: boolean, 
+/**
+ * Each piece of evidence's locations (X7, DX15), a web address a link.
+ */
+evidence: boolean, 
+/**
+ * The problem list's errors and warnings on their nodes, at the
+ * revision exported (X7, DX16).
+ */
+problems: boolean, 
+/**
+ * The review's open findings on their nodes, with their guidelines and
+ * without who filed them (X7, DX16).
+ */
+findings: boolean, };

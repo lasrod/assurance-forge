@@ -1588,8 +1588,8 @@
     {
       "id": "AF-ENG-108",
       "title": "Interactive diagram for documentation sites",
-      "description": "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard in an Argument Navigator: one HTML file to send or open, showing as chosen the descriptions, the glossary's definitions, every module as a view and the SACM details; and the website kit, an <af-diagram> element with its data, style and fonts as files a documentation site serves under a strict Content-Security-Policy, with the snippet for each documentation system and a Hugo shortcode. The example cases' kits, which the documentation site shows and the website copies, are made by a command in CI from IBM Plex checked by hash. Evidence links, problems and review findings are not yet.",
-      "status": "in-progress",
+      "description": "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard in an Argument Navigator: one HTML file to send or open, showing as chosen the descriptions, the glossary's definitions, every module as a view and the SACM details; and the website kit, an <af-diagram> element with its data, style and fonts as files a documentation site serves under a strict Content-Security-Policy, with the snippet for each documentation system and a Hugo shortcode. The example cases' kits, which the documentation site shows and the website copies, are made by a command in CI from IBM Plex checked by hash. Evidence locations, the problems and the open review findings are offered too, each off by default: a location is a link only when it is a web or mail address, a problem is in the app's words on its node, and a finding comes with its guidelines and never a reviewer's or an agent's name.",
+      "status": "available",
       "milestone": "later",
       "tests": [
         "crates/af-export/tests/page.rs::every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_outlined",
@@ -1625,7 +1625,21 @@
         "ui/website/website.test.mjs::refuses a package whose integrity is not the one pinned",
         "ui/website/website.test.mjs::pins each face by the SHA-256 testdata/fonts/README.md records for it",
         "ui/website/website.test.mjs::installs nothing of DATUM",
-        "ui/website/website.test.mjs::says each file made otherwise, missing or not made"
+        "ui/website/website.test.mjs::says each file made otherwise, missing or not made",
+        "crates/af-export/tests/page.rs::x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escaped",
+        "crates/af-api/tests/export.rs::x7_evidence_problems_and_findings_are_in_the_data_only_when_chosen",
+        "crates/af-api/tests/export.rs::x7_locations_are_the_cases_as_written_and_never_a_link",
+        "crates/af-api/tests/export.rs::x7_problems_are_the_lists_errors_and_warnings_as_codes",
+        "crates/af-api/tests/export.rs::x7_open_findings_have_their_guidelines_and_no_ones_name",
+        "crates/af-api/tests/export.rs::x7_a_stale_finding_says_so",
+        "ui/src/viewer/locations.test.ts::is text when its scheme runs or embeds something, or is not one of the three",
+        "ui/src/viewer/locations.test.ts::is text when its scheme is in another case, padded, or hidden among characters the parser drops",
+        "ui/src/viewer/issues.test.ts::show each problem in the app’s words, with its code and requirement",
+        "ui/src/exportReading.test.ts::has evidence locations, problems and review findings off unless turned on (X7, DX15, DX16)",
+        "ui/e2e/reader-evidence.spec.ts::each is offered off, carried only when its checkbox is on, and kept for the next export",
+        "ui/e2e/reader-evidence.spec.ts::a web or mail address is a link that tells the site nothing; a path or a script address is text",
+        "ui/e2e/reader-evidence.spec.ts::problems and open findings are on their nodes in the app’s words, with no reviewer or agent named",
+        "ui/e2e/reader-evidence.spec.ts::in Japanese, the options, the problems in the app’s words and the findings are in its words"
       ],
       "docs": [
         "docs/roadmap/diagram-export.md",

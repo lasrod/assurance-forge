@@ -85,6 +85,11 @@ fn kit_of(fonts: &Fonts, request: &Request, path: &Path) -> Result<Vec<(String, 
             glossary: true,
             modules: modules > 1,
             sacm: true,
+            // The site shows the argument, not its work in progress (DX16),
+            // nor where its evidence is kept (DX15).
+            evidence: false,
+            problems: false,
+            findings: false,
         },
         kit: Some(ExportKit {
             readme: String::new(),

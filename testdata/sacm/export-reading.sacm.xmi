@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What readers of an interactive export can see of evidence, problems and
+     findings (X7 of docs/roadmap/diagram-export.md): locations that are web
+     addresses, paths and addresses a page must never link, a warning and an
+     error on nodes, and text in English and Japanese. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_export_reading">
+  <name content="Export reading" />
+  <argumentPackage xmi:id="pkg_export_reading">
+    <name content="Argument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking function is acceptably safe." /><value lang="ja" content="ブレーキ機能は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="S1" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each hazard." /><value lang="ja" content="危険源ごとの論証。" /></content></description>
+    </argumentElement>
+    <!-- Marked undeveloped, yet supported: AF-GSN-010, a warning. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="needsSupport">
+      <name content="G2" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated." /><value lang="ja" content="制動の喪失は緩和されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="G3" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Unintended braking is mitigated." /><value lang="ja" content="意図しない制動は緩和されている。" /></content></description>
+    </argumentElement>
+    <!-- Web addresses, which a page links, and a path, which it shows as text. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="RES_web RES_mail RES_windows">
+      <name content="Sn1" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <!-- Addresses that run script, and paths: text, never links. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="RES_script RES_unc RES_relative RES_file">
+      <name content="Sn2" />
+      <description xmi:id="d_Sn2"><content><value lang="en" content="Hardware-in-the-loop runs." /><value lang="ja" content="HIL 試験の実行記録。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="RES_data RES_vbscript RES_mixed RES_http">
+      <name content="Sn3" />
+      <description xmi:id="d_Sn3"><content><value lang="en" content="Fault tree analysis." /><value lang="ja" content="故障の木解析。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="RES_padded">
+      <name content="Sn4" />
+      <description xmi:id="d_Sn4"><content><value lang="en" content="Fault tree review." /><value lang="ja" content="故障の木のレビュー。" /></content></description>
+    </argumentElement>
+    <!-- A Goal as context: AF-GSN-005, an error on G3 and on it. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name content="G4" />
+      <description xmi:id="d_G4"><content><value lang="en" content="Braking is commanded only by the driver." /><value lang="ja" content="制動は運転者だけが指令する。" /></content></description>
+    </argumentElement>
+    <!-- A Solution by its recorded type, evidence for nothing: AF-REG-001, a
+         warning, on evidence with a web address and a path. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="RES_wear RES_wear_local">
+      <name content="Sn5" />
+      <taggedValue xmi:id="tv_Sn5"><key><value content="sacm.import.extensionType" /></key><content><value content="{http://acwg.org/3.0/gsn}Solution" /></content></taggedValue>
+      <description xmi:id="d_Sn5"><content><value lang="en" content="Brake wear measurements." /><value lang="ja" content="ブレーキ摩耗の測定値。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" reasoning="S1"><name content="I1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1" target="G2"><name content="AE1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE2" source="Sn2 Sn3 Sn4" target="G3"><name content="AE2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="AC1" source="G4" target="G3"><name content="AC1" /></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="arp_export_reading">
+    <name content="Artifacts" />
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_web"><name content="Report" /><location xmi:id="l_web"><value lang="en" content="https://example.org/reports/brake-0412.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_mail"><name content="Safety team" /><location xmi:id="l_mail"><value lang="en" content="mailto:safety@example.org" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_windows"><name content="Draft" /><location xmi:id="l_windows"><value lang="en" content="C:\Users\author\Documents\brake-report.docx" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_script"><name content="Runs" /><location xmi:id="l_script"><value lang="en" content="javascript:alert(document.domain)" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_unc"><name content="Share" /><location xmi:id="l_unc"><value lang="en" content="\\fileserver\safety\hil-runs.xlsx" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_relative"><name content="Logs" /><location xmi:id="l_relative"><value lang="en" content="reports/hil/run-0412.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_file"><name content="Copy" /><location xmi:id="l_file"><value lang="en" content="file:///C:/Users/author/hil.pdf" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_data"><name content="Inline" /><location xmi:id="l_data"><value lang="en" content="data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_vbscript"><name content="Macro" /><location xmi:id="l_vbscript"><value lang="en" content="vbscript:msgbox(1)" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_mixed"><name content="Mixed" /><location xmi:id="l_mixed"><value lang="en" content="JaVaScRiPt:alert(1)" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_http"><name content="Tree" /><location xmi:id="l_http"><value lang="en" content="http://example.org/fta/esc" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_wear"><name content="Wear data" /><location xmi:id="l_wear"><value lang="en" content="https://example.org/data/brake-wear.csv" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_wear_local"><name content="Wear data, local" /><location xmi:id="l_wear_local"><value lang="en" content="D:\measurements\brake-wear.csv" /></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="RES_padded"><name content="Padded" /><location xmi:id="l_padded"><value lang="en" content=" https://example.org/padded" /></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>

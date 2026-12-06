@@ -4,7 +4,8 @@
 // is a checkbox each, a short label and no sentence beside it (the user's rule
 // of 6 December 2026), with its default, kept per user as the panels are,
 // never in the file: descriptions, the glossary and the modules on, the SACM
-// details off; modules offered only for a case of more than one. A picture is
+// details off; modules offered only for a case of more than one; and evidence
+// locations, problems and review findings off (X7, DX15 and DX16). A picture is
 // Diagram as SVG…, beside it in the menu, and what the file is and holds is
 // said in the status line once it is written (UT9 and R7 of
 // docs/roadmap/ui-text.md). File ▸ Export ▸ Diagram for a Website… (X5)
@@ -27,6 +28,9 @@ const OPTIONS: { key: keyof PageReading; label: MessageKey }[] = [
   { key: 'glossary', label: 'exportPageGlossary' },
   { key: 'modules', label: 'exportPageModules' },
   { key: 'sacm', label: 'exportPageSacm' },
+  { key: 'evidence', label: 'exportPageEvidence' },
+  { key: 'problems', label: 'exportPageProblems' },
+  { key: 'findings', label: 'exportPageFindings' },
 ];
 
 export function ExportPageDialog({

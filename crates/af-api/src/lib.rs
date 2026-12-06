@@ -2383,6 +2383,33 @@ impl Core {
         } else {
             Vec::new()
         };
+        // X7: the problem list at this revision and the evidence register,
+        // as the panels have them, when chosen. The list is the app's, its
+        // filters aside: it holds the CSE register's problems while the user
+        // has that register's tab on (PL2), as the Problems panel does.
+        let problems = if reading.problems {
+            self.problems().map(|list| export_problems(list.problems))
+        } else {
+            None
+        };
+        let locations = if reading.evidence {
+            self.evidence().map(|register| {
+                register
+                    .rows
+                    .into_iter()
+                    .map(|row| {
+                        let texts = row
+                            .locations
+                            .into_iter()
+                            .map(|location| location.text)
+                            .collect();
+                        (row.id, texts)
+                    })
+                    .collect()
+            })
+        } else {
+            None
+        };
         let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
             return Err(EXPORT_NOTHING_OPEN);
         };
@@ -2544,10 +2571,16 @@ impl Core {
             script: request.viewer.script.clone(),
             style: request.viewer.style.clone(),
         };
+        let findings = reading
+            .findings
+            .then(|| export_findings(document, &open.view, &open.review));
         let reading = af_export::page::Reading {
             descriptions: reading.descriptions,
             glossary,
             sacm,
+            locations,
+            problems,
+            findings,
         };
         let stem = af_export::case_stem(&request.file);
         // The website kit (X5): the same views and reading, as files.
@@ -4555,6 +4588,121 @@ fn guidelines() -> Option<contract::Guidelines> {
             })
             .collect(),
     })
+}
+
+/// The problems an interactive export carries (X7, DX16): the list's errors
+/// and warnings, as codes and arguments. Information is not a defect, and
+/// the review's open findings are their own choice (`export_findings`),
+/// without the agent that filed them.
+fn export_problems(list: Vec<contract::Problem>) -> Vec<af_export::page::Problem> {
+    use af_export::page::{Argument, Named, Problem, Severity};
+    list.into_iter()
+        .filter(|problem| problem.source != contract::ProblemSource::Review)
+        .filter_map(|problem| {
+            let severity = match problem.severity {
+                contract::ProblemSeverity::Error => Severity::Error,
+                contract::ProblemSeverity::Warning => Severity::Warning,
+                contract::ProblemSeverity::Info => return None,
+            };
+            Some(Problem {
+                code: problem.code,
+                requirement: problem.requirement,
+                severity,
+                arguments: problem
+                    .arguments
+                    .into_iter()
+                    .map(|argument| {
+                        let value = match argument.value {
+                            contract::ArgumentValue::Text(text) => Argument::Text(text),
+                            contract::ArgumentValue::Count(count) => Argument::Count(count),
+                        };
+                        (argument.name, value)
+                    })
+                    .collect(),
+                elements: problem
+                    .elements
+                    .into_iter()
+                    .map(|element| Named {
+                        id: element.id,
+                        identifier: element.identifier,
+                        kind: element.kind.map(view_kind),
+                    })
+                    .collect(),
+            })
+        })
+        .collect()
+}
+
+/// The GSN view's kind of a node the contract names.
+fn view_kind(kind: contract::NodeKind) -> af_gsn::view::NodeKind {
+    use af_gsn::view::NodeKind as Kind;
+    match kind {
+        contract::NodeKind::Goal => Kind::Goal,
+        contract::NodeKind::Strategy => Kind::Strategy,
+        contract::NodeKind::Solution => Kind::Solution,
+        contract::NodeKind::Context => Kind::Context,
+        contract::NodeKind::Assumption => Kind::Assumption,
+        contract::NodeKind::Justification => Kind::Justification,
+        contract::NodeKind::ModuleReference => Kind::ModuleReference,
+        contract::NodeKind::ContractReference => Kind::ContractReference,
+        contract::NodeKind::Neutral => Kind::Neutral,
+        contract::NodeKind::Module => Kind::Module,
+        contract::NodeKind::Contract => Kind::Contract,
+    }
+}
+
+/// The review's open findings an interactive export carries (X7, DX16):
+/// those on a node of the case, stale or not, each with the guidelines it
+/// cites and their titles in the catalogue, what is wrong and how to repair
+/// it. Never the reviewer, the agent's client, when it was filed or
+/// resolved: names are personal data, and the review's own record stays in
+/// the report (DL18).
+fn export_findings(
+    document: &sacm::model::Document,
+    view: &View,
+    review: &af_review::Review,
+) -> Vec<af_export::page::Finding> {
+    // A catalogue that did not load leaves out the titles and whether a
+    // finding is stale, not the findings: one whose node is gone is dropped
+    // with the nodes not drawn (`af_export::page`).
+    let catalogue = af_sccg::built_in().ok();
+    review
+        .findings()
+        .iter()
+        .filter(|finding| finding.status == af_review::Status::Open)
+        .filter_map(|finding| {
+            let state = catalogue.map(|catalogue| {
+                let case = af_review::Case {
+                    document,
+                    view,
+                    catalogue,
+                };
+                review.state(case, finding)
+            });
+            let stale = match state {
+                Some(af_review::State::Orphaned) => return None,
+                Some(af_review::State::Stale(_)) => true,
+                Some(af_review::State::Current) | None => false,
+            };
+            Some(af_export::page::Finding {
+                id: finding.id.clone(),
+                node: finding.node.clone(),
+                guidelines: finding
+                    .guidelines
+                    .iter()
+                    .map(|id| {
+                        let title = catalogue
+                            .and_then(|catalogue| catalogue.guideline(id))
+                            .map(|guideline| guideline.title.clone());
+                        (id.clone(), title)
+                    })
+                    .collect(),
+                problem: finding.problem.clone(),
+                repair: finding.repair.clone(),
+                stale,
+            })
+        })
+        .collect()
 }
 
 /// The problem list of `listed`, the problems of a document whose view is

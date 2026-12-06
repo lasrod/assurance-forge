@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lasrod/assurance-forge/blob/main/docs/reference/af-diagram-1.schema.json",
   "title": "Assurance Forge diagram data, version 1",
-  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major. A minor only adds fields a viewer can do without, so it carries no number: a field a later minor adds is absent from a file of an earlier one, and a viewer takes it as absent. Minors since the first add what readers can see (X4), each only when the export chose it: a node's statement (descriptions), the terms its statement uses and the glossary, its SACM class and declaration, what a click on part of it opens, the module a view is of, and the other modules as views; then each line's ends (X5), which the website kit's show reads; and, in the website kit only, the faces it is drawn with.",
+  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major. A minor only adds fields a viewer can do without, so it carries no number: a field a later minor adds is absent from a file of an earlier one, and a viewer takes it as absent. Minors since the first add what readers can see (X4), each only when the export chose it: a node's statement (descriptions), the terms its statement uses and the glossary, its SACM class and declaration, what a click on part of it opens, the module a view is of, and the other modules as views; then each line's ends (X5), which the website kit's show reads; in the website kit only, the faces it is drawn with; and, each only when chosen (X7), evidence locations as written, the problem list's errors and warnings as codes, and the review's open findings without who filed them.",
   "type": "object",
   "required": ["format", "version", "generator", "language", "title", "drawing", "nodes", "outline"],
   "properties": {
@@ -51,6 +51,16 @@
       "type": "array",
       "description": "With modules chosen (X4, DX6): every other argument package of the case as a view of its own, in the order the Case Explorer lists them.",
       "items": { "$ref": "#/$defs/view" }
+    },
+    "problems": {
+      "type": "array",
+      "description": "With problems chosen (X7, DX16): the problem list's errors and warnings at the revision exported that name a node some view draws, in the list's order, as codes the viewer words as the app does (DX23). A node's problems name them by index.",
+      "items": { "$ref": "#/$defs/problem" }
+    },
+    "findings": {
+      "type": "array",
+      "description": "With review findings chosen (X7, DX16): the review's open findings on a node some view draws, in the order they were filed. Never who filed them, the agent's client, or when. A node's findings name them by index.",
+      "items": { "$ref": "#/$defs/finding" }
     }
   },
   "$defs": {
@@ -112,7 +122,93 @@
             "architecture": { "const": true, "description": "The package's architecture view opens (CA9): a module of modules' symbol, or a module reference to a module of modules with no argument." },
             "areas": { "type": "array", "description": "Where a click opens it.", "items": { "$ref": "#/$defs/box" } }
           }
+        },
+        "locations": {
+          "type": "array",
+          "description": "With evidence locations chosen (X7, DX15): the locations of the resources a piece of evidence cites, as the case writes them, in the export's language. Text from the case, never a link the data makes: a viewer links only an https:, http: or mailto: address, with rel=\"noopener noreferrer\", and shows any other, a path among them, as text.",
+          "items": { "type": "string" }
+        },
+        "problems": {
+          "type": "array",
+          "description": "With problems chosen (X7): the index in problems of each that names the node.",
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "findings": {
+          "type": "array",
+          "description": "With review findings chosen (X7): the index in findings of each on the node.",
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "mark": {
+          "type": "array",
+          "description": "Where the mark of the node's problems and findings is centred (X7, as the app's PL4): the top right corner of its shape, on an ellipse or a circle the point of its curve half way round to the right. Only on a node with problems or findings.",
+          "items": { "type": "number" },
+          "minItems": 2,
+          "maxItems": 2
         }
+      }
+    },
+    "problem": {
+      "type": "object",
+      "required": ["code", "severity", "arguments", "elements"],
+      "properties": {
+        "code": { "type": "string", "description": "The problem's code, such as AF-GSN-010 or SACM-REF-001, which the viewer words." },
+        "severity": { "enum": ["error", "warning"] },
+        "requirement": { "type": "string", "description": "The requirement it enforces, a code: GSN3-CORE-009, or a row of libSACM's functionality matrix." },
+        "arguments": {
+          "type": "array",
+          "description": "The values its words take, by name.",
+          "items": {
+            "type": "object",
+            "required": ["name", "value"],
+            "properties": {
+              "name": { "type": "string" },
+              "value": {
+                "type": "object",
+                "required": ["type", "value"],
+                "properties": {
+                  "type": { "enum": ["text", "count"] },
+                  "value": { "anyOf": [{ "type": "string" }, { "type": "integer", "minimum": 0 }] }
+                }
+              }
+            }
+          }
+        },
+        "elements": {
+          "type": "array",
+          "description": "The elements it is about, the first the one to show.",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "description": "The SACM id." },
+              "identifier": { "type": "string", "description": "Its GSN identifier where the diagram draws it, or a module's identifier (MX5)." },
+              "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "moduleReference", "contractReference", "neutral", "module", "contract"] }
+            }
+          }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": ["id", "node", "guidelines", "problem"],
+      "properties": {
+        "id": { "type": "string", "description": "F1, F2, …" },
+        "node": { "type": "string", "description": "The SACM id of the node it is on." },
+        "guidelines": {
+          "type": "array",
+          "description": "The Safety Case Core Guidelines it cites.",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": { "type": "string", "description": "The guideline's id, CL.1." },
+              "title": { "type": "string", "description": "Its title in the catalogue." }
+            }
+          }
+        },
+        "problem": { "type": "string", "description": "What is wrong, as it was filed." },
+        "repair": { "type": "string", "description": "How to repair it, if it says." },
+        "stale": { "const": true, "description": "Its node, or a guideline it cites, has changed since it was filed (FI4)." }
       }
     },
     "edge": {

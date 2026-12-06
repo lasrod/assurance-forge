@@ -12,7 +12,7 @@ here, waiting for the user's word) or a **question for the user** (no answer
 is obvious), and, once the user has answered, **decided**. The user decided
 DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
 recommendation, and the same day accepted every other proposed decision as
-a set, DX20 with them as recommended. X1 to X6 are built; the rest is not. What is decided is folded into
+a set, DX20 with them as recommended. X1 to X7 are built. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -817,9 +817,59 @@ As decided:
       installs everything its shared lockfile holds; its tests run with
       Node's own runner, and the capability file cites them (`.mjs`, read as
       an interface test is).
-- [ ] **X7. Evidence links, problems and review findings**, as DX15 and DX16
+- [x] **X7. Evidence links, problems and review findings**, as DX15 and DX16
       decided: each offered, off by default; a link only for a web address;
       no reviewer's or agent's name.
+      **Built on** 7 December 2026: the dialog of what readers can see, for
+      Interactive Diagram… and Diagram for a Website… alike, has three more
+      checkboxes, Evidence locations, Problems and Review findings, each off
+      by default and kept per user in the browser's storage as the others
+      are (`PageReading.evidence`, `problems`, `findings`). The data adds,
+      as minor additions of version 1 (DX22, the schema updated), a node's
+      `locations`, as the case writes them; the top level's `problems`,
+      each a code, its severity, its requirement, its arguments and the
+      elements it names, and `findings`, each an id, its node, its
+      guidelines with their titles, its problem, its repair and whether its
+      node or the catalogue changed since it was filed (`stale`); and on each node, the indices of those
+      that name it and `mark`, where its mark is drawn. A finding carries
+      nothing of who filed it, when, with what client or against which
+      revision. The viewer shows a node's locations in its details, a link
+      with `rel="noopener noreferrer"` only for an `https:`, `http:` or
+      `mailto:` address, and anything else as text, among it `javascript:`,
+      `data:`, `vbscript:`, `file:`, a relative path, a Windows or UNC path
+      and a scheme in another case or padded with spaces; its problems,
+      under the severity's word, in the app's own words for the code, with
+      the code and the requirement; and its open findings, each with its
+      guidelines, its problem and its suggested fix. A node with either is
+      marked at its top right corner as the app marks it (PL4), the worse of
+      the two, and its row in the Argument Navigator says so to a screen
+      reader. The browser tests open the exported files from disk in
+      Chromium, Firefox and WebKit: each option on and off, the links and
+      the text, the problems and findings in English and Japanese with no
+      name in the file or on the page, and nothing requested and no breach
+      of the page's policy. Choices of this step that no decision above
+      makes, **proposed**: the viewer words a problem with the app's own
+      `wordProblem` (`ui/src/i18n/problems.ts`), which it imports, since
+      that file imports only types and nothing of React or DATUM (a test
+      fails otherwise): the words stay one source in both languages, at the
+      cost of about 21 KB of the viewer's script (6 KB compressed), where a
+      table of the export's own would have to be kept in step by hand; the
+      viewer decides what is a link with the browser's own URL parser and
+      takes it only when the address is the text written, from its first
+      character, with no space, control character or backslash, a host for
+      the web and no user or password in it, so what is linked is what the
+      reader sees; the core sends the location as written and decides
+      nothing of it; a web link opens in a new tab and a mail link does
+      not; problems are the problem list's errors and warnings whatever the
+      Problems panel's filters, without its information and without the
+      Review source, whose findings are the third option, and with the CSE
+      register's problems only while the user has that register's tab on,
+      as the list holds them (PL2); a problem is on
+      each drawn node it names and is dropped when it names none; an open
+      finding whose node is gone is dropped and one whose node or guidelines
+      changed is shown, "Changed since it was filed", as the app heads it; a finding counts as a warning in the mark,
+      as the app marks open findings; a guideline's title is the
+      catalogue's, in English, as the app shows it.
 
 X1 is shippable alone; X2 needs X1; X3 needs X1's drawing; X4 and X5 need
 X3; X6 needs X5. X1 starts after modular M4 to M6 (DX24).

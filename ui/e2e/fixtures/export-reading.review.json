@@ -1,0 +1,152 @@
+{
+  "case": {
+    "digest": "sha256:d03a1f307417cae2e603ff8e1bbbfe0a5237a9b0ee167337fe3c1f59cb15e542",
+    "file": "export-reading.sacm.xmi"
+  },
+  "findings": [
+    {
+      "editedAt": null,
+      "filedAgainst": {
+        "identifier": "G1",
+        "role": "claim",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The braking function is acceptably safe."
+          },
+          {
+            "lang": "ja",
+            "text": "ブレーキ機能は許容できる程度に安全である。"
+          }
+        ]
+      },
+      "filedAt": 1764000000000.0,
+      "guidelines": [
+        "CL.1"
+      ],
+      "id": "F1",
+      "node": "G1",
+      "pass": "wording",
+      "problem": "“Acceptably safe” is not defined.",
+      "repair": "Name the risk acceptance criteria.",
+      "reviewer": "Alice Example",
+      "sccgVersion": "0.11.0",
+      "status": {
+        "state": "open"
+      }
+    },
+    {
+      "client": "Claude Code",
+      "editedAt": null,
+      "filedAgainst": {
+        "identifier": "G3",
+        "role": "claim",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          },
+          {
+            "lang": "ja",
+            "text": "意図しない制動は緩和されている。"
+          }
+        ]
+      },
+      "filedAt": 1764000000000.0,
+      "guidelines": [
+        "CL.1"
+      ],
+      "id": "F2",
+      "node": "G3",
+      "pass": "wording",
+      "problem": "Two claims in one.",
+      "repair": null,
+      "reviewer": null,
+      "sccgVersion": "0.11.0",
+      "status": {
+        "state": "open"
+      }
+    },
+    {
+      "editedAt": null,
+      "filedAgainst": {
+        "identifier": "G2",
+        "role": "claim",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Loss of braking is mitigated."
+          },
+          {
+            "lang": "ja",
+            "text": "制動の喪失は緩和されている。"
+          }
+        ]
+      },
+      "filedAt": 1764000000000.0,
+      "guidelines": [
+        "CL.1"
+      ],
+      "id": "F3",
+      "node": "G2",
+      "pass": "wording",
+      "problem": "Says nothing of how far.",
+      "repair": null,
+      "reviewer": "Bob Example",
+      "sccgVersion": "0.11.0",
+      "status": {
+        "at": 1764000000001.0,
+        "by": "Bob Example",
+        "note": "Done by Bob Example.",
+        "state": "resolved"
+      }
+    },
+    {
+      "editedAt": null,
+      "filedAgainst": {
+        "identifier": "Sn5",
+        "role": "evidence",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Brake wear measurements."
+          },
+          {
+            "lang": "ja",
+            "text": "ブレーキ摩耗の測定値。"
+          }
+        ]
+      },
+      "filedAt": 1764000000001.0,
+      "guidelines": [
+        "EV.4"
+      ],
+      "id": "F4",
+      "node": "Sn5",
+      "pass": null,
+      "problem": "Cites the whole report.",
+      "repair": "Give the section and the table.",
+      "reviewer": "Alice Example",
+      "sccgVersion": "0.11.0",
+      "status": {
+        "state": "open"
+      }
+    }
+  ],
+  "format": "assurance-forge-review",
+  "marks": [],
+  "next": {
+    "finding": 5,
+    "proposal": 1,
+    "request": 1
+  },
+  "proposals": [],
+  "requests": [],
+  "reviewers": [
+    "Alice Example",
+    "Bob Example"
+  ],
+  "savedAt": 1764000000002.0,
+  "sccgVersion": "0.11.0",
+  "version": 4
+}
