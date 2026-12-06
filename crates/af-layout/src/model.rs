@@ -437,8 +437,9 @@ pub struct DiagramNode {
     /// for any other node.
     pub away: Option<AwayMark>,
     /// A module reference (R27): the SACM id of the argument package it
-    /// names, which a click on it opens. `None` for any other node, a
-    /// contract reference included, whose contract module is not drawn.
+    /// names, which a click on it opens; a contract reference (R28): the
+    /// SACM id of its contract module (R30), unless that is not drawn
+    /// (AF-VIEW-022). `None` for any other node.
     pub opens_module: Option<String>,
     /// Everything drawn for the node, decorators included. No two nodes'
     /// bounds overlap.

@@ -14,7 +14,7 @@ use sacm::model::{Document, ElementId, LangString, ReferenceEnd};
 
 use super::move_node::{MoveTarget, MoveTargets, Moved, below};
 use super::{
-    AddError, Added, Choice, Identifiers, Refusal, argument_package, new_node, one_inference,
+    AddError, Added, Choice, Identifiers, Refusal, new_node, one_inference, package_of,
     retargetable,
 };
 use crate::ElementKind;
@@ -233,7 +233,7 @@ fn plan(
         return Err(Refusal::NotAChallenger);
     }
     let held = document.get(target.as_str()).ok_or(Refusal::NotANode)?;
-    let package = argument_package(held).ok_or(Refusal::NoPackage)?;
+    let package = package_of(held)?;
     Ok(Plan { target, package })
 }
 
@@ -314,7 +314,7 @@ pub(crate) fn counter_of(
             id: document.get(id).ok_or(Refusal::NotANode)?.id().clone(),
             relationship: relationship.id().clone(),
             target: relationship.target().ok_or(Refusal::JoinNotMoved)?.clone(),
-            package: argument_package(relationship).ok_or(Refusal::NoPackage)?,
+            package: package_of(relationship)?,
             kind,
         })
     })())

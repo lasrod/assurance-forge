@@ -3,8 +3,8 @@
 //! [`view`] reads a [`Document`] and answers what the diagram draws: nodes,
 //! edges, the elements it does not place, and a code for everything it draws
 //! differently from the file or not at all. It follows the reading rules in
-//! `docs/standards/sacm-gsn-mapping.md`, whose ids (R1 to R23, E1 to E13, T1 to
-//! T3) the comments here cite. It never changes the document.
+//! `docs/standards/sacm-gsn-mapping.md`, whose ids (R1 to R31, E1 to E13, T1 to
+//! T4) the comments here cite. It never changes the document.
 //!
 //! Every argument element appears in the view exactly once (plan decision D4):
 //! as a [`Node`], as the relationship of one or more [`Edge`]s, or as an
@@ -83,9 +83,13 @@ pub enum Code {
     /// AF-VIEW-021: a citation whose declaration is neither `asCited` nor
     /// the kind of the element it cites (R23).
     AwayDeclaration,
-    /// AF-VIEW-022: a contract reference, drawn; the contract module it
-    /// names, an `ArgumentPackageBinding`, is not drawn yet (R15), so it does
-    /// not open (R28).
+    /// AF-VIEW-022: a contract reference, drawn, whose contract module the
+    /// view does not draw, so it does not open (R28): an
+    /// `ArgumentPackageBinding` held in an `ArgumentPackageInterface`, an
+    /// `AssuranceCasePackageInterface` or an `AssuranceCasePackageBinding`,
+    /// whose elements R15 still keeps out.
+    /// Narrowed on 6 December 2026 (contracts plan K1): every other binding
+    /// is a contract module, drawn and opened (R30).
     ContractNotDrawn,
     /// AF-VIEW-023: a to-be-supported-by-contract tag that is not drawn: its
     /// element is not a Goal declared `needsSupport`, it is a counter goal,
@@ -262,6 +266,10 @@ pub struct Node {
     /// identifier is then the module's or contract's (Table 1:4-1). `None`
     /// for any other node.
     pub reference: Option<Reference>,
+    /// The contract module the node is held in (R30; contracts plan CA5):
+    /// the SACM id of the `ArgumentPackageBinding` that is the nearest
+    /// module holding it. `None` for a node of an argument package.
+    pub contract: Option<String>,
 }
 
 impl Node {
@@ -285,6 +293,10 @@ pub struct Reference {
     /// The module or contract identifier drawn: [`module_identifier`] of
     /// `names` (MX5).
     pub identifier: String,
+    /// Whether what it names is drawn, so that it opens: always for a
+    /// module reference (R27); for a contract reference, unless its binding
+    /// is one R15 still keeps out (R28, AF-VIEW-022).
+    pub opens: bool,
 }
 
 /// What an away goal, assumption, justification, solution or context
@@ -487,7 +499,7 @@ const GSN_NAMESPACES: [&str; 3] = [
 pub fn view(document: &Document, language: &str) -> View {
     let elements: Vec<SacmElement<'_>> = document
         .elements()
-        .filter(|element| is_argument_element(element.kind()))
+        .filter(|element| is_argument_element(element.kind()) && !is_contract_module(*element))
         .collect();
     let order: HashMap<&str, usize> = elements
         .iter()
@@ -495,7 +507,10 @@ pub fn view(document: &Document, language: &str) -> View {
         .map(|(index, element)| (element.id().as_str(), index))
         .collect();
 
-    // R14, R15: groups, interfaces, bindings and what those two contain.
+    // R14, R15: groups, interfaces and what they contain, and what an
+    // assurance case package's interface or binding contains, a binding
+    // there included. Any other binding is a contract module (R30): a
+    // container, as a package is, and left out above.
     let hidden: HashSet<&str> = elements
         .iter()
         .filter(|element| is_hidden(**element))
@@ -789,7 +804,7 @@ fn label_of<'d>(
         _ => None,
     };
     let label = match elsewhere {
-        Some(package) => format!("{identifier}[{}]", names.of(package)),
+        Some(package) => format!("{identifier}[{}]", names.identifier(package)),
         None => identifier.to_owned(),
     };
     (label, elsewhere)
@@ -1218,7 +1233,7 @@ pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -
 /// §2.5.2.6). Nothing is stored.
 pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
     let module = document.get(module)?;
-    Some(ModuleNames::new(document).of(module))
+    Some(ModuleNames::new(document).identifier(module))
 }
 
 /// How many argument packages and interfaces have each name, counted once
@@ -1279,6 +1294,17 @@ impl ModuleNames {
                 name.to_owned()
             }
             _ => own.to_owned(),
+        }
+    }
+
+    /// The identifier of `module` as GSN draws it: a contract module's
+    /// (R28) for an `ArgumentPackageBinding`, a module's (MX5) for anything
+    /// else.
+    fn identifier(&self, module: SacmElement<'_>) -> String {
+        if module.kind() == SacmKind::ArgumentPackageBinding {
+            self.of_contract(module)
+        } else {
+            self.of(module)
         }
     }
 
@@ -1349,7 +1375,8 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
         builder.finding(Code::NotAway, &id, None);
         return;
     };
-    // An element of its own argument package is not away (R22).
+    // An element of its own module, argument package or contract module, is
+    // not away (R22).
     let Some(home) = package_of(cited) else {
         builder.finding(Code::NotAway, &id, None);
         return;
@@ -1412,7 +1439,11 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
     let node = &mut builder.nodes[index];
     node.kind = repeated.kind;
     node.undeveloped = repeated.undeveloped;
-    node.supported_by_contract = repeated.supported_by_contract;
+    // R31: in a contract module the cited goal's to-be-supported-by-contract
+    // mark is not repeated. The decorator "cannot be used within a contract
+    // module" (GSN v3 Table 1:4-1), whose top away goal references just
+    // such a goal (§2:9.4.3) and is drawn without it (Figure 2:9-1).
+    node.supported_by_contract = repeated.supported_by_contract && node.contract.is_none();
     node.identifier = repeated.identifier;
     node.name = repeated.name;
     node.statement = repeated.statement;
@@ -1420,7 +1451,7 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
     node.away = Some(Away {
         cites: cited_id.to_owned(),
         module: module.id().as_str().to_owned(),
-        module_name: names.of(module),
+        module_name: names.identifier(module),
         package: home.id().as_str().to_owned(),
     });
 }
@@ -1515,17 +1546,21 @@ fn node(
                     && declaration == Some(AssertionDeclaration::NeedsSupport),
             ),
             (None, Some((kind, named))) => {
-                // R28: what a contract reference names is not drawn yet
-                // (R15), so it is drawn and does not open.
-                let identifier = if kind == NodeKind::ContractReference {
-                    builder.finding(Code::ContractNotDrawn, id, None);
-                    names.of_contract(named)
+                // R28: a contract reference opens its contract module
+                // (R30), unless R15 keeps that binding's elements out.
+                let (identifier, opens) = if kind == NodeKind::ContractReference {
+                    let opens = is_contract_module(named);
+                    if !opens {
+                        builder.finding(Code::ContractNotDrawn, id, None);
+                    }
+                    (names.of_contract(named), opens)
                 } else {
-                    names.of(named)
+                    (names.of(named), true)
                 };
                 reference = Some(Reference {
                     names: named.id().as_str().to_owned(),
                     identifier,
+                    opens,
                 });
                 (kind, false)
             }
@@ -1590,6 +1625,9 @@ fn node(
         away: None,
         public: false,
         reference,
+        contract: package_of(element)
+            .filter(|module| module.kind() == SacmKind::ArgumentPackageBinding)
+            .map(|module| module.id().as_str().to_owned()),
     });
 }
 
@@ -1940,8 +1978,9 @@ pub(crate) fn can_hold_placeholder(document: &Document, inference: SacmElement<'
 }
 
 /// The element kinds D4 accounts for: every kind of SACM's Argumentation
-/// package but a plain `ArgumentPackage`, which is a container. A kind a later
-/// libSACM adds is included, and is unplaced by R14 until a rule names it.
+/// package but a plain `ArgumentPackage` and an `ArgumentPackageBinding`, a
+/// contract module (R30), which are containers. A kind a later libSACM adds
+/// is included, and is unplaced by R14 until a rule names it.
 pub fn is_argument_element(kind: SacmKind) -> bool {
     kind.package() == MetamodelPackage::Argumentation && kind != SacmKind::ArgumentPackage
 }
@@ -1973,12 +2012,18 @@ fn is_relationship(kind: SacmKind) -> bool {
 }
 
 /// R14 and R15: an argument element that is neither a node nor a
-/// relationship (a group, an interface, a binding, or a kind no rule names), or
-/// one inside an interface or binding at any depth, of an argument package or
-/// of an assurance case package.
+/// relationship (a group, an interface, or a kind no rule names), or one
+/// inside an argument package's interface, or an assurance case package's
+/// interface or binding, at any depth. An argument package's binding is a
+/// contract module (R30), whose elements are drawn.
 fn is_hidden(element: SacmElement<'_>) -> bool {
     let kind = element.kind();
-    if is_argument_element(kind) && !is_node_kind(kind) && !is_relationship(kind) {
+    // A binding is kept out only where R15 keeps out what it is in.
+    if kind != SacmKind::ArgumentPackageBinding
+        && is_argument_element(kind)
+        && !is_node_kind(kind)
+        && !is_relationship(kind)
+    {
         return true;
     }
     let mut parent = element.parent();
@@ -1986,7 +2031,6 @@ fn is_hidden(element: SacmElement<'_>) -> bool {
         if matches!(
             ancestor.kind(),
             SacmKind::ArgumentPackageInterface
-                | SacmKind::ArgumentPackageBinding
                 | SacmKind::AssuranceCasePackageInterface
                 | SacmKind::AssuranceCasePackageBinding
         ) {
@@ -1997,8 +2041,29 @@ fn is_hidden(element: SacmElement<'_>) -> bool {
     false
 }
 
-/// The SACM id of the argument package the element `id` is held in,
-/// nearest first; `None` when it is in none.
+/// R30: whether `element` is a contract module the view draws: an
+/// `ArgumentPackageBinding` that R15 does not keep out, as it keeps out
+/// what an assurance case package's interface or binding holds, and what
+/// an argument package's interface holds.
+pub fn is_contract_module(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::ArgumentPackageBinding && !is_hidden(element)
+}
+
+/// R30: the SACM id of the contract module the element `id` is held in,
+/// its nearest module being an `ArgumentPackageBinding`; `None` when that
+/// is an argument package, or when it is in none.
+pub fn contract_module_of(document: &Document, id: &str) -> Option<String> {
+    document
+        .get(id)
+        .and_then(package_of)
+        .filter(|module| module.kind() == SacmKind::ArgumentPackageBinding)
+        .map(|module| module.id().as_str().to_owned())
+}
+
+/// The SACM id of the module the element `id` is held in, nearest first:
+/// an argument package, or a contract module (an `ArgumentPackageBinding`,
+/// R30); `None` when it is in none. Its diagram is the one that shows the
+/// element as its own.
 pub fn argument_package_of(document: &Document, id: &str) -> Option<String> {
     document
         .get(id)
@@ -2006,11 +2071,15 @@ pub fn argument_package_of(document: &Document, id: &str) -> Option<String> {
         .map(|package| package.id().as_str().to_owned())
 }
 
-/// The argument package an element is held in, nearest first.
+/// The module an element is held in, nearest first: an argument package,
+/// or a contract module (R30).
 fn package_of(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
     let mut holder = element.parent();
     while let Some(container) = holder {
-        if container.kind() == SacmKind::ArgumentPackage {
+        if matches!(
+            container.kind(),
+            SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
+        ) {
             return Some(container);
         }
         holder = container.parent();
@@ -2019,17 +2088,18 @@ fn package_of(element: SacmElement<'_>) -> Option<SacmElement<'_>> {
 }
 
 /// The diagram of the argument package `package` (A5 and A6 of the ACP
-/// plan, `docs/roadmap/milestone-2-acps.md`): its nodes, every edge with an
-/// end among them, and the nodes of other packages those edges reach, each
+/// plan, `docs/roadmap/milestone-2-acps.md`), or of the contract module
+/// `package` (R30; contracts plan CA5): its nodes, every edge with an end
+/// among them, and the nodes of other packages those edges reach, each
 /// with the name of its package. A challenge of a relationship comes with
-/// that relationship's edges. `None` when `package` is no argument package
-/// of `document`.
+/// that relationship's edges. `None` when `package` is neither an argument
+/// package of `document` nor a contract module the view draws.
 ///
 /// Nothing is placed that the whole view does not place, and nothing of the
 /// document changes: the package's name on a node is of the diagram.
 pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<View> {
     let shown = document.get(package)?;
-    if shown.kind() != SacmKind::ArgumentPackage {
+    if shown.kind() != SacmKind::ArgumentPackage && !is_contract_module(shown) {
         return None;
     }
     let holder = |id: &str| document.get(id).and_then(package_of);
@@ -2121,7 +2191,7 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
             if !own.contains(node.id.as_str()) {
                 node.elsewhere = holder(&node.id).map(|found| Elsewhere {
                     package: found.id().as_str().to_owned(),
-                    name: names.of(found),
+                    name: names.identifier(found),
                 });
             }
             node

@@ -1201,8 +1201,13 @@ fn d4_every_argument_element_of_every_sample_appears_once() {
         let expected: Vec<&str> = document
             .elements()
             .filter(|element| {
+                // A package and a binding (a contract module, R30) are
+                // containers.
                 element.kind().package() == MetamodelPackage::Argumentation
-                    && element.kind() != SacmKind::ArgumentPackage
+                    && !matches!(
+                        element.kind(),
+                        SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
+                    )
             })
             .map(|element| element.id().as_str())
             .collect();

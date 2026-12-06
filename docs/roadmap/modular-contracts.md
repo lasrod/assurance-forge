@@ -5,8 +5,8 @@ CA4 on its own on 5 December 2026, and accepted every other decision as a set
 the same day. It is the "plan of its own" that the
 [modular plan](modular-extension.md) gave contract modules and the
 architecture view (MX1 c, decided 3 December 2026). Each decision says who settled it: **the standard** (cited), or **decided by the user** (on its own, or with the other decisions of 5 December 2026 accepted as a set). The
-mappings are in the [mapping record](../standards/sacm-gsn-mapping.md); R15
-stands until K1 replaces it.
+mappings are in the [mapping record](../standards/sacm-gsn-mapping.md); K1
+replaced R15 for bindings with R30 and R31 on 6 December 2026.
 
 It comes after the modular plan's M7 (interfaces and the public decorator),
 M8 (module and contract references) and M9 (to be supported by contract): a
@@ -145,9 +145,61 @@ Numbered when built, each with its English meaning in `af_agent::meanings`.
 
 ## The goals
 
-- [ ] **K1.** Contract modules read and drawn (CA1, CA5 to CA7): R15
+- [x] **K1.** Contract modules read and drawn (CA1, CA5 to CA7): R15
       replaced for bindings; a fixture `testdata/sacm/contract.sacm.xmi`
       with two modules, their interfaces and a binding; the gallery's.
+      Built on 6 December 2026: R30 and R31 of the mapping record, R15,
+      R28, V16 and AF-GSN-014 and 016 amended, AF-VIEW-022 narrowed, and
+      AF-GSN-021 to 024, and AF-EDIT-079. An `ArgumentPackageBinding` is a contract module
+      (R30): a diagram of its own, opened from its Case Explorer row
+      ("Contract module") and from a contract reference naming it, by
+      either tab, its identifier or Element Properties' Open contract
+      module (M8's reference now opens: CA8). Its citations are away
+      elements read through the participants' interfaces (R20), drawn with
+      the interface as their module (MX9), the lines from them allowed
+      (AF-GSN-014 leaves them out); an element of its own is drawn by the
+      ordinary rules with libSACM's SACM-PKG-001 (CA4, CA5); in the whole
+      case its elements are nodes like any package's. Its module
+      identifier is its contract identifier (R28). An away goal there does
+      not repeat the cited goal's contract mark (R31). AF-VIEW-022 is kept
+      for a binding held in an `AssuranceCasePackageInterface` or
+      `AssuranceCasePackageBinding`, which R15 still keeps out. What a
+      contract module may not hold is a GSN check in a file (CA7): a module
+      or contract reference (AF-GSN-021, an error under GSN3-MOD-008 or
+      009), the contract mark (AF-GSN-022, error, 013), an element an
+      interface publishes (AF-GSN-023, error, 012, §1:4.7.3); and an away
+      element citing what no participant publishes (AF-GSN-024, a warning
+      by its kind, 003 to 007, CA6), in place of AF-GSN-016. No repairs.
+      The canvas, the gallery SVG, the SVG export (the diagram shown, and
+      each contract module among every module's files) and the interactive
+      page (X3) draw it through `af-layout`'s one geometry; with X4's
+      modules, the page has it as a view of its own, as every module's SVG
+      export has it as a file, and a contract reference's two tabs and its
+      identifier open that view. `element` and
+      `argument_tree` give `contract_module`, the contract module a node is
+      in, and `case_overview`, `element` and `argument_tree` say what a
+      contract module is. Fixtures `contract.sacm.xmi` (in the gallery) and
+      `contract-checks.sacm.xmi`. In English and Japanese, Chromium,
+      Firefox and WebKit. CA7's refusals by the editor are K2's, with the
+      editing of a contract module; until then the editor changes nothing in
+      one (AF-EDIT-079), so that nothing goes into a module around it, and a
+      contract module shown stays shown across an edit and its undo.
+      Proposed with K1, not decided: R30 and R31 as numbered; R31 itself;
+      AF-VIEW-022 narrowed rather than retired; the four codes, their
+      numbers and severities, and no repair for any; AF-GSN-024 as a check
+      at all, and its accepting an element a participant interface
+      publishes when cited directly, and one held by a participant that is
+      an argument package; AF-GSN-023 not reporting an interface that
+      implements a binding; a binding inside an argument package being a
+      module of its own, the nearest module of what it holds; the SVG
+      export's every-module scope including contract modules, its title
+      still "Module"; the agent's field `contract_module`; the Case
+      Explorer's "Contract module"; EV.1's evidence trace and a packet's
+      `EVIDENCE_PATH` still not following a contract reference into its
+      contract module, the plan being silent; AF-EDIT-079 and what it
+      refuses; AF-GSN-014 leaving out only an away element whose nearest
+      module is a contract module; a binding kept out by an argument
+      package's interface as well.
 - [ ] **K2.** Contract modules made (CA2 to CA4, CA8), after M7 and M8:
       every refusal leaving the document as it was, a write read back
       strictly with no diagnostic; both languages, browser tests.

@@ -354,6 +354,10 @@ pub enum Refusal {
     /// not a counter goal, which no away goal repeats (W70; GSN v3 Table
     /// 1:4-1; MX7, MX18).
     NotAContractGoal,
+    /// AF-EDIT-079: the element, or the diagram shown, is in a contract
+    /// module, which the editor does not change yet: it is made and edited
+    /// in the contracts plan's K2 (R30).
+    InContractModule,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -436,6 +440,7 @@ impl Refusal {
             Refusal::ReferenceNotElsewhere => "AF-EDIT-076",
             Refusal::ContractGoalSupported => "AF-EDIT-077",
             Refusal::NotAContractGoal => "AF-EDIT-078",
+            Refusal::InContractModule => "AF-EDIT-079",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -965,10 +970,13 @@ fn plan(
             return Err(Refusal::TopLevelGoalOnly);
         }
         // W9: the package whose diagram is shown, or else the first
-        // ArgumentPackage in document order.
-        let shown = home
-            .and_then(|home| document.get(home))
-            .filter(|element| element.kind() == SacmKind::ArgumentPackage);
+        // ArgumentPackage in document order. A contract module shown takes
+        // none (R30), rather than another module taking it.
+        let shown = home.and_then(|home| document.get(home));
+        if shown.is_some_and(|element| element.kind() == SacmKind::ArgumentPackageBinding) {
+            return Err(Refusal::InContractModule);
+        }
+        let shown = shown.filter(|element| element.kind() == SacmKind::ArgumentPackage);
         let package = shown
             .or_else(|| {
                 document
@@ -1052,7 +1060,7 @@ fn plan(
             ),
         },
     };
-    let package = argument_package(element).ok_or(Refusal::NoPackage)?;
+    let package = package_of(element)?;
     Ok(Plan {
         parent,
         package,
@@ -1179,14 +1187,24 @@ impl<'v> Nodes<'v> {
 
 /// The `ArgumentPackage` that holds `element`, at any depth (W9).
 pub(crate) fn argument_package(element: SacmElement<'_>) -> Option<ElementId> {
+    package_of(element).ok()
+}
+
+/// The `ArgumentPackage` nearest above `element`, where a command puts what
+/// it makes: refused when the nearest module is an
+/// `ArgumentPackageBinding`, a contract module the editor does not change
+/// yet (AF-EDIT-079, R30), so nothing goes into a module around it; and
+/// when there is none (AF-EDIT-005).
+pub(crate) fn package_of(element: SacmElement<'_>) -> Result<ElementId, Refusal> {
     let mut holder = element.parent();
     while let Some(container) = holder {
-        if container.kind() == SacmKind::ArgumentPackage {
-            return Some(container.id().clone());
+        match container.kind() {
+            SacmKind::ArgumentPackage => return Ok(container.id().clone()),
+            SacmKind::ArgumentPackageBinding => return Err(Refusal::InContractModule),
+            _ => holder = container.parent(),
         }
-        holder = container.parent();
     }
-    None
+    Err(Refusal::NoPackage)
 }
 
 /// The next free GSN identifier of each kind (W10).

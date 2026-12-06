@@ -19,7 +19,7 @@ use sacm::edit::{
 };
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd};
 
-use super::{AddError, Added, Identifiers, Line, Refusal, argument_package, new_node};
+use super::{AddError, Added, Identifiers, Line, Refusal, argument_package, new_node, package_of};
 use crate::ElementKind;
 use crate::view::{ACP_DESCRIPTION, ACP_KEY, EdgeKind, NodeKind, View, acp_label};
 
@@ -209,7 +209,7 @@ fn plan(document: &Document, view: &View, line: Line<'_>) -> Result<Plan, Refusa
     let relationship = document.get(line.relationship).ok_or(Refusal::NotANode)?;
     Ok(Plan {
         relationship: relationship.id().clone(),
-        package: argument_package(relationship).ok_or(Refusal::NoPackage)?,
+        package: package_of(relationship)?,
     })
 }
 

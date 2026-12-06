@@ -119,9 +119,13 @@ fn assert_each_element_once(document: &Document, view: &View, what: &str) {
         .elements()
         .filter(|element| {
             // Independent of the view's own definition: every kind of the
-            // Argumentation package but a plain ArgumentPackage.
+            // Argumentation package but a plain ArgumentPackage and a
+            // binding, a contract module (R30): containers.
             element.kind().package() == MetamodelPackage::Argumentation
-                && element.kind() != SacmKind::ArgumentPackage
+                && !matches!(
+                    element.kind(),
+                    SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
+                )
         })
         .map(|element| element.id().as_str())
         .collect();
@@ -1186,7 +1190,7 @@ fn r1_every_gsn_namespace_counts_conflicts_do_not_and_other_tags_are_ignored() {
 }
 
 #[test]
-fn r15_the_contents_of_a_binding_are_not_drawn() {
+fn r30_the_contents_of_a_binding_are_drawn_as_a_contract_module() {
     let document = case(
         &[
             claim("c1", ""),
@@ -1200,10 +1204,20 @@ fn r15_the_contents_of_a_binding_are_not_drawn() {
         .concat(),
     );
     let view = view(&document, "en");
+    // R15 replaced for bindings (contracts plan CA5): a Claim of its own
+    // is drawn by R2, as the Goal it is, held in the contract module; the
+    // binding is a container, as a package is.
     let nodes: Vec<&str> = view.nodes.iter().map(|node| node.id.as_str()).collect();
-    assert_eq!(nodes, ["c1"]);
-    let unplaced: Vec<&str> = view.unplaced.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(unplaced, ["b1", "bound"]);
+    assert_eq!(nodes, ["c1", "bound"]);
+    assert_eq!(kind_of(&view, "bound"), NodeKind::Goal);
+    let bound = view
+        .nodes
+        .iter()
+        .find(|node| node.id == "bound")
+        .expect("drawn");
+    assert_eq!(bound.contract.as_deref(), Some("b1"));
+    assert_eq!(view.nodes[0].contract, None);
+    assert!(view.unplaced.is_empty(), "{:?}", view.unplaced);
     assert_each_element_once(&document, &view, "binding");
 }
 

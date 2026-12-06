@@ -3385,7 +3385,8 @@ fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
     core.open(&testdata("sacm/modular-references.sacm.xmi"));
     let revision = core.revision();
     // The fixture's: a module reference names its module, drawn with its
-    // tab, and opens it; a contract reference does not open (AF-VIEW-022).
+    // tab, and opens it; a contract reference opens its contract module
+    // (R30; the contracts plan's K1 narrowed AF-VIEW-022).
     let diagram = core.diagram().expect("open");
     let drawn = |id: &str| {
         diagram
@@ -3405,7 +3406,7 @@ fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
     assert_eq!((tab.x, tab.y + tab.height), (rect.x, rect.y));
     let contract = drawn("ref_contract");
     assert_eq!(contract.kind, NodeKind::ContractReference);
-    assert_eq!(contract.opens_module, None);
+    assert_eq!(contract.opens_module.as_deref(), Some("contract_brakes"));
     let Shape::ContractReference {
         rect,
         tab,
@@ -3429,8 +3430,9 @@ fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
         ("contract_brakes", "BrakingContract")
     );
     assert_eq!(details.identifier, "BrakingContract");
+    assert!(named.opens);
     assert!(
-        details.codes.iter().any(|code| code.code == "AF-VIEW-022"),
+        !details.codes.iter().any(|code| code.code == "AF-VIEW-022"),
         "{:?}",
         details.codes
     );
@@ -3584,5 +3586,93 @@ fn the_contract_mark_is_set_from_the_core_drawn_and_refused_where_gsn_refuses_it
     assert_eq!(
         refusal(&core, "away_braking").as_deref(),
         Some("AF-EDIT-067")
+    );
+}
+
+#[test]
+fn k1_a_contract_module_is_shown_and_its_reference_opens_it() {
+    use af_api::contract::NodeKind;
+    let mut core = core("en");
+    core.open(&testdata("sacm/contract.sacm.xmi"));
+    // The Case Explorer lists the binding; it is shown as a diagram (R30).
+    let listed: Vec<(String, String)> = core
+        .packages()
+        .into_iter()
+        .map(|package| (package.id, package.kind))
+        .collect();
+    assert!(listed.contains(&(
+        "contract_braking".to_owned(),
+        "ArgumentPackageBinding".to_owned()
+    )));
+    // The contract reference in the vehicle module opens it (R28).
+    let details = core.element("ref_contract").expect("drawn");
+    let named = details.reference.expect("a reference");
+    assert_eq!(named.names, "contract_braking");
+    assert!(named.opens);
+    assert!(core.show_package(Some(&named.names)));
+    let diagram = core.diagram().expect("open");
+    assert_eq!(diagram.package.as_deref(), Some("contract_braking"));
+    let ids: Vec<&str> = diagram
+        .diagram
+        .nodes
+        .iter()
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(
+        ids.len(),
+        4,
+        "the contract module's away elements only: {ids:?}"
+    );
+    // Its nodes are the contract module's: Element Properties' package.
+    let top = core.element("away_required").expect("drawn");
+    assert_eq!(top.kind, NodeKind::Goal);
+    assert_eq!(top.package.as_deref(), Some("contract_braking"));
+    assert!(top.away.is_some());
+    // An interface is not shown.
+    assert!(!core.show_package(Some("api_vehicle")));
+    assert_eq!(
+        core.diagram().expect("open").package.as_deref(),
+        Some("contract_braking")
+    );
+    // No error or warning: libSACM's validation and the GSN checks are
+    // clean. What is left is information: the interfaces kept out (R15),
+    // and EV.1's candidates, which do not follow a contract reference yet.
+    let problems = core.problems().expect("open").problems;
+    let serious: Vec<_> = problems
+        .iter()
+        .filter(|problem| problem.severity != af_api::contract::ProblemSeverity::Info)
+        .collect();
+    assert!(serious.is_empty(), "{serious:?}");
+}
+
+#[test]
+fn k1_a_contract_module_shown_stays_shown_across_an_edit_and_its_undo() {
+    use af_api::contract::{EditResult, TextField};
+    let mut core = core("en");
+    core.open(&testdata("sacm/contract.sacm.xmi"));
+    // The Case Explorer row opens it; an interface's does not.
+    let opens: Vec<(String, bool)> = core
+        .packages()
+        .into_iter()
+        .map(|package| (package.id, package.opens))
+        .collect();
+    assert!(opens.contains(&("contract_braking".to_owned(), true)));
+    assert!(opens.contains(&("pkg_vehicle".to_owned(), true)));
+    assert!(opens.contains(&("api_vehicle".to_owned(), false)));
+    assert!(core.show_package(Some("contract_braking")));
+    // An edit, here of a goal another module holds, and its undo: the
+    // contract module stays shown, as a module does.
+    assert!(matches!(
+        core.set_text("G1", TextField::Name, "Vehicle"),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        core.diagram().expect("open").package.as_deref(),
+        Some("contract_braking")
+    );
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        core.diagram().expect("open").package.as_deref(),
+        Some("contract_braking")
     );
 }

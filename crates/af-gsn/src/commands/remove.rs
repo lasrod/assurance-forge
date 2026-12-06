@@ -18,7 +18,7 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
-use super::{AddError, Refusal, argument_package, placeholder};
+use super::{AddError, Refusal, package_of, placeholder};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -375,8 +375,8 @@ impl Plan {
         }
         let all: HashSet<&str> = deleted.iter().map(ElementId::as_str).collect();
         // MX16: a citation in an interface that something else names, such
-        // as a binding's relationship (R15), which the diagram does not
-        // draw, would change unseen: refused, as W19 refuses. An away
+        // as a relationship of an interface, which the diagram does not
+        // draw (R15), would change unseen: refused, as W19 refuses. An away
         // element citing one is refused above (W63). Between the citations
         // themselves only a promotion's citedElement is part of what goes;
         // one naming another by any other link, such as a metaClaim, is
@@ -497,7 +497,7 @@ impl Plan {
         let mut held: Vec<(ElementId, ElementId)> = Vec::new();
         for inference in &relationships.held {
             let element = document.get(inference.as_str()).ok_or(Refusal::Entangled)?;
-            let package = argument_package(element).ok_or(Refusal::NoPackage)?;
+            let package = package_of(element)?;
             held.push((element.id().clone(), package));
         }
 

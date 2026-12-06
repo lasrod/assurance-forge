@@ -17,7 +17,7 @@ use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd, SacmElement,
 };
 
-use super::{AddError, Refusal, TextSet, argument_package};
+use super::{AddError, Refusal, TextSet, argument_package, package_of};
 use crate::interfaces::{Interfaced, emptied_interfaces, interface_citations, package_interfaces};
 use crate::view::{NodeKind, View, is_module};
 
@@ -63,7 +63,7 @@ pub fn public_change(
         if !super::away::repeatable(view, element, node) {
             return Err(Refusal::NotPublishable);
         }
-        let package = argument_package(element).ok_or(Refusal::NoPackage)?;
+        let package = package_of(element)?;
         // MX16: "refused when it has several": which interface the user
         // means cannot be told.
         if package_interfaces(document, package.as_str()).len() > 1 {
@@ -74,9 +74,9 @@ pub fn public_change(
             return Err(Refusal::PublicCitedByAway);
         }
         let citations = interface_citations(document, id);
-        // Anything else that names a citation removed, such as a binding's
-        // relationship (R15), which the diagram does not draw, would change
-        // unseen: refused, as W19 refuses. Only one citation citing another
+        // Anything else that names a citation removed, such as a
+        // relationship of an interface, which the diagram does not draw
+        // (R15), would change unseen: refused, as W19 refuses. Only one citation citing another
         // (a promotion) is part of what goes; a citation naming another by
         // any other link, such as a metaClaim, is refused too.
         for citation in &citations {
@@ -219,7 +219,7 @@ pub fn set_public(
     let cited = element.id().clone();
     let claim = element.kind() == SacmKind::Claim;
     let mutation = if public {
-        let package = argument_package(element).ok_or(AddError::Refused(Refusal::NoPackage))?;
+        let package = package_of(element).map_err(AddError::Refused)?;
         let existing = package_interfaces(document, package.as_str())
             .into_iter()
             .next();

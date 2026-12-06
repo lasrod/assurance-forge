@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_contract_module">
+  <name content="ContractModule" />
+  <description xmi:id="d_case"><content><value lang="en" content="A contract module: a vehicle module whose braking goal is supported by a contract with the braking module, and the contract that says how, through the two modules' interfaces." /><value lang="ja" content="契約モジュール: 制動のゴールが制動モジュールとの契約によって支持される車両モジュールと、2 つのモジュールのインターフェースを通してその支持の仕方を示す契約。" /></content></description>
+  <!-- The module that needs support. -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="ByFunction" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each vehicle function." /><value lang="ja" content="車両の各機能についての論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="VA1" assertionDeclaration="assumed">
+      <name content="DriverAttentive" />
+      <description xmi:id="d_VA1"><content><value lang="en" content="The driver brakes when warned." /><value lang="ja" content="運転者は警告を受けると制動する。" /></content></description>
+    </argumentElement>
+    <!-- A contract reference in support of G2 (R28; GSN v3 Figure 1:4-2, Table 1:4-2 goal-to-contract_reference): it opens the contract module (R30). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_contract" referencedArtifactElement="contract_braking">
+      <name content="" />
+      <description xmi:id="d_ref_contract"><content><value lang="en" content="Contract with the braking supplier's argument." /><value lang="ja" content="制動サプライヤーの論証との契約。" /></content></description>
+    </argumentElement>
+    <!-- To be supported by a contract not yet named (R29). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" assertionDeclaration="needsSupport">
+      <name content="SteeringSafe" />
+      <taggedValue xmi:id="tv_G3_contract"><key><value content="assuranceForge.gsn.supportedByContract" /></key><content><value content="true" /></content></taggedValue>
+      <description xmi:id="d_G3"><content><value lang="en" content="Steering is acceptably safe." /><value lang="ja" content="操舵は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_functions" source="G2 G3" target="G1" reasoning="S1">
+      <name content="inf_functions" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract" source="ref_contract" target="G2">
+      <name content="ev_contract" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_G2" source="VA1" target="G2">
+      <name content="ctx_G2" />
+    </argumentElement>
+    <!-- Its interface publishes the goal requiring support and the assumption it is made under (GSN v3 1:4.6.2). -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_vehicle" implements="pkg_vehicle">
+      <name content="VehicleInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G2" isCitation="true" citedElement="G2" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_VA1" isCitation="true" citedElement="VA1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- The module that gives support. -->
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+      <name content="BrakingSystemSafe" />
+      <description xmi:id="d_BG1"><content><value lang="en" content="The braking system stops the vehicle within the required distance." /><value lang="ja" content="制動システムは、要求される距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BC1">
+      <name content="OperatingConditions" />
+      <description xmi:id="d_BC1"><content><value lang="en" content="Public roads, dry and wet." /><value lang="ja" content="乾いた路面と濡れた路面の公道。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">
+      <name content="ev_brake_test" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_BG1" source="BC1" target="BG1">
+      <name content="ctx_BG1" />
+    </argumentElement>
+    <!-- Its interface publishes the goal it offers and the context it is made in. -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG1" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_BC1" isCitation="true" citedElement="BC1">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- The contract module (CA1, CA3: beside the modules it relates, in the case's package; R30): its participants are the two interfaces (CA2, SACM 2.3 11.5), and it holds away elements citing through them and the relationships between them (CA4, CA6). -->
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="contract_braking" participantPackage="api_vehicle api_braking">
+    <name content="BrakingContract" />
+    <description xmi:id="d_contract"><content><value lang="en" content="How the braking module supports the vehicle's braking goal." /><value lang="ja" content="制動モジュールが車両の制動のゴールをどう支持するか。" /></content></description>
+    <!-- The top away goal: the goal requiring support (GSN v3 2:9.4.3), through the vehicle interface. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_required" isCitation="true" citedElement="api_G2" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- The assumption it is made under, through the vehicle interface (an away assumption, typically used only in contract modules, Table 1:4-1). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_assumption" isCitation="true" citedElement="api_VA1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- The goal providing support, through the braking interface. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_provided" isCitation="true" citedElement="api_BG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <!-- The context it is provided in, through the braking interface. -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_context" isCitation="true" citedElement="api_BC1">
+      <name content="" />
+    </argumentElement>
+    <!-- Table 1:4-2, in a contract module: away_goal-to-away_goal (SupportedBy), away_goal-to-away_assumption and away_goal-to-away_context (InContextOf). -->
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_provided" target="away_required">
+      <name content="inf_contract" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_required" source="away_assumption" target="away_required">
+      <name content="ctx_required" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_provided" source="away_context" target="away_provided">
+      <name content="ctx_provided" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

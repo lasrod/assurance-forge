@@ -613,7 +613,7 @@ As decided:
 
 | Left out | Why |
 |---|---|
-| Contract modules: an `ArgumentPackageBinding` drawn and edited as a diagram, away goals developed inside it (§1:4.3.2, §1:4.7) | A plan of its own (MX1): the [contracts and architecture plan](modular-contracts.md), decided. R15 keeps a binding's contents in view by its code until then |
+| Contract modules: an `ArgumentPackageBinding` drawn and edited as a diagram, away goals developed inside it (§1:4.3.2, §1:4.7) | A plan of its own (MX1): the [contracts and architecture plan](modular-contracts.md), decided. Read and drawn since its K1 (R30, 6 December 2026); edited in its K2 |
 | The architecture view, module relationships and interface connectors (§1:4.4, §1:4.5) | A view derived from the modules, with no carrier needed; a plan of its own: the [contracts and architecture plan](modular-contracts.md), decided |
 | Editing interfaces beyond the public decorator: several interfaces, aliases (§2:9.6.4), promotion from contained modules (§1:4.6.5) | MX16 covers the one interface a package has |
 | Cases split across files (§2:9.7.1) | MX10; planned in the [module files plan](modular-files.md), decided |

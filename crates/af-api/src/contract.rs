@@ -312,10 +312,15 @@ pub struct ElementAway {
 pub struct ElementReference {
     /// The SACM id of the argument package a module reference names, which
     /// "Open module" shows; of the argument package binding a contract
-    /// reference names, which is not drawn yet (`AF-VIEW-022`).
+    /// reference names, its contract module (R30), which "Open contract
+    /// module" shows.
     pub names: String,
     /// Its module or contract identifier (MX5), the one drawn.
     pub identifier: String,
+    /// Whether what it names is drawn, so that it opens: a module, or a
+    /// contract module the view draws; false for a binding R15 keeps out
+    /// (`AF-VIEW-022`).
+    pub opens: bool,
 }
 
 /// A node's SCCG element role, such as `claim`, and the id of the one
@@ -480,6 +485,9 @@ pub struct Package {
     /// file holds; null when it can be. Null for
     /// every other package, which is not removed from the Case Explorer.
     pub removal_refusal: Option<String>,
+    /// Whether its row opens a diagram (`show_package`): an argument
+    /// package, or a contract module the view draws (R30).
+    pub opens: bool,
 }
 
 // ===== The render model =====
@@ -2926,8 +2934,9 @@ pub struct PageReading {
     /// The terms of the glossary the diagram uses, as toggletips on the
     /// terms and a list (L5).
     pub glossary: bool,
-    /// Every argument package as a view of its own, an away element's
-    /// compartment opening its module (DX6, M1).
+    /// Every argument package and contract module (R30) as a view of its
+    /// own, an away element's compartment opening its module (DX6, M1) and
+    /// a module or contract reference what it names.
     pub modules: bool,
     /// Each node's SACM class and assertion declaration.
     pub sacm: bool,

@@ -594,19 +594,21 @@ impl Core {
     }
 
     /// Shows the argument package with SACM id `package` as the diagram, or
-    /// the whole case when `None` (A5 of the ACP plan). Answers whether it is
-    /// shown: `false` when nothing is open or `package` is no argument
-    /// package, and the diagram is then as it was. Another package than the
-    /// one shown is a new layout of the same revision.
+    /// the contract module (R30; contracts plan CA5), or the whole case
+    /// when `None` (A5 of the ACP plan). Answers whether it is shown:
+    /// `false` when nothing is open or `package` is neither an argument
+    /// package nor a contract module the view draws, and the diagram is
+    /// then as it was. Another package than the one shown is a new layout
+    /// of the same revision.
     pub fn show_package(&mut self, package: Option<&str>) -> bool {
         let Some(open) = self.open.as_mut() else {
             return false;
         };
         if let Some(id) = package {
-            let is_package =
-                open.session.document().get(id).is_some_and(|element| {
-                    element.kind() == sacm::model::ElementKind::ArgumentPackage
-                });
+            let is_package = open.session.document().get(id).is_some_and(|element| {
+                element.kind() == sacm::model::ElementKind::ArgumentPackage
+                    || view::is_contract_module(element)
+            });
             if !is_package {
                 return false;
             }
@@ -739,6 +741,7 @@ impl Core {
                 .map(|reference| contract::ElementReference {
                     names: reference.names.clone(),
                     identifier: reference.identifier.clone(),
+                    opens: reference.opens,
                 }),
             public: node.public,
             public_refusal: public_refusal.map(|refusal| refusal.code().to_owned()),
@@ -894,6 +897,8 @@ impl Core {
                             .map(|refusal| refusal.code().to_owned())
                     })
                     .flatten(),
+                opens: element.kind() == sacm::model::ElementKind::ArgumentPackage
+                    || view::is_contract_module(element),
             });
             let inner: Vec<_> = element
                 .children()
@@ -2039,14 +2044,14 @@ impl Core {
         &mut self,
         request: &contract::SvgExport,
     ) -> Result<af_export::Export, &'static str> {
-        // The argument packages, depth first in document order, as the Case
-        // Explorer lists them.
+        // The argument packages and the contract modules (R30), depth first
+        // in document order, as the Case Explorer lists them.
         let modules: Vec<String> = match request.scope {
             contract::ExportScope::Shown => Vec::new(),
             contract::ExportScope::Modules => self
                 .packages()
                 .into_iter()
-                .filter(|package| package.kind == "ArgumentPackage")
+                .filter(|package| package.opens)
                 .map(|package| package.id)
                 .collect(),
         };
@@ -2200,8 +2205,8 @@ impl Core {
     /// (DX11), each node's details and the argument's outline, which the
     /// viewer reads (DX13, DX22); and what `request.reading` lets readers
     /// see (X4): the descriptions, the glossary's terms the diagrams use,
-    /// every other argument package as a view of its own, and each node's
-    /// SACM class and declaration. `af_export::pack` embeds the faces and
+    /// every other argument package and contract module (R30) as a view of
+    /// its own, and each node's SACM class and declaration. `af_export::pack` embeds the faces and
     /// writes the page, as for an SVG. Nothing of the case changes.
     ///
     /// # Errors
@@ -2214,12 +2219,13 @@ impl Core {
         request: &contract::PageExport,
     ) -> Result<af_export::Export, &'static str> {
         let reading = request.reading;
-        // The argument packages, depth first in document order, as the Case
-        // Explorer lists them: each a view of its own with modules on.
+        // The argument packages and the contract modules (R30), depth first
+        // in document order, as the Case Explorer lists them: each a view of
+        // its own with modules on, as every module's SVG export has them.
         let packages: Vec<String> = if reading.modules {
             self.packages()
                 .into_iter()
-                .filter(|package| package.kind == "ArgumentPackage")
+                .filter(|package| package.opens)
                 .map(|package| package.id)
                 .collect()
         } else {
@@ -2234,7 +2240,8 @@ impl Core {
         let document = open.session.document();
         let words = &request.words;
         let language = self.language.clone();
-        // The diagram shown, then every other argument package's.
+        // The diagram shown, then every other argument package's and
+        // contract module's.
         let shown = open
             .package
             .as_deref()
@@ -3954,10 +3961,12 @@ impl Core {
             open.problems = None;
             open.kept = Kept::default();
             // A package the command took away, as an undo of the add that
-            // made it: the whole case is shown.
+            // made it: the whole case is shown. A contract module shown
+            // stays (R30), as `show_package` takes it.
             let gone = open.package.as_deref().is_some_and(|package| {
                 open.session.document().get(package).is_none_or(|element| {
                     element.kind() != sacm::model::ElementKind::ArgumentPackage
+                        && !view::is_contract_module(element)
                 })
             });
             if gone {

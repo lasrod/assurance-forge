@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Package } from './core/Core';
 import { freshModuleName } from './ModuleDialog';
 
-const pkg = (id: string, kind: string, name: string | null): Package => ({ id, level: 2, kind, name, elements: 0, removalRefusal: null });
+const pkg = (id: string, kind: string, name: string | null): Package => ({ id, level: 2, kind, name, elements: 0, removalRefusal: null, opens: kind === 'ArgumentPackage' });
 
 describe('a new module’s name (W57)', () => {
   it('is the base, or the next number no module has as its name or id', () => {

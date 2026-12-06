@@ -94,6 +94,10 @@ problem names the element once, not once per relationship.
 | AF-GSN-018 | Error | GSN3-MOD-009 | A contract reference is given as context: Table 1:4-2 joins one by `SupportedBy` only (M8) |
 | AF-GSN-019 | Error | GSN3-MOD-008 | A module reference names the module that holds it, at any depth, or one whose module references lead back to it, whose argument would support itself (§1:4.3.7; M8) |
 | AF-GSN-020 | Error | GSN3-MOD-013 | A goal to be supported by contract is supported in its own module (§1:4.3.2; M9) |
+| AF-GSN-021 | Error | GSN3-MOD-008 (a module reference's; a contract reference's, 009) | A module or contract reference in a contract module (Table 1:4-1; [contracts plan](modular-contracts.md) K1, CA7) |
+| AF-GSN-022 | Error | GSN3-MOD-013 | A goal in a contract module marked to be supported by contract (Table 1:4-1; K1, CA7) |
+| AF-GSN-023 | Error | GSN3-MOD-012 | An element of a contract module that an interface publishes (§1:4.7.3; K1, CA7) |
+| AF-GSN-024 | Warning | GSN3-MOD-003 to 007, by the away element's kind | An away element in a contract module cites what no participant publishes, in place of AF-GSN-016 (§1:4.7.3; K1, CA6) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.

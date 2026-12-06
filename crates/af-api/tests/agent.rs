@@ -1927,3 +1927,59 @@ fn an_element_and_the_tree_say_a_goal_is_to_be_supported_by_contract_and_propose
         "{refused:?}"
     );
 }
+
+// ===== Contract modules (contracts plan K1, CA5) =====
+
+#[test]
+fn an_element_and_the_tree_say_which_contract_module_a_node_is_in() {
+    let mut core = opened_sample("contract.sacm.xmi");
+    let top = modular_element(&mut core, "away_required");
+    let contract = top.contract_module.expect("in a contract module");
+    assert_eq!(
+        (contract.id.as_str(), contract.name.as_str()),
+        ("contract_braking", "BrakingContract")
+    );
+    // Its away goal is the cited goal's, and is supported here (§1:4.3.2).
+    assert_eq!(top.away.expect("away").cites, "G2");
+    assert!(
+        top.below
+            .iter()
+            .any(|line| line.kind == "supportedBy" && line.node.id == "away_provided")
+    );
+    // A node of a module is in none, and says nothing of it.
+    let goal = modular_element(&mut core, "G2");
+    assert!(goal.contract_module.is_none());
+    let reference = modular_element(&mut core, "ref_contract");
+    assert_eq!(
+        reference.names.expect("names").id,
+        "contract_braking",
+        "the contract module it names"
+    );
+    let Answer::Tree(tree) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            depth: Some(6),
+            ..TreeRequest::default()
+        }),
+    ) else {
+        panic!("tree");
+    };
+    let in_contract: Vec<&str> = tree
+        .rows
+        .iter()
+        .filter(|row| {
+            row.contract_module
+                .as_ref()
+                .is_some_and(|names| names.id == "contract_braking")
+        })
+        .map(|row| row.node.id.as_str())
+        .collect();
+    assert!(in_contract.contains(&"away_required"), "{in_contract:?}");
+    let g1 = tree
+        .rows
+        .iter()
+        .find(|row| row.node.id == "G1")
+        .expect("G1");
+    let said = serde_json::to_value(g1).expect("serialized");
+    assert!(said.get("contract_module").is_none(), "{said}");
+}

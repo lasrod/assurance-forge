@@ -25,7 +25,7 @@ use sacm::model::{
 use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::{
     AddError, Nodes, Refusal, Target, argument_package, changeable, deletable, held_place,
-    placeholder, retargetable,
+    package_of, placeholder, retargetable,
 };
 use crate::view::{EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -237,7 +237,7 @@ impl Mover {
             return Err(Refusal::KindUnknown);
         }
         let element = document.get(id).ok_or(Refusal::NotANode)?;
-        let package = argument_package(element).ok_or(Refusal::NoPackage)?;
+        let package = package_of(element)?;
         // A challenge is joined from the node to what it challenges, and a
         // neutral line is one the reading rules could not name: neither is
         // a line a move knows how to carry.
@@ -516,7 +516,7 @@ impl Mover {
                         .get(inference.as_str())
                         .filter(|element| can_hold_placeholder(document, *element))
                         .ok_or(Refusal::JoinNotMoved)?;
-                    let package = argument_package(held).ok_or(Refusal::NoPackage)?;
+                    let package = package_of(held)?;
                     steps.push(Step::HoldPlace {
                         inference: inference.clone(),
                         package,

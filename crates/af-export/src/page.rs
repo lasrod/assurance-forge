@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 
 use af_gsn::view::{NodeKind, View};
 use af_layout::svg::{self, Content, Element, Theme, Words};
-use af_layout::{Diagram, Engine, ShapeKind, TextRole};
+use af_layout::{Diagram, Engine, TextRole};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
@@ -308,7 +308,8 @@ fn view_data(
 /// What a click on part of `drawn` opens, when the page shows that view
 /// (X4): an away element's compartment its cited element's argument package
 /// with that element selected (MX14), a module reference's tab and module
-/// identifier the module it names (R27), and the name of another package a
+/// identifier the module it names (R27), a contract reference's two tabs
+/// and identifier its contract module (R30), and the name of another package a
 /// node of a package's diagram belongs to (A6) that package with the node
 /// selected. `None` when it opens none of `views`.
 fn opens(drawn: &af_layout::DiagramNode, views: &[&str]) -> Option<Value> {
@@ -340,14 +341,15 @@ fn opens(drawn: &af_layout::DiagramNode, views: &[&str]) -> Option<Value> {
             )],
         )
     } else if let Some(package) = &drawn.opens_module {
-        let mut areas = line_area(TextRole::Identifier);
-        if let ShapeKind::ModuleReference {
-            tab_width,
-            tab_height,
-        } = drawn.shape.kind
-        {
-            areas.insert(0, area(r.x, r.y - tab_height, tab_width, tab_height));
-        }
+        // A module reference's tab, or a contract reference's two (R30),
+        // then the identifier.
+        let mut areas: Vec<Value> = drawn
+            .shape
+            .tabs()
+            .iter()
+            .map(|tab| area(tab.x, tab.y, tab.width, tab.height))
+            .collect();
+        areas.extend(line_area(TextRole::Identifier));
         (package.as_str(), None, areas)
     } else if let Some(package) = &drawn.package {
         (

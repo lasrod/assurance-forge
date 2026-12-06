@@ -120,10 +120,10 @@ export function nodeOf(value: string): string {
 }
 
 /** The file's packages: each by its name, with its kind in words after it. */
-export function packageTree(packages: readonly Package[], kind: (sacmClass: string) => string): Built {
+export function packageTree(packages: readonly Package[], kind: (item: Package) => string): Built {
   return nest(packages, (item) => {
     const label = item.name || item.id;
-    return { label: named(label), textValue: label, meta: trailing(kind(item.kind)) };
+    return { label: named(label), textValue: label, meta: trailing(kind(item)) };
   });
 }
 

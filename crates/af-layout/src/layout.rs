@@ -932,7 +932,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
         opens_module: node
             .reference
             .as_ref()
-            .filter(|_| node.kind == NodeKind::ModuleReference)
+            .filter(|reference| reference.opens)
             .map(|reference| reference.names.clone()),
         shape: Shape {
             kind: sized.shape.kind,

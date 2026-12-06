@@ -1,7 +1,7 @@
 // Module and contract references (R27, R28, W68 and W69 of the mapping
 // record; M8 of the modular plan): drawn with their tabs; a module
 // reference's tab, its module identifier and Element Properties open the
-// module it names, a contract reference's do not; one added under a Goal in
+// module it names, a contract reference's its contract module (R30); one added under a Goal in
 // support or as context, and under a Strategy as context, its module chosen
 // in a dialog, its identifier the module's, and taken back by one undo.
 
@@ -57,14 +57,14 @@ async function selectedNode(page: Page) {
   return [node.kind, node.text.find((line) => line.role === 'identifier')?.text ?? null, node.opensModule];
 }
 
-test('references are drawn with their tabs; a module reference opens its module, a contract reference does not', async ({ page }) => {
+test('references are drawn with their tabs; a module reference opens its module, a contract reference its contract module', async ({ page }) => {
   await opened(page, '&theme=light&lang=en');
   const state = await hook(page);
   const drawn = (id: string) => state.diagram!.diagram.nodes.find((node) => node.id === id)!;
   expect(drawn('ref_braking').shape.type).toBe('moduleReference');
   expect(drawn('ref_contract').shape.type).toBe('contractReference');
   expect(drawn('ref_braking').opensModule).toBe('pkg_braking');
-  expect(drawn('ref_contract').opensModule).toBeNull();
+  expect(drawn('ref_contract').opensModule).toBe('contract_brakes');
   await page.screenshot({ path: 'test-results/references-drawn.png' });
 
   // Selected: its module, its identifier the module's and read-only.
@@ -75,12 +75,13 @@ test('references are drawn with their tabs; a module reference opens its module,
   await expect(page.getByTestId('element-identifier')).toHaveValue('BrakingContract');
   await expect(page.getByTestId('element-identifier')).toHaveAttribute('readonly', '');
   await expect(page.getByTestId('element-reference-module')).toHaveText('BrakingContract');
-  await expect(page.getByTestId('element-reference-contract')).toHaveText('The contract module it names is not drawn yet, so it does not open.');
-  await expect(page.getByTestId('element-reference-open')).toHaveCount(0);
-  // Its tab opens nothing: the click selects it.
+  await expect(page.getByTestId('element-reference-open')).toHaveText('Open contract module');
+  // Its tab opens its contract module (R30); the file's row shows the whole case again.
   point = await pointOf(page, 'ref_contract', tabCentre);
   await page.mouse.click(point.x, point.y);
-  expect(await shown(page)).toBeNull();
+  await expect.poll(() => shown(page)).toBe('contract_brakes');
+  await explorer(page).getByRole('treeitem', { name: /modular-references/ }).click();
+  await expect.poll(() => shown(page)).toBeNull();
 
   // A module reference: its statement is its own and editable.
   point = await pointOf(page, 'ref_braking', centre);

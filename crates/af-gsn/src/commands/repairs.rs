@@ -270,7 +270,13 @@ fn found<'v>(
         | Rule::AwayTextDiffers
         | Rule::AwayNotPublished
         | Rule::ReferenceToOwnModule
-        | Rule::ContractGoalSupported => Vec::new(),
+        | Rule::ContractGoalSupported
+        // What a contract module may not hold (CA6, CA7): which of the
+        // element and its place is wrong is the author's to say.
+        | Rule::ReferenceInContract
+        | Rule::ContractMarkInContract
+        | Rule::PublicInContract
+        | Rule::AwayOutsideContract => Vec::new(),
         // W65 (TP20): in a case, the ball goes, with its label.
         Rule::BallOnInstantiated if !pattern => {
             match (finding.relationship.as_deref(), finding.nodes.as_slice()) {
