@@ -576,7 +576,8 @@ operation changes.
       list of content messages it allows. Every English message, problem,
       toggletip and refusal is at most 25 words, but `exportSvgNotice`,
       written into an exported SVG beside the fonts' licence; the pairing
-      code's toggletip, which was 46 words, is two short sentences. English counts
+      code's toggletip, which was 46 words, and the contract table's,
+      which was 43, are two short sentences each. English counts
       agree in number (#780): a message's `{count}` chooses its singular,
       `<key>One`, through `Intl.PluralRules` in `messageForm`, and a
       message of several counts is made of counted pieces ("0 errors, 1
