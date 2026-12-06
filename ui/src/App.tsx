@@ -342,9 +342,11 @@ function message(state: DocumentState, t: T, language: Language): { text: string
           ? t('removed', { kind: kindName(state.removed, t), identifier: state.identifier })
           : t('removedWithMore', { kind: kindName(state.removed, t), identifier: state.identifier, more: state.more }),
       ];
-      // What went with it besides the elements under it (R4): ACPs, and an
-      // interface left with nothing, whose module shares everything again (MX16).
+      // What went with it besides the elements under it (R4): ACPs, its
+      // citations in interfaces, and an interface left with nothing, whose
+      // module shares everything again (MX16).
       if (state.acps.length > 0) said.push(t('removedWithAcps', { acps: state.acps.join(', ') }));
+      if (state.publications.length > 0) said.push(t('removedFromInterface', { identifiers: state.publications.join(', ') }));
       for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
       return { text: said.join(t('sentenceJoin')) };
     }
@@ -982,10 +984,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
    * public marks they set changed in modules' sharing, as a mark made from
    * the menu says it (MX16; #753): in the status line, and in a popup at the
    * node when it is drawn (UT3). The marks are read on the case before: a
-   * proposal shown is closed first, as the accept would close it, and shown
-   * again if the accept is refused.
+   * proposal shown is closed first, as a step of its own, as the accept
+   * would close it, and shown again if the accept is refused.
    */
-  const acceptSaying = (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>) => {
+  const acceptSaying = async (ids: readonly string[], said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accept: (on: Core) => Promise<EditResult>) => {
     const marked = new Set<string>();
     for (const id of ids) {
       for (const change of review?.proposals.find((each) => each.id === id)?.changes ?? []) {
@@ -993,41 +995,42 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       }
     }
     const nodes = [...marked];
-    // One that changes nothing drawn is left to the accept, which refuses it.
-    const shownChanges = proposing !== null && proposing.added.length + proposing.changed.length + proposing.removed.length > 0;
-    const open = proposalOpen !== null && ids.includes(proposalOpen) && shownChanges ? proposalOpen : null;
+    // One that changes nothing is dropped as it closes: it is left to the
+    // accept, which refuses it.
+    const empty = proposing?.id === proposalOpen && proposing?.commands === 0;
+    const open = nodes.length > 0 && proposalOpen !== null && ids.includes(proposalOpen) && !empty ? proposalOpen : null;
+    if (open !== null) {
+      const closed = await proposal((on) => on.closeProposal(Date.now()), { kind: 'proposalClosed', id: open }, followEdit);
+      if (closed !== 'applied') return;
+    }
     let made: number | null = null;
     let at: string | null = null;
-    void proposal(
+    // Why the accept was refused, for the status once the proposal is shown again.
+    let refused: DocumentState = { kind: 'relayoutFailed' };
+    const outcome = await proposal(
       async (on) => {
         if (nodes.length === 0) return accept(on);
-        if (open !== null) {
-          const closed = await on.closeProposal(Date.now());
-          if (closed.result === 'refused') return closed;
-        }
         const read = (id: string) => on.element(id).catch(() => null);
         const before = await Promise.all(nodes.map(read));
         const result = await accept(on);
-        if (result.result !== 'applied') {
-          if (open !== null) await on.openProposal(open);
-          return result;
-        }
+        if (result.result === 'refused') refused = { kind: 'editRefused', code: result.code, about: null };
+        if (result.result !== 'applied') return result;
         made = result.revision;
         const after = await Promise.all(nodes.map(read));
         // An away element is reported once what it cites is not public:
-        // one made public by the same accept is not.
+        // one made public by the same accept is not, nor one it removed.
         const reported = new Map<string, boolean>();
         for (const was of before) {
           for (const citer of was?.publicNarrowing?.affected ?? []) {
             if (reported.has(citer.id)) continue;
             const away = await read(citer.id);
             const cited = away?.away ? await read(away.away.cites) : null;
-            reported.set(citer.id, cited === null || !cited.public);
+            reported.set(citer.id, away !== null && (cited === null || !cited.public));
           }
         }
         said.modules = sharingChanged(
           nodes.map((_, index) => ({ before: before[index], after: after[index] })),
-          (citer) => reported.get(citer.id) ?? true,
+          (citer) => reported.get(citer.id) ?? false,
           t,
         );
         at = nodes.find((_, index) => before[index]?.public !== after[index]?.public) ?? null;
@@ -1035,16 +1038,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       },
       said,
       followEdit,
-    ).then((outcome) => {
-      if (outcome === 'applied' && made !== null && (said.modules ?? []).length > 0) setCanvasSaid({ made, node: at, at: null, package: null });
-    });
+    );
+    if (outcome === 'applied') {
+      if (made !== null && (said.modules ?? []).length > 0) setCanvasSaid({ made, node: at, at: null, package: null });
+    } else if (open !== null) {
+      // Shown again as it was, the refusal still said.
+      void proposal((on) => on.openProposal(open), refused, followEdit);
+    }
   };
   const acceptProposal = (id: string, resolve: boolean) => {
     setDeciding(null);
     // The note is written into the finding as a reviewer's note is, in the
     // interface language of the moment: a text kept, not translated (FI13).
     const note = resolve ? t('proposalResolvedNote', { id }) : null;
-    acceptSaying([id], { kind: 'proposalAccepted', id }, (on) => on.acceptProposal(id, note, named, Date.now()));
+    void acceptSaying([id], { kind: 'proposalAccepted', id }, (on) => on.acceptProposal(id, note, named, Date.now()));
   };
   /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
   const acceptChain = (id: string, resolve: boolean) => {
@@ -1052,7 +1059,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
     if (chain.length === 0) return;
     const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
-    acceptSaying(chain, { kind: 'proposalAccepted', id: chain.join(', ') }, (on) => on.acceptChain(chain, notes, named, Date.now()));
+    void acceptSaying(chain, { kind: 'proposalAccepted', id: chain.join(', ') }, (on) => on.acceptChain(chain, notes, named, Date.now()));
   };
   const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
     setDeciding(null);
@@ -1859,15 +1866,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   }, [opened]);
   /**
    * Removes the node `id` at once (R4): one undo step. What went with it
-   * besides (elements under it, ACPs, an interface left with nothing) is
-   * said in the status line, and in a popup where the node was drawn, or
-   * at `at`, the point its menu opened at (UT3).
+   * besides (elements under it, ACPs, its citations in interfaces, an
+   * interface left with nothing) is said in the status line, and in a popup
+   * where the node was drawn, or at `at`, the point its menu opened at (UT3).
    */
   const askRemove = useCallback(
     (id: string, at: AnchorRect | null = null) => {
       void removal(id).then((answer) => {
         if (!answer) return;
-        const more = answer.nodes.length > 1 || answer.acps.length > 0 || answer.sharedAgain.length > 0;
+        const more = answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0;
         const where = drawnAt(id) ?? at;
         const shownIn = diagram?.package ?? null;
         removeWith(answer, followEdit, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
@@ -1878,11 +1885,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   /**
    * Removes the ACP that `relationship` carries for `claim` (W35), with its
    * confidence argument when `withArgument`, as the line's menu offers each
-   * (R6). The view keeps `anchor`, the line's upper end, in place.
+   * (R6), from the menu of revision `asked`, if from a menu. The view keeps
+   * `anchor`, the line's upper end, in place.
    */
   const askRemoveAcp = useCallback(
-    (relationship: string, claim: string, anchor: string, withArgument: boolean) => {
-      void acpRemoval(relationship, claim).then((answer) => {
+    (relationship: string, claim: string, anchor: string, withArgument: boolean, asked: number | null = null) => {
+      void acpRemoval(relationship, claim, asked).then((answer) => {
         if (answer) removeAcpWith(relationship, claim, answer, withArgument, anchor, followEdit);
       });
     },
@@ -2036,11 +2044,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return;
     }
     if (id.startsWith(REMOVE_ACP_ARGUMENT)) {
-      if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP_ARGUMENT.length), menu.line.from, true);
+      if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP_ARGUMENT.length), menu.line.from, true, menu.revision);
       return;
     }
     if (id.startsWith(REMOVE_ACP)) {
-      if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP.length), menu.line.from, false);
+      if (menu.line) askRemoveAcp(menu.line.relationship, id.slice(REMOVE_ACP.length), menu.line.from, false, menu.revision);
       return;
     }
     if (id === ACP_NODE) {
@@ -2106,8 +2114,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (!node || !mark || mark.refusal !== null) return;
       const module = (mark.isPublic ? mark.widening : mark.narrowing?.module) ?? undefined;
       const cited = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.affected, t) : '';
+      // Said over the module it was made in only.
+      const shownIn = diagram?.package ?? null;
       void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined).then(({ outcome, revision }) => {
-        if (module !== undefined && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: null });
+        if (module !== undefined && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: shownIn });
       });
       return;
     }
@@ -2860,14 +2870,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   const status = message(state, t, language);
   const statusUndo = undoable(state, history);
-  // The canvas's popup, while its edit is the last and the package it was
-  // made in is shown; at the node while it is drawn, else where it was.
-  const canvasSaidAnchor = canvasSaid ? ((canvasSaid.node !== null ? drawnAt(canvasSaid.node) : null) ?? canvasSaid.at) : null;
-  const canvasSaidShown =
-    canvasSaid !== null &&
-    statusUndo === canvasSaid.made &&
-    canvasSaidAnchor !== null &&
-    (canvasSaid.package === null || canvasSaid.package === (diagram?.package ?? null));
+  // The canvas's popup, while its edit is the last: at the node while it is
+  // drawn, else where it was, while the package it was made in is shown.
+  const canvasSaidAnchor = canvasSaid
+    ? ((canvasSaid.node !== null ? drawnAt(canvasSaid.node) : null) ?? (canvasSaid.package === (diagram?.package ?? null) ? canvasSaid.at : null))
+    : null;
+  const canvasSaidShown = canvasSaid !== null && statusUndo === canvasSaid.made && canvasSaidAnchor !== null;
   const openingShown = useOpeningShown(doc.opening);
   // What a screen reader is told of an open: "Opening safety-case.sacm…"
   // once it is shown, and how it ended, once it has (P7).

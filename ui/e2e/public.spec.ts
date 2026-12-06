@@ -118,12 +118,29 @@ test('removing the last public element of an interface the editor made says its 
   // the interface made for it, left with nothing, too (MX16).
   await expect.poll(() => drawnPublic(page, 'SSn1')).toBeNull();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  const said = 'Solution SSn1 removed. Steering shares all its elements again.';
+  const said = 'Solution SSn1 removed. Removed from its interface too: SSn1. Steering shares all its elements again.';
   await expect(status(page)).toHaveText(said);
   await expect(consequence(page)).toContainText(said);
   await consequence(page).getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);
   await expect(consequence(page)).toBeHidden();
+});
+
+test('removing a public element whose interface keeps others says its citation went with it', async ({ page }) => {
+  await opened(page);
+  await showModule(page, 'Steering', 'pkg_steering');
+  await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Make public' }).click();
+  await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);
+  await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Make public' }).click();
+  await expect.poll(() => drawnPublic(page, 'SG1')).toBe(true);
+  await (await menuOf(page, 'SSn1')).getByRole('menuitem', { name: 'Remove' }).click();
+  await expect.poll(() => drawnPublic(page, 'SSn1')).toBeNull();
+  // Its citation in the interface went with it (MX16): said, not silent.
+  const said = 'Solution SSn1 removed. Removed from its interface too: SSn1.';
+  await expect(status(page)).toHaveText(said);
+  await expect(consequence(page)).toContainText(said);
+  await consequence(page).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);
 });
 
 test('the first public mark of a module with no interface is made at once, and the popup at the node names the away elements it narrows', async ({ page }) => {

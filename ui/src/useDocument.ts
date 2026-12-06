@@ -131,7 +131,7 @@ type Said =
    * that went with it, and the modules whose interface went too, which share
    * all their elements again (MX16).
    */
-  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; sharedAgain: string[] }
+  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null }
   /** A node given another parent: the identifiers of both. */
@@ -1178,6 +1178,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           identifier: first.identifier,
           more: shownRemoval.nodes.length - 1,
           acps: shownRemoval.acps,
+          // Its citations in interfaces, which go with it (MX16), as the
+          // identifiers of what they published.
+          publications: shownRemoval.publications.map((publication) => publication.identifier),
           sharedAgain: shownRemoval.sharedAgain,
         },
       );
@@ -1187,12 +1190,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * What removing the ACP that `relationship` carries for `claim` would
    * delete, with the revision it is of; null if the document changed before
-   * it came, or if it cannot be removed, which the status then says.
+   * it came, or since `asked`, the revision of the menu that offered it, or
+   * if it cannot be removed, which the status then says.
    */
-  const acpRemoval = useCallback(async (relationship: string, claim: string): Promise<AcpRemoval | null> => {
+  const acpRemoval = useCallback(async (relationship: string, claim: string, asked: number | null = null): Promise<AcpRemoval | null> => {
     const on = coreRef.current;
-    const revision = shown.current;
-    if (!on || revision === null) return null;
+    if (!on || shown.current === null) return null;
+    // Edits on their way, such as a text left by the click that chose it,
+    // are the user's own, made just before the menu's choice: followed.
+    const revision = asked === null ? shown.current : await followingEdits(asked);
     const request = latest.current;
     try {
       const answer = await on.acpRemoval(relationship, claim);
@@ -1209,7 +1215,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     } catch {
       return null;
     }
-  }, []);
+  }, [followingEdits]);
   /**
    * Removes the ACP that `relationship` carries for `claim`, with its
    * confidence argument when `withArgument`, as `shownRemoval` said at its
