@@ -248,6 +248,11 @@ pub enum Command {
         beside: Option<String>,
         name: String,
     },
+    /// Add an empty argument package named `name` inside the argument
+    /// package `inside`, which then holds modules: a module of modules,
+    /// which holds no node (W57 as MX21 a extends it). Refused inside a
+    /// package that holds an argument.
+    AddModuleInside { inside: String, name: String },
     /// Rename the argument package or contract module `element` (W58,
     /// W73).
     RenameModule { element: String, name: String },
@@ -351,6 +356,7 @@ impl Command {
             Command::AddAway { parent, cites, .. } => vec![parent, cites],
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
+            Command::AddModuleInside { inside, .. } => vec![inside],
             Command::AddContractModule { participants, .. } => participants.iter_mut().collect(),
             Command::Move { element, to } => std::iter::once(element).chain(to).collect(),
             Command::Connect { element, to } => vec![element, to],
@@ -799,6 +805,9 @@ impl Session {
             }
             Command::AddModule { beside, name } => {
                 Some(gsn(self.add_module(beside.as_deref(), name))?.1)
+            }
+            Command::AddModuleInside { inside, name } => {
+                Some(gsn(self.add_module_inside(inside, name))?.1)
             }
             Command::RenameModule { element, name } => gsn(self.rename_module(element, name))?,
             Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
@@ -1706,6 +1715,29 @@ impl Session {
         let added = commands::add_module(&mut self.document, beside, name)?;
         let command = Command::AddModule {
             beside: beside.map(str::to_owned),
+            name: name.trim().to_owned(),
+        };
+        let record = self.made(before, command, &added.mutation);
+        Ok((added, record))
+    }
+
+    /// Adds an empty argument package named `name` inside the argument
+    /// package `inside` (W57, MX21 a). The record's first created id is the
+    /// package; it holds the name as written, without the space around it.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_module_inside`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn add_module_inside(
+        &mut self,
+        inside: &str,
+        name: &str,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::add_module_inside(&mut self.document, inside, name)?;
+        let command = Command::AddModuleInside {
+            inside: inside.to_owned(),
             name: name.trim().to_owned(),
         };
         let record = self.made(before, command, &added.mutation);

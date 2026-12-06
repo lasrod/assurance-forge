@@ -152,6 +152,8 @@ export type DocumentState =
   | { kind: 'resourceRemoved'; name: string | null }
   /** A module added, renamed or removed (W57 to W59): its name, the new one for a rename. */
   | { kind: 'moduleAdded'; name: string }
+  | { kind: 'moduleAddedInside'; name: string; inside: string }
+  | { kind: 'moduleOfModules'; name: string }
   /** A contract module made (W71), between the modules `modules` names. */
   | { kind: 'contractModuleAdded'; name: string; modules: string }
   | { kind: 'moduleRenamed'; name: string; contract?: boolean }
@@ -1586,6 +1588,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [moduleEdit],
   );
   /**
+   * Adds an empty argument package named `name` inside `inside`, named
+   * `holder` in the status (W57, MX21 a). Answers the package made, which
+   * the caller shows.
+   */
+  const addModuleInside = useCallback(
+    (inside: string, holder: string, name: string, onShown: EditShown) =>
+      moduleEdit((on) => on.addModuleInside(inside, name), onShown, { kind: 'moduleAddedInside', name: name.trim(), inside: holder }),
+    [moduleEdit],
+  );
+  /**
    * Makes a contract module named `name` relating `participants` (W71),
    * said with `modules`, their identifiers. Answers the contract module
    * made, which the caller shows.
@@ -2154,6 +2166,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setCategoryName,
     removeCategory,
     addModule,
+    addModuleInside,
     addContractModule,
     contractParticipants,
     renameModule,

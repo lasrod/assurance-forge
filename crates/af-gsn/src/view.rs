@@ -293,9 +293,11 @@ pub struct Reference {
     /// The module or contract identifier drawn: [`module_identifier`] of
     /// `names` (MX5).
     pub identifier: String,
-    /// Whether what it names is drawn, so that it opens: always for a
-    /// module reference (R27); for a contract reference, unless its binding
-    /// is one R15 still keeps out (R28, AF-VIEW-022).
+    /// Whether what it names is drawn, so that it opens: for a module
+    /// reference (R27), unless the module holds modules and no argument,
+    /// whose architecture view is not built (MX21, CA9); for a contract
+    /// reference, unless its binding is one R15 still keeps out (R28,
+    /// AF-VIEW-022).
     pub opens: bool,
 }
 
@@ -1571,7 +1573,9 @@ fn node(
                     }
                     (names.of_contract(named), opens)
                 } else {
-                    (names.of(named), true)
+                    // MX21: a module of modules opens its argument view
+                    // only when it has an argument.
+                    (names.of(named), has_argument_view(named))
                 };
                 reference = Some(Reference {
                     names: named.id().as_str().to_owned(),
@@ -2085,6 +2089,47 @@ pub fn argument_package_of(document: &Document, id: &str) -> Option<String> {
         .get(id)
         .and_then(package_of)
         .map(|package| package.id().as_str().to_owned())
+}
+
+/// The content of the argument package `package`, as libSACM's
+/// SACM23-VAL-012 counts it: its children but its utility elements
+/// (descriptions, notes, implementation constraints and tagged values).
+fn package_content(package: SacmElement<'_>) -> impl Iterator<Item = SacmElement<'_>> {
+    package.children().filter(|child| {
+        !child
+            .kind()
+            .is_a(sacm::model::AbstractClass::UtilityElement)
+    })
+}
+
+/// MX21 (a): whether `element` is an argument package that holds modules:
+/// a plain `ArgumentPackage` among its content. It is a module of modules,
+/// whose contained modules its architecture view draws (GSN v3 footnote 5
+/// of §2:9.5.1; contracts plan CA9). An interface or a contract module it
+/// holds is not a module of it (libSACM's D-PKG-HOMOG).
+pub fn holds_modules(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::ArgumentPackage
+        && package_content(element).any(|child| child.kind() == SacmKind::ArgumentPackage)
+}
+
+/// MX21 (a): whether `element` is an argument package that holds an
+/// argument: anything among its content that is no kind of argument
+/// package (a node, a relationship, a group), as SACM 2.3 §11.4 and
+/// libSACM's SACM-PKG-001 count it. One that also holds modules mixes
+/// them, which SACM 2.3 cannot hold: drawn as it is.
+pub fn holds_argument(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::ArgumentPackage
+        && package_content(element).any(|child| !child.kind().is_kind_of(SacmKind::ArgumentPackage))
+}
+
+/// MX21 (a), CA13: whether the argument package `element` has an argument
+/// view to open: it holds an argument, or it holds no modules (an empty
+/// module, whose canvas takes its first goal, W9). A module of modules
+/// with no argument opens its architecture view once that view is built
+/// (CA9, the contracts plan's K3); until then it opens nothing.
+pub fn has_argument_view(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::ArgumentPackage
+        && (holds_argument(element) || !holds_modules(element))
 }
 
 /// The module an element is held in, nearest first: an argument package,

@@ -32,7 +32,7 @@ test('a new module is added beside the one shown, shown empty, and taken back by
   await expect.poll(() => shown(page)).toBe('pkg_vehicle');
   await row(page, 'Vehicle Argument').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', 'New Contract Module…', 'Rename Module…', /^Remove Module/]);
+  await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', /^New Module Inside…/, 'New Contract Module…', 'Rename Module…', /^Remove Module/]);
   await menu.getByRole('menuitem', { name: 'New Module…' }).click();
   // A name no module has, ready to type over.
   const name = dialog(page).getByTestId('module-name');
@@ -140,9 +140,10 @@ test('the module commands are worded in Japanese', async ({ page }) => {
   const tree = page.getByRole('tree', { name: 'ケースエクスプローラー' });
   await tree.getByRole('treeitem', { name: 'Braking 論証' }).click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'ケースエクスプローラー: Braking' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['新しいモジュール…', '新しい契約モジュール…', 'モジュール名を変更…', /^モジュールを削除/]);
+  await expect(menu.getByRole('menuitem')).toHaveText(['新しいモジュール…', /^中に新しいモジュール…/, '新しい契約モジュール…', 'モジュール名を変更…', /^モジュールを削除/]);
+  await expect(menu.getByRole('menuitem', { name: /^中に新しいモジュール…/ })).toContainText('論証があります');
   await expect(menu.getByRole('menuitem', { name: /^モジュールを削除/ })).toContainText('モジュールに要素があります。');
-  await menu.getByRole('menuitem', { name: '新しいモジュール…' }).click();
+  await menu.getByRole('menuitem', { name: '新しいモジュール…', exact: true }).click();
   const name = dialog(page).getByTestId('module-name');
   await expect(name).toHaveValue('新しいモジュール');
   await name.fill('');

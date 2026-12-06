@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_nested_modules">
+  <name content="NestedModules" />
+  <description xmi:id="d_case"><content><value lang="en" content="A module holding modules: a system module that holds a vehicle and a braking module, and an operations module that uses the system's argument." /><value lang="ja" content="モジュールを保持するモジュール: 車両モジュールと制動モジュールを保持するシステムモジュールと、システムの論証を用いる運用モジュール。" /></content></description>
+  <!-- A module of modules (GSN v3 1:4.1.3; SACM 2.3 11.4): it holds argument packages and an interface, and no argument of its own. -->
+  <argumentPackage xmi:id="pkg_system">
+    <name content="System" />
+    <description xmi:id="d_pkg_system"><content><value lang="en" content="The vehicle system, argued module by module." /><value lang="ja" content="車両システム。モジュールごとに論証する。" /></content></description>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_vehicle">
+      <name content="Vehicle" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+        <name content="VehicleSafe" />
+        <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+      </argumentElement>
+      <!-- An away goal citing a goal of the module beside it, which its interface publishes (R19, R26). -->
+      <argumentElement xmi:type="sacm:Claim" xmi:id="VG2" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="VG2" target="G1">
+        <name content="inf_vehicle" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_vehicle" implements="pkg_vehicle">
+        <name content="VehicleInterface" />
+        <argumentElement xmi:type="sacm:Claim" xmi:id="api_G1" isCitation="true" citedElement="G1" assertionDeclaration="asCited">
+          <name content="" />
+        </argumentElement>
+      </argumentElement>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_braking">
+      <name content="Braking" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="BG1">
+        <name content="BrakingSafe" />
+        <description xmi:id="d_BG1"><content><value lang="en" content="The braking system stops the vehicle within the required distance." /><value lang="ja" content="制動システムは、要求される距離内で車両を停止させる。" /></content></description>
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">
+        <name content="BrakeTestReport" />
+        <description xmi:id="d_BSn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+      </argumentElement>
+      <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_brake_test" source="BSn1" target="BG1">
+        <name content="ev_brake_test" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+        <name content="BrakingInterface" />
+        <argumentElement xmi:type="sacm:Claim" xmi:id="api_BG1" isCitation="true" citedElement="BG1" assertionDeclaration="asCited">
+          <name content="" />
+        </argumentElement>
+      </argumentElement>
+    </argumentElement>
+    <!-- The system's interface promotes the braking goal of a module it contains (GSN v3 1:4.6.5). -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_system" implements="pkg_system">
+      <name content="SystemInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_system_BG1" isCitation="true" citedElement="api_BG1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <!-- A module beside it that uses its argument: a module reference naming the module of modules (R27), and an away goal citing through its interface (R20, MX9). -->
+  <argumentPackage xmi:id="pkg_operations">
+    <name content="Operations" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="OG1">
+      <name content="OperationSafe" />
+      <description xmi:id="d_OG1"><content><value lang="en" content="The vehicle is operated acceptably safely." /><value lang="ja" content="車両は許容できる程度に安全に運用される。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="OG2" isCitation="true" citedElement="api_system_BG1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_system" referencedArtifactElement="pkg_system">
+      <name content="" />
+      <description xmi:id="d_ref_system"><content><value lang="en" content="The vehicle system's argument." /><value lang="ja" content="車両システムの論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_operations" source="OG2" target="OG1">
+      <name content="inf_operations" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_system" source="ref_system" target="OG1">
+      <name content="ev_system" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

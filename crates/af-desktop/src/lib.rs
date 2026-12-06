@@ -2231,6 +2231,15 @@ fn add_module(
 }
 
 #[tauri::command]
+fn add_module_inside(
+    inside: String,
+    name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.add_module_inside(&inside, &name))
+}
+
+#[tauri::command]
 fn contract_participants(
     state: Shared<'_>,
 ) -> Result<Option<af_api::contract::ContractParticipants>, String> {
@@ -2531,6 +2540,7 @@ pub fn run(args: Args) -> i32 {
             add_away,
             add_module_reference,
             add_module,
+            add_module_inside,
             contract_participants,
             add_contract_module,
             rename_module,

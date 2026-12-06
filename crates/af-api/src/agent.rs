@@ -593,12 +593,33 @@ impl Core {
     }
 
     fn overview(&mut self, of: Of) -> Result<Overview, Refusal> {
-        let packages = self
-            .packages()
+        // Each by its name, its class and, when named, its id, which
+        // propose names it by; and one held in an argument package by the
+        // id of that package (MX21 a).
+        let rows = self.packages();
+        let packages = rows
             .into_iter()
-            .map(|package| af_agent::Count {
-                name: format!("{} ({})", package.name.unwrap_or(package.id), package.kind),
-                count: package.elements,
+            .map(|package| {
+                let holder = self.open.as_ref().and_then(|open| {
+                    open.session
+                        .document()
+                        .get(&package.id)
+                        .and_then(|element| element.parent())
+                        .filter(|holder| holder.kind() == sacm::model::ElementKind::ArgumentPackage)
+                        .map(|holder| holder.id().as_str().to_owned())
+                });
+                let named = match package.name.filter(|name| !name.trim().is_empty()) {
+                    Some(name) => format!("{name} ({}, id {}", package.kind, package.id),
+                    None => format!("{} ({}", package.id, package.kind),
+                };
+                let held = match holder {
+                    Some(holder) => format!(", in {holder})"),
+                    None => ")".to_owned(),
+                };
+                af_agent::Count {
+                    name: format!("{named}{held}"),
+                    count: package.elements,
+                }
             })
             .collect();
         let problems = self

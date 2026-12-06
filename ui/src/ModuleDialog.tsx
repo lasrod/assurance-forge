@@ -9,8 +9,14 @@ import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** What the dialog asks for: a new module's name, or another for the module, or the contract module (W73), `id`. */
-export type ModuleAsk = { mode: 'add'; beside: string | null; name: string } | { mode: 'rename'; id: string; name: string; contract?: boolean };
+/**
+ * What the dialog asks for: a new module's name, beside `beside` or inside
+ * the argument package `inside` (MX21 a), or another for the module, or the
+ * contract module (W73), `id`.
+ */
+export type ModuleAsk =
+  | { mode: 'add'; beside: string | null; inside?: { id: string; name: string }; name: string }
+  | { mode: 'rename'; id: string; name: string; contract?: boolean };
 
 /** The packages MX5 counts as modules: argument packages and their interfaces. */
 export function isModule(item: Package): boolean {
@@ -31,6 +37,13 @@ export function freshModuleName(base: string, packages: readonly Package[]): str
   return `${base} ${n}`;
 }
 
+/** The dialog's title: a new module, one inside a module (MX21 a), or a module or contract module renamed. */
+export function moduleDialogTitle(ask: ModuleAsk | null, t: T): string {
+  if (ask?.mode === 'rename') return t(ask.contract ? 'contractModuleRenameTitle' : 'moduleRenameTitle');
+  if (ask?.inside) return t('moduleAddInsideTitle', { name: ask.inside.name });
+  return t('moduleAddTitle');
+}
+
 export function ModuleDialog(props: {
   ask: ModuleAsk | null;
   t: T;
@@ -41,7 +54,7 @@ export function ModuleDialog(props: {
   // A fresh body for each ask, so the name is there when the field takes the
   // focus and selects it: typing replaces it.
   const { ask } = props;
-  const key = ask ? `${ask.mode}|${ask.mode === 'add' ? (ask.beside ?? '') : ask.id}|${ask.name}` : 'closed';
+  const key = ask ? `${ask.mode}|${ask.mode === 'add' ? `${ask.beside ?? ''}|${ask.inside?.id ?? ''}` : ask.id}|${ask.name}` : 'closed';
   return <ModuleDialogBody key={key} {...props} />;
 }
 
@@ -71,7 +84,7 @@ function ModuleDialogBody({
   const adding = ask?.mode !== 'rename';
   return (
     <Dialog
-      title={t(adding ? 'moduleAddTitle' : ask?.mode === 'rename' && ask.contract ? 'contractModuleRenameTitle' : 'moduleRenameTitle')}
+      title={moduleDialogTitle(ask, t)}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();

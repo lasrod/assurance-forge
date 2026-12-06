@@ -487,8 +487,18 @@ pub struct Package {
     /// Explorer.
     pub removal_refusal: Option<String>,
     /// Whether its row opens a diagram (`show_package`): an argument
-    /// package, or a contract module the view draws (R30).
+    /// package with an argument view, which one that holds modules and no
+    /// argument has not (MX21 a; its architecture view is the contracts
+    /// plan's K3), or a contract module the view draws (R30).
     pub opens: bool,
+    /// Whether it is an argument package that holds argument packages: a
+    /// module of modules (MX21 a). New Module… on its row adds one inside
+    /// it.
+    pub holds_modules: bool,
+    /// For an argument package, why no module can be added inside it:
+    /// `AF-EDIT-087` when it holds an argument (MX21 a); null when one can.
+    /// Null for every other package.
+    pub inside_refusal: Option<String>,
 }
 
 // ===== The render model =====
@@ -802,8 +812,9 @@ pub enum TextField {
 #[serde(rename_all = "camelCase")]
 pub struct AddChoice {
     pub kind: ElementKind,
-    /// Why it cannot be added there (`AF-EDIT-001` to `AF-EDIT-006`), or
-    /// null when it can. The menu leaves out a kind that cannot be added.
+    /// Why it cannot be added there (`AF-EDIT-001` to `AF-EDIT-006`, and
+    /// `AF-EDIT-086` in a module that holds modules), or null when it can.
+    /// The menu leaves out a kind that cannot be added.
     pub refusal: Option<String>,
     /// Adding it also clears the parent Goal's undeveloped decorator (W11),
     /// which the diagram then shows; the menu has no notes.
@@ -874,6 +885,10 @@ pub struct AwayModule {
     /// parent's module, does not hold it, and its module references do not
     /// lead back to either (`AF-EDIT-076`).
     pub referable: bool,
+    /// It holds modules (MX21 a): a module of modules, whose elements are
+    /// its contained modules', each listed by itself. The away dialog
+    /// leaves out one with nothing to cite; a module reference may name it.
+    pub holds_modules: bool,
 }
 
 /// Whether a module reference can go under a node (W68; GSN v3 Table

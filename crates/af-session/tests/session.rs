@@ -888,6 +888,54 @@ fn a_module_added_renamed_and_removed_is_each_one_command_that_undo_restores_exa
 }
 
 #[test]
+fn a_module_added_inside_another_is_one_command_that_undo_restores_exactly() {
+    // MX21 (a): inside the sample's argument package, which holds an
+    // argument, it is refused; inside an empty module made beside it, made.
+    let original = sample();
+    let mut session = Session::new(original.clone(), 1);
+    let records = session.records().len();
+    assert!(
+        session
+            .add_module_inside("argpkg_braking", "Steering")
+            .is_err()
+    );
+    assert_eq!(session.records().len(), records);
+    assert!(*session.document() == original);
+    let (outer, _) = match session.add_module(Some("argpkg_braking"), "Vehicle") {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    let with_outer = session.document().clone();
+    let (inner, record) = match session.add_module_inside(&outer.element, " Steering ") {
+        Ok(made) => made,
+        Err(error) => panic!("{error}"),
+    };
+    assert_eq!(
+        record.command,
+        Command::AddModuleInside {
+            inside: outer.element.clone(),
+            name: "Steering".to_owned(),
+        }
+    );
+    assert_eq!(record.given.first(), Some(&inner.element));
+    let held = session
+        .document()
+        .get(&inner.element)
+        .and_then(|package| package.parent())
+        .map(|parent| parent.id().as_str().to_owned());
+    assert_eq!(held.as_deref(), Some(outer.element.as_str()));
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == with_outer, "undo of the add inside");
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after, "run again from its record");
+    let json = serde_json::to_value(&record.command).unwrap_or_default();
+    assert_eq!(json["command"], "addModuleInside");
+    assert_eq!(json["inside"], outer.element.as_str());
+}
+
+#[test]
 fn an_away_element_added_is_one_command_that_undo_restores_exactly() {
     let path = format!(
         "{}/../../testdata/sacm/modular.sacm.xmi",

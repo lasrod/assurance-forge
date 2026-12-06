@@ -6,7 +6,7 @@ the diagram draws, what the editor writes, and what another tool reads. Each
 decision below gives the options, the recommended answer and the reasons;
 the user decided all of them as recommended on 3 December 2026 ("go with
 the recommendations for the modular plan"), MX16's change to the attribute
-table included. M1 to M6 are built; the rest is not. MX21 and MX22, and
+table included. M1 to M10 are built; M11 is not. MX21 and MX22, and
 the goals M10 and M11, were added on 5 December 2026, and the user decided
 MX21 and MX22 the same day: see [Later decisions](#later-decisions-decided). The
 [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
@@ -295,10 +295,58 @@ Decided on 5 December 2026: **(b)**.
 
 ### The goals (decided)
 
-- [ ] **M10.** A module holding modules (MX21): the Case Explorer's row
+- [x] **M10.** A module holding modules (MX21): the Case Explorer's row
       opens its architecture view once that view is built (CA9), its argument
       view when it has an argument; New Module… inside a module; the two
       refusals; W57's change in the mapping record.
+      Built on 6 December 2026: R32, W75 and W76 of the mapping record, W57
+      and W9 amended, and AF-EDIT-086 and 087. An argument package that
+      holds an argument package is a module of modules (R32), its content
+      counted as libSACM's SACM-PKG-001 counts it (a contained interface or
+      binding is no content). With nothing else, its Case Explorer row is
+      "Modules" and opens no view: chosen, the status says it holds modules
+      and no argument, until the contracts plan's K3 draws its
+      architecture view. New Module… on that row adds a module inside it
+      (`addModuleInside`, W75); on any other module's row New Module
+      Inside… does, unavailable with "Holds an argument" where AF-EDIT-087
+      refuses it. A node added to a package that holds modules is refused
+      with AF-EDIT-086 (a Goal from its canvas, an add under a node, an
+      away element, a module reference, a term as context, a counter goal or
+      counter evidence, an ACP described there): the add menu leaves each
+      out, and its canvas opens no menu and says why in the status. A module
+      added beside or inside a package that holds an argument, and an ACP's
+      confidence argument whose package would go there, are refused with
+      AF-EDIT-087 (W76). With the whole case shown, a Goal from the canvas
+      goes into the first package that holds no modules (W9). A file that
+      mixes them is drawn as it is: its row is "Argument and modules" and
+      opens its argument, and SACM-PKG-001 is in the problem list. What
+      reads modules was checked for nesting: interfaces through contained
+      modules (§1:4.6.5), AF-EDIT-076 and AF-GSN-019, contract participants
+      and the nearest holder (CA3), `element` and `argument_tree` needed no
+      change; a module reference naming a module of modules does not open,
+      the SVG export of every module and the interactive page (X4) have no
+      view of one, the away dialog leaves it out (a citation through its
+      interface is read as before), the modules the away and reference
+      dialogs list carry `holdsModules`, and `case_overview` names each
+      package with its id
+      and the package that holds it, so an agent can name one. `cases`
+      lists files and needed no change. Renamed and removed as any module
+      (W58, W59): one that holds modules only once empty (AF-EDIT-061).
+      `propose` takes `addModuleInside`. Fixtures
+      `nested-modules.sacm.xmi` and `nested-modules-mixed.sacm.xmi`. In
+      English and Japanese, Chromium, Firefox and WebKit.
+      Proposed with M10, not decided: R32, W75 and W76 as numbered, and the
+      codes and their words; a command of its own rather than an option of
+      `addModule`; any content but a package, interface or binding counted
+      as an argument, as libSACM counts it; a mixed package's elements
+      edited, moved, joined and removed as any, only a new node refused; the
+      canvas fallback skipping a module of modules; an ACP's description
+      refused as a node and its argument as a module; a module reference
+      naming a module of modules not opening; New Module Inside… shown on
+      every other module's row, unavailable where refused; the rows'
+      "Modules" and "Argument and modules", and the status in place of a
+      view; the away dialog leaving out a module of modules with no
+      argument; `case_overview`'s package names.
 - [ ] **M11.** Identifiers per module (MX22): AF-GSN-009, W15 and W38 per
       argument package, the `[Module]` form where two shown nodes share an
       identifier, tests of a file numbered per module opening with no

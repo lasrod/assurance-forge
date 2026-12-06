@@ -812,3 +812,43 @@ fn k1_x4_a_contract_module_is_a_view_and_its_reference_opens_it_from_either_tab(
         .collect();
     assert_eq!(others, ["pkg_vehicle", "pkg_braking"]);
 }
+
+#[test]
+fn a_module_of_modules_with_no_argument_is_no_file_and_no_view() {
+    // MX21 (a): it has no argument view until K3's architecture view.
+    let mut core = opened("nested-modules.sacm.xmi");
+    let exported = packed(
+        &mut core,
+        &request(
+            ExportScope::Modules,
+            ExportTheme::Light,
+            "nested-modules.sacm.xmi",
+        ),
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    let files = entries(&exported.bytes);
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Vehicle.svg", "Braking.svg", "Operations.svg"]);
+    let page = page_data(
+        &mut core,
+        PageReading {
+            modules: true,
+            ..PageReading::default()
+        },
+    );
+    let views: Vec<&str> = page["modules"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|view| view["module"]["id"].as_str())
+        .collect();
+    assert_eq!(views, ["pkg_vehicle", "pkg_braking", "pkg_operations"]);
+    // The module reference naming it opens nothing on the page.
+    let reference = page["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|node| node["id"] == "ref_system")
+        .unwrap_or_else(|| panic!("ref_system"));
+    assert!(reference.get("opens").is_none(), "{reference}");
+}

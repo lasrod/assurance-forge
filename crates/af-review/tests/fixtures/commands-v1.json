@@ -319,5 +319,13 @@
       "AP1",
       "AP2"
     ]
+  },
+  {
+    "command": "addModuleInside",
+    "created": [
+      "new36"
+    ],
+    "inside": "AP1",
+    "name": "Module C"
   }
 ]

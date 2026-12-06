@@ -2060,3 +2060,74 @@ fn an_element_and_the_tree_say_which_contract_module_a_node_is_in() {
     let said = serde_json::to_value(g1).expect("serialized");
     assert!(said.get("contract_module").is_none(), "{said}");
 }
+
+// ===== A module holding modules (modular plan MX21 a, M10) =====
+
+#[test]
+fn the_overview_names_each_module_of_a_module_of_modules_and_propose_adds_one_inside() {
+    let mut core = opened_sample("nested-modules.sacm.xmi");
+    let Answer::Overview(overview) = answer(&mut core, Request::CaseOverview) else {
+        panic!("an overview");
+    };
+    let names: Vec<&str> = overview
+        .packages
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "NestedModules (AssuranceCasePackage, id case_nested_modules)",
+            "System (ArgumentPackage, id pkg_system)",
+            "Vehicle (ArgumentPackage, id pkg_vehicle, in pkg_system)",
+            "VehicleInterface (ArgumentPackageInterface, id api_vehicle, in pkg_vehicle)",
+            "Braking (ArgumentPackage, id pkg_braking, in pkg_system)",
+            "BrakingInterface (ArgumentPackageInterface, id api_braking, in pkg_braking)",
+            "SystemInterface (ArgumentPackageInterface, id api_system, in pkg_system)",
+            "Operations (ArgumentPackage, id pkg_operations)",
+        ]
+    );
+    // An away element names the contained module it repeats from, or the
+    // interface it cites through (MX9).
+    assert_eq!(
+        modular_element(&mut core, "VG2").away,
+        away("BG1", "pkg_braking", "Braking")
+    );
+    assert_eq!(
+        modular_element(&mut core, "OG2").away,
+        away("BG1", "api_system", "SystemInterface")
+    );
+    // propose takes addModuleInside; inside a module with an argument it is
+    // refused with its code, which has its meaning.
+    let state = state(&mut core);
+    let Ok(Answer::Proposed(proposed)) = propose(
+        &mut core,
+        serde_json::json!([{ "command": "addModuleInside", "inside": "pkg_system", "name": "Steering" }]),
+        true,
+        &state,
+    ) else {
+        panic!("preview");
+    };
+    // A package is no node: nothing drawn is added, and the command created it.
+    assert!(proposed.added.is_empty(), "{proposed:?}");
+    assert_eq!(proposed.created.len(), 1, "{proposed:?}");
+    assert_eq!(proposed.created[0].len(), 1, "{proposed:?}");
+    let refused = propose(
+        &mut core,
+        serde_json::json!([{ "command": "addModuleInside", "inside": "pkg_vehicle", "name": "Steering" }]),
+        true,
+        &state,
+    )
+    .err()
+    .unwrap_or_else(|| panic!("proposed"));
+    assert!(
+        refused.code.contains("AF-EDIT-087")
+            || refused
+                .arguments
+                .iter()
+                .any(|argument| argument.contains("AF-EDIT-087")),
+        "{refused:?}"
+    );
+    assert!(af_agent::meanings::meaning("AF-EDIT-087").is_some());
+    assert!(af_agent::meanings::meaning("AF-EDIT-086").is_some());
+}

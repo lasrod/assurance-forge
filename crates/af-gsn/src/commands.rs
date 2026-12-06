@@ -24,7 +24,10 @@
 //! only removes what the file has (W65, AF-EDIT-069).
 //! [`add_module`], [`rename_module`] and [`remove_module`] add, rename and
 //! remove an empty argument package (W57 to W59); [`module_removal`] says
-//! whether one can be removed.
+//! whether one can be removed; [`add_module_inside`] adds one inside
+//! another, a module of modules (MX21 a), which then holds no node
+//! (AF-EDIT-086), as a package that holds an argument takes no module
+//! (AF-EDIT-087).
 //! [`away_choices`] and [`add_away`] add an away goal, assumption,
 //! justification, solution or context citing an element of another module
 //! (W60 to W63, W66), only what an interface publishes when the module has
@@ -92,7 +95,7 @@ pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connec
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use contract_module::{Participant, add_contract_module, contract_participants};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
-pub use module::{add_module, module_removal, remove_module, rename_module};
+pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};
 pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
@@ -396,6 +399,15 @@ pub enum Refusal {
     /// the interface of one of its participants publishes (GSN v3 §1:4.7.3;
     /// contracts plan CA6).
     NotAParticipant,
+    /// AF-EDIT-086: the argument package holds modules, and a package that
+    /// holds modules holds nothing else (SACM 2.3 §11.4; modular plan MX21
+    /// a), so no node is added to it: its argument goes into a module it
+    /// holds (GSN v3 §1:4.1.3).
+    HoldsModules,
+    /// AF-EDIT-087: the argument package holds an argument, and a package
+    /// that holds modules holds nothing else (SACM 2.3 §11.4; modular plan
+    /// MX21 a), so no module is added to it.
+    HoldsArgument,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the file has the identifier.
@@ -485,6 +497,8 @@ impl Refusal {
             Refusal::ParticipantWithoutInterface => "AF-EDIT-083",
             Refusal::TooFewParticipants => "AF-EDIT-084",
             Refusal::NotAParticipant => "AF-EDIT-085",
+            Refusal::HoldsModules => "AF-EDIT-086",
+            Refusal::HoldsArgument => "AF-EDIT-087",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -1033,12 +1047,20 @@ fn plan(
             return Err(Refusal::ContractOwnElement);
         }
         let shown = shown.filter(|element| element.kind() == SacmKind::ArgumentPackage);
+        // MX21 (a): a module of modules holds no argument of its own; with
+        // none shown, the first that holds no modules takes the goal.
+        if shown.is_some_and(crate::view::holds_modules) {
+            return Err(Refusal::HoldsModules);
+        }
         let package = shown
             .or_else(|| {
-                document
-                    .elements()
-                    .find(|element| element.kind() == SacmKind::ArgumentPackage)
+                document.elements().find(|element| {
+                    element.kind() == SacmKind::ArgumentPackage
+                        && !crate::view::holds_modules(*element)
+                })
             })
+            // The innermost of any nesting holds none, so one is found
+            // whenever the file has an argument package.
             .ok_or(Refusal::NoPackage)?;
         return Ok(Plan {
             parent: Parent::Canvas,
@@ -1122,6 +1144,8 @@ fn plan(
         },
     };
     let package = package_of(element)?;
+    // MX21 (a): not into a package that holds modules too, as a file may.
+    takes_nodes(document, &package)?;
     Ok(Plan {
         parent,
         package,
@@ -1277,6 +1301,30 @@ pub(crate) fn own_package_of(element: SacmElement<'_>) -> Result<ElementId, Refu
         Refusal::InContractModule => Refusal::ContractOwnElement,
         other => other,
     })
+}
+
+/// MX21 (a): refuses a node added to the argument package `package` when it
+/// holds modules (AF-EDIT-086): SACM 2.3 lets a package that holds modules
+/// hold nothing else (§11.4). A file that mixes them is drawn as it is,
+/// and the editor does not add to the mix.
+pub(crate) fn takes_nodes(document: &Document, package: &ElementId) -> Result<(), Refusal> {
+    match document.get(package.as_str()) {
+        Some(element) if crate::view::holds_modules(element) => Err(Refusal::HoldsModules),
+        _ => Ok(()),
+    }
+}
+
+/// MX21 (a): refuses a module added to `holder`, an argument package, when
+/// it holds an argument (AF-EDIT-087), as SACM 2.3 §11.4 does. `None`, the
+/// top of the file, and an assurance case package take any.
+pub(crate) fn takes_modules(
+    document: &Document,
+    holder: Option<&ElementId>,
+) -> Result<(), Refusal> {
+    match holder.and_then(|holder| document.get(holder.as_str())) {
+        Some(element) if crate::view::holds_argument(element) => Err(Refusal::HoldsArgument),
+        _ => Ok(()),
+    }
 }
 
 /// The next free GSN identifier of each kind (W10).

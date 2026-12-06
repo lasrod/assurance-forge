@@ -169,6 +169,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     setCategoryName: (id, name) => invoke<EditResult>('set_category_name', { id, name }),
     removeCategory: (id) => invoke<EditResult>('remove_category', { id }),
     addModule: (beside, name) => invoke<EditResult>('add_module', { beside, name }),
+    addModuleInside: (inside, name) => invoke<EditResult>('add_module_inside', { inside, name }),
     contractParticipants: () => invoke<ContractParticipants | null>('contract_participants'),
     addContractModule: (name, participants) => invoke<EditResult>('add_contract_module', { name, participants }),
     renameModule: (id, name) => invoke<EditResult>('rename_module', { id, name }),

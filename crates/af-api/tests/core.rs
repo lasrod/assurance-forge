@@ -3757,3 +3757,97 @@ fn k1_a_contract_module_shown_stays_shown_across_an_edit_and_its_undo() {
         Some("contract_braking")
     );
 }
+
+#[test]
+fn a_module_of_modules_opens_no_argument_view_and_takes_a_module_inside() {
+    // MX21 (a), M10.
+    use af_api::contract::EditResult;
+    let mut core = core("en");
+    core.open(&testdata("sacm/nested-modules.sacm.xmi"));
+    let listed = |core: &Core, id: &str| {
+        core.packages()
+            .into_iter()
+            .find(|package| package.id == id)
+            .unwrap_or_else(|| panic!("{id} listed"))
+    };
+    // The module of modules: no argument view until K3's architecture view.
+    let system = listed(&core, "pkg_system");
+    assert!(system.holds_modules && !system.opens);
+    assert_eq!(system.inside_refusal, None);
+    assert_eq!(system.removal_refusal.as_deref(), Some("AF-EDIT-061"));
+    assert!(!core.show_package(Some("pkg_system")));
+    // A module with an argument opens and takes no module inside.
+    let vehicle = listed(&core, "pkg_vehicle");
+    assert!(!vehicle.holds_modules && vehicle.opens);
+    assert_eq!(vehicle.inside_refusal.as_deref(), Some("AF-EDIT-087"));
+    assert!(matches!(
+        core.add_module_inside("pkg_vehicle", "Front"),
+        EditResult::Refused { ref code } if code == "AF-EDIT-087"
+    ));
+    // Every other package has no reason of its own.
+    assert_eq!(listed(&core, "api_system").inside_refusal, None);
+    // Added inside: the package is the element answered, and it opens.
+    let EditResult::Applied {
+        element: Some(package),
+        ..
+    } = core.add_module_inside("pkg_system", "Steering")
+    else {
+        panic!("not added");
+    };
+    let made = listed(&core, &package);
+    assert_eq!(made.level, listed(&core, "pkg_vehicle").level);
+    assert!(made.opens && made.inside_refusal.is_none());
+    assert!(core.show_package(Some(&package)));
+    // Undo takes it back as one step.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(listed(&core, "pkg_system").holds_modules);
+    // A module shown that a module is added inside, as a proposal may: it
+    // has no argument view after, so the whole case is shown.
+    let EditResult::Applied {
+        element: Some(empty),
+        ..
+    } = core.add_module(Some("pkg_operations"), "Platform")
+    else {
+        panic!("not added");
+    };
+    assert!(core.show_package(Some(&empty)));
+    assert_eq!(
+        core.diagram().expect("drawn").package.as_deref(),
+        Some(empty.as_str())
+    );
+    assert!(matches!(
+        core.add_module_inside(&empty, "Chassis"),
+        EditResult::Applied { .. }
+    ));
+    assert!(!listed(&core, &empty).opens);
+    assert_eq!(core.diagram().expect("drawn").package, None);
+}
+
+#[test]
+fn a_mixed_module_opens_its_argument_and_says_sacm_pkg_001() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/nested-modules-mixed.sacm.xmi"));
+    let system = core
+        .packages()
+        .into_iter()
+        .find(|package| package.id == "pkg_system")
+        .expect("listed");
+    assert!(system.holds_modules && system.opens);
+    assert_eq!(system.inside_refusal.as_deref(), Some("AF-EDIT-087"));
+    let problems = core.problems().expect("open").problems;
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.code == "SACM-PKG-001"),
+        "{problems:?}"
+    );
+    assert!(core.show_package(Some("pkg_system")));
+    let diagram = core.diagram().expect("open");
+    let ids: Vec<&str> = diagram
+        .diagram
+        .nodes
+        .iter()
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(ids.len(), 2, "{ids:?}");
+}

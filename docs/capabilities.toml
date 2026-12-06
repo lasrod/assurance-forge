@@ -1264,10 +1264,18 @@ docs = ["docs/roadmap/modular-contracts.md"]
 [[capability]]
 id = "AF-MOD-103"
 title = "A module holding modules"
-description = "A module that holds other modules is drawn as one, with the modules it holds."
-status = "planned"
+description = "A module is made inside another from the Case Explorer, and a module holds either an argument or modules, never both: a file that mixes them is drawn as it is and said in the problem list. Drawing a module that holds modules as one, with the modules it holds, is still to come."
+status = "in-progress"
 milestone = "later"
-docs = ["docs/roadmap/modular-extension.md"]
+tests = [
+  "crates/af-gsn/tests/nested_modules.rs::a_module_is_added_inside_a_module_of_modules_and_reads_back",
+  "crates/af-gsn/tests/nested_modules.rs::no_node_is_added_to_a_package_that_holds_modules",
+  "crates/af-gsn/tests/nested_modules.rs::a_module_is_not_added_to_a_package_that_holds_an_argument",
+  "crates/af-gsn/tests/nested_modules.rs::a_file_that_mixes_them_is_drawn_as_it_is_with_sacm_pkg_001",
+  "ui/e2e/nested-modules.spec.ts::a module of modules opens no argument view, and New Module… on its row adds one inside it",
+  "ui/e2e/nested-modules.spec.ts::a file that mixes them is drawn as it is, says SACM-PKG-001, and takes neither a node nor a module there",
+]
+docs = ["docs/roadmap/modular-extension.md", "docs/roadmap/modular-contracts.md"]
 
 [[capability]]
 id = "AF-MOD-104"

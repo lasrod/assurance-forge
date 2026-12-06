@@ -507,7 +507,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-060",
-        "The element is not an argument package of the file, so it is not added beside, renamed or removed as a module.",
+        "The element is not an argument package of the file, so it is not added beside or inside, renamed or removed as a module.",
     ),
     (
         "AF-EDIT-061",
@@ -620,6 +620,16 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-085",
         "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface. Make it public in its module (setPublic), if that module takes part.",
+    ),
+    // A module holding modules (MX21 a): a package holds either an
+    // argument or modules, as propose's refusal names it.
+    (
+        "AF-EDIT-086",
+        "The argument package holds modules, and SACM 2.3 lets a package that holds modules hold nothing else (11.4), so no node is added to it: add it in one of the modules it holds, or add a module inside it (addModuleInside) for the argument.",
+    ),
+    (
+        "AF-EDIT-087",
+        "The argument package holds an argument, and SACM 2.3 lets a package that holds modules hold nothing else (11.4), so no module is added inside it: add the module beside it (addModule), or inside an empty module or one that holds only modules.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

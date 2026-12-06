@@ -46,7 +46,7 @@ pub fn challenge_choices(document: &Document, view: &View, at: Challenged<'_>) -
         .iter()
         .map(|&kind| Choice {
             kind,
-            refusal: plan(document, view, &lines, at, kind).err(),
+            refusal: plan_new(document, view, &lines, at, kind).err(),
             develops: false,
         })
         .collect()
@@ -65,7 +65,7 @@ pub fn challenge(
     at: Challenged<'_>,
     kind: ElementKind,
 ) -> Result<Added, AddError> {
-    let plan = plan(document, view, &Places::of(view), at, kind).map_err(AddError::Refused)?;
+    let plan = plan_new(document, view, &Places::of(view), at, kind).map_err(AddError::Refused)?;
     let mut numbers = Identifiers::of(document, view);
     let mut made: Option<String> = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
@@ -237,6 +237,21 @@ fn plan(
     // contract module does not hold (CA4, W74).
     let package = own_package_of(held)?;
     Ok(Plan { target, package })
+}
+
+/// [`plan`] for a new challenger, which MX21 (a) keeps out of a package
+/// that holds modules too, as a file may (AF-EDIT-086). A challenge moved
+/// there (W32) only changes what it challenges, and is not refused.
+fn plan_new(
+    document: &Document,
+    view: &View,
+    lines: &Places<'_>,
+    at: Challenged<'_>,
+    kind: ElementKind,
+) -> Result<Plan, Refusal> {
+    let plan = plan(document, view, lines, at, kind)?;
+    super::takes_nodes(document, &plan.package)?;
+    Ok(plan)
 }
 
 /// Whether a line can take a moved challenge (W32).
