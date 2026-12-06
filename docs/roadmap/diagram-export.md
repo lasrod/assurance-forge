@@ -608,7 +608,10 @@ As decided:
       picture", which opens Diagram as SVG…, and neither the documentation
       site (X5) nor what readers can see (X4) nor the file's size; a link to
       no node is said in a status line; the viewer, when it could not be
-      loaded, is refused as the export module is (AF-EXPORT-007).
+      loaded, is refused as the export module is (AF-EXPORT-007). The
+      choice of a file or a picture went with U6 of the UI text plan
+      (UT9, decided by the user on 6 December 2026): the dialog keeps only
+      what readers can see, and the status line says what was written.
 - [x] **X4. What readers can see**: descriptions, the glossary's toggletips
       and list, modules as views with the compartment opening its module,
       SACM details; each a checkbox of the dialog.

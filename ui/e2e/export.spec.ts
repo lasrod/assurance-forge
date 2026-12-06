@@ -7,6 +7,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+import { toggletipSaid } from './patterns';
+
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const status = (page: Page) => page.getByTestId('status');
 
@@ -108,6 +110,9 @@ test('Diagram as SVG… downloads the diagram shown, which opens and draws its t
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: 'The diagram shown: the whole case' })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: 'Light' })).toBeChecked();
+  // No sentence stands in it (X1 of the UI text plan): the button says what it makes.
+  await expect(dialog.locator('p')).toHaveCount(0);
+  await expect(dialog.getByTestId('export-svg-export')).toHaveText('Export');
   const file = await downloaded(page);
   expect(file.name).toBe('sacm_example_core_argument.svg');
   await expect(status(page)).toHaveText('Downloaded sacm_example_core_argument.svg.');
@@ -126,8 +131,9 @@ test('every module is a file of its own in one .zip, and dark is chosen in the d
   await opened(page, 'modular.sacm.xmi');
   await exportDialog(page);
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: 'Every module, a file each (2)' }).check();
-  await expect(dialog.getByTestId('export-svg-zip')).toBeVisible();
+  // How many files, and the .zip, said by the choice and the button (X2, R12 of the UI text plan).
+  await dialog.getByRole('radio', { name: 'Every module, one .zip (2 files)' }).check();
+  await expect(dialog.getByTestId('export-svg-export')).toHaveText('Export every module (.zip)');
   await dialog.getByRole('radio', { name: 'Dark' }).check();
   const file = await downloaded(page);
   expect(file.name).toBe('modular.zip');
@@ -144,6 +150,20 @@ test('every module is a file of its own in one .zip, and dark is chosen in the d
     await shown.page.close();
   }
 });
+
+for (const sample of ['nested-modules-mixed.sacm.xmi', 'modular-contract.sacm.xmi']) {
+  test(`every module's choice counts the files the .zip holds: ${sample}`, async ({ page }) => {
+    // A module of modules adds its architecture; a contract module is a file of its own.
+    await opened(page, sample);
+    await exportDialog(page);
+    const option = page.getByRole('dialog').getByRole('radio', { name: /^Every module, one \.zip/ });
+    const label = (await option.evaluate((radio) => radio.closest('label')!.textContent!)).trim();
+    const count = Number(/\((\d+) files?\)$/.exec(label)![1]);
+    await option.check();
+    const file = await downloaded(page);
+    expect(entries(file.bytes)).toHaveLength(count);
+  });
+}
 
 test('in Japanese, the menu and the file are in Japanese and the faces carry its characters', async ({ page, browser }) => {
   await opened(page, 'gallery-japanese.sacm.xmi', 'ja');
@@ -262,8 +282,17 @@ test('X2: split at nodes picked in the list and the picture, a file for each par
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('radio', { name: 'One file' })).toBeChecked();
   await expect(dialog.getByTestId('export-split')).toHaveCount(0);
-  await dialog.getByRole('radio', { name: 'A file for each part, split at nodes I pick' }).check();
-  await expect(dialog.getByTestId('export-split-zip')).toHaveText('No node is picked yet: the export is one file.');
+  // How to pick: behind a (?) by Split, which is not part of the choice's name (X6 of the UI text plan).
+  const about = dialog.getByTestId('export-split-tip');
+  await expect(dialog.getByRole('group', { name: 'Split', exact: true })).toBeVisible();
+  await about.getByRole('button', { name: 'About splitting' }).click();
+  await expect(await toggletipSaid(about)).toHaveText('Click a goal or strategy to start a part there.');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Split at nodes' }).check();
+  // No node picked yet: one file, and the button says no more (X8, R12).
+  await expect(dialog.getByTestId('export-svg-export')).toHaveText('Export');
+  await expect(dialog.getByTestId('export-split').locator(':scope > p')).toHaveCount(0);
   // Named as that one file is.
   await expect(dialog.getByTestId('export-split-files').getByRole('textbox', { name: 'Name of assurance-forge-example.svg' })).toHaveCount(1);
   // Only the goals and strategies another node supports are offered.
@@ -287,7 +316,7 @@ test('X2: split at nodes picked in the list and the picture, a file for each par
   await expect(files.getByRole('textbox')).toHaveCount(3);
   await expect(files.getByRole('textbox', { name: 'Name of assurance-forge-example-2.svg' })).toHaveAttribute('placeholder', 'Diagram 2');
   await files.getByRole('textbox', { name: 'Name of assurance-forge-example-2.svg' }).fill('Loss of braking');
-  await expect(dialog.getByTestId('export-split-zip')).toHaveText('The 3 files come in one .zip.');
+  await expect(dialog.getByTestId('export-svg-export')).toHaveText('Export 3 files (.zip)');
   // To look at.
   await dialog.screenshot({ path: info.outputPath('split-dialog.png') });
 
@@ -323,7 +352,7 @@ test('X2: split at nodes picked in the list and the picture, a file for each par
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await exportDialog(page);
-  await expect(dialog.getByRole('radio', { name: 'A file for each part, split at nodes I pick' })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: 'Split at nodes' })).toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'G2 LossOfBrakingControlled' })).toBeChecked();
   await expect(dialog.getByRole('checkbox', { name: 'G3 UnintendedBrakingControlled' })).toBeChecked();
   await expect(dialog.getByRole('textbox', { name: 'Name of assurance-forge-example-2.svg' })).toHaveValue('Loss of braking');
@@ -338,6 +367,6 @@ test('X2: split at nodes picked in the list and the picture, a file for each par
     localStorage.setItem(key, JSON.stringify(kept));
   });
   await exportDialog(page);
-  await expect(dialog.getByTestId('export-split-dropped')).toHaveText('Nodes you split at last time that are no longer in the diagram are dropped: 1.');
+  await expect(dialog.getByTestId('export-split-dropped')).toHaveText('1 split point is gone.');
   await expect(dialog.getByTestId('export-split-nodes').getByRole('checkbox', { checked: true })).toHaveCount(2);
 });

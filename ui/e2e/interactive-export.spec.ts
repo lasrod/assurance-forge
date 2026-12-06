@@ -77,7 +77,8 @@ test('Interactive Diagram… downloads one page that opens from disk, holds its 
   const drawn = (await hook(page)).diagram!.diagram.nodes.length;
   const file = await exported(page, info);
   expect(file.name).toBe('sacm_example_core_argument.html');
-  await expect(page.getByTestId('status')).toHaveText('Downloaded sacm_example_core_argument.html.');
+  // What the file is and holds, said once it is written (X10, X11 of the UI text plan).
+  await expect(page.getByTestId('status')).toHaveText("Downloaded sacm_example_core_argument.html: it opens in any browser. It holds every element's text.");
 
   const reader = await context.newPage();
   const { violations, outside } = await openedFromDisk(reader, file.path);

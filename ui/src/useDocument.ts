@@ -195,8 +195,8 @@ type Said =
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
   | { kind: 'reviewSaveRefused'; code: string }
-  /** The diagram exported as SVG (X1 of the diagram export plan): the file's name. */
-  | { kind: 'svgExported'; name: string; downloaded: boolean }
+  /** The diagram exported as SVG (X1 of the diagram export plan), or as the interactive page (`page`, X3): the file's name. */
+  | { kind: 'svgExported'; name: string; downloaded: boolean; page: boolean }
   | { kind: 'svgExportRefused'; code: string }
   /** A review report opened in place of the review (RR6), with what came back. */
   | { kind: 'reviewOpened'; findings: number; marks: number; proposals: number; stale: number; orphaned: number }
@@ -1906,9 +1906,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [fileName],
   );
-  /** An export the core makes, saved or downloaded by `make`, said in the status bar. */
+  /** An export the core makes, saved or downloaded by `make`, said in the status bar; `page` for the interactive page. */
   const exported = useCallback(
-    async (make: (on: Core, file: string) => Promise<SaveResult>): Promise<void> => {
+    async (make: (on: Core, file: string) => Promise<SaveResult>, page = false): Promise<void> => {
       const on = coreRef.current;
       if (!on || fileName === null) return;
       let result: SaveResult;
@@ -1919,7 +1919,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       if (result.result === 'cancelled') return;
       if (result.result === 'refused') setState({ kind: 'svgExportRefused', code: result.code });
-      else setState({ kind: 'svgExported', name: result.name, downloaded: on.saveAs === null });
+      else setState({ kind: 'svgExported', name: result.name, downloaded: on.saveAs === null, page });
     },
     [fileName],
   );
@@ -1947,7 +1947,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         }
         if (latest.current !== asked || coreRef.current !== on) return { result: 'cancelled' };
         return on.exportPage({ ...request, viewer: loaded, file });
-      }),
+      }, true),
     [exported],
   );
   /**
