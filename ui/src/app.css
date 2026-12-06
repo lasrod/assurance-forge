@@ -1069,6 +1069,34 @@
     text-align: end;
   }
 
+  /* New contract module (W71): the modules it relates, one under another. */
+  .af-contract-participants {
+    margin: var(--datum-space-12) 0 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: var(--datum-space-8);
+  }
+
+  .af-contract-participants legend {
+    padding: 0;
+    margin-block-end: var(--datum-space-4);
+    font-size: var(--datum-type-control-size);
+    color: var(--datum-text-secondary);
+  }
+
+  /* A module that cannot take part: drawn as DATUM draws a disabled
+     checkbox, but focusable, so that it says why. */
+  .af-contract-participants .datum-checkbox:has(> input[aria-disabled='true']) {
+    color: var(--datum-text-disabled);
+    cursor: not-allowed;
+  }
+
+  .af-contract-participants .datum-checkbox > input[aria-disabled='true'] {
+    border-color: var(--datum-line-divider);
+    background: var(--datum-surface-panel);
+  }
+
   .af-away-refusal {
     color: var(--datum-status-error);
     overflow-wrap: anywhere;

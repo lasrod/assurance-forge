@@ -9,8 +9,8 @@ import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** What the dialog asks for: a new module's name, or another for the module `id`. */
-export type ModuleAsk = { mode: 'add'; beside: string | null; name: string } | { mode: 'rename'; id: string; name: string };
+/** What the dialog asks for: a new module's name, or another for the module, or the contract module (W73), `id`. */
+export type ModuleAsk = { mode: 'add'; beside: string | null; name: string } | { mode: 'rename'; id: string; name: string; contract?: boolean };
 
 /** The packages MX5 counts as modules: argument packages and their interfaces. */
 export function isModule(item: Package): boolean {
@@ -18,11 +18,13 @@ export function isModule(item: Package): boolean {
 }
 
 /**
- * A new module's name: `base`, or `base 2`, `base 3`… when a module has it
- * as its name or its id (W57 refuses one alike, AF-EDIT-059).
+ * A new module's or contract module's name: `base`, or `base 2`, `base 3`…
+ * when a module or contract module has it as its name or its id (W57 and
+ * W71 refuse one alike, AF-EDIT-059).
  */
 export function freshModuleName(base: string, packages: readonly Package[]): string {
-  const taken = new Set(packages.filter(isModule).flatMap((item) => [item.id, item.name?.trim() ?? '']));
+  const named = (item: Package) => isModule(item) || item.kind === 'ArgumentPackageBinding';
+  const taken = new Set(packages.filter(named).flatMap((item) => [item.id, item.name?.trim() ?? '']));
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base} ${n}`)) n += 1;
@@ -69,7 +71,7 @@ function ModuleDialogBody({
   const adding = ask?.mode !== 'rename';
   return (
     <Dialog
-      title={t(adding ? 'moduleAddTitle' : 'moduleRenameTitle')}
+      title={t(adding ? 'moduleAddTitle' : ask?.mode === 'rename' && ask.contract ? 'contractModuleRenameTitle' : 'moduleRenameTitle')}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();

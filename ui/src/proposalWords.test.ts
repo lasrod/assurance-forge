@@ -254,6 +254,19 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
   });
 });
 
+describe('a contract module proposed (W71)', () => {
+  const pkg = (id: string, identifier: string | null = null): ProblemElement => ({ id, identifier, kind: null });
+  const noTerms = () => null;
+  it('names the modules it relates, by identifier or id, in both languages', () => {
+    expect(changeWords(change('addContractModule', [pkg('pkg_a', 'Vehicle'), pkg('pkg_b', 'Braking')], { texts: ['K'] }), en, noTerms)).toBe(
+      'Makes a contract module between Vehicle, Braking',
+    );
+    expect(changeWords(change('addContractModule', [pkg('pkg_a', 'Vehicle'), pkg('new2')], { texts: ['K'] }), ja, noTerms)).toBe(
+      'Vehicle, new2 の間に契約モジュールを作成',
+    );
+  });
+});
+
 describe('a module reference proposed (W68)', () => {
   const at = (id: string, identifier: string, kind: ProblemElement['kind']): ProblemElement => ({ id, identifier, kind });
   const noTerms = () => null;

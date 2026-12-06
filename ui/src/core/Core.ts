@@ -13,6 +13,7 @@ import type {
   AcpKind,
   AddChoices,
   AwayChoices,
+  ContractParticipants,
   DiagramAt,
   EditResult,
   ElementDetails,
@@ -356,7 +357,15 @@ export interface Core {
    * `beside`, or where W57 puts one for null; `element` is the package.
    */
   addModule(beside: string | null, name: string): Promise<EditResult>;
-  /** Renames the argument package `id` (W58). */
+  /** The modules a new contract module may relate (W71), each with why it cannot when it has no interface or several; null when nothing is open. */
+  contractParticipants(): Promise<ContractParticipants | null>;
+  /**
+   * Makes a contract module named `name` relating the argument packages
+   * `participants`, two or more, through their interfaces (W71); `element`
+   * is the contract module.
+   */
+  addContractModule(name: string, participants: string[]): Promise<EditResult>;
+  /** Renames the argument package or contract module `id` (W58, W73). */
   renameModule(id: string, name: string): Promise<EditResult>;
   /**
    * Removes the argument package `id`, which holds nothing and which nothing

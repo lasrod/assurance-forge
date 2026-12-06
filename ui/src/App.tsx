@@ -21,6 +21,7 @@ import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMar
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome } from './ElementProperties';
 import { AcpRemoveDialog } from './AcpRemoveDialog';
 import { PublicDialog } from './PublicDialog';
+import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { LineRemoveDialog, RemoveDialog } from './RemoveDialog';
@@ -153,6 +154,7 @@ const UNDEVELOPED = 'undeveloped';
 const NEW_MODULE = 'new-module';
 const RENAME_MODULE = 'rename-module';
 const REMOVE_MODULE = 'remove-module';
+const NEW_CONTRACT_MODULE = 'new-contract-module';
 /** The menu item that marks a node uninstantiated, or clears the mark (W54). */
 const UNINSTANTIATED = 'uninstantiated';
 /** The menu item that makes a node public, or private (W67, MX16). */
@@ -396,10 +398,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: state.name === null ? t('resourceRemovedUnnamed') : t('resourceRemoved', { name: state.name }) };
     case 'moduleAdded':
       return { text: t('moduleAdded', { name: state.name }) };
+    case 'contractModuleAdded':
+      return { text: t('contractModuleAdded', { name: state.name, modules: state.modules }) };
     case 'moduleRenamed':
-      return { text: t('moduleRenamed', { name: state.name }) };
+      return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
     case 'moduleRemoved':
-      return { text: t('moduleRemoved', { name: state.name }) };
+      return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired':
@@ -1226,6 +1230,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
   const { addModule: addModuleWith, renameModule: renameModuleWith, removeModule: removeModuleWith } = doc;
+  const { addContractModule: addContractModuleWith, contractParticipants } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
@@ -1331,6 +1336,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     challenges?: AddChoice[];
     /** A node's away goal, assumption and justification (W60), with what each may cite. */
     away?: AwayChoices | null;
+    /**
+     * What an away element chosen goes under: the node, or on the canvas of
+     * a contract module shown, that contract module (W72).
+     */
+    awayParent?: string | null;
     /** A line's ACPs, and the identifier the next one takes. */
     acps?: { identifier: string; choices: AcpChoice[]; goals: AcpGoal[] } | null;
     /** A Solution's or a Context's menu offers Add ACP, which says why not yet. */
@@ -1558,13 +1568,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     menuRequest.current += 1;
   }, [moving]);
+  // The package shown, if not the whole case; and whether it is a contract
+  // module, whose canvas adds its top away goal (W72).
+  const shownPackage = diagram?.package ?? null;
+  const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
   const openAddMenu = useCallback(
     (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
       const request = ++menuRequest.current;
       // A node's menu also challenges it.
       const challengers = parent && !moving ? challengeChoices(parent, null) : Promise.resolve(null);
-      // And adds an away element under it, citing another module's (W60).
-      const aways = parent && !moving ? awayChoices(parent) : Promise.resolve(null);
+      // And adds an away element under it, citing another module's (W60);
+      // on a contract module's canvas, its top away goal (W72).
+      const awayParent = parent ?? (shownContract ? shownPackage : null);
+      const aways = awayParent && !moving ? awayChoices(awayParent) : Promise.resolve(null);
       void Promise.all([addChoices(parent), challengers, aways]).then(([answer, challenged, away]) => {
         if (!answer || request !== menuRequest.current) return;
         // While a move is chosen the selection stays the node moved, and
@@ -1574,7 +1590,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           return;
         }
         if (parent) setSelected(parent);
-        if (!parent && answer.choices.every((choice) => choice.refusal !== null)) return;
+        const awayOffered = away !== null && away.revision === answer.revision && awayItems(away.kinds, t).length > 0;
+        if (!parent && answer.choices.every((choice) => choice.refusal !== null) && !awayOffered) return;
         const about = parent ? (diagram?.diagram.nodes.find((node) => node.id === parent)?.kind ?? null) : null;
         // Challenges of another revision than the add choices are not offered.
         const challenges = challenged && challenged.revision === answer.revision ? challenged.choices : [];
@@ -1588,6 +1605,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           challenges,
           // Away choices of another revision than the add choices are not offered.
           away: away && away.revision === answer.revision ? away : null,
+          awayParent,
           acpNode: about === 'solution' || about === 'context',
         };
         if (!parent || about === null || about === 'neutral' || !core) {
@@ -1619,7 +1637,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, core, packages],
+    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, core, packages, shownContract, shownPackage, t],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -1902,9 +1920,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (id.startsWith(AWAY)) {
       const kind = id.slice(AWAY.length) as ElementKind;
       const choice = menu.away?.kinds.find((each) => each.kind === kind);
-      if (menu.parent && menu.away && choice) {
-        const parentIdentifier = outline.find((row) => row.id === menu.parent)?.identifier ?? menu.parent;
-        setAwayAsk({ parent: menu.parent, parentIdentifier, about: menu.about, kind, revision: menu.revision, choice, choices: menu.away });
+      const awayParent = menu.awayParent ?? menu.parent;
+      if (awayParent && menu.away && choice) {
+        const contract = menu.parent ? null : packages.find((item) => item.id === awayParent);
+        const parentIdentifier = contract
+          ? contract.name?.trim() || contract.id
+          : (outline.find((row) => row.id === awayParent)?.identifier ?? awayParent);
+        setAwayAsk({ parent: awayParent, parentIdentifier, about: menu.about, kind, revision: menu.revision, choice, choices: menu.away });
       }
       return;
     }
@@ -2034,7 +2056,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The diagram is of the whole case, or of one argument package (A5 of the
   // ACP plan): the Case Explorer's row for it is the selected one, whatever
   // showed it.
-  const shownPackage = diagram?.package ?? null;
   useEffect(() => setExplorerSelected(shownPackage ?? FILE_ROW), [shownPackage]);
   /** The file's row shows the whole case, an argument package's or a contract module's row that diagram (R30); another row is only selected. */
   const chooseExplorerRow = (row: string | null) => {
@@ -2053,20 +2074,43 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return true;
     },
   });
-  const menuModule = packages.find((item) => item.id === explorerMenuRow && item.kind === 'ArgumentPackage') ?? null;
+  // A contract module the view draws is renamed and removed as a module is (W73).
+  const menuModule =
+    packages.find((item) => item.id === explorerMenuRow && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens))) ??
+    null;
+  const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
   const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
   const [moduleAsk, setModuleAsk] = useState<ModuleAsk | null>(null);
   const chooseExplorerMenu = (id: string) => {
     const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage')?.id ?? null;
-    if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: menuModule?.id ?? shownModule, name: freshModuleName(t('newModuleName'), packages) });
-    else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '' });
+    const beside = menuContract ? null : (menuModule?.id ?? null);
+    if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: freshModuleName(t('newModuleName'), packages) });
+    else if (id === NEW_CONTRACT_MODULE)
+      void contractParticipants().then((answer) => {
+        if (answer) setContractAsk({ name: freshModuleName(t('newContractModuleName'), packages), modules: answer.modules });
+      });
+    else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
-      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null));
+      void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
+  };
+  // A new contract module being named and given its modules (W71).
+  const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
+  useEffect(() => {
+    setContractAsk(null);
+  }, [opened]);
+  /** The contract module dialog's answer: the contract module made is shown; a refusal is said in the dialog. */
+  const contractDone = async (name: string, chosen: string[]): Promise<string | null> => {
+    const modules = chosenNames(contractAsk?.modules ?? [], chosen);
+    const answer = await addContractModuleWith(name, chosen, modules, (before, next) => followEdit(before, next, null, null));
+    if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
+    setContractAsk(null);
+    if (answer.element) void showPackage(answer.element);
+    return null;
   };
   /** The module dialog's answer: a new module is shown; a refusal is said on the field. */
   const moduleDone = async (ask: ModuleAsk, name: string): Promise<string | null> => {
     const shownAfter: EditShown = (before, next) => followEdit(before, next, null, null);
-    const answer = ask.mode === 'add' ? await addModuleWith(ask.beside, name, shownAfter) : await renameModuleWith(ask.id, name, shownAfter);
+    const answer = ask.mode === 'add' ? await addModuleWith(ask.beside, name, shownAfter) : await renameModuleWith(ask.id, name, shownAfter, ask.contract ?? false);
     if (answer.outcome === 'refused' && answer.code) return refusalText(answer.code, null, t);
     setModuleAsk(null);
     if (ask.mode === 'add' && answer.element) void showPackage(answer.element);
@@ -2816,7 +2860,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           onAction={(id) => chooseExplorerMenu(String(id))}
                         >
                           <MenuItem id={NEW_MODULE}>{t('newModule')}</MenuItem>
-                          {menuModule && <MenuItem id={RENAME_MODULE}>{t('renameModule')}</MenuItem>}
+                          <MenuItem id={NEW_CONTRACT_MODULE}>{t('newContractModule')}</MenuItem>
+                          {menuModule && <MenuItem id={RENAME_MODULE}>{t(menuContract ? 'renameContractModule' : 'renameModule')}</MenuItem>}
                           {menuModule && <MenuSeparator />}
                           {menuModule && (
                             <MenuItem
@@ -2825,7 +2870,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               unavailable={menuModule.removalRefusal !== null}
                               note={menuModule.removalRefusal ? refusalText(menuModule.removalRefusal, null, t) : undefined}
                             >
-                              {t('removeModule')}
+                              {t(menuContract ? 'removeContractModule' : 'removeModule')}
                             </MenuItem>
                           )}
                         </ContextMenu>
@@ -3158,7 +3203,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onAction={(id) => chooseMenu(String(id))}
           >
             {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
-            {addMenu?.parent &&
+            {(addMenu?.parent || addMenu?.awayParent) &&
               !moving &&
               awayItems(addMenu.away?.kinds ?? [], t).map((item) => (
                 <MenuItem key={`${AWAY}${item.kind}`} id={`${AWAY}${item.kind}`}>
@@ -3399,6 +3444,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
         {hasFile && <ModuleDialog ask={moduleAsk} t={t} onCancel={() => setModuleAsk(null)} onDone={moduleDone} />}
+        {hasFile && <ContractModuleDialog ask={contractAsk} t={t} onCancel={() => setContractAsk(null)} onDone={contractDone} />}
         {hasFile && (
           <AwayDialog
             ask={awayAsk}
