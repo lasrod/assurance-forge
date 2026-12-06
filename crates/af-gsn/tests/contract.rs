@@ -262,6 +262,27 @@ fn r29_several_tags_mark_the_goal_only_when_every_one_says_true() {
     assert!(node(&shown, "g").undeveloped);
     assert!(!node(&shown, "g").supported_by_contract);
     assert_eq!(codes(&shown, "g"), vec![Code::ContractMarkNotDrawn]);
+
+    // One tag whose content says `true` in one language and `false` in
+    // another, or says nothing: every value of it counts.
+    for content in [
+        r#"<content><value lang="en" content="true"/><value lang="ja" content="false"/></content>"#,
+        "",
+    ] {
+        let tag = format!(
+            r#"<taggedValue xmi:id="tv_g"><key><value content="{SUPPORTED_BY_CONTRACT_KEY}"/></key>{content}</taggedValue>"#
+        );
+        let document = case(&element(
+            "Claim",
+            "g",
+            r#" assertionDeclaration="needsSupport""#,
+            &tag,
+        ));
+        let shown = view(&document, "en");
+        assert!(node(&shown, "g").undeveloped, "{content}");
+        assert!(!node(&shown, "g").supported_by_contract, "{content}");
+        assert_eq!(codes(&shown, "g"), vec![Code::ContractMarkNotDrawn]);
+    }
 }
 
 // ===== Setting and clearing (W70) =====
@@ -667,4 +688,62 @@ fn af_gsn_020_is_found_once_however_many_lines_support_the_goal() {
         found,
         vec![(Rule::ContractGoalSupported, vec!["g".to_owned()])]
     );
+}
+
+#[test]
+fn r29_a_counter_goal_s_tag_is_kept_and_not_drawn() {
+    // A counter goal declared `needsSupport` with the tag: the editor never
+    // sets it (AF-EDIT-078), so the view does not draw it either. Drawn
+    // undeveloped, as R3 reads the declaration, with AF-VIEW-023.
+    let document = case(&format!(
+        "{}{}{}",
+        element("Claim", "g", "", ""),
+        element(
+            "Claim",
+            "cg",
+            r#" assertionDeclaration="needsSupport""#,
+            &contract_tag("cg", SUPPORTED_BY_CONTRACT_VALUE)
+        ),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ch" source="cg" target="g" isCounter="true"><name content="ch"/></argumentElement>"#
+    ));
+    let view = view(&document, "en");
+    let counter = node(&view, "cg");
+    assert_eq!(counter.kind, NodeKind::Goal);
+    assert!(counter.undeveloped && !counter.supported_by_contract);
+    assert_eq!(codes(&view, "cg"), vec![Code::ContractMarkNotDrawn]);
+    assert_eq!(tags(&document, "cg"), vec!["true".to_owned()]);
+}
+
+#[test]
+fn w26_marking_a_goal_with_a_tag_not_drawn_undeveloped_removes_the_tag() {
+    // An asserted goal with a `true` tag (AF-VIEW-023, as G3 of
+    // modular-contract-checks.sacm.xmi). Marked undeveloped it is declared
+    // `needsSupport`: kept, the tag would make R29 read it as to be
+    // supported by contract, so it goes, in the same undo step.
+    let mut document = case(&element(
+        "Claim",
+        "G3",
+        "",
+        &contract_tag("G3", SUPPORTED_BY_CONTRACT_VALUE),
+    ));
+    assert_eq!(
+        codes(&view(&document, "en"), "G3"),
+        vec![Code::ContractMarkNotDrawn]
+    );
+    let shown = view(&document, "en");
+    assert!(undeveloped_change(&document, &shown, "G3", true).expect("allowed"));
+    assert!(matches!(
+        set_undeveloped(&mut document, &shown, "G3", true),
+        Ok(TextSet::Changed(_))
+    ));
+    let after = view(&document, "en");
+    let g3 = node(&after, "G3");
+    assert!(g3.undeveloped && !g3.supported_by_contract);
+    assert!(codes(&after, "G3").is_empty());
+    assert!(tags(&document, "G3").is_empty());
+    assert_eq!(
+        declaration(&document, "G3"),
+        Some(AssertionDeclaration::NeedsSupport)
+    );
+    reads_back(&document);
 }

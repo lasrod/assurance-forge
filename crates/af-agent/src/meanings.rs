@@ -709,7 +709,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-023",
-        "The element carries the to-be-supported-by-contract tag (assuranceForge.gsn.supportedByContract), but the tag is not drawn: the element is not a goal declared needsSupport, or the tag's value is not true. The tag is kept as the file has it.",
+        "The element carries the to-be-supported-by-contract tag (assuranceForge.gsn.supportedByContract), but the tag is not drawn: the element is not a goal declared needsSupport, it is a counter goal, or the tag's value is not true. The tag is kept as the file has it.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

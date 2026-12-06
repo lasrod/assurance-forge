@@ -599,11 +599,13 @@ As decided:
       marked goal (away goals, module references, moves and connections
       included, context allowed) as well as the mark on a supported goal;
       AF-GSN-020 counting a contract reference's support; a counter goal
-      refused (MX7); the switch between the two marks both ways, and a
-      stray tag changed only by setting the mark; the menu item offered
+      refused (MX7); the switch between the two marks both ways, a stray
+      tag deleted by marking the goal undeveloped, and a counter goal's
+      tag not drawn (AF-VIEW-023); the menu item offered
       on every Goal it may mark, in a case of one module too, and not
       shown where it is refused, as the undeveloped item; the page's
-      `supportedByContract` required in format version 1; SCCG's
+      `supportedByContract` optional in format version 1, as pages
+      written before have none; SCCG's
       `undeveloped` true for it; the agent's tree row saying it only when
       true.
 

@@ -88,8 +88,8 @@ pub enum Code {
     /// not open (R28).
     ContractNotDrawn,
     /// AF-VIEW-023: a to-be-supported-by-contract tag that is not drawn: its
-    /// element is not a Goal declared `needsSupport`, or a value of the tag
-    /// is not `true` (R29).
+    /// element is not a Goal declared `needsSupport`, it is a counter goal,
+    /// or a value of the tag is not `true` (R29).
     ContractMarkNotDrawn,
 }
 
@@ -1535,12 +1535,19 @@ fn node(
 
     // R29 (MX18): the declaration `needsSupport` is the one slot both marks
     // share, and the tag says which. A citation's own tags are kept and not
-    // drawn (R12).
+    // drawn (R12). A counter goal is not marked (W70, AF-EDIT-078): no away
+    // goal repeats it (MX7), so no contract could take up its support.
     let mut supported_by_contract = false;
     if !element.is_citation() {
+        let counter = || {
+            builder
+                .edges
+                .iter()
+                .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == id)
+        };
         match contract_mark(element) {
             None => {}
-            Some(true) if kind == NodeKind::Goal && undeveloped => {
+            Some(true) if kind == NodeKind::Goal && undeveloped && !counter() => {
                 undeveloped = false;
                 supported_by_contract = true;
             }
@@ -1812,7 +1819,17 @@ fn contract_mark(element: SacmElement<'_>) -> Option<bool> {
     let mut values = element
         .tagged_values()
         .filter(|tag| first_content(tag.key()) == Some(SUPPORTED_BY_CONTRACT_KEY))
-        .map(|tag| first_content(tag.content()) == Some(SUPPORTED_BY_CONTRACT_VALUE))
+        // Every value of each tag, in every language it gives: one that is
+        // missing or says anything else marks nothing.
+        .map(|tag| {
+            tag.content().is_some_and(|content| {
+                !content.values().is_empty()
+                    && content
+                        .values()
+                        .iter()
+                        .all(|value| value.content() == Some(SUPPORTED_BY_CONTRACT_VALUE))
+            })
+        })
         .peekable();
     values.peek()?;
     Some(values.all(|value| value))

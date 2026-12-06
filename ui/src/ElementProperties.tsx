@@ -118,6 +118,23 @@ export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' |
   return details.undeveloped ? t('kindUndeveloped', { kind }) : kind;
 }
 
+/**
+ * The hint under the undeveloped checkbox, with the mark it shows. A Goal
+ * to be supported by contract that may be marked says marking replaces that
+ * mark (W26, W70); one that may not, being supported (AF-EDIT-022), says
+ * why, as any supported Goal does.
+ */
+export function undevelopedHint(details: Pick<ElementDetails, 'supported' | 'supportedByContract' | 'undevelopedRefusal'>, undeveloped: boolean): MessageKey {
+  if (details.supportedByContract && !undeveloped && details.undevelopedRefusal === null) return 'undevelopedContract';
+  if (!details.supported) return 'undevelopedHint';
+  return undeveloped ? 'undevelopedStale' : 'undevelopedSupported';
+}
+
+/** The hint under To be supported by contract: set from the goal's menu, or, on an away goal, the cited goal's mark, changed there (W62, MX4). */
+export function contractHint(details: Pick<ElementDetails, 'away'>): MessageKey {
+  return details.away ? 'supportedByContractAwayHint' : 'supportedByContractHint';
+}
+
 /** An end as the diagram names it: a node's GSN identifier, or the relationship's id. */
 export function endLabel(end: RelationshipEnd, t: T): string {
   if (end.identifier !== null) return end.identifier;
@@ -852,15 +869,7 @@ function ElementSection({
                 onChange={(event) => markUndeveloped(event.target.checked)}
               />
               <p className="datum-meta af-undeveloped-hint">
-                {t(
-                  details.supportedByContract && !undeveloped
-                    ? 'undevelopedContract'
-                    : !details.supported
-                      ? 'undevelopedHint'
-                      : undeveloped
-                        ? 'undevelopedStale'
-                        : 'undevelopedSupported',
-                )}
+                {t(undevelopedHint(details, undeveloped))}
               </p>
             </div>
           )}
@@ -868,7 +877,7 @@ function ElementSection({
           {details.supportedByContract && (
             <div className="af-text-property" data-testid="element-supported-by-contract">
               <span className="af-text-label">{t('propertySupportedByContract')}</span>
-              <p className="datum-meta">{t('supportedByContractHint')}</p>
+              <p className="datum-meta">{t(contractHint(details))}</p>
             </div>
           )}
           {/* The public decorator (R26, MX16): set and cleared from the node's menu. */}
