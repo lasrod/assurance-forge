@@ -73,6 +73,46 @@ export interface DiagramNode {
   sacm?: Sacm;
   /** With modules chosen: the view a click on part of it opens. */
   opens?: Opens;
+  /** With evidence locations chosen (X7, DX15): its locations as the case writes them; a link only for a web address (locations.ts). */
+  locations?: string[];
+  /** With problems chosen (X7, DX16): the index in `problems` of each that names it. */
+  problems?: number[];
+  /** With review findings chosen (X7, DX16): the index in `findings` of each on it. */
+  findings?: number[];
+  /** Where the mark of its problems and findings is centred, on a node with either (X7). */
+  mark?: [number, number];
+}
+
+/** A value a problem's words take (X7): the app's `ArgumentValue`. */
+export type ProblemValue = { type: 'text'; value: string } | { type: 'count'; value: number };
+
+/** An element a problem names (X7): its SACM id, and its identifier and kind where the diagram draws it. */
+export interface ProblemElement {
+  id: string;
+  identifier?: string;
+  kind?: Kind;
+}
+
+/** A problem of the list at the revision exported (X7, DX16): codes the viewer words as the app does (DX23). */
+export interface Problem {
+  code: string;
+  severity: 'error' | 'warning';
+  /** The requirement it enforces, a code. */
+  requirement?: string;
+  arguments: { name: string; value: ProblemValue }[];
+  elements: ProblemElement[];
+}
+
+/** An open finding of the review (X7, DX16): never who filed it. */
+export interface Finding {
+  id: string;
+  /** The SACM id of its node. */
+  node: string;
+  guidelines: { id: string; title?: string }[];
+  problem: string;
+  repair?: string;
+  /** Its node, or a guideline it cites, has changed since it was filed. */
+  stale?: boolean;
 }
 
 /** An argument package a view is of. */
@@ -159,6 +199,10 @@ export interface DiagramData {
   edges?: Edge[];
   /** In the website kit (X5): the faces it is drawn with. */
   fonts?: Font[];
+  /** With problems chosen (X7): the list's errors and warnings on the nodes drawn. */
+  problems?: Problem[];
+  /** With review findings chosen (X7): the open findings on the nodes drawn. */
+  findings?: Finding[];
 }
 
 /** Why data is not read: not this format, or another major of it; or, in the kit (X5), not loaded. */
@@ -199,6 +243,37 @@ export function viewsOf(data: DiagramData): DiagramView[] {
 /** The glossary `data` carries, empty when the glossary was not chosen. */
 export function glossaryOf(data: DiagramData): Term[] {
   return Array.isArray(data.glossary) ? data.glossary.filter((term) => isObject(term) && typeof term.value === 'string') : [];
+}
+
+/** The problems `data` carries (X7), each one the viewer can word: none when they were not chosen. */
+export function problemsOf(data: DiagramData): (Problem | null)[] {
+  if (!Array.isArray(data.problems)) return [];
+  return data.problems.map((problem) =>
+    isObject(problem) && typeof problem.code === 'string' && (problem.severity === 'error' || problem.severity === 'warning') && Array.isArray(problem.arguments) && Array.isArray(problem.elements)
+      ? problem
+      : null,
+  );
+}
+
+/** The findings `data` carries (X7), each one the viewer can show: none when they were not chosen. */
+export function findingsOf(data: DiagramData): (Finding | null)[] {
+  if (!Array.isArray(data.findings)) return [];
+  return data.findings.map((finding) =>
+    isObject(finding) && typeof finding.id === 'string' && typeof finding.problem === 'string' && Array.isArray(finding.guidelines) ? finding : null,
+  );
+}
+
+/** What `node` has on it (X7): the problems and findings of the lists that its indices name, in their order; and the worst severity of all, a finding a warning as in the app's list (FI10). */
+export function onNode(
+  node: Pick<DiagramNode, 'problems' | 'findings'>,
+  problems: readonly (Problem | null)[],
+  findings: readonly (Finding | null)[],
+): { problems: Problem[]; findings: Finding[]; worst: 'error' | 'warning' | null } {
+  const pick = <T>(indices: unknown, list: readonly (T | null)[]): T[] =>
+    Array.isArray(indices) ? indices.map((index) => (Number.isInteger(index) ? list[index as number] : null)).filter((each): each is T => each !== null && each !== undefined) : [];
+  const on = { problems: pick(node.problems, problems), findings: pick(node.findings, findings) };
+  const worst = on.problems.some((problem) => problem.severity === 'error') ? 'error' : on.problems.length > 0 || on.findings.length > 0 ? 'warning' : null;
+  return { ...on, worst };
 }
 
 /** The text of `term` as a title shows it: its name, or its value when it has none (T4). */

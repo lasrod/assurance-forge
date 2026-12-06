@@ -131,6 +131,80 @@ pub struct Reading {
     pub glossary: Option<Glossary>,
     /// Each node's SACM class and assertion declaration, by its SACM id.
     pub sacm: Option<std::collections::HashMap<String, Sacm>>,
+    /// Each piece of evidence's locations (X7, DX15), by its SACM id, as
+    /// written: the viewer makes a link only of a web address.
+    pub locations: Option<std::collections::HashMap<String, Vec<String>>>,
+    /// The problem list's errors and warnings at the revision exported (X7,
+    /// DX16), each a code the viewer words.
+    pub problems: Option<Vec<Problem>>,
+    /// The review's open findings (X7, DX16), without who filed them.
+    pub findings: Option<Vec<Finding>>,
+}
+
+/// A problem as the data carries it (X7, DX16): its code and arguments,
+/// which the viewer words as the app does (DX23), and the elements it names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    /// Such as `AF-GSN-010`.
+    pub code: String,
+    /// The requirement it enforces, a code: `GSN3-CORE-014`.
+    pub requirement: Option<String>,
+    pub severity: Severity,
+    /// The values its words take, by name.
+    pub arguments: Vec<(String, Argument)>,
+    /// What it is about, the first the one to show.
+    pub elements: Vec<Named>,
+}
+
+/// How much a problem matters: an export carries errors and warnings only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+impl Severity {
+    /// The code the data writes.
+    pub fn code(self) -> &'static str {
+        match self {
+            Severity::Error => "error",
+            Severity::Warning => "warning",
+        }
+    }
+}
+
+/// A value of a problem's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Argument {
+    Text(String),
+    Count(u64),
+}
+
+/// An element a problem names: its SACM id, and its identifier and kind
+/// where the diagram draws it, or a module's identifier (MX5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub id: String,
+    pub identifier: Option<String>,
+    pub kind: Option<NodeKind>,
+}
+
+/// An open finding of the review (X7, DX16): what it says and the guidelines
+/// it cites, never who filed it, when, or with what (names are personal
+/// data; DL18).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    /// `F1`, `F2`, …
+    pub id: String,
+    /// The SACM id of its node.
+    pub node: String,
+    /// Each guideline it cites, with its title in the catalogue.
+    pub guidelines: Vec<(String, Option<String>)>,
+    pub problem: String,
+    pub repair: Option<String>,
+    /// Its node, or a guideline it cites, has changed since it was filed
+    /// (FI4).
+    pub stale: bool,
 }
 
 /// The case's glossary as an export reads it.
@@ -177,17 +251,45 @@ fn utf16(text: &str, at: usize) -> usize {
         .map_or(0, |before| before.encode_utf16().count())
 }
 
+/// What the data says of each node's problems and findings (X7): the index
+/// in the data's `problems` and `findings` of each that names it, by its
+/// SACM id.
+#[derive(Default)]
+struct OnNodes {
+    problems: std::collections::HashMap<String, Vec<usize>>,
+    findings: std::collections::HashMap<String, Vec<usize>>,
+}
+
+/// Where a node's problem mark is centred (X7, as the canvas's PL4): the top
+/// right corner of its shape; on an ellipse or a circle, the point of the
+/// curve half way round to the right; on a dome, its right side where the
+/// arch meets it.
+fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
+    let r = drawn.shape.rect;
+    let (x, y) = match drawn.shape.kind {
+        af_layout::ShapeKind::Ellipse | af_layout::ShapeKind::Circle => (
+            r.x + r.width / 2.0 * (1.0 + std::f32::consts::FRAC_1_SQRT_2),
+            r.y + r.height / 2.0 * (1.0 - std::f32::consts::FRAC_1_SQRT_2),
+        ),
+        af_layout::ShapeKind::Dome { height } => (r.x + r.width, r.y + height.min(r.height)),
+        _ => (r.x + r.width, r.y),
+    };
+    json!([round(x), round(y)])
+}
+
 /// The drawing, nodes and outline of `shown` drawn as `drawing` (DX11 b),
 /// with what `reading` chooses; `glossary` gives each term's index in the
-/// data's glossary, and `views` the argument packages the page shows, which
-/// an away element's compartment, a module reference and another package's
-/// name open (X4), each `true` for its architecture view (CA9), which a
-/// symbol of a module of modules opens.
+/// data's glossary, `on_nodes` each node's problems and findings (X7), and
+/// `views` the argument packages the page shows, which an away element's
+/// compartment, a module reference and another package's name open (X4),
+/// each `true` for its architecture view (CA9), which a symbol of a module
+/// of modules opens.
 fn view_data(
     shown: &Shown<'_>,
     drawing: &Element,
     reading: &Reading,
     glossary: &std::collections::HashMap<&str, usize>,
+    on_nodes: &OnNodes,
     views: &[(&str, bool)],
 ) -> Map<String, Value> {
     let (view, diagram) = (shown.view, shown.diagram);
@@ -299,6 +401,26 @@ fn view_data(
         }
         if let Some(opens) = opens(drawn, views) {
             entry.insert("opens".into(), opens);
+        }
+        // X7: its evidence locations as written, and the problems and
+        // findings on it, by their index in the data's lists, with where
+        // the mark of the worst of them goes.
+        if let Some(locations) = reading
+            .locations
+            .as_ref()
+            .and_then(|each| each.get(&node.id))
+            .filter(|locations| !locations.is_empty())
+        {
+            entry.insert("locations".into(), json!(locations));
+        }
+        if let Some(found) = on_nodes.problems.get(&node.id) {
+            entry.insert("problems".into(), json!(found));
+        }
+        if let Some(found) = on_nodes.findings.get(&node.id) {
+            entry.insert("findings".into(), json!(found));
+        }
+        if on_nodes.problems.contains_key(&node.id) || on_nodes.findings.contains_key(&node.id) {
+            entry.insert("mark".into(), mark_point(drawn));
         }
         nodes.push(Value::Object(entry));
     }
@@ -456,7 +578,12 @@ fn module_data(module: &Module) -> Value {
 /// - `module`: the argument package `main` is of, when it is one;
 /// - `glossary`: with the glossary chosen, the terms the diagrams use;
 /// - `modules`: with modules chosen, each other argument package as a view
-///   of its own: its module, title, drawing, nodes and outline.
+///   of its own: its module, title, drawing, nodes and outline;
+/// - `problems` and `findings`: with them chosen (X7, DX16), the problem
+///   list's errors and warnings that name a node drawn, as codes, and the
+///   review's open findings on a node drawn, without who filed them; each
+///   node names those on it by index, with where its mark goes, and, with
+///   evidence locations chosen (DX15), carries its locations as written.
 ///
 /// Each of `drawings` is the drawing of the diagram at its place in `main`
 /// then `modules`.
@@ -494,6 +621,50 @@ pub fn data(
                 .map(|module| (module.id.as_str(), each.architecture))
         })
         .collect();
+    // X7: the problems and findings on a node some view draws, each listed
+    // once, in the list's order, and on each node it names.
+    let drawn: std::collections::HashSet<&str> = shown
+        .iter()
+        .flat_map(|each| &each.diagram.nodes)
+        .map(|node| node.id.as_str())
+        .collect();
+    let problems: Vec<&Problem> = reading
+        .problems
+        .iter()
+        .flatten()
+        .filter(|problem| {
+            problem
+                .elements
+                .iter()
+                .any(|element| drawn.contains(element.id.as_str()))
+        })
+        .collect();
+    let findings: Vec<&Finding> = reading
+        .findings
+        .iter()
+        .flatten()
+        .filter(|finding| drawn.contains(finding.node.as_str()))
+        .collect();
+    let mut on_nodes = OnNodes::default();
+    for (at, problem) in problems.iter().enumerate() {
+        let mut named = std::collections::HashSet::new();
+        for element in &problem.elements {
+            if drawn.contains(element.id.as_str()) && named.insert(element.id.as_str()) {
+                on_nodes
+                    .problems
+                    .entry(element.id.clone())
+                    .or_default()
+                    .push(at);
+            }
+        }
+    }
+    for (at, finding) in findings.iter().enumerate() {
+        on_nodes
+            .findings
+            .entry(finding.node.clone())
+            .or_default()
+            .push(at);
+    }
     let mut out = Map::new();
     out.insert("format".into(), json!(FORMAT));
     out.insert("version".into(), json!(VERSION));
@@ -504,7 +675,14 @@ pub fn data(
     out.insert("language".into(), json!(language));
     let empty = Element::new("svg");
     let drawing = |at: usize| drawings.get(at).unwrap_or(&empty);
-    out.extend(view_data(main, drawing(0), reading, &index, &views));
+    out.extend(view_data(
+        main,
+        drawing(0),
+        reading,
+        &index,
+        &on_nodes,
+        &views,
+    ));
     if let Some(module) = &main.module {
         out.insert("module".into(), module_data(module));
     }
@@ -527,12 +705,25 @@ pub fn data(
             .collect();
         out.insert("glossary".into(), Value::Array(terms));
     }
+    if reading.problems.is_some() {
+        out.insert(
+            "problems".into(),
+            Value::Array(problems.iter().map(|each| problem_data(each)).collect()),
+        );
+    }
+    if reading.findings.is_some() {
+        out.insert(
+            "findings".into(),
+            Value::Array(findings.iter().map(|each| finding_data(each)).collect()),
+        );
+    }
     if !modules.is_empty() {
         let views: Vec<Value> = modules
             .iter()
             .enumerate()
             .map(|(at, shown)| {
-                let mut entry = view_data(shown, drawing(at + 1), reading, &index, &views);
+                let mut entry =
+                    view_data(shown, drawing(at + 1), reading, &index, &on_nodes, &views);
                 if let Some(module) = &shown.module {
                     entry.insert("module".into(), module_data(module));
                 }
@@ -540,6 +731,77 @@ pub fn data(
             })
             .collect();
         out.insert("modules".into(), Value::Array(views));
+    }
+    Value::Object(out)
+}
+
+/// A problem as the data carries it (X7): codes, the arguments its words
+/// take and the elements it names, which the viewer words as the app does
+/// (DX23).
+fn problem_data(problem: &Problem) -> Value {
+    let arguments: Vec<Value> = problem
+        .arguments
+        .iter()
+        .map(|(name, value)| {
+            let value = match value {
+                Argument::Text(text) => json!({ "type": "text", "value": text }),
+                Argument::Count(count) => json!({ "type": "count", "value": count }),
+            };
+            json!({ "name": name, "value": value })
+        })
+        .collect();
+    let elements: Vec<Value> = problem
+        .elements
+        .iter()
+        .map(|element| {
+            let mut entry = Map::new();
+            entry.insert("id".into(), json!(element.id));
+            if let Some(identifier) = &element.identifier {
+                entry.insert("identifier".into(), json!(identifier));
+            }
+            if let Some(kind) = element.kind {
+                entry.insert("kind".into(), json!(kind_code(kind)));
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    let mut out = Map::new();
+    out.insert("code".into(), json!(problem.code));
+    out.insert("severity".into(), json!(problem.severity.code()));
+    if let Some(requirement) = &problem.requirement {
+        out.insert("requirement".into(), json!(requirement));
+    }
+    out.insert("arguments".into(), Value::Array(arguments));
+    out.insert("elements".into(), Value::Array(elements));
+    Value::Object(out)
+}
+
+/// An open finding as the data carries it (X7): its id, the guidelines it
+/// cites with their titles, what is wrong and how to repair it, and
+/// whether it has gone stale; never who filed it or when.
+fn finding_data(finding: &Finding) -> Value {
+    let guidelines: Vec<Value> = finding
+        .guidelines
+        .iter()
+        .map(|(id, title)| {
+            let mut entry = Map::new();
+            entry.insert("id".into(), json!(id));
+            if let Some(title) = title {
+                entry.insert("title".into(), json!(title));
+            }
+            Value::Object(entry)
+        })
+        .collect();
+    let mut out = Map::new();
+    out.insert("id".into(), json!(finding.id));
+    out.insert("node".into(), json!(finding.node));
+    out.insert("guidelines".into(), Value::Array(guidelines));
+    out.insert("problem".into(), json!(finding.problem));
+    if let Some(repair) = &finding.repair {
+        out.insert("repair".into(), json!(repair));
+    }
+    if finding.stale {
+        out.insert("stale".into(), json!(true));
     }
     Value::Object(out)
 }
@@ -604,8 +866,14 @@ pub(crate) fn themed_colours(root: &str, any: &str, chosen: impl Fn(&str) -> Str
     let properties = |theme: Theme| {
         let c = theme.colours();
         format!(
-            "--af-ground:{};--af-fill:{};--af-line:{};--af-text:{};--af-secondary:{};--af-module:{}",
-            c.ground, c.fill, c.line, c.text, c.secondary, c.module
+            "--af-ground:{};--af-fill:{};--af-line:{};--af-text:{};--af-secondary:{};--af-module:{};{}",
+            c.ground,
+            c.fill,
+            c.line,
+            c.text,
+            c.secondary,
+            c.module,
+            status(theme)
         )
     };
     let light = properties(Theme::Light);
@@ -616,8 +884,22 @@ pub(crate) fn themed_colours(root: &str, any: &str, chosen: impl Fn(&str) -> Str
          @media (prefers-color-scheme:dark){{{root}{{{dark}}}}}\
          {as_light}{{color-scheme:light;{light}}}\
          {as_dark}{{color-scheme:dark;{dark}}}\
-         @media (forced-colors:active){{{root},{any}{{--af-ground:Canvas;--af-fill:Canvas;--af-line:CanvasText;--af-text:CanvasText;--af-secondary:CanvasText;--af-module:Canvas}}}}"
+         @media (forced-colors:active){{{root},{any}{{--af-ground:Canvas;--af-fill:Canvas;--af-line:CanvasText;--af-text:CanvasText;--af-secondary:CanvasText;--af-module:Canvas;--af-error:Mark;--af-on-error:MarkText;--af-warning:Mark;--af-on-warning:MarkText}}}}"
     )
+}
+
+/// The problem marks' colours in `theme` (X7, as the canvas's PL4): the
+/// status colours the app draws them in, copied as values (DX20), and a
+/// glyph that reads on each.
+fn status(theme: Theme) -> &'static str {
+    match theme {
+        Theme::Light => {
+            "--af-error:#ad3328;--af-on-error:#ffffff;--af-warning:#79500a;--af-on-warning:#ffffff"
+        }
+        Theme::Dark => {
+            "--af-error:#ffa394;--af-on-error:#0a0d12;--af-warning:#f4c56d;--af-on-warning:#0a0d12"
+        }
+    }
 }
 
 /// Whether `text` holds `needle`, ignoring ASCII case.
