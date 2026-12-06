@@ -1414,10 +1414,20 @@
     {
       "id": "AF-MOD-010",
       "title": "Architecture view",
-      "description": "An architecture view shows the case's modules and the relationships between them.",
-      "status": "planned",
+      "description": "An architecture view shows the case's modules and contract modules and the relationships between them, as GSN's modular extension draws them: support, context or both, either way, through away elements, direct relationships, module references and contracts, with the interface each goes through. It is derived and read-only: one for the whole case, from its row in the Case Explorer, and one for each module that holds modules. A click on a module opens its argument, or the architecture view of a module that holds modules. It is exported as an SVG and in the interactive page.",
+      "status": "available",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-gsn/tests/architecture.rs::the_whole_case_shows_its_top_level_modules_and_contracts_in_document_order",
+        "crates/af-gsn/tests/architecture.rs::through_a_contract_its_top_goal_s_module_is_supported_by_it_and_it_by_its_lower_goals_modules",
+        "crates/af-layout/tests/architecture.rs::every_view_of_the_fixtures_is_valid_geometry_and_the_same_every_time",
+        "crates/af-layout/tests/architecture.rs::interface_connectors_sit_where_a_line_goes_through_an_interface",
+        "crates/af-api/tests/core.rs::k3_the_architecture_view_is_shown_of_the_case_or_a_module_of_modules",
+        "crates/af-api/tests/export.rs::k3_every_module_s_export_has_each_module_of_modules_architecture_view",
+        "crates/af-api/tests/export.rs::k3_the_page_carries_architecture_views_that_symbols_and_references_open",
+        "ui/e2e/architecture.spec.ts::the case’s row shows the whole case’s architecture view, read-only, and a symbol opens its module",
+        "ui/e2e/architecture.spec.ts::a mixed module’s row shows its argument, and its menu its architecture view"
+      ],
       "docs": [
         "docs/roadmap/modular-contracts.md"
       ]
@@ -1425,15 +1435,15 @@
     {
       "id": "AF-MOD-103",
       "title": "A module holding modules",
-      "description": "A module is made inside another from the Case Explorer, and a module holds either an argument or modules, never both: a file that mixes them is drawn as it is and said in the problem list. Drawing a module that holds modules as one, with the modules it holds, is still to come.",
-      "status": "in-progress",
+      "description": "A module is made inside another from the Case Explorer, and a module holds either an argument or modules, never both: a file that mixes them is drawn as it is and said in the problem list. A module that holds modules is drawn as its architecture view, with the modules it holds.",
+      "status": "available",
       "milestone": "later",
       "tests": [
         "crates/af-gsn/tests/nested_modules.rs::a_module_is_added_inside_a_module_of_modules_and_reads_back",
         "crates/af-gsn/tests/nested_modules.rs::no_node_is_added_to_a_package_that_holds_modules",
         "crates/af-gsn/tests/nested_modules.rs::a_module_is_not_added_to_a_package_that_holds_an_argument",
         "crates/af-gsn/tests/nested_modules.rs::a_file_that_mixes_them_is_drawn_as_it_is_with_sacm_pkg_001",
-        "ui/e2e/nested-modules.spec.ts::a module of modules opens no argument view, and New Module… on its row adds one inside it",
+        "ui/e2e/nested-modules.spec.ts::a module of modules opens its architecture view, and New Module… on its row adds one inside it",
         "ui/e2e/nested-modules.spec.ts::a file that mixes them is drawn as it is, says SACM-PKG-001, and takes neither a node nor a module there"
       ],
       "docs": [

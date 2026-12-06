@@ -23,6 +23,7 @@
       "items": { "$ref": "#/$defs/row" }
     },
     "module": { "$ref": "#/$defs/module", "description": "The argument package the diagram is of; absent for the whole case." },
+    "architecture": { "const": true, "description": "The diagram is the architecture view of its module or of the whole case (contracts plan CA9): its nodes are module and contract symbols. Absent for an argument view." },
     "glossary": {
       "type": "array",
       "description": "With the glossary chosen (X4): the terms of the case's glossary the diagrams use, in the glossary's order. A node's terms name them by index.",
@@ -53,7 +54,7 @@
       "properties": {
         "id": { "type": "string", "description": "The SACM id." },
         "element": { "type": "string", "description": "The id of the node's <g> in the drawing." },
-        "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "moduleReference", "contractReference", "neutral"] },
+        "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "moduleReference", "contractReference", "neutral", "module", "contract"] },
         "identifier": { "type": "string", "description": "The GSN identifier." },
         "name": { "type": "string" },
         "statement": { "type": "string", "description": "The node's description: its statement as T3 reads it in the export's language. Only with descriptions chosen (X4)." },
@@ -85,11 +86,12 @@
         },
         "opens": {
           "type": "object",
-          "description": "With modules chosen (X4): the view a click on part of the node opens: an away element's compartment, a module reference's tab and module identifier, or the name of the other package a node belongs to. Only a view the data holds.",
+          "description": "With modules chosen (X4): the view a click on part of the node opens: an away element's compartment, a module reference's tab and module identifier, the name of the other package a node belongs to, or a symbol of an architecture view, all of it (CA13). Only a view the data holds.",
           "required": ["package", "areas"],
           "properties": {
             "package": { "type": "string", "description": "The SACM id of the argument package whose view opens: the data's module or one of its modules." },
             "select": { "type": "string", "description": "The SACM id of the node selected there: the element an away element repeats, or the node itself." },
+            "architecture": { "const": true, "description": "The package's architecture view opens (CA9): a module of modules' symbol, or a module reference to a module of modules with no argument." },
             "areas": { "type": "array", "description": "Where a click opens it.", "items": { "$ref": "#/$defs/box" } }
           }
         }
@@ -146,6 +148,7 @@
       "required": ["module", "title", "drawing", "nodes", "outline"],
       "properties": {
         "module": { "$ref": "#/$defs/module" },
+        "architecture": { "const": true, "description": "The module's architecture view (CA9), beside its argument view when it has one." },
         "title": { "type": "string", "description": "The diagram's title, in the interface's words." },
         "drawing": { "$ref": "#/$defs/element" },
         "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },

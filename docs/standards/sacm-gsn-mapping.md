@@ -317,9 +317,12 @@ package tagged as the module's own argument and over writing mixed packages.
 The gap is row 19.
 
 **Built 6 December 2026 (modular plan M10):** R32, W75 and W76, W57 and W9
-amended, and AF-EDIT-086 and 087. Until the architecture view is built
-(contracts plan CA9, K3), a module of modules that holds no argument opens no
-view: its Case Explorer row ("Modules") says so in the status when chosen.
+amended, and AF-EDIT-086 and 087. Since the architecture view was built
+(contracts plan CA9, K3, 6 December 2026), a module of modules that holds no
+argument opens its architecture view from its Case Explorer row ("Modules")
+and from a module reference naming it; a mixed one opens its argument there,
+and its architecture view from the row's menu. See [The architecture
+view](#the-architecture-view-ca9-to-ca11-k3).
 
 ### Identifiers per module (decided 2026-12-05)
 
@@ -567,7 +570,7 @@ E10) carries only its own code.
 | R29 | A `Claim` drawn as a Goal by R2 or R3, not a citation (R12 first) and not a counter goal (the source of a challenge, E5), declared `needsSupport`, with one or more `TaggedValue`s `assuranceForge.gsn.supportedByContract`, every value `true` | A Goal with the **to-be-supported-by-contract decorator** in place of the undeveloped diamond: a miniature contract module symbol, a rectangle with two equal tabs adjoining it at its top left, above, and its bottom right, below (Table 1:4-1's contract symbol), unshaded, attached centrally immediately below the goal; its lines leave from the bottom of the symbol, as from the diamond. With R13's mark, Table 1:4-1's combined decorator: the uninstantiated triangle drawn over the symbol about the centre the diamond would have. An away goal citing such a goal shows its mark (R19), as it shows the undeveloped one (MX4). A tag on anything else, an element not drawn as a Goal declared `needsSupport`, a counter goal (W70 never marks one, AF-EDIT-078) or a value that is not `true`, is kept as the file has it and not drawn, code AF-VIEW-023: the element is drawn by the other rules, a `needsSupport` Goal undeveloped by R3 | Decided by the user on 3 December 2026 (modular plan MX18 a); built 6 December 2026 (M9). The key and its value, proposed in MX18, are now the attribute table's | GSN v3 Table 1:4-1 (page 35): the decorator "denotes that support for the claim presented by the attached goal is intended to be provided from an argument in another module linked by an as-yet-undisclosed contract"; it "can only be applied to goal elements", "can be used in conjunction with the 'to be instantiated' decorator", "is mutually exclusive with the 'to be developed' annotation" and "cannot be used within a contract module"; it is drawn "attached centrally immediately below the goal". Attribute table: `needsSupport` + TaggedValue. `modular-contract.sacm.xmi` reads strictly with no diagnostic, `modular-contract-checks.sacm.xmi` with AF-VIEW-023 three times. [To be supported by contract](#to-be-supported-by-contract-r29-w70) below |
 | R30 | An `ArgumentPackageBinding` R15 does not keep out: one not held, at any depth, in an `ArgumentPackageInterface`, an `AssuranceCasePackageInterface` or an `AssuranceCasePackageBinding` | A **contract module**: a module of its own, its diagram opened from its Case Explorer row ("Contract module") and from a contract reference naming it (R28). Its elements are read by the ordinary rules in that module: its citations are away elements (R19 to R23, R25), read through the participants' interfaces (R20, MX9), with the lines from them drawn as the file says (Table 1:4-2; AF-GSN-014 leaves them out); its relationships are SupportedBy and InContextOf; an element of its own that is no citation is drawn by R2 to R11, libSACM's SACM-PKG-001 kept in the problem list (CA4). In the whole case its elements are nodes like any package's. It is made, given its away elements, renamed and removed by W71 to W74 (K2). Its module identifier is its contract identifier (R28): the away elements citing into it, its ACPs' labels and the agent name it so. What it may not hold is reported by AF-GSN-021 to 024 | Decided by the user on 5 December 2026 (contracts plan CA1, CA5, accepted as a set); built 6 December 2026 (K1; made and edited, K2). The number, the Case Explorer's "Contract module", and the contract identifier as its module identifier, proposed with K1 | Mapping table [M], ContractModule; GSN v3 §1:4.7.2: "a special type of module that controls the relationship between argument module interfaces using arguments"; §1:4.3.5 and §2:9.4: drawn in the argument-view notation; SACM 2.3 §11.5. `contract.sacm.xmi` reads strictly with no diagnostic and writes back unchanged. [Contract modules](#contract-modules-r30-r31) below |
 | R31 | An away goal (R19) in a contract module (R30) citing a goal R29 marks | Drawn without the to-be-supported-by-contract decorator, which R19 would repeat: the contract module is where that support is given. The undeveloped mark is still repeated (R19, MX4) | Proposed with K1 (6 December 2026), not decided | GSN v3 Table 1:4-1, page 35: the decorator "cannot be used within a contract module"; Figure 2:9-1 draws the top away goal of a contract module with no decorator. Repeated, it would make every such contract module AF-GSN-022 |
-| R32 | An `ArgumentPackage` holding an `ArgumentPackage`, its content counted as libSACM's SACM-PKG-001 counts it: any child but a contained interface or binding (D-PKG-HOMOG) | A **module of modules**. With nothing else it holds no argument: its Case Explorer row is "Modules" and opens no argument view (its architecture view waits for the contracts plan's K3, CA9); a module reference naming it (R27) does not open; the SVG export of every module and the interactive page (X4) have no view of it; the away dialog does not list it, while a citation through its interface (§1:4.6.5) and a module reference naming it are read as any. Holding elements of its own as well (a **mixed** package), it is drawn as it is: its row is "Argument and modules" and opens its argument, every module it holds opens its own, and libSACM's SACM-PKG-001 is in the problem list. What a module of modules holds is read by the ordinary rules, at any depth: interfaces (R15, R20, R26), module references (R27, AF-EDIT-076), contract participants and holders (R30, W71) | Decided by the user on 5 December 2026 (modular plan MX21 a); built 6 December 2026 (M10). The number, the row's words, the status in place of a view, a module reference naming it not opening, and the away dialog leaving it out are the builder's choice, proposed with M10 | GSN v3 §1:4.1.3: "A module may contain one or more arguments and may contain other modules"; §2:9.2.2 and footnote 5 of §2:9.5.1 for the two views; SACM 2.3 §11.4: "If an ArgumentPackage has nested ArgumentPackages, then it is only allowed to contain ArgumentPackages" (libSACM SACM23-VAL-012). `nested-modules.sacm.xmi` reads strictly with no diagnostic and writes back unchanged; `nested-modules-mixed.sacm.xmi` has SACM-PKG-001. [A module holding modules](#a-module-holding-modules-decided-2026-12-05) above |
+| R32 | An `ArgumentPackage` holding an `ArgumentPackage`, its content counted as libSACM's SACM-PKG-001 counts it: any child but a contained interface or binding (D-PKG-HOMOG) | A **module of modules**. With nothing else it holds no argument: its Case Explorer row is "Modules" and opens no argument view but its architecture view (the contracts plan's CA9, built with K3), as a module reference naming it (R27) does; the SVG export of every module and the interactive page (X4) carry that view; the away dialog does not list it, while a citation through its interface (§1:4.6.5) and a module reference naming it are read as any. Holding elements of its own as well (a **mixed** package), it is drawn as it is: its row is "Argument and modules" and opens its argument, every module it holds opens its own, and libSACM's SACM-PKG-001 is in the problem list. What a module of modules holds is read by the ordinary rules, at any depth: interfaces (R15, R20, R26), module references (R27, AF-EDIT-076), contract participants and holders (R30, W71) | Decided by the user on 5 December 2026 (modular plan MX21 a); built 6 December 2026 (M10). The number, the row's words and the away dialog leaving it out are the builder's choice, proposed with M10; the status in place of a view and a module reference naming it not opening were until K3 | GSN v3 §1:4.1.3: "A module may contain one or more arguments and may contain other modules"; §2:9.2.2 and footnote 5 of §2:9.5.1 for the two views; SACM 2.3 §11.4: "If an ArgumentPackage has nested ArgumentPackages, then it is only allowed to contain ArgumentPackages" (libSACM SACM23-VAL-012). `nested-modules.sacm.xmi` reads strictly with no diagnostic and writes back unchanged; `nested-modules-mixed.sacm.xmi` has SACM-PKG-001. [A module holding modules](#a-module-holding-modules-decided-2026-12-05) above |
 
 A recorded type agrees with the element when: Goal is a `Claim` declared
 `asserted` or `needsSupport`; Assumption, `assumed`; Justification, `axiomatic`;
@@ -1165,6 +1168,51 @@ editor refuses there.
 The four codes, their numbers and severities, AF-GSN-024 as a whole and what
 it accepts, AF-GSN-023 not reporting an interface that implements a binding,
 and no repair for any are proposed with K1, not decided.
+
+### The architecture view (CA9 to CA11, K3)
+
+Decided with the [contracts plan](../roadmap/modular-contracts.md) (CA9 to
+CA11, CA13) and built with its K3 (6 December 2026). It has no SACM 2.3 class
+(gap row 11) and needs none: it is derived from the document at each request
+and stored nowhere, read-only, every change made in an argument view
+(§1:4.5.1: a module relationship summarises the element relationships under
+it). `af_gsn::architecture` reads it from the document's GSN view:
+
+- **Symbols** (CA9, Table 1:4-3). The whole case's view draws the modules
+  held in no module: each `ArgumentPackage` the view draws and each contract
+  module (R30). A module of modules' view (R32) draws the modules it holds.
+  A module symbol carries its module identifier (MX5) and its description
+  (T3); a contract symbol is drawn in the full form, with both tabs.
+- **Relationships** (CA10, Table 1:4-4). Each `SupportedBy` or `InContextOf`
+  line of the view whose two ends are in different symbols at the level
+  shown counts for the symbols that hold them: to an away element, for the
+  symbol of the element it cites (R12, R20: directly or through an
+  interface, MX9); to a node of another module, directly (MX12); to a module
+  or contract reference (R27, R28), for the module or contract it names.
+  Through a contract module: its top away goals' cited goals support the
+  contract, and the contract supports or is in the context of what its other
+  away elements cite. Between two symbols one line is drawn, its heads
+  saying what runs each way: a filled head for support
+  (ModuleSupportedBy), a hollow one for context (ModuleInContextOf), two
+  open heads for both (composite), at either end. A line under an
+  assurance claim point's confidence argument is not one of them (Table
+  1:4-4 defines support and context only).
+- **Interface connectors** (CA11, Table 1:4-3, §1:4.5.5). Where a
+  relationship goes through an interface citation, a connector on the end
+  whose symbol that interface implements, labelled with the interface's
+  identifier; none where it does not.
+
+What a symbol opens (CA13): its module's argument view; a module of modules'
+architecture view; a contract module's diagram. `af-layout` lays it out
+(`layout_architecture`), one geometry for the canvas and the export, and
+`af_layout::check` holds its connectors (`connectors_misplaced`).
+
+Proposed with K3, not decided: one line per pair of symbols with a connector
+at each end a relationship of it goes through; a connector only for an
+interface that implements the symbol at that end, so a held module's
+interface is not drawn on its holder; in a module of modules' view, a
+relationship with a module outside it not drawn; a contract reference read
+as support to the contract module; the composite as two open heads.
 
 ### Codes
 
