@@ -48,7 +48,8 @@ jobs:
           docs=false
           capabilities=false
           ui=false
-          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
+          # distribution/ and what the bundle and the plugin carry beside af-mcp.
+          if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/icon\.png$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
           # The capability file and the pages it cites (docs/), the tests it
           # cites (Rust and the interface's) and the tool that checks it.
@@ -80,6 +81,10 @@ jobs:
       # af-desktop needs WebKitGTK on Linux; the desktop job checks it on Windows.
       - run: cargo clippy --workspace --exclude af-desktop --all-targets -- -D warnings
       - run: cargo test --workspace --exclude af-desktop
+      # The Claude Desktop bundle and the Claude Code plugin around the af-mcp
+      # the tests built, checked as they are made (milestone 5, step 4). Kept
+      # as files only: nothing is uploaded or published.
+      - run: cargo xtask distribution target/debug/af-mcp target/distribution
       # The pure crates must build for the browser. Add each new pure crate here.
       - run: cargo build -p af-gsn -p af-layout -p af-sccg -p af-review -p af-agent -p af-api -p af-wasm -p af-export-wasm --target wasm32-unknown-unknown
 
@@ -185,7 +190,9 @@ jobs:
       - run: cargo test -p af-desktop
       # af-mcp resolves paths and links the operating system's way: its
       # scripted client runs on Windows on every pull request too.
+      # tests/distribution.rs launches af-mcp as the bundle and the plugin do.
       - run: cargo test -p af-mcp -p af-files -p af-link
+      - run: cargo xtask distribution target/debug/af-mcp target/distribution
       - name: Release build over a placeholder page
         shell: bash
         run: |

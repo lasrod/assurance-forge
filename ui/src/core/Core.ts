@@ -159,6 +159,16 @@ export interface AgentsPairing {
 
 export type { ShellAgents };
 
+/**
+ * af-mcp as the desktop has it (milestone 5, step 4): beside the
+ * application, on its system, and whether it is there. The browser has none.
+ */
+export interface AgentServer {
+  path: string;
+  os: 'windows' | 'macos' | 'linux' | string;
+  found: boolean;
+}
+
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */
 export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
 
@@ -170,6 +180,8 @@ export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
 export interface AgentsLink {
   /** The agents as they are now. */
   state(): Promise<Agents>;
+  /** af-mcp beside the desktop application, for the setup of each client; null in the browser. */
+  server(): Promise<AgentServer | null>;
   /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */
   set(on: boolean, always: string[]): Promise<Agents>;
   /** The user's answer to the question `id`. */

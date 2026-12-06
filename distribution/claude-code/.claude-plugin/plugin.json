@@ -1,0 +1,21 @@
+{
+  "name": "assurance-forge",
+  "displayName": "Assurance Forge",
+  "description": "Review a safety case against the Safety Case Core Guidelines in Assurance Forge: af-mcp, with a review skill and one reviewer per pass.",
+  "author": {
+    "name": "Assurance Forge",
+    "url": "https://github.com/lasrod/assurance-forge"
+  },
+  "homepage": "https://github.com/lasrod/assurance-forge",
+  "repository": "https://github.com/lasrod/assurance-forge",
+  "license": "MIT",
+  "keywords": ["safety case", "GSN", "SACM", "SCCG", "review", "MCP"],
+  "userConfig": {
+    "allowed_folder": {
+      "type": "directory",
+      "title": "Folder of case files",
+      "description": "A folder whose case files af-mcp may open while Assurance Forge is closed. Leave it empty to work only with the case open in Assurance Forge.",
+      "required": false
+    }
+  }
+}

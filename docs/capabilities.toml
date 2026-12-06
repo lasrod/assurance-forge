@@ -961,10 +961,18 @@ docs = ["docs/roadmap/review-and-agents.md", "docs/security/owasp.md"]
 [[capability]]
 id = "AF-AI-107"
 title = "Agent setup in one step"
-description = "The MCP server ships with the desktop application, with a bundle and a plugin that set it up in the user's AI client."
-status = "planned"
+description = "The MCP dialog shows the setup of each client, and a Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages that would ship them are not built yet, and nothing is published."
+status = "in-progress"
 milestone = 5
-docs = ["docs/roadmap/review-and-agents.md"]
+tests = [
+  "ui/e2e/agent-setup.spec.ts::the desktop sets up each client with af-mcp beside the application, and Copy gives what is shown",
+  "ui/e2e/agent-setup.spec.ts::the browser names the program, af-mcp, and says where it comes from",
+  "crates/xtask/src/distribution.rs::the_bundles_manifest_fits_the_mcp_bundle_schema_on_each_system",
+  "crates/xtask/src/distribution.rs::the_plugin_keeps_to_claude_codes_plugin_reference_on_each_system",
+  "crates/af-mcp/tests/distribution.rs::the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list",
+  "crates/af-mcp/tests/distribution.rs::the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list",
+]
+docs = ["docs/roadmap/review-and-agents.md", "ARCHITECTURE.md#distribution"]
 
 # After milestone 5: GSN v3 extensions and methods
 

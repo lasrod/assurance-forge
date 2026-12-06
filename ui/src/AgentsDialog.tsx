@@ -1,12 +1,14 @@
-// View ▸ Agents (MCP)… (milestone 5, steps 2 and 3; DL5, DL10, WL11): the
-// setting that lets the user's own agents reach the case open here, what it
-// means, in the browser the code that pairs the page with the agent's
-// af-mcp, and each client that has called with what it may do and its
-// latest requests. Never the case's text: the requests are tools, times and
-// codes.
+// View ▸ Agents (MCP)… (milestone 5, steps 2 to 4; DL5, DL10, WL11, RA17):
+// the setting that lets the user's own agents reach the case open here,
+// what it means, in the browser the code that pairs the page with the
+// agent's af-mcp, the setup of each client, and each client that has
+// called with what it may do and its latest requests. Never the case's
+// text: the requests are tools, times and codes.
 
-import { Button, Checkbox, Dialog, HelpTip } from './design';
-import type { AgentClient, Agents, AgentsPairing } from './core/Core';
+import { useState } from 'react';
+import { Button, Checkbox, Dialog, HelpTip, SegmentedControl } from './design';
+import { SETUP_CLIENTS, setupText, type SetupClient } from './agentSetup';
+import type { AgentClient, AgentServer, Agents, AgentsPairing } from './core/Core';
 import { shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
 
@@ -40,23 +42,56 @@ export function pairingText(pairing: AgentsPairing, t: T): string {
   }
 }
 
+/** A client's name as the setup shows it: a product's own, but for any other. */
+export function setupClientName(client: SetupClient, t: T): string {
+  switch (client) {
+    case 'claudeCode':
+      return 'Claude Code';
+    case 'claudeDesktop':
+      return 'Claude Desktop';
+    case 'vscode':
+      return 'VS Code';
+    case 'other':
+      return t('agentsSetupOther');
+  }
+}
+
+const SETUP_TIPS: Record<SetupClient, 'agentsSetupClaudeCodeTip' | 'agentsSetupClaudeDesktopTip' | 'agentsSetupVsCodeTip' | 'agentsSetupOtherTip'> = {
+  claudeCode: 'agentsSetupClaudeCodeTip',
+  claudeDesktop: 'agentsSetupClaudeDesktopTip',
+  vscode: 'agentsSetupVsCodeTip',
+  other: 'agentsSetupOtherTip',
+};
+
 export function AgentsDialog({
   agents,
+  server,
+  web,
   t,
   time,
   onSet,
   onCopy,
+  onCopySetup,
   onClose,
 }: {
   agents: Agents;
+  /** af-mcp beside the desktop application; null in the browser, which names the program. */
+  server: AgentServer | null;
+  /** The browser's dialog, which says where af-mcp comes from. */
+  web: boolean;
   t: T;
   /** A time in the interface language. */
   time: (at: number) => string;
   onSet: (on: boolean) => void;
   /** Copies the pairing code as it is shown. */
   onCopy: (code: string) => void;
+  /** Copies a client's setup as it is shown, naming the client. */
+  onCopySetup: (text: string, client: string) => void;
   onClose: () => void;
 }) {
+  const [client, setClient] = useState<SetupClient>('claudeCode');
+  const setup = setupText(client, server);
+  const clientShown = setupClientName(client, t);
   const pairing = agents.on ? (agents.pairing ?? null) : null;
   // The checkbox says on or off; the line says only what it does not: a
   // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
@@ -100,6 +135,38 @@ export function AgentsDialog({
       <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
         {state}
       </p>
+      {/* The setup of each client (RA17): what Copy gives is what is shown. */}
+      <h4 className="af-agents-setup-title">
+        {t('agentsSetup')}
+        {web && <HelpTip label={t('agentsSetupWebAbout')} text={t('agentsSetupWebTip')} data-testid="agents-setup-web-tip" />}
+      </h4>
+      <SegmentedControl<SetupClient>
+        legend={t('agentsSetupClient')}
+        name="agents-setup-client"
+        options={SETUP_CLIENTS.map((value) => ({ value, label: setupClientName(value, t) }))}
+        value={client}
+        onChange={setClient}
+      />
+      <div className="af-agents-setup" data-testid="agents-setup" data-client={client}>
+        <pre className="af-agents-setup-text" data-testid="agents-setup-text">
+          <code>{setup}</code>
+        </pre>
+        <span className="af-agents-setup-actions">
+          <Button
+            data-testid="agents-setup-copy"
+            aria-label={t('agentsSetupCopyLabel', { client: clientShown })}
+            onClick={() => onCopySetup(setup, clientShown)}
+          >
+            {t('agentsSetupCopy')}
+          </Button>
+          <HelpTip label={t('agentsSetupAbout', { client: clientShown })} text={t(SETUP_TIPS[client])} data-testid="agents-setup-tip" />
+        </span>
+      </div>
+      {server && !server.found && (
+        <p className="datum-meta" role="status" data-testid="agents-setup-missing">
+          {t('agentsSetupMissing')}
+        </p>
+      )}
       <h4>{t('agentsClients')}</h4>
       {agents.clients.length === 0 ? (
         <p className="datum-meta" data-testid="agents-none">

@@ -4,7 +4,7 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { kitReadme } from './export/kitReadme';
 import { asked as readingAsked, loadReading, saveReading } from './exportReading';
@@ -517,6 +517,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('reviewAskedStatus', { id: state.id }) };
     case 'pairingCopied':
       return { text: t('agentsPairingCopied') };
+    case 'setupCopied':
+      return { text: t('agentsSetupCopied', { client: state.client }) };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'agentsTurnedOn':
@@ -585,6 +587,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
   const [agents, setAgents] = useState<Agents | null>(null);
   const [agentsShown, setAgentsShown] = useState(false);
+  const [agentServer, setAgentServer] = useState<AgentServer | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
   // What an agent filed that the user has not been to see: the notice asks
@@ -721,9 +724,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const showAgents = () => {
     const link = core?.agents;
     if (!link) return;
-    link.state().then(
-      (state) => {
+    // af-mcp as the desktop has it, for the setup of each client (RA17);
+    // none in the browser, or where the shell could not say.
+    Promise.all([link.state(), link.server().catch(() => null)]).then(
+      ([state, server]) => {
         setAgents(state);
+        setAgentServer(server);
         setAgentsShown(true);
       },
       () => undefined,
@@ -4000,6 +4006,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           onCopy={(code) => {
             navigator.clipboard?.writeText(code).then(
               () => doc.say({ kind: 'pairingCopied' }),
+              () => undefined,
+            );
+          }}
+          server={agentServer}
+          web={agentServer === null}
+          onCopySetup={(text, client) => {
+            navigator.clipboard?.writeText(text).then(
+              () => doc.say({ kind: 'setupCopied', client }),
               () => undefined,
             );
           }}

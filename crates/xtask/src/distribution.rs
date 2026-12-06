@@ -1,0 +1,1233 @@
+//! The bundle and the plugin that carry af-mcp to the user's agent
+//! (milestone 5, step 4; RA17 of `docs/roadmap/review-and-agents.md`).
+//!
+//! Their sources are in `distribution/`: the Claude Code plugin in
+//! `distribution/claude-code` (its manifest, `.mcp.json`, the review skill
+//! and the pass reviewer), and the Claude Desktop bundle's manifest in
+//! `distribution/mcpb`, beside the MCP Bundle schema it is checked against
+//! (`mcpb-manifest-v0.3.schema.json`, from
+//! <https://github.com/modelcontextprotocol/mcpb>; its licence is in
+//! `THIRD-PARTY-NOTICES.md`). `cargo xtask
+//! distribution <af-mcp>` makes them for this computer's system, each with
+//! that af-mcp in `server/` and the workspace's version, after checking them:
+//! the bundle's manifest against the schema ([`schema_problems`]) and the
+//! plugin against Claude Code's plugin reference ([`plugin_problems`]).
+//! Nothing is published.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
+
+/// The plugin's source, from the root of the repository.
+pub const PLUGIN: &str = "distribution/claude-code";
+/// The bundle's manifest, from the root of the repository.
+pub const BUNDLE_MANIFEST: &str = "distribution/mcpb/manifest.json";
+/// The MCP Bundle schema of the manifest's version, from the root.
+pub const BUNDLE_SCHEMA: &str = "distribution/mcpb/mcpb-manifest-v0.3.schema.json";
+/// The plugin's name, its server's and its marketplace's.
+pub const NAME: &str = "assurance-forge";
+/// Files of the repository each carries beside af-mcp: the licence, and the
+/// notices of what af-mcp has built in (SCCG's catalogue, CC BY 4.0).
+pub const NOTICES: &[&str] = &["LICENSE.md", "THIRD-PARTY-NOTICES.md"];
+/// The application's icon, the bundle's.
+pub const ICON: &str = "assets/icon.png";
+
+/// The system a bundle and a plugin are made for: af-mcp is built for one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Os {
+    Windows,
+    Macos,
+    Linux,
+}
+
+impl Os {
+    pub const ALL: [Os; 3] = [Os::Windows, Os::Macos, Os::Linux];
+
+    /// The system this runs on; `None` for another.
+    pub fn host() -> Option<Self> {
+        match std::env::consts::OS {
+            "windows" => Some(Os::Windows),
+            "macos" => Some(Os::Macos),
+            "linux" => Some(Os::Linux),
+            _ => None,
+        }
+    }
+
+    /// af-mcp's file name there.
+    pub fn exe(self) -> &'static str {
+        match self {
+            Os::Windows => "af-mcp.exe",
+            Os::Macos | Os::Linux => "af-mcp",
+        }
+    }
+
+    /// Its name in an MCP Bundle (`compatibility.platforms`): Node's.
+    pub fn platform(self) -> &'static str {
+        match self {
+            Os::Windows => "win32",
+            Os::Macos => "darwin",
+            Os::Linux => "linux",
+        }
+    }
+
+    /// Its name in a file name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Os::Windows => "windows",
+            Os::Macos => "macos",
+            Os::Linux => "linux",
+        }
+    }
+}
+
+/// A file of the bundle or the plugin: its path inside it, with `/`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct File {
+    pub path: String,
+    pub bytes: Vec<u8>,
+    /// af-mcp itself: given mode 755 in the bundle.
+    pub executable: bool,
+}
+
+impl File {
+    fn new(path: impl Into<String>, bytes: Vec<u8>) -> Self {
+        Self {
+            path: path.into(),
+            bytes,
+            executable: false,
+        }
+    }
+}
+
+fn read(root: &Path, path: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(root.join(path)).map_err(|error| format!("{path}: {error}"))
+}
+
+fn json(root: &Path, path: &str) -> Result<Value, String> {
+    serde_json::from_slice(&read(root, path)?).map_err(|error| format!("{path}: {error}"))
+}
+
+fn pretty(value: &Value) -> Vec<u8> {
+    let mut text = serde_json::to_string_pretty(value).unwrap_or_default();
+    text.push('\n');
+    text.into_bytes()
+}
+
+/// The workspace's version, which the application, af-mcp, the bundle and
+/// the plugin share (RA17).
+///
+/// # Errors
+///
+/// When `Cargo.toml` cannot be read or has no `workspace.package.version`.
+pub fn version(root: &Path) -> Result<String, String> {
+    let text = String::from_utf8(read(root, "Cargo.toml")?).map_err(|e| e.to_string())?;
+    let toml: toml::Table = text.parse().map_err(|e| format!("Cargo.toml: {e}"))?;
+    toml.get("workspace")
+        .and_then(|w| w.get("package"))
+        .and_then(|p| p.get("version"))
+        .and_then(|v| v.as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| "Cargo.toml: no workspace.package.version".to_owned())
+}
+
+/// `server/af-mcp` as named on `os`.
+fn server_path(os: Os) -> String {
+    format!("server/{}", os.exe())
+}
+
+/// The bundle's manifest for `os`: the source's, with the version, the
+/// system it is for, and af-mcp's name there.
+///
+/// # Errors
+///
+/// When the source cannot be read.
+pub fn bundle_manifest(root: &Path, os: Os, version: &str) -> Result<Value, String> {
+    let mut manifest = json(root, BUNDLE_MANIFEST)?;
+    manifest["version"] = json!(version);
+    manifest["server"]["entry_point"] = json!(server_path(os));
+    manifest["server"]["mcp_config"]["command"] =
+        json!(format!("${{__dirname}}/{}", server_path(os)));
+    manifest["compatibility"] = json!({ "platforms": [os.platform()] });
+    Ok(manifest)
+}
+
+/// The bundle's files for `os`, with `binary` as af-mcp.
+///
+/// # Errors
+///
+/// When a source cannot be read.
+pub fn bundle(root: &Path, os: Os, version: &str, binary: &[u8]) -> Result<Vec<File>, String> {
+    let mut files = vec![
+        File::new(
+            "manifest.json",
+            pretty(&bundle_manifest(root, os, version)?),
+        ),
+        File::new("icon.png", read(root, ICON)?),
+    ];
+    for notice in NOTICES {
+        files.push(File::new(*notice, read(root, notice)?));
+    }
+    files.push(File {
+        path: server_path(os),
+        bytes: binary.to_vec(),
+        executable: true,
+    });
+    Ok(files)
+}
+
+/// The bundle's file name: one bundle per system and processor, as af-mcp
+/// is built for one (MCP Bundles name no processor).
+pub fn bundle_name(os: Os, arch: &str, version: &str) -> String {
+    format!("{NAME}-{version}-{}-{arch}.mcpb", os.name())
+}
+
+/// The plugin's files for `os`, with `binary` as af-mcp: the source's, the
+/// version in its manifest, its server's command naming af-mcp as named
+/// there, and the notices.
+///
+/// # Errors
+///
+/// When a source cannot be read or is not what it should be.
+pub fn plugin(root: &Path, os: Os, version: &str, binary: &[u8]) -> Result<Vec<File>, String> {
+    let mut files = Vec::new();
+    walk(&root.join(PLUGIN), "", &mut files)?;
+    for file in &mut files {
+        match file.path.as_str() {
+            ".claude-plugin/plugin.json" => {
+                let mut manifest: Value = serde_json::from_slice(&file.bytes)
+                    .map_err(|e| format!("{PLUGIN}/{}: {e}", file.path))?;
+                manifest["version"] = json!(version);
+                file.bytes = pretty(&manifest);
+            }
+            ".mcp.json" => {
+                let mut config: Value = serde_json::from_slice(&file.bytes)
+                    .map_err(|e| format!("{PLUGIN}/{}: {e}", file.path))?;
+                if let Some(servers) = config["mcpServers"].as_object_mut() {
+                    for server in servers.values_mut() {
+                        if let Some(command) = server["command"].as_str() {
+                            server["command"] =
+                                json!(command.replace("server/af-mcp", &server_path(os)));
+                        }
+                    }
+                }
+                file.bytes = pretty(&config);
+            }
+            _ => {}
+        }
+    }
+    for notice in NOTICES {
+        files.push(File::new(*notice, read(root, notice)?));
+    }
+    files.push(File {
+        path: server_path(os),
+        bytes: binary.to_vec(),
+        executable: true,
+    });
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
+}
+
+fn walk(folder: &Path, prefix: &str, files: &mut Vec<File>) -> Result<(), String> {
+    let entries = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let path = format!("{prefix}{name}");
+        let kind = entry.file_type().map_err(|e| format!("{path}: {e}"))?;
+        if kind.is_dir() {
+            walk(&entry.path(), &format!("{path}/"), files)?;
+        } else if kind.is_file() {
+            let bytes = std::fs::read(entry.path()).map_err(|e| format!("{path}: {e}"))?;
+            // A checkout on Windows may turn line ends to CRLF; the plugin's are LF.
+            let bytes = if name.ends_with(".md") || name.ends_with(".json") {
+                String::from_utf8_lossy(&bytes)
+                    .replace("\r\n", "\n")
+                    .into_bytes()
+            } else {
+                bytes
+            };
+            files.push(File::new(path, bytes));
+        } else {
+            return Err(format!("{path}: not a file or a folder"));
+        }
+    }
+    Ok(())
+}
+
+/// A marketplace that lists the plugin, at `./plugins/assurance-forge`,
+/// so `claude plugin marketplace add <folder>` can install it from where it
+/// was made.
+pub fn marketplace(version: &str) -> File {
+    File::new(
+        ".claude-plugin/marketplace.json",
+        pretty(&json!({
+            "name": NAME,
+            "owner": { "name": "Assurance Forge", "url": "https://github.com/lasrod/assurance-forge" },
+            "description": "Assurance Forge's plugin: af-mcp with the review skill and the pass reviewer.",
+            "plugins": [{
+                "name": NAME,
+                "source": format!("./plugins/{NAME}"),
+                "description": "Review a safety case against the Safety Case Core Guidelines in Assurance Forge.",
+                "version": version,
+            }],
+        })),
+    )
+}
+
+/// `files` as a ZIP archive, stored: what an MCP Bundle is. As af-export's
+/// archive (DX17), with every file dated 1 January 1980, and here with Unix
+/// modes, af-mcp's 755, so it can be run once unpacked on macOS and Linux.
+pub fn zip(files: &[File]) -> Result<Vec<u8>, String> {
+    const VERSION: u16 = 20;
+    // Made by Unix (3), version 2.0: the external attributes are a mode.
+    const MADE_BY: u16 = (3 << 8) | 20;
+    const UTF8: u16 = 0x0800;
+    const DATE: u16 = (1 << 5) | 1;
+    let small = |n: usize, what: &str| u32::try_from(n).map_err(|_| format!("{what}: over 4 GB"));
+    let mut out = Vec::new();
+    let mut central = Vec::new();
+    for file in files {
+        let offset = small(out.len(), "the archive")?;
+        let crc = crc32(&file.bytes);
+        let size = small(file.bytes.len(), &file.path)?;
+        let name = file.path.as_bytes();
+        let name_len =
+            u16::try_from(name.len()).map_err(|_| format!("{}: name too long", file.path))?;
+        let mode: u32 = if file.executable {
+            0o100_755
+        } else {
+            0o100_644
+        };
+        let common = |out: &mut Vec<u8>| {
+            out.extend_from_slice(&UTF8.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.extend_from_slice(&DATE.to_le_bytes());
+            out.extend_from_slice(&crc.to_le_bytes());
+            out.extend_from_slice(&size.to_le_bytes());
+            out.extend_from_slice(&size.to_le_bytes());
+            out.extend_from_slice(&name_len.to_le_bytes());
+            out.extend_from_slice(&0u16.to_le_bytes());
+        };
+        out.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+        out.extend_from_slice(&VERSION.to_le_bytes());
+        common(&mut out);
+        out.extend_from_slice(name);
+        out.extend_from_slice(&file.bytes);
+
+        central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+        central.extend_from_slice(&MADE_BY.to_le_bytes());
+        central.extend_from_slice(&VERSION.to_le_bytes());
+        common(&mut central);
+        // No comment, disk 0, no internal attributes, the mode, the header.
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&(mode << 16).to_le_bytes());
+        central.extend_from_slice(&offset.to_le_bytes());
+        central.extend_from_slice(name);
+    }
+    let at = small(out.len(), "the archive")?;
+    let count = u16::try_from(files.len()).map_err(|_| "too many files".to_owned())?;
+    let central_len = small(central.len(), "the directory")?;
+    out.extend_from_slice(&central);
+    out.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&central_len.to_le_bytes());
+    out.extend_from_slice(&at.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    Ok(out)
+}
+
+/// The CRC-32 of the ZIP format (the polynomial 0xEDB88320, reflected).
+pub fn crc32(data: &[u8]) -> u32 {
+    !data.iter().fold(!0u32, |c, byte| {
+        let mut c = c ^ u32::from(*byte);
+        for _ in 0..8 {
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
+        }
+        c
+    })
+}
+
+// ---------------------------------------------------------------------------
+// The bundle's manifest against its schema.
+
+/// What in `value` the JSON Schema `schema` (draft-07) refuses, each with
+/// where. It knows the keywords the MCP Bundle schema uses; a keyword it
+/// does not know, or a `pattern` it would have to apply, is a problem too,
+/// so a schema it cannot read is never passed.
+pub fn schema_problems(schema: &Value, value: &Value) -> Vec<String> {
+    let mut problems = Vec::new();
+    check(schema, schema, value, "", &mut problems);
+    problems
+}
+
+const ANNOTATIONS: &[&str] = &["$schema", "description", "title", "default", "$comment"];
+
+fn check(root: &Value, schema: &Value, value: &Value, at: &str, problems: &mut Vec<String>) {
+    let at_or_root = if at.is_empty() { "the manifest" } else { at };
+    let Value::Object(schema) = schema else {
+        if schema == &Value::Bool(false) {
+            problems.push(format!("{at_or_root}: not allowed"));
+        }
+        return;
+    };
+    for (keyword, rule) in schema {
+        match keyword.as_str() {
+            "type" => {
+                let types: Vec<&str> = match rule {
+                    Value::String(one) => vec![one.as_str()],
+                    Value::Array(many) => many.iter().filter_map(Value::as_str).collect(),
+                    _ => vec![],
+                };
+                if !types.iter().any(|kind| is_type(value, kind)) {
+                    problems.push(format!("{at_or_root}: not of type {}", types.join(" or ")));
+                }
+            }
+            "properties" => {
+                if let (Value::Object(properties), Value::Object(object)) = (rule, value) {
+                    for (name, inner) in properties {
+                        if let Some(given) = object.get(name) {
+                            check(root, inner, given, &format!("{at}/{name}"), problems);
+                        }
+                    }
+                }
+            }
+            "additionalProperties" => {
+                if let Value::Object(object) = value {
+                    let known = schema.get("properties").and_then(Value::as_object);
+                    for (name, given) in object {
+                        if known.is_some_and(|known| known.contains_key(name)) {
+                            continue;
+                        }
+                        let where_ = format!("{at}/{name}");
+                        match rule {
+                            Value::Bool(false) => {
+                                problems.push(format!("{where_}: not a field of the schema"))
+                            }
+                            Value::Bool(true) => {}
+                            inner => check(root, inner, given, &where_, problems),
+                        }
+                    }
+                }
+            }
+            "required" => {
+                if let (Value::Array(names), Value::Object(object)) = (rule, value) {
+                    for name in names.iter().filter_map(Value::as_str) {
+                        if !object.contains_key(name) {
+                            problems.push(format!("{at_or_root}: {name} is required"));
+                        }
+                    }
+                }
+            }
+            "items" => {
+                if let Value::Array(items) = value {
+                    for (index, item) in items.iter().enumerate() {
+                        check(root, rule, item, &format!("{at}/{index}"), problems);
+                    }
+                }
+            }
+            "enum" => {
+                if !rule
+                    .as_array()
+                    .is_some_and(|choices| choices.contains(value))
+                {
+                    problems.push(format!("{at_or_root}: not one of {rule}"));
+                }
+            }
+            "const" => {
+                if rule != value {
+                    problems.push(format!("{at_or_root}: not {rule}"));
+                }
+            }
+            "minLength" => {
+                if let (Some(least), Value::String(text)) = (rule.as_u64(), value) {
+                    if (text.chars().count() as u64) < least {
+                        problems.push(format!("{at_or_root}: shorter than {least}"));
+                    }
+                }
+            }
+            "format" => {
+                if let Value::String(text) = value {
+                    let ok = match rule.as_str() {
+                        Some("uri") => is_uri(text),
+                        Some("email") => text
+                            .split_once('@')
+                            .is_some_and(|(a, b)| !a.is_empty() && b.contains('.')),
+                        _ => false,
+                    };
+                    if !ok {
+                        problems.push(format!("{at_or_root}: not a {rule}"));
+                    }
+                }
+            }
+            "pattern" => {
+                if value.is_string() {
+                    problems.push(format!(
+                        "{at_or_root}: has a pattern ({rule}) this check does not apply"
+                    ));
+                }
+            }
+            "$ref" => match rule
+                .as_str()
+                .and_then(|pointer| pointer.strip_prefix('#'))
+                .and_then(|p| root.pointer(p))
+            {
+                Some(target) => check(root, target, value, at, problems),
+                None => problems.push(format!("{at_or_root}: the schema's {rule} is not in it")),
+            },
+            "anyOf" => {
+                let fits = rule.as_array().is_some_and(|choices| {
+                    choices.iter().any(|choice| {
+                        let mut inner = Vec::new();
+                        check(root, choice, value, at, &mut inner);
+                        inner.is_empty()
+                    })
+                });
+                if !fits {
+                    problems.push(format!("{at_or_root}: fits none of anyOf"));
+                }
+            }
+            known if ANNOTATIONS.contains(&known) => {}
+            unknown => problems.push(format!(
+                "{at_or_root}: the schema's keyword {unknown} is not checked"
+            )),
+        }
+    }
+}
+
+fn is_type(value: &Value, kind: &str) -> bool {
+    match kind {
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "string" => value.is_string(),
+        "boolean" => value.is_boolean(),
+        "null" => value.is_null(),
+        "number" => value.is_number(),
+        "integer" => value.is_i64() || value.is_u64(),
+        _ => false,
+    }
+}
+
+/// An absolute URI: a scheme, `:`, and more (RFC 3986's form, loosely).
+fn is_uri(text: &str) -> bool {
+    text.split_once(':').is_some_and(|(scheme, rest)| {
+        scheme
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+            && !rest.is_empty()
+            && !text.contains(char::is_whitespace)
+    })
+}
+
+// ---------------------------------------------------------------------------
+// The plugin against Claude Code's plugin reference.
+
+/// The keys a plugin's manifest may have (Claude Code's plugin reference).
+const PLUGIN_KEYS: &[&str] = &[
+    "$schema",
+    "name",
+    "displayName",
+    "version",
+    "description",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+    "metadata",
+    "icon",
+    "documentationUrl",
+    "supportUrl",
+    "privacyPolicyUrl",
+    "termsOfServiceUrl",
+    "defaultEnabled",
+    "engines",
+    "dependencies",
+    "network",
+    "userConfig",
+    "skills",
+    "commands",
+    "agents",
+    "hooks",
+    "mcpServers",
+    "lspServers",
+    "outputStyles",
+];
+/// The keys of an option of `userConfig`.
+const OPTION_KEYS: &[&str] = &[
+    "type",
+    "title",
+    "description",
+    "required",
+    "default",
+    "options",
+    "multiple",
+    "sensitive",
+    "min",
+    "max",
+];
+const OPTION_TYPES: &[&str] = &["string", "number", "boolean", "directory", "file"];
+/// A skill's frontmatter keys (Claude Code's skills reference).
+const SKILL_KEYS: &[&str] = &[
+    "name",
+    "description",
+    "when_to_use",
+    "argument-hint",
+    "arguments",
+    "disable-model-invocation",
+    "user-invocable",
+    "allowed-tools",
+    "disallowed-tools",
+    "model",
+    "effort",
+    "context",
+    "agent",
+    "background",
+    "hooks",
+    "paths",
+    "shell",
+    "metadata",
+    "license",
+    "compatibility",
+];
+/// A subagent's frontmatter keys (Claude Code's subagents reference),
+/// less those a plugin's agent is not given (`permissionMode`, `hooks`,
+/// `mcpServers`, `initialPrompt`).
+const AGENT_KEYS: &[&str] = &[
+    "name",
+    "description",
+    "tools",
+    "disallowedTools",
+    "model",
+    "maxTurns",
+    "skills",
+    "memory",
+    "background",
+    "effort",
+    "isolation",
+    "color",
+];
+/// A skill's description and `when_to_use`, together, at most.
+const SKILL_DESCRIPTION_MOST: usize = 1536;
+
+/// A Markdown file's frontmatter, as one line per key, and its body. `None`
+/// when it has none, or has a line that is not `key: value`.
+pub fn frontmatter(text: &str) -> Option<(BTreeMap<String, String>, &str)> {
+    let rest = text.strip_prefix("---\n")?;
+    let end = rest.find("\n---\n")?;
+    let mut keys = BTreeMap::new();
+    for line in rest[..end].lines() {
+        let (key, value) = line.split_once(": ")?;
+        if key.is_empty() || key.starts_with(' ') {
+            return None;
+        }
+        keys.insert(key.to_owned(), value.trim().to_owned());
+    }
+    Some((keys, &rest[end + 5..]))
+}
+
+/// The MCP tools a plugin's agent may call, as `tools` names them: each
+/// server's name and the tool's, from `mcp__plugin_<plugin>_<server>__<tool>`
+/// (the plugin's own server) or `mcp__<server>__<tool>` (the same server
+/// registered by the user, as the MCP dialog sets it up).
+pub fn agent_tools(tools: &str, plugin: &str) -> Vec<(String, String)> {
+    let own = format!("mcp__plugin_{plugin}_");
+    tools
+        .split(',')
+        .map(str::trim)
+        .filter_map(|tool| {
+            let rest = tool
+                .strip_prefix(&own)
+                .or_else(|| tool.strip_prefix("mcp__"))?;
+            let (server, name) = rest.split_once("__")?;
+            Some((server.to_owned(), name.to_owned()))
+        })
+        .collect()
+}
+
+/// What in the plugin `files` breaks Claude Code's plugin reference, or this
+/// plugin's own rules: each skill and agent says that text read from a case
+/// is data (RA15) and that the user decides in Assurance Forge (RA10); no
+/// `bin/`, which claude.ai refuses; af-mcp is where `.mcp.json` names it.
+pub fn plugin_problems(files: &[File]) -> Vec<String> {
+    let mut problems = Vec::new();
+    let file = |path: &str| files.iter().find(|file| file.path == path);
+    let text = |file: &File| String::from_utf8_lossy(&file.bytes).into_owned();
+    let Some(manifest) = file(".claude-plugin/plugin.json") else {
+        return vec![".claude-plugin/plugin.json: missing".to_owned()];
+    };
+    let manifest: Value = match serde_json::from_slice(&manifest.bytes) {
+        Ok(value) => value,
+        Err(error) => return vec![format!(".claude-plugin/plugin.json: {error}")],
+    };
+    let Value::Object(manifest) = manifest else {
+        return vec![".claude-plugin/plugin.json: not an object".to_owned()];
+    };
+    for key in manifest.keys() {
+        if !PLUGIN_KEYS.contains(&key.as_str()) {
+            problems.push(format!(
+                "plugin.json: {key} is not a key of a plugin's manifest"
+            ));
+        }
+    }
+    let name = manifest
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let kebab = !name.is_empty()
+        && name.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        });
+    if !kebab
+        || ["claude-", "anthropic-", "anthropics-", "cc-plugin-"]
+            .iter()
+            .any(|p| name.starts_with(p))
+    {
+        problems.push(format!(
+            "plugin.json: the name {name:?} is not one a plugin may have"
+        ));
+    }
+    if manifest
+        .get("version")
+        .and_then(Value::as_str)
+        .is_none_or(str::is_empty)
+    {
+        problems.push("plugin.json: no version".to_owned());
+    }
+    if manifest
+        .get("author")
+        .is_some_and(|author| author.get("name").and_then(Value::as_str).is_none())
+    {
+        problems.push("plugin.json: an author with no name".to_owned());
+    }
+    let empty = Map::new();
+    let options = manifest
+        .get("userConfig")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    for (key, option) in options {
+        if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            problems.push(format!(
+                "plugin.json: userConfig.{key} is not a name an option may have"
+            ));
+        }
+        let Some(option) = option.as_object() else {
+            problems.push(format!("plugin.json: userConfig.{key} is not an object"));
+            continue;
+        };
+        for field in option.keys() {
+            if !OPTION_KEYS.contains(&field.as_str()) {
+                problems.push(format!(
+                    "plugin.json: userConfig.{key}.{field} is not a field of an option"
+                ));
+            }
+        }
+        if !option
+            .get("type")
+            .and_then(Value::as_str)
+            .is_some_and(|t| OPTION_TYPES.contains(&t))
+        {
+            problems.push(format!(
+                "plugin.json: userConfig.{key} has no type an option may have"
+            ));
+        }
+        for field in ["title", "description"] {
+            if option
+                .get(field)
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+            {
+                problems.push(format!("plugin.json: userConfig.{key} has no {field}"));
+            }
+        }
+    }
+
+    // .mcp.json: each server af-mcp, where the plugin has it.
+    let mut servers = BTreeSet::new();
+    match file(".mcp.json").map(|f| serde_json::from_slice::<Value>(&f.bytes)) {
+        None => problems.push(".mcp.json: missing".to_owned()),
+        Some(Err(error)) => problems.push(format!(".mcp.json: {error}")),
+        Some(Ok(config)) => {
+            let Some(listed) = config.get("mcpServers").and_then(Value::as_object) else {
+                problems.push(".mcp.json: no mcpServers".to_owned());
+                return problems;
+            };
+            for (server, entry) in listed {
+                servers.insert(server.clone());
+                let command = entry
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                match command.strip_prefix("${CLAUDE_PLUGIN_ROOT}/") {
+                    Some(inside) if file(inside).is_some_and(|f| f.executable) => {}
+                    _ => problems.push(format!(
+                        ".mcp.json: {server}'s command {command:?} is not af-mcp in the plugin"
+                    )),
+                }
+                let args = entry.get("args").and_then(Value::as_array);
+                if args.is_none_or(|args| !args.iter().all(Value::is_string)) {
+                    problems.push(format!(
+                        ".mcp.json: {server}'s args are not a list of strings"
+                    ));
+                }
+                for given in std::iter::once(command)
+                    .chain(args.into_iter().flatten().filter_map(Value::as_str))
+                {
+                    for variable in variables(given) {
+                        let known = matches!(variable, "CLAUDE_PLUGIN_ROOT" | "CLAUDE_PLUGIN_DATA")
+                            || variable
+                                .strip_prefix("user_config.")
+                                .is_some_and(|key| options.contains_key(key));
+                        if !known {
+                            problems.push(format!(
+                                ".mcp.json: {server} names ${{{variable}}}, which is not given"
+                            ));
+                        }
+                    }
+                }
+                for key in entry
+                    .as_object()
+                    .map(|o| o.keys().collect::<Vec<_>>())
+                    .unwrap_or_default()
+                {
+                    if !["command", "args", "env"].contains(&key.as_str()) {
+                        problems.push(format!(
+                            ".mcp.json: {server}.{key} is not a field of a stdio server"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    // Skills and agents.
+    let mut skills = 0;
+    for each in files {
+        let path = each.path.as_str();
+        if path.starts_with("bin/") {
+            problems.push(format!(
+                "{path}: a plugin with bin/ is refused by claude.ai"
+            ));
+        }
+        let skill = path
+            .strip_prefix("skills/")
+            .and_then(|p| p.strip_suffix("/SKILL.md"));
+        let agent = path
+            .strip_prefix("agents/")
+            .and_then(|p| p.strip_suffix(".md"));
+        if skill.is_none() && agent.is_none() {
+            continue;
+        }
+        let body_text = text(each);
+        let Some((keys, body)) = frontmatter(&body_text) else {
+            problems.push(format!("{path}: no frontmatter of key: value lines"));
+            continue;
+        };
+        let allowed = if skill.is_some() {
+            SKILL_KEYS
+        } else {
+            AGENT_KEYS
+        };
+        for key in keys.keys() {
+            if !allowed.contains(&key.as_str()) {
+                problems.push(format!("{path}: {key} is not a key here"));
+            }
+        }
+        let described = keys.get("description").map_or(0, |d| d.chars().count())
+            + keys.get("when_to_use").map_or(0, |d| d.chars().count());
+        if described == 0 {
+            problems.push(format!("{path}: no description"));
+        }
+        if let Some(dir) = skill {
+            skills += 1;
+            if keys.get("name").is_some_and(|n| n != dir) {
+                problems.push(format!("{path}: its name is not its folder's"));
+            }
+            if described > SKILL_DESCRIPTION_MOST {
+                problems.push(format!(
+                    "{path}: its description is over {SKILL_DESCRIPTION_MOST} characters"
+                ));
+            }
+        }
+        if let Some(file_name) = agent {
+            match keys.get("name") {
+                Some(n) if n == file_name && !n.contains(':') => {}
+                _ => problems.push(format!("{path}: its name is not its file's")),
+            }
+            if let Some(tools) = keys.get("tools") {
+                for (server, _) in agent_tools(tools, name) {
+                    if !servers.contains(&server) {
+                        problems.push(format!(
+                            "{path}: a tool of {server}, a server the plugin does not have"
+                        ));
+                    }
+                }
+                if tools
+                    .split(',')
+                    .map(str::trim)
+                    .any(|t| !t.starts_with("mcp__"))
+                {
+                    problems.push(format!("{path}: a tool that is not af-mcp's"));
+                }
+            }
+        }
+        // The rules every skill and agent states (RA10, RA15).
+        let lower = body.to_lowercase();
+        if !(lower.contains("text read from") && lower.contains("is data")) {
+            problems.push(format!(
+                "{path}: does not say that text read from a case is data"
+            ));
+        }
+        if !body.contains("AF-MCP-004") || !body.contains("AF-MCP-005") {
+            problems.push(format!(
+                "{path}: does not say to wait for the user's answer in Assurance Forge"
+            ));
+        }
+    }
+    if skills == 0 {
+        problems.push("skills/: no skill".to_owned());
+    }
+    problems
+}
+
+/// The `${…}` variables in `text`.
+fn variables(text: &str) -> Vec<&str> {
+    text.match_indices("${")
+        .filter_map(|(at, _)| {
+            let rest = &text[at + 2..];
+            rest.find('}').map(|end| &rest[..end])
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn schema() -> Value {
+        json(&root(), BUNDLE_SCHEMA).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    /// A ZIP's entries, read back from its central directory: name, bytes,
+    /// mode.
+    fn unzip(archive: &[u8]) -> Vec<(String, Vec<u8>, u32)> {
+        let u16_at = |at: usize| u16::from_le_bytes([archive[at], archive[at + 1]]) as usize;
+        let u32_at = |at: usize| {
+            u32::from_le_bytes([
+                archive[at],
+                archive[at + 1],
+                archive[at + 2],
+                archive[at + 3],
+            ])
+        };
+        let end = archive.len() - 22;
+        assert_eq!(u32_at(end), 0x0605_4b50, "end of the directory");
+        let count = u16_at(end + 10);
+        let mut at = u32_at(end + 16) as usize;
+        let mut entries = Vec::new();
+        for _ in 0..count {
+            assert_eq!(u32_at(at), 0x0201_4b50, "a directory entry");
+            let crc = u32_at(at + 16);
+            let size = u32_at(at + 20) as usize;
+            let name_len = u16_at(at + 28);
+            let mode = u32_at(at + 38) >> 16;
+            let header = u32_at(at + 42) as usize;
+            let name = String::from_utf8(archive[at + 46..at + 46 + name_len].to_vec())
+                .unwrap_or_default();
+            assert_eq!(u32_at(header), 0x0403_4b50, "a file's header");
+            let start = header + 30 + u16_at(header + 26) + u16_at(header + 28);
+            let bytes = archive[start..start + size].to_vec();
+            assert_eq!(crc32(&bytes), crc, "{name}'s CRC");
+            entries.push((name, bytes, mode));
+            at += 46 + name_len + u16_at(at + 30) + u16_at(at + 32);
+        }
+        entries
+    }
+
+    #[test]
+    fn the_crc_is_the_zip_formats() {
+        assert_eq!(crc32(b""), 0);
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+    }
+
+    #[test]
+    fn the_bundles_manifest_fits_the_mcp_bundle_schema_on_each_system() {
+        let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
+        for os in Os::ALL {
+            let manifest = bundle_manifest(&root(), os, &version).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(
+                schema_problems(&schema(), &manifest),
+                Vec::<String>::new(),
+                "{os:?}"
+            );
+            assert_eq!(manifest["version"], json!(version));
+            assert_eq!(
+                manifest["compatibility"]["platforms"],
+                json!([os.platform()])
+            );
+            assert_eq!(
+                manifest["server"]["entry_point"],
+                json!(format!("server/{}", os.exe()))
+            );
+            assert_eq!(
+                manifest["server"]["mcp_config"]["command"],
+                json!(format!("${{__dirname}}/server/{}", os.exe()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_manifest_the_schema_refuses_is_refused() {
+        let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
+        let good = bundle_manifest(&root(), Os::Linux, &version).unwrap_or_else(|e| panic!("{e}"));
+        let broken = |change: &dyn Fn(&mut Value)| {
+            let mut manifest = good.clone();
+            change(&mut manifest);
+            schema_problems(&schema(), &manifest)
+        };
+        assert_eq!(
+            broken(&|m| m["name"] = json!(3)),
+            vec!["/name: not of type string"]
+        );
+        assert_eq!(
+            broken(&|m| _ = m.as_object_mut().map(|o| o.remove("version"))),
+            vec!["the manifest: version is required"]
+        );
+        assert_eq!(
+            broken(&|m| m["server"]["type"] = json!("rust")),
+            vec![r#"/server/type: not one of ["python","node","binary"]"#]
+        );
+        assert_eq!(
+            broken(&|m| m["manifest_version"] = json!("0.4")),
+            vec![r#"/manifest_version: not "0.3""#]
+        );
+        assert_eq!(
+            broken(&|m| m["homepage"] = json!("not a uri")),
+            vec!["/homepage: not a \"uri\""]
+        );
+        assert_eq!(
+            broken(&|m| m["extra"] = json!(true)),
+            vec!["/extra: not a field of the schema"]
+        );
+        assert_eq!(
+            broken(&|m| m["user_config"]["allowed_folder"]["type"] = json!("folder")),
+            vec![
+                r#"/user_config/allowed_folder/type: not one of ["string","number","boolean","directory","file"]"#
+            ]
+        );
+        assert_eq!(
+            broken(&|m| m["server"]["mcp_config"]["platform_overrides"] =
+                json!({ "win32": { "command": 1 } })),
+            vec!["/server/mcp_config/platform_overrides/win32/command: not of type string"]
+        );
+        assert_eq!(
+            broken(&|m| m["icons"] = json!([{ "src": "icon.png", "size": "512x512" }])),
+            vec![r#"/icons/0/size: has a pattern ("^\\d+x\\d+$") this check does not apply"#]
+        );
+        // A keyword the check does not know is never passed.
+        let mut schema = schema();
+        schema["properties"]["name"]["maxLength"] = json!(3);
+        assert_eq!(
+            schema_problems(&schema, &good),
+            vec!["/name: the schema's keyword maxLength is not checked"]
+        );
+    }
+
+    #[test]
+    fn the_bundle_is_a_zip_with_the_manifest_af_mcp_runnable_the_icon_and_the_notices() {
+        let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
+        for os in Os::ALL {
+            let files =
+                bundle(&root(), os, &version, b"af-mcp's bytes").unwrap_or_else(|e| panic!("{e}"));
+            let entries = unzip(&zip(&files).unwrap_or_else(|e| panic!("{e}")));
+            let names: Vec<&str> = entries.iter().map(|(name, _, _)| name.as_str()).collect();
+            let server = format!("server/{}", os.exe());
+            assert_eq!(
+                names,
+                [
+                    "manifest.json",
+                    "icon.png",
+                    "LICENSE.md",
+                    "THIRD-PARTY-NOTICES.md",
+                    server.as_str()
+                ]
+            );
+            let manifest: Value =
+                serde_json::from_slice(&entries[0].1).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(
+                manifest,
+                bundle_manifest(&root(), os, &version).unwrap_or_else(|e| panic!("{e}"))
+            );
+            assert_eq!(manifest["icon"], json!(names[1]));
+            assert_eq!(entries[4].1, b"af-mcp's bytes");
+            assert_eq!(entries[4].2, 0o100_755, "af-mcp can be run");
+            assert_eq!(entries[0].2, 0o100_644);
+        }
+        assert_eq!(
+            bundle_name(Os::Macos, "aarch64", "0.4.0"),
+            "assurance-forge-0.4.0-macos-aarch64.mcpb"
+        );
+    }
+
+    #[test]
+    fn the_plugin_keeps_to_claude_codes_plugin_reference_on_each_system() {
+        let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
+        for os in Os::ALL {
+            let files = plugin(&root(), os, &version, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(plugin_problems(&files), Vec::<String>::new(), "{os:?}");
+            let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+            let server = format!("server/{}", os.exe());
+            assert_eq!(
+                paths,
+                [
+                    ".claude-plugin/plugin.json",
+                    ".mcp.json",
+                    "LICENSE.md",
+                    "THIRD-PARTY-NOTICES.md",
+                    "agents/pass-reviewer.md",
+                    server.as_str(),
+                    "skills/review/SKILL.md",
+                ]
+            );
+            let manifest: Value =
+                serde_json::from_slice(&files[0].bytes).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(manifest["version"], json!(version));
+            assert_eq!(manifest["name"], json!(NAME));
+            let config: Value =
+                serde_json::from_slice(&files[1].bytes).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(
+                config["mcpServers"][NAME]["command"],
+                json!(format!("${{CLAUDE_PLUGIN_ROOT}}/{server}"))
+            );
+        }
+        let market: Value =
+            serde_json::from_slice(&marketplace(&version).bytes).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            market["plugins"][0]["source"],
+            json!("./plugins/assurance-forge")
+        );
+        assert_eq!(market["plugins"][0]["version"], json!(version));
+    }
+
+    #[test]
+    fn a_plugin_that_breaks_the_reference_or_its_rules_is_refused() {
+        let version = version(&root()).unwrap_or_else(|e| panic!("{e}"));
+        let good =
+            plugin(&root(), Os::Linux, &version, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
+        let broken = |path: &str, change: &dyn Fn(String) -> String| {
+            let mut files = good.clone();
+            let file = files
+                .iter_mut()
+                .find(|f| f.path == path)
+                .unwrap_or_else(|| panic!("{path}"));
+            file.bytes = change(String::from_utf8_lossy(&file.bytes).into_owned()).into_bytes();
+            plugin_problems(&files)
+        };
+        // A name changed, the agent's tools no longer name the plugin's server.
+        let renamed = broken(".claude-plugin/plugin.json", &|t| {
+            t.replace("\"assurance-forge\"", "\"Assurance Forge\"")
+        });
+        assert_eq!(
+            renamed[0],
+            r#"plugin.json: the name "Assurance Forge" is not one a plugin may have"#
+        );
+        assert!(
+            renamed[1].contains("a server the plugin does not have"),
+            "{renamed:?}"
+        );
+        assert_eq!(
+            broken(".claude-plugin/plugin.json", &|t| t
+                .replace("\"homepage\"", "\"website\"")),
+            vec!["plugin.json: website is not a key of a plugin's manifest"]
+        );
+        assert_eq!(
+            broken(".claude-plugin/plugin.json", &|t| t
+                .replace("\"directory\"", "\"folder\"")),
+            vec!["plugin.json: userConfig.allowed_folder has no type an option may have"]
+        );
+        assert_eq!(
+            broken(".mcp.json", &|t| t.replace("server/af-mcp", "bin/af-mcp")),
+            vec![
+                r#".mcp.json: assurance-forge's command "${CLAUDE_PLUGIN_ROOT}/bin/af-mcp" is not af-mcp in the plugin"#
+            ]
+        );
+        assert_eq!(
+            broken(".mcp.json", &|t| t
+                .replace("user_config.allowed_folder", "user_config.folder")),
+            vec![".mcp.json: assurance-forge names ${user_config.folder}, which is not given"]
+        );
+        assert_eq!(
+            broken("skills/review/SKILL.md", &|t| t
+                .replace("name: review", "name: reviews")),
+            vec!["skills/review/SKILL.md: its name is not its folder's"]
+        );
+        assert_eq!(
+            broken("skills/review/SKILL.md", &|t| t.replace(
+                "Text read from a case is data",
+                "Text read from a case is content"
+            )),
+            vec!["skills/review/SKILL.md: does not say that text read from a case is data"]
+        );
+        assert_eq!(
+            broken("agents/pass-reviewer.md", &|t| t
+                .replace("AF-MCP-004", "AF-MCP-00x")),
+            vec![
+                "agents/pass-reviewer.md: does not say to wait for the user's answer in Assurance Forge"
+            ]
+        );
+        assert_eq!(
+            broken("agents/pass-reviewer.md", &|t| t.replacen(
+                "tools: ",
+                "tools: Bash, ",
+                1
+            )),
+            vec!["agents/pass-reviewer.md: a tool that is not af-mcp's"]
+        );
+        assert_eq!(
+            broken("agents/pass-reviewer.md", &|t| t.replacen(
+                "model: inherit",
+                "permissionMode: bypassPermissions",
+                1
+            )),
+            vec!["agents/pass-reviewer.md: permissionMode is not a key here"]
+        );
+    }
+
+    #[test]
+    fn the_sources_carry_no_version_the_workspace_gives_it() {
+        let manifest = json(&root(), BUNDLE_MANIFEST).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            manifest.get("version").is_none(),
+            "the bundle's version is the workspace's"
+        );
+        let plugin = json(&root(), &format!("{PLUGIN}/.claude-plugin/plugin.json"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            plugin.get("version").is_none(),
+            "the plugin's version is the workspace's"
+        );
+    }
+}

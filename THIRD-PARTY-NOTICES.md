@@ -56,3 +56,17 @@ into the export module it loads on the first export.
 - Licence: BSD-3-Clause AND MIT (`LICENSE.BSD-3-Clause` and `LICENSE.MIT` in
   the crate)
 - Source: <https://github.com/dropbox/rust-brotli>
+
+## MCP Bundle schema
+
+The schema the Claude Desktop bundle's manifest is checked against,
+`distribution/mcpb/mcpb-manifest-v0.3.schema.json`, is copied unchanged from
+the MCP Bundle repository. It is in the source only, not in the application
+or the bundle.
+
+- Copyright: the MCP Bundle contributors
+- Licence: Apache-2.0, or MIT for contributions not yet relicensed, as the
+  repository's `LICENSE` says while the MCP project moves from MIT to
+  Apache-2.0 (its npm package, `@anthropic-ai/mcpb` 2.1.2, says MIT)
+- Source: <https://github.com/modelcontextprotocol/mcpb>, `schemas/` at
+  `main` on 7 December 2026

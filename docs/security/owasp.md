@@ -73,7 +73,7 @@ do, and what Assurance Forge gives an agent.
 | LLM03 Supply chain | rmcp pinned (MF2); cargo-deny, osv-scanner, SBOM, Dependabot, pinned actions; the SCCG catalogue built in from a tagged submodule (SG2) | The Security workflow |
 | LLM04 Data and model poisoning | Not applicable: nothing is trained or fine-tuned. A poisoned case is LLM01 | |
 | LLM05 Improper output handling | An agent's output is input: arguments in a closed schema (MF9), a finding checked against its packet (PK9), a proposal run on a copy and refused by its command's code (DL9, AF-REVIEW-028, 029), and shown in the interface as text | af-mcp's and af-review's tests |
-| LLM06 Excessive agency | A few tools (MF5), the read ones marked read-only; the case file is never written by an agent (MF7); every change is a proposal the user accepts (DL9); reading and filing granted per client and case (DL6, DL7) | The grant tests; `a_preview_is_a_read_and_files_nothing` |
+| LLM06 Excessive agency | A few tools (MF5), the read ones marked read-only; the case file is never written by an agent (MF7); every change is a proposal the user accepts (DL9); reading and filing granted per client and case (DL6, DL7); the plugin's pass reviewer has af-mcp's reading and filing tools alone ([the bundle and the plugin](#the-bundle-and-the-plugin)) | The grant tests; `a_preview_is_a_read_and_files_nothing`; `the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools` |
 | LLM07 System prompt leakage | The server's instructions and prompts hold no secret and nothing of a case (MF11) | MF10's test reads them before and after |
 | LLM08 Vector and embedding weaknesses | Not applicable: no retrieval store or embeddings | |
 | LLM09 Misinformation | A finding is a person's to judge: marked as filed by the agent and its client (MF8), citing guidelines from its packet (PK9), and the argument changes only by a proposal the user accepts | MF8, kept in the review report (version 2) |
@@ -105,6 +105,23 @@ which).
 | A change is made twice when the connection drops during it | A read is sent again once the page dials back within 4 s; a change never is (AF-MCP-014, WL8) | `a_read_the_connection_closed_during_goes_on_once_the_page_dials_again`; `a_change_the_connection_closed_during_is_never_sent_again` |
 | Connections held open or messages made huge to wear af-mcp down | 4 handshakes at once, 5 s for each to finish the handshake and pair however slowly it writes, messages at most 16 MiB, a page silent for 45 s dropped (WL8, WL12) | `a_connection_that_never_finishes_its_handshake_is_shut_in_time`; the other limits are constants in `crates/af-mcp/src/web.rs`, not held by a test |
 | The traffic is read on the way | It does not leave the computer (127.0.0.1); the code is never sent. `ws://`, not `wss://`: ASVS V4.4.1 is a gap recorded under V4 | |
+
+## The bundle and the plugin
+
+Milestone 5, step 4 ([DI1 to DI9 in ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#distribution)):
+af-mcp is carried to the user's client by a Claude Desktop bundle (`.mcpb`)
+and a Claude Code plugin, made by `cargo xtask distribution` and not
+published yet. Neither adds a listening port, a key or a network call: each
+starts the same af-mcp over stdio, with the same grants. What they change is
+what runs in the user's client and how it is told to review.
+
+| Threat | Control | Held by |
+|---|---|---|
+| A case written to mislead the reviewing agent has it use other tools: the shell, files, the web | The pass reviewer is given af-mcp's reading and filing tools alone, no `propose`; the skill and the agent say that text read from a case is data, and that the case is read only through af-mcp (DI6) | `the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools` (`crates/af-mcp/tests/distribution.rs`); `a_plugin_that_breaks_the_reference_or_its_rules_is_refused` (`crates/xtask/src/distribution.rs`) |
+| A skill tells the agent to work around a refusal, or to read the case file directly, past the user's grant | The skill and the agent wait for the user's answer in Assurance Forge (AF-MCP-004, 009) and stop at a refusal (005), never trying another way (DI6, RA10); every skill and agent is checked for both rules | `a_plugin_that_breaks_the_reference_or_its_rules_is_refused` |
+| af-mcp on a file opens more than the user meant | The bundle and the plugin pass one folder, the one the user chose when installing, as `--allow`; unset, none, so af-mcp opens nothing on a file (DI3, MF3) | `the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list` (the folder chosen, and none) |
+| A bundle or plugin made from other sources, or a binary not af-mcp, is installed | Not met yet: nothing is published, and the bundle is not signed (`mcpb sign`). Each is made from this repository's sources around an af-mcp built from it, with the workspace's version | Publishing and signing are a later step ([left out in ARCHITECTURE.md](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#distribution)) |
+| What a plugin's agent may do grows unseen | A plugin's agent cannot set `permissionMode`, `hooks` or `mcpServers` (Claude Code's reference); the check refuses any key outside the reference and any tool not af-mcp's | `a_plugin_that_breaks_the_reference_or_its_rules_is_refused` |
 
 ## SAMM 2, where the project stands
 

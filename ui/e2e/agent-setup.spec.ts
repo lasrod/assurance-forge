@@ -1,0 +1,160 @@
+// The setup of each client in View ▸ Agents (MCP)… (milestone 5, step 4;
+// RA17): Claude Code, Claude Desktop, VS Code and any other MCP client, each
+// with what the user runs or pastes, Copy giving what is shown, and a (?)
+// saying where it goes. In the desktop af-mcp is the one beside the
+// application, which the fake link stands in for (`?agents=fake`, a Windows
+// install unless a test says otherwise); in the browser it is the program
+// by name, as no page can know where it is.
+
+import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
+
+const SAMPLE = 'prechecks.sacm.xmi';
+const WINDOWS = String.raw`C:\Program Files\Assurance Forge\af-mcp.exe`;
+
+declare global {
+  interface Window {
+    /** What the page wrote to the clipboard, where the test stands one in. */
+    __copied?: string[];
+  }
+}
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+
+/** The sample open, a clipboard that records what is written to it, and af-mcp as the desktop would have it (`undefined`: the fake's own). */
+async function opened(page: Page, query: string, server?: { path: string; os: string; found: boolean } | null) {
+  await page.addInitScript((server) => {
+    window.__copied = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          window.__copied!.push(text);
+        },
+      },
+    });
+    if (server !== undefined) window.__assuranceForgeAgentsServer = server;
+  }, server);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+async function agentsDialog(page: Page, menu = 'View', item = 'Agents (MCP)…', title = 'Agents (MCP)') {
+  await page.getByRole('menuitem', { name: menu, exact: true }).click();
+  await page.getByRole('menu', { name: menu }).getByRole('menuitem', { name: item }).click();
+  return page.getByRole('dialog', { name: title });
+}
+
+const copied = (page: Page) => page.evaluate(() => window.__copied ?? []);
+
+test('the desktop sets up each client with af-mcp beside the application, and Copy gives what is shown', async ({ page }) => {
+  await opened(page, '&lang=en&agents=fake');
+  const dialog = await agentsDialog(page);
+  await expect(dialog.getByRole('heading', { name: 'Set up your agent' })).toBeVisible();
+  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  await expect(clients.getByRole('radio')).toHaveCount(4);
+  for (const name of ['Claude Code', 'Claude Desktop', 'VS Code', 'Other MCP client']) {
+    await expect(clients.getByRole('radio', { name, exact: true })).toHaveCount(1);
+  }
+  // Claude Code first: the command, the path quoted for Windows.
+  await expect(clients.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+  const text = dialog.getByTestId('agents-setup-text');
+  await expect(text).toHaveText(`claude mcp add -s user assurance-forge -- "${WINDOWS}"`);
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Code' }).click();
+  await expect.poll(() => copied(page)).toEqual([`claude mcp add -s user assurance-forge -- "${WINDOWS}"`]);
+  await expect(page.getByTestId('status')).toHaveText('Setup for Claude Code copied.');
+  const tip = dialog.getByTestId('agents-setup-tip');
+  await tip.getByRole('button', { name: 'About the setup for Claude Code' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText(
+    'Run this in a terminal. Claude Code then starts af-mcp, Assurance Forge’s MCP server, in each of your projects.',
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+
+  // Claude Desktop and VS Code: their configuration, as JSON.
+  await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  const desktop = JSON.stringify({ mcpServers: { 'assurance-forge': { command: WINDOWS } } }, null, 2);
+  await expect(text).toHaveText(desktop);
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Desktop' }).click();
+  await expect.poll(async () => (await copied(page)).at(-1)).toBe(desktop);
+  await expect(page.getByTestId('status')).toHaveText('Setup for Claude Desktop copied.');
+  await dialog.getByTestId('agents-setup-tip').getByRole('button', { name: 'About the setup for Claude Desktop' }).click();
+  await expect(await toggletipSaid(dialog.getByTestId('agents-setup-tip'))).toContainText('claude_desktop_config.json');
+  await page.keyboard.press('Escape');
+
+  await clients.getByRole('radio', { name: 'VS Code', exact: true }).check();
+  const vscode = JSON.stringify({ mcpServers: { 'assurance-forge': { type: 'stdio', command: WINDOWS } } }, null, 2);
+  await expect(text).toHaveText(vscode);
+  await dialog.getByRole('button', { name: 'Copy the setup for VS Code' }).click();
+  await expect.poll(async () => (await copied(page)).at(-1)).toBe(vscode);
+
+  // Any other client: the program.
+  await clients.getByRole('radio', { name: 'Other MCP client', exact: true }).check();
+  await expect(text).toHaveText(WINDOWS);
+  await dialog.getByRole('button', { name: 'Copy the setup for Other MCP client' }).click();
+  await expect.poll(async () => (await copied(page)).at(-1)).toBe(WINDOWS);
+  // The desktop knows where af-mcp is: no word on where it comes from, and none missing.
+  await expect(dialog.getByTestId('agents-setup-web-tip')).toHaveCount(0);
+  await expect(dialog.getByTestId('agents-setup-missing')).toHaveCount(0);
+});
+
+test('on macOS the path is quoted as a POSIX shell reads it, and af-mcp missing is said', async ({ page }) => {
+  const path = '/Applications/Assurance Forge.app/Contents/MacOS/af-mcp';
+  await opened(page, '&lang=en&agents=fake', { path, os: 'macos', found: false });
+  const dialog = await agentsDialog(page);
+  await expect(dialog.getByTestId('agents-setup-text')).toHaveText(`claude mcp add -s user assurance-forge -- '${path}'`);
+  await expect(dialog.getByTestId('agents-setup-missing')).toHaveText('af-mcp is not beside this application.');
+});
+
+test('a long path scrolls in its box and leaves the dialog, Copy and Close inside the window', async ({ page }) => {
+  const path = String.raw`C:\Users\someone with a long name\AppData\Local\Programs\Assurance Forge\af-mcp.exe`;
+  await opened(page, '&lang=en&agents=fake', { path, os: 'windows', found: true });
+  await page.setViewportSize({ width: 800, height: 900 });
+  const dialog = await agentsDialog(page);
+  const text = dialog.getByTestId('agents-setup-text');
+  await expect(text).toHaveText(`claude mcp add -s user assurance-forge -- "${path}"`);
+  const box = (await dialog.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(800);
+  for (const inside of [
+    dialog.getByRole('button', { name: 'Copy the setup for Claude Code' }),
+    dialog.getByRole('button', { name: 'Close' }),
+  ]) {
+    const b = (await inside.boundingBox())!;
+    expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+  }
+  // The text is cut, not wrapped: it scrolls sideways.
+  expect(await text.evaluate((pre) => pre.scrollWidth > pre.clientWidth)).toBe(true);
+});
+
+test('the browser names the program, af-mcp, and says where it comes from', async ({ page }) => {
+  // The browser's own link to agents: no fake.
+  await opened(page, '&lang=en');
+  const dialog = await agentsDialog(page);
+  const text = dialog.getByTestId('agents-setup-text');
+  await expect(text).toHaveText('claude mcp add -s user assurance-forge -- af-mcp');
+  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await expect(text).toHaveText(JSON.stringify({ mcpServers: { 'assurance-forge': { command: 'af-mcp' } } }, null, 2));
+  await clients.getByRole('radio', { name: 'Other MCP client', exact: true }).check();
+  await expect(text).toHaveText('af-mcp');
+  await dialog.getByRole('button', { name: 'Copy the setup for Other MCP client' }).click();
+  await expect.poll(() => copied(page)).toEqual(['af-mcp']);
+  const tip = dialog.getByTestId('agents-setup-web-tip');
+  await tip.getByRole('button', { name: 'About af-mcp' }).click();
+  await expect(await toggletipSaid(tip)).toHaveText(
+    'af-mcp comes with Assurance Forge for the desktop. Where it is not on your PATH, give its full path.',
+  );
+});
+
+test('the setup is in Japanese, the clients by their own names', async ({ page }) => {
+  await opened(page, '&lang=ja&agents=fake');
+  const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
+  await expect(dialog.getByRole('heading', { name: 'エージェントの設定' })).toBeVisible();
+  const clients = dialog.getByRole('group', { name: 'あなたのエージェント' });
+  await expect(clients.getByRole('radio')).toHaveCount(4);
+  await expect(clients.getByRole('radio', { name: 'その他の MCP クライアント', exact: true })).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Claude Code の設定をコピー' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Claude Code の設定をコピーしました。');
+});

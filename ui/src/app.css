@@ -487,6 +487,52 @@
     user-select: all;
   }
 
+  /* The setup of each client (milestone 5, step 4): the command or the
+     configuration as it is copied, in the monospace face, kept whole and
+     scrolled sideways rather than wrapped, with Copy and its (?) beside. */
+  .af-agents-setup-title {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  .af-agents-setup {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--datum-space-8);
+    margin-block: var(--datum-space-8);
+  }
+
+  .af-agents-setup-text {
+    flex: 1;
+    min-inline-size: 0;
+    /* A long path would otherwise widen the dialog past the window: the
+       text's width is taken from the row, never given to it. */
+    contain: inline-size;
+    margin: 0;
+    padding: var(--datum-space-8);
+    overflow-x: auto;
+    font-family: var(--datum-font-family-mono);
+    font-size: 0.9em;
+    white-space: pre;
+    user-select: all;
+    border: 1px solid var(--datum-line-divider);
+    border-radius: var(--datum-radius-control);
+    background: var(--datum-surface-canvas);
+  }
+
+  /* The browser gives code the generic monospace face, which in Japanese is
+     a smaller CJK one: the block's face instead. */
+  .af-agents-setup-text code {
+    font: inherit;
+  }
+
+  .af-agents-setup-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
   /* Ask an agent to review… (DL16): the three scopes on one row where they
      fit, apart from the words around them. */
   .af-ask-review-dialog {
