@@ -237,16 +237,15 @@ pub fn set_public(
             let interface = match (&existing, &made) {
                 (Some(interface), _) => interface.clone(),
                 (None, Some(made)) => {
-                    let create = CreateArgumentPackageInterface::new(
-                        package.clone(),
-                        LangString::default(),
-                        package.clone(),
-                    );
-                    let create = match made {
-                        Some(id) => create.with_id(id.clone()),
-                        None => create,
-                    };
-                    tx.apply(create)?.created_ids()[0].clone()
+                    tx.apply(
+                        CreateArgumentPackageInterface::new(
+                            package.clone(),
+                            LangString::default(),
+                            package.clone(),
+                        )
+                        .with_id(made.clone()),
+                    )?;
+                    made.clone()
                 }
                 (None, None) => unreachable!("an id is made when there is no interface"),
             };
@@ -286,9 +285,10 @@ pub fn set_public(
 /// or preserved content holds it, and no reference or XMI metadata names
 /// it, so that none comes to name the interface: #778) and that no module,
 /// interface or contract module has as its name (MX5, R28: one named by
-/// another's id is drawn by its own id). `None`, for libSACM to generate
-/// one, when there is none: for a package whose id is no `NCName`.
-fn interface_id(document: &Document, package: &str) -> Option<ElementId> {
+/// another's id is drawn by its own id). `<package>_interface` when libSACM
+/// cannot tell, for a package whose id is no `NCName`: it refuses that id
+/// too, so the interface is not made.
+fn interface_id(document: &Document, package: &str) -> ElementId {
     let base = format!("{package}_interface");
     let candidates = std::iter::once(base.clone()).chain((2u64..).map(|n| format!("{base}_{n}")));
     super::free_id::first_free(
@@ -297,5 +297,5 @@ fn interface_id(document: &Document, package: &str) -> Option<ElementId> {
         |candidate| module_named(document, candidate),
         module_names(document),
     )
-    .map(ElementId::from)
+    .map_or_else(|| ElementId::from(base), ElementId::from)
 }

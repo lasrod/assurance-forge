@@ -14,7 +14,10 @@
 
 use std::collections::HashSet;
 
-use sacm::edit::{self, DeleteElement, PackageDeletePolicy};
+use sacm::edit::{
+    self, CrossPackageReferencePolicy, DeleteElement, EditError, PackageDeletePolicy,
+    ReferenceDeletePolicy,
+};
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, ReferenceEnd, SacmElement};
 
 /// The interface a citation is held in: its parent, when that is an
@@ -191,18 +194,26 @@ pub fn emptied_interfaces(document: &Document, citations: &[ElementId]) -> Vec<E
             && editors_id
             && nothing_else
             && document.referrers(interface.id().as_str()).is_empty()
-            && edit::check(
-                document,
-                &DeleteElement::new(interface.id().clone())
-                    .with_package_policy(PackageDeletePolicy::DeleteRecursively)
-                    .into(),
-            )
-            .is_ok()
+            && !named_by_metadata(document, interface.id())
         {
             emptied.push(interface.id().clone());
         }
     }
     emptied
+}
+
+/// Whether XMI metadata names the interface `id` or what it holds, so
+/// that libSACM refuses to delete it (LIB-EDIT-026): the delete asked with
+/// every reference to them scrubbed, so that only such a name refuses it.
+fn named_by_metadata(document: &Document, id: &ElementId) -> bool {
+    let delete = DeleteElement::new(id.clone())
+        .with_package_policy(PackageDeletePolicy::DeleteRecursively)
+        .with_reference_policy(ReferenceDeletePolicy::ScrubReferences)
+        .with_cross_package_policy(CrossPackageReferencePolicy::ApplyReferencePolicy);
+    matches!(
+        edit::check(document, &delete.into()),
+        Err(EditError::MetadataReference { .. } | EditError::PartReference { .. })
+    )
 }
 
 /// The interfaces that implement the argument package `package`, in

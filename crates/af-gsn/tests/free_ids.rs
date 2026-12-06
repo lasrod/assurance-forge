@@ -9,8 +9,9 @@
 //! chosen, what named that id still names nothing, and the file writes and
 //! reads back with its meaning kept.
 
-use af_gsn::commands::{add_contract_module, add_module, set_public};
+use af_gsn::commands::{AddError, add_contract_module, add_module, set_public};
 use af_gsn::view::view;
+use sacm::edit::EditError;
 use sacm::model::{Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -319,4 +320,22 @@ fn mx16_clearing_the_last_mark_keeps_an_interface_metadata_names() {
     assert!(document.contains("braking_interface"), "kept");
     assert!(bytes(&document).contains(r#"<xmi:Add addition="braking_interface""#));
     reads_back(&document, "api_bg", "metadata names the interface");
+}
+
+#[test]
+fn w67_no_interface_is_made_for_a_package_whose_id_is_no_ncname() {
+    // libSACM refuses `<package>_interface` as no NCName: the mark is not
+    // set and the document is unchanged, as before #778.
+    let packages = r#"
+<argumentPackage xmi:id="vehicle"><name content="Vehicle"/><argumentElement xmi:type="sacm:Claim" xmi:id="g"><name content="g"/></argumentElement></argumentPackage>
+<argumentPackage xmi:id="3fa85f64"><name content="Braking"/><argumentElement xmi:type="sacm:Claim" xmi:id="bg"><name content="bg"/></argumentElement></argumentPackage>"#;
+    let mut document = read(&file("", packages));
+    let before = bytes(&document);
+    let shown = view(&document, "en");
+    let result = set_public(&mut document, &shown, "bg", true);
+    assert!(
+        matches!(&result, Err(AddError::Edit(error)) if matches!(error.error(), EditError::InvalidId { .. })),
+        "{result:?}"
+    );
+    assert_eq!(bytes(&document), before, "unchanged");
 }
