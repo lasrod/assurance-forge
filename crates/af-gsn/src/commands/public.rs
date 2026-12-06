@@ -17,9 +17,10 @@ use sacm::model::{
     Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd, SacmElement,
 };
 
+use super::module::{module_named, module_names};
 use super::{AddError, Refusal, TextSet, argument_package, package_of};
 use crate::interfaces::{Interfaced, emptied_interfaces, interface_citations, package_interfaces};
-use crate::view::{NodeKind, View, is_module};
+use crate::view::{NodeKind, View};
 
 /// W67: why the public mark of the node `id` cannot be set to `public`, or
 /// `Ok` with whether that would change anything.
@@ -280,20 +281,21 @@ pub fn set_public(
 }
 
 /// An id for a new interface of `package`: `<package>_interface`, or the
-/// first `<package>_interface_<n>` from 2, that no element has and no
-/// module has as its name (MX5: a module named by another's id is drawn
-/// by its own id).
+/// first `<package>_interface_<n>` from 2, that is free (no element, part
+/// or preserved content holds it, and no reference or XMI metadata names
+/// it, so that none comes to name the interface: #778) and that no module,
+/// interface or contract module has as its name (MX5, R28: one named by
+/// another's id is drawn by its own id). `<package>_interface` when libSACM
+/// cannot tell, for a package whose id is no `NCName`: it refuses that id
+/// too, so the interface is not made.
 fn interface_id(document: &Document, package: &str) -> ElementId {
-    let named = |id: &str| {
-        document.elements().any(|element| {
-            is_module(element.kind())
-                && element.name().and_then(LangString::content).map(str::trim) == Some(id)
-        })
-    };
     let base = format!("{package}_interface");
-    std::iter::once(base.clone())
-        .chain((2u64..).map(|n| format!("{base}_{n}")))
-        .find(|candidate| !document.contains(candidate.as_str()) && !named(candidate))
-        .map(ElementId::from)
-        .unwrap_or_else(|| ElementId::from(base))
+    let candidates = std::iter::once(base.clone()).chain((2u64..).map(|n| format!("{base}_{n}")));
+    super::free_id::first_free(
+        document,
+        candidates,
+        |candidate| module_named(document, candidate),
+        module_names(document),
+    )
+    .map_or_else(|| ElementId::from(base), ElementId::from)
 }

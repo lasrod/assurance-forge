@@ -65,6 +65,7 @@ mod connect;
 mod contract;
 mod contract_module;
 mod fold;
+mod free_id;
 #[cfg(test)]
 mod generated;
 mod module;
