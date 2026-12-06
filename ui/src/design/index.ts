@@ -12,7 +12,6 @@ import './styles.css';
 export {
   ContextMenu,
   DatumRoot,
-  Dialog,
   Field,
   ListBox,
   Menu,
@@ -72,6 +71,10 @@ export { Consequence, type ConsequenceAction, type ConsequenceProps } from './Co
 // Checkbox are DATUM's, with the reason added.
 export { StatusAction } from './StatusAction';
 export { Button, Checkbox, type ButtonProps, type CheckboxProps } from './Unavailable';
+// Until DATUM's Dialog has a toggletip by its title (UT2): DATUM's Dialog,
+// with the toggletip drawn there but outside the title, so it is not part of
+// the dialog's name.
+export { Dialog, type DialogProps } from './Dialog';
 // Until DATUM has a menu item that says why it is unavailable when it is
 // chosen (UT5): DATUM's MenuItem, with the reason added.
 export { MenuItem, type MenuItemProps } from './MenuItem';

@@ -3,12 +3,15 @@
 // module of this case,
 // of the kind chosen, from a table of a module's elements or of every
 // module's; for an away goal, whether it supports the node or is its context
-// (GSN v3 §1:4.3.8). A refusal is shown and the dialog stays.
+// (GSN v3 §1:4.3.8), chosen as the module reference dialog's join is (R5 of
+// docs/roadmap/ui-text.md). A refusal is shown and the dialog stays.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { AwayCandidate, AwayChoice, AwayChoices, ElementKind, NodeKind } from './core/Core';
-import { Button, Checkbox, Dialog, Field, Select, Table, type SelectItem, type TableColumn } from './design';
+import { reasonPhrase } from './addMenu';
+import { Button, Dialog, Field, HelpTip, SegmentedControl, Select, Table, type SelectItem, type TableColumn } from './design';
 import type { MessageKey } from './i18n/messages';
+import type { ReferenceJoin } from './ReferenceDialog';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -132,10 +135,10 @@ export function awayModuleOptions(modules: readonly AwayModuleRows[], kind: Elem
 }
 
 /**
- * What the dialog says of interfaces (MX6, GSN v3 §2:9.6.7): of the module
- * shown, that it lists only what its interface publishes; of every module,
- * that a module with an interface lists only that. Null when no module
- * shown has one.
+ * What the toggletip by Module says of interfaces (MX6, GSN v3 §2:9.6.7): of
+ * the module shown, that it lists only what its interface publishes; of
+ * every module, that a module with an interface lists only that. Null when
+ * no module shown has one, and there is no toggletip.
  */
 export function interfaceHint(modules: readonly AwayModuleRows[], moduleId: string, t: T): string | null {
   if (moduleId === ALL_MODULES) return modules.some((module) => module.interface) ? t('awayPublishedAll') : null;
@@ -233,6 +236,8 @@ function AwayDialogBody({
   const [elementId, setElementId] = useState<string | null>(() => rows[0]?.element.id ?? null);
   const chosen = rows.find((row) => row.element.id === elementId) ?? null;
   const [asContext, setAsContext] = useState(join.asContext);
+  const moduleSelect = useRef<HTMLDivElement>(null);
+  const published = interfaceHint(modules, moduleId, t);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const everyModule = moduleId === ALL_MODULES;
@@ -260,6 +265,7 @@ function AwayDialogBody({
     <Dialog
       className="af-away-dialog"
       title={ask ? t('awayAddTitle', { kind: t(KIND_KEY[ask.kind]), identifier: ask.parentIdentifier }) : ''}
+      titleTip={<HelpTip label={t('awayAbout')} text={t('awayTip')} data-testid="away-tip" />}
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) onCancel();
@@ -281,25 +287,36 @@ function AwayDialogBody({
         }}
         data-testid="away-dialog"
       >
-        <p className="datum-meta">{t('awayHint')}</p>
-        {/* MX6: with an interface, only what it publishes is cited. */}
-        {interfaceHint(modules, moduleId, t) && (
-          <p className="datum-meta" data-testid="away-published-hint">
-            {interfaceHint(modules, moduleId, t)}
-          </p>
-        )}
         <div className="af-away-bar">
-          <div data-testid="away-module">
-            <Select
-              label={t('awayModule')}
-              options={options}
-              value={moduleId}
-              onChange={(id) => {
-                setModuleId(id);
-                keepOrFirst(awayFilter(awayModuleRows(modules, id), text));
-                setRefusal(null);
-              }}
-            />
+          <div>
+            {/* MX6: with an interface, only what it publishes is cited;
+                said behind a (?) by Module, which still names the select;
+                pressed, the label seen focuses it as the select's own does. */}
+            {published && (
+              <span className="af-mark-legend af-away-module-legend">
+                <span
+                  className="datum-field-label"
+                  aria-hidden
+                  onClick={() => moduleSelect.current?.querySelector<HTMLButtonElement>('.datum-select')?.focus()}
+                >
+                  {t('awayModule')}
+                </span>
+                <HelpTip label={t('awayPublishedAbout')} text={published} data-testid="away-published-hint" />
+              </span>
+            )}
+            <div ref={moduleSelect} data-testid="away-module">
+              <Select
+                label={t('awayModule')}
+                hideLabel={published !== null}
+                options={options}
+                value={moduleId}
+                onChange={(id) => {
+                  setModuleId(id);
+                  keepOrFirst(awayFilter(awayModuleRows(modules, id), text));
+                  setRefusal(null);
+                }}
+              />
+            </div>
           </div>
           <Field
             label={t('awayFilter')}
@@ -335,19 +352,32 @@ function AwayDialogBody({
         <p className="datum-meta af-away-count" role="status" data-testid="away-count">
           {awayCountText(t, kind, inModule.length, text.trim() ? rows.length : null)}
         </p>
+        {/* R5: in support or as context, as a module reference is joined;
+            a join refused here is unavailable, with its reason. */}
         {ask?.kind === 'goal' && (
-          <div>
-            <Checkbox
-              label={t('awayAsContext')}
-              checked={asContext}
-              disabled={!join.choosable}
-              onChange={(event) => {
-                setAsContext(event.target.checked);
+          <div data-testid="away-join">
+            <SegmentedControl<ReferenceJoin>
+              legend={t('referenceJoin')}
+              showLegend
+              name="away-join"
+              options={[
+                {
+                  value: 'support',
+                  label: t('referenceInSupport'),
+                  unavailable: ask.choice.refusal === null ? undefined : reasonPhrase(ask.choice.refusal, ask.about, t),
+                },
+                {
+                  value: 'context',
+                  label: t('referenceAsContext'),
+                  unavailable: ask.choice.contextRefusal === null ? undefined : reasonPhrase(ask.choice.contextRefusal, ask.about, t),
+                },
+              ]}
+              value={asContext ? 'context' : 'support'}
+              onChange={(next) => {
+                setAsContext(next === 'context');
                 setRefusal(null);
               }}
-              data-testid="away-as-context"
             />
-            <p className="datum-meta">{t('awayAsContextHint')}</p>
           </div>
         )}
         {refusal && (

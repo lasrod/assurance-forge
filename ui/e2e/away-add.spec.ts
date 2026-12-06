@@ -7,6 +7,7 @@
 // and a removal refused naming the away elements that cite it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'modular.sacm.xmi';
 
@@ -106,6 +107,13 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   // The first module with goals to cite is chosen; the filter has the focus.
   await expect(moduleField(page)).toHaveAccessibleName(/Braking.*Module/);
   await expect(filter(page)).toBeFocused();
+  // What an away element is: behind a (?) by the title, which is not part of its name (DA1).
+  const about = dialog(page).getByTestId('away-tip');
+  await expect(dialog(page).locator('p').filter({ hasText: 'repeats an element' })).toHaveCount(0);
+  await about.getByRole('button', { name: 'About away elements' }).click();
+  await expect(await toggletipSaid(about)).toHaveText('It repeats an element of another module.');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeVisible();
   // The select: every module, then the modules with their counts. The other
   // module, with the goals an away goal may cite: not the interface's citation.
   await moduleField(page).click();
@@ -121,10 +129,10 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   ]);
   await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
   await expect(count(page)).toHaveText('2 goals');
-  // Support or context, chosen: support first.
-  const asContext = dialog(page).getByTestId('away-as-context');
-  await expect(asContext).not.toBeChecked();
-  await expect(asContext).toBeEnabled();
+  // Support or context, one choice, as a module reference's (R5): support first.
+  const join = dialog(page).getByRole('group', { name: 'Joined' });
+  await expect(join.getByRole('radio', { name: 'In support' })).toBeChecked();
+  await expect(join.getByRole('radio', { name: 'As context' })).toBeEnabled();
   // A row chosen with the pointer.
   await rows(page).nth(1).click();
   await expect(rows(page).nth(1)).toHaveAttribute('aria-selected', 'true');
@@ -299,7 +307,7 @@ test('an away goal may be joined as context, and an away assumption is joined as
   await opened(page, '&theme=dark&lang=en');
   const before = await nodes(page);
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
-  await dialog(page).getByTestId('away-as-context').check();
+  await dialog(page).getByRole('group', { name: 'Joined' }).getByRole('radio', { name: 'As context' }).check();
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('Away Goal BG1 of module Braking added.');
   const context = await hook(page);
@@ -308,7 +316,7 @@ test('an away goal may be joined as context, and an away assumption is joined as
 
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Assumption…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away assumption under G1');
-  await expect(dialog(page).getByTestId('away-as-context')).toHaveCount(0);
+  await expect(dialog(page).getByTestId('away-join')).toHaveCount(0);
   expect(await rowTexts(page)).toEqual([['BA1', 'DriverAttentive', 'The driver can brake when warned.']]);
   await expect(count(page)).toHaveText('1 assumption');
   // A double click on the row adds it.
@@ -375,7 +383,7 @@ test('an away solution and an away context are added, read-only, opened in their
   // An away solution under G1: evidence, with no choice of join.
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Solution…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away solution under G1');
-  await expect(dialog(page).getByTestId('away-as-context')).toHaveCount(0);
+  await expect(dialog(page).getByTestId('away-join')).toHaveCount(0);
   await expect(table(page)).toHaveAccessibleName('The solution to cite, from Braking');
   expect(await rowTexts(page)).toEqual([['BSn1', 'BrakeTestReport', 'Brake test report.']]);
   await expect(count(page)).toHaveText('1 solution');
@@ -405,7 +413,7 @@ test('an away solution and an away context are added, read-only, opened in their
   // An away context under S1, joined as context.
   await (await menuOf(page, 'S1')).getByRole('menuitem', { name: 'Add Away Context…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('Add an away context under S1');
-  await expect(dialog(page).getByTestId('away-as-context')).toHaveCount(0);
+  await expect(dialog(page).getByTestId('away-join')).toHaveCount(0);
   expect(await rowTexts(page)).toEqual([['BC1', 'OperatingConditions', 'Public roads, dry and wet.']]);
   await expect(count(page)).toHaveText('1 context');
   await rows(page).nth(0).dblclick();

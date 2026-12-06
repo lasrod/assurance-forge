@@ -6,6 +6,7 @@
 // in a dialog, its identifier the module's, and taken back by one undo.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'modular-references.sacm.xmi';
 
@@ -111,6 +112,12 @@ test('a module reference is added under a goal in support, its module chosen, an
   const menu = await menuOf(page, 'G2');
   await menu.getByRole('menuitem', { name: 'Add Module Reference…' }).click();
   await expect(dialog(page)).toHaveAccessibleName('Add a module reference under G2');
+  // What a reference is: behind a (?) by the title, which is not part of its name (DR1).
+  const about = dialog(page).getByTestId('reference-tip');
+  await about.getByRole('button', { name: 'About module references' }).click();
+  await expect(await toggletipSaid(about)).toHaveText('It stands for another module’s whole argument.');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeVisible();
   // The first module it may name is chosen; G2's own is not listed.
   await expect(moduleField(page)).toContainText('Braking');
   await moduleField(page).click();

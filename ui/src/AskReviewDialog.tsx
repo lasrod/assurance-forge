@@ -2,7 +2,9 @@
 // element alone, it and everything under it, or the whole case. Asking
 // records the request, shown in the Review tab, which the user's own agent
 // reads with `review_request` when the user asks it to in its chat.
-// Assurance Forge calls no AI itself (RA1), and the dialog says so.
+// Assurance Forge calls no AI itself (RA1), as Agents (MCP) says; what to do
+// next is said in the status line once the request is recorded (DAR1, DAR2
+// of docs/roadmap/ui-text.md).
 
 import { useState } from 'react';
 
@@ -24,15 +26,12 @@ export interface AskReviewFor {
 
 export function AskReviewDialog({
   about,
-  next,
   replacing = null,
   t,
   onAsk,
   onClose,
 }: {
   about: AskReviewFor;
-  /** The id the request will be recorded as. */
-  next: string;
   /** The request active now, which this one replaces. */
   replacing?: string | null;
   t: T;
@@ -57,7 +56,6 @@ export function AskReviewDialog({
         </>
       )}
     >
-      <p data-testid="ask-review-intro">{t('askReviewIntro')}</p>
       <SegmentedControl<ReviewScope>
         legend={t('askReviewWhat')}
         showLegend
@@ -75,9 +73,6 @@ export function AskReviewDialog({
         onChange={setScope}
         className="af-ask-review-scope"
       />
-      <p className="datum-meta" data-testid="ask-review-next">
-        {t('askReviewNext', { id: next })}
-      </p>
       {replacing && (
         <p className="datum-meta" data-testid="ask-review-replaces">
           {t('askReviewReplaces', { id: replacing })}

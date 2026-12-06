@@ -110,7 +110,7 @@ test('Open Review… replaces the review, asking first when it has changes not s
 
   await fileMenu(page, 'Open Review…');
   const asking = page.getByRole('alertdialog');
-  await expect(asking).toContainText('Replace this review?');
+  await expect(asking).toHaveAccessibleName('Replace the unsaved review?');
   // Cancel keeps the review as it is.
   await asking.getByRole('button', { name: 'Cancel' }).click();
   await expect.poll(() => findingCount(page)).toBe(2);

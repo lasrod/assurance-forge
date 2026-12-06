@@ -7,6 +7,7 @@
 // to a real af-mcp is web-agents.spec.ts's (step 3).
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -34,12 +35,21 @@ test('Agents (MCP) is off until the user turns it on, and is kept per user', asy
   await opened(page);
   await viewMenu(page, 'Agents (MCP)…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  await expect(dialog).toContainText('Assurance Forge holds no API key and calls no AI service');
-  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  // What agents can do is behind a (?) by the checkbox (DAg1); the checkbox
+  // says on or off, and the line under it nothing more (DAg3).
+  const about = dialog.getByTestId('agents-tip');
+  await about.getByRole('button', { name: 'About agents' }).click();
+  await expect(await toggletipSaid(about)).toHaveText(
+    'Agents you run yourself, such as Claude Code, can read this case and file findings. Each asks you first.',
+  );
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Let my agents reach this case' })).not.toBeChecked();
+  await expect(dialog.getByTestId('agents-state')).toHaveText('');
   await expect(dialog.getByTestId('agents-none')).toHaveText('No agent has called yet.');
   expect(await setting(page)).toEqual({ on: false, always: [] });
-  await dialog.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).check();
-  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).check();
+  await expect(dialog.getByTestId('agents-state')).toHaveText('');
   expect(await setting(page)).toEqual({ on: true, always: [] });
   await dialog.getByTestId('agents-close').click();
   await expect(dialog).toHaveCount(0);
@@ -54,15 +64,25 @@ test('the user is asked before an agent reads the case, and Escape is Not now', 
   const id = await ask(page, 'Claude Code', 'read');
   const question = page.getByRole('alertdialog');
   await expect(question).toContainText('Allow Claude Code to read prechecks.sacm.xmi?');
-  await expect(question.getByTestId('agent-ask-text')).toHaveText(
-    'Claude Code will send what it reads to the model its user set up. Nothing else leaves this computer.',
-  );
+  await expect(question.getByTestId('agent-ask-text')).toHaveText('Claude Code sends what it reads to its own model.');
   // A case may carry text aimed at the agent (MF10): said where the user
-  // decides whether its text reaches a model.
-  await expect(question.getByTestId('agent-ask-caution')).toHaveText(
-    'A case from someone else may hold text written to mislead an agent. Assurance Forge gives that text to the agent as content and brings its changes back as proposals for you to decide, but what the agent does with its own tools (files, the network, other servers) is outside Assurance Forge.',
+  // decides whether its text reaches a model, as one sentence that stays on
+  // screen, with a warning sign and, for a screen reader, its lead (UT10).
+  const caution = question.getByTestId('agent-ask-caution');
+  await expect(caution).toHaveText(
+    'Warning: A case from someone else may mislead an agent, and Assurance Forge cannot control what the agent does with its own tools.',
   );
-  await expect(question).toContainText('“Claude Code” is the name the agent gives itself: nothing proves it.');
+  await expect(caution).toBeVisible();
+  await expect(caution.locator('svg')).toBeVisible();
+  // The name is the agent's own: a warning sign by the title says so when pressed (DAA3).
+  const nameTip = question.getByTestId('agent-ask-name-tip');
+  await expect(question.getByRole('heading')).toHaveText('Allow Claude Code to read prechecks.sacm.xmi?');
+  await expect(question).toHaveAccessibleName('Allow Claude Code to read prechecks.sacm.xmi?');
+  await expect(await toggletipSaid(nameTip)).toHaveText('');
+  await nameTip.getByRole('button', { name: 'Warning about the name Claude Code' }).click();
+  await expect(await toggletipSaid(nameTip)).toHaveText('Warning: The agent names itself.');
+  await page.keyboard.press('Escape');
+  await expect(question).toBeVisible();
   await question.getByRole('button', { name: 'While this case is open' }).click();
   await expect(question).toHaveCount(0);
   expect(await answered(page, id)).toBe('whileOpen');
@@ -79,9 +99,7 @@ test('filing is asked apart, and Always for this client is kept per user', async
   const id = await ask(page, 'Claude Code', 'file');
   const question = page.getByRole('alertdialog');
   await expect(question).toContainText('Allow Claude Code to file findings and proposals in this review?');
-  await expect(question.getByTestId('agent-ask-text')).toHaveText(
-    'Each finding and proposal is named as Claude Code’s. A proposal changes the case only when you accept it.',
-  );
+  await expect(question.getByTestId('agent-ask-text')).toHaveText('A proposal changes the case only when you accept it.');
   // Said where reading is asked, not again for filing.
   await expect(question.getByTestId('agent-ask-caution')).toHaveCount(0);
   await question.getByRole('button', { name: 'Always for this client' }).click();
@@ -343,9 +361,9 @@ test('turning agents on as the page starts is not undone by the setting kept', a
   await viewMenu(page, 'Agents (MCP)…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
   await dialog.getByRole('checkbox').click();
-  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
   await page.waitForTimeout(2000);
-  await expect(dialog.getByTestId('agents-state')).toHaveText('On: agents on this computer can ask to reach the case.');
+  await expect(dialog.getByRole('checkbox')).toBeChecked();
   expect(await setting(page)).toEqual({ on: true, always: [] });
 });
 
@@ -357,7 +375,7 @@ test('no agent is named once the user turns agents off', async ({ page }) => {
   await page.evaluate(() => window.__assuranceForgeAgents!.request('Claude Code', 'review_packet', null));
   await expect(page.getByTestId('agent-connected')).toHaveText('Agent: Claude Code');
   await dialog.getByRole('checkbox').uncheck();
-  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked();
   await expect(page.getByTestId('agent-connected')).toHaveCount(0);
   expect(await setting(page)).toEqual({ on: false, always: [] });
 });
@@ -367,7 +385,7 @@ test('a client that gives no name is not quoted as having given one', async ({ p
   await ask(page, '', 'read');
   const question = page.getByRole('alertdialog');
   await expect(question.getByTestId('agent-ask-text')).toBeVisible();
-  await expect(question).not.toContainText('is the name the agent gives itself');
+  await expect(question.getByTestId('agent-ask-name-tip')).toHaveCount(0);
 });
 
 test('a client is shown by its title and allowed by its name', async ({ page }) => {
@@ -393,11 +411,11 @@ test('the browser offers Agents (MCP) with its own link, off and dialling nothin
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await viewMenu(page, 'Agents (MCP)…');
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  await expect(dialog.getByTestId('agents-state')).toHaveText('Off: no agent can reach this application.');
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked();
   await expect(page.getByTestId('agent-connected')).toHaveCount(0);
   expect(dialled).toEqual([]);
   // The box follows once the core's worker has the setting, a moment later.
-  await dialog.getByRole('checkbox', { name: 'Let my own agents reach the case open here' }).click();
+  await dialog.getByRole('checkbox', { name: 'Let my agents reach this case' }).click();
   await expect(dialog.getByRole('checkbox')).toBeChecked();
   await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
   await expect.poll(() => dialled[0]).toBe('ws://127.0.0.1:47611/');

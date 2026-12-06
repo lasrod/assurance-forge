@@ -3,6 +3,41 @@ import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
+/** Names as one, in the interface language: "3 findings, 2 proposals and 4 checks". */
+export type ListOf = (items: readonly string[]) => string;
+
+/** What a review holds that is not saved: findings, proposals, checks marked as having found nothing, review requests. */
+export interface Held {
+  findings: number;
+  proposals: number;
+  marks: number;
+  requests?: number;
+}
+
+/** Each count held, with its noun's keys, many and one. */
+function countsHeld(held: Held): { count: number; many: MessageKey; one: MessageKey }[] {
+  return [
+    { count: held.findings, many: 'countFindings' as const, one: 'countFindingsOne' as const },
+    { count: held.proposals, many: 'countProposals' as const, one: 'countProposalsOne' as const },
+    { count: held.marks, many: 'countChecks' as const, one: 'countChecksOne' as const },
+    { count: held.requests ?? 0, many: 'countRequests' as const, one: 'countRequestsOne' as const },
+  ].filter((each) => each.count > 0);
+}
+
+/**
+ * What a review holds that is not saved, as counts: "3 findings, 2
+ * proposals and 4 checks", "1 finding"; empty when it holds none of them.
+ */
+export function heldCounts(held: Held, t: T, list: ListOf): string {
+  return list(countsHeld(held).map((each) => t(each.count === 1 ? each.one : each.many, { count: each.count })));
+}
+
+/** Whether the counts name one thing, "1 finding", which an English verb agrees with. */
+export function heldIsOne(held: Held): boolean {
+  const counts = countsHeld(held);
+  return counts.length === 1 && counts[0].count === 1;
+}
+
 /**
  * Asks before changes that are not saved would be lost: by Close, Open, a
  * recent file, a dropped file or closing the window (plan decision S8).
@@ -21,6 +56,7 @@ export function LosingDialog({
   marks,
   open,
   t,
+  list,
   onCancel,
   onClose,
   onSave,
@@ -32,10 +68,12 @@ export function LosingDialog({
   marks: number;
   open: boolean;
   t: T;
+  list: ListOf;
   onCancel: () => void;
   onClose: () => void;
   onSave: () => void;
 }) {
+  const counts = heldCounts({ findings, proposals, marks }, t, list);
   return (
     <Dialog
       role="alertdialog"
@@ -57,15 +95,8 @@ export function LosingDialog({
       )}
     >
       <p data-testid="losing-text">
-        {findings === 0 && proposals === 0 && marks === 0
-          ? // Only review requests (DL16).
-            t('losingTextChanges')
-          : findings === 0 && proposals === 0
-            ? t('losingTextMarks', { count: marks })
-            : proposals === 0
-              ? t('losingText', { count: findings })
-              : t('losingTextProposals', { findings, proposals })}
-        {(findings > 0 || proposals > 0) && marks > 0 && ` ${t('losingAlsoMarks', { count: marks })}`}
+        {/* Only review requests changed (DL16): nothing to count. */}
+        {counts === '' ? t('losingTextChanges') : t(heldIsOne({ findings, proposals, marks }) ? 'losingNotSavedOne' : 'losingNotSaved', { counts })}
       </p>
     </Dialog>
   );
@@ -107,7 +138,8 @@ export function UnsavedDialog({
         </>
       )}
     >
-      <p>{t('unsavedIntro')}</p>
+      {/* The title asks it all (DU1). */}
+      {null}
     </Dialog>
   );
 }
@@ -134,7 +166,8 @@ export function ReplaceReviewDialog({ open, t, onCancel, onReplace }: { open: bo
         </>
       )}
     >
-      <p>{t('replaceReviewText')}</p>
+      {/* The title asks it all (DU3). */}
+      {null}
     </Dialog>
   );
 }
@@ -157,7 +190,9 @@ export function BesideReviewDialog({ name, t, onNot, onOpen }: { name: string; t
         </>
       )}
     >
-      <p>{t('besideText', { name })}</p>
+      <p data-testid="beside-name">
+        {name}
+      </p>
     </Dialog>
   );
 }

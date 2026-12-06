@@ -106,7 +106,6 @@ function ModuleDialogBody({
       >
         <Field
           label={t('moduleName')}
-          hint={t('moduleNameHint')}
           error={refusal ?? undefined}
           errorLabel={t('severityError')}
           value={name}

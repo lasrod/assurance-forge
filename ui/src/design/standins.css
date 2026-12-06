@@ -1,4 +1,4 @@
-/* The stand-ins' looks (Unavailable.tsx, MenuItem.tsx, StatusAction.tsx), on DATUM's
+/* The stand-ins' looks (Unavailable.tsx, MenuItem.tsx, StatusAction.tsx, Dialog.tsx), on DATUM's
    tokens and in DATUM's layer: they go with the stand-ins when DATUM has
    them. HelpTip and Consequence are DATUM's Toggletip and
    ConsequencePopover, which bring their own. */
@@ -46,6 +46,32 @@
   .af-status-action:focus-visible {
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
     outline-offset: 2px;
+  }
+
+  /* --- A toggletip by a dialog's title (Dialog.tsx) ---
+     It is the body's first child, not the title's, so it does not join the
+     dialog's name; the title and the body flow inline, so it follows the
+     title's last word, and the body's blocks start on lines of their own. */
+  .af-dialog-titled .datum-dialog-content {
+    display: block;
+  }
+
+  .af-dialog-titled .datum-dialog-title,
+  .af-dialog-titled .datum-dialog-body {
+    display: inline;
+  }
+
+  .af-dialog-titled .datum-dialog-body > .af-dialog-title-tip + * {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  .af-dialog-titled .datum-dialog-actions {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  /* A body left with nothing to say takes no room. */
+  .datum-dialog-body:empty {
+    display: none;
   }
 
   @media (forced-colors: active) {

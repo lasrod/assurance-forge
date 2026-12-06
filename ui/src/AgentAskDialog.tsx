@@ -1,9 +1,11 @@
 // The application's question about an agent (milestone 5, step 2; DL6,
 // DL7): whether a client may read the case open, or file in its review. The
 // question is the application's, not the client's: elicitation is not
-// relied on. Escape is Not now, the answer that lets nothing through.
+// relied on. Escape is Not now, the answer that lets nothing through. Its
+// words are few (DAA1 to DAA3 of docs/roadmap/ui-text.md), but the caution
+// before an agent reads stays on screen as one sentence (UT10).
 
-import { Button, Dialog } from './design';
+import { Button, Dialog, HelpTip, TriangleAlert } from './design';
 import { clientName } from './AgentsDialog';
 import type { AgentAnswer, AgentAsk } from './core/Core';
 import type { MessageKey } from './i18n/messages';
@@ -33,6 +35,19 @@ export function AgentAskDialog({
     <Dialog
       role="alertdialog"
       title={reading ? t('agentsAskReadTitle', { client, case: caseName }) : t('agentsAskFileTitle', { client })}
+      // A client that gives no name has none to doubt; one that does is
+      // warned of by its name, in the title (DL7).
+      titleTip={
+        ask && given.trim() !== '' ? (
+          <HelpTip
+            tone="warning"
+            warningLead={t('warningLead')}
+            label={t('agentsClientNameAbout', { client })}
+            text={t('agentsClientName')}
+            data-testid="agent-ask-name-tip"
+          />
+        ) : undefined
+      }
       open={ask !== null}
       onOpenChange={(next) => {
         if (!next) answer('notNow');
@@ -53,10 +68,17 @@ export function AgentAskDialog({
     >
       <p data-testid="agent-ask-text">{reading ? t('agentsAskReadText', { client }) : t('agentsAskFileText', { client })}</p>
       {/* The one moment the user decides whether this case's text reaches a
-          model: a case may carry text aimed at their agent (MF10, DL6). */}
-      {reading && <p data-testid="agent-ask-caution">{t('agentsAskReadCaution')}</p>}
-      {/* A client that gives no name has none to doubt. */}
-      {ask && given.trim() !== '' && <p className="datum-meta">{t('agentsClientName', { client })}</p>}
+          model: a case may carry text aimed at their agent (MF10, DL6). Not
+          hidden behind a click (UT10), and not by its sign's colour alone. */}
+      {reading && (
+        <p className="af-warning-line" data-testid="agent-ask-caution">
+          <TriangleAlert aria-hidden size="1em" className="af-warning-sign" />
+          <span>
+            <span className="datum-visually-hidden">{t('warningLead')} </span>
+            {t('agentsAskReadCaution')}
+          </span>
+        </p>
+      )}
     </Dialog>
   );
 }

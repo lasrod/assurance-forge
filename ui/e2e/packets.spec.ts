@@ -6,6 +6,7 @@
 // question and the recovery copy counting marks; and Japanese.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 import { copies } from './recovery-copies';
 
 const SAMPLE = 'review-packets.sacm.xmi';
@@ -53,7 +54,7 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await expect(pkg(page, 'SELECTED_CLAIM')).toContainText('The AEB function is acceptably safe within its ODD.');
   // A top claim has no parent: empty, a fact about the case.
   await expect(pkg(page, 'PARENT')).toHaveAttribute('data-state', 'empty');
-  await expect(pkg(page, 'PARENT')).toContainText('The case has nothing here.');
+  await expect(pkg(page, 'PARENT').getByTestId('packet-package-state')).toHaveText('Empty');
   // Its Strategy, with the justification attached to it.
   await expect(pkg(page, 'STRATEGY')).toContainText('S1');
   await expect(pkg(page, 'STRATEGY')).toContainText('The safety plan requires an argument over hazards.');
@@ -143,6 +144,27 @@ test('a pass marked as having found nothing; a finding filed in it takes the mar
   await expect(page.getByTestId('status')).toHaveText('Structure of Goal G2 is no longer marked.');
 });
 
+test('what the packet is, behind a (?) by its title; its marks wait, saying why, while a proposal is previewed (DPk1, DPk2)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG1$/, 'G1');
+  await page.getByTestId('element-review-propose').click();
+  await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
+  await page.getByTestId('element-review-packet').click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Review packet of Goal G1');
+  const about = page.getByRole('dialog').getByTestId('packet-tip');
+  await about.getByRole('button', { name: 'About the review packet' }).click();
+  await expect(await toggletipSaid(about)).toHaveText('What SCCG gives a reviewer of this node.');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeVisible();
+  // There, unavailable, and why when tried: no sentence under the passes.
+  const mark = packetPass(page, 'wording').getByTestId('packet-mark');
+  await expect(mark).toHaveAttribute('aria-disabled', 'true');
+  await expect(mark).toHaveAccessibleDescription('Not while a proposal is previewed.');
+  await mark.click({ force: true });
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
+  await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('Not reviewed');
+});
+
 test('a mark is stale when its node changes; a profile without passes is marked whole', async ({ page }) => {
   await opened(page);
   await packetOf(page, /\bSn1$/, 'Sn1');
@@ -170,14 +192,14 @@ test('the closing question and the recovery copy count marks', async ({ page, co
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
   const asking = page.getByRole('alertdialog');
-  await expect(asking).toContainText('This review has 1 checks marked as having found nothing, and changes not saved to a review report.');
+  await expect(asking.getByTestId('losing-text')).toHaveText('1 check is not saved.');
   await asking.getByRole('button', { name: 'Cancel' }).click();
   // A crash instead: the copy offers the mark back.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
   await page.close({ runBeforeUnload: false });
   const again = await context.newPage();
   await opened(again);
-  await expect(again.getByTestId('recovery-marks')).toHaveText('It also holds a review: 1 checks marked as having found nothing.');
+  await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 check.');
   await again.getByTestId('recovery-restore').click();
   await select(again, /\bG1$/, 'G1');
   await expect(pass(again, 'wording')).toHaveText('Wording: Nothing found');

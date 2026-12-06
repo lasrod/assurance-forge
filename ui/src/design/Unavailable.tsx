@@ -123,6 +123,8 @@ export type CheckboxProps = Omit<ComponentPropsWithRef<'input'>, 'type'> & {
   unavailable?: boolean;
   /** Why it is `unavailable`: shown on hover, on focus and on a click, and read after its name. */
   reason?: string;
+  /** A `HelpTip` after the label, beside it rather than in it, so it does not join the checkbox's name. */
+  toggletip?: ReactNode;
 };
 
 /** DATUM's Checkbox; `unavailable` with a `reason` says why. */

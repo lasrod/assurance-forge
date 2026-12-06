@@ -13,6 +13,7 @@ import {
   CircleX,
   Dialog,
   Field,
+  HelpTip,
   ListBox,
   Menu,
   MenuItem,
@@ -46,7 +47,8 @@ type Row = `p:${string}` | `t:${string}` | `c:${string}`;
 const NAMED_USES = 5;
 
 export interface GlossaryActions {
-  addTerm: (packageId: string | null, name: string, text: string) => Promise<GlossaryAnswer>;
+  /** `newGlossary` when the file has none: one is made for the term, and the status says so. */
+  addTerm: (packageId: string | null, name: string, text: string, newGlossary: boolean) => Promise<GlossaryAnswer>;
   setTermText: (id: string, field: TermField, text: string) => Promise<TextOutcome>;
   setTermCategories: (id: string, categories: string[]) => Promise<GlossaryAnswer>;
   removeTerm: (id: string, name: string) => Promise<GlossaryAnswer>;
@@ -387,11 +389,11 @@ export function GlossaryPanel({
         t={t}
         place={place}
         ask={mustAsk ? addable : null}
-        first={addable.length === 0}
         checking={checking}
         onCancel={() => setAdding(false)}
         onAdd={async (packageId, name, text) => {
-          const answer = await actions.addTerm(packageId, name, text);
+          // With no glossary in the file, one is made: said after (DG3).
+          const answer = await actions.addTerm(packageId, name, text, addable.length === 0);
           if (answer.element) {
             setAdding(false);
             onSelect(answer.element);
@@ -540,14 +542,14 @@ function TermDetail({
 /**
  * Asks for a new term's text and name, and the package it goes in when the
  * file has several and none is chosen (L1). A refusal is shown on the field
- * and the dialog stays.
+ * and the dialog stays. A file with no glossary gets one, said once the
+ * term is added.
  */
 function AddTermDialog({
   open,
   t,
   place,
   ask,
-  first,
   checking,
   onCancel,
   onAdd,
@@ -557,8 +559,6 @@ function AddTermDialog({
   place: GlossaryPackage | null;
   /** The packages to choose from, or null when there is no question. */
   ask: GlossaryPackage[] | null;
-  /** The file has no package yet: one is made. */
-  first: boolean;
   /** The glossary is being checked: the packages offered may be an older revision's, so nothing is added from them (RS10). */
   checking: boolean;
   onCancel: () => void;
@@ -612,7 +612,7 @@ function AddTermDialog({
       >
         <Field
           label={t('glossaryText')}
-          hint={t('glossaryTextHint')}
+          toggletip={<HelpTip label={t('glossaryTextAbout')} text={t('glossaryTextHint')} data-testid="add-term-text-tip" />}
           error={refusal ?? undefined}
           value={text}
           required
@@ -627,7 +627,10 @@ function AddTermDialog({
         <Field label={t('glossaryName')} value={name} autoComplete="off" onChange={(event) => setName(event.target.value)} data-testid="add-term-name" />
         {ask && (
           <div className="af-glossary-add-package">
-            <p className="datum-meta">{t('glossaryChoosePackage')}</p>
+            {/* The list's label, seen: its name is the ListBox's own (DG2). */}
+            <span className="datum-field-label" aria-hidden>
+              {t('glossaryPackage')}
+            </span>
             <ListBox
               label={t('glossaryPackage')}
               items={ask.map((entry) => ({ value: entry.id, label: entry.name ?? t('glossaryPackageUnnamed') }))}
@@ -636,7 +639,6 @@ function AddTermDialog({
             />
           </div>
         )}
-        {first && <p className="datum-meta">{t('glossaryFirstPackage', { name: t('glossary') })}</p>}
         {/* Enter in a field adds. */}
         <button type="submit" hidden />
       </form>

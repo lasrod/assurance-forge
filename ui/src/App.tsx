@@ -399,7 +399,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
     case 'termAdded':
-      return { text: t('termAdded', { name: state.name }) };
+      return { text: t(state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', { name: state.name }) };
     case 'termRemoved':
       return { text: t('termRemoved', { name: state.name }) };
     case 'categoryAdded':
@@ -2859,7 +2859,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
-    addTerm: (packageId, name, text) => doc.addTerm(packageId, t('glossary'), name, text, followEdit),
+    addTerm: (packageId, name, text, newGlossary) => doc.addTerm(packageId, t('glossary'), name, text, newGlossary, followEdit),
     setTermText: (id, field, text) => doc.setTermText(id, field, text, followEdit),
     setTermCategories: (id, categories) => doc.setTermCategories(id, categories, followEdit),
     removeTerm: (id, name) => doc.removeTerm(id, name, followEdit),
@@ -3576,7 +3576,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             key={deciding.id}
             id={deciding.id}
             finding={answeredOpen(deciding.id)}
-            changes={review?.proposals.find((each) => each.id === deciding.id)?.changes.length ?? 0}
             open
             t={t}
             recorded={recordedAs}
@@ -3595,7 +3594,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 id={deciding.id}
                 chain={chain}
                 finding={chain.map(answeredOpen).find((each) => each !== null) ?? null}
-                changes={0}
                 open
                 t={t}
                 recorded={recordedAs}
@@ -3625,6 +3623,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             marks={marksHeld}
             open={losing !== null}
             t={t}
+            list={(items) => nameList(language, items)}
             onCancel={() => setLosing(null)}
             onClose={() => {
               const then = losing;
@@ -3674,6 +3673,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             time={doc.recovery ? new Date(doc.recovery.writtenAt).toLocaleString(language) : ''}
             asksWhere={core?.saveAs != null}
             t={t}
+            list={(items) => nameList(language, items)}
             onRestore={() => doc.restoreRecovery(followEdit)}
             onDiscard={doc.discardRecovery}
           />
@@ -3766,7 +3766,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <AskReviewDialog
             key={askingReview.node}
             about={askingReview}
-            next={review?.nextRequest ?? 'R1'}
             replacing={reviewAsk?.id ?? null}
             t={t}
             onAsk={(scope) => void askReview(scope)}

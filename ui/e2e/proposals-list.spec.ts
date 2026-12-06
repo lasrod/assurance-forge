@@ -250,7 +250,7 @@ test('a recovery copy is restored with its proposals', async ({ page, context })
   const again = await context.newPage();
   await opened(again);
   await expect(again.getByRole('alertdialog')).toBeVisible();
-  await expect(again.getByTestId('recovery-findings')).toHaveText('It also holds 1 review proposals.');
+  await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 proposal.');
   await again.getByTestId('recovery-restore').click();
   await proposalsShown(again);
   await choose(again, 'P1');

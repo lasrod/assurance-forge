@@ -83,11 +83,15 @@ await dialog.waitFor({ timeout: 5000 }).catch(async (error) => {
   throw error;
 });
 await dialog.getByRole('checkbox').click();
-await dialog.getByTestId('agents-state').filter({ hasText: 'On:' }).waitFor({ timeout: 10000 }).catch(async (error) => {
+// On, and the link started: the line under the box says only a failure (DAg3).
+await dialog.getByRole('checkbox', { checked: true }).waitFor({ timeout: 10000 }).catch(async (error) => {
   await shot('0-not-on');
-  console.log('state:', await dialog.getByTestId('agents-state').textContent());
   throw error;
 });
+if ((await dialog.getByTestId('agents-state').textContent()).trim() !== '') {
+  await shot('0-not-on');
+  throw new Error(`state: ${await dialog.getByTestId('agents-state').textContent()}`);
+}
 await shot('1-agents-on');
 await dialog.getByTestId('agents-close').click();
 
@@ -173,7 +177,7 @@ other.kill();
 await page.getByRole('menuitem', { name: 'View', exact: true }).click();
 await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
 await dialog.getByRole('checkbox').click();
-await dialog.getByTestId('agents-state').filter({ hasText: 'Off:' }).waitFor();
+await dialog.getByRole('checkbox', { checked: false }).waitFor();
 await reset();
 note('records after off', (await import('node:fs')).readdirSync(instances));
 mcp.kill();

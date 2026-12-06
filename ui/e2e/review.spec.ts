@@ -5,6 +5,7 @@
 // before findings are lost.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toggletipSaid } from './patterns';
 import { copies } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -127,9 +128,15 @@ test('your name for reviews says where it is used, and each place it is recorded
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Your name for reviews…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Your name for reviews' });
-  await expect(dialog.getByTestId('reviewer-name-where')).toHaveText(
-    'Findings you file, checks you mark as having found nothing, proposals you make, accept or reject, and findings you resolve are recorded under this name in the review. Leave it empty to record no name.',
-  );
+  // Where it is used: behind a (?) by the field, not under it (DRv1, DRv2).
+  const where = dialog.getByTestId('reviewer-name-where');
+  await expect(dialog).not.toContainText('sign-in');
+  await expect(dialog.locator('.datum-meta')).toHaveCount(0);
+  await where.getByRole('button', { name: 'About the name' }).click();
+  await expect(await toggletipSaid(where)).toHaveText('Written in the review with what you file and decide.');
+  // The first Escape closes the tip, the next the dialog.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
@@ -224,7 +231,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close' }).click();
   const asking = page.getByRole('alertdialog');
-  await expect(asking).toContainText('This review has 1 findings, and changes not saved to a review report.');
+  await expect(asking.getByTestId('losing-text')).toHaveText('1 finding is not saved.');
   // Cancel keeps it all.
   await asking.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('element-review-findings')).toContainText('F1');
@@ -234,7 +241,7 @@ test('closing a file with findings asks first; the recovery copy offers them bac
   await page.close({ runBeforeUnload: false });
   const again = await context.newPage();
   await opened(again);
-  await expect(again.getByTestId('recovery-findings')).toHaveText('It also holds 1 review findings.');
+  await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 finding.');
   await again.getByTestId('recovery-restore').click();
   await expect(again.getByTestId('status')).toHaveText('The review restored: what it held is back.');
 

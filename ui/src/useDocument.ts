@@ -167,7 +167,7 @@ type Said =
   /** A Strategy at an end made the reasoning under its Goal: their identifiers. */
   | { kind: 'strategyFolded'; strategy: string; goal: string }
   /** A term or a category added or removed: its name, or a term's text when it has none. */
-  | { kind: 'termAdded'; name: string }
+  | { kind: 'termAdded'; name: string; newGlossary: boolean }
   | { kind: 'termRemoved'; name: string }
   | { kind: 'categoryAdded'; name: string }
   | { kind: 'categoryRemoved'; name: string }
@@ -1634,10 +1634,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       edit((on) => on.removeResource(resource, revision), 'mark', null, null, onShown, { kind: 'resourceRemoved', name }),
     [edit],
   );
-  /** Adds a term written `text`, named `name`, to `packageId` or the file's one (W40). */
+  /**
+   * Adds a term written `text`, named `name`, to `packageId` or the file's
+   * one (W40); `newGlossary` when the file has none, and the status says one
+   * was made for it.
+   */
   const addTerm = useCallback(
-    (packageId: string | null, newPackageName: string, name: string, text: string, onShown: EditShown) =>
-      glossaryEdit((on) => on.addTerm(packageId, newPackageName, name, text), onShown, { kind: 'termAdded', name: name.trim() || text.trim() }),
+    (packageId: string | null, newPackageName: string, name: string, text: string, newGlossary: boolean, onShown: EditShown) =>
+      glossaryEdit((on) => on.addTerm(packageId, newPackageName, name, text), onShown, { kind: 'termAdded', name: name.trim() || text.trim(), newGlossary }),
     [glossaryEdit],
   );
   /** Sets a text of the term `id` (W41). */
