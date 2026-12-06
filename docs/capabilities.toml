@@ -1322,7 +1322,7 @@ docs = ["docs/roadmap/diagram-export.md", "docs/standards/sacm-gsn-mapping.md#of
 [[capability]]
 id = "AF-ENG-108"
 title = "Interactive diagram for documentation sites"
-description = "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard: one HTML file to send or open is built; the kit for a documentation site is not yet."
+description = "The diagram is exported as an interactive page to pan, zoom and read each element by mouse or keyboard in an Argument Navigator: one HTML file to send or open is built, showing as chosen the descriptions, the glossary's definitions, every module as a view and the SACM details; the kit for a documentation site is not yet."
 status = "in-progress"
 milestone = "later"
 tests = [
@@ -1331,9 +1331,20 @@ tests = [
   "crates/af-export/tests/page.rs::the_policy_names_the_hash_of_the_one_script_and_the_one_style_and_nothing_else",
   "crates/af-api/tests/export.rs::x3_the_interactive_page_of_the_diagram_shown_is_named_after_the_case",
   "ui/e2e/interactive-export.spec.ts::Interactive Diagram… downloads one page that opens from disk, holds its policy and asks for nothing",
-  "ui/e2e/interactive-export.spec.ts::the tree is walked by keyboard, details open with Enter and close with Escape",
+  "ui/e2e/interactive-export.spec.ts::the Argument Navigator is walked by keyboard, details open with Enter and close with Escape",
+  "ui/e2e/interactive-export.spec.ts::the Argument Navigator and the drawing share the selection, and a link opens the rows above its node",
   "ui/e2e/interactive-export.spec.ts::pan, zoom and fit work by buttons, by dragging and by the wheel",
   "ui/e2e/interactive-export.spec.ts::a link to a node selects it and shows it; choosing another writes its link",
+  "crates/af-export/tests/page.rs::x4_every_fixtures_data_with_everything_a_reader_can_see_is_in_the_schema",
+  "crates/af-export/tests/page.rs::x4_each_thing_a_reader_can_see_is_in_the_data_only_when_chosen",
+  "crates/af-export/tests/page.rs::x4_a_terms_and_a_descriptions_text_cannot_end_the_data_block_or_open_a_comment",
+  "crates/af-export/tests/page.rs::x4_a_compartment_and_a_module_reference_open_the_module_they_name",
+  "crates/af-export/tests/page.rs::x4_the_navigators_row_says_what_the_apps_does_with_descriptions_off",
+  "crates/af-api/tests/export.rs::x4_what_the_dialog_chooses_is_what_the_data_carries",
+  "crates/af-api/tests/export.rs::x4_every_module_is_a_view_the_one_shown_first",
+  "ui/e2e/reader-options.spec.ts::each thing readers can see is in the file only when its checkbox is on, and is kept for the next export",
+  "ui/e2e/reader-options.spec.ts::a term’s definition is a toggletip: by keyboard with Escape, and by the pointer, hoverable and persistent",
+  "ui/e2e/reader-options.spec.ts::every module is a view: a compartment opens the module of what it repeats, and a link opens the module that holds its node",
 ]
 docs = ["docs/roadmap/diagram-export.md", "docs/reference/af-diagram-1.schema.json"]
 

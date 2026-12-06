@@ -1,8 +1,9 @@
-// The diagram read as a tree without a mouse (DX13 of
-// docs/roadmap/diagram-export.md): the outline's rows, depth first, as the
-// Argument Navigator nests them, a node under a second parent a reference
-// (SP8). The keys of the APG's tree view move between them: one tab stop,
-// arrows within. A row folded hides what is under it from the keys.
+// The Argument Navigator read without a mouse (DX13 of
+// docs/roadmap/diagram-export.md, as decided by the user on 6 December
+// 2026): the outline's rows, depth first, as the app's Argument Navigator
+// nests them, a node under a second parent a reference (SP8). The keys of the
+// APG's tree view move between them: one tab stop, arrows within. A row
+// collapsed hides the rows under it; the drawing is not changed by it.
 
 import type { Row } from './data';
 
@@ -69,7 +70,7 @@ export function isTreeKey(key: string): key is TreeKey {
  * Left folds an unfolded row, else goes to the row it is under.
  */
 export function step(rows: readonly Row[], shown: ReadonlySet<number>, at: number, key: TreeKey): { at: number; folded: ReadonlySet<number> } {
-  // A row under a folded one (a faint node clicked) is unfolded to first.
+  // A row under a folded one is unfolded to first.
   const folded = unfoldTo(rows, shown, at);
   const order = reachable(rows, folded);
   const here = order.indexOf(at);
@@ -98,8 +99,24 @@ export function step(rows: readonly Row[], shown: ReadonlySet<number>, at: numbe
   }
 }
 
-/** The nodes no reached row shows: what folding hides, to be shown faint. */
-export function hiddenNodes(rows: readonly Row[], folded: ReadonlySet<number>): Set<number> {
-  const shown = new Set(reachable(rows, folded).map((at) => rows[at].node));
-  return new Set(rows.map((row) => row.node).filter((node) => !shown.has(node)));
+/**
+ * The row that shows the node `node` selected, its own and not a reference
+ * (the app's Navigator selects the node's own row), with `folded` less the
+ * rows above it, so it shows: null when no row lists the node.
+ */
+export function rowOfNode(rows: readonly Row[], folded: ReadonlySet<number>, node: number): { row: number; folded: ReadonlySet<number> } | null {
+  const row = rows.findIndex((each) => each.node === node && !each.reference);
+  return row < 0 ? null : { row, folded: unfoldTo(rows, folded, row) };
+}
+
+/**
+ * The row `row` collapsed or expanded by its chevron, and where the keys are
+ * after: on `at` still, or on `row` when collapsing it hid `at`.
+ */
+export function toggle(rows: readonly Row[], folded: ReadonlySet<number>, row: number, at: number): { at: number; folded: ReadonlySet<number> } {
+  if (!hasChildren(rows, row)) return { at, folded };
+  const next = new Set(folded);
+  if (next.has(row)) next.delete(row);
+  else next.add(row);
+  return { at: at >= 0 && !reachable(rows, next).includes(at) ? row : at, folded: next };
 }

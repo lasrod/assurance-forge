@@ -9,11 +9,12 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { builds, buildsElement } from './build';
-import { isUnread, readData, type DiagramNode, type Row } from './data';
-import { anchorOf, fragmentOf, nodeOfFragment } from './links';
-import { hiddenNodes, placeOf, reachable, step, unfoldTo } from './tree';
+import { distinctNodes, glossaryOf, isUnread, readData, statementParts, termLabel, viewsOf, type DiagramData, type DiagramNode, type Row } from './data';
+import { linksOf } from './links';
+import { placeOf, reachable, rowOfNode, step, toggle, unfoldTo } from './tree';
 import { fit, panBy, reveal, shows, viewBox, zoomAt, ZOOM_STEP } from './view';
-import { kindWords, nodeLabel, wordsFor } from './words';
+import { tipTop, viewHolding } from './viewer';
+import { kindAndMarks, kindWords, rowLabel, wordsFor } from './words';
 
 const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
   id,
@@ -48,40 +49,143 @@ describe('the data', () => {
   });
 });
 
+describe('what readers can see (X4)', () => {
+  const drawing = { name: 'svg', attributes: {}, children: [] };
+  const data: DiagramData = {
+    format: 'af-diagram',
+    version: 1,
+    generator: 'x',
+    language: 'en',
+    title: 'Whole case',
+    drawing,
+    nodes: [node('g1', 'G1'), node('away', 'BG1', { away: { module: 'Braking' }, opens: { package: 'pkg_b', select: 'bg1', areas: [[0, 40, 100, 10]] } })],
+    outline: [{ node: 0, level: 1, reference: false }],
+    glossary: [{ id: 't1', kind: 'term', name: 'Hazard', value: 'hazard', definition: 'A source of harm.' }, { id: 't2', kind: 'expression', value: 'ISO 26262' }],
+    modules: [
+      { title: 'Braking', module: { id: 'pkg_b', identifier: 'Braking' }, drawing, nodes: [node('bg1', 'BG1'), node('g1', 'G1')], outline: [] },
+      { title: 'Broken', drawing: null, nodes: [], outline: [] } as unknown as NonNullable<DiagramData['modules']>[number],
+    ],
+  };
+
+  it('are the views of the modules after the diagram’s own, leaving out one it cannot show', () => {
+    const views = viewsOf(data);
+    expect(views.map((view) => view.title)).toEqual(['Whole case', 'Braking']);
+    expect(views[1].module?.id).toBe('pkg_b');
+    expect(viewsOf({ ...data, modules: 'no' as unknown as [] }).length).toBe(1);
+  });
+
+  it('link each node once, the first view’s first, so a link names the same node in every view (DX21)', () => {
+    const linked = distinctNodes(viewsOf(data));
+    expect(linked.map((each) => each.id)).toEqual(['g1', 'away', 'bg1']);
+    // The away element repeats BG1's identifier: the identifier names BG1, the away element its SACM id.
+    const links = linksOf('case', viewsOf(data));
+    expect(['g1', 'away', 'bg1'].map((id) => links.write(id))).toEqual(['#case.G1', '#case.away', '#case.BG1']);
+    expect(links.read('#case.BG1')).toBe('bg1');
+    expect(links.read('#case.away')).toBe('away');
+    // Two elements of one identifier, each repeated, are named by their SACM ids.
+    const twice = linksOf('case', [{ title: 't', drawing, outline: [], nodes: [node('a', 'G9'), node('b', 'G9'), node('c', 'G9', { away: { module: 'M' } })] }]);
+    expect(['a', 'b', 'c'].map((id) => twice.write(id))).toEqual(['#case.a', '#case.b', '#case.c']);
+  });
+
+  it('read a link in the module shown first, so modules that number alike each keep their identifiers (DX21)', () => {
+    const view = (title: string, id: string, nodes: DiagramNode[]) => ({ title, module: { id, identifier: title }, drawing, outline: [], nodes });
+    const braking = view('Braking', 'pkg_b', [node('b_g1', 'G1'), node('b_g2', 'G2')]);
+    const vehicle = view('Vehicle', 'pkg_v', [node('v_g1', 'G1'), node('v_s1', 'S1')]);
+    // Braking shown, Vehicle a view beside it: G1 is Braking's; Vehicle's G1 is named by its SACM id.
+    const shown = linksOf('case', [braking, vehicle]);
+    expect(shown.read('#case.G1')).toBe('b_g1');
+    expect(shown.write('b_g1')).toBe('#case.G1');
+    expect(shown.write('v_g1')).toBe('#case.v_g1');
+    expect(shown.read('#case.v_g1')).toBe('v_g1');
+    // An identifier only another view holds names its node there.
+    expect(shown.read('#case.S1')).toBe('v_s1');
+    expect(shown.write('v_s1')).toBe('#case.S1');
+    expect(shown.read('#case.NOPE')).toEqual({ missing: 'NOPE' });
+    expect(shown.read('#other.G1')).toBeNull();
+    // The whole case shown, holding both: G1 names neither, and each is named by its SACM id.
+    const whole = { title: 'Whole', drawing, outline: [], nodes: [...braking.nodes, ...vehicle.nodes] };
+    const both = linksOf('case', [whole, braking, vehicle]);
+    expect(both.read('#case.G1')).toEqual({ missing: 'G1' });
+    expect([both.write('b_g1'), both.write('v_g1'), both.write('b_g2')]).toEqual(['#case.b_g1', '#case.v_g1', '#case.G2']);
+    // An away element repeating BG1's identifier: the identifier names BG1 (X4).
+    expect(linksOf('case', viewsOf(data)).read('#case.BG1')).toBe('bg1');
+    expect(linksOf('case', viewsOf(data)).write('away')).toBe('#case.away');
+  });
+
+  it('open a link to a node the view shown lacks in its own module’s view, not where it is another package’s', () => {
+    const views = viewsOf(data);
+    const other = { title: 'Other', module: { id: 'pkg_o', identifier: 'Other' }, drawing, outline: [], nodes: [node('bg1', 'BG1', { opens: { package: 'pkg_b', select: 'bg1', areas: [] } })] };
+    const withOther = [views[0], other, views[1]];
+    expect(viewHolding(withOther, 'bg1')).toBe(2);
+    expect(viewHolding(withOther, 'g1')).toBe(2);
+    expect(viewHolding([views[0]], 'g1')).toBe(0);
+    expect(viewHolding(withOther, 'nowhere')).toBe(-1);
+  });
+
+  it('are the glossary’s terms by name, or by text without one', () => {
+    const terms = glossaryOf(data);
+    expect(terms.map(termLabel)).toEqual(['Hazard', 'ISO 26262']);
+    expect(glossaryOf({ ...data, glossary: undefined })).toEqual([]);
+    expect(glossaryOf({ ...data, glossary: [{ id: 'x' }] as unknown as [] })).toEqual([]);
+  });
+
+  it('cut a description at its terms, in UTF-16 units, leaving out a use with no place or overlapping one', () => {
+    const statement = 'Each hazard of the ODD — 危険源 — is controlled.';
+    const at = (text: string) => statement.indexOf(text);
+    const parts = statementParts(statement, [
+      { term: 1, area: [0, 0, 1, 1], start: at('ODD'), end: at('ODD') + 3 },
+      { term: 0, area: [0, 0, 1, 1], start: at('hazard'), end: at('hazard') + 6 },
+      { term: 2, area: [0, 0, 1, 1], start: at('危険源'), end: at('危険源') + 3 },
+      { term: 3, area: [0, 0, 1, 1], start: at('ODD') + 1, end: at('ODD') + 2 },
+      { term: 4, area: [0, 0, 1, 1] },
+      { term: 5, area: [0, 0, 1, 1], start: 0, end: 999 },
+    ]);
+    expect(parts.map((part) => (typeof part === 'string' ? part : `[${part.text}]`)).join('')).toBe('Each [hazard] of the [ODD] — [危険源] — is controlled.');
+    expect(statementParts('plain')).toEqual(['plain']);
+  });
+
+  it('have their words in both languages', () => {
+    for (const language of ['en', 'ja']) {
+      const words = wordsFor(language);
+      for (const key of ['glossary', 'view', 'openModule', 'sacmClass', 'declaration', 'sacmId', 'noDefinition'] as const) expect(words[key], `${language} ${key}`).toBeTruthy();
+    }
+    expect(wordsFor('ja').glossary).toBe('用語集');
+  });
+});
+
 describe('links to a node (DX21)', () => {
+  const one = (nodes: DiagramNode[]) => linksOf('case', [{ title: 't', drawing: { name: 'svg', attributes: {}, children: [] }, outline: [], nodes }]);
   const nodes = [node('n1', 'G1'), node('n2', 'G2'), node('n3', 'G2'), node('n4', ''), node('n.5', 'ゴール 5')];
+  const links = one(nodes);
 
   it('name a node by its identifier, or by its SACM id where it has none or shares it', () => {
-    expect(anchorOf(nodes, 0)).toBe('G1');
-    expect(anchorOf(nodes, 1)).toBe('n2');
-    expect(anchorOf(nodes, 3)).toBe('n4');
-    expect(fragmentOf('case', nodes, 0)).toBe('#case.G1');
-    expect(fragmentOf('case', nodes, 4)).toBe(`#case.${encodeURIComponent('ゴール 5')}`);
+    expect(links.write('n1')).toBe('#case.G1');
+    expect(links.write('n2')).toBe('#case.n2');
+    expect(links.write('n4')).toBe('#case.n4');
+    expect(links.write('n.5')).toBe(`#case.${encodeURIComponent('ゴール 5')}`);
+    expect(links.write('nowhere')).toBeNull();
   });
 
   it('are read back to the node they name, by identifier first', () => {
-    for (let index = 0; index < nodes.length; index++) {
-      expect(nodeOfFragment(fragmentOf('case', nodes, index) ?? '', 'case', nodes)).toBe(index);
-    }
-    expect(nodeOfFragment('#case.n1', 'case', nodes)).toBe(0);
-    expect(nodeOfFragment('#case.G9', 'case', nodes)).toEqual({ missing: 'G9' });
-    expect(nodeOfFragment('#case.%E0%A4', 'case', nodes)).toEqual({ missing: '%E0%A4' });
-    expect(nodeOfFragment('#other.G1', 'case', nodes)).toBeNull();
-    expect(nodeOfFragment('', 'case', nodes)).toBeNull();
+    for (const each of nodes) expect(links.read(links.write(each.id) ?? '')).toBe(each.id);
+    expect(links.read('#case.n1')).toBe('n1');
+    expect(links.read('#case.G9')).toEqual({ missing: 'G9' });
+    expect(links.read('#case.%E0%A4')).toEqual({ missing: '%E0%A4' });
+    expect(links.read('#other.G1')).toBeNull();
+    expect(links.read('')).toBeNull();
   });
 
   it('never name another node: a SACM id that is another node’s identifier names none', () => {
     // A shares G1 with B, so falls back to its SACM id, G2, which is C's identifier.
-    const clash = [node('G2', 'G1'), node('b', 'G1'), node('c', 'G2')];
-    expect(anchorOf(clash, 0)).toBeNull();
-    expect(fragmentOf('case', clash, 0)).toBeNull();
-    expect(nodeOfFragment('#case.G2', 'case', clash)).toBe(2);
-    expect(anchorOf(clash, 1)).toBe('b');
-    for (const index of [1, 2]) expect(nodeOfFragment(fragmentOf('case', clash, index) ?? '', 'case', clash)).toBe(index);
+    const clash = one([node('G2', 'G1'), node('b', 'G1'), node('c', 'G2')]);
+    expect(clash.write('G2')).toBeNull();
+    expect(clash.read('#case.G2')).toBe('c');
+    expect(clash.write('b')).toBe('#case.b');
+    for (const id of ['b', 'c']) expect(clash.read(clash.write(id) ?? '')).toBe(id);
   });
 });
 
-describe('the keyboard tree (DX13)', () => {
+describe('the Argument Navigator’s tree (DX13, decided on 6 December 2026)', () => {
   // G1 > (S1 > (G2, G3), C1); G3 again under C1's sibling as a reference.
   const rows: Row[] = [
     { node: 0, level: 1, reference: false },
@@ -116,7 +220,7 @@ describe('the keyboard tree (DX13)', () => {
     expect(step(rows, none, 3, 'ArrowLeft').at).toBe(1);
   });
 
-  it('from a row folding hides (a faint node clicked), unfolds to it and moves on from it', () => {
+  it('from a row collapsing hides, unfolds to it and moves on from it', () => {
     const folded = new Set([0, 1]);
     expect([...unfoldTo(rows, folded, 2)]).toEqual([]);
     expect(unfoldTo(rows, folded, 0)).toBe(folded);
@@ -139,10 +243,27 @@ describe('the keyboard tree (DX13)', () => {
     expect(placeOf(rows, 5)).toEqual({ position: 1, size: 1 });
   });
 
-  it('shows faint only the nodes no row reached shows', () => {
-    // G3 is still reached as the reference under C1.
-    expect([...hiddenNodes(rows, new Set([1]))]).toEqual([2]);
-    expect([...hiddenNodes(rows, new Set([0]))].sort()).toEqual([1, 2, 3, 4]);
+  it('selects a node on its own row, never a reference, with the rows above it expanded to show it', () => {
+    // G3 is listed twice: its own row under S1, and a reference under C1's sibling.
+    const collapsed = new Set([0, 1]);
+    const selected = rowOfNode(rows, collapsed, 3)!;
+    expect(selected.row).toBe(3);
+    expect([...selected.folded]).toEqual([]);
+    expect(reachable(rows, selected.folded)).toContain(3);
+    // A row not collapsed above it is left as it was, the same set.
+    expect(rowOfNode(rows, new Set([4]), 2)).toEqual({ row: 2, folded: new Set([4]) });
+    expect(rowOfNode(rows, none, 9)).toBeNull();
+  });
+
+  it('collapses and expands a row by its chevron, the keys moved to it when they were under it', () => {
+    const collapsed = toggle(rows, none, 1, 3);
+    expect([...collapsed.folded]).toEqual([1]);
+    expect(collapsed.at).toBe(1);
+    expect(toggle(rows, none, 1, 4)).toEqual({ at: 4, folded: new Set([1]) });
+    expect(toggle(rows, collapsed.folded, 1, 1)).toEqual({ at: 1, folded: new Set() });
+    // A leaf and a reference have no chevron to press.
+    expect(toggle(rows, none, 2, 0)).toEqual({ at: 0, folded: none });
+    expect(toggle(rows, none, 5, 0)).toEqual({ at: 0, folded: none });
   });
 });
 
@@ -206,13 +327,18 @@ describe('the words (DX23)', () => {
     expect(wordsFor('sv').goal).toBe('Goal');
   });
 
-  it('name a node by its kind, identifier, marks and text', () => {
+  it('label a row as the app’s Navigator does, its kind and marks said before it', () => {
     const en = wordsFor('en');
-    expect(nodeLabel(en, node('n', 'G1', { name: ' Safe ', undeveloped: true }))).toBe('Goal G1 (Undeveloped): Safe');
-    expect(nodeLabel(en, node('n', 'S1', { kind: 'strategy', statement: 'Argue' }))).toBe('Strategy S1: Argue');
+    expect(rowLabel(node('n', 'G1', { name: 'Safe', statement: 'The system is safe.' }))).toBe('Safe');
+    // No name, or the identifier again: the statement; neither: nothing beside the identifier.
+    expect(rowLabel(node('n', 'S1', { kind: 'strategy', statement: 'Argue' }))).toBe('Argue');
+    expect(rowLabel(node('n', 'G2', { name: ' G2 ', statement: 'Hazards are controlled.' }))).toBe('Hazards are controlled.');
+    expect(rowLabel(node('n', 'G3', { name: ' ' }))).toBe('');
+    expect(kindAndMarks(en, node('n', 'G1', { undeveloped: true }))).toBe('Goal (Undeveloped)');
+    expect(kindAndMarks(wordsFor('ja'), node('n', 'S1', { kind: 'strategy' }))).toBe('戦略');
     // To be supported by contract (M9); a page written before it was has no such field.
-    expect(nodeLabel(en, node('n', 'G2', { name: 'Braking', supportedByContract: true }))).toBe('Goal G2 (To be supported by contract): Braking');
-    expect(nodeLabel(wordsFor('ja'), node('n', 'G2', { name: '制動', supportedByContract: true }))).toBe('ゴール G2 (契約による支持予定): 制動');
+    expect(kindAndMarks(en, node('n', 'G2', { name: 'Braking', supportedByContract: true }))).toBe('Goal (To be supported by contract)');
+    expect(kindAndMarks(wordsFor('ja'), node('n', 'G2', { name: '制動', supportedByContract: true }))).toBe('ゴール (契約による支持予定)');
     expect(kindWords(en, { kind: 'goal', away: { module: 'M' } })).toBe('Away goal');
     expect(kindWords(wordsFor('ja'), { kind: 'goal', away: { module: 'M' } })).toBe('外部ゴール');
   });
@@ -250,4 +376,20 @@ describe('DATUM stays out (DX20)', () => {
       expect(style.toLowerCase(), word).not.toContain(word);
     }
   }, 60_000);
+});
+
+describe('a toggletip is kept in the window (WCAG 1.4.13)', () => {
+  const term = { top: 300, bottom: 320 };
+  it('goes below its term where it fits', () => {
+    expect(tipTop(term, 100, 800)).toBe(326);
+  });
+  it('goes above its term where only that fits', () => {
+    expect(tipTop({ top: 600, bottom: 620 }, 300, 800)).toBe(294);
+  });
+  it('fitting neither above nor below, stays whole in the window', () => {
+    expect(tipTop(term, 500, 800)).toBe(292);
+  });
+  it('taller than the window, starts at its top and scrolls', () => {
+    expect(tipTop(term, 1000, 800)).toBe(8);
+  });
 });

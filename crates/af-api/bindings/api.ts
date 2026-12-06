@@ -1995,6 +1995,30 @@ file: string,
  * The words the page holds, as an SVG's: its title, its description
  * and the notice of its faces.
  */
-words: ExportWords, viewer: ExportViewer, };
+words: ExportWords, viewer: ExportViewer, 
+/**
+ * What readers can see (X4), as the dialog's checkboxes leave it.
+ */
+reading: PageReading, };
 
 export type ExportViewer = { script: string, style: string, };
+
+export type PageReading = { 
+/**
+ * Each node's description (its statement, T3) in the details.
+ */
+descriptions: boolean, 
+/**
+ * The terms of the glossary the diagram uses, as toggletips on the
+ * terms and a list (L5).
+ */
+glossary: boolean, 
+/**
+ * Every argument package as a view of its own, an away element's
+ * compartment opening its module (DX6, M1).
+ */
+modules: boolean, 
+/**
+ * Each node's SACM class and assertion declaration.
+ */
+sacm: boolean, };

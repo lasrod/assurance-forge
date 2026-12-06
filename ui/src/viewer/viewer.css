@@ -71,54 +71,224 @@ body {
 }
 .afv-body {
   display: grid;
-  grid-template-areas: 'stage details outline';
+  grid-template-areas: 'stage details navigator';
   grid-template-columns: minmax(0, 1fr) auto auto;
   min-height: 0;
 }
-.afv-outline {
-  grid-area: outline;
+/* The glossary (X4) under the Argument Navigator, each scrolling on its own. */
+.afv-body.afv-has-glossary {
+  grid-template-areas: 'stage details navigator' 'stage details glossary';
+  grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+}
+/* Beside the drawing, one pane hidden leaves the other the whole height; stacked under it, each keeps its row. */
+@media (min-width: 761px) {
+  .afv-has-glossary .afv-navigator[hidden] + .afv-glossary {
+    grid-row: 1 / -1;
+  }
+  .afv-has-glossary .afv-navigator:has(+ .afv-glossary[hidden]) {
+    grid-row: 1 / -1;
+  }
+}
+.afv-glossary {
+  grid-area: glossary;
   width: 18rem;
   overflow: auto;
   padding: 8px 12px;
   border-left: 1px solid var(--af-secondary);
+  border-top: 1px solid var(--af-secondary);
   background: var(--af-fill);
 }
-.afv-outline-title,
-.afv-details-title {
+.afv-glossary-title {
   margin: 0 0 8px;
   font-size: 0.95rem;
   font-weight: 600;
 }
-.afv-outline-list {
+.afv-glossary-list {
   margin: 0;
-  padding-left: 1.1em;
-  list-style: none;
 }
-.afv-outline > .afv-outline-list {
-  padding-left: 0;
+.afv-glossary-list dt {
+  margin-top: 8px;
+  font-weight: 600;
 }
-.afv-outline-item {
-  margin: 4px 0;
+.afv-glossary-list dd {
+  margin: 0;
 }
-.afv-outline-link {
-  color: var(--af-text);
-  text-decoration: none;
+.afv-glossary-value {
+  color: var(--af-secondary);
+  font-weight: 400;
 }
-.afv-outline-link:hover .afv-outline-identifier,
-.afv-outline-link:focus-visible .afv-outline-identifier {
-  text-decoration: underline;
+.afv-tip-none {
+  color: var(--af-secondary);
+  font-style: italic;
 }
-.afv-outline-kind,
-.afv-outline-repeated {
+/* The views of the modules (X4). */
+.afv-view {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.afv-view-label {
   color: var(--af-secondary);
   font-size: 0.85em;
 }
-.afv-outline-identifier {
+.afv-view-picker {
+  min-height: 32px;
+  max-width: 24rem;
+  border: 1px solid var(--af-secondary);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+  font: inherit;
+}
+.afv-open-module {
+  margin-top: 12px;
+}
+/* Where a click opens a term or a module: over the drawing, drawing nothing. */
+.afv-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+  cursor: pointer;
+}
+.afv-hit-term {
+  cursor: help;
+}
+/* A term in a description: a button in the sentence, its definition a toggletip (WCAG 1.4.13). */
+.afv-term {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.afv-term[aria-expanded='true'] {
+  text-decoration-style: solid;
+}
+.afv-tip {
+  position: fixed;
+  z-index: 10;
+  max-width: min(22rem, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--af-line);
+  border-radius: 4px;
+  background: var(--af-fill);
+  color: var(--af-text);
+}
+.afv-tip p {
+  margin: 0;
+}
+.afv-tip-term {
   font-weight: 600;
 }
-.afv-outline-statement {
-  margin: 2px 0 0;
+.afv-tip-value {
   color: var(--af-secondary);
+}
+.afv-tip-definition {
+  margin-top: 4px;
+}
+.afv-navigator {
+  grid-area: navigator;
+  /* As wide as the glossary under it, whose padding is at its sides: the rows' is in them. */
+  width: calc(18rem + 24px);
+  overflow: auto;
+  padding: 8px 0;
+  border-left: 1px solid var(--af-secondary);
+  background: var(--af-fill);
+}
+.afv-navigator-title {
+  margin: 0 12px 8px;
+}
+.afv-navigator-title,
+.afv-details-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.afv-details-title {
+  margin: 0 0 8px;
+}
+/* The Argument Navigator's rows, as the app's tree draws them: indented by level, a chevron on a branch,
+   the row selected filled with an edge at its start (DX13, decided by the user on 6 December 2026). */
+.afv-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.afv-row {
+  --afv-level: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 12px 0 calc(4px + (var(--afv-level) - 1) * 16px);
+  cursor: pointer;
+}
+.afv-row[hidden] {
+  display: none;
+}
+.afv-row:hover {
+  background: var(--af-ground);
+}
+.afv-row[aria-selected='true'] {
+  background: var(--af-module);
+  box-shadow: inset 3px 0 0 var(--af-line);
+}
+.af-viewer .afv-row:focus-visible {
+  outline: 2px solid var(--af-text);
+  outline-offset: -2px;
+}
+.afv-row:focus:not(:focus-visible) {
+  outline: none;
+}
+.afv-row-toggle {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  color: var(--af-secondary);
+}
+.afv-row[aria-expanded] > .afv-row-toggle::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateX(-2px) rotate(-45deg);
+}
+.afv-row[aria-expanded='true'] > .afv-row-toggle::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+/* A 24px target (WCAG 2.5.8), reaching into the row's own indent. */
+.afv-row[aria-expanded] > .afv-row-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px -4px;
+}
+.afv-row-label.afv-case-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.afv-row-meta {
+  flex: none;
+  color: var(--af-secondary);
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+.afv-row-meta.af-mono {
+  font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
 }
 .afv-stage {
   grid-area: stage;
@@ -142,11 +312,8 @@ body {
 .afv-stage [data-node] {
   cursor: pointer;
 }
-.afv-stage [data-node]:focus {
-  outline: none;
-}
-.afv-faint {
-  opacity: 0.35;
+.af-viewer .afv-stage:focus-visible {
+  outline-offset: -2px;
 }
 /* In CSS pixels at every zoom: the focus is seen however small the drawing (DX13). */
 .afv-ring {
@@ -195,9 +362,18 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.afv-details-list dd.af-mono,
-.afv-outline-identifier.af-mono {
+.afv-details-list dd.af-mono {
   font-family: 'AF Export Mono', 'AF Export Sans', 'AF Export Sans JP', ui-monospace, monospace;
+}
+/* The glossary's text (X4) is not drawn, so the page's faces do not carry it: the reader's own, as the page's words are. */
+.afv-reader-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* The SACM details (X4) are not drawn, so the page's faces do not carry them: the reader's own. */
+.afv-details-list dd.afv-literal {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
+  overflow-wrap: anywhere;
 }
 .afv-status {
   margin: 0;
@@ -220,13 +396,15 @@ body {
   margin: 2rem;
 }
 @media (max-width: 760px) {
-  .afv-body {
-    grid-template-areas: 'stage' 'details' 'outline';
+  .afv-body,
+  .afv-body.afv-has-glossary {
+    grid-template-areas: 'stage' 'details' 'navigator' 'glossary';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(55vh, 1fr) auto auto;
+    grid-template-rows: minmax(55vh, 1fr) auto auto auto;
     overflow: auto;
   }
-  .afv-outline,
+  .afv-navigator,
+  .afv-glossary,
   .afv-details {
     width: auto;
     border: 0;
@@ -243,6 +421,17 @@ body {
   .afv-button[aria-pressed='true'] {
     border-color: Highlight;
   }
+  .afv-tip {
+    border-color: CanvasText;
+  }
+  .afv-row[aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .af-viewer .afv-row[aria-selected='true']:focus-visible {
+    outline: 4px double CanvasText;
+    outline-offset: -4px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -253,8 +442,11 @@ body {
 }
 @media print {
   .afv-tools,
+  .afv-view,
   .afv-details,
   .afv-status,
+  .afv-tip,
+  .afv-hits,
   .afv-marks {
     display: none;
   }
@@ -275,12 +467,31 @@ body {
     height: auto;
     max-height: 100vh;
   }
-  .afv-outline,
-  .afv-outline[hidden] {
+  .afv-navigator,
+  .afv-navigator[hidden],
+  .afv-glossary,
+  .afv-glossary[hidden] {
     display: block;
     width: auto;
     border: 0;
     background: none;
     break-before: page;
+  }
+  /* The Navigator prints every row, as the text of the drawing above it. */
+  .afv-row,
+  .afv-row[hidden] {
+    display: flex;
+    min-height: 0;
+  }
+  .afv-row[aria-selected='true'] {
+    background: none;
+    box-shadow: none;
+  }
+  .afv-row-toggle {
+    display: none;
+  }
+  .afv-row-label.afv-case-text {
+    overflow: visible;
+    white-space: pre-wrap;
   }
 }

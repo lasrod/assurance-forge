@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lasrod/assurance-forge/blob/main/docs/reference/af-diagram-1.schema.json",
   "title": "Assurance Forge diagram data, version 1",
-  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major. A minor only adds fields a viewer can do without, so it carries no number: a field a later minor adds is absent from a file of an earlier one, and a viewer takes it as absent.",
+  "description": "The data an interactive diagram carries (DX22 of docs/roadmap/diagram-export.md): the drawing the core made, each node's details and the argument's outline. Codes and the case's text, never sentences (DX23). A viewer reads every minor of its major, ignores fields it does not know, and refuses another major. A minor only adds fields a viewer can do without, so it carries no number: a field a later minor adds is absent from a file of an earlier one, and a viewer takes it as absent. Minors since the first add what readers can see (X4), each only when the export chose it: a node's statement (descriptions), the terms its statement uses and the glossary, its SACM class and declaration, what a click on part of it opens, the module a view is of, and the other modules as views.",
   "type": "object",
   "required": ["format", "version", "generator", "language", "title", "drawing", "nodes", "outline"],
   "properties": {
@@ -19,8 +19,19 @@
     },
     "outline": {
       "type": "array",
-      "description": "The argument as the Argument Navigator nests it, depth first: the keyboard tree and the outline (DX13).",
+      "description": "The argument as the Argument Navigator nests it, depth first: the rows of the page's Argument Navigator, the tree the keys walk (DX13).",
       "items": { "$ref": "#/$defs/row" }
+    },
+    "module": { "$ref": "#/$defs/module", "description": "The argument package the diagram is of; absent for the whole case." },
+    "glossary": {
+      "type": "array",
+      "description": "With the glossary chosen (X4): the terms of the case's glossary the diagrams use, in the glossary's order. A node's terms name them by index.",
+      "items": { "$ref": "#/$defs/term" }
+    },
+    "modules": {
+      "type": "array",
+      "description": "With modules chosen (X4, DX6): every other argument package of the case as a view of its own, in the order the Case Explorer lists them.",
+      "items": { "$ref": "#/$defs/view" }
     }
   },
   "$defs": {
@@ -45,7 +56,8 @@
         "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "moduleReference", "contractReference", "neutral"] },
         "identifier": { "type": "string", "description": "The GSN identifier." },
         "name": { "type": "string" },
-        "statement": { "type": "string" },
+        "statement": { "type": "string", "description": "The node's description: its statement as T3 reads it in the export's language. Only with descriptions chosen (X4)." },
+        "label": { "type": "string", "description": "What the Argument Navigator says beside the identifier, as the app's: the name, else the statement as drawn; absent where that is blank or only the identifier again. Written whatever is chosen, Descriptions being the details' (X4)." },
         "undeveloped": { "type": "boolean" },
         "uninstantiated": { "type": "boolean" },
         "public": { "type": "boolean", "description": "An interface of its module cites it (the public decorator)." },
@@ -56,12 +68,30 @@
           "required": ["module"],
           "properties": { "module": { "type": "string" } }
         },
-        "bounds": {
+        "bounds": { "$ref": "#/$defs/box", "description": "x, y, width and height of everything drawn for the node, in the drawing's units." },
+        "terms": {
           "type": "array",
-          "description": "x, y, width and height of everything drawn for the node, in the drawing's units.",
-          "items": { "type": "number" },
-          "minItems": 4,
-          "maxItems": 4
+          "description": "With the glossary chosen (X4): where the node's statement uses a term (L5), in text order.",
+          "items": { "$ref": "#/$defs/use" }
+        },
+        "sacm": {
+          "type": "object",
+          "description": "With SACM details chosen (X4): the node's SACM element.",
+          "required": ["class"],
+          "properties": {
+            "class": { "type": "string", "description": "Its SACM class as the metamodel spells it: Claim, ArgumentReasoning, ArtifactReference." },
+            "declaration": { "enum": ["asserted", "needsSupport", "assumed", "axiomatic", "defeated", "asCited"], "description": "Its assertion declaration; absent for an element that is not an assertion." }
+          }
+        },
+        "opens": {
+          "type": "object",
+          "description": "With modules chosen (X4): the view a click on part of the node opens: an away element's compartment, a module reference's tab and module identifier, or the name of the other package a node belongs to. Only a view the data holds.",
+          "required": ["package", "areas"],
+          "properties": {
+            "package": { "type": "string", "description": "The SACM id of the argument package whose view opens: the data's module or one of its modules." },
+            "select": { "type": "string", "description": "The SACM id of the node selected there: the element an away element repeats, or the node itself." },
+            "areas": { "type": "array", "description": "Where a click opens it.", "items": { "$ref": "#/$defs/box" } }
+          }
         }
       }
     },
@@ -72,6 +102,54 @@
         "node": { "type": "integer", "minimum": 0, "description": "The node's index in nodes." },
         "level": { "type": "integer", "minimum": 1, "description": "1 for a root." },
         "reference": { "type": "boolean", "description": "The node again, under another of its parents than the one the diagram places it by (SP8): a leaf." }
+      }
+    },
+    "box": {
+      "type": "array",
+      "description": "x, y, width and height, in the drawing's units.",
+      "items": { "type": "number" },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "use": {
+      "type": "object",
+      "required": ["term", "area"],
+      "properties": {
+        "term": { "type": "integer", "minimum": 0, "description": "The term's index in glossary." },
+        "area": { "$ref": "#/$defs/box", "description": "Where the term is drawn." },
+        "start": { "type": "integer", "minimum": 0, "description": "Where it starts in the statement, in UTF-16 code units; only with the statement." },
+        "end": { "type": "integer", "minimum": 0, "description": "Where it ends in the statement, in UTF-16 code units; only with the statement." }
+      }
+    },
+    "term": {
+      "type": "object",
+      "required": ["id", "kind", "value"],
+      "properties": {
+        "id": { "type": "string", "description": "The SACM id." },
+        "kind": { "enum": ["term", "expression"] },
+        "name": { "type": "string" },
+        "value": { "type": "string", "description": "The text matched in statements." },
+        "definition": { "type": "string", "description": "Its definition, in the export's language." }
+      }
+    },
+    "module": {
+      "type": "object",
+      "required": ["id", "identifier"],
+      "properties": {
+        "id": { "type": "string", "description": "The argument package's SACM id." },
+        "identifier": { "type": "string", "description": "The module identifier (MX5)." },
+        "name": { "type": "string" }
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": ["module", "title", "drawing", "nodes", "outline"],
+      "properties": {
+        "module": { "$ref": "#/$defs/module" },
+        "title": { "type": "string", "description": "The diagram's title, in the interface's words." },
+        "drawing": { "$ref": "#/$defs/element" },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+        "outline": { "type": "array", "items": { "$ref": "#/$defs/row" } }
       }
     }
   }

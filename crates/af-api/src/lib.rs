@@ -2198,7 +2198,10 @@ impl Core {
     /// diagram shown as one HTML page, `<case>.html`, with `request`'s
     /// viewer and words: the drawing of [`Core::export_svg`] as data
     /// (DX11), each node's details and the argument's outline, which the
-    /// viewer reads (DX13, DX22). `af_export::pack` embeds the faces and
+    /// viewer reads (DX13, DX22); and what `request.reading` lets readers
+    /// see (X4): the descriptions, the glossary's terms the diagrams use,
+    /// every other argument package as a view of its own, and each node's
+    /// SACM class and declaration. `af_export::pack` embeds the faces and
     /// writes the page, as for an SVG. Nothing of the case changes.
     ///
     /// # Errors
@@ -2210,6 +2213,18 @@ impl Core {
         &mut self,
         request: &contract::PageExport,
     ) -> Result<af_export::Export, &'static str> {
+        let reading = request.reading;
+        // The argument packages, depth first in document order, as the Case
+        // Explorer lists them: each a view of its own with modules on.
+        let packages: Vec<String> = if reading.modules {
+            self.packages()
+                .into_iter()
+                .filter(|package| package.kind == "ArgumentPackage")
+                .map(|package| package.id)
+                .collect()
+        } else {
+            Vec::new()
+        };
         let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
             return Err(EXPORT_NOTHING_OPEN);
         };
@@ -2218,29 +2233,126 @@ impl Core {
         }
         let document = open.session.document();
         let words = &request.words;
+        let language = self.language.clone();
+        // The diagram shown, then every other argument package's.
         let shown = open
             .package
             .as_deref()
             .and_then(|id| view::of_package(document, &open.view, id));
         let package = open.package.as_deref().filter(|_| shown.is_some());
-        let view = shown.as_ref().unwrap_or(&open.view);
-        let mut laid = engine.layout(view);
-        mark_terms(engine, document, view, &self.language, &mut laid);
-        let title = diagram_title(document, package, words);
-        let description = diagram_description(&laid, words);
+        let mut views: Vec<(Option<&str>, std::borrow::Cow<'_, View>)> = vec![(
+            package,
+            shown.map_or(
+                std::borrow::Cow::Borrowed(&open.view),
+                std::borrow::Cow::Owned,
+            ),
+        )];
+        for id in packages.iter().filter(|id| Some(id.as_str()) != package) {
+            if let Some(view) = view::of_package(document, &open.view, id) {
+                views.push((Some(id.as_str()), std::borrow::Cow::Owned(view)));
+            }
+        }
+        let mut drawn = Vec::with_capacity(views.len());
+        for (package, view) in &views {
+            let mut laid = engine.layout(view);
+            mark_terms(engine, document, view, &language, &mut laid);
+            let title = diagram_title(document, *package, words);
+            let description = diagram_description(&laid, words);
+            let module = package.map(|id| af_export::page::Module {
+                id: id.to_owned(),
+                identifier: view::module_identifier(document, id).unwrap_or_else(|| id.to_owned()),
+                name: document
+                    .get(id)
+                    .and_then(|package| package.name().and_then(|name| name.content()))
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(str::to_owned),
+            });
+            drawn.push((laid, title, description, module));
+        }
+        let nodes = || views.iter().flat_map(|(_, view)| &view.nodes);
+        let glossary = reading.glossary.then(|| {
+            let found = af_terms::glossary(document, &language);
+            let matcher = af_terms::Matcher::new(&found);
+            let mut uses = std::collections::HashMap::new();
+            for node in nodes() {
+                let Some(statement) = node.statement.as_deref() else {
+                    continue;
+                };
+                let found: Vec<(std::ops::Range<usize>, String)> = matcher
+                    .find(statement)
+                    .into_iter()
+                    .map(|occurrence| (occurrence.start..occurrence.end, occurrence.term))
+                    .collect();
+                if !found.is_empty() {
+                    uses.insert(node.id.clone(), found);
+                }
+            }
+            af_export::page::Glossary {
+                terms: found
+                    .packages
+                    .into_iter()
+                    .flat_map(|package| package.terms)
+                    .map(|term| af_export::page::Term {
+                        id: term.id,
+                        kind: match term.kind {
+                            af_terms::TermKind::Term => "term",
+                            af_terms::TermKind::Expression => "expression",
+                        },
+                        name: term.name,
+                        value: term.value,
+                        definition: term.definition,
+                    })
+                    .collect(),
+                uses,
+            }
+        });
+        let sacm = reading.sacm.then(|| {
+            nodes()
+                .filter_map(|node| {
+                    let element = document.get(node.id.as_str())?;
+                    Some((
+                        node.id.clone(),
+                        af_export::page::Sacm {
+                            class: element.kind().name().to_owned(),
+                            declaration: element
+                                .assertion_declaration()
+                                .map(|declaration| declaration.as_str().to_owned()),
+                        },
+                    ))
+                })
+                .collect()
+        });
+        let shown: Vec<af_export::page::Shown<'_>> = views
+            .iter()
+            .zip(&drawn)
+            .map(
+                |((_, view), (laid, title, description, module))| af_export::page::Shown {
+                    view,
+                    diagram: laid,
+                    title,
+                    description,
+                    module: module.clone(),
+                },
+            )
+            .collect();
+        let Some((main, modules)) = shown.split_first() else {
+            return Err(EXPORT_NOTHING_OPEN);
+        };
         let page = af_export::page::page(
             engine,
-            view,
-            &laid,
-            &af_layout::svg::Words {
-                title: &title,
-                description: &description,
-                language: &self.language,
-            },
+            main,
+            modules,
+            &language,
             &words.notice,
             &af_export::page::Viewer {
                 script: request.viewer.script.clone(),
                 style: request.viewer.style.clone(),
+            },
+            &af_export::page::Reading {
+                descriptions: reading.descriptions,
+                glossary,
+                sacm,
             },
         )
         .map_err(af_export::Refusal::code)?;

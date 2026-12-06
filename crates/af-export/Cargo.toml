@@ -27,6 +27,8 @@ sha2 = "0.11.0"
 
 [dev-dependencies]
 af-export = { path = ".", features = ["pack"] }
+# The glossary of a sample, as the core reads it, for the page's (X4).
+af-terms = { path = "../af-terms" }
 # Reads the SVG back (the tree already has it, through sacm).
 roxmltree = "0.21.2"
 # Reads the samples in tests.

@@ -16,6 +16,30 @@ export interface TreeElement {
   children: (TreeElement | string)[];
 }
 
+/** x, y, width, height in the drawing's units. */
+export type Area = [number, number, number, number];
+
+/** Where a node's statement uses a term of the glossary (L5): its index in `glossary`, where it is drawn, and, with the statement, where it is in it (UTF-16 code units). */
+export interface TermUse {
+  term: number;
+  area: Area;
+  start?: number;
+  end?: number;
+}
+
+/** What a click on part of a node opens (X4): the view of an argument package, with a node selected there. */
+export interface Opens {
+  package: string;
+  select?: string;
+  areas: Area[];
+}
+
+/** A node's SACM element (X4): its class and its assertion declaration, codes of the metamodel. */
+export interface Sacm {
+  class: string;
+  declaration?: string;
+}
+
 /** A node's kind, a code the viewer words (DX23). */
 export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'moduleReference' | 'contractReference' | 'neutral';
 
@@ -33,10 +57,46 @@ export interface DiagramNode {
   public: boolean;
   /** A goal to be supported by contract (GSN v3 Table 1:4-1), never also undeveloped. Absent from a page written before it was. */
   supportedByContract?: boolean;
+  /** What the Argument Navigator says beside the identifier (X4); a page written before has none, and the name or statement says it. */
+  label?: string;
   /** An away element: the module identifier it names. */
   away?: { module: string };
   /** x, y, width, height: everything drawn for the node. */
-  bounds: [number, number, number, number];
+  bounds: Area;
+  /** With the glossary chosen: the terms its statement uses. */
+  terms?: TermUse[];
+  /** With SACM details chosen. */
+  sacm?: Sacm;
+  /** With modules chosen: the view a click on part of it opens. */
+  opens?: Opens;
+}
+
+/** An argument package a view is of. */
+export interface Module {
+  /** The SACM id. */
+  id: string;
+  /** The module identifier (MX5). */
+  identifier: string;
+  name?: string;
+}
+
+/** A term of the glossary (L2), its definition in the export's language. */
+export interface Term {
+  id: string;
+  kind: string;
+  name?: string;
+  value: string;
+  definition?: string;
+}
+
+/** A diagram the page shows: its own, or a module's (X4). */
+export interface DiagramView {
+  title: string;
+  /** The argument package it is of; absent for the whole case. */
+  module?: Module;
+  drawing: TreeElement;
+  nodes: DiagramNode[];
+  outline: Row[];
 }
 
 /** A row of the outline, depth first: a node's index in `nodes`, its level (1 for a root), and whether it repeats a node listed under another parent (SP8). */
@@ -55,6 +115,12 @@ export interface DiagramData {
   drawing: TreeElement;
   nodes: DiagramNode[];
   outline: Row[];
+  /** The argument package the diagram is of (X4); absent for the whole case. */
+  module?: Module;
+  /** With the glossary chosen (X4): the terms the diagrams use. */
+  glossary?: Term[];
+  /** With modules chosen (X4): every other argument package as a view of its own. */
+  modules?: DiagramView[];
 }
 
 /** Why data is not read: not this format, or another major of it. */
@@ -79,4 +145,56 @@ export function readData(text: string): DiagramData | Unread {
 
 export function isUnread(read: DiagramData | Unread): read is Unread {
   return 'refused' in read;
+}
+
+/** Whether `value` is a view the viewer can show: a drawing, nodes and an outline. */
+function isView(value: unknown): value is DiagramView {
+  return isObject(value) && isObject(value.drawing) && Array.isArray(value.nodes) && Array.isArray(value.outline) && typeof value.title === 'string';
+}
+
+/** The views of `data`: its own first, then each module's it carries; one it cannot show is left out. */
+export function viewsOf(data: DiagramData): DiagramView[] {
+  const modules = Array.isArray(data.modules) ? data.modules.filter(isView) : [];
+  return [{ title: data.title, module: data.module, drawing: data.drawing, nodes: data.nodes, outline: data.outline }, ...modules];
+}
+
+/** The glossary `data` carries, empty when the glossary was not chosen. */
+export function glossaryOf(data: DiagramData): Term[] {
+  return Array.isArray(data.glossary) ? data.glossary.filter((term) => isObject(term) && typeof term.value === 'string') : [];
+}
+
+/** The text of `term` as a title shows it: its name, or its value when it has none (T4). */
+export function termLabel(term: Term): string {
+  return term.name?.trim() || term.value;
+}
+
+/** `statement` cut at the terms `uses` marks in it: text, and each use with its text, in order; a use without a place in it, or overlapping one before it, is left out. */
+export function statementParts(statement: string, uses: readonly TermUse[] = []): (string | { use: TermUse; text: string })[] {
+  const placed = uses
+    .filter((use) => Number.isInteger(use.start) && Number.isInteger(use.end) && use.start! >= 0 && use.end! > use.start! && use.end! <= statement.length)
+    .sort((a, b) => a.start! - b.start!);
+  const parts: (string | { use: TermUse; text: string })[] = [];
+  let at = 0;
+  for (const use of placed) {
+    if (use.start! < at) continue;
+    if (use.start! > at) parts.push(statement.slice(at, use.start));
+    parts.push({ use, text: statement.slice(use.start, use.end) });
+    at = use.end!;
+  }
+  if (at < statement.length) parts.push(statement.slice(at));
+  return parts;
+}
+
+/** Each node of `views` once, by SACM id, in the order the views list them: what a link names (DX21). */
+export function distinctNodes(views: readonly DiagramView[]): DiagramNode[] {
+  const seen = new Set<string>();
+  const out: DiagramNode[] = [];
+  for (const view of views) {
+    for (const node of view.nodes) {
+      if (seen.has(node.id)) continue;
+      seen.add(node.id);
+      out.push(node);
+    }
+  }
+  return out;
 }
