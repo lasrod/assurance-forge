@@ -2545,9 +2545,15 @@ const ACP_HALF: f32 = 5.0;
 /// Between an ACP's square and its label.
 const ACP_GAP: f32 = 4.0;
 
+/// Around an ACP's label, kept clear of every line and node.
+const ACP_CLEAR: f32 = 2.0;
+
 /// E11: each ACP on its relationship's first edge, halfway along its line,
 /// with its label to the right; a second ACP of the same relationship below
-/// the first.
+/// the first. A label that would cross a line, cover a node or another
+/// ACP goes where it does not (#754): beside the square on its other side,
+/// above or below it, or at one of its corners, then with the square moved
+/// along its line, a step at a time, towards the arrowhead first.
 fn place_acps(
     view: &View,
     nodes: &[DiagramNode],
@@ -2578,11 +2584,12 @@ fn place_acps(
             .copied()
             .unwrap_or(1) as f32;
         // On the relationship's first edge only (GSN v3 §1:5.3.3).
-        let Some(edge) = edges.iter_mut().find(|edge| {
+        let Some(index) = edges.iter().position(|edge| {
             edge.relationship == acp.relationship && edge.from == acp.from && edge.to == acp.to
         }) else {
             continue;
         };
+        let edge = &edges[index];
         let row = edge.acps.len() as f32;
         // Beside a line that runs down, above one that runs across, so the
         // label never lies along the line; several are spaced along the
@@ -2642,7 +2649,7 @@ fn place_acps(
             )
         };
 
-        let label = TextLine {
+        let label_at = |x: f32, baseline: f32| TextLine {
             text: acp.label.clone(),
             role: TextRole::Acp,
             x,
@@ -2651,12 +2658,66 @@ fn place_acps(
             size,
             weight: font.weight(),
         };
+        // Beside a square, centred on it; above it, below it; and at its
+        // corners: in this order.
+        let around = |square: Rect| {
+            let centre = square.centre();
+            let beside = centre.y - (ascent + descent) * size / 2.0 + ascent * size;
+            let above = square.y - ACP_GAP - descent * size;
+            let below = square.bottom() + ACP_GAP + ascent * size;
+            let right = square.right() + ACP_GAP;
+            let left = square.x - ACP_GAP - width;
+            let middle = centre.x - width / 2.0;
+            [
+                (right, beside),
+                (left, beside),
+                (middle, above),
+                (middle, below),
+                (right, above),
+                (left, above),
+                (right, below),
+                (left, below),
+            ]
+            .map(|(x, baseline)| (square, label_at(x, baseline)))
+        };
+        // Along the line, a step at a time each way, kept off the node it
+        // leaves and off the arrowhead and ball at its end.
+        let from_middle = offset * spacing;
+        let reach = (
+            length / 2.0 - ACP_HALF - ACP_GAP,
+            length / 2.0 - BALL_RUN - ACP_HALF,
+        );
+        let points = &edge.points;
+        let moved = (1..)
+            .map(|step| step as f32 * line_height)
+            .take_while(|step| from_middle + step <= reach.1 || from_middle - step >= -reach.0)
+            .flat_map(|step| [from_middle + step, from_middle - step])
+            .filter(|at| *at <= reach.1 && *at >= -reach.0)
+            .flat_map(|at| {
+                let (centre, _) = along(points, at);
+                around(Rect {
+                    x: centre.x - ACP_HALF,
+                    y: centre.y - ACP_HALF,
+                    width: 2.0 * ACP_HALF,
+                    height: 2.0 * ACP_HALF,
+                })
+            });
+        let preferred = (square, label_at(x, baseline));
+        let (square, label) = std::iter::once(preferred.clone())
+            .chain(around(square))
+            .chain(moved)
+            .find(|(placed, label)| {
+                (*placed == square || acp_square_clear(placed, index, nodes, edges))
+                    && acp_label_clear(label, nodes, edges)
+            })
+            .unwrap_or(preferred);
         let drawn = Rect {
             x: label.x,
-            y: baseline - ascent * size,
+            y: label.baseline - ascent * size,
             width,
             height: (ascent + descent) * size,
         };
+        let edge = &mut edges[index];
         edge.bounds = edge.bounds.union(&square).union(&drawn);
         edge.acps.push(AcpMark {
             claim: acp.claim.clone(),
@@ -2665,6 +2726,45 @@ fn place_acps(
             label,
         });
     }
+}
+
+/// Whether an ACP's label, with [`ACP_CLEAR`] around it, crosses no line,
+/// its own included, and covers no node and no ACP placed before it: as
+/// [`crate::check`] measures it.
+fn acp_label_clear(label: &TextLine, nodes: &[DiagramNode], edges: &[DiagramEdge]) -> bool {
+    let rough = label.rough_box();
+    let area = Rect {
+        x: rough.x - ACP_CLEAR,
+        y: rough.y - ACP_CLEAR,
+        width: rough.width + 2.0 * ACP_CLEAR,
+        height: rough.height + 2.0 * ACP_CLEAR,
+    };
+    !nodes.iter().any(|node| node.covered_by(&area))
+        && !edges.iter().any(|edge| {
+            edge.bounds.overlaps(&area)
+                && (crate::check::crosses(&crate::check::line(edge), &area)
+                    || edge.acps.iter().any(|acp| {
+                        area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box())
+                    }))
+        })
+}
+
+/// Whether an ACP's square moved along the line of `edges[own]` is clear:
+/// over no node, no ACP placed before it, and no other line.
+fn acp_square_clear(
+    square: &Rect,
+    own: usize,
+    nodes: &[DiagramNode],
+    edges: &[DiagramEdge],
+) -> bool {
+    !nodes.iter().any(|node| node.covered_by(square))
+        && !edges.iter().enumerate().any(|(index, edge)| {
+            edge.bounds.overlaps(square)
+                && (edge.acps.iter().any(|acp| {
+                    square.overlaps(&acp.square) || square.overlaps(&acp.label.rough_box())
+                }) || (index != own
+                    && crate::check::crosses(&crate::check::line(edge), square)))
+        })
 }
 
 /// The radius of a ball of multiplicity or optionality.
