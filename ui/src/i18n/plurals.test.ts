@@ -81,12 +81,14 @@ describe('English counts agree in number (#780)', () => {
     }
   });
 
+  // Only MESSAGES is worded through messageForm: a problem or a refusal
+  // (wordProblem, wordRefusal) has no singular, so one that counts is listed.
   it('gives a singular to every message whose count a word follows, but those listed', () => {
     const missing: string[] = [];
     for (const [table, messages] of Object.entries(TABLES)) {
       for (const [key, text] of Object.entries(messages)) {
         if (key.endsWith('One') || key in NO_SINGULAR || !/\{count\} [a-z]/.test(text)) continue;
-        if (!Object.prototype.hasOwnProperty.call(messages, `${key}One`)) missing.push(`${table}.${key}`);
+        if (table !== 'MESSAGES' || !Object.prototype.hasOwnProperty.call(messages, `${key}One`)) missing.push(`${table}.${key}`);
       }
     }
     expect(missing).toEqual([]);
