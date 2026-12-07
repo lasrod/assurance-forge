@@ -16,10 +16,9 @@ use sacm::edit::{
     self, BatchError, CreateArtifactReference, CreateAssertedContext, CreateAssertedEvidence,
     SetAssertionDeclaration, SetReferences,
 };
-use sacm::model::{
-    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd,
-};
+use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
 
+use super::contract_module::is_case_module;
 use super::{AddError, Added, Parent, Plan, Refusal, Target, plan};
 use crate::ElementKind;
 use crate::view::View;
@@ -39,13 +38,14 @@ pub struct ReferenceChoice {
 /// Whether a module reference can go under `parent`, where `view` is the
 /// whole case's view of `document`: refused as a Solution added there is in
 /// support, as a Context as context, and with [`Refusal::ReferenceNotElsewhere`]
-/// when no module of the file may be named from there.
+/// when no module of the case may be named from there (none in a pattern's
+/// copy, R35).
 pub fn reference_choice(document: &Document, view: &View, parent: &str) -> ReferenceChoice {
     let elsewhere = place(document, view, parent, ElementKind::Context)
         .ok()
         .is_some_and(|plan| {
             document.elements().any(|module| {
-                module.kind() == SacmKind::ArgumentPackage
+                is_case_module(document, module)
                     && referable(document, &plan.package, module.id().as_str())
             })
         });
@@ -79,7 +79,7 @@ pub fn referable(document: &Document, home: &ElementId, module: &str) -> bool {
 ///
 /// [`AddError::Refused`] as [`reference_choice`] refuses there; with
 /// [`Refusal::NotAModule`] when `module` is no argument package of the file,
-/// and [`Refusal::ReferenceNotElsewhere`] when it is the parent's, or holds
+/// or is one in a pattern's copy (R35), and [`Refusal::ReferenceNotElsewhere`] when it is the parent's, or holds
 /// it. [`AddError::Edit`] when libSACM refuses an operation, which is a
 /// fault in these rules. The document is then unchanged.
 pub fn add_module_reference(
@@ -97,7 +97,7 @@ pub fn add_module_reference(
     let plan = place(document, view, parent, kind).map_err(AddError::Refused)?;
     let named = document
         .get(module)
-        .filter(|element| element.kind() == SacmKind::ArgumentPackage)
+        .filter(|element| is_case_module(document, *element))
         .ok_or(AddError::Refused(Refusal::NotAModule))?
         .id()
         .clone();

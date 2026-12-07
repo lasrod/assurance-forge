@@ -25,6 +25,7 @@ use sacm::model::{
 
 use std::collections::{HashMap, HashSet};
 
+use super::contract_module::is_case_module;
 use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, plan};
 use crate::ElementKind;
 use crate::interfaces::{Interfaced, has_interface, interface_citations};
@@ -663,9 +664,10 @@ fn above<'v>(view: &'v View, node: &'v str) -> HashSet<&'v str> {
     seen
 }
 
-/// The argument packages other than `home`, each with the nodes an away
-/// element may repeat, possibly none: any of its elements, or, when an
-/// interface implements it, those an interface publishes (MX6 c).
+/// The argument packages of the case other than `home`, none in a
+/// pattern's copy (R35), each with the nodes an away element may repeat,
+/// possibly none: any of its elements, or, when an interface implements it,
+/// those an interface publishes (MX6 c).
 fn modules(
     document: &Document,
     view: &View,
@@ -676,7 +678,7 @@ fn modules(
     let mut found: Vec<AwayModule> = Vec::new();
     for package in document
         .elements()
-        .filter(|element| element.kind() == SacmKind::ArgumentPackage && element.id() != home)
+        .filter(|element| is_case_module(document, *element) && element.id() != home)
     {
         // Its own interface, or one of a module that holds it (§1:4.6.5).
         let interface = interfaced.covers(document, package.id().as_str());

@@ -59,8 +59,9 @@ pub fn contract_participants(document: &Document) -> Vec<Participant> {
 }
 
 /// An argument package of the case's own: not one in a pattern's copy
-/// (R35), which no contract module relates.
-fn is_case_module(document: &Document, element: SacmElement<'_>) -> bool {
+/// (R35), which no contract module relates, no module reference names and
+/// no away element cites (#882, #888).
+pub(crate) fn is_case_module(document: &Document, element: SacmElement<'_>) -> bool {
     element.kind() == SacmKind::ArgumentPackage
         && af_terms::scope::pattern_package_of(document, element).is_none()
 }

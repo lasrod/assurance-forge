@@ -309,7 +309,9 @@ pub enum Refusal {
     /// module (W57, W58; MX5).
     ModuleNameTaken,
     /// AF-EDIT-060: the element is not an argument package of the file
-    /// (W57 to W59).
+    /// (W57 to W59), or is one in a pattern's copy, no module of the case
+    /// (R35): no contract module relates it (W71) and no module reference
+    /// names it (W68).
     NotAModule,
     /// AF-EDIT-061: the module holds elements, so it is not removed (W59,
     /// MX15).

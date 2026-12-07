@@ -597,3 +597,95 @@ fn a_module_in_the_copy_takes_no_part_in_a_contract_module() {
         before
     );
 }
+
+/// The case's own module and the copy's, in a case with the pattern used
+/// on its G1, and a second module of the case beside the first: the case,
+/// G1's SACM id, the case's second module and the copy's module.
+fn with_a_second_module() -> (Document, String, String, String) {
+    let (mut document, copy) = used(&["open_case"], true, "the table");
+    let second = af_gsn::commands::add_module(&mut document, None, "Second")
+        .expect("made")
+        .element;
+    let inside = document
+        .elements()
+        .find(|element| {
+            element.kind() == sacm::model::ElementKind::ArgumentPackage
+                && pattern_package_id(&document, element.id().as_str()).as_deref()
+                    == Some(copy.as_str())
+        })
+        .expect("the copy's module")
+        .id()
+        .as_str()
+        .to_owned();
+    let shown = view(&document, "en");
+    let goal = shown
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G1")
+        .expect("G1")
+        .id
+        .clone();
+    (document, goal, second, inside)
+}
+
+/// #888: a module reference names no module in a pattern's copy (R35,
+/// W68): named, it is refused as no module of the case, and the document
+/// is as it was; a module of the case is named.
+#[test]
+fn a_module_reference_names_no_module_in_the_copy() {
+    use af_gsn::commands::add_module_reference;
+    let (document, goal, second, inside) = with_a_second_module();
+    let shown = view(&document, "en");
+    let before = xmi::write(&document, &WriteOptions::default()).expect("written");
+    let mut after = document.clone();
+    match add_module_reference(&mut after, &shown, &goal, &inside, true) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::NotAModule),
+        other => panic!("not refused: {other:?}"),
+    }
+    assert_eq!(
+        xmi::write(&after, &WriteOptions::default()).expect("written"),
+        before
+    );
+    add_module_reference(&mut after, &shown, &goal, &second, true).expect("a module of the case");
+}
+
+/// #888: Add Module Reference… is offered only where a module of the case
+/// may be named: with the copy's the only other module, it is not (W68).
+#[test]
+fn a_module_reference_is_not_offered_for_the_copys_module_alone() {
+    use af_gsn::commands::reference_choice;
+    let (document, _) = used(&["open_case"], true, "the table");
+    let shown = view(&document, "en");
+    let goal = shown
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G1")
+        .expect("G1")
+        .id
+        .clone();
+    let choice = reference_choice(&document, &shown, &goal);
+    assert_eq!(choice.context_refusal, Some(Refusal::ReferenceNotElsewhere));
+    // With a second module of the case, it is.
+    let (document, goal, ..) = with_a_second_module();
+    let shown = view(&document, "en");
+    assert_eq!(
+        reference_choice(&document, &shown, &goal).context_refusal,
+        None
+    );
+}
+
+/// #888: the away element dialog lists the modules of the case, not the
+/// copy's (R35, W60).
+#[test]
+fn the_away_dialog_lists_no_module_in_the_copy() {
+    use af_gsn::commands::away_choices;
+    let (document, goal, second, inside) = with_a_second_module();
+    let shown = view(&document, "en");
+    let listed: Vec<String> = away_choices(&document, &shown, &goal)
+        .modules
+        .into_iter()
+        .map(|module| module.package)
+        .collect();
+    assert_eq!(listed, [second]);
+    assert!(!listed.contains(&inside));
+}

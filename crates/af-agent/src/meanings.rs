@@ -581,7 +581,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-060",
-        "The element is not an argument package of the file, so it is not added beside or inside, renamed or removed as a module.",
+        "The element is not an argument package of the file, or is one in a pattern's copy, which is no module of the case, so it is not added beside or inside, renamed or removed as a module, related by a contract module or named by a module reference.",
     ),
     (
         "AF-EDIT-061",
