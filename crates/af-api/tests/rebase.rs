@@ -262,6 +262,7 @@ fn au3_an_agent_reads_a_proposals_ids_now_and_why_another_is_stale() {
         answerer: "file-1",
         case: "prechecks.sacm.xmi",
         client: Some("Claude Code"),
+        session: "s1",
         at: AT,
         mode: af_agent::modes::FILE,
     };

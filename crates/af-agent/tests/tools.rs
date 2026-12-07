@@ -365,3 +365,26 @@ fn case_overview_carries_the_architecture_views_and_the_contract_tables() {
         assert!(schema.pointer(pointer).is_some(), "{pointer}: {schema}");
     }
 }
+
+/// A session's own review is not read back by its pass reviewers (MF17,
+/// #804): `element` and `review_packet` say they leave it out, and that
+/// `review` lists it, so an agent that reviews each pass itself knows where
+/// its findings are.
+#[test]
+fn element_and_the_packet_say_they_leave_out_what_this_session_filed() {
+    for name in ["element", "review_packet"] {
+        let tool = af_agent::tool(name).unwrap_or_else(|| panic!("{name}"));
+        assert!(
+            tool.description
+                .contains("this session filed, which review lists"),
+            "{name}: {}",
+            tool.description
+        );
+    }
+    let review = af_agent::tool("review").unwrap_or_else(|| panic!("review"));
+    assert!(
+        review.description.contains("what this session filed too"),
+        "{}",
+        review.description
+    );
+}

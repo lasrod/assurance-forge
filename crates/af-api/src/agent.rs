@@ -9,7 +9,7 @@ use af_agent::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::{Core, contract, convert};
 
@@ -23,11 +23,48 @@ pub struct Context<'a> {
     pub case: &'a str,
     /// The MCP client that asks, as it names itself (MF8).
     pub client: Option<&'a str>,
+    /// The af-mcp session that asks (DL14): what it filed since the case
+    /// was opened is the review it is doing, not an earlier one (MF17).
+    pub session: &'a str,
     /// Now, by the shell's clock, in milliseconds since 1970.
     pub at: f64,
     /// Who answers (DL3): `af_agent::modes::FILE` or `APPLICATION`.
     pub mode: &'a str,
 }
+
+/// What one af-mcp session filed in the review since the case was opened:
+/// the review it is doing (MF17). Its reviewer of one pass is not shown
+/// what the other passes found (DI5): `review_packet` and `element` leave
+/// it out, and `review` lists it with the rest.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Filings {
+    /// The findings' ids.
+    findings: BTreeSet<String>,
+    /// The marks, by node, pass and when (its bits): one marked again since,
+    /// by a person or another session, is another.
+    marks: BTreeSet<(String, Option<String>, u64)>,
+}
+
+impl Filings {
+    fn has_mark(&self, mark: &af_review::Mark) -> bool {
+        self.marks
+            .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
+    }
+
+    /// Whether `problem` is one of these findings, as the problem list
+    /// holds an open finding (FI10).
+    fn has_problem(&self, problem: &contract::Problem) -> bool {
+        problem.source == contract::ProblemSource::Review
+            && problem.arguments.iter().any(|argument| {
+                argument.name == "finding"
+                    && self.findings.contains(&argument_value(&argument.value))
+            })
+    }
+}
+
+/// What each af-mcp session filed, by its session (DL14).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Sessions(HashMap<String, Filings>);
 
 /// A packet reference: what a finding or mark filed from a packet gives
 /// back, to be checked against the packet built again (PK9, MF7).
@@ -405,7 +442,8 @@ impl Core {
             }
             Request::Element(asked) => {
                 let of = self.of(&context)?;
-                self.agent_element(of, &asked.id)
+                let current = self.filings(&context);
+                self.agent_element(of, &asked.id, &current)
             }
             Request::ArgumentTree(asked) => {
                 let of = self.of(&context)?;
@@ -425,7 +463,8 @@ impl Core {
             }
             Request::ReviewPacket(asked) => {
                 let of = self.of(&context)?;
-                self.agent_packet(of, &asked.node, asked.intent.as_deref())
+                let current = self.filings(&context);
+                self.agent_packet(of, &asked.node, asked.intent.as_deref(), &current)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
@@ -720,6 +759,28 @@ impl Core {
         })
     }
 
+    /// What the session asking filed in the review: the review it is doing
+    /// (MF17).
+    fn filings(&self, context: &Context<'_>) -> Filings {
+        self.open
+            .as_ref()
+            .and_then(|open| open.sessions.0.get(context.session))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Records what the session filed, once it is filed.
+    fn filed_by(&mut self, context: &Context<'_>, filed: impl FnOnce(&mut Filings)) {
+        if let Some(open) = self.open.as_mut() {
+            filed(
+                open.sessions
+                    .0
+                    .entry(context.session.to_owned())
+                    .or_default(),
+            );
+        }
+    }
+
     fn node_ref(&self, id: &str) -> NodeRef {
         let node = self
             .open
@@ -819,7 +880,9 @@ impl Core {
         })
     }
 
-    fn agent_findings(&self, node: Option<&str>) -> (Vec<Finding>, Vec<Mark>) {
+    /// The review's findings and marks, of `node` or all, but for those of
+    /// `current`, the review the session is doing (MF17).
+    fn agent_findings(&self, node: Option<&str>, current: &Filings) -> (Vec<Finding>, Vec<Mark>) {
         let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
             return (Vec::new(), Vec::new());
         };
@@ -838,6 +901,7 @@ impl Core {
             .findings()
             .iter()
             .filter(|finding| node.is_none_or(|node| finding.node == node))
+            .filter(|finding| !current.findings.contains(&finding.id))
             .map(|finding| Finding {
                 id: finding.id.clone(),
                 node: self.node_ref(&finding.node),
@@ -860,6 +924,7 @@ impl Core {
             .marks()
             .iter()
             .filter(|mark| node.is_none_or(|node| mark.node == node))
+            .filter(|mark| !current.has_mark(mark))
             .map(|mark| Mark {
                 node: self.node_ref(&mark.node),
                 pass: mark.pass.clone(),
@@ -870,11 +935,14 @@ impl Core {
         (findings, marks)
     }
 
-    fn agent_problem_rows(&mut self) -> Vec<Problem> {
+    /// The problem list as an agent reads it, but for the findings of
+    /// `current` (MF17).
+    fn agent_problem_rows(&mut self, current: &Filings) -> Vec<Problem> {
         self.problems()
             .map(|problems| problems.problems)
             .unwrap_or_default()
             .into_iter()
+            .filter(|problem| !current.has_problem(problem))
             .map(|problem: contract::Problem| Problem {
                 code: problem.code,
                 severity: word(&problem.severity),
@@ -898,13 +966,15 @@ impl Core {
             .collect()
     }
 
-    fn agent_element(&mut self, of: Of, id: &str) -> Result<Answer, Refusal> {
+    /// A node as an agent reads it: its findings, marks and problems but
+    /// for what the session filed (MF17).
+    fn agent_element(&mut self, of: Of, id: &str, current: &Filings) -> Result<Answer, Refusal> {
         let problems: Vec<Problem> = self
-            .agent_problem_rows()
+            .agent_problem_rows(current)
             .into_iter()
             .filter(|problem| problem.elements.iter().any(|element| element == id))
             .collect();
-        let (findings, marks) = self.agent_findings(Some(id));
+        let (findings, marks) = self.agent_findings(Some(id), current);
         let open = self
             .open
             .as_ref()
@@ -1134,7 +1204,7 @@ impl Core {
         asked: af_agent::ProblemsRequest,
     ) -> Result<Problems, Refusal> {
         let rows: Vec<Problem> = self
-            .agent_problem_rows()
+            .agent_problem_rows(&Filings::default())
             .into_iter()
             .filter(|problem| {
                 asked
@@ -1157,8 +1227,10 @@ impl Core {
         Ok(Problems { of, rows, next })
     }
 
+    /// The whole review, what the session filed with the rest: the
+    /// reviewing agent's, not its pass reviewers' (DI6).
     fn agent_review(&self, of: Of, asked: af_agent::ReviewRequest) -> Result<Review, Refusal> {
-        let (findings, marks) = self.agent_findings(None);
+        let (findings, marks) = self.agent_findings(None, &Filings::default());
         let open = self
             .open
             .as_ref()
@@ -1268,8 +1340,16 @@ impl Core {
         Ok(answer)
     }
 
-    fn agent_packet(&self, of: Of, node: &str, intent: Option<&str>) -> Result<Answer, Refusal> {
-        match self.packet(node, intent) {
+    /// The packet of `node`, its history but for what the session filed
+    /// (V29, MF17).
+    fn agent_packet(
+        &self,
+        of: Of,
+        node: &str,
+        intent: Option<&str>,
+        current: &Filings,
+    ) -> Result<Answer, Refusal> {
+        match self.packet_for(node, intent, &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
                 let reference = PacketRef {
                     node: node.to_owned(),
@@ -1314,9 +1394,12 @@ impl Core {
             view: &open.view,
             catalogue,
         };
+        // Checked by its node, pass and guidelines: its history is not read.
+        let none = BTreeSet::new();
         let sources = af_review::Sources {
             glossary: &glossary,
             review: &open.review,
+            current: &none,
         };
         let packet = af_review::packet(case, sources, &reference.node, None)
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
@@ -1372,6 +1455,14 @@ impl Core {
                 )
                 .map(|finding| Some(finding.id.clone()))
         });
+        if let contract::ReviewResult::Done {
+            finding: Some(id), ..
+        } = &result
+        {
+            self.filed_by(&context, |filings| {
+                filings.findings.insert(id.clone());
+            });
+        }
         filed(of, result)
     }
 
@@ -1398,6 +1489,18 @@ impl Core {
                 )
                 .map(|_| None)
         });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            let mark = self.open.as_ref().and_then(|open| {
+                open.review
+                    .marks()
+                    .iter()
+                    .find(|mark| mark.node == node && mark.pass == pass)
+                    .map(|mark| (mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
+            });
+            self.filed_by(&context, |filings| {
+                filings.marks.extend(mark);
+            });
+        }
         filed(of, result)
     }
 }

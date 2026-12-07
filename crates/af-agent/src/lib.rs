@@ -1260,7 +1260,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks, and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks (but for what this session filed, which review lists), and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others."
     ),
     tool!(
         "argument_tree",
@@ -1281,7 +1281,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ReviewRequest,
         Review,
-        "The review so far: findings, passes found clean, proposals, paged."
+        "The review so far: findings, passes found clean, proposals, paged; what this session filed too."
     ),
     tool!(
         "review_request",
@@ -1302,7 +1302,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats."
+        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. Its prior findings are earlier reviews': not what this session filed, which review lists. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats."
     ),
     tool!(
         "file_finding",

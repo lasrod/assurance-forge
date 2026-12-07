@@ -359,6 +359,7 @@ impl Server {
                     answerer: self.open.as_ref().map_or("", |open| &open.answerer),
                     case: self.open.as_ref().map_or("", |open| &open.name),
                     client,
+                    session: &self.instance,
                     at,
                     mode: af_agent::modes::FILE,
                 };
@@ -644,6 +645,7 @@ impl Server {
             answerer: &open.answerer,
             case: &open.name,
             client,
+            session: &self.instance,
             at,
             mode: af_agent::modes::FILE,
         };

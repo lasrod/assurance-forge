@@ -340,6 +340,8 @@ fn ask_core(
         answerer: instance,
         case: case.unwrap_or_default(),
         client: call.client.is_some().then_some(shown.as_str()),
+        // Never empty: a call naming no session is refused before (`reply`).
+        session: call.session.as_deref().unwrap_or_default(),
         at: call.at,
         mode: modes::APPLICATION,
     };

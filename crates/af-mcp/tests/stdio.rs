@@ -1,8 +1,10 @@
 //! A scripted MCP client drives af-mcp over stdio (milestone 5, step 1;
-//! MF1 to MF16): on both protocol revisions, the tool list and its schemas, the
+//! MF1 to MF17): on both protocol revisions, the tool list and its schemas, the
 //! allowed folders and the ways out of them refused, a case opened, a
 //! finding filed and saved as the report beside it, which the core reads
-//! back, a changed report not written over, and the resources and prompts.
+//! back, a changed report not written over, the resources and prompts, and
+//! a pass reviewer not reading what the other passes of its review filed
+//! (MF17).
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
@@ -708,6 +710,123 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
         Some(1),
         "{review}"
     );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The finding ids of a packet's `CHANGE_HISTORY.prior_findings`.
+fn prior_findings(packet: &Value) -> Vec<String> {
+    packet["packet"]["data_packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|package| package["id"] == "CHANGE_HISTORY")
+        .flat_map(|package| package["data"]["prior_findings"].as_array().cloned())
+        .flatten()
+        .map(|finding| {
+            finding["finding_id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+/// The ids of the findings `element` gives.
+fn element_findings(element: &Value) -> Vec<String> {
+    element["findings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|finding| finding["id"].as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// Files a finding on the packet's node in its pass `pass` (by index),
+/// citing the pass's first guideline; the finding's id.
+fn file_in_pass(client: &mut Client, packet: &Value, pass: usize, problem: &str) -> String {
+    let pass = &packet["packet"]["passes"][pass];
+    let filed = client.answered(
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": problem
+        }),
+    );
+    filed["finding"].as_str().unwrap_or_default().to_owned()
+}
+
+/// A pass reviewer reads none of what the other passes of its review filed
+/// (DI5, MF17; #804), on a file: the first pass files, and the next pass's
+/// packet and `element` leave it out, on the node and on its parent. The
+/// finding of an earlier review, from the report another session saved,
+/// stays in both: SCCG's prior findings. `review` lists both.
+#[test]
+fn a_later_pass_on_a_file_does_not_read_what_an_earlier_pass_filed() {
+    let folder = scratch("pass-isolation", &["prechecks.sacm.xmi"]);
+    // An earlier review, saved beside the case.
+    let mut earlier = Client::start(&[&folder], STATELESS);
+    earlier.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let packet = earlier.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(
+        file_in_pass(&mut earlier, &packet, 2, "Raised last week."),
+        "F1"
+    );
+    earlier.answered("save_review", json!({}));
+    drop(earlier);
+
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    // The first pass reads the earlier review's finding, and files.
+    let first = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&first), ["F1"]);
+    assert_eq!(file_in_pass(&mut client, &first, 0, "Found now."), "F2");
+    // The second pass, started after it, reads the packet and the element.
+    let second = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&second), ["F1"], "{second}");
+    let element = client.answered("element", json!({ "id": "G3" }));
+    assert_eq!(element_findings(&element), ["F1"], "{element}");
+    assert!(!element.to_string().contains("Found now."), "{element}");
+    // The node above, whose packet holds G3's findings (#804's `ar_1`).
+    let parent = element["above"][0]["node"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let above = client.answered("review_packet", json!({ "node": parent }));
+    assert_eq!(prior_findings(&above), ["F1"], "{above}");
+    assert!(!above.to_string().contains("Found now."));
+    // The review is the reviewing agent's: all of it.
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["findings"].as_array().map(Vec::len), Some(2));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// In the application, each af-mcp session is a review of its own (MF17):
+/// what one session filed is not read back by its next pass, and is an
+/// earlier review's to another session.
+#[test]
+fn in_the_application_another_session_reads_a_sessions_findings_as_history() {
+    let dir = instances("pass-isolation");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("pass-isolation-application", &[]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let first = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(first["of"]["mode"], "application", "{first}");
+    assert_eq!(prior_findings(&first), Vec::<String>::new());
+    assert_eq!(file_in_pass(&mut client, &first, 0, "Found now."), "F1");
+    let second = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&second), Vec::<String>::new(), "{second}");
+    let element = client.answered("element", json!({ "id": "G3" }));
+    assert_eq!(element_findings(&element), Vec::<String>::new());
+    // Another session, a later review.
+    let mut later = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let packet = later.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&packet), ["F1"], "{packet}");
+    let element = later.answered("element", json!({ "id": "G3" }));
+    assert_eq!(element_findings(&element), ["F1"]);
+    drop((client, later, app));
+    let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -1518,6 +1637,7 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
             answerer: instance,
             case: &case,
             client: call.client.as_deref(),
+            session: call.session.as_deref().unwrap_or_default(),
             at: call.at,
             mode: modes::APPLICATION,
         };
@@ -2306,6 +2426,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
         answerer: "setup",
         case,
         client: Some("INJECTED-client"),
+        session: "setup",
         at: 1.0,
         mode: af_agent::modes::FILE,
     };
