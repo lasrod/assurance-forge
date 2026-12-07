@@ -96,7 +96,10 @@ A test is cited as `<path>::<name>`:
 The check reads the files; it does not run the tests. CI runs them, each on a
 pull request that touches what it tests and on every push to `main`:
 
-- the Rust tests, in the **Rust** job;
+- the Rust tests: the workspace's but `af-desktop`'s on Linux, in the
+  **Rust** job; `af-desktop`'s, and on Windows `af-mcp`'s, `af-files`' and
+  `af-link`'s, in the **Desktop** job; and the whole workspace's on Windows
+  and macOS in the **Rust tests** jobs, on `main` only;
 - the interface's, in the **Interface** job, which installs DATUM from npm at
   the version `ui/package.json` pins: the unit tests (`pnpm --dir ui check`),
   and the browser tests (`ui/e2e/`) on Windows, in Chromium on a pull request
