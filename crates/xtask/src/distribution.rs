@@ -933,6 +933,21 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to start the pass reviewers one at a time"
             ));
         }
+        // Each reader asks for only what it needs (#807): a skill that
+        // starts pass reviewers learns the passes with `passes_only`, and
+        // the pass reviewer asks for its own pass. Step 5's live review read
+        // every packet whole, once in the main session for the pass ids and
+        // once in each pass, half of it other passes' guidelines.
+        if skill.is_some() && body.contains("pass-reviewer") && !body.contains("`passes_only`") {
+            problems.push(format!(
+                "{path}: does not ask for the passes alone with passes_only"
+            ));
+        }
+        if agent == Some("pass-reviewer") && !body.contains("as `pass`") {
+            problems.push(format!(
+                "{path}: does not ask review_packet for its own pass"
+            ));
+        }
         // A skill or agent that files findings cites an open prior finding
         // that states the problem instead of filing it again (MF18, #815):
         // three real-client runs read the prior findings and filed almost
@@ -1275,6 +1290,16 @@ mod tests {
                 );
             }
         }
+        assert_eq!(
+            broken("skills/review/SKILL.md", &|t| t
+                .replace("`passes_only`", "`review_packet`")),
+            vec!["skills/review/SKILL.md: does not ask for the passes alone with passes_only"]
+        );
+        assert_eq!(
+            broken("agents/pass-reviewer.md", &|t| t
+                .replace("as `pass`", "as `id`")),
+            vec!["agents/pass-reviewer.md: does not ask review_packet for its own pass"]
+        );
         assert_eq!(
             broken("agents/pass-reviewer.md", &|t| t
                 .replace("AF-MCP-004", "AF-MCP-00x")),

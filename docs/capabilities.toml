@@ -846,13 +846,14 @@ docs = ["docs/roadmap/review-and-agents.md"]
 [[capability]]
 id = "AF-AI-101"
 title = "An agent reviews an element against SCCG"
-description = "An agent reads an element's review packet and files findings, cites an earlier finding that still applies instead of filing it again, or marks each pass as having found nothing, for the user to judge."
+description = "An agent reads an element's review packet, whole or one pass at a time, and files findings, cites an earlier finding that still applies instead of filing it again, or marks each pass as having found nothing, for the user to judge."
 status = "available"
 milestone = 5
 tests = [
   "crates/af-api/tests/agent.rs::a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it",
   "crates/af-api/tests/agent.rs::a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused",
   "crates/af-api/tests/agent.rs::mf18_a_later_review_cites_an_open_prior_finding_that_still_applies",
+  "crates/af-api/tests/agent.rs::a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference",
   "crates/af-mcp/tests/stdio.rs::a_finding_is_saved_beside_the_case_and_read_back",
   "crates/af-mcp/tests/stdio.rs::a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it",
 ]
@@ -883,10 +884,13 @@ tests = [
 [[capability]]
 id = "AF-AI-020"
 title = "Assurance claim points for an agent"
-description = "An agent reading an element is told the assurance claim points on its lines."
+description = "An agent reading an element is told the assurance claim points on its lines, and, reading a confidence claim or its review packet, the relationship it is the assurance claim point of."
 status = "available"
 milestone = 5
-tests = ["crates/af-api/tests/agent.rs::an_element_says_the_acps_on_its_lines"]
+tests = [
+  "crates/af-api/tests/agent.rs::an_element_says_the_acps_on_its_lines",
+  "crates/af-api/tests/agent.rs::a_confidence_claim_names_the_relationship_it_is_the_acp_of",
+]
 
 [[capability]]
 id = "AF-AI-008"

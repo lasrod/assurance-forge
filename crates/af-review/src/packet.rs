@@ -60,7 +60,7 @@ pub struct Packet {
 }
 
 /// The node reviewed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Selected {
     /// Its SACM id.
     pub element_id: String,
@@ -71,6 +71,31 @@ pub struct Selected {
     pub element_role: String,
     /// The `selectable_elements` name of its role.
     pub element_type: String,
+    /// For a confidence claim, each assurance claim point that shows it
+    /// (E11): the asserted relationship whose `metaClaim` names the claim,
+    /// GSN v3 §1:5's "assertion" the claim is about. Absent for any other
+    /// node. SCCG names no package or field for it (V33), so it is sent
+    /// here, beside the node, not as its `PARENT` or its context.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub acp_of: Vec<AcpOf>,
+}
+
+/// An assurance claim point that shows the packet's node (V33): the
+/// relationship it is on, as the diagram draws it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AcpOf {
+    /// The relationship's SACM id.
+    pub relationship: String,
+    /// `SupportedBy` or `InContextOf`, as `PARENT` names a relationship.
+    pub relationship_type: String,
+    /// The ends of the line the ACP is drawn on, the relationship's first
+    /// (E11), in GSN's direction: `from` is the node the line leaves (the
+    /// goal supported, or put in context), `to` the node it reaches; for an
+    /// inference through a Strategy, the Strategy (GSN v3 §1:5.3.3). Each
+    /// as an element in a package's list is: `element_id`, `element_type`,
+    /// `text`.
+    pub from: Value,
+    pub to: Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -191,6 +216,7 @@ pub fn packet(
         intent,
     };
     let built = builder.packages(profile);
+    let acp_of = builder.acp_of();
     let candidates = prechecks(case.document, case.view, catalogue);
     let prechecks = precheck_results(catalogue, profile, &built, &candidates, at);
     Ok(Packet {
@@ -201,6 +227,7 @@ pub fn packet(
             identifier: at.shown_identifier(),
             element_role: node_role.as_str().to_owned(),
             element_type: element_type(case, node_role).unwrap_or_default(),
+            acp_of,
         },
         profile: PacketProfile {
             id: profile.id.clone(),
@@ -218,6 +245,31 @@ pub fn packet(
         data_packages: built,
         prechecks,
     })
+}
+
+impl Packet {
+    /// The packet for one pass's reviewer (#807): only the pass `pass`, with
+    /// its instruction, and only its guidelines, in the profile's order. The
+    /// rest is the packet's, so a finding filed from it cites the same
+    /// packet and is checked against the whole one (PK9).
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-027`, with the pass and the profile, for a pass the
+    /// profile does not have; a profile without passes has none to name.
+    pub fn of_pass(mut self, pass: &str) -> Result<Packet, Refusal> {
+        self.passes.retain(|each| each.id.as_deref() == Some(pass));
+        let Some(kept) = self.passes.first() else {
+            return Err(Refusal::new(
+                crate::PASS_UNKNOWN,
+                vec![pass.to_owned(), self.profile.id.clone()],
+            ));
+        };
+        let ids = kept.guideline_ids.clone();
+        self.guidelines
+            .retain(|guideline| ids.contains(&guideline.id));
+        Ok(self)
+    }
 }
 
 /// Checks a finding filed from `packet` against it (PK9, RA4): its node is
@@ -327,7 +379,16 @@ impl<'a> Builder<'a> {
             let built = self.build(id);
             out.push(self.package(profile, id, required, built));
         }
-        let named = named_elements(&self.node.id, &out);
+        let mut named = named_elements(&self.node.id, &out);
+        // The ends of the lines whose ACPs show the node are the packet's
+        // elements too (V33): their terms and findings with the rest.
+        for acp in self.acps() {
+            for id in [&acp.from, &acp.to] {
+                if !named.contains(id) {
+                    named.push(id.clone());
+                }
+            }
+        }
         for (id, required) in later {
             let built = if id == "PROJECT_GLOSSARY" {
                 self.glossary(&named)
@@ -434,6 +495,42 @@ impl<'a> Builder<'a> {
 
     fn node(&self, id: &str) -> Option<&'a Node> {
         self.case.node(id)
+    }
+
+    /// The assurance claim points that show the node, in the view's order
+    /// (E11): the node is the confidence claim a relationship's `metaClaim`
+    /// names.
+    fn acps(&self) -> impl Iterator<Item = &'a af_gsn::view::Acp> + use<'a, '_> {
+        self.case
+            .view
+            .acps
+            .iter()
+            .filter(|acp| acp.claim == self.node.id)
+    }
+
+    /// Each assurance claim point that shows the node, with its line (V33).
+    fn acp_of(&self) -> Vec<AcpOf> {
+        self.acps()
+            .filter_map(|acp| {
+                let edge = self.case.view.edges.iter().find(|edge| {
+                    edge.relationship == acp.relationship
+                        && edge.from == acp.from
+                        && edge.to == acp.to
+                })?;
+                let relationship_type = match edge.kind {
+                    EdgeKind::SupportedBy => "SupportedBy",
+                    EdgeKind::InContextOf => "InContextOf",
+                    // E11 draws an ACP on no other line.
+                    EdgeKind::Challenge | EdgeKind::Neutral => return None,
+                };
+                Some(AcpOf {
+                    relationship: acp.relationship.clone(),
+                    relationship_type: relationship_type.to_owned(),
+                    from: self.element(self.node(&acp.from)?),
+                    to: self.element(self.node(&acp.to)?),
+                })
+            })
+            .collect()
     }
 
     /// An element as a list of a package gives it. An away element (R19,

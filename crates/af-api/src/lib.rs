@@ -3486,15 +3486,17 @@ impl Core {
     /// The review packet of the node `node`, as the case is shown, in the
     /// interface language, with the user's `intent`, if any (PK1, PK6).
     pub fn packet(&self, node: &str, intent: Option<&str>) -> contract::PacketResult {
-        self.packet_for(node, intent, &std::collections::BTreeSet::new())
+        self.packet_for(node, intent, None, &std::collections::BTreeSet::new())
     }
 
     /// The packet of `node` read for the review that filed `current`,
-    /// whose findings are not prior findings (V29, MF17).
+    /// whose findings are not prior findings (V29, MF17); of the pass
+    /// `pass` alone, when one is given (#807).
     pub(crate) fn packet_for(
         &self,
         node: &str,
         intent: Option<&str>,
+        pass: Option<&str>,
         current: &std::collections::BTreeSet<String>,
     ) -> contract::PacketResult {
         let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
@@ -3515,7 +3517,11 @@ impl Core {
             review: &open.review,
             current,
         };
-        match af_review::packet(case, sources, node, intent) {
+        let built = af_review::packet(case, sources, node, intent).and_then(|packet| match pass {
+            Some(pass) => packet.of_pass(pass),
+            None => Ok(packet),
+        });
+        match built {
             Ok(packet) => contract::PacketResult::Packet {
                 revision: self.revision,
                 packet: Box::new(convert::packet(&packet, &open.view, catalogue)),

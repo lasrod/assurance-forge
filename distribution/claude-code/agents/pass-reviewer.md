@@ -28,9 +28,10 @@ look for them: judge the node as its review packet gives it.
 
 ## The pass
 
-1. Call `review_packet` with the node. Find the pass in its `passes` (the
-   one with no id where the profile has none). If it is not there, stop and
-   say so.
+1. Call `review_packet` with the node and your pass's id as `pass`: the
+   packet then holds only your pass and its guidelines. For "the one pass"
+   (a profile without passes), call it without `pass`. If the pass is
+   refused (AF-REVIEW-027) or not in its `passes`, stop and say so.
 2. Follow the pass's `instruction`. Judge with the packet's
    `data_packages`, minding each one's availability as `when_unavailable`
    and `availability_states` say; with its `prechecks`, which are candidates
@@ -55,7 +56,7 @@ look for them: judge the node as its review packet gives it.
    done: do not mark it. An open prior finding of this pass that no longer
    applies stays open for its person: say so in your report.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`
-   again and judge again before filing or citing.
+   again, with your pass, and judge again before filing or citing.
 
 ## Your report
 

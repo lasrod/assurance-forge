@@ -286,6 +286,8 @@ fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
             let packet = af_agent::Request::ReviewPacket(af_agent::PacketRequest {
                 node: identifier,
                 intent: None,
+                pass: None,
+                passes_only: None,
             });
             let Ok(af_agent::Answer::Packet(packet)) = core.answer(packet, agent()) else {
                 return (false, String::new());
