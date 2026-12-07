@@ -13,7 +13,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
-import { Button, Checkbox, Consequence, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
+import { Button, Checkbox, Consequence, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
 import { citerNames, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
@@ -1148,6 +1148,33 @@ function ElementSection({
                 {t('removeLabel')}
               </Button>
             </div>
+          )}
+          {/* A pattern's own text about the element (GSN v3 §1:3.4.6; R33,
+              W78): set in a pattern file only; a case shows one a file holds. */}
+          {details.participantRefusal === null ? (
+            <TextProperty
+              label={t('propertyParticipant')}
+              value={details.participant ?? ''}
+              of={revision}
+              waiting={behind}
+              onCommit={set('participant')}
+              hint={t('statementHint', { apply: applyShortcut() })}
+              help={<HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />}
+              multiline
+              data-testid="element-participant"
+            />
+          ) : (
+            details.participant && (
+              <div className="af-text-property" data-multiline="" data-help="" data-testid="element-participant-case">
+                <FieldLabelRow>
+                  <span className="af-text-label">{t('propertyParticipant')}</span>
+                  <HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />
+                </FieldLabelRow>
+                <p className="af-text-value" data-prose="">
+                  {details.participant}
+                </p>
+              </div>
+            )
           )}
           {/* Support (UT7, R1): only a Goal of the module, with no support
               of its own, or with a mark out of date, which is cleared here. */}

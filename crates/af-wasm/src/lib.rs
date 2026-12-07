@@ -1212,6 +1212,16 @@ impl WasmCore {
         json(&self.core.set_text(id, field, text))
     }
 
+    /// Sets the topic `topic` (a `PatternTopic`, such as `intent`) of the
+    /// open pattern's description to `text` (W77). `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setPatternText)]
+    pub fn set_pattern_text(&mut self, topic: &str, text: &str) -> Result<String, JsError> {
+        let topic: af_api::contract::PatternTopic =
+            serde_json::from_value(serde_json::Value::String(topic.to_owned()))
+                .map_err(|_| JsError::new("core-topic"))?;
+        json(&self.core.set_pattern_text(topic, text))
+    }
+
     /// Takes back the last command. `EditResult` as JSON.
     pub fn undo(&mut self) -> Result<String, JsError> {
         json(&self.core.undo())

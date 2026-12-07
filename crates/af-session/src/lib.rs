@@ -32,6 +32,8 @@ use af_gsn::commands::{
     self, AcpKind, AddError, Added, Challenged, Connected, Line, Moved, Removed, Repaired, Target,
     TextField, TextSet,
 };
+/// The topic `Command::SetPatternText` sets (W77).
+pub use af_gsn::pattern::PatternTopic;
 use af_gsn::view::{self as gsn_view, MultiplicityKind, View};
 /// The attribute `Command::SetEvidenceArtifact` sets.
 pub use af_registers::edit::ArtifactField;
@@ -82,6 +84,20 @@ pub enum Command {
         /// tag too, so text in a language the statement does not hold
         /// replaces its first value. A text written where there was none is
         /// tagged `en`.
+        language: String,
+    },
+    /// Set the topic `topic` of the open pattern's description to `text`
+    /// (W77; pattern templates plan, TP4): its name, identifier, version,
+    /// alias, intent, motivation, participants, collaboration,
+    /// applicability, consequences, implementation, examples, known uses or
+    /// related patterns. Only in a pattern file (AF-EDIT-090). An element's
+    /// own participant text is `setText` with the field `Participant` (W78).
+    SetPatternText {
+        topic: PatternTopic,
+        text: String,
+        /// A language tag, such as `en` or `ja`: which value of a topic held
+        /// in several languages is replaced, as `setText` replaces a
+        /// statement's (W17). The name, identifier and version are one text.
         language: String,
     },
     /// Remove the node `element` and what goes with it.
@@ -421,7 +437,8 @@ impl Command {
             Command::SetEvidenceArtifact {
                 evidence, artifact, ..
             } => std::iter::once(evidence).chain(artifact).collect(),
-            Command::Restore
+            Command::SetPatternText { .. }
+            | Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
             | Command::Redo { .. } => Vec::new(),
@@ -628,6 +645,11 @@ impl Session {
                 text,
                 language,
             } => gsn(self.set_text(&view, element, *field, text, language))?,
+            Command::SetPatternText {
+                topic,
+                text,
+                language,
+            } => gsn(self.set_pattern_text(*topic, text, language))?,
             Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
             Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
             Command::Connect { element, to } => Some(gsn(self.connect_node(&view, element, to))?.1),
@@ -1110,6 +1132,33 @@ impl Session {
         let command = Command::SetText {
             element: element.to_owned(),
             field,
+            text: text.to_owned(),
+            language: language.to_owned(),
+        };
+        Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Sets the topic `topic` of the pattern's description to `text`, a text
+    /// in `language` for a topic held in several languages (W77). `None`
+    /// when it was that already: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_pattern_text`] refuses, AF-EDIT-090 in a case;
+    /// the document and the revision are then unchanged.
+    pub fn set_pattern_text(
+        &mut self,
+        topic: PatternTopic,
+        text: &str,
+        language: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_pattern_text(&mut self.document, topic, text, language)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::SetPatternText {
+            topic,
             text: text.to_owned(),
             language: language.to_owned(),
         };

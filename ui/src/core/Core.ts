@@ -54,6 +54,7 @@ import type {
   PageExport,
   ExportSplitOffer,
   TextField,
+  PatternTopic,
 } from '../../../crates/af-api/bindings/api';
 
 export type * from '../../../crates/af-api/bindings/api';
@@ -627,6 +628,12 @@ export interface Core {
    * it cannot be set.
    */
   setText(id: string, field: TextField, text: string): Promise<EditResult>;
+  /**
+   * Sets a topic of the open pattern's description (W77): one held in
+   * several languages in the interface language, as a statement is.
+   * `unchanged` when it was that already; refused (AF-EDIT-090) in a case.
+   */
+  setPatternText(topic: PatternTopic, text: string): Promise<EditResult>;
   /** Takes back the last command. */
   undo(): Promise<EditResult>;
   /** Makes again the last command undo took back. */

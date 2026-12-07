@@ -45,6 +45,7 @@ import type {
   Removal,
   RemovalCiter,
   TextField,
+  PatternTopic,
   CseRegister,
   EvidenceRegister,
   Glossary,
@@ -125,6 +126,8 @@ type Said =
   /** A goal that exists named as an assurance claim point: the ACP's label. */
   | { kind: 'acpLinked'; label: string }
   | { kind: 'textChanged'; field: TextField }
+  /** A topic of the pattern's description set in Pattern Properties (W77). */
+  | { kind: 'patternTextChanged'; topic: PatternTopic }
   /** A solid ball's label set on a node it marked uninstantiated too (PT6): its identifier. */
   | { kind: 'labelMarked'; identifier: string }
   /**
@@ -546,13 +549,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     let current = true;
     core
       .setLanguage(language)
-      .then(() => Promise.all([core.diagram(), core.outline()]))
+      .then(() => Promise.all([core.diagram(), core.outline(), core.history()]))
       .then(
-        ([next, rows]) => {
+        ([next, rows, past]) => {
           if (!current) return;
           showRelayout(next);
           // The tree's names follow the language, as the nodes' do.
           if (rows && rows.revision === shown.current) setOutline(rows.rows);
+          // So does a pattern's description, read with the history (R33):
+          // only over the history of the same revision, so an edit's newer
+          // history, set while this was read, is never put back.
+          if (past.revision === shown.current) setHistory((now) => (now === null || now.revision === past.revision ? past : now));
         },
         () => {
           if (current) setState({ kind: 'relayoutFailed' });
@@ -1579,6 +1586,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Sets the topic `topic` of the open pattern's description (W77), from
+   * Pattern Properties. Answers what the core made of it: a refusal is also
+   * said in the status.
+   */
+  const setPatternText = useCallback(
+    (topic: PatternTopic, text: string, onShown: EditShown) =>
+      edit((on) => on.setPatternText(topic, text), 'mark', null, null, onShown, { kind: 'patternTextChanged', topic }),
+    [edit],
+  );
+  /**
    * A change of the glossary, shown as every edit is, the canvas keeping its
    * view and selection. Answers what the core made of it, with the element
    * an add made or the code of a refusal.
@@ -2317,6 +2334,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     renumber,
     foldStrategy,
     setText,
+    setPatternText,
     setLocation,
     setArtifact,
     removeResource,

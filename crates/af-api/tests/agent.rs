@@ -2214,10 +2214,25 @@ fn case_overview_says_a_pattern_file_is_one_with_its_identifier_and_version() {
             name: Some("Argument over each command".to_owned()),
             identifier: Some("argument-over-each-command".to_owned()),
             version: Some("1.0".to_owned()),
+            // T2 (R33): the topics of its description it has, in GSN's
+            // order.
+            description: vec![
+                af_agent::PatternText {
+                    topic: af_session::PatternTopic::Intent,
+                    text: "Argue that each command of a shell is safe by one branch per command."
+                        .to_owned(),
+                },
+                af_agent::PatternText {
+                    topic: af_session::PatternTopic::Applicability,
+                    text: "A shell whose commands are listed, each with the arguments it accepts."
+                        .to_owned(),
+                },
+            ],
         })
     );
     let json = serde_json::to_value(overview(&mut core)).unwrap_or_default();
     assert_eq!(json["pattern"]["identifier"], "argument-over-each-command");
+    assert_eq!(json["pattern"]["description"][1]["topic"], "Applicability");
     // A case says nothing of it: the field is absent.
     let mut case = opened_sample("pattern.sacm.xmi");
     assert_eq!(overview(&mut case).pattern, None);

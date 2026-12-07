@@ -26,8 +26,9 @@ pub enum OpenResult {
         view_codes: u32,
         /// What the file says of itself when it is a pattern, every root an
         /// abstract `AssuranceCasePackage` (TP2, R24): it opens in the
-        /// pattern editor (TP19). Null for a case.
-        pattern: Option<PatternFile>,
+        /// pattern editor (TP19). Null for a case. Boxed: its description
+        /// makes it much larger than a refusal.
+        pattern: Option<Box<PatternFile>>,
     },
     /// libSACM refused the file, or the user cancelled the open
     /// ([`OPEN_CANCELLED`]). Nothing is open.
@@ -75,8 +76,12 @@ impl OpenPhase {
 
 /// A pattern file (TP2 to TP4 of the pattern templates plan): its name, the
 /// name of its root package, and its identifier and version, the tagged
-/// values `assuranceForge.pattern.identifier` and `.version`, or null where
-/// it has none.
+/// values `assuranceForge.pattern.identifier` and `.version`; and the other
+/// topics of its description (GSN v3 §1:3.4; R33), the intent its root
+/// package's description and each other a tagged value
+/// `assuranceForge.pattern.<topic>`, in the interface language as a
+/// statement is read (T3). Each field is named as its [`PatternTopic`], and
+/// null where the file has none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -84,6 +89,40 @@ pub struct PatternFile {
     pub name: Option<String>,
     pub identifier: Option<String>,
     pub version: Option<String>,
+    pub alias: Option<String>,
+    pub intent: Option<String>,
+    pub motivation: Option<String>,
+    pub participants: Option<String>,
+    pub collaboration: Option<String>,
+    pub applicability: Option<String>,
+    pub consequences: Option<String>,
+    pub implementation: Option<String>,
+    pub examples: Option<String>,
+    pub known_uses: Option<String>,
+    pub related_patterns: Option<String>,
+}
+
+/// A topic of a pattern's description, as Pattern Properties sets it (W77;
+/// GSN v3 §1:3.4, pattern templates plan TP3, TP4), named as the field of
+/// [`PatternFile`] that holds it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum PatternTopic {
+    Name,
+    Identifier,
+    Version,
+    Alias,
+    Intent,
+    Motivation,
+    Participants,
+    Collaboration,
+    Applicability,
+    Consequences,
+    Implementation,
+    Examples,
+    KnownUses,
+    RelatedPatterns,
 }
 
 /// A file a shell read itself (named on the desktop application's command
@@ -205,6 +244,13 @@ pub struct ElementDetails {
     /// `AF-EDIT-069` in a case, which only removes one (W65; pattern
     /// templates plan, TP20), `AF-EDIT-057` with no solid ball.
     pub multiplicity_label_refusal: Option<String>,
+    /// Its participant text in a pattern (GSN v3 §1:3.4.6; R33), in the
+    /// interface language, or null: what `Participant` sets (W78).
+    pub participant: Option<String>,
+    /// Why its participant text cannot be set, or null when it can (W78):
+    /// `AF-EDIT-090` in a case, which is not a pattern file; `AF-EDIT-011`
+    /// for an ACP's description, which is no node.
+    pub participant_refusal: Option<String>,
     /// A `SupportedBy` line leaves the node: with `undeveloped`, the mark
     /// is out of date.
     pub supported: bool,
@@ -860,6 +906,10 @@ pub enum TextField {
     /// The label of the solid ball on the line into the node (W56): an
     /// implementation constraint of its element.
     MultiplicityLabel,
+    /// Its participant text in a pattern (GSN v3 §1:3.4.6; R33, W78): the
+    /// tagged value `assuranceForge.pattern.participant`. Only in a pattern
+    /// file (`AF-EDIT-090`).
+    Participant,
 }
 
 /// One kind the add menu lists, and whether it can be chosen.
@@ -2712,6 +2762,9 @@ pub struct ProposalChange {
     pub kind: Option<ElementKind>,
     /// The text a `setText` sets.
     pub field: Option<TextField>,
+    /// The topic of the pattern's description a `setPatternText` sets
+    /// (W77).
+    pub pattern_topic: Option<PatternTopic>,
     /// What a `setEvidenceArtifact` sets: the version or the date (W53).
     pub artifact_field: Option<ArtifactField>,
     /// The ball a `setMultiplicity` sets; null for one it removes (W55).
@@ -3305,6 +3358,7 @@ pub fn typescript() -> String {
         OpenResult::decl(&cfg),
         OpenPhase::decl(&cfg),
         PatternFile::decl(&cfg),
+        PatternTopic::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),
         ElementSccg::decl(&cfg),

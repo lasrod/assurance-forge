@@ -18,7 +18,7 @@ use af_review::{
     Status,
 };
 use af_sccg::{Catalogue, built_in};
-use af_session::{Command, Session, Step};
+use af_session::{Command, PatternTopic, Session, Step};
 use af_terms::edit::TermField;
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -483,11 +483,16 @@ fn every_command() -> Vec<Command> {
             inside: s("AP1"),
             name: s("Module C"),
         },
+        Command::SetPatternText {
+            topic: PatternTopic::Motivation,
+            text: s("Ninety-nine commands are too many to argue one by one."),
+            language: s("en"),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 37;
+const RUNNABLE: usize = 38;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -530,6 +535,7 @@ fn listed(command: &Command) -> usize {
         Command::SetSupportedByContract { .. } => 34,
         Command::AddContractModule { .. } => 35,
         Command::AddModuleInside { .. } => 36,
+        Command::SetPatternText { .. } => 37,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

@@ -2355,7 +2355,27 @@ fn case_touched(
         touched.extend(touches(was, was_view, case_view, id.as_str()));
         touched.extend(ends(was_view, id.as_str()));
     }
+    touched.extend(renamed_roots(was, case));
     touched
+}
+
+/// The root packages of `after` whose name is not what it was in `before`:
+/// a package touches nothing ([`touches`]), but a root's name is a
+/// pattern's name (R33), which a proposal sets (W77) and the user may set
+/// after it, so a change of it is one of its own.
+fn renamed_roots(before: &Document, after: &Document) -> Vec<String> {
+    let name = |document: &Document, id: &str| {
+        document
+            .get(id)
+            .and_then(|root| root.name())
+            .and_then(|name| name.content().map(str::to_owned))
+    };
+    after
+        .roots()
+        .map(|root| root.id().as_str())
+        .filter(|id| before.get(id).is_some() && name(before, id) != name(after, id))
+        .map(str::to_owned)
+        .collect()
 }
 
 /// What of `case` a command's run changed or deleted, by `record`, as
@@ -2383,6 +2403,15 @@ fn reach(
     }
     for id in &record.created {
         reached.extend(touches(made, made_view, case_view, id));
+    }
+    // A root package renamed (W77): its name, which [`touches`] does not
+    // say for a package.
+    if record
+        .changed
+        .iter()
+        .any(|id| case.roots().any(|root| root.id().as_str() == id.as_str()))
+    {
+        reached.extend(renamed_roots(case, made));
     }
     reached.retain(|key| match key.split(' ').collect::<Vec<_>>()[..] {
         [_, from, to] => case.get(from).is_some() && case.get(to).is_some(),

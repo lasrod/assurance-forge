@@ -2413,6 +2413,16 @@ fn set_text(
     Ok(lock(&state)?.core.set_text(&id, field, &text))
 }
 
+/// Sets a topic of the open pattern's description (W77).
+#[tauri::command]
+fn set_pattern_text(
+    topic: af_api::contract::PatternTopic,
+    text: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.set_pattern_text(topic, &text))
+}
+
 /// The recovery copy found when the open file was opened, if any (R5).
 #[tauri::command]
 fn recovery_found(state: Shared<'_>) -> Result<Option<FoundRecovery>, String> {
@@ -2618,6 +2628,7 @@ pub fn run(args: Args) -> i32 {
             remove_module,
             term_uses,
             set_text,
+            set_pattern_text,
             undo,
             redo,
             history,

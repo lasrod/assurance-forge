@@ -4,7 +4,8 @@
 // (⌘Enter) in prose. Escape puts back the element's text. What the draft does
 // is decided in textDraft.ts.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { FieldLabelRow } from './design';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 
 export interface TextPropertyProps {
@@ -24,6 +25,10 @@ export interface TextPropertyProps {
   hint: string;
   /** Prose, on several lines. */
   multiline?: boolean;
+  /** The lines prose shows before it scrolls (3). */
+  rows?: number;
+  /** A (?) beside the label, straight after its word: what the text is for (UT2). */
+  help?: ReactNode;
   /** An identifier: monospace. */
   mono?: boolean;
   /** What is shown while the field is empty, as a term context shows its term's text. */
@@ -40,7 +45,7 @@ export interface TextPropertyProps {
   'data-testid'?: string;
 }
 
-export function TextProperty({ label, value, of, onCommit, hint, multiline = false, mono, placeholder, readOnly = false, waiting = false, 'data-testid': testId }: TextPropertyProps) {
+export function TextProperty({ label, value, of, onCommit, hint, multiline = false, rows = 3, help, mono, placeholder, readOnly = false, waiting = false, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
@@ -132,12 +137,22 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
     onKeyDown,
   };
   return (
-    <div className="af-text-property" data-multiline={multiline ? '' : undefined}>
-      <label className="af-text-label" htmlFor={id}>
-        {label}
-      </label>
+    <div className="af-text-property" data-multiline={multiline ? '' : undefined} data-help={help ? '' : undefined}>
+      {help ? (
+        // One item of the grid, so the (?) stays beside its word.
+        <FieldLabelRow>
+          <label className="af-text-label" htmlFor={id}>
+            {label}
+          </label>
+          {help}
+        </FieldLabelRow>
+      ) : (
+        <label className="af-text-label" htmlFor={id}>
+          {label}
+        </label>
+      )}
       {multiline ? (
-        <textarea {...shared} rows={3} onChange={(event) => onChange(event.target.value)} />
+        <textarea {...shared} rows={rows} onChange={(event) => onChange(event.target.value)} />
       ) : (
         <input {...shared} type="text" autoComplete="off" onChange={(event) => onChange(event.target.value)} />
       )}

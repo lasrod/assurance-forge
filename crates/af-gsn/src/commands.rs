@@ -36,6 +36,9 @@
 //! (W68); [`AwayChoices::reference`] says where one can go.
 //! [`set_supported_by_contract`] sets or clears a Goal's
 //! to-be-supported-by-contract mark (W70).
+//! [`set_pattern_text`] sets a topic of a pattern's description (W77), and
+//! [`set_text`] with [`TextField::Participant`] an element's participant
+//! text (W78): only in a pattern file ([`description_refusal`], AF-EDIT-090).
 //! [`add_contract_module`] makes a contract module relating two or more
 //! modules through their interfaces (W71), with [`contract_participants`]
 //! for the modules that may take part; [`add_away`] adds its away elements
@@ -74,6 +77,7 @@ mod move_node;
 mod multiplicity;
 pub(crate) mod named;
 mod new_case;
+mod pattern_text;
 mod public;
 #[cfg(test)]
 pub(crate) mod reference;
@@ -103,6 +107,7 @@ pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use named::{Named, named};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
+pub use pattern_text::{description_refusal, set_pattern_text};
 pub use public::{
     Narrowing, public_change, public_citers, public_narrowing, public_widening, set_public,
 };
@@ -418,6 +423,10 @@ pub enum Refusal {
     /// nothing: libSACM refuses it (LIB-EDIT-026), so it is refused before
     /// it is offered (#799, #802).
     NamedByMetadata,
+    /// AF-EDIT-090: a pattern's description is set only in a pattern file
+    /// (R24): in a case no topic of it is set, nor an element's participant
+    /// text (W77, W78; pattern templates plan, TP4, TP19).
+    DescriptionPatternOnly,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the node's module has the
@@ -511,6 +520,7 @@ impl Refusal {
             Refusal::HoldsModules => "AF-EDIT-086",
             Refusal::HoldsArgument => "AF-EDIT-087",
             Refusal::NamedByMetadata => "AF-EDIT-089",
+            Refusal::DescriptionPatternOnly => "AF-EDIT-090",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -587,6 +597,10 @@ pub enum TextField {
     /// The label of the solid ball on the line into the node: an
     /// implementation constraint of its element (R18, W56).
     MultiplicityLabel,
+    /// Its participant text in a pattern (GSN v3 §1:3.4.6): the tagged
+    /// value `assuranceForge.pattern.participant` of its element (R33,
+    /// W78). Set only in a pattern file (AF-EDIT-090).
+    Participant,
 }
 
 /// What a change of text made.
@@ -627,6 +641,11 @@ pub fn set_text(
     if field == TextField::MultiplicityLabel {
         return multiplicity::set_label(document, view, id, text, language);
     }
+    // W78: the pattern's own text about the element, not one an away
+    // element repeats.
+    if field == TextField::Participant {
+        return pattern_text::set_participant(document, view, id, text, language);
+    }
     // W62 (MX4): an away element's texts are the cited element's, read at
     // every revision; they are changed there.
     if view
@@ -653,7 +672,7 @@ pub fn set_text(
         TextField::Identifier => identifier_operation(document, view, element, text)?,
         TextField::Name => name_operation(element, text)?,
         TextField::Statement => statement_operation(document, element, text, language)?,
-        TextField::MultiplicityLabel => unreachable!("set above"),
+        TextField::MultiplicityLabel | TextField::Participant => unreachable!("set above"),
     };
     let Some(operation) = operation else {
         return Ok(TextSet::Unchanged);

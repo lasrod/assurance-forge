@@ -9,13 +9,16 @@ viewCodes: number,
 /**
  * What the file says of itself when it is a pattern, every root an
  * abstract `AssuranceCasePackage` (TP2, R24): it opens in the
- * pattern editor (TP19). Null for a case.
+ * pattern editor (TP19). Null for a case. Boxed: its description
+ * makes it much larger than a refusal.
  */
 pattern: PatternFile | null, } | { "result": "refused" } & Refusal;
 
 export type OpenPhase = "AF-OPEN-001" | "AF-OPEN-002" | "AF-OPEN-003";
 
-export type PatternFile = { name: string | null, identifier: string | null, version: string | null, };
+export type PatternFile = { name: string | null, identifier: string | null, version: string | null, alias: string | null, intent: string | null, motivation: string | null, participants: string | null, collaboration: string | null, applicability: string | null, consequences: string | null, implementation: string | null, examples: string | null, knownUses: string | null, relatedPatterns: string | null, };
+
+export type PatternTopic = "name" | "identifier" | "version" | "alias" | "intent" | "motivation" | "participants" | "collaboration" | "applicability" | "consequences" | "implementation" | "examples" | "knownUses" | "relatedPatterns";
 
 export type OpenedFile = { name: string, result: OpenResult, };
 
@@ -182,6 +185,17 @@ multiplicityLabel: string | null,
  * templates plan, TP20), `AF-EDIT-057` with no solid ball.
  */
 multiplicityLabelRefusal: string | null, 
+/**
+ * Its participant text in a pattern (GSN v3 §1:3.4.6; R33), in the
+ * interface language, or null: what `Participant` sets (W78).
+ */
+participant: string | null, 
+/**
+ * Why its participant text cannot be set, or null when it can (W78):
+ * `AF-EDIT-090` in a case, which is not a pattern file; `AF-EDIT-011`
+ * for an ACP's description, which is no node.
+ */
+participantRefusal: string | null, 
 /**
  * A `SupportedBy` line leaves the node: with `undeveloped`, the mark
  * is out of date.
@@ -739,7 +753,7 @@ export type Diagram = { nodes: Array<DiagramNode>, edges: Array<DiagramEdge>, bo
 
 export type ElementKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification";
 
-export type TextField = "identifier" | "name" | "statement" | "multiplicityLabel";
+export type TextField = "identifier" | "name" | "statement" | "multiplicityLabel" | "participant";
 
 export type AddChoice = { kind: ElementKind, 
 /**
@@ -1966,6 +1980,11 @@ kind: ElementKind | null,
  * The text a `setText` sets.
  */
 field: TextField | null, 
+/**
+ * The topic of the pattern's description a `setPatternText` sets
+ * (W77).
+ */
+patternTopic: PatternTopic | null, 
 /**
  * What a `setEvidenceArtifact` sets: the version or the date (W53).
  */

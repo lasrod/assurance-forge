@@ -1327,6 +1327,18 @@
     gap: 2px;
   }
 
+  /* Prose whose label has a (?): the control 4px under the label's line,
+     clear of the (?)'s hit area, as DATUM's field has it. */
+  .af-text-property[data-multiline][data-help] {
+    gap: var(--datum-space-4);
+  }
+
+  /* The label at the size of the other labels beside it, (?) or none. */
+  .af-text-property > .af-field-label-row {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
   .af-text-label {
     color: var(--datum-text-secondary);
   }
@@ -1362,6 +1374,11 @@
     min-block-size: calc(3 * var(--datum-type-control-line-height) + 2 * var(--datum-space-4) + 2px);
     max-block-size: 40vh;
     overflow-wrap: anywhere;
+  }
+
+  /* Prose asked to start at two lines, as a pattern's topics do. */
+  textarea.af-text-input[rows="2"] {
+    min-block-size: calc(2 * var(--datum-type-control-line-height) + 2 * var(--datum-space-4) + 2px);
   }
 
   /* An open on its way (P7): its bar and Cancel on one row in the status

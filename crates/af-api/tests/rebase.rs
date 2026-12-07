@@ -392,3 +392,49 @@ fn au2_a_proposal_that_moves_a_goal_away_and_back_stays_current_when_a_goal_is_a
     let now = of(&core, &id);
     assert_eq!((now.state, now.held), (ProposalState::Current, None));
 }
+
+/// The pattern fixture (R24, R33), opened.
+fn pattern_opened() -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-file.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+#[test]
+fn au2_a_pattern_renamed_or_its_intent_set_after_a_proposal_that_sets_it_holds_that_one_stale() {
+    use af_api::contract::PatternTopic;
+    let mut core = pattern_opened();
+    let name = proposal(&mut core, |core| {
+        applied(&core.set_pattern_text(PatternTopic::Name, "Argument over each shell command"));
+    });
+    let intent = proposal(&mut core, |core| {
+        applied(&core.set_pattern_text(PatternTopic::Intent, "One branch per command."));
+    });
+    let motivation = proposal(&mut core, |core| {
+        applied(&core.set_pattern_text(PatternTopic::Motivation, "Too many to argue one by one."));
+    });
+    // The user renames the pattern: the root package's name (W77), which
+    // touches no node, is what the first proposal sets.
+    applied(&core.set_pattern_text(PatternTopic::Name, "Commands, each argued"));
+    assert_eq!(
+        held(&of(&core, &name)),
+        (
+            "AF-REVIEW-030".to_owned(),
+            vec![name.clone(), "pattern_commands".to_owned()]
+        )
+    );
+    assert_eq!(of(&core, &intent).state, ProposalState::Current);
+    assert_eq!(of(&core, &motivation).state, ProposalState::Current);
+    // The intent set by the user: the second, and only the second, too.
+    applied(&core.set_pattern_text(PatternTopic::Intent, "A branch for each command."));
+    assert_eq!(held(&of(&core, &intent)).0, "AF-REVIEW-030");
+    assert_eq!(of(&core, &motivation).state, ProposalState::Current);
+}

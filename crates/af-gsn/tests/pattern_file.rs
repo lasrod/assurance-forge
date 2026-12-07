@@ -13,7 +13,7 @@ use af_gsn::commands::{
     AddError, Line, PatternNamed, Refusal, Repair, TextField, TextSet, balls, label_removal,
     new_pattern, repairs, set_ball, set_text, set_uninstantiated, uninstantiated_change,
 };
-use af_gsn::pattern::{PatternFile, is_pattern, pattern};
+use af_gsn::pattern::{PatternFile, PatternTopic, is_pattern, pattern};
 use af_gsn::view::{MultiplicityKind, View, view};
 use af_gsn::wellformed::{Rule, check};
 use sacm::model::{Document, ElementKind as SacmKind};
@@ -235,11 +235,12 @@ fn a_new_pattern_is_an_abstract_case_package_with_its_identifier_and_version() {
     assert!(roots[0].is_abstract(), "TP2: the root is abstract");
     assert!(is_pattern(document));
     assert_eq!(
-        pattern(document),
+        pattern(document, "en"),
         Some(PatternFile {
             name: Some("New pattern".to_owned()),
             identifier: Some("argument-over-each-item".to_owned()),
             version: Some("0.1".to_owned()),
+            description: Vec::new(),
         })
     );
     // W51's one Goal, G1, concrete: whether it is uninstantiated is the
@@ -261,7 +262,7 @@ fn a_new_pattern_is_written_and_read_back_strictly_with_no_diagnostic() {
     assert!(sacm::validation::validate(&read).is_empty());
     assert_eq!(written(&read), text, "writes the same bytes again");
     assert!(is_pattern(&read));
-    assert_eq!(pattern(&read), pattern(&made.document));
+    assert_eq!(pattern(&read, "en"), pattern(&made.document, "en"));
 }
 
 #[test]
@@ -275,7 +276,7 @@ fn a_blank_identifier_or_version_is_not_written_and_the_texts_are_trimmed() {
         },
     )
     .expect("made");
-    let read = pattern(&made.document).expect("a pattern");
+    let read = pattern(&made.document, "en").expect("a pattern");
     assert_eq!(read.identifier.as_deref(), Some("id"));
     assert_eq!(read.version, None);
     assert!(!written(&made.document).contains("assuranceForge.pattern.version"));
@@ -286,11 +287,24 @@ fn the_fixture_is_a_pattern_read_strictly_with_no_diagnostic_and_no_af_gsn_011()
     let document = sample("pattern-file.sacm.xmi");
     assert!(sacm::validation::validate(&document).is_empty());
     assert_eq!(
-        pattern(&document),
+        pattern(&document, "en"),
         Some(PatternFile {
             name: Some("Argument over each command".to_owned()),
             identifier: Some("argument-over-each-command".to_owned()),
             version: Some("1.0".to_owned()),
+            // T2 (R33): the intent and the applicability it holds.
+            description: vec![
+                (
+                    PatternTopic::Intent,
+                    "Argue that each command of a shell is safe by one branch per command."
+                        .to_owned()
+                ),
+                (
+                    PatternTopic::Applicability,
+                    "A shell whose commands are listed, each with the arguments it accepts."
+                        .to_owned()
+                ),
+            ],
         })
     );
     let found = rules(&document);
@@ -326,7 +340,7 @@ fn a_file_is_a_pattern_only_when_every_root_is_an_abstract_case_package() {
     // A sub-package that is abstract does not make the file a pattern.
     let nested = r#"<sacm:AssuranceCasePackage xmi:id="outer"><name content="O"/><assuranceCasePackage xmi:id="inner" isAbstract="true"><name content="I"/></assuranceCasePackage></sacm:AssuranceCasePackage>"#;
     assert!(!is_pattern(&file(&[nested])));
-    assert_eq!(pattern(&file(&[&concrete_root])), None);
+    assert_eq!(pattern(&file(&[&concrete_root]), "en"), None);
     assert!(!is_pattern(&Document::new()));
 }
 
@@ -869,11 +883,12 @@ fn a_pattern_with_no_name_says_none() {
         .replace(r#"<name content="a"/>"#, r#"<name content="  "/>"#)]);
     assert!(is_pattern(&document));
     assert_eq!(
-        pattern(&document),
+        pattern(&document, "en"),
         Some(PatternFile {
             name: None,
             identifier: None,
             version: None,
+            description: Vec::new(),
         })
     );
 }

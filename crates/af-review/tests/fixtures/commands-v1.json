@@ -327,5 +327,14 @@
     ],
     "inside": "AP1",
     "name": "Module C"
+  },
+  {
+    "command": "setPatternText",
+    "created": [
+      "new37"
+    ],
+    "language": "en",
+    "text": "Ninety-nine commands are too many to argue one by one.",
+    "topic": "Motivation"
   }
 ]

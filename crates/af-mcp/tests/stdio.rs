@@ -1293,6 +1293,18 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-056"), "{said}");
+    // A pattern's description is a pattern file's (TP4, W77): refused in a
+    // case, its code with its meaning (AF-EDIT-090).
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "setPatternText", "topic": "Motivation",
+                           "text": "Too many commands to argue one by one.", "language": "en" }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-090"), "{said}");
     drop(client);
     drop(app);
 
@@ -1305,9 +1317,25 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
     assert_eq!(
         overview["pattern"],
         json!({ "name": "Argument over each command",
-                "identifier": "argument-over-each-command", "version": "1.0" }),
+                "identifier": "argument-over-each-command", "version": "1.0",
+                "description": [
+                    { "topic": "Intent",
+                      "text": "Argue that each command of a shell is safe by one branch per command." },
+                    { "topic": "Applicability",
+                      "text": "A shell whose commands are listed, each with the arguments it accepts." }
+                ] }),
         "{overview}"
     );
+    // Its description is set by propose, as Pattern Properties sets it (TP18, W77).
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "setPatternText", "topic": "Motivation",
+                           "text": "Too many commands to argue one by one.", "language": "en" }],
+            "state": overview["of"]["state"].clone()
+        }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
     let filed = client.answered(
         "propose",
         json!({ "commands": adding, "state": overview["of"]["state"].clone() }),

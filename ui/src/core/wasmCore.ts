@@ -121,6 +121,7 @@ const FORWARDED: Record<Forwarded, true> = {
   addTermContext: true,
   repairJoin: true,
   setText: true,
+  setPatternText: true,
   undo: true,
   redo: true,
   history: true,

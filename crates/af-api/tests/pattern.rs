@@ -7,7 +7,8 @@
 
 use af_api::Core;
 use af_api::contract::{
-    EditResult, MultiplicityKind, OpenResult, PatternFile, ProblemRepair, TextField, WriteResult,
+    EditResult, MultiplicityKind, OpenResult, PatternFile, PatternTopic, ProblemRepair, TextField,
+    WriteResult,
 };
 use af_layout::Style;
 
@@ -46,7 +47,7 @@ const ARGUMENT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 
 fn opened(core: &mut Core, bytes: &[u8]) -> Option<PatternFile> {
     match core.open(bytes) {
-        OpenResult::Opened { pattern, .. } => pattern,
+        OpenResult::Opened { pattern, .. } => pattern.map(|file| *file),
         refused => panic!("setup: {refused:?}"),
     }
 }
@@ -96,12 +97,24 @@ fn a_new_pattern_opens_as_a_pattern_with_its_identifier_and_version() {
     else {
         panic!("{made:?}");
     };
+    let pattern = pattern.map(|file| *file);
     assert_eq!(
         pattern,
         Some(PatternFile {
             name: Some("New pattern".to_owned()),
             identifier: Some("argument-over-each-item".to_owned()),
             version: Some("0.1".to_owned()),
+            alias: None,
+            intent: None,
+            motivation: None,
+            participants: None,
+            collaboration: None,
+            applicability: None,
+            consequences: None,
+            implementation: None,
+            examples: None,
+            known_uses: None,
+            related_patterns: None,
         })
     );
     assert_eq!(nodes, 1, "W51's one Goal");
@@ -346,4 +359,117 @@ fn a_new_pattern_has_nothing_to_undo_and_its_history_says_pattern() {
     // Undo is refused, and the pattern stays one.
     assert!(matches!(core.undo(), EditResult::Refused { .. }));
     assert!(core.history().pattern.is_some());
+}
+
+// ===== The description (T2: TP4; R33, W77, W78) =====
+
+/// Pattern Properties and Element Properties through the contract: the
+/// history and the open result carry the description in the interface
+/// language, each topic and the participant text are set and kept by a
+/// save, and in a case every one is refused with AF-EDIT-090.
+#[test]
+fn the_description_is_read_set_and_saved_through_the_contract() {
+    let mut core = self::core();
+    let fixture = opened(&mut core, &testdata("pattern-file.sacm.xmi")).expect("a pattern");
+    assert_eq!(
+        fixture.intent.as_deref(),
+        Some("Argue that each command of a shell is safe by one branch per command.")
+    );
+    assert_eq!(fixture.motivation, None);
+    let g2 = core.element("G2").expect("G2");
+    assert_eq!(
+        g2.participant.as_deref(),
+        Some("The claim made once for each command C1 lists.")
+    );
+    assert_eq!(g2.participant_refusal, None);
+    let topics = [
+        (PatternTopic::Name, "Each command"),
+        (PatternTopic::Identifier, "each-command"),
+        (PatternTopic::Version, "2.0"),
+        (PatternTopic::Alias, "Per-command argument"),
+        (PatternTopic::Intent, "Argue over each command."),
+        (PatternTopic::Motivation, "99 alike claims."),
+        (PatternTopic::Participants, "G1, S1, G2."),
+        (PatternTopic::Collaboration, "S1 splits G1."),
+        (PatternTopic::Applicability, "A known list."),
+        (PatternTopic::Consequences, "Evidence per command."),
+        (PatternTopic::Implementation, "List them in C1."),
+        (PatternTopic::Examples, "The desktop shell."),
+        (PatternTopic::KnownUses, "The security case."),
+        (PatternTopic::RelatedPatterns, "None yet."),
+    ];
+    for (topic, text) in topics {
+        assert!(
+            matches!(
+                core.set_pattern_text(topic, text),
+                EditResult::Applied { .. }
+            ),
+            "{topic:?}"
+        );
+    }
+    assert!(matches!(
+        core.set_pattern_text(PatternTopic::Version, "2.0"),
+        EditResult::Unchanged
+    ));
+    assert!(matches!(
+        core.set_text("G2", TextField::Participant, "One per command."),
+        EditResult::Applied { .. }
+    ));
+    let shown = core.history().pattern.expect("a pattern");
+    let read = |file: &PatternFile| {
+        [
+            file.name.clone(),
+            file.identifier.clone(),
+            file.version.clone(),
+            file.alias.clone(),
+            file.intent.clone(),
+            file.motivation.clone(),
+            file.participants.clone(),
+            file.collaboration.clone(),
+            file.applicability.clone(),
+            file.consequences.clone(),
+            file.implementation.clone(),
+            file.examples.clone(),
+            file.known_uses.clone(),
+            file.related_patterns.clone(),
+        ]
+    };
+    let expected: Vec<Option<String>> = topics
+        .iter()
+        .map(|(_, text)| Some((*text).to_owned()))
+        .collect();
+    assert_eq!(read(&shown).to_vec(), expected);
+    // Saved and opened again: the same.
+    let WriteResult::Written { xmi, .. } = core.write() else {
+        panic!("not written");
+    };
+    let mut again = self::core();
+    let reopened = opened(&mut again, xmi.as_bytes()).expect("a pattern");
+    assert_eq!(read(&reopened).to_vec(), expected);
+    assert_eq!(
+        again.element("G2").and_then(|g2| g2.participant).as_deref(),
+        Some("One per command.")
+    );
+    // Undo takes each back, one at a time: the participant first.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(
+        core.element("G2").and_then(|g2| g2.participant).as_deref(),
+        Some("The claim made once for each command C1 lists.")
+    );
+
+    // A case: the details say why, and each command is refused.
+    let mut case = self::core();
+    assert_eq!(opened(&mut case, ARGUMENT.as_bytes()), None);
+    let before = case.write();
+    let plain = case.element("plain").expect("plain");
+    assert_eq!(plain.participant, None);
+    assert_eq!(plain.participant_refusal.as_deref(), Some("AF-EDIT-090"));
+    for (topic, text) in topics {
+        refused_with(case.set_pattern_text(topic, text), "AF-EDIT-090");
+    }
+    refused_with(
+        case.set_text("plain", TextField::Participant, "x"),
+        "AF-EDIT-090",
+    );
+    assert_eq!(case.write(), before, "the case is as it was");
 }

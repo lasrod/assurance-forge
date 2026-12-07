@@ -1094,3 +1094,81 @@ fn the_contract_mark_is_one_command_that_undo_restores_exactly() {
     assert!(session.undo().is_some());
     assert!(*session.document() == after);
 }
+
+/// W77, W78 (pattern templates plan, T2): a topic of a pattern's
+/// description and an element's participant text are each one command that
+/// undo takes back exactly and that runs again from its record, as a
+/// proposal runs it; it serializes as `setPatternText` and `setText`. In a
+/// case each is refused with AF-EDIT-090 and records nothing.
+#[test]
+fn a_patterns_description_is_set_by_commands_undo_restores_and_a_case_refuses() {
+    use af_gsn::commands::{AddError, Refusal, TextField};
+    use af_gsn::pattern::{PatternTopic, participant, pattern_text};
+    let original = read_sample("pattern-file.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 1);
+    let topic = match session.set_pattern_text(PatternTopic::Motivation, "Many alike claims.", "en")
+    {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    let json = serde_json::to_value(&topic.command).expect("serializes");
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "command": "setPatternText", "topic": "Motivation",
+            "text": "Many alike claims.", "language": "en"
+        })
+    );
+    let now = view(session.document(), "ja");
+    let element = match session.set_text(&now, "G2", TextField::Participant, "主張。", "ja") {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    let after = session.document().clone();
+    assert_eq!(
+        pattern_text(&after, PatternTopic::Motivation, "en").as_deref(),
+        Some("Many alike claims.")
+    );
+    assert_eq!(participant(&after, "G2", "ja").as_deref(), Some("主張。"));
+    assert!(session.undo().is_some());
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original);
+    for record in [&topic, &element] {
+        assert!(matches!(session.run(&record.command, "en"), Ok(Some(_))));
+    }
+    assert!(*session.document() == after);
+
+    // In a case: refused from a call and from a record, nothing recorded.
+    let case = sample();
+    let mut session = Session::new(case.clone(), 1);
+    let now = view(session.document(), "en");
+    let goal = now.nodes.first().expect("a node").id.clone();
+    assert!(matches!(
+        session.set_pattern_text(PatternTopic::Intent, "x", "en"),
+        Err(AddError::Refused(Refusal::DescriptionPatternOnly))
+    ));
+    assert!(matches!(
+        session.set_text(&now, &goal, TextField::Participant, "x", "en"),
+        Err(AddError::Refused(Refusal::DescriptionPatternOnly))
+    ));
+    for command in [
+        topic.command.clone(),
+        Command::SetText {
+            element: goal.clone(),
+            field: TextField::Participant,
+            text: "x".to_owned(),
+            language: "en".to_owned(),
+        },
+    ] {
+        assert!(
+            matches!(
+                session.run(&command, "en"),
+                Err(af_session::RunError::Refused("AF-EDIT-090"))
+            ),
+            "{command:?}"
+        );
+    }
+    assert_eq!(session.revision(), 1);
+    assert!(session.records().is_empty());
+    assert!(*session.document() == case);
+}
