@@ -4,6 +4,10 @@
 // nothing of DATUM (DX20). The page itself is tried in the browsers
 // (e2e/interactive-export.spec.ts).
 
+// It reads its folder from disk, under Node: Node's types for this file only,
+// not for the interface's code, which runs in the browser.
+/// <reference types="node" />
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

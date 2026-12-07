@@ -34,25 +34,3 @@ id = "RUSTSEC-2024-0370"
 ignoreUntil = 2027-03-31
 reason = "proc-macro-error unmaintained: a build-time macro of gtk-rs 0.18, Linux desktop only. Upstream: #690"
 
-# The interface's development tools: none is in the built interface (ui/dist).
-
-[[IgnoredVulns]]
-id = "GHSA-82fw-gwwq-j7x9"
-ignoreUntil = 2027-03-31
-reason = "vitest/@vitest/mocker 3: the unit-test runner, a development dependency only. Upgrade to vitest 4: #688"
-
-[[IgnoredVulns]]
-id = "GHSA-qxg6-89mg-rqv8"
-ignoreUntil = 2027-03-31
-reason = "@vitest/mocker 3: the unit-test runner, a development dependency only. Upgrade to vitest 4: #688"
-
-[[IgnoredVulns]]
-id = "GHSA-5gmw-xhrv-c9v3"
-ignoreUntil = 2027-03-31
-reason = "tinypool 1, through vitest 3: a development dependency only. Upgrade to vitest 4: #688"
-
-[[IgnoredVulns]]
-id = "GHSA-85c8-ppgw-ccpr"
-ignoreUntil = 2027-03-31
-reason = "tinypool 1, through vitest 3: a development dependency only. Upgrade to vitest 4: #688"
-
