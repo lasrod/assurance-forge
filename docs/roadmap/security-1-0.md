@@ -107,7 +107,7 @@ the repository's code scanning alerts.
 |---|---|---|---|
 | #693: af-mcp can write a review report outside the allowed folders through a link | af-mcp on a file; hardening of MF3, not an exploitable vulnerability under SECURITY.md | Being fixed now: merged, with its test beside `a_path_out_of_the_allowed_folders_is_refused` | SR2 |
 | #687: `rustybuzz` (RUSTSEC-2026-0206) and `ttf-parser` (RUSTSEC-2026-0192) unmaintained | `af-layout`, every diagram; fonts the application ships, no known vulnerability | Moved to `harfrust`; the ignore removed from `deny.toml` and both from `osv-scanner.toml` | SR7 |
-| #688: vitest 3, `@vitest/mocker`, tinypool (four GHSA advisories) | Development only: none is in `ui/dist` | vitest 4; the four ignores removed. Also Scorecard's one Vulnerabilities alert | SR8 |
+| #688: vitest 3, `@vitest/mocker`, tinypool (four GHSA advisories) | Development only: none is in `ui/dist` | vitest 4; the four ignores removed. Also Scorecard's one Vulnerabilities alert. Done in #823 (vitest 4.1.12, no tinypool); the Scorecard alert closes on its next run on `main` | SR8 |
 | #690: `glib` 0.18 unsound (RUSTSEC-2024-0429), `proc-macro-error` unmaintained (RUSTSEC-2024-0370) | The Linux desktop only, through Tauri's GTK 3; upstream | Cannot be fixed here. Whether Tauri, wry or tao reach `VariantStrIter` is checked in their sources; then accepted for 1.0 in the release statement ([SD9](#decisions)) | SR15 |
 | RUSTSEC-2026-0543: `chrono` unmaintained, ignored in `osv-scanner.toml` **without an issue** | None: in `Cargo.lock` as an optional dependency no crate enables (`cargo tree -i chrono --target all -e all` prints nothing) | An issue opened, as every other exception has, and a check that fails if `chrono` enters the build ([SD8](#decisions)) | SR1 |
 | CodeQL alert 9, `js/incomplete-sanitization` (high), `ui/scripts/verify.mjs` line 46, open since 3 December 2026, no issue | A development script; not in what ships | Fixed (it escapes no backslash), or dismissed with its reason | SR1 |
@@ -129,8 +129,8 @@ checkpoint and named in the release statement (SD7).
 | RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1 |
 | GHSA-wrw7-89jp-8q8g (RUSTSEC-2024-0429) `glib` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
 | RUSTSEC-2024-0370 `proc-macro-error` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
-| GHSA-82fw-gwwq-j7x9, GHSA-qxg6-89mg-rqv8 `vitest`, `@vitest/mocker` | `osv-scanner.toml` | #688, SR8 |
-| GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr `tinypool` | `osv-scanner.toml` | #688, SR8 |
+| GHSA-82fw-gwwq-j7x9, GHSA-qxg6-89mg-rqv8 `vitest`, `@vitest/mocker` | `osv-scanner.toml` | #688, SR8: removed in #823 |
+| GHSA-5gmw-xhrv-c9v3, GHSA-85c8-ppgw-ccpr `tinypool` | `osv-scanner.toml` | #688, SR8: removed in #823 |
 
 ## Decisions
 
@@ -217,6 +217,8 @@ step ends with `owasp.md` brought up to date.
 - [ ] **SR8. #688, vitest 4.** *Checked:* `pnpm --dir ui check` locally
       (CI cannot: DATUM); osv-scanner with the four ignores gone; Scorecard's
       Vulnerabilities alert closed on the next run on `main`.
+      *Built in #823:* vitest 4.1.12, 546 unit tests before and after, the
+      four ignores gone; Scorecard's alert still to close.
 - [ ] **SR9. Fuzzing** (SD12). *Checked:* the weekly job run once by
       `workflow_dispatch` on the branch; each target finds nothing in its
       time or what it finds becomes a test and a fix; Scorecard's Fuzzing
