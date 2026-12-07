@@ -3074,7 +3074,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
     define: (term, text) => doc.setTermText(term, 'definition', text, followEdit),
     remove: (term, token) => doc.removeParameter(term, token, followEdit),
-    nodes: (ids) => ids.map((id) => outline.find((row) => row.id === id)?.identifier ?? id).join(language === 'ja' ? '、' : ', '),
+    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
+    nodes: (ids) =>
+      ids
+        .map((id) => outline.find((row) => row.id === id)?.identifier ?? diagram?.diagram.edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? id)
+        .join(language === 'ja' ? '、' : ', '),
   };
 
   const status = message(state, t, language);

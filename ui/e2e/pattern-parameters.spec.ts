@@ -143,6 +143,29 @@ test('the token checks are listed with their repairs, and a repair declares the 
   await expect(rows(page).filter({ hasText: 'AF-GSN-027' })).toHaveCount(1);
 });
 
+test('a token in an ACP’s description is listed as used, by the ACP’s label', async ({ page }) => {
+  // #847's blind spot: the description is drawn, though it is no node.
+  await opened(page);
+  const edge = (await hook(page)).diagram!.diagram.edges.find((candidate) => candidate.relationship === 'X1')!;
+  const [a, b] = edge.points;
+  const box = (await canvas(page).boundingBox())!;
+  const view = (await hook(page)).viewport!;
+  const at = { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 };
+  await page.mouse.click(box.x + at.x * view.scale + view.offsetX, box.y + at.y * view.scale + view.offsetY, { button: 'right' });
+  await page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Add ACP with Description' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  const description = page.getByTestId('element-statement');
+  await expect(description).toBeFocused();
+  await page.keyboard.type('{command} is listed in C1.');
+  await canvas(page).focus();
+  await expect.poll(() => revision(page)).toBe(3);
+  const label = (await hook(page)).diagram!.diagram.edges.flatMap((candidate) => candidate.acps)[0].label.text;
+  await page.getByRole('tab', { name: 'Pattern', exact: true }).click();
+  await expect(count(page)).toHaveText('1 parameter');
+  await expect(row(page, 0)).toContainText(`Used by G2, C2, G3, G4, Sn1, ${label}`);
+  await expect(page.getByTestId('pattern-parameter-state-0')).toHaveCount(0);
+});
+
 test('the Glossary marks a parameter as one', async ({ page, browserName }) => {
   await opened(page);
   await page.getByRole('button', { name: 'Glossary', exact: true }).click();
