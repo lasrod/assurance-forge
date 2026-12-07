@@ -1087,6 +1087,81 @@
     border-radius: var(--datum-radius-control);
   }
 
+  /* Use pattern… (W80): the answers beside the preview, which goes under
+     them where the dialog is narrow. The answers scroll; the preview stays. */
+  .datum-dialog.af-use-pattern-dialog {
+    inline-size: min(64rem, calc(100vw - 2 * var(--datum-space-24)));
+  }
+
+  .af-use-pattern {
+    display: grid;
+    grid-template-columns: minmax(18rem, 1fr) minmax(18rem, 1fr);
+    gap: var(--datum-space-24);
+    align-items: start;
+  }
+
+  @media (max-width: 48rem) {
+    .af-use-pattern {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .af-use-pattern-answers {
+    display: grid;
+    gap: var(--datum-space-16);
+    min-inline-size: 0;
+    max-block-size: max(18rem, calc(100dvh - 15rem));
+    overflow-y: auto;
+    padding-inline-end: var(--datum-space-4);
+  }
+
+  .af-use-pattern-group {
+    display: grid;
+    gap: var(--datum-space-8);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .af-use-pattern-group > legend {
+    padding: 0;
+    margin-block-end: var(--datum-space-4);
+  }
+
+  /* An identifier or a statement may be one long word: it wraps rather than widen the column. */
+  .af-use-pattern-answers dd,
+  .af-use-pattern-node,
+  .af-use-pattern-count {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-use-pattern-list {
+    font-family: var(--datum-font-family-mono);
+    tab-size: 12;
+  }
+
+  .af-use-pattern-preview {
+    display: grid;
+    gap: var(--datum-space-8);
+    position: sticky;
+    inset-block-start: 0;
+    min-inline-size: 0;
+  }
+
+  .af-use-pattern-preview > h3 {
+    margin: 0;
+  }
+
+  .af-preview-picture {
+    display: block;
+    inline-size: 100%;
+    block-size: clamp(14rem, 48dvh, 30rem);
+    border: var(--datum-stroke-structural) solid var(--datum-line-divider);
+    border-radius: var(--datum-radius-structural);
+  }
+
   .af-export-split-pick {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

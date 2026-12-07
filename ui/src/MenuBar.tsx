@@ -55,6 +55,12 @@ interface MenuBarProps {
   /** Edit ▸ Your name for reviews… (RT10): the name what the user files and decides is recorded under. */
   onReviewerName: () => void;
   /**
+   * Edit ▸ Use pattern… (W80): on the Goal selected, or on a new top-level
+   * Goal when nothing is; with why not, when it cannot be. Null where it is
+   * not offered: nothing open, or a pattern file.
+   */
+  usePattern?: { reason: string | null; onAction: () => void } | null;
+  /**
    * Every panel, and the ones on: in the workspace, in their docks, whether
    * their tab is chosen or their dock closed. Unchecked, a panel is not there
    * at all. Null while there is no workspace.
@@ -97,6 +103,7 @@ export function MenuBar({
   onUndo,
   onRedo,
   onReviewerName,
+  usePattern = null,
   panels,
   theme,
   onThemeChange,
@@ -229,6 +236,12 @@ export function MenuBar({
           {t('redo')}
         </MenuItem>
         <MenuSeparator />
+        {usePattern && (
+          <MenuItem id="usePattern" unavailable={usePattern.reason !== null} reason={usePattern.reason ?? undefined} onAction={usePattern.onAction}>
+            {t('usePattern')}
+          </MenuItem>
+        )}
+        {usePattern && <MenuSeparator />}
         <MenuItem id="reviewerName" onAction={onReviewerName}>
           {t('reviewerNameMenu')}
         </MenuItem>

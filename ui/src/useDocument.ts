@@ -12,6 +12,7 @@ import { findEdge } from './canvas/draw';
 import type {
   AcpChoices,
   ArtifactField,
+  PatternUseAsk,
   BallGone,
   ReviewOpened,
   SaveResult,
@@ -177,6 +178,8 @@ type Said =
   | { kind: 'parameterDeclared'; token: string }
   /** A parameter no text uses removed (W43). */
   | { kind: 'parameterRemoved'; token: string }
+  /** A pattern used in the case (W80, W81): its name. */
+  | { kind: 'patternUsed'; name: string }
   | { kind: 'categoryAdded'; name: string }
   | { kind: 'categoryRemoved'; name: string }
   /** A term's text or categories, or a category's name, changed. */
@@ -1701,6 +1704,31 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       glossaryEdit((on) => on.declareParameter(token, definition, newPackageName), onShown, { kind: 'parameterDeclared', token: token.trim() }),
     [glossaryEdit],
   );
+  /**
+   * Uses the pattern whose file text is `text` as `ask` says, as asked at
+   * `revision` (W80, W81): one undo step, the Goal that stands for the
+   * pattern's top selected. Null when it is made, else the code it was
+   * refused with, which the status line says too.
+   */
+  const applyPattern = useCallback(
+    async (text: string, ask: PatternUseAsk, revision: number, name: string, onShown: EditShown): Promise<string | null> => {
+      let code: string | null = null;
+      await edit(
+        async (on) => {
+          const result = await on.usePattern(text, ask, await followingEdits(revision));
+          if (result.result === 'refused') code = result.code;
+          return result;
+        },
+        'add',
+        ask.goal,
+        'goal',
+        onShown,
+        { kind: 'patternUsed', name },
+      );
+      return code;
+    },
+    [edit, followingEdits],
+  );
   /** Removes the parameter `id`, written `token`, which no text uses (W43). */
   const removeParameter = useCallback(
     (id: string, token: string, onShown: EditShown) => glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'parameterRemoved', token }),
@@ -2362,6 +2390,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setTermCategories,
     removeTerm,
     declareParameter,
+    applyPattern,
     removeParameter,
     addCategory,
     setCategoryName,

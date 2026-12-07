@@ -54,9 +54,14 @@ test('a right-click on a goal lists the six kinds, the two counters, Move and Re
   const menu = await menuOf(page, 'cl_top');
   await expect(menu).toHaveAccessibleName('Goal cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText(
-    [...KINDS, 'Add Counter Goal', 'Add Counter Evidence', 'Move…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
+    [...KINDS, 'Use pattern…', 'Add Counter Goal', 'Add Counter Evidence', 'Move…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
   );
-  for (const item of await menu.getByRole('menuitem').all()) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+  // Use pattern… takes a Goal with no support below it (TP10): this one has some.
+  const usePattern = menu.getByRole('menuitem', { name: 'Use pattern…' });
+  await expect(usePattern).toHaveAttribute('aria-disabled', 'true');
+  for (const item of await menu.getByRole('menuitem').all()) {
+    if ((await item.textContent()) !== 'Use pattern…') await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+  }
   // No notes: an add item says only what it adds. Remove names its key.
   for (const kind of KINDS) await expect(menu.getByRole('menuitem', { name: kind })).toHaveAccessibleDescription('');
   await expect(menu.getByRole('menuitem', { name: 'Remove' })).toHaveAccessibleDescription('Delete');
@@ -302,7 +307,7 @@ test('on the empty canvas only a top-level Goal can be added, and a line’s men
   await page.mouse.click(box.x + 12, box.y + box.height - 12, { button: 'right' });
   const menu = page.getByRole('menu');
   await expect(menu).toHaveAccessibleName('Add');
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Add Goal/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Add Goal/, /^Use pattern…/]);
   await menu.getByRole('menuitem', { name: 'Add Goal' }).click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 7 });
   const added = (await hook(page)).selected!;

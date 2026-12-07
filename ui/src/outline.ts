@@ -140,6 +140,40 @@ export function packageTree(packages: readonly Package[], kind: (item: Package) 
   });
 }
 
+/** The Case Explorer's row that holds the case's pattern packages (TP14). */
+export const PATTERNS_ROW = ':patterns';
+
+/**
+ * The Case Explorer's packages: the case's own, then, under one Patterns
+ * row, the pattern packages a use copied in and what they hold (TP14), read
+ * only. A pattern package says its version after its name, which tells two
+ * copies of one pattern apart.
+ */
+export function explorerTree(packages: readonly Package[], kind: (item: Package) => string, words: { patterns: string; version: (version: string) => string }): Built {
+  const own = packageTree(packages.filter((item) => !item.pattern), kind);
+  const copies = packages.filter((item) => item.pattern);
+  if (copies.length === 0) return own;
+  const held = nest(copies, (item) => {
+    const label = item.name || item.id;
+    return {
+      label: named(label),
+      textValue: label,
+      meta: trailing(item.patternVersion !== null ? words.version(item.patternVersion) : kind(item)),
+    };
+  });
+  const parents = new Map(own.parents);
+  for (const [id, parent] of held.parents) parents.set(id, parent ?? PATTERNS_ROW);
+  parents.set(PATTERNS_ROW, null);
+  return {
+    nodes: [
+      ...own.nodes,
+      { value: PATTERNS_ROW, label: named(words.patterns), textValue: words.patterns, children: held.nodes },
+    ],
+    parents,
+    branches: [...own.branches, PATTERNS_ROW, ...held.branches],
+  };
+}
+
 /** The ids from `id`'s parent up to its root, nearest first. */
 export function ancestors(parents: ReadonlyMap<string, string | null>, id: string): string[] {
   const found: string[] = [];

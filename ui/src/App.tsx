@@ -5,7 +5,7 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme } from './export/kitReadme';
@@ -99,7 +99,8 @@ import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, outlineTree, packageTree, saidBeside } from './outline';
+import { ancestors, explorerTree, outlineTree, saidBeside } from './outline';
+import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
@@ -197,6 +198,8 @@ const ACP = 'acp:';
 const ACP_NODE = 'acpNode';
 /** Ask an agent to review… (DL16). */
 const ASK_REVIEW = 'askReview';
+/** Use pattern… on a Goal, or on the empty canvas (W80). */
+const USE_PATTERN = 'use-pattern';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -417,6 +420,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('parameterDeclared', { token: state.token }) };
     case 'parameterRemoved':
       return { text: t('parameterRemoved', { token: state.token }) };
+    case 'patternUsed':
+      return { text: t('usePatternUsed', { name: state.name }) };
     case 'categoryAdded':
       return { text: t('categoryAdded', { name: state.name }) };
     case 'categoryRemoved':
@@ -1557,7 +1562,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   );
   // How Element Properties sets a Goal's support marks and a node's public
   // mark (UT7, UT8), and where it offers them: as the node's menu does.
-  const argumentPackages = packages.filter((item) => item.kind === 'ArgumentPackage').length;
+  // A pattern's copy is no module of the case (TP14).
+  const argumentPackages = packages.filter((item) => item.kind === 'ArgumentPackage' && !item.pattern).length;
   const selectedMarks: MarksShown = {
     onUndeveloped: setUndeveloped,
     onContract: setSupportedByContract,
@@ -1875,6 +1881,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The architecture view (CA9) of the package shown, or of the whole case:
   // derived and read-only, nothing is edited in it (CA13).
   const shownArchitecture = diagram?.architecture === true;
+  // A pattern package of the case shown: the pattern's diagram, read only
+  // as the architecture view is (TP14).
+  const shownCopy = packages.find((item) => item.id === shownPackage && item.pattern) ?? null;
+  const readOnlyView = shownArchitecture || shownCopy !== null;
   const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
   // A contract module shown as its diagram or as its contract table (GSN v3
   // §2:9.4.1, Table 2:9-1; CA14): the table is derived, read-only, and read
@@ -1978,7 +1988,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               contract: about === 'goal' ? contractOffered(details) : null,
               // In a case, only to clear it (W65).
               uninstantiated: markOffered(details),
-              public: publicOffered(details, packages.filter((item) => item.kind === 'ArgumentPackage').length),
+              public: publicOffered(details, argumentPackages),
             }),
           () => {
             if (request === menuRequest.current) setAddMenu(menu);
@@ -1986,7 +1996,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, moveRefused, core, packages, shownContract, shownPackage, t],
+    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -2189,6 +2199,59 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     showPanelRef.current('elementProperties');
     typeIntoSoon(wanted.field);
   }, [details]);
+  // Use pattern… (W80, W81): a pattern file chosen, by the desktop's open
+  // dialog or the browser's file input, read by the core, and its dialog
+  // opened for the Goal `goal`, or for a new top-level Goal.
+  const [useAsk, setUseAsk] = useState<UsePatternAsk | null>(null);
+  const patternInput = useRef<HTMLInputElement>(null);
+  const patternGoal = useRef<string | null>(null);
+  useEffect(() => setUseAsk(null), [opened]);
+  /** Why Use pattern… cannot be used on `goal` (null: the empty canvas), or null when it can. */
+  const patternRefusal = (goal: string | null): string | null => {
+    if (goal === null) return null;
+    const node = diagram?.diagram.nodes.find((each) => each.id === goal);
+    if (!node || node.kind !== 'goal') return reasonPhrase('AF-EDIT-021', node?.kind ?? null, t);
+    if (diagram?.diagram.edges.some((edge) => edge.from === goal && edge.kind === 'supportedBy')) return t('menuReasonSupportedBelow');
+    return null;
+  };
+  const readPattern = async (file: string, text: string) => {
+    if (!core || !diagram) return;
+    const goal = patternGoal.current;
+    const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
+    const revision = diagram.revision;
+    let result;
+    try {
+      result = await core.patternForm(text);
+    } catch {
+      return;
+    }
+    setUseAsk({
+      file,
+      text,
+      result,
+      revision,
+      goal: goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null } : null,
+    });
+  };
+  const startUsePattern = (goal: string | null) => {
+    if (!core) return;
+    patternGoal.current = goal;
+    if (core.pickPatternFile) {
+      void core.pickPatternFile().then(
+        (picked) => {
+          if (picked) void readPattern(picked.name, picked.text);
+        },
+        () => undefined,
+      );
+    } else patternInput.current?.click();
+  };
+  const previewPattern = useCallback(
+    (text: string, ask: PatternUseAsk) => (core ? core.patternPreview(text, ask) : Promise.reject(new Error('no core'))),
+    [core],
+  );
+  const { applyPattern } = doc;
+  const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
+
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
     const menu = addMenu;
@@ -2209,6 +2272,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === ASK_REVIEW) {
       if (menu.parent) startAskReview(menu.parent);
+      return;
+    }
+    if (id === USE_PATTERN) {
+      if (patternRefusal(menu.parent) === null) startUsePattern(menu.parent);
       return;
     }
     if (id === MOVE_HERE) {
@@ -2401,13 +2468,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setExpanded((open) => (closed.every((id) => open.has(id)) ? open : new Set([...open, ...closed])));
   }, [selected, argument]);
 
-  // The Case Explorer: the file, and its packages under it.
+  // The Case Explorer: the file, and its packages under it, the pattern
+  // packages under Patterns (TP14).
+  const explorerWords = useMemo(() => ({ patterns: t('casePatterns'), version: (version: string) => t('usePatternVersion', { version }) }), [t]);
   const explorer = useMemo(() => {
     const kind = (item: Package) => packageKind(item.kind, t, item.opens, item.holdsModules);
-    const built = packageTree(packages, kind);
+    const built = explorerTree(packages, kind, explorerWords);
     return fileName === null ? [] : [{ value: FILE_ROW, label: <span title={fileName}>{fileName}</span>, textValue: fileName, children: built.nodes }];
-  }, [packages, fileName, t]);
-  const explorerOpen = useMemo(() => new Set([FILE_ROW, ...packageTree(packages, () => '').branches]), [packages]);
+  }, [packages, fileName, t, explorerWords]);
+  const explorerOpen = useMemo(() => new Set([FILE_ROW, ...explorerTree(packages, () => '', explorerWords).branches]), [packages, explorerWords]);
   const [explorerExpanded, setExplorerExpanded] = useState<Set<string>>(new Set());
   useEffect(() => setExplorerExpanded(explorerOpen), [explorerOpen]);
   const [explorerSelected, setExplorerSelected] = useState<string | null>(FILE_ROW);
@@ -2453,9 +2522,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     },
   });
   // A contract module the view draws is renamed and removed as a module is (W73).
+  // A pattern's copy and what it holds are read only (TP14): no module of the
+  // case, so their rows offer what the file's row offers.
   const menuModule =
-    packages.find((item) => item.id === explorerMenuRow && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens))) ??
-    null;
+    packages.find(
+      (item) => item.id === explorerMenuRow && !item.pattern && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens)),
+    ) ?? null;
   const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
   /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
   const menuInside = !menuContract && menuModule?.holdsModules === true && menuModule.insideRefusal === null;
@@ -2469,7 +2541,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       }
       return;
     }
-    const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage')?.id ?? null;
+    const shownModule = packages.find((item) => item.id === shownPackage && item.kind === 'ArgumentPackage' && !item.pattern)?.id ?? null;
     const beside = menuContract ? null : (menuModule?.id ?? null);
     const fresh = freshModuleName(t('newModuleName'), packages);
     // MX21 (a): New Module… on a module of modules' row adds one inside it;
@@ -2960,12 +3032,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // as a module and the README in the interface's words.
   const [exportingPage, setExportingPage] = useState<'page' | 'kit' | null>(null);
   const { exportPage: exportPageWith } = doc;
-  const argumentModules = packages.filter((item) => item.kind === 'ArgumentPackage').length;
   const exportPage = (reading: PageReading, kit: boolean) => {
     setExportingPage(null);
     // What readers can see is kept as chosen (X4), and asked of the core as the case allows.
     saveReading(reading);
-    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentModules), kit: kit ? { readme: kitReadme(language) } : null }, async () => {
+    void exportPageWith({ words: exportWords(), reading: readingAsked(reading, argumentPackages), kit: kit ? { readme: kitReadme(language) } : null }, async () => {
       const { script, style } = kit ? await import('virtual:af-viewer-kit') : await import('virtual:af-viewer');
       return { script, style };
     });
@@ -3149,6 +3220,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onUndo={undo}
         onRedo={redo}
         onReviewerName={() => setNaming(true)}
+        usePattern={
+          hasFile && !isPattern && proposalOpen === null
+            ? {
+                // The pattern's copy shown is read only (TP14): nothing is built on it.
+                reason: readOnlyView
+                  ? t('patternReadOnly')
+                  : patternRefusal(selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null),
+                onAction: () => startUsePattern(selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null),
+              }
+            : null
+        }
         panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels } : null}
         theme={theme}
         onThemeChange={setTheme}
@@ -3157,6 +3239,29 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onAgents={core?.agents ? showAgents : null}
         development={development}
         onDevelopmentChange={setDevelopment}
+      />
+      <input
+        ref={patternInput}
+        type="file"
+        accept=".sacm,.xmi,.xml"
+        hidden
+        data-testid="use-pattern-file"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file) return;
+          void file.arrayBuffer().then((buffer) => {
+            // Not UTF-8 is not a pattern file, and is not read in part: the
+            // core refuses the empty text (AF-EDIT-094).
+            let text = '';
+            try {
+              text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+            } catch {
+              text = '';
+            }
+            void readPattern(file.name, text);
+          });
+        }}
       />
       <input
         ref={reviewInput}
@@ -3631,17 +3736,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           >
             <DiagramCanvas
               diagram={diagram}
-              label={t(shownArchitecture ? 'canvasArchitecture' : 'canvas')}
+              label={shownCopy ? t('canvasPattern', { name: shownCopy.name ?? shownCopy.id }) : t(shownArchitecture ? 'canvasArchitecture' : 'canvas')}
               size={centreSize}
               viewport={viewport}
               onViewport={moveView}
               selected={selected}
               onSelect={setSelected}
               onTextStyle={onTextStyle}
-              // The architecture view is read-only (CA13): no menu, no removal, no drag.
-              onContextMenu={shownArchitecture ? noMenu : openAddMenu}
-              onLineMenu={shownArchitecture ? undefined : openLineMenu}
-              onRemove={shownArchitecture ? noRemoval : removeSelected}
+              // The architecture view is read-only (CA13), and so is a
+              // pattern's copy (TP14): no menu, no removal, no drag.
+              onContextMenu={readOnlyView ? noMenu : openAddMenu}
+              onLineMenu={readOnlyView ? undefined : openLineMenu}
+              onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
               onMoveTo={moveTo}
               onMoveToLine={moveToLine}
@@ -3651,7 +3757,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onOpenAway={(cites, pkg) => showIn(cites, pkg)}
               onAcp={openAcp}
               onMoveCancel={() => setMoving(null)}
-              onDragStart={shownArchitecture ? undefined : (id) => startMove(id, true)}
+              onDragStart={readOnlyView ? undefined : (id) => startMove(id, true)}
               onDragEnd={endDrag}
               onTermHover={pointTerm}
               onTermClick={clickTerm}
@@ -3720,6 +3826,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {addMenu?.parent && !moving && referenceOffered(addMenu.away) && (
               <MenuItem key={MODULE_REFERENCE} id={MODULE_REFERENCE}>
                 {t('addModuleReference')}
+              </MenuItem>
+            )}
+            {/* Where a Goal can be added on the empty canvas, or anything under the Goal: a use builds there (W81). */}
+            {addMenu &&
+              !addMenu.line &&
+              !moving &&
+              patternOffered() &&
+              (addMenu.parent === null ? addItems(addMenu.choices, t).some((item) => item.kind === 'goal') : menuNode?.kind === 'goal' && addItems(addMenu.choices, t).length > 0) && (
+              <MenuItem id={USE_PATTERN} unavailable={patternRefusal(addMenu.parent) !== null} reason={patternRefusal(addMenu.parent) ?? undefined}>
+                {t('usePattern')}
               </MenuItem>
             )}
             {addMenu?.parent &&
@@ -3828,6 +3944,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             )}
             {addMenu && moving && <MenuItem id={MOVE_CANCEL}>{t(moving.connect ? 'connectCancel' : 'moveCancel')}</MenuItem>}
           </ContextMenu>
+        )}
+        {hasFile && (
+          <UsePatternDialog
+            ask={useAsk}
+            t={t}
+            refusal={(code) => refusalText(code, 'goal', t)}
+            preview={previewPattern}
+            onApply={async (text, asked) => {
+              if (!useAsk) return null;
+              const name = useAsk.result.kind === 'form' ? (useAsk.result.form.name ?? useAsk.result.form.identifier) : useAsk.file;
+              const code = await applyPattern(text, asked, useAsk.revision, name, followEdit);
+              if (code === null) setUseAsk(null);
+              return code;
+            }}
+            onChooseAnother={() => {
+              const goal = useAsk?.goal?.id ?? null;
+              setUseAsk(null);
+              startUsePattern(goal);
+            }}
+            onCancel={() => setUseAsk(null)}
+          />
         )}
         {hasFile && (
           <UnsavedDialog
@@ -4018,7 +4155,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <ExportPageDialog
             t={t}
             kit={exportingPage === 'kit'}
-            modules={argumentModules}
+            modules={argumentPackages}
             kept={loadReading()}
             onExport={(reading) => exportPage(reading, exportingPage === 'kit')}
             onClose={() => setExportingPage(null)}
@@ -4027,7 +4164,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {hasFile && exportingSvg !== null && (
           <ExportSvgDialog
             shown={shownPackage === null ? null : (packages.find((item) => item.id === shownPackage)?.name?.trim() || t('exportSvgUnnamedModule'))}
-            modules={packages.filter((item) => item.kind === 'ArgumentPackage').length}
+            modules={argumentPackages}
             files={moduleFiles(packages)}
             diagram={diagram?.diagram ?? null}
             outline={outline}
@@ -4093,10 +4230,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}
         </span>
+        {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not. */}
+        <span className="af-visually-hidden" aria-live="polite" data-testid="pattern-copy-announced">
+          {shownCopy ? t('canvasPattern', { name: shownCopy.name ?? shownCopy.id }) : ''}
+        </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewAnnounced}
         </span>
         <StatusBarSpacer />
+        {hasFile && shownCopy && (
+          // A pattern's copy shown (TP14): its diagram is read only.
+          <Status data-testid="pattern-copy-shown">{t('canvasPattern', { name: shownCopy.name ?? shownCopy.id })}</Status>
+        )}
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.
           <Status>
