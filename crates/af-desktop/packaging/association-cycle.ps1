@@ -9,6 +9,12 @@
 # (b) a default set first: install, uninstall; that default alone is left.
 # (c) installed twice, then uninstalled: as (a).
 # (d) a default set first, installed twice, then uninstalled: as (b).
+# (e) no key; install; another program takes `.sacm`; uninstall: its
+#     default is left.
+# (f) a key with `Content Type` and no default: install, uninstall; only
+#     `Content Type` is left.
+# (g) what installing twice without the hooks leaves (our class as the
+#     default and as the backup): install, uninstall; no key is left.
 
 param([Parameter(Mandatory)] [string] $Installer)
 
@@ -19,6 +25,7 @@ $class = 'SACM assurance case'
 $backup = "${class}_backup"
 $classKey = "HKCU:\Software\Classes\$class"
 $dir = Join-Path $env:RUNNER_TEMP 'af-association-cycle'
+$dummy = 'af.ci.dummy'
 
 function Show-Key([string] $when) {
     Write-Host "-- $when"
@@ -45,71 +52,115 @@ function Uninstall-Package {
     Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
 }
 
-function Assert-Installed([string] $case) {
+# Sets `.sacm` to exactly these values ('' is the default).
+function Set-Key([hashtable] $values) {
+    New-Item -Path $key -Force | Out-Null
+    foreach ($name in $values.Keys) {
+        $property = if ($name -eq '') { '(default)' } else { $name }
+        Set-ItemProperty -Path $key -Name $property -Value $values[$name]
+    }
+}
+
+function Remove-Key {
+    if (Test-Path $key) { Remove-Item -Path $key -Recurse -Force }
+}
+
+# Installed: `.sacm` points at our class, registered, and the backup is
+# $expectedBackup.
+function Assert-Installed([string] $case, [string] $expectedBackup) {
     Show-Key "$case, installed"
-    $default = (Get-Item $key).GetValue('')
-    if ($default -ne $class) { throw "${case}: .sacm points at '$default', not '$class'" }
-    if (-not (Test-Path $classKey)) { throw "${case}: the class '$class' is not registered" }
-}
-
-function Assert-NoKey([string] $case) {
-    Show-Key "$case, uninstalled"
-    if (Test-Path $key) { throw "${case}: the .sacm key is left behind" }
-    if (Test-Path $classKey) { throw "${case}: the class '$class' is left behind" }
-}
-
-function Assert-OnlyDefault([string] $case, [string] $expected) {
-    Show-Key "$case, uninstalled"
-    if (-not (Test-Path $key)) { throw "${case}: the .sacm key is gone" }
     $k = Get-Item $key
     $default = $k.GetValue('')
-    if ($default -ne $expected) { throw "${case}: the default is '$default', not '$expected'" }
-    $names = @($k.GetValueNames() | Where-Object { $_ -ne '' })
-    if ($names.Count -ne 0) { throw "${case}: values left behind: $($names -join ', ')" }
-    if ($k.SubKeyCount -ne 0) { throw "${case}: subkeys left behind" }
+    if ($default -ne $class) { throw "${case}: .sacm points at '$default', not '$class'" }
+    if (-not (Test-Path $classKey)) { throw "${case}: the class '$class' is not registered" }
+    $saved = $k.GetValue($backup)
+    if ($null -eq $saved -or $saved -ne $expectedBackup) {
+        throw "${case}: the backup is '$saved', not '$expectedBackup'"
+    }
+}
+
+# Uninstalled: `.sacm` holds exactly $values ('' is the default) and no
+# subkey, or is gone when $values is empty; our class is gone.
+function Assert-Left([string] $case, [hashtable] $values) {
+    Show-Key "$case, uninstalled"
     if (Test-Path $classKey) { throw "${case}: the class '$class' is left behind" }
+    if ($values.Count -eq 0) {
+        if (Test-Path $key) { throw "${case}: the .sacm key is left behind" }
+        return
+    }
+    if (-not (Test-Path $key)) { throw "${case}: the .sacm key is gone" }
+    $k = Get-Item $key
+    $names = @($k.GetValueNames() | Sort-Object)
+    $expected = @($values.Keys | Sort-Object)
+    if (($names -join '|') -ne ($expected -join '|')) {
+        throw "${case}: values are [$($names -join ', ')], not [$($expected -join ', ')]"
+    }
+    foreach ($name in $values.Keys) {
+        if ($k.GetValue($name) -ne $values[$name]) {
+            throw "${case}: '$name' is '$($k.GetValue($name))', not '$($values[$name])'"
+        }
+    }
+    if ($k.SubKeyCount -ne 0) { throw "${case}: subkeys left behind" }
 }
 
 if (Test-Path $key) { Show-Key 'before'; throw 'this machine already has a .sacm key' }
 if (Test-Path $classKey) { throw "this machine already has the class '$class'" }
 
-Write-Host "(a) no .sacm key"
+Write-Host '(a) no .sacm key'
 Install-Package
-Assert-Installed '(a)'
-if ((Get-Item $key).GetValue($backup) -ne '') { throw "(a): the backup is not empty" }
+Assert-Installed '(a)' ''
 Uninstall-Package
-Assert-NoKey '(a)'
+Assert-Left '(a)' @{}
 
-Write-Host "(b) a default set first"
-$dummy = 'af.ci.dummy'
-New-Item -Path $key -Force | Out-Null
-Set-ItemProperty -Path $key -Name '(default)' -Value $dummy
+Write-Host '(b) a default set first'
+Set-Key @{ '' = $dummy }
 Show-Key '(b), before'
 Install-Package
-Assert-Installed '(b)'
-if ((Get-Item $key).GetValue($backup) -ne $dummy) { throw "(b): the backup is not the earlier default" }
+Assert-Installed '(b)' $dummy
 Uninstall-Package
-Assert-OnlyDefault '(b)' $dummy
-Remove-Item -Path $key -Recurse -Force
+Assert-Left '(b)' @{ '' = $dummy }
+Remove-Key
 
-Write-Host "(d) a default set first, installed twice"
-New-Item -Path $key -Force | Out-Null
-Set-ItemProperty -Path $key -Name '(default)' -Value $dummy
+Write-Host '(c) installed twice'
 Install-Package
 Install-Package
-Assert-Installed '(d)'
-if ((Get-Item $key).GetValue($backup) -ne $dummy) { throw "(d): the second install lost the earlier default" }
+Assert-Installed '(c)' ''
 Uninstall-Package
-Assert-OnlyDefault '(d)' $dummy
-Remove-Item -Path $key -Recurse -Force
+Assert-Left '(c)' @{}
 
-Write-Host "(c) installed twice"
+Write-Host '(d) a default set first, installed twice'
+Set-Key @{ '' = $dummy }
 Install-Package
 Install-Package
-Assert-Installed '(c)'
-$kept = (Get-Item $key).GetValue($backup)
-if ($kept -ne '') { throw "(c): the second install made the backup '$kept'" }
+Assert-Installed '(d)' $dummy
 Uninstall-Package
-Assert-NoKey '(c)'
+Assert-Left '(d)' @{ '' = $dummy }
+Remove-Key
+
+Write-Host '(e) another program takes .sacm after the install'
+Install-Package
+Assert-Installed '(e)' ''
+Set-ItemProperty -Path $key -Name '(default)' -Value 'af.ci.other'
+Show-Key '(e), taken by another program'
+Uninstall-Package
+Assert-Left '(e)' @{ '' = 'af.ci.other' }
+Remove-Key
+
+Write-Host '(f) a key with Content Type and no default'
+Set-Key @{ 'Content Type' = 'application/x-af-ci' }
+Show-Key '(f), before'
+Install-Package
+Assert-Installed '(f)' ''
+Uninstall-Package
+Assert-Left '(f)' @{ 'Content Type' = 'application/x-af-ci' }
+Remove-Key
+
+Write-Host '(g) our class as the default and as the backup'
+Set-Key @{ '' = $class; $backup = $class }
+Show-Key '(g), before'
+Install-Package
+Assert-Installed '(g)' ''
+Uninstall-Package
+Assert-Left '(g)' @{}
 
 Write-Host 'the .sacm association cycles leave the registry as they found it'

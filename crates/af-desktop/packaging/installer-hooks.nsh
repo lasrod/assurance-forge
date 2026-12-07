@@ -3,11 +3,15 @@
 ;
 ; Tauri's file-association macros (FileAssociation.nsh) save the earlier
 ; default of `Software\Classes\.sacm` in a value named
-; `SACM assurance case_backup` when installing, and put it back when
-; uninstalling, but leave the value behind. They also write an empty default
-; where there was no `.sacm` key, so the key stays. And installing over an
-; installed copy saves our own class as the backup, which the uninstaller
-; would then put back. These hooks undo exactly that and nothing more.
+; `SACM assurance case_backup` when installing, and write it back as the
+; default when uninstalling, but:
+;   - leave the backup value behind;
+;   - write an empty default where there was none, and so leave the key;
+;   - save our own class as the backup when installing over an installed
+;     copy, which the uninstaller then puts back;
+;   - write the backup over whatever the default is at uninstall, even
+;     when another program has taken `.sacm` since.
+; These hooks undo exactly that and nothing more.
 ;
 ; The association's name must match `bundle.fileAssociations[].name` in
 ; tauri.conf.json; `cargo test -p af-desktop --test packaging` checks it.
@@ -16,29 +20,29 @@
 !define AF_SACM_CLASS "SACM assurance case"
 !define AF_SACM_BACKUP "SACM assurance case_backup"
 
+Var AfSacmValue
 Var AfSacmBackup
 Var AfSacmBackupKept
-Var AfSacmValue
-Var AfSacmIndex
-Var AfSacmEmpty
+Var AfSacmOther
+Var AfSacmHadKey
+Var AfSacmHadDefault
+Var AfSacmDefault
 
-; Before APP_ASSOCIATE: when our class is already the default and a backup
-; is there, the backup is the user's earlier default; keep it. A backup that
-; names our own class (left by installing twice without these hooks) is
-; never the user's, and is kept as "".
+; Before APP_ASSOCIATE. When our class is already the default, an earlier
+; install has saved the user's default as the backup: keep it. A backup that
+; is missing or names our own class is never the user's, and becomes "".
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $AfSacmBackupKept 0
   ClearErrors
   ReadRegStr $AfSacmValue SHCTX "${AF_SACM_KEY}" ""
   ${IfNot} ${Errors}
   ${AndIf} $AfSacmValue == "${AF_SACM_CLASS}"
+    StrCpy $AfSacmBackupKept 1
     ClearErrors
     ReadRegStr $AfSacmBackup SHCTX "${AF_SACM_KEY}" "${AF_SACM_BACKUP}"
-    ${IfNot} ${Errors}
-      StrCpy $AfSacmBackupKept 1
-      ${If} $AfSacmBackup == "${AF_SACM_CLASS}"
-        StrCpy $AfSacmBackup ""
-      ${EndIf}
+    ${If} ${Errors}
+    ${OrIf} $AfSacmBackup == "${AF_SACM_CLASS}"
+      StrCpy $AfSacmBackup ""
     ${EndIf}
   ${EndIf}
 !macroend
@@ -50,49 +54,53 @@ Var AfSacmEmpty
   ${EndIf}
 !macroend
 
-; After APP_UNASSOCIATE has put the earlier default back from the backup.
-!macro NSIS_HOOK_POSTUNINSTALL
-  ClearErrors
-  ReadRegStr $AfSacmValue SHCTX "${AF_SACM_KEY}" "${AF_SACM_BACKUP}"
-  ${IfNot} ${Errors}
-    DeleteRegValue SHCTX "${AF_SACM_KEY}" "${AF_SACM_BACKUP}"
-  ${EndIf}
-
-  ; Remove the key only when nothing is left in it but an empty default:
-  ; no subkey, no named value, and no default other than "".
-  StrCpy $AfSacmEmpty 1
+; Before APP_UNASSOCIATE: what `.sacm` holds now. When its default is no
+; longer our class, the user or another program has set it since, and the
+; uninstaller must leave it as it is.
+!macro NSIS_HOOK_PREUNINSTALL
+  StrCpy $AfSacmOther 0
+  StrCpy $AfSacmHadKey 0
+  StrCpy $AfSacmHadDefault 0
   ClearErrors
   EnumRegKey $AfSacmValue SHCTX "${AF_SACM_KEY}" 0
-  ${If} ${Errors}
-    ; No `.sacm` key at all.
-    StrCpy $AfSacmEmpty 0
-  ${ElseIf} $AfSacmValue != ""
-    StrCpy $AfSacmEmpty 0
+  ${IfNot} ${Errors}
+    StrCpy $AfSacmHadKey 1
   ${EndIf}
-  ${If} $AfSacmEmpty = 1
+  ClearErrors
+  ReadRegStr $AfSacmDefault SHCTX "${AF_SACM_KEY}" ""
+  ${IfNot} ${Errors}
+    StrCpy $AfSacmHadDefault 1
+  ${EndIf}
+  ${If} $AfSacmHadDefault = 0
+  ${OrIf} $AfSacmDefault != "${AF_SACM_CLASS}"
+    StrCpy $AfSacmOther 1
+  ${EndIf}
+!macroend
+
+; After APP_UNASSOCIATE, which has written the backup as the default.
+!macro NSIS_HOOK_POSTUNINSTALL
+  DeleteRegValue SHCTX "${AF_SACM_KEY}" "${AF_SACM_BACKUP}"
+  ${If} $AfSacmOther = 1
+    ; Put back the default the uninstaller found, or its absence.
+    ${If} $AfSacmHadDefault = 1
+      WriteRegStr SHCTX "${AF_SACM_KEY}" "" "$AfSacmDefault"
+    ${Else}
+      DeleteRegValue SHCTX "${AF_SACM_KEY}" ""
+    ${EndIf}
+    ${If} $AfSacmHadKey = 0
+      ; APP_UNASSOCIATE made the key: remove it if nothing else is in it.
+      DeleteRegKey /ifempty SHCTX "${AF_SACM_KEY}"
+    ${EndIf}
+  ${Else}
+    ; The default is the backup: "" when `.sacm` had no default before.
     ClearErrors
     ReadRegStr $AfSacmValue SHCTX "${AF_SACM_KEY}" ""
     ${IfNot} ${Errors}
-    ${AndIf} $AfSacmValue != ""
-      StrCpy $AfSacmEmpty 0
+    ${AndIf} $AfSacmValue == ""
+      DeleteRegValue SHCTX "${AF_SACM_KEY}" ""
     ${EndIf}
-  ${EndIf}
-  ; EnumRegValue sets the error flag past the last value; the default
-  ; value's name is "", every other value's is not.
-  StrCpy $AfSacmIndex 0
-  ${DoWhile} $AfSacmEmpty = 1
-    ClearErrors
-    EnumRegValue $AfSacmValue SHCTX "${AF_SACM_KEY}" $AfSacmIndex
-    ${If} ${Errors}
-      ${Break}
-    ${EndIf}
-    ${If} $AfSacmValue != ""
-      StrCpy $AfSacmEmpty 0
-    ${EndIf}
-    IntOp $AfSacmIndex $AfSacmIndex + 1
-  ${Loop}
-  ${If} $AfSacmEmpty = 1
-    DeleteRegValue SHCTX "${AF_SACM_KEY}" ""
+    ; Only when no value and no subkey is left (NSIS: /ifempty).
     DeleteRegKey /ifempty SHCTX "${AF_SACM_KEY}"
   ${EndIf}
+  ClearErrors
 !macroend

@@ -24,6 +24,7 @@ fn the_nsis_hooks_are_wired_and_name_the_sacm_association() {
     for hook in [
         "NSIS_HOOK_PREINSTALL",
         "NSIS_HOOK_POSTINSTALL",
+        "NSIS_HOOK_PREUNINSTALL",
         "NSIS_HOOK_POSTUNINSTALL",
     ] {
         assert!(
