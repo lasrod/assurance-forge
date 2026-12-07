@@ -14,7 +14,7 @@
 //! they fit; it is a reference, not code that was ported.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 
 use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
@@ -140,6 +140,20 @@ pub(crate) fn layout(
     cache: &mut Cache,
     off_diagram: &[OffDiagram],
 ) -> Diagram {
+    layout_with(view, shaper, style, cache, off_diagram, true)
+}
+
+/// `make_room` false lays out as before #818: once, no room made for
+/// labels, and no point's square on the straight run into its node. The
+/// tests compare the two.
+fn layout_with(
+    view: &View,
+    shaper: &Shaper<'_>,
+    style: Style,
+    cache: &mut Cache,
+    off_diagram: &[OffDiagram],
+    make_room: bool,
+) -> Diagram {
     let sized: Vec<Sized> = view
         .nodes
         .iter()
@@ -162,37 +176,84 @@ pub(crate) fn layout(
     // Laid out, and laid out again with room above each row where a mark's
     // label on a line into it found no clear place (#818), until no more
     // room is asked for or `LABEL_PASSES` are made. A diagram whose labels
-    // all find a place, and one with no marks, is laid out once.
+    // all find a place, and one with no marks, is laid out once. The trees
+    // keep the shelves the first layout put them on.
+    let passes = if make_room { LABEL_PASSES } else { 1 };
     let mut label_room = vec![0.0f32; sized.len()];
-    let mut passes = 0;
+    let mut shelves = None;
+    let mut marks: Option<Vec<LineMarks>> = None;
+    // The lines down into the row below each node, each with the node it
+    // goes into: made when room is first asked for.
+    let mut into_rows: Option<HashMap<usize, Vec<(usize, usize)>>> = None;
+    let mut pass = 0;
     let (nodes, diagram_edges) = loop {
-        passes += 1;
-        let placed = place(&tree, &sized, &room, &label_room);
-        let (nodes, edges, unplaced) =
-            draw(view, &links, &tree, &routes, &sized, &placed, shaper, style);
+        pass += 1;
+        let placed = place(&tree, &sized, &room, &label_room, shelves.take());
+        let (nodes, edges, unplaced) = draw(
+            view,
+            &links,
+            &tree,
+            &routes,
+            &sized,
+            &placed,
+            marks.as_deref().unwrap_or_default(),
+            make_room,
+            shaper,
+            style,
+        );
+        // The rows above which a label asked for room, each once, with the
+        // lines into them that asked.
+        let mut rows: BTreeMap<usize, Vec<(usize, usize)>> = BTreeMap::new();
+        for &edge in unplaced.iter().filter(|_| pass < passes) {
+            if let Route::Vertical {
+                top,
+                bottom,
+                tip_at_top: false,
+            } = routes[edge]
+            {
+                rows.entry(top).or_default().push((edge, bottom));
+            }
+        }
         let mut more = false;
-        if passes < LABEL_PASSES {
-            for edge in unplaced {
-                let Route::Vertical {
-                    top,
-                    bottom,
-                    tip_at_top: false,
-                } = routes[edge]
-                else {
+        if !rows.is_empty() {
+            let marks = marks.get_or_insert_with(|| line_marks(view, &links, shaper, style));
+            let into_rows = into_rows.get_or_insert_with(|| {
+                let mut rows: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+                for (i, route) in routes.iter().enumerate() {
+                    if let Route::Vertical {
+                        top,
+                        bottom,
+                        tip_at_top: false,
+                    } = *route
+                    {
+                        rows.entry(top).or_default().push((i, bottom));
+                    }
+                }
+                rows
+            });
+            let runs = straight_runs(&routes, &placed, &edges);
+            let fit =
+                |&(i, bottom): &(usize, usize)| fits(&marks[i], &edges[i], &runs, &placed, bottom);
+            for (top, asked) in rows {
+                // Room helps a label only if it fits beside its line,
+                // between the next lines on one side or the other.
+                if !asked.iter().any(fit) {
                     continue;
-                };
-                // Room for every marked line into the row, not only this
-                // one; laid out again only if the row gets more than it
-                // has, from this node or another a row above it.
-                let need = links
+                }
+                // Room for every marked line into the row whose labels fit,
+                // not only the lines that asked; laid out again only if the
+                // row gets more than it has, from this node or another a
+                // row above it.
+                let into = into_rows.get(&top).map_or(&[][..], Vec::as_slice);
+                let need = into
                     .iter()
-                    .enumerate()
-                    .filter(|(i, _)| {
-                        matches!(routes[*i], Route::Vertical { top: t, tip_at_top: false, .. } if t == top)
-                    })
-                    .map(|(_, link)| room_for_labels(view, link, shaper, style))
+                    .filter(|line| fit(line))
+                    .map(|&(i, _)| marks[i].room)
                     .fold(0.0, f32::max);
-                if need > label_room[top] && need > placed.label_room[bottom] {
+                let had = into
+                    .first()
+                    .map_or(0.0, |&(_, bottom)| placed.label_room[bottom]);
+                if need > label_room[top] && need > had {
                     label_room[top] = need;
                     more = true;
                 }
@@ -201,6 +262,7 @@ pub(crate) fn layout(
         if !more {
             break (nodes, edges);
         }
+        shelves = Some(placed.shelves);
     };
 
     // Everything drawn: the nodes, and the edges, which a loop takes outside
@@ -248,6 +310,8 @@ fn draw(
     routes: &[Route],
     sized: &[Sized],
     placed: &Placed,
+    marks: &[LineMarks],
+    stubs: bool,
     shaper: &Shaper<'_>,
     style: Style,
 ) -> (Vec<DiagramNode>, Vec<DiagramEdge>, Vec<usize>) {
@@ -267,7 +331,7 @@ fn draw(
         .collect();
 
     // Where room was made for labels, the routed lines keep off them.
-    let keep_off = label_areas(view, links, routes, &nodes, placed, shaper, style);
+    let keep_off = label_areas(routes, &nodes, placed, marks);
     let mut diagram_edges: Vec<DiagramEdge> = links
         .iter()
         .zip(paths(
@@ -307,7 +371,15 @@ fn draw(
     // clear of a ball, and one moved for a clear place of where its label
     // may go, on either side.
     let balls = ball_places(view, links, &diagram_edges, shaper, style);
-    let mut unplaced = place_acps(view, &nodes, &mut diagram_edges, &balls, shaper, style);
+    let mut unplaced = place_acps(
+        view,
+        &nodes,
+        &mut diagram_edges,
+        &balls,
+        stubs,
+        shaper,
+        style,
+    );
     unplaced.extend(place_balls(
         view,
         links,
@@ -319,12 +391,71 @@ fn draw(
     (nodes, diagram_edges, unplaced)
 }
 
-/// The assurance claim points on the line of `edge`, by the view's edge.
-fn acps_on(view: &View, edge: usize) -> impl Iterator<Item = &af_gsn::view::Acp> {
-    let edge = &view.edges[edge];
-    view.acps.iter().filter(move |acp| {
-        acp.relationship == edge.relationship && acp.from == edge.from && acp.to == edge.to
-    })
+/// What the marks on one link's line need beside it and above its row
+/// (#818).
+#[derive(Clone, Copy, Default)]
+struct LineMarks {
+    /// How far the widest assurance claim point's label beside the line
+    /// reaches from it, the square's half and the gap included; nothing for
+    /// a line without one.
+    acp_reach: f32,
+    /// How far the ball's label beside the line reaches from it; nothing
+    /// for a line without one.
+    ball_reach: f32,
+    /// The room above the row the line runs down into that its marks'
+    /// labels need (`room_for_labels`).
+    room: f32,
+}
+
+/// The marks on each link's line: the points counted once for every line
+/// of their relationship, as `place_acps` counts them.
+fn line_marks(view: &View, links: &[Link], shaper: &Shaper<'_>, style: Style) -> Vec<LineMarks> {
+    let (acp_size, _, acp_font) = role_style(TextRole::Acp, style);
+    let (ball_size, _, ball_font) = role_style(TextRole::Multiplicity, style);
+    let mut on: HashMap<(&str, &str, &str), (usize, f32)> = HashMap::new();
+    for acp in &view.acps {
+        let line = on
+            .entry((
+                acp.relationship.as_str(),
+                acp.from.as_str(),
+                acp.to.as_str(),
+            ))
+            .or_default();
+        line.0 += 1;
+        line.1 = line
+            .1
+            .max(ACP_HALF + ACP_GAP + shaper.width(&acp.label, acp_size, acp_font));
+    }
+    links
+        .iter()
+        .map(|link| {
+            let edge = &view.edges[link.edge];
+            let (acps, acp_reach) = on
+                .get(&(
+                    edge.relationship.as_str(),
+                    edge.from.as_str(),
+                    edge.to.as_str(),
+                ))
+                .copied()
+                .unwrap_or_default();
+            let ball = ball_label(view, link.edge);
+            let ball_reach = ball.as_ref().map_or(0.0, |text| {
+                BALL_RADIUS + BALL_LABEL_GAP + shaper.width(text, ball_size, ball_font)
+            });
+            let room = room_for_labels(
+                acps,
+                edge.multiplicity.is_some(),
+                ball.is_some(),
+                shaper,
+                style,
+            );
+            LineMarks {
+                acp_reach,
+                ball_reach,
+                room,
+            }
+        })
+        .collect()
 }
 
 /// An assurance claim point's label beside its square, as the check
@@ -362,13 +493,17 @@ fn ball_label_reach(shaper: &Shaper<'_>, style: Style) -> f32 {
 
 /// The room above the row a line runs down into that its marks' labels
 /// need beside the straight run into its node, below the band where the
-/// lines into the row bend (#818): its assurance claim points one below the
-/// other, then its ball's label. Nothing for a line with neither.
-fn room_for_labels(view: &View, link: &Link, shaper: &Shaper<'_>, style: Style) -> f32 {
-    let acps = acps_on(view, link.edge).count() as f32;
-    let multiplicity = view.edges[link.edge].multiplicity.is_some();
-    let labelled = ball_label(view, link.edge).is_some();
-    if acps == 0.0 && !labelled {
+/// lines into the row bend (#818): its `acps` assurance claim points one
+/// below the other, then its ball's label if `labelled`. Nothing for a
+/// line with neither.
+fn room_for_labels(
+    acps: usize,
+    multiplicity: bool,
+    labelled: bool,
+    shaper: &Shaper<'_>,
+    style: Style,
+) -> f32 {
+    if acps == 0 && !labelled {
         return 0.0;
     }
     // What the marks need from the band's bottom to the node, all of it
@@ -382,7 +517,68 @@ fn room_for_labels(view: &View, link: &Link, shaper: &Shaper<'_>, style: Style) 
     } else {
         ARROW_LENGTH + ACP_GAP
     };
-    (ACP_CLEAR + acps * acp_slot(shaper, style) + below).ceil()
+    (ACP_CLEAR + acps as f32 * acp_slot(shaper, style) + below).ceil()
+}
+
+/// Where each line down into a row ends, left to right, by the row's
+/// centre: the straight runs room above the row would make longer.
+fn straight_runs(
+    routes: &[Route],
+    placed: &Placed,
+    edges: &[DiagramEdge],
+) -> HashMap<u32, Vec<f32>> {
+    let mut runs: HashMap<u32, Vec<f32>> = HashMap::new();
+    for (route, edge) in routes.iter().zip(edges) {
+        if let (
+            Route::Vertical {
+                bottom,
+                tip_at_top: false,
+                ..
+            },
+            Some(end),
+        ) = (route, edge.points.last())
+        {
+            runs.entry(placed.centres[*bottom].y.to_bits())
+                .or_default()
+                .push(end.x);
+        }
+    }
+    for ends in runs.values_mut() {
+        ends.sort_by(f32::total_cmp);
+    }
+    runs
+}
+
+/// Whether the labels of the assurance claim points on `edge`, a line down
+/// into `bottom`, fit beside its straight run, clear of the next line on
+/// one side or the other: room above the row helps them only then. A
+/// ball's label always does, as the row keeps room for it (E13).
+fn fits(
+    marks: &LineMarks,
+    edge: &DiagramEdge,
+    runs: &HashMap<u32, Vec<f32>>,
+    placed: &Placed,
+    bottom: usize,
+) -> bool {
+    if marks.acp_reach == 0.0 {
+        return true;
+    }
+    let (Some(end), Some(ends)) = (
+        edge.points.last(),
+        runs.get(&placed.centres[bottom].y.to_bits()),
+    ) else {
+        return false;
+    };
+    let left = ends
+        .iter()
+        .filter(|&&x| x < end.x - 0.5)
+        .fold(f32::NEG_INFINITY, |a, &b| a.max(b));
+    let right = ends
+        .iter()
+        .filter(|&&x| x > end.x + 0.5)
+        .fold(f32::INFINITY, |a, &b| a.min(b));
+    let need = marks.acp_reach + ACP_CLEAR;
+    end.x - left > need || right - end.x > need
 }
 
 /// Where room was made above a row for labels (#818), the stretch beside
@@ -390,41 +586,30 @@ fn room_for_labels(view: &View, link: &Link, shaper: &Shaper<'_>, style: Style) 
 /// on both sides, with the node the line goes into: what a routed line
 /// keeps off.
 fn label_areas(
-    view: &View,
-    links: &[Link],
     routes: &[Route],
     nodes: &[DiagramNode],
     placed: &Placed,
-    shaper: &Shaper<'_>,
-    style: Style,
+    marks: &[LineMarks],
 ) -> Vec<(usize, Rect)> {
-    if placed.label_room.iter().all(|&room| room == 0.0) {
+    if marks.is_empty() || placed.label_room.iter().all(|&room| room == 0.0) {
         return Vec::new();
     }
-    let (acp_size, _, acp_font) = role_style(TextRole::Acp, style);
-    let (ball_size, _, ball_font) = role_style(TextRole::Multiplicity, style);
-    links
+    routes
         .iter()
-        .enumerate()
-        .filter_map(|(i, link)| {
+        .zip(marks)
+        .filter_map(|(route, marks)| {
             let Route::Vertical {
                 top,
                 bottom,
                 tip_at_top: false,
-            } = routes[i]
+            } = *route
             else {
                 return None;
             };
             if placed.label_room[bottom] == 0.0 {
                 return None;
             }
-            let acp = acps_on(view, link.edge)
-                .map(|acp| ACP_HALF + ACP_GAP + shaper.width(&acp.label, acp_size, acp_font))
-                .fold(0.0, f32::max);
-            let ball = ball_label(view, link.edge).map_or(0.0, |text| {
-                BALL_RADIUS + BALL_LABEL_GAP + shaper.width(&text, ball_size, ball_font)
-            });
-            let reach = acp.max(ball);
+            let reach = marks.acp_reach.max(marks.ball_reach);
             if reach == 0.0 {
                 return None;
             }
@@ -1809,6 +1994,8 @@ struct Placed {
     /// For each node, the room for labels left above its row, below the
     /// band the lines into it bend in (#818): nothing for most.
     label_room: Vec<f32>,
+    /// The trees on each shelf, by their roots' order.
+    shelves: Vec<Vec<usize>>,
 }
 
 /// `room` is what the labels of the balls on the lines into the nodes need
@@ -1817,8 +2004,16 @@ struct Placed {
 /// into that row run straight down, for the labels of the marks on them
 /// that found no clear place in the band (#818); nothing for most. Rows
 /// line up across a shelf, so a row of the shelf takes the most any node a
-/// row above it asks for.
-fn place(tree: &Tree, sized: &[Sized], room: &BallRoom, label_room: &[f32]) -> Placed {
+/// row above it asks for. `shelves`, where given, are the trees on each
+/// shelf as a layout without that room put them: the room moves no tree to
+/// another shelf.
+fn place(
+    tree: &Tree,
+    sized: &[Sized],
+    room: &BallRoom,
+    label_room: &[f32],
+    shelves: Option<Vec<Vec<usize>>>,
+) -> Placed {
     let count = sized.len();
     // What a node itself reaches, decorators included.
     let own = |n: usize| {
@@ -1981,26 +2176,29 @@ fn place(tree: &Tree, sized: &[Sized], room: &BallRoom, label_room: &[f32]) -> P
         .iter()
         .map(|&root| reach[root].left + reach[root].right)
         .collect();
-    let area: f32 = tree
-        .roots
-        .iter()
-        .zip(&widths)
-        .map(|(&root, width)| (width + H_GAP) * (reach[root].up + reach[root].down + V_GAP))
-        .sum();
-    let widest = widths.iter().copied().fold(0.0, f32::max);
-    let limit = widest.max((area * SHELF_ASPECT).sqrt()).max(SHELF_WIDTH);
-    let mut shelves: Vec<Vec<usize>> = Vec::new();
-    let mut used = f32::INFINITY;
-    for (t, width) in widths.iter().enumerate() {
-        if used + H_GAP + width > limit {
-            shelves.push(Vec::new());
-            used = -H_GAP;
+    let shelves = shelves.unwrap_or_else(|| {
+        let area: f32 = tree
+            .roots
+            .iter()
+            .zip(&widths)
+            .map(|(&root, width)| (width + H_GAP) * (reach[root].up + reach[root].down + V_GAP))
+            .sum();
+        let widest = widths.iter().copied().fold(0.0, f32::max);
+        let limit = widest.max((area * SHELF_ASPECT).sqrt()).max(SHELF_WIDTH);
+        let mut shelves: Vec<Vec<usize>> = Vec::new();
+        let mut used = f32::INFINITY;
+        for (t, width) in widths.iter().enumerate() {
+            if used + H_GAP + width > limit {
+                shelves.push(Vec::new());
+                used = -H_GAP;
+            }
+            used += H_GAP + width;
+            if let Some(shelf) = shelves.last_mut() {
+                shelf.push(t);
+            }
         }
-        used += H_GAP + width;
-        if let Some(shelf) = shelves.last_mut() {
-            shelf.push(t);
-        }
-    }
+        shelves
+    });
     let mut shelf_of = vec![0usize; tree.roots.len()];
     for (s, shelf) in shelves.iter().enumerate() {
         for &t in shelf {
@@ -2079,6 +2277,7 @@ fn place(tree: &Tree, sized: &[Sized], room: &BallRoom, label_room: &[f32]) -> P
         centres,
         band_top,
         label_room: room_above,
+        shelves,
     }
 }
 
@@ -2495,18 +2694,18 @@ fn paths(
     // What a routed line goes around, and the runs of those already routed.
     let bounds: Vec<Rect> = nodes.iter().map(|node| node.bounds).collect();
     let obstacles = route::Obstacles::new(&bounds);
-    // The nodes and the labels' areas, but for those above `except`.
-    let labelled = |except: Option<usize>| {
+    // The nodes and the labels' areas that `keep` keeps.
+    let labelled = |keep: &dyn Fn(&(usize, Rect)) -> bool| {
         let mut both = bounds.clone();
         both.extend(
             keep_off
                 .iter()
-                .filter(|(node, _)| Some(*node) != except)
+                .filter(|area| keep(area))
                 .map(|(_, area)| *area),
         );
         route::Obstacles::new(&both)
     };
-    let around_labels = (!keep_off.is_empty()).then(|| labelled(None));
+    let around_labels = (!keep_off.is_empty()).then(|| labelled(&|_| true));
     let area = bounds
         .iter()
         .copied()
@@ -2543,18 +2742,48 @@ fn paths(
     // A line from a node keeps out of every column but the one under that
     // node, where its own lines leave.
     let zones = Zones::new(below, above);
-    // Around the labels first, where there is room for them; failing that,
-    // around the nodes only, as everywhere else.
-    // A line into a node with labels above it comes down to it between
-    // them.
+    // Around the labels first, where there is room for them: a line into a
+    // node with labels above it comes down to it between them. Failing
+    // that, around all but those over where the line starts or ends;
+    // failing that too, around the nodes only, as everywhere else.
     let routed =
         |from: usize, to: Option<usize>, starts: &[Port], ends: &[Port], runs: &mut Runs| {
-            let own = to.filter(|to| keep_off.iter().any(|(node, _)| node == to));
-            let custom = own.map(|to| labelled(Some(to)));
-            custom
-                .as_ref()
-                .or(around_labels.as_ref())
-                .and_then(|labelled| route::route(from, starts, ends, labelled, &zones, area, runs))
+            let Some(around_labels) = around_labels.as_ref() else {
+                return route::route(from, starts, ends, &obstacles, &zones, area, runs);
+            };
+            let into = |(node, _): &(usize, Rect)| Some(*node) == to;
+            let own = keep_off
+                .iter()
+                .any(into)
+                .then(|| labelled(&|area| !into(area)));
+            let found = route::route(
+                from,
+                starts,
+                ends,
+                own.as_ref().unwrap_or(around_labels),
+                &zones,
+                area,
+                runs,
+            );
+            if found.is_some() {
+                return found;
+            }
+            let at_port = |(_, area): &(usize, Rect)| {
+                starts.iter().chain(ends).any(|port| {
+                    let at = port.at;
+                    at.x >= area.x - 1.0
+                        && at.x <= area.right() + 1.0
+                        && at.y >= area.y - 1.0
+                        && at.y <= area.bottom() + 1.0
+                })
+            };
+            keep_off
+                .iter()
+                .any(at_port)
+                .then(|| labelled(&|area| !into(area) && !at_port(area)))
+                .and_then(|labelled| {
+                    route::route(from, starts, ends, &labelled, &zones, area, runs)
+                })
                 .or_else(|| route::route(from, starts, ends, &obstacles, &zones, area, runs))
         };
     let mut runs = Runs::default();
@@ -2839,6 +3068,7 @@ fn place_acps(
     nodes: &[DiagramNode],
     edges: &mut [DiagramEdge],
     balls: &BallPlaces,
+    stubs: bool,
     shaper: &Shaper<'_>,
     style: Style,
 ) -> Vec<usize> {
@@ -3004,9 +3234,15 @@ fn place_acps(
                         (step, moved)
                     }),
             )
-            .chain(straight_end(points).into_iter().flat_map(|(x, from, to)| {
-                // One slot below another, down from where the run starts,
-                // the square above the arrowhead.
+            .collect();
+        // Then on the straight run of the line down into its node, which
+        // room above its row makes long enough for a label (#818): one slot
+        // below another, down from where the run starts, the square above
+        // the arrowhead. Tried only where no place along the line is clear.
+        let run_squares: Vec<(usize, Rect)> = straight_end(points)
+            .filter(|_| stubs)
+            .into_iter()
+            .flat_map(|(x, from, to)| {
                 (0..)
                     .map(move |k| from + ACP_CLEAR + reach_up + k as f32 * slot)
                     .take_while(move |y| *y + ACP_HALF + ACP_GAP <= to - head)
@@ -3019,7 +3255,7 @@ fn place_acps(
                         };
                         (1, moved)
                     })
-            }))
+            })
             .collect();
         let preferred = label_at(x, baseline);
         let taken = Taken {
@@ -3049,29 +3285,34 @@ fn place_acps(
         // line under its label says nothing (#809). Failing that, as before
         // #809, the first square, crossed or not, a few steps at most from
         // where it is drawn, with a clear place for its label. Where it is
-        // drawn, the label first where it is drawn too.
-        let place = |lines: SquareLines, steps: usize, clear_of_lines: bool| {
-            squares
-                .iter()
-                .filter(|(step, _)| *step <= steps)
-                .filter(|(step, placed)| taken.square_clear(placed, index, *step > 0, lines))
-                .find_map(|&(step, placed)| {
-                    let drawn = (step == 0).then(|| (preferred.clone(), false));
-                    drawn
-                        .into_iter()
-                        .chain(around(placed))
-                        .find(|(label, elsewhere)| {
-                            taken.label_clear(label, *elsewhere, clear_of_lines)
-                        })
-                        .map(|(label, _)| (placed, label))
-                })
-        };
-        let clear = place(SquareLines::Alone(ACP_CLEAR), steps, true)
-            .or_else(|| place(SquareLines::Alone(0.0), steps, true));
+        // drawn, the label first where it is drawn too. Only where no place
+        // along the line is clear, the straight run into its node, which
+        // room above its row makes (#818).
+        let place =
+            |squares: &[(usize, Rect)], lines: SquareLines, steps: usize, clear_of_lines: bool| {
+                squares
+                    .iter()
+                    .filter(|(step, _)| *step <= steps)
+                    .filter(|(step, placed)| taken.square_clear(placed, index, *step > 0, lines))
+                    .find_map(|&(step, placed)| {
+                        let drawn = (step == 0).then(|| (preferred.clone(), false));
+                        drawn
+                            .into_iter()
+                            .chain(around(placed))
+                            .find(|(label, elsewhere)| {
+                                taken.label_clear(label, *elsewhere, clear_of_lines)
+                            })
+                            .map(|(label, _)| (placed, label))
+                    })
+            };
+        let clear = place(&squares, SquareLines::Alone(ACP_CLEAR), steps, true)
+            .or_else(|| place(&squares, SquareLines::Alone(0.0), steps, true))
+            .or_else(|| place(&run_squares, SquareLines::Alone(ACP_CLEAR), steps, true))
+            .or_else(|| place(&run_squares, SquareLines::Alone(0.0), steps, true));
         let found = clear.is_some();
         let (square, label) = clear
-            .or_else(|| place(SquareLines::Alone(0.0), steps, false))
-            .or_else(|| place(SquareLines::Moved, ACP_STEPS, true))
+            .or_else(|| place(&squares, SquareLines::Alone(0.0), steps, false))
+            .or_else(|| place(&squares, SquareLines::Moved, ACP_STEPS, true))
             .unwrap_or((square, preferred));
         // Where no place was clear, room is asked for if a line crosses the
         // label, or another relationship's line the square, or the label is
@@ -3413,8 +3654,9 @@ fn place_balls(
                 .find(|rect| clear(rect) && uncrossed(rect))
                 .or_else(|| sides.iter().find(|rect| clear(rect)))
                 .unwrap_or(&sides[0]);
-            // A line across it asks for room above its row (#818).
-            if !uncrossed(rect) {
+            // A line across it, or a node or point under it, asks for room
+            // above its row (#818).
+            if !uncrossed(rect) || !clear(rect) {
                 unplaced.push(index);
             }
             edge.bounds = edge.bounds.union(rect);
@@ -3553,6 +3795,9 @@ fn along(points: &[Point], from_middle: f32) -> (Point, bool) {
         false,
     )
 }
+
+#[cfg(test)]
+mod label_room_tests;
 
 #[cfg(test)]
 mod tests {

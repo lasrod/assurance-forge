@@ -3972,3 +3972,145 @@ fn e11_the_gallerys_wide_fan_makes_room_for_its_points_labels() {
     // Setup: some found no place in the band.
     assert!(on_runs > 0, "no square is on its line's straight run");
 }
+
+/// `before` small trees, a tree whose top goal is supported by twelve goals,
+/// each by a relationship an assurance claim point marks, and `after` small
+/// trees, the first's last goal `pad` characters longer: without the
+/// points, and with them.
+fn trees_beside_a_marked_fan(before: usize, after: usize, pad: usize) -> (View, View) {
+    let claim = |id: &str, text: &str, extra: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"><name content="{id}"/>{extra}<description xmi:id="d_{id}"><content><value lang="en" content="{text}"/></content></description></argumentElement>"#
+        )
+    };
+    let support = |id: &str, from: &str, to: &str, meta: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{from}" target="{to}"{meta}><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let mut body = String::new();
+    for t in 0..before + 1 + after {
+        if t == before {
+            body += &claim(
+                "F0",
+                "Every identified hazard of the brake system is mitigated.",
+                "",
+            );
+            for k in 1..=12 {
+                body += &claim(&format!("F{k}"), &format!("Hazard H{k} is mitigated."), "");
+                body += &claim(
+                    &format!("ACP{k}"),
+                    &format!("The analysis of hazard H{k} is complete."),
+                    &format!(
+                        r#"<taggedValue xmi:id="tv_ACP{k}"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue>"#
+                    ),
+                );
+                body += &support(
+                    &format!("FI{k}"),
+                    &format!("F{k}"),
+                    "F0",
+                    &format!(r#" metaClaim="ACP{k}""#),
+                );
+            }
+            continue;
+        }
+        // A goal over two, one of them over a third: three rows.
+        let id = |n: usize| format!("T{t}_{n}");
+        for n in 0..4 {
+            let wider = if t == 0 && n == 2 {
+                "x".repeat(pad)
+            } else {
+                String::new()
+            };
+            body += &claim(&id(n), &format!("Claim {n} of tree {t} holds.{wider}"), "");
+        }
+        for (n, (from, to)) in [(1, 0), (2, 0), (3, 1)].into_iter().enumerate() {
+            body += &support(&format!("T{t}_I{n}"), &id(from), &id(to), "");
+        }
+    }
+    let marked = case_view(&body);
+    let mut plain = marked.clone();
+    plain.acps.clear();
+    (plain, marked)
+}
+
+/// #818: the room made above a row of one tree moves no other tree to
+/// another shelf or sideways. Rows line up across a shelf, so a tree on the
+/// marked tree's shelf has its rows from that one down lower by the room,
+/// and every tree on a shelf below is lower by it as a whole; a tree on a
+/// shelf above is where it was.
+#[test]
+fn e11_room_for_one_trees_labels_moves_no_other_tree_to_another_shelf() {
+    let (before, after, pad) = BESIDE_THE_FAN;
+    let (shelves, moved) = shelf_moves(before, after, pad);
+    assert_eq!(moved, Vec::<String>::new());
+    // Setup: trees on the shelf above, beside the fan and below.
+    assert!(
+        shelves.0 > 0 && shelves.1 > 0 && shelves.2 > 0,
+        "{shelves:?}"
+    );
+}
+
+/// How many small trees go before the marked fan and after it, and how
+/// many characters longer the first's last goal is: chosen so that the
+/// room, were it counted in the trees' area, would move trees to other
+/// shelves.
+const BESIDE_THE_FAN: (usize, usize, usize) = (8, 46, 400);
+
+/// The other trees' nodes on the shelves above the fan's, on it and below
+/// it, and those that moved other than room above the fan's row moves
+/// them.
+fn shelf_moves(before: usize, after: usize, pad: usize) -> ((usize, usize, usize), Vec<String>) {
+    let (plain, marked) = trees_beside_a_marked_fan(before, after, pad);
+    let mut engine = engine();
+    let (was, now) = (engine.layout(&plain), engine.layout(&marked));
+    assert!(check(&now).is_valid(), "{:?}", check(&now));
+    let room = node(&now, "F1").shape.rect.y - node(&was, "F1").shape.rect.y;
+    assert!(room > 0.0, "setup: no room was made");
+    let fan_top = node(&was, "F0").shape.rect.centre().y;
+    let mut shelves = (0, 0, 0);
+    let mut moved = Vec::new();
+    for t in (0..before + 1 + after).filter(|&t| t != before) {
+        let root = node(&was, &format!("T{t}_0")).shape.rect.centre().y;
+        for n in 0..4 {
+            let id = format!("T{t}_{n}");
+            let (a, b) = (node(&was, &id).shape.rect, node(&now, &id).shape.rect);
+            let dy = b.y - a.y;
+            let fine = if root < fan_top - 0.5 {
+                shelves.0 += 1;
+                dy == 0.0
+            } else if root > fan_top + 0.5 {
+                shelves.2 += 1;
+                (dy - room).abs() < 0.01
+            } else {
+                shelves.1 += 1;
+                dy == 0.0 || (dy - room).abs() < 0.01
+            };
+            if a.x != b.x || !fine {
+                moved.push(format!("{id}: {a:?} -> {b:?}, room {room}"));
+            }
+        }
+    }
+    (shelves, moved)
+}
+
+/// #818: room above a row helps a point's label only if the label fits
+/// beside its line between the next lines. In the gallery's fan with
+/// labels too wide for that, no room is made and no node moves.
+#[test]
+fn e11_no_room_is_made_for_labels_too_wide_to_fit_between_the_lines() {
+    let marked = sample_view("marks-in-a-wide-fan.sacm.xmi", "en");
+    let mut wide = marked.clone();
+    for acp in &mut wide.acps {
+        acp.label = format!(
+            "{}[TheConfidenceArgumentOfTheWholeFleetOfVehicles]",
+            acp.label
+        );
+    }
+    let mut plain = marked.clone();
+    plain.acps.clear();
+    let mut engine = engine();
+    // Setup: with their own labels, room is made.
+    assert_ne!(engine.layout(&marked).nodes, engine.layout(&plain).nodes);
+    assert_eq!(engine.layout(&wide).nodes, engine.layout(&plain).nodes);
+}
