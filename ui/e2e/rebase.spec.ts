@@ -19,6 +19,14 @@ import { fileURLToPath } from 'node:url';
 
 // Each derived read, a proposal made again among them, holds the core this long.
 const SLOW = 800;
+// How long, after an edit, until each proposal says it is being checked:
+// that is said once the review of the edited revision is read, and that
+// read waits in the second lane behind those asked before it (the read on
+// its way at the edit, the problem list, the first proposal made again,
+// the glossary), each held SLOW. From then on it is said until every
+// proposal is made again, several SLOW later, so the wait is for a state
+// that stays, and only its deadline depends on the reads ahead (#748).
+const SAID = 20 * SLOW;
 const SAMPLE = 'prechecks.sacm.xmi';
 const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/rebase.review.json', import.meta.url)), 'utf-8');
 
@@ -79,15 +87,17 @@ test('an edit is answered before the proposals are made again, each says it is b
   // Answered at once, the edit waiting at most for a read already sent: no
   // proposal is made again inside it.
   await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
+  // Until the review of the edit is read, the review says it is being checked.
+  await expect(panel(page).getByTestId('checking-note')).toBeVisible();
   // Each waits to be made again, shown as last judged, and says so.
-  for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).toContainText('checking against the case');
+  for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).toContainText('checking against the case', { timeout: SAID });
   await expect(row(page, 'P1')).not.toContainText('case edited since');
 
   // A newer edit while they are made again: those asked for revision 2 are
   // dropped, and each is made again on revision 3.
   await rename(page, 'Braking again');
   await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(3);
-  await expect(row(page, 'P2')).toContainText('checking against the case');
+  await expect(row(page, 'P2')).toContainText('checking against the case', { timeout: SAID });
   // Chosen, one is not previewed, and nothing that needs it made again is offered.
   await row(page, 'P2').click();
   await expect(page.getByTestId('review-proposal-checking')).toHaveText('Checking against the case…');
@@ -166,7 +176,7 @@ test('Save Review while the proposals are made again saves them made again on th
   await opened(page);
   await rename(page, 'Braking');
   await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
-  await expect(row(page, 'P1')).toContainText('checking against the case');
+  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: SAID });
   const download = page.waitForEvent('download', { timeout: 20 * SLOW });
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
@@ -193,7 +203,7 @@ test('a recent file chosen and gone while the proposals are made again leaves th
   await rename(page, 'Braking');
   await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(at + 1);
   // Said once the review of the revision is read, behind the slowed reads of the opening.
-  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: 10 * SLOW });
+  await expect(row(page, 'P1')).toContainText('checking against the case', { timeout: SAID });
   // The other recent file's copy taken away, as clearing site data elsewhere would; then chosen.
   await page.evaluate(
     () =>
@@ -265,7 +275,7 @@ test('the recovery copy is kept again once the proposals are made again, each cu
   await expect(page.getByTestId('element-identifier')).toHaveValue('G1', { timeout: 10 * SLOW });
   await rename(page, 'Top');
   await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
-  await expect(row(page, 'P4')).toContainText('checking against the case');
+  await expect(row(page, 'P4')).toContainText('checking against the case', { timeout: SAID });
   // Kept a second after the edit, while they wait: none recorded current.
   await expect.poll(() => copied(page), { timeout: 10 * SLOW }).toEqual(['P1', 'P2', 'P3', 'P4'].map((id) => ({ id, current: false })));
   // Kept again once every one is made again.
