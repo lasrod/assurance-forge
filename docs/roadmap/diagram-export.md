@@ -12,7 +12,8 @@ here, waiting for the user's word) or a **question for the user** (no answer
 is obvious), and, once the user has answered, **decided**. The user decided
 DX7, DX8, DX15, DX16, DX18 and DX24 on 5 December 2026, DX24 against the
 recommendation, and the same day accepted every other proposed decision as
-a set, DX20 with them as recommended. X1 to X7 are built. What is decided is folded into
+a set, DX20 with them as recommended. X1 to X7 are built. On 7 December
+2026 the user accepted the choices of X5, X6 and X7 as proposed. What is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 when the goals are done.
 
@@ -458,7 +459,7 @@ where the website copies them (X6).
 | Pass-through | `af-wasm`, `af-desktop` |
 | The viewer: the element, pan and zoom, the Argument Navigator, details, toggletips, modules, deep links, print and themes. TypeScript with no dependency on React or DATUM, built as one ES module; MIT, the repository's licence | `viewer/` (new, a package of its own) |
 | The dialogs, the assembly of the interactive page (the viewer, its hashes, the data block) and of the kit and its `.zip`, the snippets | `ui/src/export/` |
-| The command that makes the website's files (DX19) | `ui/website/files.mjs`, with the core's half an example of `af-api` (X6, proposed: the pieces had it an example of `af-export`) |
+| The command that makes the website's files (DX19) | `ui/website/files.mjs`, with the core's half an example of `af-api` (X6, decided by the user on 7 December 2026, accepted as proposed; the pieces had it an example of `af-export`) |
 | The mapping record's off-diagram section, the conformance and capability matrices' rows (GSN3-CORE-012, AF-GSN-013), the coverage inventory, a user guide page "Put a diagram on your documentation site" | `docs/` |
 
 ## How it is tested
@@ -732,7 +733,8 @@ As decided:
       and faces of their own, a second copy of the viewer, another major
       refused, nothing asked for but the kit's files and no breach of the
       policy. Choices of this step that no decision above makes,
-      **proposed**: the kit is a menu item of its own beside Interactive
+      **decided by the user on 7 December 2026** (accepted as proposed): the
+      kit is a menu item of its own beside Interactive
       Diagram…, with the same dialog and no choice of system or snippet in
       it (UT9 removed the dialog's chooser; the README carries every
       snippet); the style is a file the viewer fetches, not text in the
@@ -783,8 +785,8 @@ As decided:
       viewer it builds is the bytes the application exported for X5's
       sample; the faces and the user guide's sample are too, the sample's
       data now with the SACM details.
-      Choices of this step that no decision above makes, **proposed**:
-      **where it lives**: a Node script in `ui/website/` with the core's half
+      Choices of this step that no decision above makes, **decided by the
+      user on 7 December 2026** (accepted as proposed): **where it lives**: a Node script in `ui/website/` with the core's half
       an example of `af-api`, where [the pieces](#the-pieces) put the
       command in an example of `af-export`, since the kit is made from an
       open case (its view, glossary, modules and SACM details), which
@@ -848,7 +850,8 @@ As decided:
       the text, the problems and findings in English and Japanese with no
       name in the file or on the page, and nothing requested and no breach
       of the page's policy. Choices of this step that no decision above
-      makes, **proposed**: the viewer words a problem with the app's own
+      makes, **decided by the user on 7 December 2026** (accepted as
+      proposed): the viewer words a problem with the app's own
       `wordProblem` (`ui/src/i18n/problems.ts`), which it imports, since
       that file imports only types and nothing of React or DATUM (a test
       fails otherwise): the words stay one source in both languages, at the
@@ -869,7 +872,8 @@ As decided:
       finding whose node is gone is dropped and one whose node or guidelines
       changed is shown, "Changed since it was filed", as the app heads it; a finding counts as a warning in the mark,
       as the app marks open findings; a guideline's title is the
-      catalogue's, in English, as the app shows it.
+      catalogue's, in English, as the app shows it, since the titles are the
+      guideline catalogue's own text.
 
 X1 is shippable alone; X2 needs X1; X3 needs X1's drawing; X4 and X5 need
 X3; X6 needs X5. X1 starts after modular M4 to M6 (DX24).

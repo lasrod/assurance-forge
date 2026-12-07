@@ -577,7 +577,9 @@ operation changes.
       toggletip and refusal is at most 25 words, but `exportSvgNotice`,
       written into an exported SVG beside the fonts' licence; the pairing
       code's toggletip, which was 46 words, and the contract table's,
-      which was 43, are two short sentences each. English counts
+      which was 43, are two short sentences each. The pairing code's got
+      its consent clause back on 7 December 2026, as the user asked: "you are
+      asked first", in 25 words; it is the application that asks, not af-mcp. English counts
       agree in number (#780): a message's `{count}` chooses its singular,
       `<key>One`, through `Intl.PluralRules` in `messageForm`, and a
       message of several counts is made of counted pieces ("0 errors, 1

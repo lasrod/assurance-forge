@@ -1307,7 +1307,8 @@ Diagram | Table choice beside the zoom controls when a contract module is
 shown; a row opens its element in the diagram. An agent reads every contract
 module's table in `case_overview` (`contracts`, CA15).
 
-Proposed with K5, not decided: the table in place of the diagram, chosen
+Chosen with K5, and decided by the user on 7 December 2026 (accepted as
+proposed): the table in place of the diagram, chosen
 beside the zoom controls, and the diagram again when another package is
 shown; a match followed through what is no away goal; a lower away goal with
 nothing under it not listed as needing support; only what the contract cites
@@ -1315,8 +1316,9 @@ held consistent, solutions after context, each for the nearest away goals above 
 participants only, not the contract's own; "Resolved" as AF-GSN-024 counts
 it; the goals nothing addresses and the references not published counted in
 the parts' titles; `case_overview` carrying the tables and the architecture
-views; the export not carrying the table (a page of its own in the
-interactive export is the one addition proposed).
+views; the SVG export and the interactive page not carrying the table yet
+(a contract module's second view in the interactive page stays a possible
+later step).
 
 ### Codes
 
