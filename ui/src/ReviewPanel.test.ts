@@ -73,7 +73,7 @@ describe('a finding a later review said still applies (MF18)', () => {
     expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said }), t as never)).toBe('reviewStillAppliesTag');
     const resolved = { status: 'resolved', at: 2, by: null, note: null } as const;
     expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, status: resolved }), t as never)).toBe('reviewResolvedTag');
-    const stale = { state: 'stale', changes: [{ change: 'statement' }] } as const;
+    const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
     expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }), t as never)).toBe('reviewStaleTag');
   });
 });

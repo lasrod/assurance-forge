@@ -1016,6 +1016,49 @@ fn mf18_another_sessions_citation_leaves_a_finding_as_filed() {
     assert_eq!(g3_prior(&mut core, "s1"), Vec::<String>::new());
 }
 
+/// A recovery copy keeps what an agent said still applies (MF18) as version
+/// 8, and a build before it, which would drop it, sets it aside.
+#[test]
+fn mf18_a_recovery_copy_keeps_the_word_as_version_8() {
+    let mut core = opened();
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Vague."), "F1");
+    core.review_saved_by_agent();
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 0, "F1"),
+        Ok(Some("F1".to_owned()))
+    );
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 1.0) {
+        af_api::RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 8);
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    let said = again.review().and_then(|review| {
+        review
+            .findings
+            .into_iter()
+            .find(|finding| finding.id == "F1")
+            .and_then(|finding| finding.still_applies)
+    });
+    assert_eq!(
+        said.and_then(|said| said.client).as_deref(),
+        Some("Claude Code")
+    );
+    // An earlier version holding it is not read.
+    let as_seven = copy.replace("\"version\":8", "\"version\":7");
+    assert_ne!(as_seven, copy, "setup");
+    assert!(matches!(
+        opened().read_recovery(as_seven.as_bytes()),
+        af_api::FoundRecovery::Unreadable { .. }
+    ));
+}
+
 /// The id of `claim_review`'s pass at `index`.
 fn claim_pass_at(index: usize) -> String {
     let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
