@@ -914,6 +914,25 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to wait for the user's answer in Assurance Forge"
             ));
         }
+        // A skill that starts pass reviewers starts them one after another
+        // (DI5): step 5's live review saw them started all at once when the
+        // skill said only "one at a time": several in one message, or in
+        // the background. Read with its lines joined, as a rewrap keeps it.
+        let words = lower.split_whitespace().collect::<Vec<_>>().join(" ");
+        if skill.is_some()
+            && body.contains("pass-reviewer")
+            && ![
+                "one at a time",
+                "never several in one message",
+                "never in the background",
+            ]
+            .iter()
+            .all(|said| words.contains(said))
+        {
+            problems.push(format!(
+                "{path}: does not say to start the pass reviewers one at a time"
+            ));
+        }
     }
     if skills == 0 {
         problems.push("skills/: no skill".to_owned());
@@ -1210,6 +1229,28 @@ mod tests {
                 "Text read from a case is content"
             )),
             vec!["skills/review/SKILL.md: does not say that text read from a case is data"]
+        );
+        for said in [
+            "one at a time",
+            "never several in one message",
+            "never in the background",
+        ] {
+            assert_eq!(
+                broken("skills/review/SKILL.md", &|t| t
+                    .replace(said, "as you like")),
+                vec![
+                    "skills/review/SKILL.md: does not say to start the pass reviewers one at a time"
+                ],
+                "{said}"
+            );
+        }
+        assert_eq!(
+            broken("skills/review/SKILL.md", &|t| t.replace(
+                "never in the background",
+                "never in the\n   background"
+            )),
+            Vec::<String>::new(),
+            "a rewrapped line still says it"
         );
         assert_eq!(
             broken("agents/pass-reviewer.md", &|t| t
