@@ -587,7 +587,8 @@ elements: number,
  * For a pattern package of the case, why it cannot be removed whole
  * (W82): `AF-EDIT-106` while an instance names one of its elements,
  * `AF-EDIT-062` when anything else outside it refers into it,
- * `AF-EDIT-089` when XMI metadata names it; null when it can be. Null
+ * `AF-EDIT-108` when it holds a link to another file or content not
+ * read, `AF-EDIT-089` when XMI metadata names it; null when it can be. Null
  * for every other package, which is not removed from the Case
  * Explorer.
  */

@@ -129,3 +129,21 @@ test('The copy is removed from the Case Explorer only while no instance names it
   await page.keyboard.press('ControlOrMeta+z');
   await expect(copyRow(page)).toBeVisible();
 });
+
+test('New Module… on the copy’s row adds a module of the case, as on the case’s rows, never inside the copy', async ({ page }) => {
+  await used(page, 'open_case', false, 8);
+  // The copy's own diagram shown, read only: still no module of it.
+  await copyRow(page).click();
+  await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
+  const revision = (await hook(page)).revision;
+  await copyRow(page).click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'New Module…' }).click();
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(status(page)).toHaveText('Module New module added.');
+  expect((await hook(page)).revision).toBe(revision! + 1);
+  // Beside the case's Main argument, a level above the copy's ShellArgument.
+  const level = (name: RegExp) => explorer(page).getByRole('treeitem', { name }).getAttribute('aria-level');
+  expect(await level(/^New module/)).toBe(await level(/^Main argument/));
+  expect(Number(await level(/^New module/))).toBeLessThan(Number(await level(/^ShellArgument/)));
+});
