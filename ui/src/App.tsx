@@ -282,6 +282,11 @@ function typeIntoSoon(field: TypedField, frames = 10) {
   else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
 }
 
+/** Focuses the diagram's canvas. */
+function focusCanvas() {
+  document.querySelector<HTMLCanvasElement>('canvas.af-canvas')?.focus({ preventScroll: true });
+}
+
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
   if (/^AF-REPORT-0(0[1-9]|1[01])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
@@ -584,7 +589,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // and the words that name the file open say "the pattern" (#838).
   const isPattern = doc.pattern !== null;
   const t: T = useCallback((key, values) => translate(language, key, values, isPattern), [language, isPattern]);
-  const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened, showPackage, showArchitecture } = doc;
+  const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened } = doc;
+  // A link of Element Properties asks that the canvas take the focus once the
+  // package it shows is shown (`focusWhenShown`, #877). Any other diagram
+  // asked for since, or another file, takes that back: the diagram arriving
+  // later must not take the focus from where the user went (#883 review).
+  const focusOnShow = useRef<{ package: string | null } | null>(null);
+  const showPackage = (id: string | null) => {
+    focusOnShow.current = null;
+    return doc.showPackage(id);
+  };
+  const showArchitecture = (id: string | null) => {
+    focusOnShow.current = null;
+    return doc.showArchitecture(id);
+  };
+  useEffect(() => {
+    focusOnShow.current = null;
+  }, [opened]);
   const view = useViewport(diagram, opened);
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
     view;
@@ -2665,20 +2686,46 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // diagram is shown, and the element selected there, its name or text
   // ready to type when asked.
   const wanted = useRef<{ id: string; package: string | null; field?: TypedField } | null>(null);
-  const showIn = (id: string, pkg: string | null, field?: TypedField) => {
+  /** Answers whether the package is shown: false at once when it is shown already, as no new diagram will come. */
+  const showIn = (id: string, pkg: string | null, field?: TypedField): Promise<boolean> => {
     // The package is shown already: no new diagram will come. Its
     // architecture view draws none of its elements: its argument is shown.
     if (pkg === shownPackage && !shownArchitecture) {
       selectAndShow(id);
       if (field) typeAfter.current = { id, field };
-      return;
+      return Promise.resolve(false);
     }
     wanted.current = { id, package: pkg, field };
-    void showPackage(pkg).then((done) => {
+    return showPackage(pkg).then((done) => {
       if (!done && wanted.current?.id === id) wanted.current = null;
+      return done;
     });
   };
   showInRef.current = showIn;
+  // A link of Element Properties that shows a package goes with the panel's
+  // re-render, which left the focus on the page (#877, WCAG 2.4.3): the
+  // canvas takes it, where the element shown is selected. Once the package's
+  // diagram is shown, not before, when keys would act on the one it
+  // replaces; at once when it was shown already; not when it is not shown,
+  // nor while the contract table covers the canvas. `showing` is started
+  // first, so its own request to show does not take this one back.
+  const focusWhenShown = (pkg: string | null, showing: Promise<boolean>) => {
+    const asked = { package: pkg };
+    const already = pkg === shownPackage && !shownArchitecture;
+    focusOnShow.current = already ? null : asked;
+    if (already && !tableShown) focusCanvas();
+    void showing.then((done) => {
+      if (!done && focusOnShow.current === asked) focusOnShow.current = null;
+    });
+  };
+  useEffect(() => {
+    const asked = focusOnShow.current;
+    if (asked === null || shownPackage !== asked.package) return;
+    focusOnShow.current = null;
+    if (!tableShown) focusCanvas();
+    // Only once the diagram asked for is the one shown.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diagram]);
   /**
    * Enter on a row of the Evidence tab (EV10): the row's Solution, which
    * choosing the row selected, has its location ready to type in Element
@@ -2713,7 +2760,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       selectAndShow(id);
       return;
     }
-    showIn(id, null);
+    void showIn(id, null);
   };
   // The latest, for what is answered after the render that asked.
   const showNodeLatest = useRef(showNode);
@@ -2747,7 +2794,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   /** A click on an ACP: its confidence argument, in its package, or its description, in Element Properties. */
   const openAcp = (acp: AcpMark) => {
-    if (acp.package) showIn(acp.claim, acp.package);
+    if (acp.package) void showIn(acp.claim, acp.package);
     else if (diagram?.diagram.nodes.some((node) => node.id === acp.claim)) selectAndShow(acp.claim);
     else {
       // A description is shown in Element Properties; a goal the diagram
@@ -3548,8 +3595,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onText={setText}
                       marks={selectedMarks}
                       onUndo={undoOf}
-                      onOpenAway={(cites, pkg) => showIn(cites, pkg)}
-                      onOpenModule={(pkg) => void showPackage(pkg)}
+                      onOpenAway={(cites, pkg) => focusWhenShown(pkg, showIn(cites, pkg))}
+                      onOpenModule={(pkg) => focusWhenShown(pkg, showPackage(pkg))}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
                       guidelines={{
@@ -3835,7 +3882,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onOpenPackage={(id) => void showPackage(id)}
               // A symbol opens its module, or a module of modules' architecture view (CA13).
               onOpenSymbol={shownArchitecture ? openSymbol : undefined}
-              onOpenAway={(cites, pkg) => showIn(cites, pkg)}
+              onOpenAway={(cites, pkg) => {
+                void showIn(cites, pkg);
+              }}
               onAcp={openAcp}
               onMoveCancel={() => setMoving(null)}
               onDragStart={readOnlyView ? undefined : (id) => startMove(id, true)}
@@ -3854,7 +3903,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 t={t}
                 onShow={(id, held) => {
                   setContractForm('diagram');
-                  showIn(id, held);
+                  void showIn(id, held);
                 }}
               />
             )}

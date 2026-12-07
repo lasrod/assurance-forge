@@ -92,6 +92,30 @@ test('Element Properties of an instance names its pattern, version and element, 
   expect(selected?.text.find((line) => line.role === 'identifier')?.text).toBe('G2');
 });
 
+test('Show G2 in the pattern, by keyboard, leaves the focus on the canvas with G2 selected (#877)', async ({ page }) => {
+  await used(page, 'open_case', true, 9);
+  await select(page, await drawn(page, 'G2'));
+  // The link is the field before the identifier's.
+  await page.getByTestId('element-identifier').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByTestId('element-instance-open')).toBeFocused();
+  // The canvas's name when it takes the focus: the pattern's, not the case's
+  // it replaces, whose keys would act on the case.
+  await canvas(page).evaluate((element) =>
+    element.addEventListener('focus', () => element.setAttribute('data-focused-as', element.getAttribute('aria-label') ?? ''), { once: true }),
+  );
+  await page.keyboard.press('Enter');
+  await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
+  await expect.poll(async () => (await hook(page)).selected).not.toBeNull();
+  const shown = await hook(page);
+  expect(shown.diagram!.diagram.nodes.find((node) => node.id === shown.selected)?.text.find((line) => line.role === 'identifier')?.text).toBe('G2');
+  await expect(canvas(page)).toBeFocused();
+  await expect(canvas(page)).toHaveAttribute('data-focused-as', 'Pattern Argument over each command, read only');
+  // From there the keyboard goes on: Escape clears the selection.
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await hook(page)).selected).toBeNull();
+});
+
 test('A token left in an instance is a warning with no repair', async ({ page }) => {
   await used(page, 'open_case', true, 9);
   await select(page, await drawn(page, 'G2'));
