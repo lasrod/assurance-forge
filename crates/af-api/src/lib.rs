@@ -2876,6 +2876,9 @@ impl Core {
         };
         let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review, &document);
+            // As for a report opened (`open_review`): another review, whose
+            // ids may be other findings'.
+            open.sessions = agent::Sessions::default();
             open.problems = None;
             open.review.revision()
         });

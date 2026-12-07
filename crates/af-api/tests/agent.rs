@@ -565,6 +565,56 @@ fn a_sessions_own_review_is_not_shown_back_to_its_pass_reviewers() {
     assert!(shown.json.contains("\"F2\""), "{}", shown.json);
 }
 
+/// A review put in the place of the open one, by a recovery copy, is not
+/// what a session filed: its F1 is another finding, read as history (MF17).
+#[test]
+fn a_restored_review_is_not_the_sessions_own() {
+    let (pass, ids) = claim_pass();
+    // The copy: a person's finding F1 on G3, from before a crash.
+    let mut before = opened();
+    assert!(matches!(
+        before.file_finding("G3", &ids[..1], "From before.", None, Some("Ada"), AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let af_api::contract::RecoveryCopy::Keep { copy, .. } =
+        before.recovery_copy("prechecks.sacm.xmi", AT)
+    else {
+        panic!("no copy");
+    };
+    // The session files its own F1 before the copy is restored.
+    let mut core = opened();
+    let packet = packet_ref(&mut core, "G3");
+    let Answer::Filed(filed) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet,
+            pass: Some(pass),
+            guidelines: ids[..1].to_vec(),
+            problem: "Found now.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("filed");
+    };
+    assert_eq!(filed.finding.as_deref(), Some("F1"));
+    core.restore(copy.as_bytes());
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G3".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    let problems: Vec<&str> = element
+        .findings
+        .iter()
+        .map(|finding| finding.problem.as_str())
+        .collect();
+    assert_eq!(problems, ["From before."]);
+}
+
 #[test]
 fn a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused() {
     let mut core = opened();
