@@ -390,9 +390,25 @@ checked in the running application, and adds its mapping rows and codes.
       `testdata/sacm/pattern-file.sacm.xmi`. New pattern asks for the name,
       identifier and version in a dialog first; the window's title and the
       status bar say "Pattern".
-- [ ] **T2. The description.** Pattern Properties shows and edits the
+- [x] **T2. The description.** Pattern Properties shows and edits the
       §1:3.4 topics (TP4), and an element's participant text in Element
       Properties, in English and Japanese.
+      *Built on 7 December 2026* as R33, W77 and W78 of the mapping record,
+      with AF-EDIT-090: `af_gsn::pattern` reads the description (the name
+      and intent from the root package's `name` and `description`, every
+      other topic and an element's participant text from their tagged
+      values), and `commands::set_pattern_text` and `set_text` with
+      `TextField::Participant` set them, one batch and one undo step each,
+      in the interface language as a statement is (W17). `af-session` runs
+      them as commands (`setPatternText`, `setText`), so `propose` takes
+      them; in a case the core refuses them with AF-EDIT-090.
+      `case_overview` carries the description (`pattern.description`).
+      Pattern Properties is a panel beside Element Properties that only a
+      pattern file has, and View ▸ Panels lists it only then; each topic's
+      meaning is behind a (?). The fixture holds an intent and an
+      applicability in both languages and G2's participant text. W17's
+      rule holds here as for a statement: Japanese typed into a topic held
+      only in English replaces the English.
 - [ ] **T3. Parameters.** Tokens found in names, statements and labels;
       declared as abstract terms (TP5, TP6); listed in Pattern Properties
       with their definitions; the pattern checks of [the checks](#the-checks)

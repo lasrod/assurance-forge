@@ -10,6 +10,7 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   command,
   kind: null,
   field: null,
+  patternTopic: null,
   artifactField: null,
   multiplicity: null,
   asContext: false,
@@ -69,6 +70,10 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('setMultiplicity', line), en, noTerms)).toBe('Removes the ball from the line from S1 to G2');
     expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), ja, noTerms)).toBe('S1 から G2 への線に黒丸（複数）を付ける');
     expect(changeWords(change('setText', [node('G2')], { field: 'multiplicityLabel' }), en, noTerms)).toBe('Sets the multiplicity label of G2');
+    // A pattern's description (T2, W77, W78).
+    expect(changeWords(change('setText', [node('G2')], { field: 'participant' }), en, noTerms)).toBe('Sets the participant description of G2');
+    expect(changeWords(change('setPatternText', [], { patternTopic: 'knownUses' }), en, noTerms)).toBe('Sets the pattern’s Known uses');
+    expect(changeWords(change('setPatternText', [], { patternTopic: 'intent' }), ja, noTerms)).toBe('パターンの意図を設定');
   });
 
   it('says a node the view does not draw is not in the case', () => {

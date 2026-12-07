@@ -728,6 +728,19 @@ pub struct PatternSummary {
     /// Its version, the author's text: `assuranceForge.pattern.version`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// The other topics of its description (GSN v3 1:3.4; R33), in GSN's
+    /// order, each in the language the overview is read in: only those it
+    /// has. Set by `propose` with `setPatternText`, and an element's own
+    /// participant text with `setText` and the field `Participant`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub description: Vec<PatternText>,
+}
+
+/// One topic of a pattern's description and its text, the file's: data.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PatternText {
+    pub topic: af_session::PatternTopic,
+    pub text: String,
 }
 
 /// A node as an agent reads it: its texts are the case's, data.

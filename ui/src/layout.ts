@@ -113,8 +113,20 @@ export function saveLayout(layout: WorkspaceLayout) {
  * a file. Off, a panel is not in the workspace at all, tab and rail; on, it is
  * in its dock. The diagram is the centre, not a panel, and is always there.
  */
-export const PANELS = ['caseExplorer', 'argumentNavigator', 'elementProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'cse'] as const;
+export const PANELS = ['caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'cse'] as const;
 export type PanelId = (typeof PANELS)[number];
+
+/**
+ * The panels of the pattern editor (pattern templates plan, TP19): in the
+ * workspace and in View ▸ Panels only while a pattern file is open. A case's
+ * menu does not list them, so the case editor shows nothing of patterns.
+ */
+export const PATTERN_PANELS: readonly PanelId[] = ['patternProperties'];
+
+/** The panels View ▸ Panels lists: the pattern editor's only for a pattern file. */
+export function listedPanels(pattern: boolean): PanelId[] {
+  return PANELS.filter((id) => pattern || !PATTERN_PANELS.includes(id));
+}
 
 /**
  * The panels off until the user turns them on. The CSE register (the Claims
@@ -161,12 +173,13 @@ export function storedPanels(panels: unknown, optional: unknown): PanelChoices {
 }
 
 /**
- * The choices once View ▸ Panels says which panels are checked: each panel
- * whose check differs from whether it is on is the user's choice now. The
- * panels turned on come with them, to be shown.
+ * The choices once View ▸ Panels says which of the panels it `listed` are
+ * checked: each whose check differs from whether it is on is the user's
+ * choice now. A panel it did not list keeps its choice. The panels turned
+ * on come with them, to be shown.
  */
-export function choosePanels(choices: PanelChoices, checked: readonly string[]): { choices: PanelChoices; turnedOn: PanelId[] } {
-  const changed = PANELS.filter((id) => checked.includes(id) !== panelOn(choices, id));
+export function choosePanels(choices: PanelChoices, checked: readonly string[], listed: readonly PanelId[] = PANELS): { choices: PanelChoices; turnedOn: PanelId[] } {
+  const changed = listed.filter((id) => checked.includes(id) !== panelOn(choices, id));
   if (changed.length === 0) return { choices, turnedOn: [] };
   const next = { ...choices };
   for (const id of changed) next[id] = checked.includes(id);

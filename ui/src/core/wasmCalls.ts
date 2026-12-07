@@ -337,6 +337,7 @@ export function createWasmCalls(
       if (slowTexts > 0) await new Promise((resolve) => setTimeout(resolve, slowTexts));
       return answer;
     },
+    setPatternText: async (topic, text) => answered<EditResult>(core.setPatternText(topic, text)),
     undo: async () => answered<EditResult>(core.undo()),
     redo: async () => answered<EditResult>(core.redo()),
     history: async () => answered<History>(core.history()),

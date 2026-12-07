@@ -650,10 +650,68 @@ pub(crate) fn repair(
 
 /// A pattern file's summary (TP2 to TP4) in the contract's form.
 pub(crate) fn pattern_file(file: af_gsn::pattern::PatternFile) -> crate::contract::PatternFile {
+    use af_gsn::pattern::PatternTopic as Topic;
+    let text = |topic| file.text(topic).map(str::to_owned);
     crate::contract::PatternFile {
+        alias: text(Topic::Alias),
+        intent: text(Topic::Intent),
+        motivation: text(Topic::Motivation),
+        participants: text(Topic::Participants),
+        collaboration: text(Topic::Collaboration),
+        applicability: text(Topic::Applicability),
+        consequences: text(Topic::Consequences),
+        implementation: text(Topic::Implementation),
+        examples: text(Topic::Examples),
+        known_uses: text(Topic::KnownUses),
+        related_patterns: text(Topic::RelatedPatterns),
         name: file.name,
         identifier: file.identifier,
         version: file.version,
+    }
+}
+
+/// A topic of a pattern's description (W77), between the contract's form
+/// and the core's.
+pub(crate) fn pattern_topic(topic: crate::contract::PatternTopic) -> af_gsn::pattern::PatternTopic {
+    use crate::contract::PatternTopic as From;
+    use af_gsn::pattern::PatternTopic as To;
+    match topic {
+        From::Name => To::Name,
+        From::Identifier => To::Identifier,
+        From::Version => To::Version,
+        From::Alias => To::Alias,
+        From::Intent => To::Intent,
+        From::Motivation => To::Motivation,
+        From::Participants => To::Participants,
+        From::Collaboration => To::Collaboration,
+        From::Applicability => To::Applicability,
+        From::Consequences => To::Consequences,
+        From::Implementation => To::Implementation,
+        From::Examples => To::Examples,
+        From::KnownUses => To::KnownUses,
+        From::RelatedPatterns => To::RelatedPatterns,
+    }
+}
+
+/// [`pattern_topic`] the other way.
+pub(crate) fn topic_of(topic: af_gsn::pattern::PatternTopic) -> crate::contract::PatternTopic {
+    use crate::contract::PatternTopic as To;
+    use af_gsn::pattern::PatternTopic as From;
+    match topic {
+        From::Name => To::Name,
+        From::Identifier => To::Identifier,
+        From::Version => To::Version,
+        From::Alias => To::Alias,
+        From::Intent => To::Intent,
+        From::Motivation => To::Motivation,
+        From::Participants => To::Participants,
+        From::Collaboration => To::Collaboration,
+        From::Applicability => To::Applicability,
+        From::Consequences => To::Consequences,
+        From::Implementation => To::Implementation,
+        From::Examples => To::Examples,
+        From::KnownUses => To::KnownUses,
+        From::RelatedPatterns => To::RelatedPatterns,
     }
 }
 
@@ -721,7 +779,12 @@ pub(crate) fn proposal(
                     af_gsn::commands::TextField::Name => TextField::Name,
                     af_gsn::commands::TextField::Statement => TextField::Statement,
                     af_gsn::commands::TextField::MultiplicityLabel => TextField::MultiplicityLabel,
+                    af_gsn::commands::TextField::Participant => TextField::Participant,
                 }),
+                _ => None,
+            };
+            let pattern_topic = match &step.command {
+                Command::SetPatternText { topic, .. } => Some(topic_of(*topic)),
                 _ => None,
             };
             let multiplicity = match &step.command {
@@ -733,6 +796,7 @@ pub(crate) fn proposal(
             };
             let texts = match &step.command {
                 Command::SetText { text, .. }
+                | Command::SetPatternText { text, .. }
                 | Command::SetTermText { text, .. }
                 | Command::SetEvidenceLocation { text, .. }
                 | Command::SetEvidenceArtifact { text, .. } => vec![text.clone()],
@@ -763,6 +827,7 @@ pub(crate) fn proposal(
                 command,
                 kind,
                 field,
+                pattern_topic,
                 artifact_field,
                 multiplicity,
                 as_context: matches!(

@@ -8,6 +8,7 @@
 
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { kindName } from './addMenu';
+import { PATTERN_TOPICS } from './patternEditor';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -21,6 +22,7 @@ const SET_TEXT: Record<TextField, MessageKey> = {
   name: 'proposalChangeSetName',
   statement: 'proposalChangeSetStatement',
   multiplicityLabel: 'proposalChangeSetMultiplicityLabel',
+  participant: 'proposalChangeSetParticipant',
 };
 
 /** How a change names a node, in words. */
@@ -66,6 +68,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t(change.asContext ? 'proposalChangeAddModuleReferenceContext' : 'proposalChangeAddModuleReference', { node: node(a), module: node(b) });
     case 'setText':
       return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
+    case 'setPatternText':
+      return t('proposalChangeSetPatternText', { topic: t(PATTERN_TOPICS[change.patternTopic ?? 'intent'].label) });
     case 'remove':
       return t('proposalChangeRemove', { node: node(a) });
     case 'move':

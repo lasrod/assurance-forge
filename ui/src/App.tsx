@@ -22,6 +22,7 @@ import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
+import { PatternProperties } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
@@ -74,9 +75,9 @@ import {
 import { initialTheme, isExportRefusal, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
 import { wordRefusal } from './i18n/refusals';
 import {
-  PANELS,
   choosePanels,
   isPanel,
+  listedPanels,
   keptLayout,
   loadDevelopment,
   loadLayout,
@@ -101,7 +102,7 @@ import { ancestors, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
-import { ballsOffered, markOffered } from './patternEditor';
+import { ballsOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
@@ -152,6 +153,7 @@ const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
   argumentNavigator: ['argumentNavigator', 'argumentNavigatorInText'],
   elementProperties: ['elementProperties', 'elementPropertiesInText'],
+  patternProperties: ['patternProperties', 'patternPropertiesInText'],
   problems: ['problems', 'problemsInText'],
   glossary: ['glossary', 'glossaryInText'],
   evidence: ['evidence', 'evidenceInText'],
@@ -211,6 +213,7 @@ const TEXT_FIELDS: Record<TextField, MessageKey> = {
   name: 'propertyName',
   statement: 'propertyStatement',
   multiplicityLabel: 'propertyMultiplicityLabel',
+  participant: 'propertyParticipant',
 };
 
 /**
@@ -337,6 +340,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
     case 'textChanged':
       return { text: t('textChanged', { field: t(TEXT_FIELDS[state.field]) }) };
+    case 'patternTextChanged':
+      return { text: t('textChanged', { field: t(PATTERN_TOPICS[state.topic].label) }) };
     case 'labelMarked':
       return {
         text: [t('textChanged', { field: t('propertyMultiplicityLabel') }), t('markedUninstantiated', { identifier: state.identifier })].join(t('sentenceJoin')),
@@ -2510,8 +2515,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // is one of the workspace's views, in its dock whether or not its tab is
   // chosen; a panel that is off is not given to the workspace at all.
   const workspace = useRef<WorkspaceHandle>(null);
-  const panelNames = PANELS.map((id) => ({ id, name: t(PANEL_WORDS[id][0]) }));
-  const panelsOn = PANELS.filter((id) => panelOn(panelChoices, id));
+  // The pattern editor's panels only while a pattern file is open (TP19).
+  const panelsListed = listedPanels(isPattern);
+  const panelNames = panelsListed.map((id) => ({ id, name: t(PANEL_WORDS[id][0]) }));
+  const panelsOn = panelsListed.filter((id) => panelOn(panelChoices, id));
   // The choices now, for a panel shown from a handler made before the last change.
   const panelChoicesNow = useRef(panelChoices);
   panelChoicesNow.current = panelChoices;
@@ -2543,7 +2550,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   showPanelRef.current = showPanel;
   const setPanels = (checked: string[]) => {
-    const { choices, turnedOn } = choosePanels(panelChoicesNow.current, checked);
+    const { choices, turnedOn } = choosePanels(panelChoicesNow.current, checked, panelsListed);
     if (choices !== panelChoicesNow.current) changePanels(choices, turnedOn);
   };
   /**
@@ -3257,6 +3264,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     />
                   ),
                 },
+                // A pattern's description (T2, TP4), beside the element's: the pattern editor's alone.
+                ...(doc.pattern
+                  ? [
+                      {
+                        id: 'patternProperties',
+                        label: t('patternPropertiesTab'),
+                        content: (
+                          <PatternProperties
+                            pattern={doc.pattern}
+                            revision={doc.history?.revision ?? null}
+                            t={t}
+                            onText={(topic, text) => doc.setPatternText(topic, text, followEdit)}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
               ],
             })}
             bottom={dockOf({

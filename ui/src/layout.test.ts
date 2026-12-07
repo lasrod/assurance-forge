@@ -6,6 +6,7 @@ import {
   PANELS,
   choosePanels,
   keptLayout,
+  listedPanels,
   loadPanels,
   panelOn,
   readDevelopment,
@@ -65,7 +66,7 @@ describe("the bottom dock's height", () => {
 
 describe('the panels a user turns on and off (CS11, amended 4 December 2026)', () => {
   it('has every panel on at first but Claims and evidence', () => {
-    expect(PANELS.filter((id) => panelOn({}, id))).toEqual(['caseExplorer', 'argumentNavigator', 'elementProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review']);
+    expect(PANELS.filter((id) => panelOn({}, id))).toEqual(['caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review']);
     expect(panelOn({}, 'cse')).toBe(false);
     expect(panelOn({ cse: true, problems: false }, 'cse')).toBe(true);
     expect(panelOn({ cse: true, problems: false }, 'problems')).toBe(false);
@@ -114,6 +115,19 @@ describe('the panels a user turns on and off (CS11, amended 4 December 2026)', (
     expect(choosePanels({ glossary: false }, [...on, 'cse'])).toEqual({ choices: { glossary: true, cse: true }, turnedOn: ['glossary', 'cse'] });
     // A check that is no panel changes nothing.
     expect(choosePanels({}, [...on, 'development']).choices).toEqual({});
+  });
+
+  it('lists Pattern Properties only for a pattern file, and keeps its choice while a case is open (TP19)', () => {
+    expect(listedPanels(true)).toContain('patternProperties');
+    expect(listedPanels(false)).not.toContain('patternProperties');
+    expect(listedPanels(false)).toEqual(PANELS.filter((id) => id !== 'patternProperties'));
+    // A case's menu, with Glossary unchecked: Pattern Properties, which it did not list, stays as it was.
+    const caseOn = listedPanels(false).filter((id) => panelOn({}, id) && id !== 'glossary');
+    expect(choosePanels({}, caseOn, listedPanels(false))).toEqual({ choices: { glossary: false }, turnedOn: [] });
+    expect(choosePanels({ patternProperties: false }, caseOn, listedPanels(false)).choices).toEqual({ patternProperties: false, glossary: false });
+    // A pattern's menu changes it.
+    const patternOn = listedPanels(true).filter((id) => panelOn({}, id) && id !== 'patternProperties');
+    expect(choosePanels({}, patternOn, listedPanels(true)).choices).toEqual({ patternProperties: false });
   });
 });
 

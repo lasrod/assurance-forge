@@ -3,7 +3,8 @@
 // in a case it refuses adding pattern notation with AF-EDIT-069, and the
 // menus then offer only its removal, never an item that would be refused.
 
-import type { ElementDetails, MultiplicityChoices } from './core/Core';
+import type { ElementDetails, MultiplicityChoices, PatternTopic } from './core/Core';
+import type { MessageKey } from './i18n/messages';
 
 /** The core's refusal of pattern notation added in a case (W65). */
 export const PATTERN_ONLY = 'AF-EDIT-069';
@@ -44,3 +45,31 @@ export function labelShown(details: Pick<ElementDetails, 'multiplicity' | 'multi
   if (details.multiplicityLabelRefusal === PATTERN_ONLY) return details.multiplicityLabel ? 'remove' : null;
   return 'edit';
 }
+
+/** How a topic of a pattern's description is labelled, and what its (?) says, if it has one. */
+export interface TopicWords {
+  label: MessageKey;
+  tip?: MessageKey;
+}
+
+/**
+ * Each topic of a pattern's description (GSN v3 §1:3.4; TP4, R33), in the
+ * order Pattern Properties shows them, with its words: the pattern editor's
+ * alone (TP19).
+ */
+export const PATTERN_TOPICS: Record<PatternTopic, TopicWords> = {
+  name: { label: 'patternName' },
+  identifier: { label: 'patternIdentifier', tip: 'patternIdentifierHint' },
+  version: { label: 'patternVersion' },
+  alias: { label: 'patternAlias', tip: 'patternAliasTip' },
+  intent: { label: 'patternIntent', tip: 'patternIntentTip' },
+  motivation: { label: 'patternMotivation', tip: 'patternMotivationTip' },
+  participants: { label: 'patternParticipants', tip: 'patternParticipantsTip' },
+  collaboration: { label: 'patternCollaboration', tip: 'patternCollaborationTip' },
+  applicability: { label: 'patternApplicability', tip: 'patternApplicabilityTip' },
+  consequences: { label: 'patternConsequences', tip: 'patternConsequencesTip' },
+  implementation: { label: 'patternImplementation', tip: 'patternImplementationTip' },
+  examples: { label: 'patternExamples', tip: 'patternExamplesTip' },
+  knownUses: { label: 'patternKnownUses', tip: 'patternKnownUsesTip' },
+  relatedPatterns: { label: 'patternRelatedPatterns', tip: 'patternRelatedPatternsTip' },
+};

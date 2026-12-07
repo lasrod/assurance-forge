@@ -226,6 +226,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     addTermContext: (node, term, revision) => invoke<EditResult>('add_term_context', { node, term, revision }),
     repairJoin: (id, relationship, revision) => invoke<EditResult>('repair_join', { id, relationship, revision }),
     setText: (id, field, text) => invoke<EditResult>('set_text', { id, field, text }),
+    setPatternText: (topic, text) => invoke<EditResult>('set_pattern_text', { topic, text }),
     undo: () => invoke<EditResult>('undo'),
     redo: () => invoke<EditResult>('redo'),
     history: () => invoke<History>('history'),

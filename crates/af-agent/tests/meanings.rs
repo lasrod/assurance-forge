@@ -146,6 +146,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-078",
         // A removal refused for XMI metadata naming what it deletes (#799).
         "AF-EDIT-089",
+        // A pattern's description set in a case (W77, W78).
+        "AF-EDIT-090",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

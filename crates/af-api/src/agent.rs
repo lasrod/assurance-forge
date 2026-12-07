@@ -931,13 +931,21 @@ impl Core {
             findings_resolved: crate::count(findings.len() - open_findings),
             marks: crate::count(open.review.marks().len()),
             proposals: crate::count(open.review.proposals().len()),
-            pattern: af_gsn::pattern::pattern(open.session.document()).map(|file| {
-                af_agent::PatternSummary {
+            pattern: af_gsn::pattern::pattern(open.session.document(), &self.language).map(
+                |file| af_agent::PatternSummary {
+                    description: file
+                        .description
+                        .iter()
+                        .map(|(topic, text)| af_agent::PatternText {
+                            topic: *topic,
+                            text: text.clone(),
+                        })
+                        .collect(),
                     name: file.name,
                     identifier: file.identifier,
                     version: file.version,
-                }
-            }),
+                },
+            ),
         })
     }
 

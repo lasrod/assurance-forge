@@ -1069,6 +1069,21 @@ tests = [
 docs = ["docs/roadmap/pattern-templates.md"]
 
 [[capability]]
+id = "AF-PAT-103"
+title = "A pattern's description"
+description = "Pattern Properties shows and sets a pattern's name, identifier, version and the topics of its description, and Element Properties an element's participant text, in English and Japanese."
+status = "available"
+milestone = "later"
+tests = [
+  "crates/af-gsn/tests/pattern_description.rs::every_topic_is_set_and_reads_back_after_a_strict_round_trip",
+  "crates/af-gsn/tests/pattern_description.rs::a_case_refuses_every_description_edit_and_is_left_byte_identical",
+  "crates/af-session/tests/session.rs::a_patterns_description_is_set_by_commands_undo_restores_and_a_case_refuses",
+  "ui/e2e/pattern-description.spec.ts::Pattern Properties shows the fixture’s description, sets every topic, and Save keeps each, with a participant text",
+  "ui/e2e/pattern-description.spec.ts::a case shows no Pattern Properties, lists none in View ▸ Panels, and has no participant field",
+]
+docs = ["docs/roadmap/pattern-templates.md", "docs/standards/sacm-gsn-mapping.md"]
+
+[[capability]]
 id = "AF-PAT-007"
 title = "A library of patterns"
 description = "Patterns are kept in a library and chosen from it."

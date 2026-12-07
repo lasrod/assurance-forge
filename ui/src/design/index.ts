@@ -66,6 +66,8 @@ export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 // the names the interface has used since they were stand-ins here.
 export { HelpTip, type HelpTipProps } from './HelpTip';
 export { Consequence, type ConsequenceAction, type ConsequenceProps } from './Consequence';
+// Until DATUM has a multi-line field with a toggletip: its label line, as DATUM's Field draws it.
+export { FieldLabelRow } from './FieldLabelRow';
 // Until DATUM has an action beside a status message, and a reason on an
 // unavailable Button and Checkbox: their stand-ins (UT3, UT4). Button and
 // Checkbox are DATUM's, with the reason added.

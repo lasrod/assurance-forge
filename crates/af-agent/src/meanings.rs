@@ -673,6 +673,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-089",
         "XMI metadata in the file (an xmi:Add's addition, an xmi:Difference's container or an xmi:Replace's replacement) names an element the change would delete, or something it holds, or a value a text set would drop, and would then name nothing, so it is not made: the metadata is the file's, and is not changed.",
     ),
+    // A pattern's description set in a case (W77, W78; pattern templates
+    // plan, TP4, TP19).
+    (
+        "AF-EDIT-090",
+        "A pattern's description is set only in a pattern file, one whose top packages are all abstract (case_overview says pattern): in a case no topic of it (setPatternText) is set, nor an element's participant text (setText with the field Participant).",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (

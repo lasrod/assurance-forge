@@ -409,7 +409,8 @@ impl Core {
         // diagram (RS7): `problems` then keeps it until the document changes.
         let review = af_review::Review::new();
         let result = OpenResult::Opened {
-            pattern: af_gsn::pattern::pattern(&document).map(convert::pattern_file),
+            pattern: af_gsn::pattern::pattern(&document, &self.language)
+                .map(|file| Box::new(convert::pattern_file(file))),
             revision: self.revision,
             nodes: count(view.nodes.len()),
             edges: count(view.edges.len()),
@@ -744,6 +745,13 @@ impl Core {
             multiplicity_label_refusal: commands::label_settable(open.session.document(), view, id)
                 .err()
                 .map(|refusal| refusal.code().to_owned()),
+            participant: af_gsn::pattern::participant(open.session.document(), id, &self.language),
+            participant_refusal: if described.is_some() {
+                Some(commands::Refusal::NotANode)
+            } else {
+                commands::description_refusal(open.session.document())
+            }
+            .map(|refusal| refusal.code().to_owned()),
             supported: view
                 .edges
                 .iter()
@@ -1880,10 +1888,31 @@ impl Core {
             contract::TextField::Name => commands::TextField::Name,
             contract::TextField::Statement => commands::TextField::Statement,
             contract::TextField::MultiplicityLabel => commands::TextField::MultiplicityLabel,
+            contract::TextField::Participant => commands::TextField::Participant,
         };
         match open
             .session
             .set_text(&open.view, id, field, text, &self.language)
+        {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Sets the topic `topic` of the open pattern's description to `text`
+    /// (W77): a topic held in several languages in the interface language,
+    /// as a statement is set (W17). Refused with `AF-EDIT-090` in a case.
+    /// Like `set_text`, it takes no revision: the description of the file
+    /// open is set.
+    pub fn set_pattern_text(&mut self, topic: contract::PatternTopic, text: &str) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open
+            .session
+            .set_pattern_text(convert::pattern_topic(topic), text, &self.language)
         {
             Ok(Some(record)) => self.changed(&record, None),
             Ok(None) => EditResult::Unchanged,
@@ -2057,7 +2086,8 @@ impl Core {
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             review_modified: open.review_modified(),
-            pattern: af_gsn::pattern::pattern(open.session.document()).map(convert::pattern_file),
+            pattern: af_gsn::pattern::pattern(open.session.document(), &self.language)
+                .map(convert::pattern_file),
             rebasing: u32::try_from(open.review.waiting()).unwrap_or(u32::MAX),
         }
     }
