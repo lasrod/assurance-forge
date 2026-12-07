@@ -78,7 +78,7 @@ The interaction designer asked eight questions. The user accepted the recommende
 | | Decision |
 |---|---|
 | RP1 | **The state is said once in the window frame, in the status bar**, whatever panel is open. The Review tab keeps the detail and the controls. The status-bar item is a button that opens the Review tab at the request. |
-| RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked". A profile with no passes (every profile but `claim_review` today) counts as checked at its first finding or mark. This fixes the early tick and the early Dismiss. |
+| RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked". A profile with no passes (every profile but `claim_review` today) counts as checked at its first finding or mark. This fixes the early tick and the early Dismiss. What counts is filed since the node was last asked for in a request, or since the review began if it never was (#850); a request the person cancelled does not count as asking, picked up or not: a cancel means stop, not start over. |
 | RP3 | **Waiting, quiet and disconnected are said in words**, with a warning tone only for quiet and disconnected. There is no animation: the count changing is the motion. |
 | RP4 | **Cancel review** replaces Withdraw in the request strip. It shows in every state from waiting to disconnected; at done, Dismiss replaces it. It stays available while a proposal is open: an agent still files then (AU5), so the person must be able to stop it. It is not in the status bar (question 7). |
 | RP5 | **A confirmation appears only once something has been picked up.** It uses DATUM's ConsequencePopover in confirm mode, with focus on **Keep reviewing**. While the request is still waiting, Cancel review acts at once and the status line says so. |
@@ -190,6 +190,26 @@ The canvas, at the corner of a requested node (step 2):
   worked on, and one Notice when it finishes; the Ask dialog's (?). Besides
   the four tools named in RP6, `cite_finding` is refused too, as it files.
   - RP1 to RP13, built in desktop and web.
+  - "Checked" means one thing in the strip, the status bar, the diagram
+    and the Review tab's Checked filter (#850), in one function
+    (`nodeChecks`, `ui/src/reviewRequest.ts`): **a node is checked when
+    every pass of its current profile has filed since the node was last
+    asked for in a request the user did not cancel, or since the review
+    began if it never was.** A cancelled request, picked up or not, leaves
+    earlier checks as they were (RP2).
+    A finding (or a citation of one, MF18) or a mark counts only if it was
+    made under the node's current profile and in one of its passes: one
+    gone stale by a change of role or of pass does not; one stale only by
+    a change of statement or identifier does. A profile without passes
+    counts only a filing in none. A profile's passes come from
+    `requestNodes`, else the SCCG catalogue; while neither has them, the
+    node is not called being checked; while the catalogue is still being
+    read, the tab's count is shown as unknown ("Checked –/12"), and once it
+    is read or unavailable, such a node is left out of the count. The tab
+    lists every node it counts, and those being checked, findings-only
+    included, and "changed since" counts those of them whose counted
+    filings were made before the node last changed. A finding that counts
+    by being cited again shows when and by whom it was cited.
   - Waiting and quiet are inferred from the calls the page already hears.
   - Tests:
     - RP2's count;

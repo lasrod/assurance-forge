@@ -783,6 +783,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   const named = reviewer.trim() === '' ? null : reviewer.trim();
   const recordedAs = <RecordedAs name={named} t={t} onChange={() => setNaming(true)} />;
+  // A profile's passes, as the catalogue gives them: the Review tab's Checked
+  // counts a node once each has filed, as the request strip does (RP2).
+  const profilePasses = useCallback(
+    (profile: string) => {
+      const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+      return catalogue?.profiles.find((each) => each.id === profile)?.passes.map((pass) => pass.id) ?? null;
+    },
+    [guidelines],
+  );
   // A pass of a profile in words: its name, or the whole profile (PK7).
   const passName = (profile: string | null | undefined, pass: string | null) => {
     if (pass === null) return t('packetOnePass');
@@ -3524,6 +3533,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       language={language}
                       t={t}
                       nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
+                      passesOf={profilePasses}
+                      passesLoading={guidelines === null}
                       selected={selected}
                       onShow={showNode}
                       reviewer={named}

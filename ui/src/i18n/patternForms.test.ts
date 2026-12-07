@@ -40,4 +40,44 @@ describe('the messages of a pattern file (#838)', () => {
     // A message with no pattern form reads the same in either.
     expect(translate('en', 'proposalSummaryMore', { first: 'A', more: 2 }, true)).toBe(translate('en', 'proposalSummaryMore', { first: 'A', more: 2 }));
   });
+
+  // #848: every message that names the file open as "the case" says the
+  // pattern there. The rest that say "case" do not name it: names of panels
+  // and commands, a package's kind, case files in general, a contrast of the
+  // two. AF-OPEN-002 is shown while a file opens, before the page knows
+  // whether it is a pattern, so it has no pattern form.
+  const NOT_THE_FILE = [
+    'caseExplorerInText',
+    'caseExplorer',
+    'explorerMenu',
+    'agentsSetupOtherTip',
+    'AF-OPEN-002',
+    'newCase',
+    'newCaseMenu',
+    'newCaseFile',
+    'newCaseName',
+    'pkgAssuranceCase',
+    'AF-EDIT-069',
+    'mdSccg',
+  ];
+  it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {
+    const en = MESSAGES.en as Readonly<Record<string, string>>;
+    // A placeholder, such as {case}, is the file's name, not the word.
+    const says = (key: string) => /\bcase\b/i.test(en[key].replace(/\{\w+\}/g, ''));
+    const without = Object.keys(en).filter((key) => isMessageKey(key) && says(key) && en[`${key}InPattern`] === undefined);
+    expect(without).toEqual(NOT_THE_FILE);
+    expect(Object.keys(en).filter((key) => isMessageKey(key) && says(key)).length).toBeGreaterThan(NOT_THE_FILE.length + 20);
+  });
+
+  it('says the pattern in the Agents dialog, beside the review and in the refusals of #848', () => {
+    const listed = ['agentsTip', 'agentsOn', 'agentsReads', 'agentsReadsNot', 'agentsWhileOpen', 'besideTitle', 'AF-EXPORT-002', 'AF-EDIT-059', 'AF-EDIT-060', 'AF-SAVE-003', 'AF-SAVE-006'] as const;
+    for (const key of listed) {
+      expect(translate('en', key, {}, true), key).toMatch(/\bpattern\b/);
+      expect(translate('en', key, {}, false), key).toMatch(/\bcase\b/);
+      expect(translate('ja', key, {}, true), key).toContain('パターン');
+    }
+    expect(translate('en', 'agentsOn', {}, true)).toBe('Let my agents reach this pattern');
+    expect(translate('en', 'besideTitle', {}, true)).toBe('Open the review beside this pattern?');
+    expect(translate('ja', 'AF-SAVE-006', {}, true)).toBe('保存中にパターンが変更されました。もう一度保存してください。');
+  });
 });
