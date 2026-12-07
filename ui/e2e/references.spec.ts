@@ -98,6 +98,8 @@ test('references are drawn with their tabs; a module reference opens its module,
   // Open module, in Element Properties.
   await page.getByTestId('element-reference-open').click();
   await expect.poll(() => shown(page)).toBe('pkg_braking');
+  // The focus is on the canvas, not left on the page (#877).
+  await expect(page.locator('canvas.af-canvas')).toBeFocused();
 
   // Back to the whole case: the tab opens the module too.
   await explorer(page).getByRole('treeitem', { name: /modular-references/ }).click();

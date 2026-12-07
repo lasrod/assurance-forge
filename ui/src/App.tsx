@@ -282,6 +282,15 @@ function typeIntoSoon(field: TypedField, frames = 10) {
   else requestAnimationFrame(() => typeIntoSoon(field, frames - 1));
 }
 
+/**
+ * Focuses the diagram's canvas, where the element a link of Element
+ * Properties showed is selected: the link goes with the panel's re-render,
+ * and the focus would be left on the page (#877, WCAG 2.4.3).
+ */
+function focusCanvas() {
+  document.querySelector<HTMLCanvasElement>('canvas.af-canvas')?.focus({ preventScroll: true });
+}
+
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
   if (/^AF-REPORT-0(0[1-9]|1[01])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
@@ -3548,8 +3557,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onText={setText}
                       marks={selectedMarks}
                       onUndo={undoOf}
-                      onOpenAway={(cites, pkg) => showIn(cites, pkg)}
-                      onOpenModule={(pkg) => void showPackage(pkg)}
+                      onOpenAway={(cites, pkg) => {
+                        showIn(cites, pkg);
+                        focusCanvas();
+                      }}
+                      onOpenModule={(pkg) => {
+                        void showPackage(pkg);
+                        focusCanvas();
+                      }}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
                       guidelines={{

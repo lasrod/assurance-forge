@@ -174,6 +174,8 @@ test('Element Properties reads an away element as a citation, its Edit in link o
   await link.click();
   await expect.poll(() => shown(page)).not.toBeNull();
   await expect.poll(async () => (await hook(page)).selected).not.toBe(goal.id);
+  // The focus is on the canvas, where it is selected, not left on the page (#877).
+  await expect(canvas(page)).toBeFocused();
   // There it is the element itself, edited in fields.
   await expect(page.getByTestId('element-identifier')).toBeEditable();
 
