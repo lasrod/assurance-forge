@@ -32,7 +32,8 @@ export const LISTED = 200;
  * the architecture of each module that holds modules.
  */
 export function moduleFiles(packages: readonly Package[]): number {
-  return packages.reduce((files, item) => files + (item.opens ? 1 : 0) + (item.architecture && item.holdsModules ? 1 : 0), 0);
+  // A pattern's copy opens as the pattern's diagram, which no export takes (TP14).
+  return packages.reduce((files, item) => files + (item.opens && !item.pattern ? 1 : 0) + (item.architecture && item.holdsModules ? 1 : 0), 0);
 }
 
 /** What the Export button says it will make (R12): one file, the files of a split in a .zip, or every module's. */

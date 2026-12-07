@@ -45,7 +45,9 @@ describe('the messages of a pattern file (#838)', () => {
   // pattern there. The rest that say "case" do not name it: names of panels
   // and commands, a package's kind, case files in general, a contrast of the
   // two. AF-OPEN-002 is shown while a file opens, before the page knows
-  // whether it is a pattern, so it has no pattern form.
+  // whether it is a pattern, so it has no pattern form. A pattern's use
+  // (AF-EDIT-096, 102, 104) is refused in a pattern file before anything
+  // else, so the rest of its refusals are only ever about a case.
   const NOT_THE_FILE = [
     'caseExplorerInText',
     'caseExplorer',
@@ -58,6 +60,9 @@ describe('the messages of a pattern file (#838)', () => {
     'newCaseName',
     'pkgAssuranceCase',
     'AF-EDIT-069',
+    'AF-EDIT-096',
+    'AF-EDIT-102',
+    'AF-EDIT-104',
     'mdSccg',
   ];
   it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {

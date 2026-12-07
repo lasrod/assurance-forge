@@ -56,6 +56,7 @@ import type {
   TextField,
   PatternTopic,
   PatternFormResult,
+  PatternPreview,
   PatternUseAsk,
 } from '../../../crates/af-api/bindings/api';
 
@@ -137,6 +138,12 @@ export interface Recovery {
    * is still to be decided.
    */
   keep(name: string, revision: number): Promise<KeepResult>;
+}
+
+/** A pattern file chosen for Use pattern… (W80): its name and its text. */
+export interface PickedPattern {
+  name: string;
+  text: string;
 }
 
 /** A line of a relationship: the nodes it runs from and to. */
@@ -655,6 +662,19 @@ export interface Core {
    * the Goal that stands for the pattern's top.
    */
   usePattern(text: string, ask: PatternUseAsk, revision: number): Promise<EditResult>;
+  /**
+   * What the use `ask` of the pattern whose file text is `text` would leave
+   * (W80: Use pattern…'s preview): the Goal's branch laid out, with what it
+   * adds and changes, or why the use would be refused. Nothing of the case
+   * changes.
+   */
+  patternPreview(text: string, ask: PatternUseAsk): Promise<PatternPreview>;
+  /**
+   * Use pattern…'s file in the system's open dialog, where the shell has
+   * one (W80): its name and text, or null when the dialog is cancelled.
+   * Null in the browser, which chooses a file with a file input.
+   */
+  readonly pickPatternFile: (() => Promise<PickedPattern | null>) | null;
   /** Takes back the last command. */
   undo(): Promise<EditResult>;
   /** Makes again the last command undo took back. */

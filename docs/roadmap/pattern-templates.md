@@ -432,7 +432,7 @@ checked in the running application, and adds its mapping rows and codes.
       `element` a node's tokens with each one's term and definition. The
       fixture declares `{command}`, with a definition in both languages,
       and holds the consequences, so it has nothing for the checks to say.
-- [ ] **T4. Use pattern… from a file.** On a Goal of a case (TP10), from a
+- [x] **T4. Use pattern… from a file.** On a Goal of a case (TP10), from a
       pattern file the user picks: the dialog for parameters, one level of
       solid balls and the hollow balls (TP11); the preview; one undo step;
       the pattern copied into the case (TP14), the instances linked
@@ -447,6 +447,26 @@ checked in the running application, and adds its mapping rows and codes.
       (`pattern-use.sacm.xmi`), used with a list of commands on a case
       that already has a G1; the 99-command pattern itself, with balls
       under its solid ball, is refused (AF-EDIT-099) and moves to T7.
+      *Built on 8 December 2026* as W80, W81 and R35 of the mapping
+      record, with AF-EDIT-094 to 105, in two parts. The core (#866):
+      `af_gsn::commands::use_pattern` and `pattern_form` read the pattern,
+      refuse what a use would not build faithfully (a ball the view does
+      not draw, a node naming anything by reference, a second parent into
+      a ball's branch, a Goal already an instance), copy it once per
+      identifier and version and build its instances, one batch and one
+      undo step; `af-session` runs it as a command, so `propose` takes it,
+      and refuses every other command that would change the copy. The
+      dialog: Use pattern… on a Goal with no support below it, on
+      the empty canvas and in Edit, the file chosen in the desktop's open
+      dialog or the browser's file input; each parameter asked once with
+      its definition behind a (?), each hollow ball answered, none by
+      default, each solid ball's instances one a line (columns separated
+      by a tab, as a spreadsheet pastes); the Goal's branch previewed as
+      the answers complete, made on a copy of the case
+      (`Core::pattern_preview`); Apply unavailable with the first answer
+      missing as its reason. The copy is listed under Patterns in the
+      Case Explorer with its version, and its row opens the pattern's
+      diagram, read only; no export of every module takes it.
 - [ ] **T5. The case's checks.** A token left in an instance; removing a
       pattern package refused while an instance names it; Element
       Properties of an instance names its pattern, version and element.

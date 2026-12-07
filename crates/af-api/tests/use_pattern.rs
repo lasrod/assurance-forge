@@ -6,11 +6,12 @@
 
 use af_agent::{Answer, Request};
 use af_api::contract::{
-    EditResult, MultiplicityKind, OpenResult, PatternBall, PatternFormResult, PatternUseAsk,
-    PatternValue,
+    EditResult, ElementKind, ExportScope, ExportTheme, ExportWords, MultiplicityKind, OpenResult,
+    PatternBall, PatternFormResult, PatternPreview, PatternUseAsk, PatternValue, SvgExport,
+    TextField,
 };
 use af_api::{AgentContext, Core};
-use af_layout::Style;
+use af_layout::{Fonts, Style};
 
 fn testdata(name: &str) -> String {
     let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -135,12 +136,15 @@ fn a_use_is_one_change_and_its_copy_is_listed_read_only() {
         .find(|package| package.pattern && package.kind == "AssuranceCasePackage")
         .expect("the copy");
     assert_eq!(copy.name.as_deref(), Some("Argument over each command"));
-    assert!(!copy.opens && !copy.architecture);
+    // Its row opens the pattern's diagram (TP14); no architecture view.
+    assert!(copy.opens && !copy.architecture);
+    assert_eq!(copy.pattern_version.as_deref(), Some("1.1"));
     let module = packages
         .iter()
         .find(|package| package.pattern && package.kind == "ArgumentPackage")
         .expect("the copy's module");
     assert!(!module.opens);
+    assert_eq!(module.pattern_version, None);
     assert_eq!(module.removal_refusal.as_deref(), Some("AF-EDIT-103"));
     assert_eq!(module.inside_refusal.as_deref(), Some("AF-EDIT-103"));
     // The case's own are as they were.
@@ -317,4 +321,286 @@ fn a_problem_inside_the_copy_offers_no_repair() {
         .find(|problem| problem.code == "AF-REG-003")
         .expect("the copy's uncited resource");
     assert!(uncited.repairs.is_empty(), "{:?}", uncited.repairs);
+}
+
+fn fonts() -> Fonts {
+    let font = |name: &str| {
+        let path = format!("{}/../../testdata/fonts/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+    };
+    Fonts::new(
+        font("IBMPlexSans-Regular.ttf"),
+        font("IBMPlexSans-SemiBold.ttf"),
+        font("AFTestSansJP-Regular.ttf"),
+        font("AFTestSansJP-SemiBold.ttf"),
+        font("IBMPlexMono-Regular.ttf"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+}
+
+/// A new case with the fonts, open, and the SACM id of its G1.
+fn drawn_case() -> (Core, String) {
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    assert!(
+        matches!(
+            core.new_case("Shell case", "Main argument"),
+            OpenResult::Opened { .. }
+        ),
+        "setup"
+    );
+    let goal = core
+        .outline()
+        .expect("open")
+        .rows
+        .first()
+        .map(|row| row.id.clone())
+        .expect("G1");
+    (core, goal)
+}
+
+fn node_ids(diagram: &af_api::contract::Diagram) -> Vec<String> {
+    let mut ids: Vec<String> = diagram.nodes.iter().map(|node| node.id.clone()).collect();
+    ids.sort();
+    ids
+}
+
+#[test]
+fn the_preview_is_the_goals_branch_as_the_use_leaves_it_and_changes_nothing() {
+    let (mut core, goal) = drawn_case();
+    let revision = core.revision();
+    let layout = core.diagram().expect("drawn").layout;
+    let text = testdata("pattern-use.sacm.xmi");
+    let PatternPreview::Preview {
+        diagram,
+        added,
+        added_lines,
+        changed,
+    } = core.pattern_preview(&text, &ask(Some(&goal)))
+    else {
+        panic!("a preview");
+    };
+    // Every line of the branch is the use's: the case had none.
+    let mut lines: Vec<String> = diagram
+        .edges
+        .iter()
+        .map(|edge| edge.relationship.clone())
+        .collect();
+    lines.sort();
+    lines.dedup();
+    let mut sorted_lines = added_lines.clone();
+    sorted_lines.sort();
+    assert_eq!(sorted_lines, lines);
+    assert!(!lines.is_empty());
+    // Nothing of the case changed: its revision, its diagram, its history.
+    assert_eq!(core.revision(), revision);
+    assert_eq!(core.diagram().expect("drawn").layout, layout);
+    assert_eq!(core.outline().expect("open").rows.len(), 1);
+    assert!(!core.history().can_undo);
+    // The Goal whose statement it takes, and every other node added.
+    assert_eq!(changed, std::slice::from_ref(&goal));
+    let mut expected_added = node_ids(&diagram);
+    expected_added.retain(|id| *id != goal);
+    let mut sorted_added = added.clone();
+    sorted_added.sort();
+    assert_eq!(sorted_added, expected_added);
+    assert!(!added.is_empty());
+
+    // The use itself leaves what the preview showed: the same nodes, and
+    // the case held nothing else.
+    let previewed = node_ids(&diagram);
+    assert!(matches!(
+        core.use_pattern(&text, &ask(Some(&goal)), revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(node_ids(&core.diagram().expect("drawn").diagram), previewed);
+
+    // A Goal with support below it now: refused as the use is.
+    assert_eq!(
+        core.pattern_preview(&text, &ask(Some(&goal))),
+        PatternPreview::Refused {
+            code: "AF-EDIT-097".to_owned()
+        }
+    );
+    assert_eq!(
+        core.pattern_preview("not a file", &ask(Some(&goal))),
+        PatternPreview::Refused {
+            code: "AF-EDIT-094".to_owned()
+        }
+    );
+}
+
+#[test]
+fn the_preview_of_a_use_on_a_counter_goal_holds_none_of_what_it_challenges() {
+    // CG thin, with no support of its own, challenges G trap, which has
+    // support below it: the challenge runs up, not down the branch.
+    let text = testdata("challenges.sacm.xmi");
+    let incident = text
+        .lines()
+        .find(|line| line.contains(r#"xmi:id="e_incident""#))
+        .expect("setup: e_incident");
+    let case = text.replace(incident, "");
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let PatternPreview::Preview { diagram, added, .. } =
+        core.pattern_preview(&testdata("pattern-use.sacm.xmi"), &ask(Some("cg_thin")))
+    else {
+        panic!("a preview");
+    };
+    let shown = node_ids(&diagram);
+    for challenged in ["g_trap", "sn_trials", "g_top", "s_hazards"] {
+        assert!(
+            !shown.iter().any(|id| id == challenged),
+            "{challenged} in {shown:?}"
+        );
+    }
+    let mut expected = shown.clone();
+    expected.retain(|id| id != "cg_thin");
+    let mut sorted_added = added.clone();
+    sorted_added.sort();
+    assert_eq!(sorted_added, expected);
+    assert!(shown.iter().any(|id| id == "cg_thin"));
+}
+
+#[test]
+fn the_preview_of_a_use_on_a_new_goal_keeps_the_cases_statement_apart() {
+    let (mut core, goal) = drawn_case();
+    let mut asked = ask(None);
+    asked.take_statement = false;
+    let PatternPreview::Preview {
+        diagram,
+        added,
+        changed,
+        ..
+    } = core.pattern_preview(&testdata("pattern-use.sacm.xmi"), &asked)
+    else {
+        panic!("a preview");
+    };
+    // A new top-level Goal: G1 is not in its branch, and nothing is changed.
+    assert!(changed.is_empty());
+    assert!(!added.contains(&goal));
+    assert!(!node_ids(&diagram).contains(&goal));
+    assert_eq!(node_ids(&diagram).len(), added.len());
+}
+
+#[test]
+fn the_copys_row_shows_the_patterns_diagram_which_no_export_takes() {
+    let (mut core, goal) = drawn_case();
+    let revision = core.revision();
+    assert!(matches!(
+        core.use_pattern(
+            &testdata("pattern-use.sacm.xmi"),
+            &ask(Some(&goal)),
+            revision
+        ),
+        EditResult::Applied { .. }
+    ));
+    let case_nodes = node_ids(&core.diagram().expect("drawn").diagram);
+    let copy = core
+        .packages()
+        .into_iter()
+        .find(|package| package.pattern && package.opens)
+        .expect("the copy's row");
+    assert!(core.show_package(Some(&copy.id)));
+    let shown = core.diagram().expect("drawn");
+    assert_eq!(shown.package.as_deref(), Some(copy.id.as_str()));
+    // The pattern as it was copied: its nine nodes, none of the case's.
+    assert_eq!(shown.diagram.nodes.len(), 9);
+    assert!(
+        shown
+            .diagram
+            .nodes
+            .iter()
+            .all(|node| !case_nodes.contains(&node.id))
+    );
+    // Nothing is added to it from its canvas (AF-EDIT-103).
+    let EditResult::Refused { code } = core.add(None, ElementKind::Goal, core.revision()) else {
+        panic!("refused");
+    };
+    assert_eq!(code, "AF-EDIT-103");
+    // The whole case shown again: the case's own nodes.
+    assert!(core.show_package(None));
+    assert_eq!(
+        node_ids(&core.diagram().expect("drawn").diagram),
+        case_nodes
+    );
+    // Every module's export draws the case's argument, not the pattern's.
+    assert_eq!(module_files(&mut core), ["Main argument.svg"]);
+}
+
+#[test]
+fn the_copy_shown_stays_after_a_command_and_is_what_its_export_draws() {
+    let (mut core, goal) = drawn_case();
+    let revision = core.revision();
+    assert!(matches!(
+        core.use_pattern(
+            &testdata("pattern-use.sacm.xmi"),
+            &ask(Some(&goal)),
+            revision
+        ),
+        EditResult::Applied { .. }
+    ));
+    let copy = core
+        .packages()
+        .into_iter()
+        .find(|package| package.pattern && package.opens)
+        .expect("the copy's row");
+    assert!(core.show_package(Some(&copy.id)));
+    // A command of the case leaves the pattern's diagram shown.
+    assert!(matches!(
+        core.set_text(&goal, TextField::Name, "ShellChecked"),
+        EditResult::Applied { .. }
+    ));
+    let shown = core.diagram().expect("drawn");
+    assert_eq!(shown.package.as_deref(), Some(copy.id.as_str()));
+    assert_eq!(shown.diagram.nodes.len(), 9);
+    // Its export is the pattern's diagram: one Solution, not the case's two.
+    let svg = match core
+        .export_svg(&svg_request(ExportScope::Shown))
+        .unwrap_or_else(|code| panic!("{code}"))
+    {
+        af_export::Export::Svg { file, .. } => format!("{}{}", file.before, file.after),
+        _ => panic!("one SVG"),
+    };
+    assert!(svg.contains("Module Argument over each command of"));
+    assert!(svg.contains("id=\"af-Sn1\""));
+    assert!(!svg.contains("id=\"af-Sn2\""));
+}
+
+/// An SVG export of `scope`.
+fn svg_request(scope: ExportScope) -> SvgExport {
+    let words = |text: &str| text.to_owned();
+    SvgExport {
+        scope,
+        theme: ExportTheme::Light,
+        file: "shell.sacm".to_owned(),
+        words: ExportWords {
+            case_title: words("Case {case}"),
+            module_title: words("Module {module} of {case}"),
+            description: words("{goals} goals"),
+            unnamed_case: words("Unnamed case"),
+            unnamed_module: words("Unnamed module"),
+            case_architecture_title: words("Architecture of {case}"),
+            module_architecture_title: words("Architecture of {module} of {case}"),
+            architecture_description: words("{modules} modules"),
+            notice: words("Drawn by {version}."),
+            fragment_title: words("{title}, part {fragment}"),
+            separator: words(" + "),
+        },
+        split: None,
+    }
+}
+
+/// The files every module's export makes of `core`'s case.
+fn module_files(core: &mut Core) -> Vec<String> {
+    match core
+        .export_svg(&svg_request(ExportScope::Modules))
+        .unwrap_or_else(|code| panic!("{code}"))
+    {
+        af_export::Export::Zip { files, .. } => files.into_iter().map(|(name, _)| name).collect(),
+        af_export::Export::Svg { name, .. } => vec![name],
+        _ => panic!("an SVG export"),
+    }
 }

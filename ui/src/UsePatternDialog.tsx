@@ -1,0 +1,439 @@
+// Use pattern… (W80, W81; pattern templates plan, T4, TP10 to TP12): the
+// pattern file chosen, what it asks, and the Goal's branch as the use would
+// leave it. Answers on the left: the Goal and whether it takes the pattern's
+// statement, a value for each parameter asked once, a list of instances for
+// each solid ball (one a line, tab-separated columns: TP11), and an
+// explicit answer for each hollow ball, none by default (GSN v3 §2:8.2.6).
+// The preview on the right is the core's, made on a copy of the case and
+// redrawn as the answers complete. Nothing changes the case before Apply,
+// which is one command and one undo step.
+//
+// No sentence stands in it (U6 of docs/roadmap/ui-text.md): what a
+// parameter means is behind its (?), how to write several columns behind
+// the list's, and why Apply cannot be chosen yet on the button itself.
+
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+
+import { PreviewPicture } from './canvas/PreviewPicture';
+import type { FormBall, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
+import { Button, Checkbox, Dialog, Field, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
+import type { MessageKey } from './i18n/messages';
+import { askOf, emptyAnswers, filled, firstMissing, readList, type HollowAnswer, type Missing, type PatternAnswers } from './patternUse';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** How long the answers rest before the preview is asked again. */
+const PREVIEW_DELAY_MS = 250;
+
+/** The pattern file chosen and what the core read of it. */
+export interface UsePatternAsk {
+  /** The file's name. */
+  file: string;
+  /** Its text, which the core reads again for the preview and the use. */
+  text: string;
+  result: PatternFormResult;
+  /** The revision of the case the dialog opened on: a use asked of another is refused (AF-EDIT-009). */
+  revision: number;
+  /** The Goal the use is made on, or null for a new top-level Goal. */
+  goal: { id: string; identifier: string; statement: string | null } | null;
+}
+
+export function UsePatternDialog(props: {
+  ask: UsePatternAsk | null;
+  t: T;
+  /** The words for a refusal's code. */
+  refusal: (code: string) => string;
+  preview: (text: string, ask: PatternUseAsk) => Promise<PatternPreview>;
+  /** Makes the use: null when it is made, else the code it was refused with. */
+  onApply: (text: string, ask: PatternUseAsk) => Promise<string | null>;
+  onChooseAnother: () => void;
+  onCancel: () => void;
+}) {
+  // A fresh body for each file and Goal, so no answer of another stays.
+  const key = props.ask ? `${props.ask.file}|${props.ask.goal?.id ?? ''}|${props.ask.text.length}` : 'closed';
+  return <UsePatternBody key={key} {...props} />;
+}
+
+function UsePatternBody({
+  ask,
+  t,
+  refusal,
+  preview,
+  onApply,
+  onChooseAnother,
+  onCancel,
+}: {
+  ask: UsePatternAsk | null;
+  t: T;
+  refusal: (code: string) => string;
+  preview: (text: string, ask: PatternUseAsk) => Promise<PatternPreview>;
+  onApply: (text: string, ask: PatternUseAsk) => Promise<string | null>;
+  onChooseAnother: () => void;
+  onCancel: () => void;
+}) {
+  const result = ask?.result ?? null;
+  const form = result?.kind === 'form' ? result.form : null;
+  const open = ask !== null;
+  const onOpenChange = (next: boolean) => {
+    if (!next) onCancel();
+  };
+  if (!form) {
+    // The file is refused: why, and another can be chosen.
+    return (
+      <Dialog
+        title={t('usePatternRefusedTitle')}
+        open={open}
+        onOpenChange={onOpenChange}
+        actions={(close) => (
+          <>
+            <Button onClick={close}>{t('cancel')}</Button>
+            <Button variant="primary" onClick={onChooseAnother} data-testid="use-pattern-another">
+              {t('usePatternChooseAnother')}
+            </Button>
+          </>
+        )}
+      >
+        <p className="af-away-refusal" role="alert" data-testid="use-pattern-refused">
+          {ask?.file ? `${t('usePatternRefused', { file: ask.file })} ` : ''}
+          {result?.kind === 'refused' ? refusal(result.code) : ''}
+        </p>
+      </Dialog>
+    );
+  }
+  return <Answering ask={ask as UsePatternAsk} form={form} t={t} refusal={refusal} preview={preview} onApply={onApply} onOpenChange={onOpenChange} />;
+}
+
+/** Why Apply cannot be chosen yet: the first answer missing. */
+function missingPhrase(missing: Missing, t: T): string {
+  switch (missing.kind) {
+    case 'value':
+      return t('usePatternMissingValue', { token: missing.token });
+    case 'list':
+      return t('usePatternMissingList', { identifier: missing.identifier });
+    case 'line':
+      return t('usePatternBadLine', {
+        identifier: missing.identifier,
+        line: missing.line,
+      });
+    case 'hollow':
+      return t('usePatternMissingHollow', { identifier: missing.identifier });
+  }
+}
+
+function Answering({
+  ask,
+  form,
+  t,
+  refusal,
+  preview,
+  onApply,
+  onOpenChange,
+}: {
+  ask: UsePatternAsk;
+  form: PatternForm;
+  t: T;
+  refusal: (code: string) => string;
+  preview: (text: string, ask: PatternUseAsk) => Promise<PatternPreview>;
+  onApply: (text: string, ask: PatternUseAsk) => Promise<string | null>;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [answers, setAnswers] = useState<PatternAnswers>(() => emptyAnswers(form));
+  const [refused, setRefused] = useState<string | null>(null);
+  const [applying, setApplying] = useState(false);
+  const goal = ask.goal;
+  const missing = firstMissing(form, answers);
+  const asked = useMemo(() => askOf(form, answers, goal?.id ?? null), [form, answers, goal]);
+  const askedKey = asked ? JSON.stringify(asked) : null;
+
+  // The preview, asked once the answers rest, for the answers it was asked for.
+  // A preview of null: the core could not be asked, and none is coming.
+  const [shown, setShown] = useState<{
+    key: string;
+    preview: PatternPreview | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!asked || !askedKey) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void preview(ask.text, asked).then(
+        (made) => {
+          if (live) setShown({ key: askedKey, preview: made });
+        },
+        () => {
+          if (live) setShown({ key: askedKey, preview: null });
+        },
+      );
+    }, PREVIEW_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // The answers are named by their key: a new object of the same answers asks nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedKey, ask.text, preview]);
+
+  const change = (next: (answers: PatternAnswers) => PatternAnswers) => {
+    setAnswers(next);
+    setRefused(null);
+  };
+  const apply = () => {
+    if (!asked || applying) return;
+    setApplying(true);
+    void onApply(ask.text, asked).then(
+      (code) => {
+        setApplying(false);
+        // Not made: the answers stay, and the dialog says why when the core did.
+        if (code !== null) setRefused(code ? refusal(code) : null);
+      },
+      () => setApplying(false),
+    );
+  };
+  const applyButton = useRef<HTMLButtonElement>(null);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      // Not all answered: Apply takes the focus and says what is missing first.
+      if (missing !== null) applyButton.current?.focus();
+      else apply();
+    }
+  };
+  const topFilled = form.topStatement ? filled(form.topStatement, answers.values) : null;
+  const name = form.name ?? form.identifier;
+  const current = shown && shown.key === askedKey ? shown.preview : null;
+  const failed = shown !== null && shown.key === askedKey && shown.preview === null;
+  const previewHeading = useId();
+
+  return (
+    <Dialog
+      title={t('usePatternTitle', { name })}
+      open
+      onOpenChange={onOpenChange}
+      className="af-use-pattern-dialog"
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button
+            variant="primary"
+            unavailable={missing !== null || applying}
+            reason={missing ? missingPhrase(missing, t) : undefined}
+            onClick={apply}
+            ref={applyButton}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            data-testid="use-pattern-apply"
+          >
+            {t('usePatternApply')}
+          </Button>
+        </>
+      )}
+    >
+      <div className="af-use-pattern" onKeyDown={onKeyDown} data-testid="use-pattern">
+        <div className="af-use-pattern-answers">
+          <PropertyGrid data-values="text" className="af-use-pattern-about">
+            <PropertyRow label={t('patternIdentifier')} value={form.identifier} mono />
+            <PropertyRow label={t('patternVersion')} value={form.version} mono />
+            {form.intent && <PropertyRow label={t('patternIntent')} value={form.intent} />}
+            {form.applicability && <PropertyRow label={t('patternApplicability')} value={form.applicability} />}
+            {form.consequences && <PropertyRow label={t('patternConsequences')} value={form.consequences} />}
+          </PropertyGrid>
+
+          <fieldset className="af-use-pattern-group" data-testid="use-pattern-goal">
+            <legend className="datum-field-label">{t('usePatternOn')}</legend>
+            {goal ? (
+              <p className="af-use-pattern-node">
+                <span className="datum-mono">{goal.identifier}</span> {goal.statement}
+              </p>
+            ) : (
+              <p className="af-use-pattern-node">{t('usePatternNewGoal')}</p>
+            )}
+            {topFilled !== null && (
+              <PropertyGrid data-values="text">
+                <PropertyRow label={t('usePatternTopStatement')} value={<span data-testid="use-pattern-top">{topFilled}</span>} />
+              </PropertyGrid>
+            )}
+            {goal && topFilled !== null && (
+              <Checkbox
+                label={t('usePatternTakeStatement')}
+                checked={answers.takeStatement}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  change((now) => ({ ...now, takeStatement: checked }));
+                }}
+                data-testid="use-pattern-take"
+              />
+            )}
+          </fieldset>
+
+          {form.parameters.length > 0 && (
+            <fieldset className="af-use-pattern-group" data-testid="use-pattern-parameters">
+              <legend className="datum-field-label">{t('usePatternParameters')}</legend>
+              {form.parameters.map((parameter, index) => (
+                <Field
+                  key={parameter.token}
+                  label={parameter.token}
+                  value={answers.values[parameter.token] ?? ''}
+                  required
+                  autoComplete="off"
+                  autoFocus={index === 0}
+                  toggletip={
+                    parameter.definition ? (
+                      <HelpTip
+                        label={t('usePatternParameterAbout', {
+                          token: parameter.token,
+                        })}
+                        text={parameter.definition}
+                        data-testid="use-pattern-parameter-tip"
+                      />
+                    ) : undefined
+                  }
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    change((now) => ({
+                      ...now,
+                      values: { ...now.values, [parameter.token]: value },
+                    }));
+                  }}
+                  data-testid={`use-pattern-value-${parameter.token}`}
+                />
+              ))}
+            </fieldset>
+          )}
+
+          {form.balls.map((ball) => (
+            <Ball key={ball.element} ball={ball} answers={answers} t={t} change={change} />
+          ))}
+        </div>
+
+        <section className="af-use-pattern-preview" aria-labelledby={previewHeading} data-testid="use-pattern-preview">
+          <h3 id={previewHeading} className="datum-field-label">
+            {t('usePatternPreview')}
+          </h3>
+          {!asked ? (
+            <Status data-testid="use-pattern-unanswered">{t('usePatternNotAnswered')}</Status>
+          ) : failed ? (
+            <p className="af-away-refusal" role="status" data-testid="use-pattern-preview-failed">
+              {t('usePatternPreviewFailed')}
+            </p>
+          ) : current?.kind === 'refused' ? (
+            // Polite: it may follow the answers as they are typed.
+            <p className="af-away-refusal" role="status" data-testid="use-pattern-preview-refused">
+              {refusal(current.code)}
+            </p>
+          ) : current?.kind === 'preview' ? (
+            <PreviewPicture
+              diagram={current.diagram}
+              added={current.added}
+              addedLines={current.addedLines}
+              changed={current.changed}
+              label={t('usePatternPreviewLabel', {
+                count: current.added.length,
+              })}
+            />
+          ) : (
+            <div className="af-preview-picture" aria-busy="true" />
+          )}
+        </section>
+      </div>
+      {/* Beside the actions, out of the answers' scroll: Apply keeps the focus. */}
+      {refused && (
+        <p className="af-away-refusal" role="alert" data-testid="use-pattern-refusal">
+          {refused}
+        </p>
+      )}
+    </Dialog>
+  );
+}
+
+/** One ball's question: a solid ball's list, or a hollow ball's answer. */
+function Ball({
+  ball,
+  answers,
+  t,
+  change,
+}: {
+  ball: FormBall;
+  answers: PatternAnswers;
+  t: T;
+  change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
+}) {
+  const listId = useId();
+  const countId = useId();
+  const statementId = useId();
+  if (ball.kind === 'optional') {
+    return (
+      <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${ball.identifier}`}>
+        <legend className="datum-field-label datum-mono">{ball.identifier}</legend>
+        <p className="af-use-pattern-node">{ball.statement}</p>
+        <SegmentedControl<HollowAnswer>
+          legend={t('usePatternMissingHollow', { identifier: ball.identifier })}
+          options={[
+            { value: 'include', label: t('usePatternInclude') },
+            { value: 'leave', label: t('usePatternLeaveOut') },
+          ]}
+          // None chosen until the user answers (§2:8.2.6).
+          value={answers.hollow[ball.element] ?? ''}
+          onChange={(value) =>
+            change((now) => ({
+              ...now,
+              hollow: { ...now.hollow, [ball.element]: value },
+            }))
+          }
+        />
+      </fieldset>
+    );
+  }
+  const columns = ball.parameters.map((parameter) => parameter.token);
+  const text = answers.lists[ball.element] ?? '';
+  const read = readList(text, columns);
+  const count = read.kind === 'rows' ? read.rows.length : null;
+  return (
+    <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${ball.identifier}`}>
+      <legend className="datum-field-label datum-mono">{ball.identifier}</legend>
+      <p id={statementId} className="af-use-pattern-node">
+        {ball.statement}
+      </p>
+      <div className="af-text-property" data-multiline="">
+        <FieldLabelRow>
+          <label className="af-text-label" htmlFor={listId}>
+            {t('usePatternInstances', { identifier: ball.identifier, columns: columns.join(', ') })}
+          </label>
+          {columns.length > 1 && <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" />}
+        </FieldLabelRow>
+        <textarea
+          id={listId}
+          className="datum-input af-text-input af-use-pattern-list"
+          rows={4}
+          value={text}
+          spellCheck={false}
+          aria-describedby={`${statementId} ${countId}`}
+          aria-invalid={read.kind === 'bad' || undefined}
+          onChange={(event) => {
+            const value = event.target.value;
+            change((now) => ({
+              ...now,
+              lists: { ...now.lists, [ball.element]: value },
+            }));
+          }}
+          data-testid={`use-pattern-list-${ball.identifier}`}
+        />
+        <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-count-${ball.identifier}`}>
+          {read.kind === 'bad' ? (
+            <span className="af-away-refusal">
+              {t('usePatternBadLine', {
+                identifier: ball.identifier,
+                line: read.line,
+              })}
+            </span>
+          ) : (
+            t('usePatternInstanceCount', { count: count ?? 0 })
+          )}
+          {ball.label && (
+            <>
+              {' · '}
+              {t('multiplicity')}: {ball.label}
+            </>
+          )}
+        </p>
+      </div>
+    </fieldset>
+  );
+}

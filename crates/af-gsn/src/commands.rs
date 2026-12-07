@@ -1178,13 +1178,14 @@ fn plan(
         if shown.is_some_and(|element| element.kind() == SacmKind::ArgumentPackageBinding) {
             return Err(Refusal::ContractOwnElement);
         }
-        let shown = shown.filter(|element| element.kind() == SacmKind::ArgumentPackage);
-        // TP14: a pattern package is read only.
+        // TP14: a pattern package, shown as the pattern's diagram, or any
+        // package inside one, is read only.
         if shown
             .is_some_and(|element| af_terms::scope::pattern_package_of(document, element).is_some())
         {
             return Err(Refusal::InPatternPackage);
         }
+        let shown = shown.filter(|element| element.kind() == SacmKind::ArgumentPackage);
         // MX21 (a): a module of modules holds no argument of its own; with
         // none shown, the first that holds no modules takes the goal.
         if shown.is_some_and(crate::view::holds_modules) {

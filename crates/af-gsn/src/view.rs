@@ -2421,6 +2421,77 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
     })
 }
 
+/// The branch of `whole` below the node `top`: `top`, and every node a line
+/// runs down to from one kept, to any depth, with the lines between them,
+/// their ACPs and the descriptions those show, and the nodes' findings. A
+/// challenge is not followed: it runs up, to what it challenges (E5). What
+/// Use pattern… previews (W80): the Goal's branch as the use leaves it.
+/// Empty when `top` is no node of `whole`.
+pub fn branch(whole: &View, top: &str) -> View {
+    if !whole.nodes.iter().any(|node| node.id == top) {
+        return View::default();
+    }
+    let mut kept: HashSet<&str> = HashSet::from([top]);
+    loop {
+        let before = kept.len();
+        for edge in &whole.edges {
+            if !edge.to_relationship
+                && edge.kind != EdgeKind::Challenge
+                && kept.contains(edge.from.as_str())
+            {
+                kept.insert(edge.to.as_str());
+            }
+        }
+        if kept.len() == before {
+            break;
+        }
+    }
+    let edges: Vec<Edge> = whole
+        .edges
+        .iter()
+        .filter(|edge| {
+            !edge.to_relationship
+                && kept.contains(edge.from.as_str())
+                && kept.contains(edge.to.as_str())
+        })
+        .cloned()
+        .collect();
+    let drawn: HashSet<&str> = edges
+        .iter()
+        .map(|edge| edge.relationship.as_str())
+        .collect();
+    let acps: Vec<Acp> = whole
+        .acps
+        .iter()
+        .filter(|acp| drawn.contains(acp.relationship.as_str()))
+        .cloned()
+        .collect();
+    let claims: HashSet<&str> = acps.iter().map(|acp| acp.claim.as_str()).collect();
+    View {
+        nodes: whole
+            .nodes
+            .iter()
+            .filter(|node| kept.contains(node.id.as_str()))
+            .cloned()
+            .collect(),
+        findings: whole
+            .findings
+            .iter()
+            .filter(|finding| kept.contains(finding.element.as_str()))
+            .cloned()
+            .collect(),
+        descriptions: whole
+            .descriptions
+            .iter()
+            .filter(|node| claims.contains(node.id.as_str()))
+            .cloned()
+            .collect(),
+        unplaced: Vec::new(),
+        edges,
+        acps,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Code;

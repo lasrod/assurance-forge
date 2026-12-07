@@ -1,0 +1,248 @@
+// Use pattern… (pattern templates plan, T4: TP10 to TP14; W80, W81 and R35
+// of the mapping record): from a Goal's menu, the empty canvas's or Edit, a
+// pattern file chosen; its dialog asks each parameter once, a list for the
+// solid ball and an explicit answer for the hollow ball, and previews the
+// Goal's branch before anything changes; Apply is one undo step. The copy
+// the use made is listed under Patterns in the Case Explorer and opens as
+// the pattern's diagram, read only.
+
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Page } from '@playwright/test';
+
+const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
+const NOT_A_PATTERN = fileURLToPath(new URL('../../testdata/sacm/sacm_example_core_argument.sacm.xmi', import.meta.url));
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
+const status = (page: Page) => page.getByTestId('status');
+const dialog = (page: Page) => page.getByRole('dialog');
+const counts = async (page: Page) => {
+  const { diagram } = await hook(page);
+  return diagram
+    ? {
+        nodes: diagram.diagram.nodes.length,
+        edges: diagram.diagram.edges.length,
+      }
+    : null;
+};
+
+async function nodeCentre(page: Page, id: string) {
+  const box = (await canvas(page).boundingBox())!;
+  const state = await hook(page);
+  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
+  const view = state.viewport!;
+  return {
+    x: box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX,
+    y: box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY,
+  };
+}
+
+/** A new case: its one Goal, G1. */
+async function newCase(page: Page): Promise<string> {
+  await page.goto('/');
+  await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
+  await expect.poll(() => counts(page), { timeout: 15_000 }).toEqual({ nodes: 1, edges: 0 });
+  return (await hook(page)).diagram!.diagram.nodes[0]!.id;
+}
+
+async function nodeMenu(page: Page, id: string) {
+  const point = await nodeCentre(page, id);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = page.getByRole('menu').first();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** Use pattern… from `id`'s menu, `file` chosen. */
+async function usePattern(page: Page, id: string, file = PATTERN) {
+  const menu = await nodeMenu(page, id);
+  const chooser = page.waitForEvent('filechooser');
+  await menu.getByRole('menuitem', { name: 'Use pattern…' }).click();
+  await (await chooser).setFiles(file);
+  await expect(dialog(page)).toBeVisible();
+}
+
+/** Every answer the fixture asks: the list, the assumption included, two commands. */
+async function answer(page: Page) {
+  await dialog(page).getByLabel('{list}', { exact: true }).fill('the shell’s command table');
+  await dialog(page).getByRole('radio', { name: 'Include' }).check();
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
+}
+
+test('Use pattern… on a Goal asks every answer, previews the branch, and applies as one undo step', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal);
+  await expect(dialog(page)).toHaveAccessibleName('Use pattern Argument over each command');
+  // The pattern's own description, read only.
+  await expect(dialog(page)).toContainText('argument-over-each-command');
+  await expect(dialog(page)).toContainText('1.1');
+  // Nothing answered: no preview, and Apply says what is missing first.
+  await expect(page.getByTestId('use-pattern-unanswered')).toHaveText('Not all answered');
+  const apply = page.getByTestId('use-pattern-apply');
+  await expect(apply).toHaveAttribute('aria-disabled', 'true');
+  await expect(apply).toHaveAccessibleDescription('Give {list} a value');
+  // The first field has the focus.
+  await expect(dialog(page).getByLabel('{list}', { exact: true })).toBeFocused();
+  // The hollow ball has no answer until one is given (GSN v3 §2:8.2.6).
+  await expect(dialog(page).getByRole('radio', { name: 'Include' })).not.toBeChecked();
+  await expect(dialog(page).getByRole('radio', { name: 'Leave out' })).not.toBeChecked();
+  // The Goal keeps its statement unless it takes the pattern's (TP10).
+  await expect(page.getByTestId('use-pattern-take')).not.toBeChecked();
+
+  await dialog(page).getByLabel('{list}', { exact: true }).fill('the shell’s command table');
+  await expect(apply).toHaveAccessibleDescription('Choose whether to include A1');
+  await dialog(page).getByRole('radio', { name: 'Include' }).check();
+  await expect(apply).toHaveAccessibleDescription('List the instances of G2');
+  // A line counts as an instance as it is typed.
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
+  await expect(page.getByTestId('use-pattern-count-G2')).toContainText('2 instances');
+  await expect(page.getByTestId('use-pattern-count-G2')).toContainText('one per command (99)');
+  // The preview: the Goal's branch as the use leaves it, nothing changed yet.
+  const picture = page.getByTestId('use-pattern-picture');
+  await expect(picture).toHaveAttribute('data-nodes', '14');
+  await expect(picture).toHaveAttribute('data-added', '13');
+  await expect(picture).toHaveAccessibleName('Preview: 13 nodes added');
+  expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
+  // Taking the pattern's statement marks G1 as changed too.
+  await page.getByTestId('use-pattern-take').check();
+  await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
+
+  await apply.click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 14, edges: 13 });
+  await expect(status(page)).toContainText('Pattern Argument over each command used.');
+  // G1 stays where it was, selected, and took the pattern's statement.
+  expect((await hook(page)).selected).toBe(goal);
+  // One undo step takes all of it back.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
+});
+
+test('A Goal with support below it cannot take a pattern, and says why', async ({ page }) => {
+  const goal = await newCase(page);
+  const menu = await nodeMenu(page, goal);
+  await menu.getByRole('menuitem', { name: 'Add Strategy' }).click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 1 });
+  const again = await nodeMenu(page, goal);
+  const item = again.getByRole('menuitem', { name: 'Use pattern…' });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription('It has support below it');
+});
+
+test('A file that is not a pattern is refused with why, and another can be chosen', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, NOT_A_PATTERN);
+  await expect(page.getByTestId('use-pattern-refused')).toHaveText(
+    'sacm_example_core_argument.sacm.xmi cannot be used as a pattern. The file is not a pattern file.',
+  );
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByTestId('use-pattern-another').click();
+  await (await chooser).setFiles(PATTERN);
+  await expect(dialog(page)).toHaveAccessibleName('Use pattern Argument over each command');
+  // Escape closes it, and nothing changed.
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
+});
+
+test('A file that cannot be read is refused, and another can be chosen for the same Goal', async ({ page }) => {
+  const goal = await newCase(page);
+  // The browser fails to read the file chosen.
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      File.prototype.arrayBuffer = read;
+      return Promise.reject(new DOMException('gone', 'NotReadableError'));
+    };
+  });
+  await usePattern(page, goal);
+  await expect(page.getByTestId('use-pattern-refused')).toHaveText('pattern-use.sacm.xmi cannot be used as a pattern. Could not read the file.');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByTestId('use-pattern-another').click();
+  await (await chooser).setFiles(PATTERN);
+  await expect(dialog(page)).toHaveAccessibleName('Use pattern Argument over each command');
+  await expect(dialog(page)).toContainText('G1');
+});
+
+test('Edit ▸ Use pattern… is offered on a Goal or the canvas, and not on another node', async ({ page }) => {
+  const goal = await newCase(page);
+  const menu = await nodeMenu(page, goal);
+  await menu.getByRole('menuitem', { name: 'Add Strategy' }).click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 1 });
+  const strategy = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id !== goal)!.id;
+  const editItem = async () => {
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    return page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use pattern…' });
+  };
+  await expect.poll(async () => (await hook(page)).selected).toBe(strategy);
+  let item = await editItem();
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription('Only on a Goal');
+  await page.keyboard.press('Escape');
+  // Nothing selected: a new top-level Goal, which the canvas takes.
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + box.height - 20);
+  await expect.poll(async () => (await hook(page)).selected).toBeNull();
+  item = await editItem();
+  await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+  const chooser = page.waitForEvent('filechooser');
+  await item.click();
+  await (await chooser).setFiles(PATTERN);
+  await expect(dialog(page)).toContainText('A new top-level Goal');
+});
+
+test('The copy is listed under Patterns and opens as the pattern’s diagram, read only', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal);
+  await answer(page);
+  await expect(page.getByTestId('use-pattern-picture')).toHaveAttribute('data-nodes', '14');
+  await page.getByTestId('use-pattern-apply').click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 14, edges: 13 });
+
+  const explorer = page.getByRole('region', { name: 'Case Explorer' });
+  const patterns = explorer.getByRole('treeitem', { name: /^Patterns/ });
+  await expect(patterns).toBeVisible();
+  const copy = explorer.getByRole('treeitem', {
+    name: /^Argument over each command/,
+  });
+  await expect(copy).toContainText('Version 1.1');
+  await copy.click();
+  // The pattern's nine nodes, none of the case's.
+  await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
+  await expect(canvas(page)).toHaveAccessibleName('Pattern Argument over each command, read only');
+  await expect(page.getByTestId('pattern-copy-shown')).toHaveText('Pattern Argument over each command, read only');
+  // Nothing is added there: no menu opens.
+  const { diagram } = await hook(page);
+  const point = await nodeCentre(page, diagram!.diagram.nodes[0]!.id);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  // Its rows are no module of the case: nothing to rename, remove or add beside there.
+  await explorer.getByRole('treeitem', { name: /^ShellArgument/ }).click({ button: 'right' });
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['New Module…', 'New Contract Module…']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  // The case again, from the file's row.
+  await explorer.getByRole('treeitem').first().click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 14, edges: 13 });
+  await expect(page.getByTestId('pattern-copy-shown')).toHaveCount(0);
+});
+
+test('Use pattern… on the empty canvas makes a new top-level Goal', async ({ page }) => {
+  await newCase(page);
+  // A point of the canvas away from G1.
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + box.height - 20, {
+    button: 'right',
+  });
+  const menu = page.getByRole('menu').first();
+  const chooser = page.waitForEvent('filechooser');
+  await menu.getByRole('menuitem', { name: 'Use pattern…' }).click();
+  await (await chooser).setFiles(PATTERN);
+  await expect(dialog(page)).toContainText('A new top-level Goal');
+  // A new Goal takes the pattern's statement: no choice is asked.
+  await expect(page.getByTestId('use-pattern-take')).toHaveCount(0);
+  await answer(page);
+  await expect(page.getByTestId('use-pattern-picture')).toHaveAttribute('data-added', '14');
+  await page.getByTestId('use-pattern-apply').click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 15, edges: 13 });
+});

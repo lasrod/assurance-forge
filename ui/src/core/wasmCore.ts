@@ -125,6 +125,7 @@ const FORWARDED: Record<Forwarded, true> = {
   declareParameter: true,
   patternForm: true,
   usePattern: true,
+  patternPreview: true,
   undo: true,
   redo: true,
   history: true,
@@ -279,6 +280,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     // A page has no command line, and chooses a file with a file input.
     initialFile: async () => null,
     openDialog: null,
+    pickPatternFile: null,
     // The recent files stay on the page, in its IndexedDB, and open
     // through the worker: their bytes are copied to it, kept here.
     recent: createWebRecent(calls.open),

@@ -69,7 +69,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | Choice, with its "m of n" | Not built: a recorded `Choice` type is not used (AF-VIEW-001) | R1 | None [N], gap row 9; decided: an `ArgumentReasoning` with tags named as SACM 2.4's `Join` (PT10) | Kept as foreign XML; its cardinality absent (GSN3-PAT-005, 006) | Pattern plan G5 |
 | Pattern definition and catalogue (§1:3.4) | Partly built: a pattern file, made by File ▸ New Pattern… and known by its abstract root package, with its identifier and version (T1) | R24, W64; `pattern_file.rs` | None: gap row 13; decided: an abstract root `AssuranceCasePackage` and two tags (TP2, TP3) | Absent (AF-PAT-007) | [Pattern templates plan](pattern-templates.md): T1 built; T2, T3, T6 to come |
 | Template argument and instantiation data reference (§1:3.5) | Not built | — | None: gap row 17 | Absent (AF-PAT-005, 006) | Out of the [pattern templates plan](pattern-templates.md) (TP16), its later step |
-| Instantiating a pattern | Not built | — | `abstractForm` (§8.2), named as the way (PT13) | Absent (AF-PAT-010) | [Pattern templates plan](pattern-templates.md), decided: T4, T7 to T10 |
+| Instantiating a pattern | Built from a pattern file, one level of balls: Use pattern… on a Goal or the empty canvas, each parameter and ball answered, previewed, one undo step; the pattern copied into the case, read only | W80, W81, R35; `use_pattern.rs` (af-gsn, af-session, af-api), `use-pattern.spec.ts` | `abstractForm` (§8.2), named as the way (PT13) | Absent (AF-PAT-010) | [Pattern templates plan](pattern-templates.md), decided: T4 done; a ball under a ball T7, then T8 to T10 |
 
 ## Modular Extension (§1:4)
 
@@ -154,7 +154,7 @@ which the modular plan keeps as they are (MX12).
 | A goal of the local argument made or linked as an ACP's confidence argument | Read | ACP plan A9, A10, G7 (decided) |
 | Risk and confidence arguments told apart (AF-ACP-010) | Not built | ACP plan A11, G8 (decided) |
 | Defeated decorator on claims and relationships | Kept | Challenges plan, Defeat, G5 to G8 (decided) |
-| Pattern definitions, templates, instantiation | A pattern file built (T1); the rest not built | [Pattern templates plan](pattern-templates.md), decided; template arguments (§1:3.5) after it |
+| Pattern definitions, templates, instantiation | A pattern file, its description and parameters built (T1 to T3), and its use in a case (T4); the library and a ball under a ball not built | [Pattern templates plan](pattern-templates.md), decided; template arguments (§1:3.5) after it |
 | Statement form checked | Not built | [Statement form plan](gsn-statement-form.md) (decided) |
 | GSN Metamodel files read | Not built | [GSN Metamodel files plan](gsn-metamodel-files.md) (decided) |
 | Undeveloped Strategy; ACP on Solution or Context; defeat of Strategy, Solution or Context | Blocked | None: [blocked by SACM 2.3](#blocked-by-sacm-23), the user decides later |

@@ -218,6 +218,31 @@ pub enum PatternFormResult {
     Refused { code: String },
 }
 
+/// What Use pattern… previews (`Core::pattern_preview`; W80): the Goal's
+/// branch as the use would leave it, laid out, with the nodes the use adds
+/// and the Goal whose statement it changes; or why the use would be
+/// refused, as `Core::use_pattern` refuses it. Nothing of the case changes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PatternPreview {
+    #[serde(rename_all = "camelCase")]
+    Preview {
+        diagram: Box<Diagram>,
+        /// The SACM ids of the nodes the use adds.
+        added: Vec<String>,
+        /// The SACM ids of the relationships of the lines the use adds,
+        /// marked as a proposal's are (PP4).
+        added_lines: Vec<String>,
+        /// The SACM id of the Goal whose statement the use changes, when it
+        /// takes the pattern's (TP10).
+        changed: Vec<String>,
+    },
+    Refused {
+        code: String,
+    },
+}
+
 /// A use of a pattern, as Use pattern… asks it (`Core::use_pattern`; TP10,
 /// TP11).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -688,8 +713,9 @@ pub struct Package {
     pub removal_refusal: Option<String>,
     /// Whether its row opens a diagram (`show_package`): an argument
     /// package with an argument view, which one that holds modules and no
-    /// argument has not (MX21 a), or a contract module the view draws
-    /// (R30).
+    /// argument has not (MX21 a), a contract module the view draws (R30),
+    /// or a pattern package of the case, whose row opens the pattern's
+    /// diagram, read only (TP14).
     pub opens: bool,
     /// Whether it has an architecture view (`show_architecture`; contracts
     /// plan CA9): an argument package that holds modules, mixed or not
@@ -706,9 +732,13 @@ pub struct Package {
     pub inside_refusal: Option<String>,
     /// Whether it is a pattern package of the case, the copy of a pattern a
     /// use made, or inside one (TP14): read only, so nothing is added to,
-    /// renamed in or removed from it (`AF-EDIT-103`), and its rows open no
-    /// diagram of the case.
+    /// renamed in or removed from it (`AF-EDIT-103`). Only the pattern
+    /// package itself opens a diagram: the pattern's, read only.
     pub pattern: bool,
+    /// For a pattern package of the case, the version of the pattern it is
+    /// a copy of (TP14), which tells two copies of one pattern apart; null
+    /// for every other package.
+    pub pattern_version: Option<String>,
 }
 
 // ===== The render model =====
@@ -3547,6 +3577,7 @@ pub fn typescript() -> String {
         FormParameter::decl(&cfg),
         FormBall::decl(&cfg),
         PatternFormResult::decl(&cfg),
+        PatternPreview::decl(&cfg),
         PatternUseAsk::decl(&cfg),
         PatternValue::decl(&cfg),
         PatternBall::decl(&cfg),

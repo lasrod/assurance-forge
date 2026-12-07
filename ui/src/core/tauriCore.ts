@@ -49,6 +49,8 @@ import type {
   TermUses,
   SaveResult,
   PatternFormResult,
+  PatternPreview,
+  PickedPattern,
 } from './Core';
 import { StartError, type FontBytes } from './start';
 
@@ -231,6 +233,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     declareParameter: (token, definition, newPackageName) => invoke<EditResult>('declare_parameter', { token, definition, newPackageName }),
     patternForm: (text) => invoke<PatternFormResult>('pattern_form', { text }),
     usePattern: (text, ask, revision) => invoke<EditResult>('use_pattern', { text, ask, revision }),
+    patternPreview: (text, ask) => invoke<PatternPreview>('pattern_preview', { text, ask }),
+    pickPatternFile: () => invoke<PickedPattern | null>('pick_pattern_file'),
     undo: () => invoke<EditResult>('undo'),
     redo: () => invoke<EditResult>('redo'),
     history: () => invoke<History>('history'),

@@ -1246,6 +1246,16 @@ impl WasmCore {
         json(&self.core.pattern_form(text))
     }
 
+    /// What the use of the pattern whose file text is `text` that `ask`
+    /// (`PatternUseAsk` as JSON) says would leave (W80): `PatternPreview`
+    /// as JSON. Nothing of the case changes.
+    #[wasm_bindgen(js_name = patternPreview)]
+    pub fn pattern_preview(&mut self, text: &str, ask: &str) -> Result<String, JsError> {
+        let ask: af_api::contract::PatternUseAsk =
+            serde_json::from_str(ask).map_err(|_| JsError::new("core-serialize"))?;
+        json(&self.core.pattern_preview(text, &ask))
+    }
+
     /// Uses the pattern whose file text is `text` in the open case as `ask`
     /// (`PatternUseAsk` as JSON) says, as asked at `revision` (W80, W81).
     /// `EditResult` as JSON.
