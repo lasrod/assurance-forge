@@ -10,6 +10,9 @@
 //   --bundles   the formats, comma separated; by default nsis on Windows,
 //               app,dmg on macOS, appimage,deb on Linux
 //
+// Over SSH on macOS, set CI=true: the bundler then skips laying out the
+// .dmg's Finder window, which needs a logged-in session to script.
+//
 // Steps: af-mcp built for release; staged in target/packages as the
 // bundler wants an external binary, named with the target triple; the
 // bundle and the plugin made around it by `cargo xtask distribution`, in

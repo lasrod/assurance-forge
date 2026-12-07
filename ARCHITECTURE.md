@@ -871,6 +871,22 @@ qualifies (#805); and that af-mcp on a file reads every case in English
 (#806). 43 to 57% of each pass reviewer's packet is the other passes'
 guidelines (#807).
 
+**The packages tried** (#793, 7 December 2026). On Windows the NSIS
+installer (22.8 MiB) installed silently into a scratch folder, for the user
+alone: `af-desktop.exe`, `af-mcp.exe`, the notices, and `agents/` with the
+`.mcpb` and `claude-code/`. Driven over WebView2's debugging port, the
+installed application's dialog found af-mcp beside it and showed both
+buttons; Show the plugin opened its folder, and Open the bundle, with no
+program set for `.mcpb` on that machine, brought up Windows' Open with
+while the window stayed live. The installed af-mcp answered `initialize`
+and `tools/list`, and the uninstaller removed the folder. CI does the same
+on a pull request that touches what the packages hold. On macOS (Apple
+silicon) the `.app` (57.5 MiB) and the `.dmg` (19.2 MiB) were made, ad hoc
+signed by the linker only; af-mcp is in `Contents/MacOS` and answered
+`initialize`, and `agents/` is in `Contents/Resources`. Over SSH the `.dmg`
+needs `CI=true`, as the Finder's layout of its window cannot be scripted
+there. A translocated application and the Linux packages were not tried.
+
 | Left out or left open | Where it goes |
 |---|---|
 | Signed packages: the certificate, the keys and notarisation; the Linux packages, configured and not yet built or tried on Linux, where the AppImage's tools may refuse an icon that is not square (`assets/icon.png` is 624 by 647); MSI, which wants a numeric version | The release plan's packages ("Packages from the Tauri bundler"), with publishing |
