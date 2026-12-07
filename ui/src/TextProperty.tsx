@@ -7,6 +7,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabelRow } from './design';
+import { editShortcut } from './shortcuts';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 
 export interface TextPropertyProps {
@@ -100,16 +101,22 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     // While an input method is composing, Enter and Escape are its own.
     if (event.nativeEvent.isComposing) return;
+    // The text as it stands: one applied or on its way, not an older answer's.
+    const current = standing(pending.current, applied.current, value);
+    const typed = draft !== current || refused;
     if (event.key === 'Escape') {
-      // The text as it stands: one applied or on its way, not an older answer's.
-      const current = standing(pending.current, applied.current, value);
       // Nothing to put back: the key goes on, to the panel (#861).
-      if (draft === current && !refused) return;
+      if (!typed) return;
       event.preventDefault();
       event.stopPropagation();
       // The focus stays in the field, so a screen reader still has it (#861).
       setDraft(current);
       setRefused(false);
+    } else if (!typed && editShortcut(event.nativeEvent) !== null) {
+      // Nothing typed since the text was put back or applied: the browser's
+      // own undo has nothing of the user's to take back, and in Chromium and
+      // WebKit it would bring back text the field had set aside (#861).
+      event.preventDefault();
     } else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       commit();

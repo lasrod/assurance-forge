@@ -8,6 +8,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isMac } from './shortcuts';
 import type { TextOutcome } from './textDraft';
 import { TextProperty } from './TextProperty';
 
@@ -66,6 +67,15 @@ async function escape(field: HTMLElement) {
   return event;
 }
 
+async function undo(field: HTMLElement) {
+  let event!: KeyboardEvent;
+  await act(async () => {
+    event = new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: !isMac(), metaKey: isMac(), bubbles: true, cancelable: true });
+    field.dispatchEvent(event);
+  });
+  return event;
+}
+
 async function leave(field: HTMLElement) {
   await act(async () => {
     field.blur();
@@ -95,6 +105,14 @@ describe('Escape in a text field', () => {
     expect(second.defaultPrevented).toBe(false);
     expect(panelKeys).toEqual(['Escape']);
     expect(document.activeElement).toBe(field);
+  });
+
+  it('keeps the browser’s own undo from bringing back what Escape set aside, and leaves it to typing', async () => {
+    const field = show();
+    await type(field, 'Not kept');
+    expect((await undo(field)).defaultPrevented).toBe(false);
+    await escape(field);
+    expect((await undo(field)).defaultPrevented).toBe(true);
   });
 
   it('applies nothing when the field is left after Escape', async () => {

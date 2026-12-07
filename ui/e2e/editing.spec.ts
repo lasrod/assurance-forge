@@ -418,8 +418,13 @@ test('Element Properties changes an element’s ID, name and description; each i
   await name.press('Escape');
   await expect(name).toHaveValue('Braking is safe');
   await expect(name).toBeFocused();
+  // The browser's own undo does not bring back what Escape set aside
+  // (Chromium and WebKit made it 'Braking is safeBraking is safe').
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(name).toHaveValue('Braking is safe');
   await name.press('Enter');
-  // A second Escape has nothing to put back, and the focus stays.
+  // A second Escape has nothing to put back, and the focus stays. That the
+  // key goes on to the panel is checked in TextProperty.test.tsx.
   await name.press('Escape');
   await expect(name).toBeFocused();
   expect((await hook(page)).revision).toBe(4);
