@@ -5,7 +5,7 @@
 // (e2e/interactive-export.spec.ts).
 
 // It reads its folder from disk, under Node: the tests have Node's types
-// (tsconfig.test.json), the interface's own code does not (tsconfig.json).
+// (tsconfig.test.json), the interface's own code does not (tsconfig.app.json).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
