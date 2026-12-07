@@ -1390,7 +1390,16 @@ impl Core {
                 let at = rows
                     .iter()
                     .position(|row| row.id == from && !row.reference)
-                    .ok_or_else(|| refused(af_review::NODE_UNKNOWN, vec![from.to_owned()]))?;
+                    .ok_or_else(|| {
+                        // An ACP's description is in no outline (R17).
+                        self.open.as_ref().map_or_else(
+                            || refused(af_review::NODE_UNKNOWN, vec![from.to_owned()]),
+                            |open| {
+                                let refusal = af_review::not_a_node(&open.view, from);
+                                Refusal::new(refusal.code, refusal.arguments)
+                            },
+                        )
+                    })?;
                 (at, rows[at].level.saturating_sub(1))
             }
         };

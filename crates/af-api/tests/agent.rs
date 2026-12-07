@@ -1257,13 +1257,24 @@ fn a_description_reads_no_finding_the_review_holds_on_its_id() {
     else {
         panic!("review");
     };
-    assert!(
-        review
-            .findings
-            .iter()
-            .any(|finding| finding.node.id == "ACP1"),
-        "{:?}",
-        review.findings
+    let id = review
+        .findings
+        .iter()
+        .find(|finding| finding.node.id == "ACP1")
+        .map(|finding| finding.id.clone())
+        .unwrap_or_else(|| panic!("{:?}", review.findings));
+    // Orphaned, as one whose node is gone: confirming it, or citing other
+    // guidelines, is refused as for a node the case lacks (AF-REVIEW-001),
+    // which the interface words so; it is resolved or removed.
+    let refused = |result: af_api::contract::ReviewResult| match result {
+        af_api::contract::ReviewResult::Refused { code, arguments } => (code, arguments),
+        other => panic!("{other:?}"),
+    };
+    let gone = ("AF-REVIEW-001".to_owned(), vec!["ACP1".to_owned()]);
+    assert_eq!(refused(core.confirm_finding(&id)), gone);
+    assert_eq!(
+        refused(core.edit_finding(&id, &guidelines[1..2], "Vague.", None, AT)),
+        gone
     );
 }
 
@@ -1290,6 +1301,19 @@ fn an_acps_description_has_no_packet_and_takes_no_finding() {
     assert_eq!(said(refusal(&mut core, packet("ACP1"))), forty);
     assert_eq!(
         said(refusal(&mut core, packet("nothing"))),
+        ("AF-REVIEW-001".to_owned(), vec!["nothing".to_owned()])
+    );
+    // No outline row is a description (R17): the tree from one is refused
+    // with the same code.
+    let tree = |from: &str| {
+        Request::ArgumentTree(TreeRequest {
+            from: Some(from.to_owned()),
+            ..TreeRequest::default()
+        })
+    };
+    assert_eq!(said(refusal(&mut core, tree("ACP1"))), forty);
+    assert_eq!(
+        said(refusal(&mut core, tree("nothing"))),
         ("AF-REVIEW-001".to_owned(), vec!["nothing".to_owned()])
     );
 

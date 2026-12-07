@@ -3167,8 +3167,8 @@ fn read_case(client: &mut Client, case: &str, seen: &mut Seen) -> Probe {
     });
     // Read once a case is open: before, it has no nodes.
     let (claims, descriptions) = match seen.claims.get(case) {
+        _ if nodes.is_empty() => (Vec::new(), Vec::new()),
         Some(read) => read.clone(),
-        None if nodes.is_empty() => (Vec::new(), Vec::new()),
         None => {
             let read = acp_claims(client, &nodes, seen);
             seen.claims.insert(case.to_owned(), read.clone());

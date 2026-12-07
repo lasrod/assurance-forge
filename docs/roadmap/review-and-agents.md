@@ -153,12 +153,12 @@ record on its local agent bridge and MCP companion, and its live tests):
 **Status: decided by the user on 7 December 2026**, with the
 recommendations below accepted as proposed (AD1 to AD6). The build's
 steps 1 to 3 are built (7 December 2026); step 4 is done, the issue filed
-as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) once the user approved its text; step 5 waits on a live run. "What happens now"
-is as it was before the build. The user's condition: "later on we need to do proper testing to
+as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) once the user approved its text; step 5 waits on a live run. "Before the build"
+says what the build replaced. The user's condition: "later on we need to do proper testing to
 see if anything needs further adjustments": the build's last step is a
 live review that checks it.
 
-### What happens now
+### Before the build (#847)
 
 Add ACP's first choice (W34, the ACP plan's A3) writes a *description*: a
 `Claim` tagged `assuranceForge.gsn.acp` = `description` that only `metaClaim`
