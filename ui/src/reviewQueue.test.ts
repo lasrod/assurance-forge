@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
-import { coverage, doneCount, marksByNode, queue, waitingCounts, type QueueOptions } from './reviewQueue';
+import { checkedByNode, coverage, doneCount, queue, waitingCounts, type QueueOptions } from './reviewQueue';
 import { requestProgress } from './reviewRequest';
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
@@ -41,7 +41,17 @@ const proposal = (id: string, more: Partial<ReviewProposal> = {}): ReviewProposa
   }) as ReviewProposal;
 
 const mark = (node: string, state: 'current' | 'stale' = 'current', more: Partial<ReviewMark> = {}): ReviewMark =>
-  ({ node: { id: node, identifier: node, kind: 'goal' }, pass: 'wording', by: null, client: 'Claude Code', at: 0, sccgVersion: '0.11.0', state: { state }, profile: 'claim', ...more }) as ReviewMark;
+  ({
+    node: { id: node, identifier: node, kind: 'goal' },
+    pass: 'wording',
+    by: null,
+    client: 'Claude Code',
+    at: 0,
+    sccgVersion: '0.11.0',
+    state: state === 'stale' ? { state, changes: [{ change: 'statement' }] } : { state },
+    profile: 'claim',
+    ...more,
+  }) as ReviewMark;
 
 const review = (findings: ReviewFinding[], proposals: ReviewProposal[], marks: ReviewMark[] = []): Review =>
   ({ revision: 1, sccgVersion: '0.11.0', findings, proposals, open: null, marks }) as Review;
@@ -122,55 +132,106 @@ describe('counts', () => {
 });
 
 describe('coverage', () => {
-  // A profile with no passes: checked at its first filing (RP2).
-  const passless = (profile: string) => (profile === 'claim' ? [] : null);
+  // A profile of one pass, `wording`.
+  const onePass = (profile: string) => (profile === 'claim' ? ['wording'] : null);
+  const inWording = { pass: 'wording' } as const;
 
   it('counts the elements checked, those with findings and those changed since', () => {
     const shown = review(
-      [finding('F1', 'G2'), finding('F2', 'G3', { state: { state: 'stale', changes: [{ change: 'statement' }] } }), finding('F3', 'G9', { state: { state: 'orphaned' } })],
+      [
+        finding('F1', 'G2', inWording),
+        finding('F2', 'G3', { ...inWording, state: { state: 'stale', changes: [{ change: 'statement' }] } }),
+        finding('F3', 'G9', { ...inWording, state: { state: 'orphaned' } }),
+      ],
       [],
       [mark('G1'), mark('G2', 'stale'), mark('G9')],
     );
-    expect(coverage(shown, ['G1', 'G2', 'G3', 'G4'], passless)).toEqual({ elements: 4, checked: 3, checkedNodes: new Set(['G1', 'G2', 'G3']), withFindings: 2, changedSince: 2 });
+    const covered = coverage(shown, ['G1', 'G2', 'G3', 'G4'], onePass);
+    expect({ ...covered, nodes: [...covered.nodes.keys()] }).toEqual({ elements: 4, checked: 3, nodes: ['G1', 'G2', 'G3'], withFindings: 2, changedSince: 2 });
   });
 
-  // #850: "checked" means one thing. A claim's four passes must all have
-  // filed, as the request strip and the diagram count it (RP2).
+  // #850: "checked" means one thing in the Review tab, the request strip and
+  // the diagram (which draws the strip's): every pass of the node's profile
+  // now filed since the node was last asked for, or since the review began.
+  const passes = ['wording', 'scope', 'support', 'context'];
+  const fourPasses = (profile: string) => (profile === 'claim_review' ? passes : profile === 'evidence_review' ? [] : null);
+  const order = ['G1', 'G3', 'Sn1', 'N1'];
+  const requestNodes = [
+    { id: 'G3', profile: 'claim_review', passes },
+    { id: 'Sn1', profile: 'evidence_review', passes: [] },
+  ];
+  const claim = { profile: 'claim_review' } as const;
+  const request = (id: string, nodes: string[], at: number, status: Review['requests'][number]['status'] = { status: 'active' }) =>
+    ({ id, scope: 'element', nodes, by: null, at, status }) as Review['requests'][number];
+  const both = (findings: ReviewFinding[], marks: ReviewMark[], requests: Review['requests'] = [], at = 0) => {
+    const shown = { ...review(findings, [], marks), requestNodes, requests } as Review;
+    return { tab: coverage(shown, order, fourPasses).checked, strip: requestProgress({ nodes: ['G3', 'Sn1'], at }, shown).checked.size };
+  };
+  const one = [finding('F1', 'G3', { ...claim, pass: 'wording' })];
+  const all = [...one, finding('F2', 'G3', { ...claim, pass: 'support' })];
+  const marks = [mark('G3', 'current', { ...claim, pass: 'scope' }), mark('G3', 'current', { ...claim, pass: 'context' })];
+
   it('counts a node checked only once every pass of its profile has filed, as the request strip does', () => {
-    const passes = ['wording', 'scope', 'support', 'context'];
-    const fourPasses = (profile: string) => (profile === 'claim_review' ? passes : profile === 'evidence_review' ? [] : null);
-    const order = ['G1', 'G3', 'Sn1', 'N1'];
-    const requestNodes = [
-      { id: 'G3', profile: 'claim_review', passes },
-      { id: 'Sn1', profile: 'evidence_review', passes: [] },
-    ];
-    const both = (findings: ReviewFinding[], marks: ReviewMark[]) => {
-      const shown = { ...review(findings, [], marks), requestNodes } as Review;
-      return { tab: coverage(shown, order, fourPasses).checked, strip: requestProgress({ nodes: ['G3', 'Sn1'], at: 0 }, shown).checked.size };
-    };
-    const claim = { profile: 'claim_review' } as const;
     // One finding in one pass of G3's four: being checked, not checked (the issue's case).
-    const one = [finding('F1', 'G3', { ...claim, pass: 'wording' })];
     expect(both(one, [])).toEqual({ tab: 0, strip: 0 });
     // Three passes more, two marked and one with a finding: checked.
-    const all = [...one, finding('F2', 'G3', { ...claim, pass: 'support' })];
-    const marks = [mark('G3', 'current', { ...claim, pass: 'scope' }), mark('G3', 'current', { ...claim, pass: 'context' })];
     expect(both(all, marks)).toEqual({ tab: 1, strip: 1 });
     // A profile without passes: at its first filing.
     expect(both(all, [...marks, mark('Sn1', 'current', { profile: 'evidence_review', pass: null })])).toEqual({ tab: 2, strip: 2 });
-    // A node with no profile is never checked; nor one whose passes are not known yet.
-    expect(coverage(review([finding('F3', 'N1', { profile: null })], []), order, fourPasses).checked).toBe(0);
-    expect(coverage(review(all, [], marks), order, () => null).checked).toBe(0);
+    // A node with no profile is never checked.
+    expect(coverage(review([finding('F3', 'N1', { profile: null })], []), order, fourPasses).nodes.size).toBe(0);
     // The passes the core gives with the request count before the catalogue is read, as the strip's do.
-    expect(coverage({ ...review(all, [], marks), requestNodes } as Review, order, () => null).checkedNodes).toEqual(new Set(['G3']));
+    expect(coverage({ ...review(all, [], marks), requestNodes } as Review, order, () => null).checked).toBe(1);
   });
 
-  it('lists the marks by element in the argument order', () => {
-    const shown = review([], [], [mark('G3'), mark('G1'), mark('G3'), mark('G9')]);
-    expect(marksByNode(shown, ['G1', 'G2', 'G3'], null).map((each) => [each.node, each.marks.length])).toEqual([
-      ['G1', 1],
-      ['G3', 2],
+  it('counts only what was filed since the node was last asked for, as the strip and the diagram do', () => {
+    const at = (time: number) => ({ filedAt: time });
+    const r1 = [finding('F1', 'G3', { ...claim, pass: 'wording', ...at(1100) }), finding('F2', 'G3', { ...claim, pass: 'support', ...at(1100) })];
+    const r1Marks = [mark('G3', 'current', { ...claim, pass: 'scope', at: 1200 }), mark('G3', 'current', { ...claim, pass: 'context', at: 1200 })];
+    // R1 asked for G3 at 1000 and checked it.
+    expect(both(r1, r1Marks, [request('R1', ['G3'], 1000)], 1000)).toEqual({ tab: 1, strip: 1 });
+    // R2 asks for G3 again at 2000: what R1 filed is not R2's, in either.
+    const asked = [request('R1', ['G3'], 1000, { status: 'replaced', at: 2000 }), request('R2', ['G3'], 2000)];
+    expect(both(r1, r1Marks, asked, 2000)).toEqual({ tab: 0, strip: 0 });
+    // One pass since: being checked in the tab, not checked in either.
+    const since = [...r1, finding('F3', 'G3', { ...claim, pass: 'wording', ...at(2100) })];
+    expect(both(since, r1Marks, asked, 2000)).toEqual({ tab: 0, strip: 0 });
+    expect(coverage({ ...review(since, [], r1Marks), requestNodes, requests: asked } as Review, order, fourPasses).nodes.get('G3')?.check).toBe('being');
+    // A node never asked for counts from the start of the review.
+    expect(coverage({ ...review(all, [], marks), requestNodes, requests: [request('R1', ['Sn1'], 5000)] } as Review, order, fourPasses).checked).toBe(1);
+  });
+
+  it('leaves out what was filed under the node’s earlier role, or in a pass its profile no longer has', () => {
+    const role: Pick<ReviewFinding, 'state'> = { state: { state: 'stale', changes: [{ change: 'role' }] } };
+    const pass: Pick<ReviewFinding, 'state'> = { state: { state: 'stale', changes: [{ change: 'pass' }] } };
+    // A claim's four passes, one of them filed before the node's role changed.
+    expect(both([finding('F1', 'G3', { ...claim, pass: 'wording', ...role }), all[1]], marks)).toEqual({ tab: 0, strip: 0 });
+    expect(both([finding('F1', 'G3', { ...claim, pass: 'wording', ...pass }), all[1]], marks)).toEqual({ tab: 0, strip: 0 });
+    // A pass the profile does not have.
+    expect(both([finding('F1', 'G3', { ...claim, pass: 'gone' }), all[1]], marks)).toEqual({ tab: 0, strip: 0 });
+    // A profile with no passes: only a filing made under it, in no pass.
+    const evidence = { profile: 'evidence_review' } as const;
+    expect(both([], [mark('Sn1', 'current', { ...evidence, pass: 'wording' })])).toEqual({ tab: 0, strip: 0 });
+    expect(both([], [mark('Sn1', 'current', { ...evidence, pass: null, ...role })])).toEqual({ tab: 0, strip: 0 });
+    expect(both([], [mark('Sn1', 'current', { ...evidence, pass: null })])).toEqual({ tab: 1, strip: 1 });
+  });
+
+  it('says the count is unknown while an element’s passes are not, and does not call it being checked', () => {
+    const covered = coverage(review(all, [], marks), order, () => null);
+    expect(covered.checked).toBeNull();
+    expect(covered.nodes.get('G3')?.check).toBe('unknown');
+  });
+
+  it('lists the elements checked and being checked, by findings alone too, in the argument order', () => {
+    const findingsOnly = passes.map((each, index) => finding(`F${index}`, 'G3', { ...claim, pass: each }));
+    const shown = review([...findingsOnly, finding('F9', 'G1', { ...claim, pass: 'scope' })], [], [mark('Sn1', 'current', { profile: 'evidence_review', pass: null })]);
+    const covered = coverage(shown, order, fourPasses);
+    expect(covered.checked).toBe(2);
+    expect(checkedByNode(covered, order, null).map((each) => [each.node, each.check, each.findings.length, each.marks.length])).toEqual([
+      ['G1', 'being', 1, 0],
+      ['G3', 'checked', 4, 0],
+      ['Sn1', 'checked', 0, 1],
     ]);
-    expect(marksByNode(shown, ['G1', 'G2', 'G3'], 'G1').map((each) => each.node)).toEqual(['G1']);
+    expect(checkedByNode(covered, order, 'G3').map((each) => each.node)).toEqual(['G3']);
   });
 });

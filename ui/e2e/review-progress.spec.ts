@@ -173,6 +173,21 @@ test('the Review tab’s Checked counts as the request strip does (#850)', async
   await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 1 of 12 elements · with findings: 1 · changed since: 0');
   await expect(listed.first()).not.toContainText('being checked');
   await page.screenshot({ path: test.info().outputPath('checked-agrees.png') });
+
+  // Asked for again (R2): what R1 filed is not R2's, so G3 is checked in
+  // none of the three until every pass files again.
+  await page.getByTestId('element-review-ask').click();
+  await expect(page.getByTestId('ask-review-replaces')).toHaveText('Replaces R1.');
+  await page.getByTestId('ask-review-ask').click();
+  await expect(page.getByTestId('ask-review-ask')).toHaveCount(0);
+  await expect(strip(page)).toContainText('Review request R2');
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
+  await expect(checkedFilter('Checked 0/12')).toBeVisible();
+  await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 0 of 12 elements · with findings: 1 · changed since: 0');
+  await expect(listed).toHaveCount(0);
+  await expect(page.getByTestId('review-panel')).toContainText('No element has been checked yet.');
+  await expect.poll(async () => (await hook(page)).requested).toEqual({ nodes: ['G3'], checked: [] });
+  await page.screenshot({ path: test.info().outputPath('checked-agrees-r2.png') });
 });
 
 test('Cancel review acts at once while nothing is picked up, and says so', async ({ page }) => {

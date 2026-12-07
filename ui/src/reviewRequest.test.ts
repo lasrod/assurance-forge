@@ -62,9 +62,9 @@ describe('what a request covers, and how far it has come (DL16)', () => {
   });
 
   const element = (id: string) => ({ id, identifier: id, kind: 'goal' as const });
-  const mark = (node: string, at: number, pass: string | null = null) => ({ node: element(node), at, pass }) as Review['marks'][number];
+  const mark = (node: string, at: number, pass: string | null = null) => ({ node: element(node), at, pass, state: { state: 'current' }, profile: null }) as Review['marks'][number];
   const finding = (node: string, filedAt: number, pass: string | null = null, cited: number | null = null) =>
-    ({ node: element(node), filedAt, pass, stillApplies: cited === null ? null : { at: cited, by: null, client: null } }) as Review['findings'][number];
+    ({ node: element(node), filedAt, pass, state: { state: 'current' }, profile: null, stillApplies: cited === null ? null : { at: cited, by: null, client: null } }) as Review['findings'][number];
   // G2 a claim of four passes; Sn1 and C1 of profiles with none; N1 a neutral node, with no profile.
   const CLAIM = ['p1', 'p2', 'p3', 'p4'];
   const requestNodes: Review['requestNodes'] = [
@@ -137,7 +137,7 @@ describe('the state of a review request, derived from the review and the calls h
     requestProgress(ask, {
       requestNodes,
       marks: [],
-      findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, stillApplies: null }) as unknown as Review['findings'][number]),
+      findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, state: { state: 'current' }, profile: null, stillApplies: null }) as unknown as Review['findings'][number]),
     });
   const link = (more: Partial<AgentsLinkState> = {}): AgentsLinkState => ({ on: true, listening: true, pairing: null, paired: false, calls: [], ...more });
 

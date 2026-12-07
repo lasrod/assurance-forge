@@ -93,59 +93,122 @@ export interface RequestProgress {
   lastFiled: number | null;
 }
 
-type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'>;
+type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'> & Partial<Pick<Review, 'requests'>>;
+
+/** Where a node's check stands: every pass filed, some, or its passes not known yet. */
+export type NodeCheck = 'checked' | 'being' | 'unknown';
+
+/** A node's check, with the findings and marks that count towards it. */
+export interface NodeChecked {
+  check: NodeCheck;
+  marks: Array<Review['marks'][number]>;
+  findings: Array<Review['findings'][number]>;
+}
+
+/** A filing's state against the case as it is: a finding's or a mark's. */
+type FiledState = Review['marks'][number]['state'];
 
 /**
- * Whether a node is checked (RP2 of docs/roadmap/review-progress.md), its
- * profile having `passes` and `filed` being the passes filed on it (null
- * for a profile with none): every pass has filed, or, for a profile with
- * no passes, anything has. The one rule "checked" means, in the request
- * strip, the status bar, the diagram and the Review tab's Checked filter.
+ * Whether a filing in `pass` counts towards its node's check, the node's
+ * profile now having `passes` (null while they are not known): made under
+ * that profile, so its role has not changed since, in a pass it still has.
+ * A profile with no passes counts only a filing in none.
  */
-export function allPassesFiled(passes: readonly string[], filed: ReadonlySet<string | null> | undefined): boolean {
-  if (!filed || filed.size === 0) return false;
-  return passes.every((pass) => filed.has(pass));
+function counts(state: FiledState, pass: string | null, passes: readonly string[] | null): boolean {
+  if (state.state === 'orphaned') return false;
+  if (state.state === 'stale' && state.changes.some((change) => change.change === 'role' || change.change === 'pass')) return false;
+  if (passes === null) return true;
+  return passes.length === 0 ? pass === null : pass !== null && passes.includes(pass);
 }
 
 /**
- * How far `ask` has come (RP2 of docs/roadmap/review-progress.md): a node
- * is checked once every pass of its profile has filed since the request
- * was made, by anyone: a finding in the pass, a citation of an earlier
- * finding in it (MF18), or the pass marked as having found nothing. A
- * profile with no passes is checked at its first finding or mark. A node
- * with no profile (a neutral node, or one no longer in the case) is left
- * out, since no packet is of it. The passes come from the core with the
- * review (`requestNodes`): until it has said them, a node is not counted.
+ * Each node's check (RP2 of docs/roadmap/review-progress.md, as #850 reads
+ * it), for the nodes with a filing that counts: a node is checked when every
+ * pass of its profile now has filed since the node was last asked for in a
+ * review request, or since the review began if it never was; filed by
+ * anyone: a finding in the pass, a citation of an earlier finding in it
+ * (MF18), or the pass marked as having found nothing. A filing made under
+ * the node's earlier role, or in a pass its profile no longer has, does not
+ * count. A node with no profile (a neutral node, or one no longer in the
+ * case) is left out. A profile's passes are those the core gives with the
+ * active request (`requestNodes`), else `passesOf`'s, from the SCCG
+ * catalogue; while neither has them, the node's check is `unknown`.
+ *
+ * The one rule "checked" means: in the request strip, the status bar, the
+ * diagram and the Review tab's Checked filter. `asked` adds requests the
+ * review does not yet hold.
+ */
+export function nodeChecks(
+  review: Progressed | null,
+  passesOf: (profile: string) => readonly string[] | null,
+  asked: ReadonlyArray<Pick<ReviewAsk, 'nodes' | 'at'>> = [],
+): Map<string, NodeChecked> {
+  // When each node was last asked for.
+  const since = new Map<string, number>();
+  for (const request of [...(review?.requests ?? []), ...asked]) {
+    for (const node of request.nodes) since.set(node, Math.max(since.get(node) ?? request.at, request.at));
+  }
+  const requested = new Map((review?.requestNodes ?? []).map((node) => [node.id, node]));
+  const known = new Map((review?.requestNodes ?? []).flatMap((node) => (node.profile === null ? [] : [[node.profile, node.passes] as const])));
+  // Each node's profile now: the core's for a requested node, else as its filings say it.
+  const profiles = new Map<string, string | null>();
+  for (const filing of [...(review?.marks ?? []), ...(review?.findings ?? [])]) {
+    if (!profiles.has(filing.node.id)) profiles.set(filing.node.id, requested.get(filing.node.id)?.profile ?? filing.profile);
+  }
+  const passesOfNode = (node: string): readonly string[] | null => {
+    const profile = profiles.get(node) ?? null;
+    return profile === null ? null : (known.get(profile) ?? passesOf(profile));
+  };
+  const filedOn = new Map<string, { passes: Set<string | null>; marks: NodeChecked['marks']; findings: NodeChecked['findings'] }>();
+  const filed = (node: string, state: FiledState, pass: string | null, at: number) => {
+    if ((profiles.get(node) ?? null) === null || at < (since.get(node) ?? -Infinity) || !counts(state, pass, passesOfNode(node))) return null;
+    let these = filedOn.get(node);
+    if (!these) filedOn.set(node, (these = { passes: new Set(), marks: [], findings: [] }));
+    these.passes.add(pass);
+    return these;
+  };
+  for (const mark of review?.marks ?? []) filed(mark.node.id, mark.state, mark.pass, mark.at)?.marks.push(mark);
+  for (const finding of review?.findings ?? []) {
+    // Filed since, or cited since as still applying (MF18).
+    const these =
+      filed(finding.node.id, finding.state, finding.pass, finding.filedAt) ??
+      (finding.stillApplies ? filed(finding.node.id, finding.state, finding.pass, finding.stillApplies.at) : null);
+    these?.findings.push(finding);
+  }
+  const checks = new Map<string, NodeChecked>();
+  for (const [node, { passes: these, marks, findings }] of filedOn) {
+    const passes = passesOfNode(node);
+    checks.set(node, { check: passes === null ? 'unknown' : passes.every((pass) => these.has(pass)) ? 'checked' : 'being', marks, findings });
+  }
+  return checks;
+}
+
+/**
+ * How far `ask` has come: of its nodes with a profile, those checked and
+ * those being checked, by `nodeChecks`; and what was filed on them since it
+ * was made. The passes come from the core with the review (`requestNodes`):
+ * until it has said them, a node is not counted.
  */
 export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Progressed | null): RequestProgress {
   // Only a node with a profile is reviewed.
   const passes = new Map((review?.requestNodes ?? []).filter((node) => node.profile !== null).map((node) => [node.id, node]));
-  // The passes filed on each node since the request: null for a profile with none.
-  const filedOn = new Map<string, Set<string | null>>();
   let findings = 0;
   let lastFiled: number | null = null;
-  const filed = (node: string, pass: string | null, at: number) => {
+  const filed = (node: string, at: number) => {
     if (at < ask.at || !passes.has(node)) return;
-    let set = filedOn.get(node);
-    if (!set) filedOn.set(node, (set = new Set()));
-    set.add(pass);
     lastFiled = Math.max(lastFiled ?? at, at);
   };
-  for (const mark of review?.marks ?? []) filed(mark.node.id, mark.pass, mark.at);
+  for (const mark of review?.marks ?? []) filed(mark.node.id, mark.at);
   for (const finding of review?.findings ?? []) {
     if (finding.filedAt >= ask.at && passes.has(finding.node.id)) findings += 1;
-    filed(finding.node.id, finding.pass, finding.filedAt);
-    if (finding.stillApplies) filed(finding.node.id, finding.pass, finding.stillApplies.at);
+    filed(finding.node.id, finding.filedAt);
+    if (finding.stillApplies) filed(finding.node.id, finding.stillApplies.at);
   }
   const nodes = ask.nodes.filter((node) => passes.has(node));
-  const checked = new Set<string>();
-  const being = new Set<string>();
-  for (const node of nodes) {
-    const these = filedOn.get(node);
-    if (!these) continue;
-    if (allPassesFiled(passes.get(node)!.passes, these)) checked.add(node);
-    else being.add(node);
-  }
+  // The core said each node's passes: none is unknown.
+  const checks = nodeChecks(review, () => null, [ask]);
+  const checked = new Set(nodes.filter((node) => checks.get(node)?.check === 'checked'));
+  const being = new Set(nodes.filter((node) => checks.get(node)?.check === 'being'));
   return {
     nodes,
     checked,

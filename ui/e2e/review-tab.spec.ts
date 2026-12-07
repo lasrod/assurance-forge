@@ -162,7 +162,8 @@ test('how far the review got, and the Checked filter', async ({ page }) => {
   // finding on G3 is not enough. It says how far the review got.
   await panel(page).getByRole('radio', { name: 'Checked 0/12', exact: true }).click();
   await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 0 of 12 elements · with findings: 1 · changed since: 0');
-  await expect(panel(page)).toContainText('No element has a check marked as having found nothing yet.');
+  // Listed all the same, by its finding alone, as being checked.
+  await expect(rows(page)).toHaveText([/^Goal G3 — .*being checked$/]);
 });
 
 test('a finding shows its element as a link, its statement as it is now, and its guidelines by title', async ({ page }) => {

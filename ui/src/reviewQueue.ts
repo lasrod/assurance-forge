@@ -3,9 +3,9 @@
 // done behind Show done. Kind is a filter, not a place. A derived view of the
 // review: nothing here is kept.
 
-import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
+import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
 import { touching } from './proposalWords';
-import { allPassesFiled } from './reviewRequest';
+import { nodeChecks, type NodeChecked } from './reviewRequest';
 
 /** Which items the list shows. */
 export type ReviewFilter = 'all' | 'proposals' | 'findings' | 'agents' | 'checked';
@@ -107,18 +107,19 @@ export function doneCount(review: Review | null): number {
   return (review?.findings.filter((each) => !findingWaits(each)).length ?? 0) + (review?.proposals.filter((each) => !proposalWaits(each)).length ?? 0);
 }
 
-/** How far the review has got: of the elements, how many were looked at, and what came of it. */
+/** How far the review has got: of the elements, how many were checked, and what came of it. */
 export interface Coverage {
   /** The elements of the argument. */
   elements: number;
   /**
-   * Those checked as the request strip counts them (RP2): every pass of the
-   * node's profile has a finding or is marked as having found nothing; a
-   * profile with no passes, either. Over the whole review, not one request.
+   * Those checked (`nodeChecks`, RP2): every pass of the node's profile now
+   * filed since it was last asked for in a request, or since the review
+   * began. Null when an element has filings whose passes are not known yet,
+   * so the count cannot be said.
    */
-  checked: number;
-  /** Which those are, by id. */
-  checkedNodes: ReadonlySet<string>;
+  checked: number | null;
+  /** Each element with a filing that counts towards its check, by id, with its check. */
+  nodes: ReadonlyMap<string, NodeChecked>;
   /** Those with a finding open. */
   withFindings: number;
   /** Those with a mark or an open finding made before the element last changed. */
@@ -126,53 +127,39 @@ export interface Coverage {
 }
 
 /**
- * How far the review has got. A profile's passes are those the core gives
- * with the active request (`requestNodes`), as the request strip counts by,
- * else `passesOf`'s, from the SCCG catalogue; null while neither is known,
- * and a node of that profile is then not counted as checked, as the strip
- * does not count a node before the core has said its passes. A node's
- * profile is its role's now, as the core says it with each finding and mark.
+ * How far the review has got, by the rule the request strip counts by
+ * (`nodeChecks`). `passesOf` gives a profile's passes from the SCCG
+ * catalogue, for a node the active request does not hold; null while it is
+ * not read.
  */
 export function coverage(review: Review | null, nodeOrder: readonly string[], passesOf: (profile: string) => readonly string[] | null): Coverage {
   const inCase = new Set(nodeOrder);
   const marks = review?.marks.filter((mark) => inCase.has(mark.node.id)) ?? [];
   const findings = review?.findings.filter((finding) => inCase.has(finding.node.id) && finding.state.state !== 'orphaned') ?? [];
-  // The passes filed on each node, and its profile: a node with none is not reviewed.
-  const filedOn = new Map<string, { profile: string | null; passes: Set<string | null> }>();
-  for (const filing of [...marks, ...findings]) {
-    const node = filedOn.get(filing.node.id) ?? { profile: null, passes: new Set<string | null>() };
-    node.profile ??= filing.profile;
-    node.passes.add(filing.pass);
-    filedOn.set(filing.node.id, node);
-  }
-  const known = new Map((review?.requestNodes ?? []).flatMap((node) => (node.profile === null ? [] : [[node.profile, node.passes] as const])));
-  const checked = new Set(
-    [...filedOn.entries()]
-      .filter(([, { profile, passes }]) => {
-        const of = profile === null ? null : (known.get(profile) ?? passesOf(profile));
-        return of !== null && allPassesFiled(of, passes);
-      })
-      .map(([node]) => node),
-  );
+  const nodes = new Map([...nodeChecks(review, passesOf).entries()].filter(([node]) => inCase.has(node)));
+  const checks = [...nodes.values()].map((node) => node.check);
   const withFindings = new Set(findings.filter((finding) => finding.status.status === 'open').map((finding) => finding.node.id));
   const changedSince = new Set([
     ...marks.filter((mark) => mark.state.state === 'stale').map((mark) => mark.node.id),
     ...findings.filter((finding) => finding.status.status === 'open' && finding.state.state === 'stale').map((finding) => finding.node.id),
   ]);
-  return { elements: nodeOrder.length, checked: checked.size, checkedNodes: checked, withFindings: withFindings.size, changedSince: changedSince.size };
+  return {
+    elements: nodeOrder.length,
+    checked: checks.includes('unknown') ? null : checks.filter((check) => check === 'checked').length,
+    nodes,
+    withFindings: withFindings.size,
+    changedSince: changedSince.size,
+  };
 }
 
-/** The marks by element, in the argument's order: the Checked filter's list. */
-export function marksByNode(review: Review | null, nodeOrder: readonly string[], only: string | null): Array<{ node: string; marks: ReviewMark[] }> {
-  const byNode = new Map<string, ReviewMark[]>();
-  const inCase = new Set(nodeOrder);
-  for (const mark of review?.marks ?? []) {
-    // As `coverage` counts them: an element no longer in the case is not listed.
-    if (!inCase.has(mark.node.id) || (only !== null && mark.node.id !== only)) continue;
-    byNode.set(mark.node.id, [...(byNode.get(mark.node.id) ?? []), mark]);
-  }
-  const place = new Map(nodeOrder.map((id, index) => [id, index]));
-  return [...byNode.entries()]
-    .sort(([a], [b]) => (place.get(a) ?? Number.MAX_SAFE_INTEGER) - (place.get(b) ?? Number.MAX_SAFE_INTEGER))
-    .map(([node, marks]) => ({ node, marks }));
+/**
+ * The Checked filter's list: the elements `coverage` holds (those checked,
+ * those being checked, and those whose passes are not known yet), each with
+ * what counts towards its check, in the argument's order; `only`, one.
+ */
+export function checkedByNode(covered: Coverage, nodeOrder: readonly string[], only: string | null): Array<{ node: string } & NodeChecked> {
+  const listed = new Set<string>();
+  return nodeOrder
+    .filter((node) => covered.nodes.has(node) && (only === null || node === only) && !listed.has(node) && listed.add(node))
+    .map((node) => ({ node, ...covered.nodes.get(node)! }));
 }

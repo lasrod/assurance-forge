@@ -190,12 +190,20 @@ The canvas, at the corner of a requested node (step 2):
   worked on, and one Notice when it finishes; the Ask dialog's (?). Besides
   the four tools named in RP6, `cite_finding` is refused too, as it files.
   - RP1 to RP13, built in desktop and web.
-  - The Review tab's Checked filter counts by RP2 too (#850), over the
-    whole review: a profile's passes as `requestNodes` gives them, else
-    from the SCCG catalogue, a node's profile as each finding and mark
-    gives it. A node marked in some passes only is listed there as being
-    checked. "Checked" means one thing in the strip, the status bar, the
-    diagram and the tab.
+  - "Checked" means one thing in the strip, the status bar, the diagram
+    and the Review tab's Checked filter (#850), in one function
+    (`nodeChecks`, `ui/src/reviewRequest.ts`): **a node is checked when
+    every pass of its current profile has filed since the node was last
+    asked for in a request, or since the review began if it never was.**
+    A finding (or a citation of one, MF18) or a mark counts only if it was
+    made under the node's current profile and in one of its passes: one
+    gone stale by a change of role or of pass does not; one stale only by
+    a change of statement or identifier does. A profile without passes
+    counts only a filing in none. A profile's passes come from
+    `requestNodes`, else the SCCG catalogue; while neither has them, the
+    node is not called being checked and the tab's count is shown as
+    unknown ("Checked –/12"). The tab lists every node it counts, and those
+    being checked, findings-only included.
   - Waiting and quiet are inferred from the calls the page already hears.
   - Tests:
     - RP2's count;

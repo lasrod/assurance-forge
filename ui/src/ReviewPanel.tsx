@@ -1,7 +1,7 @@
 // The Review tab (FI9 and PP9 of ARCHITECTURE.md, as amended): one list of
 // what waits on the user, proposals to decide and open findings, a proposal
 // that answers a finding under it, and what is done behind Show done. Kind is
-// a filter, not a place; Checked lists what was looked at and found nothing.
+// a filter, not a place; Checked lists the elements checked and being checked (RP2).
 // The one chosen is shown whole beside the list; what can be done to it is in
 // the tab's bar, beside its id, so that it stays in sight while the detail
 // scrolls (RT9). Choosing a proposal that waits previews it on the diagram;
@@ -18,7 +18,7 @@ import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary
 import { RecordedAs } from './ReviewerDialog';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
-import { coverage, doneCount, findingWaits, marksByNode, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
+import { checkedByNode, coverage, doneCount, findingWaits, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -394,7 +394,9 @@ export function ReviewPanel({
   // element chosen, not the whole review.
   const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
   const covered = coverage(review, nodeOrder, passesOf);
-  const checked = marksByNode(review, nodeOrder, only);
+  const checked = checkedByNode(covered, nodeOrder, only);
+  // Unknown while a checked element's passes are not read yet (RP2): not guessed.
+  const checkedCount = covered.checked ?? '–';
   const finding = chosen?.startsWith('finding:') ? (findings.find((each) => itemKey('finding', each.id) === chosen) ?? null) : null;
   const proposal = chosen?.startsWith('proposal:') ? (proposals.find((each) => itemKey('proposal', each.id) === chosen) ?? null) : null;
   const checkedNode = chosen?.startsWith('node:') ? (checked.find((each) => `node:${each.node}` === chosen) ?? null) : null;
@@ -423,14 +425,16 @@ export function ReviewPanel({
   const items =
     filter === 'checked'
       ? checked.map((each) => {
-          const [first] = each.marks;
+          const filings = [...each.marks, ...each.findings];
+          const passes = [...new Set(filings.map((filing) => words.passName(filing.profile, filing.pass)))];
           return {
             value: `node:${each.node}`,
-            label: `${elementName(first.node, language)} — ${each.marks.map((mark) => words.passName(mark.profile, mark.pass)).join(', ')}`,
+            label: `${elementName(filings[0].node, language)} — ${passes.join(', ')}`,
             meta: listed([
-              // Marked in some passes, not all: not yet counted as checked (RP2).
-              covered.checkedNodes.has(each.node) ? null : t('reviewBeingCheckedTag'),
-              each.marks.some((mark) => mark.state.state === 'stale') ? t('reviewStaleTag') : null,
+              // Filed in some passes, not all: not yet checked (RP2). Not
+              // said while its passes are not known.
+              each.check === 'being' ? t('reviewBeingCheckedTag') : null,
+              filings.some((filing) => filing.state.state === 'stale') ? t('reviewStaleTag') : null,
             ]),
           };
         })
@@ -619,7 +623,7 @@ export function ReviewPanel({
             { value: 'proposals', label: t('reviewFilterProposals', { count: counts.proposals }) },
             { value: 'findings', label: t('reviewFilterFindings', { count: counts.findings }) },
             { value: 'agents', label: t('reviewFilterAgents', { count: counts.agents }) },
-            { value: 'checked', label: t('reviewFilterChecked', { checked: covered.checked, elements: covered.elements }) },
+            { value: 'checked', label: t('reviewFilterChecked', { checked: checkedCount, elements: covered.elements }) },
           ]}
           value={filter}
           onChange={(next) => {
@@ -686,7 +690,7 @@ export function ReviewPanel({
             {filter === 'checked' && (
               <p className="datum-meta af-review-coverage" data-testid="review-coverage">
                 {[
-                  t('reviewCoverage', { checked: covered.checked, count: covered.elements }),
+                  t('reviewCoverage', { checked: checkedCount, count: covered.elements }),
                   t('reviewCoverageFindings', { count: covered.withFindings }),
                   t('reviewCoverageChanged', { count: covered.changedSince }),
                 ].join(' · ')}
@@ -756,7 +760,7 @@ export function ReviewPanel({
                 checking={proposalsChecking}
               />
             ) : checkedNode ? (
-              <CheckedDetail marks={checkedNode.marks} language={language} t={t} words={words} onShow={onShow} />
+              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} language={language} t={t} words={words} onShow={onShow} />
             ) : (
               <p className="datum-meta">{t('reviewChoose')}</p>
             )}
@@ -1109,18 +1113,21 @@ function ProposalDetail({
 /** What was looked at on one element and found nothing: each check, by whom, and whether the element changed since. */
 function CheckedDetail({
   marks,
+  findings,
   language,
   t,
   words,
   onShow,
 }: {
   marks: readonly ReviewMark[];
+  /** The findings that count towards its check (RP2). */
+  findings: readonly ReviewFinding[];
   language: Language;
   t: T;
   words: ReviewWords;
   onShow: (node: string) => void;
 }) {
-  const [first] = marks;
+  const first = marks[0] ?? findings[0];
   return (
     <article className="af-finding" data-testid="review-checked">
       <h3>
@@ -1135,6 +1142,17 @@ function CheckedDetail({
               time: new Date(mark.at).toLocaleString(language),
             })}
             {mark.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+          </li>
+        ))}
+        {findings.map((finding) => (
+          <li key={finding.id}>
+            {t('reviewCheckedFindingLine', {
+              check: words.passName(finding.profile, finding.pass),
+              id: finding.id,
+              who: finding.client ? t('reviewAgentTag', { client: finding.client }) : (finding.reviewer ?? t('reviewReviewerNone')),
+              time: new Date(finding.filedAt).toLocaleString(language),
+            })}
+            {finding.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
           </li>
         ))}
       </ul>
