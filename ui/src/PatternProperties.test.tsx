@@ -1,0 +1,180 @@
+// @vitest-environment happy-dom
+//
+// A pattern's parameters in Pattern Properties (T3: TP5, R34, W79): each
+// token with its definition, where it is used, and what it lacks with the
+// button that repairs it. The browser checks, against the core, are in
+// e2e/pattern-parameters.spec.ts.
+
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PatternFile, PatternParameter } from './core/Core';
+import { translate, type MessageKey } from './i18n/messages';
+import { PatternProperties, type ParameterActions } from './PatternProperties';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
+
+const PATTERN: PatternFile = {
+  name: 'Shell commands',
+  identifier: 'AF-P1',
+  version: '1.0',
+  alias: null,
+  intent: null,
+  motivation: null,
+  participants: null,
+  collaboration: null,
+  applicability: null,
+  consequences: null,
+  implementation: null,
+  examples: null,
+  knownUses: null,
+  relatedPatterns: null,
+  parameters: [],
+};
+
+const DECLARED: PatternParameter = { token: '{command}', term: 'term_command', definition: 'A command of the shell.', nodes: ['g2', 'c2'], refusal: null };
+const UNDECLARED: PatternParameter = { token: '{item}', term: null, definition: null, nodes: ['g1'], refusal: null };
+const UNUSED: PatternParameter = { token: '{unused}', term: 'term_unused', definition: null, nodes: [], refusal: null };
+
+let host: HTMLElement;
+let root: Root;
+let actions: ParameterActions & { declared: string[]; removed: [string, string][] };
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  const declared: string[] = [];
+  const removed: [string, string][] = [];
+  actions = {
+    declared,
+    removed,
+    declare: vi.fn(async (token: string) => {
+      declared.push(token);
+      return { element: 'term_new' };
+    }),
+    define: vi.fn(async () => 'applied' as const),
+    remove: vi.fn(async (term: string, token: string) => {
+      removed.push([term, token]);
+      return { outcome: 'applied' as const };
+    }),
+    nodes: (ids) => ids.map((id) => id.toUpperCase()).join(', '),
+  };
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+function show(parameters: PatternParameter[]) {
+  act(() => root.render(<PatternProperties pattern={{ ...PATTERN, parameters }} revision={1} t={t} onText={async () => 'applied'} parameters={actions} />));
+}
+
+const testid = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+describe('a pattern’s parameters (T3)', () => {
+  it('lists a declared parameter with its definition and where it is used, and offers nothing to repair', () => {
+    show([DECLARED]);
+    expect(testid('pattern-parameters-count')?.textContent).toBe('1 parameter');
+    const field = testid('pattern-parameter-0') as HTMLTextAreaElement;
+    expect(field.value).toBe('A command of the shell.');
+    expect(host.querySelector(`label[for="${field.id}"]`)?.textContent).toBe('{command}');
+    expect(testid('pattern-parameter-row-0')?.textContent).toContain('Used by G2, C2');
+    expect(testid('pattern-parameter-state-0')).toBeNull();
+    expect(testid('pattern-parameter-action-0')).toBeNull();
+  });
+
+  it('says None, with what a parameter is behind the (?), when the pattern has none', () => {
+    show([]);
+    expect(testid('pattern-parameters-count')?.textContent).toBe('None');
+    expect(testid('pattern-parameters-tip')).not.toBeNull();
+  });
+
+  it('offers Declare for a token no parameter declares, and then takes the focus to its definition', async () => {
+    show([UNDECLARED, DECLARED]);
+    expect(testid('pattern-parameters-count')?.textContent).toBe('2 parameters');
+    expect(testid('pattern-parameter-state-0')?.textContent).toBe('Not declared');
+    const declare = testid('pattern-parameter-action-0') as HTMLButtonElement;
+    expect(declare.textContent).toBe('Declare');
+    expect(declare.getAttribute('aria-label')).toBe('Declare {item}');
+    await act(async () => declare.click());
+    expect(actions.declared).toEqual(['{item}']);
+    // The core's answer: the token declared, its definition empty.
+    show([{ ...UNDECLARED, term: 'term_new' }, DECLARED]);
+    expect(document.activeElement).toBe(testid('pattern-parameter-0'));
+  });
+
+  it('offers Remove for a parameter no text uses, as one edit, and the focus goes on to the row before', async () => {
+    show([DECLARED, UNUSED]);
+    expect(testid('pattern-parameter-state-1')?.textContent).toBe('Not used');
+    expect(testid('pattern-parameter-row-1')?.textContent).not.toContain('Used by');
+    const remove = testid('pattern-parameter-action-1') as HTMLButtonElement;
+    expect(remove.getAttribute('aria-label')).toBe('Remove {unused}');
+    remove.focus();
+    await act(async () => remove.click());
+    expect(actions.removed).toEqual([['term_unused', '{unused}']]);
+    // The core's answer: it is gone. The focus is not left on the page.
+    show([DECLARED]);
+    expect(document.activeElement).toBe(testid('pattern-parameter-0'));
+  });
+
+  it('gives the focus to the count when the last parameter is removed', async () => {
+    show([UNUSED]);
+    await act(async () => (testid('pattern-parameter-action-0') as HTMLButtonElement).click());
+    show([]);
+    expect(document.activeElement).toBe(testid('pattern-parameters-count'));
+  });
+
+  it('keeps the focus on Remove when the core refuses it', async () => {
+    actions.remove = vi.fn(async () => ({ outcome: 'refused' as const }));
+    show([DECLARED, UNUSED]);
+    const remove = testid('pattern-parameter-action-1') as HTMLButtonElement;
+    remove.focus();
+    await act(async () => remove.click());
+    show([DECLARED, UNUSED]);
+    expect(document.activeElement).toBe(testid('pattern-parameter-action-1'));
+  });
+
+  it('says a declared parameter has no definition, and reads what its row says with its field', () => {
+    show([{ ...UNUSED, nodes: ['g1'] }]);
+    expect(testid('pattern-parameter-undefined-0')?.textContent).toBe('No definition');
+    expect(testid('pattern-parameter-action-0')).toBeNull();
+    const field = testid('pattern-parameter-0') as HTMLTextAreaElement;
+    const described = (field.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '');
+    expect(described.join(' | ')).toContain('Definition of {unused}');
+    expect(described.join(' | ')).toContain('No definition');
+    expect(described.join(' | ')).toContain('Used by G1');
+  });
+
+  it('names its buttons in the order Japanese reads them', () => {
+    const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
+    act(() => root.render(<PatternProperties pattern={{ ...PATTERN, parameters: [UNDECLARED] }} revision={1} t={ja} onText={async () => 'applied'} parameters={actions} />));
+    expect(testid('pattern-parameter-action-0')?.getAttribute('aria-label')).toBe('{item} を宣言');
+  });
+
+  it('says why a repair cannot be made, and does not make it', async () => {
+    show([{ ...UNUSED, refusal: 'AF-TERM-009' }]);
+    const remove = testid('pattern-parameter-action-0') as HTMLButtonElement;
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => remove.click());
+    expect(actions.removed).toEqual([]);
+  });
+
+  it('sets a definition through the glossary’s command', async () => {
+    show([DECLARED]);
+    const field = testid('pattern-parameter-0') as HTMLTextAreaElement;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      set?.call(field, 'A command the shell offers.');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      field.dispatchEvent(new FocusEvent('blur'));
+    });
+    expect(actions.define).toHaveBeenCalledWith('term_command', 'A command the shell offers.');
+  });
+});

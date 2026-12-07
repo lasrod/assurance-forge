@@ -173,6 +173,10 @@ type Said =
   /** A term or a category added or removed: its name, or a term's text when it has none. */
   | { kind: 'termAdded'; name: string; newGlossary: boolean }
   | { kind: 'termRemoved'; name: string }
+  /** A token declared a parameter of the pattern (W79). */
+  | { kind: 'parameterDeclared'; token: string }
+  /** A parameter no text uses removed (W43). */
+  | { kind: 'parameterRemoved'; token: string }
   | { kind: 'categoryAdded'; name: string }
   | { kind: 'categoryRemoved'; name: string }
   /** A term's text or categories, or a category's name, changed. */
@@ -1687,6 +1691,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     (id: string, name: string, onShown: EditShown) => glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'termRemoved', name }),
     [glossaryEdit],
   );
+  /**
+   * Declares `token` a parameter of the open pattern (W79), with
+   * `definition`, in the file's glossary or a new one named
+   * `newPackageName`. Answers the term made, or the refusal's code.
+   */
+  const declareParameter = useCallback(
+    (token: string, definition: string, newPackageName: string, onShown: EditShown) =>
+      glossaryEdit((on) => on.declareParameter(token, definition, newPackageName), onShown, { kind: 'parameterDeclared', token: token.trim() }),
+    [glossaryEdit],
+  );
+  /** Removes the parameter `id`, written `token`, which no text uses (W43). */
+  const removeParameter = useCallback(
+    (id: string, token: string, onShown: EditShown) => glossaryEdit((on) => on.removeTerm(id), onShown, { kind: 'parameterRemoved', token }),
+    [glossaryEdit],
+  );
   /** Adds a category named `name`, placed as a term is (W42). */
   const addCategory = useCallback(
     (packageId: string | null, newPackageName: string, name: string, onShown: EditShown) =>
@@ -2342,6 +2361,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setTermText,
     setTermCategories,
     removeTerm,
+    declareParameter,
+    removeParameter,
     addCategory,
     setCategoryName,
     removeCategory,

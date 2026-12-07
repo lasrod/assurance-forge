@@ -4,9 +4,18 @@
 // first, then the topics of the description as prose. Each text is the
 // file's, in the interface language as a statement is (T3); a field applies
 // as Element Properties' do (TextProperty), one undo step each.
+//
+// Its parameters (T3: TP5, R34, W79) between the two: each token its texts
+// use, with the definition of the abstract term that declares it, set here
+// as in the Glossary (W41). A token no term declares offers Declare, and a
+// parameter no text uses offers Remove: the two repairs of AF-GSN-027 and
+// AF-GSN-028, each one undo step. There is no free Add: a parameter comes
+// from a token written in the argument.
 
-import type { PatternFile, PatternTopic } from './core/Core';
-import { HelpTip, Section } from './design';
+import { useEffect, useId, useRef, useState } from 'react';
+import { reasonPhrase } from './addMenu';
+import type { PatternFile, PatternParameter, PatternTopic } from './core/Core';
+import { Button, FieldLabelRow, HelpTip, Section, Status } from './design';
 import type { MessageKey } from './i18n/messages';
 import { PATTERN_TOPICS } from './patternEditor';
 import { TextProperty } from './TextProperty';
@@ -34,7 +43,31 @@ const DESCRIPTION: readonly PatternTopic[] = [
 /** Applies a topic's text, and answers what the core made of it. */
 export type OnPatternText = (topic: PatternTopic, text: string) => Promise<TextOutcome>;
 
-export function PatternProperties({ pattern, revision, t, onText }: { pattern: PatternFile; revision: number | null; t: T; onText: OnPatternText }) {
+/** What the parameters' rows do, each an edit of the glossary. */
+export interface ParameterActions {
+  /** Declares the token (W79): answers the term made, or null. */
+  declare: (token: string) => Promise<{ element: string | null }>;
+  /** Sets a parameter's definition (W41). */
+  define: (term: string, text: string) => Promise<TextOutcome>;
+  /** Removes a parameter no text uses (W43): answers what the core made of it. */
+  remove: (term: string, token: string) => Promise<{ outcome: TextOutcome }>;
+  /** Nodes by their identifiers, as the diagram shows them, in a list. */
+  nodes: (ids: string[]) => string;
+}
+
+export function PatternProperties({
+  pattern,
+  revision,
+  t,
+  onText,
+  parameters,
+}: {
+  pattern: PatternFile;
+  revision: number | null;
+  t: T;
+  onText: OnPatternText;
+  parameters: ParameterActions;
+}) {
   const field = (topic: PatternTopic, multiline: boolean) => {
     const words = PATTERN_TOPICS[topic];
     const label = t(words.label);
@@ -60,9 +93,129 @@ export function PatternProperties({ pattern, revision, t, onText }: { pattern: P
       <Section title={t('sectionPattern')}>
         <div className="af-text-properties">{HEADING.map((topic) => field(topic, false))}</div>
       </Section>
+      <Section title={t('sectionPatternParameters')}>
+        <Parameters rows={pattern.parameters} revision={revision} t={t} actions={parameters} />
+      </Section>
       <Section title={t('sectionPatternDescription')}>
         <div className="af-text-properties">{DESCRIPTION.map((topic) => field(topic, true))}</div>
       </Section>
+    </div>
+  );
+}
+
+/**
+ * The pattern's parameters, in the order its texts first use them, then
+ * those no text uses. Each row is the token (its definition's field once
+ * declared), what it lacks with the button that repairs it, and where it
+ * is used, always in that order. A token just declared takes the focus to
+ * its definition, which is what is written next; a parameter removed gives
+ * it to the row that takes its place, else the one before, else the count.
+ */
+function Parameters({ rows, revision, t, actions }: { rows: PatternParameter[]; revision: number | null; t: T; actions: ParameterActions }) {
+  const list = useRef<HTMLDivElement>(null);
+  const ids = useId();
+  // The token whose definition takes the focus once its term is shown.
+  const [defining, setDefining] = useState<string | null>(null);
+  // The token removed, and the row it was: the focus goes on from there once it is gone.
+  const [removing, setRemoving] = useState<{ token: string; at: number } | null>(null);
+  useEffect(() => {
+    if (defining === null) return;
+    const at = rows.findIndex((row) => row.token === defining);
+    if (at < 0 || rows[at].term === null) return;
+    list.current?.querySelector<HTMLTextAreaElement>(`[data-testid="pattern-parameter-${at}"]`)?.focus();
+    setDefining(null);
+  }, [rows, defining]);
+  useEffect(() => {
+    if (removing === null || rows.some((row) => row.token === removing.token)) return;
+    const at = Math.min(removing.at, rows.length - 1);
+    const next = at < 0 ? null : list.current?.querySelector<HTMLElement>(`[data-testid="pattern-parameter-row-${at}"] :is(textarea, button)`);
+    (next ?? list.current?.querySelector<HTMLElement>('[data-testid="pattern-parameters-count"]'))?.focus();
+    setRemoving(null);
+  }, [rows, removing]);
+  return (
+    <div className="af-pattern-parameters" ref={list} data-testid="pattern-parameters">
+      {/* How many, and what a parameter is behind the (?): the section says nothing standing. */}
+      <FieldLabelRow>
+        <span className="datum-meta" tabIndex={-1} data-testid="pattern-parameters-count">
+          {rows.length === 0 ? t('patternParametersNone') : t('patternParametersCount', { count: rows.length })}
+        </span>
+        <HelpTip label={t('patternParametersAbout')} text={t('patternParametersTip')} data-testid="pattern-parameters-tip" />
+      </FieldLabelRow>
+      {rows.map((row, at) => {
+        const used = row.nodes.length > 0 ? t('parameterUsedBy', { nodes: actions.nodes(row.nodes) }) : null;
+        const reason = row.refusal ? reasonPhrase(row.refusal, null, t) : undefined;
+        const term = row.term;
+        const lacks = term === null || row.nodes.length === 0;
+        const blank = term !== null && !row.definition;
+        // What the row says of itself, read with its field (1.3.1).
+        const stateId = `${ids}-state-${at}`;
+        const usesId = `${ids}-uses-${at}`;
+        const described = [lacks || blank ? stateId : null, used ? usesId : null].filter(Boolean).join(' ') || undefined;
+        return (
+          <div className="af-pattern-parameter" key={row.token} data-testid={`pattern-parameter-row-${at}`}>
+            {term !== null ? (
+              <TextProperty
+                label={row.token}
+                value={row.definition ?? ''}
+                of={revision}
+                onCommit={(text) => actions.define(term, text)}
+                hint={`${t('parameterDefinitionOf', { token: row.token })} ${t('statementHint', { apply: applyShortcut() })}`}
+                describedBy={described}
+                multiline
+                rows={2}
+                data-testid={`pattern-parameter-${at}`}
+              />
+            ) : (
+              <span className="af-text-label">{row.token}</span>
+            )}
+            {(lacks || blank) && (
+              <div className="af-pattern-parameter-state" id={stateId}>
+                {lacks ? (
+                  <Status tone="warning" data-testid={`pattern-parameter-state-${at}`}>
+                    {t(term === null ? 'parameterNotDeclared' : 'parameterNotUsed')}
+                  </Status>
+                ) : null}
+                {blank ? (
+                  // AF-GLOS-002 says it too: the row is not clean while the case is not.
+                  <Status tone="info" data-testid={`pattern-parameter-undefined-${at}`}>
+                    {t('parameterNoDefinition')}
+                  </Status>
+                ) : null}
+                {lacks && (
+                  <Button
+                    variant="secondary"
+                    unavailable={reason !== undefined}
+                    reason={reason}
+                    aria-label={t(term === null ? 'parameterDeclareNamed' : 'parameterRemoveNamed', { token: row.token })}
+                    aria-describedby={used ? usesId : undefined}
+                    onClick={() => {
+                      if (term === null) {
+                        void actions.declare(row.token).then((answer) => {
+                          if (answer.element !== null) setDefining(row.token);
+                        });
+                      } else {
+                        setRemoving({ token: row.token, at });
+                        void actions.remove(term, row.token).then((answer) => {
+                          // Refused or unchanged, the button stays, and so does the focus.
+                          if (answer.outcome !== 'applied') setRemoving(null);
+                        });
+                      }
+                    }}
+                    data-testid={`pattern-parameter-action-${at}`}
+                  >
+                    {t(term === null ? 'parameterDeclare' : 'parameterRemove')}
+                  </Button>
+                )}
+              </div>
+            )}
+            {used && (
+              <p className="datum-meta af-pattern-parameter-uses" id={usesId}>
+                {used}
+              </p>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

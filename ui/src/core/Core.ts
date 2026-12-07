@@ -634,6 +634,13 @@ export interface Core {
    * `unchanged` when it was that already; refused (AF-EDIT-090) in a case.
    */
   setPatternText(topic: PatternTopic, text: string): Promise<EditResult>;
+  /**
+   * Declares `token` a parameter of the open pattern (W79): an abstract term
+   * written so, with `definition` when not empty, in the file's glossary or
+   * a new one named `newPackageName`. Applied names the term made; refused
+   * with AF-EDIT-091 in a case, 092 for not one token, 093 when taken.
+   */
+  declareParameter(token: string, definition: string, newPackageName: string): Promise<EditResult>;
   /** Takes back the last command. */
   undo(): Promise<EditResult>;
   /** Makes again the last command undo took back. */
