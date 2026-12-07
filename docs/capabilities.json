@@ -1231,6 +1231,26 @@
       ]
     },
     {
+      "id": "AF-PAT-104",
+      "title": "A pattern's parameters",
+      "description": "A pattern's tokens in curly brackets are declared as parameters with their definitions, listed in Pattern Properties, checked with repairs, and marked in the Glossary.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/pattern_parameters.rs::tokens_are_found_in_names_statements_in_every_language_and_labels",
+        "crates/af-gsn/tests/pattern_parameters.rs::af_gsn_027_a_token_no_parameter_declares_is_repaired_by_declaring_it",
+        "crates/af-gsn/tests/pattern_parameters.rs::a_case_is_not_checked_and_declares_nothing",
+        "crates/af-session/tests/session.rs::a_parameter_is_declared_by_a_command_undo_restores_and_a_case_refuses",
+        "crates/af-api/tests/agent.rs::element_carries_a_pattern_nodes_tokens_with_their_parameters",
+        "ui/e2e/pattern-parameters.spec.ts::Pattern Properties lists the parameters, declares a token, sets its definition and removes it when unused",
+        "ui/e2e/pattern-parameters.spec.ts::the token checks are listed with their repairs, and a repair declares the token"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-templates.md",
+        "docs/standards/sacm-gsn-mapping.md"
+      ]
+    },
+    {
       "id": "AF-PAT-007",
       "title": "A library of patterns",
       "description": "Patterns are kept in a library and chosen from it.",

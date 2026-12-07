@@ -100,6 +100,12 @@ problem names the element once, not once per relationship.
 | AF-GSN-024 | Warning | GSN3-MOD-003 to 007, by the away element's kind | An away element in a contract module cites what no participant publishes, in place of AF-GSN-016 (§1:4.7.3; K1, CA6) |
 | AF-GSN-025 | Error | GSN3-MOD-014 | Support goes round in a circle through an away element, a module or contract reference, or a contract; a circle of lines alone is AF-GSN-001 (§1:4.5.2, §2:9.4.2; K4, CA12) |
 | AF-GSN-026 | Error | GSN3-MOD-014 | A goal a contract module's top away goal cites is supported in its own module, by anything but a contract reference naming that contract; a top away goal with nothing under it is not counted (§1:4.3.2, §2:9.4.3; K4) |
+| AF-GSN-027 | Warning | GSN3-PAT-007 | In a pattern file, a token no parameter declares (Table 1:3-2; TP5, TP8, T3) |
+| AF-GSN-028 | Warning | GSN3-PAT-007 | In a pattern file, a parameter no name, statement or label uses (TP5, TP8, T3) |
+| AF-GSN-029 | Warning | GSN3-PAT-001 | In a pattern file, a node that uses a token and is not uninstantiated (Table 1:3-2; TP8, T3) |
+| AF-GSN-030 | Warning | GSN3-PAT-007 | In a pattern file, the top is not exactly one Goal (TP8, TP10, T3) |
+| AF-GSN-031 | Warning | GSN3-PAT-009 | In a pattern file, no identifier or no version (TP3, TP8, T3) |
+| AF-GSN-032 | Information | GSN3-PAT-009 | In a pattern file, no intent, applicability or consequences (§1:3.4.1, §1:3.4.9; TP8, T3) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.

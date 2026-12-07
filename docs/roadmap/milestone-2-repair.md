@@ -112,6 +112,11 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-024 | An away element in a contract module cites what no participant publishes | None, as AF-GSN-016 |
 | AF-GSN-025 | Support goes round in a circle through away elements, references or contracts | None: which line, citation or reference goes is the modules' authors' to say ([contracts plan](modular-contracts.md) K4) |
 | AF-GSN-026 | A goal a contract cites at its top is supported in its own module | None: removing the support or citing another goal is the author's choice |
+| AF-GSN-027 | A token no parameter declares | Declare it (W79), from the problem list as from Pattern Properties |
+| AF-GSN-028 | A parameter no text uses | Remove it (W43), refused while anything refers to it (AF-TERM-009) |
+| AF-GSN-029 | A token in a node that is not uninstantiated | Mark the node uninstantiated (W54) |
+| AF-GSN-030 | The pattern's top is not exactly one Goal | None: which node goes is the author's |
+| AF-GSN-031, AF-GSN-032 | The pattern has no identifier or version; its description no intent, applicability or consequences | None: the text is the author's, set in Pattern Properties (W77) |
 
 ## The pieces
 

@@ -409,10 +409,29 @@ checked in the running application, and adds its mapping rows and codes.
       applicability in both languages and G2's participant text. W17's
       rule holds here as for a statement: Japanese typed into a topic held
       only in English replaces the English.
-- [ ] **T3. Parameters.** Tokens found in names, statements and labels;
+- [x] **T3. Parameters.** Tokens found in names, statements and labels;
       declared as abstract terms (TP5, TP6); listed in Pattern Properties
       with their definitions; the pattern checks of [the checks](#the-checks)
       with their repairs; an agent's `element` carries each node's tokens.
+      *Built on 7 December 2026* as R34 and W79 of the mapping record, with
+      AF-GSN-027 to 032 and AF-EDIT-091 to 093: `af_terms::tokens` finds a
+      token, `af_gsn::parameters` reads a node's tokens (its name, its
+      statement in every language, the label on the line into it), the
+      parameters and the checks, and `commands::declare_parameter` declares
+      one, one batch and one undo step. `af-session` runs it as a command
+      (`declareParameter`), so `propose` takes it; in a case the core
+      refuses it with AF-EDIT-091. A definition is set, and an unused
+      parameter removed, by the glossary's own commands (W41, W43).
+      Pattern Properties lists the parameters between the pattern and its
+      description, in the order the diagram first uses them: each token
+      with its definition and the nodes that use it, Declare on a token
+      not declared and Remove on a parameter not used; what a parameter is
+      is behind a (?). The Problems panel offers the same two repairs, and
+      the mark for AF-GSN-029. The Glossary marks a parameter as one.
+      `case_overview` carries the parameters (`pattern.parameters`), and
+      `element` a node's tokens with each one's term and definition. The
+      fixture declares `{command}`, with a definition in both languages,
+      and holds the consequences, so it has nothing for the checks to say.
 - [ ] **T4. Use pattern… from a file.** On a Goal of a case (TP10), from a
       pattern file the user picks: the dialog for parameters, one level of
       solid balls and the hollow balls (TP11); the preview; one undo step;
