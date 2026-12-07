@@ -360,7 +360,7 @@ test('the review report keeps the request: opened again, it is shown, marked and
   await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Save Review' }).click();
   const report = readFileSync((await (await download).path())!, 'utf-8');
   const saved = JSON.parse(report) as { version: number; requests: { id: string; status: { state: string } }[] };
-  expect(saved.version).toBe(4);
+  expect(saved.version).toBe(5);
   expect(saved.requests.map((each) => [each.id, each.status.state])).toEqual([
     ['R1', 'replaced'],
     ['R2', 'active'],

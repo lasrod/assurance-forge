@@ -884,7 +884,10 @@ fn a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it() {
         "cite_finding",
         json!({ "packet": first["packet_ref"], "pass": pass, "finding": "F1" }),
     );
-    assert_eq!((code.as_str(), arguments), ("AF-MCP-023", vec!["F1".to_owned()]));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-023", vec!["F1".to_owned()])
+    );
     client.answered("save_review", json!({}));
     // The later review: its packet lists F1, and it cites it.
     let again = client.answered("review_packet", json!({ "node": "G3" }));
@@ -2448,9 +2451,9 @@ const ENTRIES: &[Entry] = &[
     Entry {
         tool: "cite_finding",
         calls: |probe| match &probe.packet {
-            Some((packet, pass, _)) => vec![
-                json!({ "packet": packet, "pass": pass, "finding": "F999" }),
-            ],
+            Some((packet, pass, _)) => {
+                vec![json!({ "packet": packet, "pass": pass, "finding": "F999" })]
+            }
             None => vec![json!({ "packet": "{}", "finding": "F1" })],
         },
         case_text: NONE,

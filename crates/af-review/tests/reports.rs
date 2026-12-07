@@ -121,7 +121,9 @@ fn reviewed() -> (Review, Session) {
         .resolve("F2", Some("Bo"), Some("Reworded."), 4.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     // A later review's agent says F1 still applies (MF18).
-    let pass = review.finding("F1").and_then(|finding| finding.pass.clone());
+    let pass = review
+        .finding("F1")
+        .and_then(|finding| finding.pass.clone());
     review
         .still_applies_by("F1", "G2", pass.as_deref(), None, Some("Claude Code"), 4.05)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
@@ -951,7 +953,10 @@ fn a_version_4_report_still_reads_and_has_no_still_applies() {
         let bytes = serde_json::to_vec(&with_said).unwrap_or_default();
         assert_eq!(
             refusal(&bytes),
-            (FIELD_UNKNOWN, vec!["stillApplies".to_owned(), String::new()])
+            (
+                FIELD_UNKNOWN,
+                vec!["stillApplies".to_owned(), String::new()]
+            )
         );
     }
 }

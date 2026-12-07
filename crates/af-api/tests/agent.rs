@@ -916,7 +916,10 @@ fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
         cite_on_g3(&mut core, "s1", 0, "F1"),
         Ok(Some("F1".to_owned()))
     );
-    let findings = core.review().map(|review| review.findings).unwrap_or_default();
+    let findings = core
+        .review()
+        .map(|review| review.findings)
+        .unwrap_or_default();
     let f1 = findings.iter().find(|finding| finding.id == "F1");
     assert_eq!(
         f1.and_then(|finding| finding.still_applies.clone()),
@@ -989,7 +992,10 @@ fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
     let g1 = on_g1.finding.unwrap_or_default();
     assert_eq!(
         cite_on_g3(&mut core, "s1", 0, &g1),
-        Err(("AF-REVIEW-024".to_owned(), vec!["G1".to_owned(), "G3".to_owned()]))
+        Err((
+            "AF-REVIEW-024".to_owned(),
+            vec!["G1".to_owned(), "G3".to_owned()]
+        ))
     );
 }
 

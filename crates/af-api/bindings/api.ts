@@ -1773,7 +1773,12 @@ filedAt: number, editedAt: number | null, sccgVersion: string, filedAgainst: Fil
  * The review profile of the node's role now: what an edit's guidelines
  * are checked against. Null when the node is gone or has no profile.
  */
-profile: string | null, status: FindingStatus, state: FindingState, };
+profile: string | null, status: FindingStatus, state: FindingState, 
+/**
+ * The last time a later review's agent said it still applies, citing
+ * it instead of filing it again (MF18); null until one has.
+ */
+stillApplies: StillApplies | null, };
 
 export type FiledAgainst = { 
 /**
@@ -1788,6 +1793,20 @@ statement: Array<FiledText>, };
 export type FiledText = { lang: string | null, text: string, };
 
 export type FindingStatus = { "status": "open" } | { "status": "resolved", at: number, by: string | null, note: string | null, };
+
+export type StillApplies = { 
+/**
+ * Milliseconds since 1970, by the shell's clock.
+ */
+at: number, 
+/**
+ * The reviewer's name, if the agent's user gave one.
+ */
+by: string | null, 
+/**
+ * The MCP client that said it (MF8).
+ */
+client: string | null, };
 
 export type FindingState = { "state": "current" } | { "state": "stale", changes: Array<FindingChange>, } | { "state": "orphaned" };
 

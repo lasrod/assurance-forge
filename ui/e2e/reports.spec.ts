@@ -184,6 +184,31 @@ test('the review report is worded in Japanese', async ({ page }) => {
   await expect(unsavedReview(page)).toHaveCount(0);
 });
 
+// A later review's agent cites an open earlier finding instead of filing it
+// again (MF18): the report keeps its word, and the Review tab says it.
+for (const theme of ['light', 'dark']) {
+  test(`a finding a later review said still applies says so, ${theme} (MF18)`, async ({ page }, info) => {
+    await opened(page, `&lang=en&theme=${theme}`);
+    await select(page, /\bG3$/, 'G3');
+    await file(page, 'CL.1', 'Vague.');
+    const report = await downloaded(page, 'Save Review');
+    const json = JSON.parse(report.text);
+    json.findings[0].stillApplies = { at: Date.UTC(2026, 11, 7, 3, 0), by: null, client: 'claude-code' };
+    await openReport(page, JSON.stringify(json));
+    const name = /^Review( \(\d+\))?$/;
+    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+    const row = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first();
+    await expect(row).toContainText('still applies');
+    await row.click();
+    await expect(page.getByTestId('review-finding-still-applies')).toContainText('Still applies, said by the agent claude-code, ');
+    await page.getByTestId('review-panel').screenshot({ path: info.outputPath(`still-applies-${theme}.png`) });
+    // Saved again, the report keeps it.
+    const again = JSON.parse((await downloaded(page, 'Save Review')).text);
+    expect(again.version).toBe(5);
+    expect(again.findings[0].stillApplies).toEqual(json.findings[0].stillApplies);
+  });
+}
+
 test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

@@ -677,7 +677,14 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
     let revision = review.revision();
 
     let said = review
-        .still_applies_by("F1", "G2", Some(&f1_pass), None, Some("Claude Code"), 2000.0)
+        .still_applies_by(
+            "F1",
+            "G2",
+            Some(&f1_pass),
+            None,
+            Some("Claude Code"),
+            2000.0,
+        )
         .cloned()
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(review.revision(), revision + 1);
@@ -699,7 +706,14 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
     );
     // Said again, the last time is kept, with who said it.
     let again = review
-        .still_applies_by("F1", "G2", Some(&f1_pass), Some("Bo"), Some("Claude Code"), 3000.0)
+        .still_applies_by(
+            "F1",
+            "G2",
+            Some(&f1_pass),
+            Some("Bo"),
+            Some("Claude Code"),
+            3000.0,
+        )
         .cloned()
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
@@ -741,7 +755,9 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
         .edit(held.case(), "F1", content(&first[..1], "Vaguer."), 4000.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
-        review.finding("F1").map(|finding| finding.still_applies.clone()),
+        review
+            .finding("F1")
+            .map(|finding| finding.still_applies.clone()),
         Some(None)
     );
 }

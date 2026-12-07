@@ -439,14 +439,15 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
         five.read_recovery(as_five.as_bytes()),
         af_api::FoundRecovery::Unreadable { .. }
     ));
-    // The report: version 4, with requests (DL16).
+    // The report: version 5, with requests (DL16) and what an agent said
+    // still applies (MF18).
     let json = match core.write_review("case.sacm.xmi", AT) {
         af_api::contract::ReviewWrite::Written { json, .. } => json,
         other => panic!("{other:?}"),
     };
     let report: serde_json::Value =
         serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 4);
+    assert_eq!(report["version"], 5);
     let mut read = opened();
     assert!(matches!(
         read.open_review(json.as_bytes(), AT),
@@ -456,7 +457,7 @@ fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     assert_eq!(read_back.after.as_deref(), Some(p1.as_str()));
     assert_eq!(read_back.state, ProposalState::Current);
     // A version 2 report has no `after`.
-    let as_two = json.replace("\"version\": 4", "\"version\": 2");
+    let as_two = json.replace("\"version\": 5", "\"version\": 2");
     assert_ne!(as_two, json, "setup: {json}");
     let mut two = opened();
     assert!(matches!(
