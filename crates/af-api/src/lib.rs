@@ -3353,21 +3353,23 @@ impl Core {
                 })
                 .collect(),
             // The active request's nodes with the passes of each one's
-            // profile, read on the case, not a proposal shown (RP2).
+            // profile, read on the case, not a proposal shown (RP2): the
+            // roles read once, for a request of the whole case.
             request_nodes: open
                 .review
                 .active_request()
                 .map(|request| {
+                    let roles = af_sccg::roles(case_now);
+                    let mut profiles = std::collections::HashMap::new();
                     request
                         .nodes
                         .iter()
                         .map(|id| {
-                            let profile = case_now
-                                .nodes
-                                .iter()
-                                .find(|node| node.id == *id)
-                                .and_then(|node| af_sccg::role(case_now, node))
-                                .and_then(|role| af_sccg::profile_of(catalogue, role));
+                            let profile = roles.get(id.as_str()).and_then(|&role| {
+                                *profiles
+                                    .entry(role)
+                                    .or_insert_with(|| af_sccg::profile_of(catalogue, role))
+                            });
                             contract::ReviewRequestNode {
                                 id: id.clone(),
                                 profile: profile.map(|profile| profile.id.clone()),

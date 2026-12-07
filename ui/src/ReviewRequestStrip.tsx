@@ -80,9 +80,15 @@ export function ReviewRequestStrip({
     };
   }, []);
   // A run that finishes while Cancel review asks: the question goes, and
-  // focus moves to Dismiss, where Cancel review was.
+  // focus moves to Dismiss, where Cancel review was. Only as it finishes,
+  // never for a strip shown already finished.
+  const wasDone = useRef(request.done);
+  const wasAsking = useRef(false);
+  wasAsking.current = asking;
   useEffect(() => {
-    if (!request.done) return;
+    const finishing = request.done && !wasDone.current;
+    wasDone.current = request.done;
+    if (!finishing || !wasAsking.current) return;
     setAsking(false);
     requestAnimationFrame(() => {
       if (document.activeElement && document.activeElement !== document.body) return;

@@ -907,16 +907,28 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // in the case, and a neutral node, which has no profile and so no packet,
   // cannot be: they are left out, of the count and of the marks.
   const reviewProgress = useMemo(() => (reviewAsk ? requestProgress(reviewAsk, review) : null), [reviewAsk, review]);
-  // When each agent call the page heard was made: what waiting, in
-  // progress and quiet are read from (RP3).
-  const agentCalls = useMemo(() => (agents?.clients ?? []).flatMap((client) => client.requests.map((request) => request.at)), [agents]);
+  // When each agent call the page heard was answered: what waiting, in
+  // progress and quiet are read from (RP3). A refused call is not, such as
+  // AF-MCP-024 to an agent stopped on a request the user replaced.
+  const agentCalls = useMemo(
+    () => (agents?.clients ?? []).flatMap((client) => client.requests.filter((request) => request.code === null).map((request) => request.at)),
+    [agents],
+  );
+  // In the browser, whether af-mcp was paired since agents were turned on:
+  // dialing again is then a pairing lost, not one still to be made.
+  const [agentsPaired, setAgentsPaired] = useState(false);
+  const pairingState = agents?.pairing?.state ?? null;
+  useEffect(() => {
+    if (pairingState === 'connected') setAgentsPaired(true);
+    else if (pairingState === null) setAgentsPaired(false);
+  }, [pairingState]);
   // The request's state, said in the status bar (RP1, RP3): derived, never set.
   const reviewState =
     reviewAsk && reviewProgress
       ? requestState(
           reviewAsk,
           reviewProgress,
-          { on: agentsReach, listening: agents?.listening ?? false, pairing: agents?.pairing ?? null, calls: agentCalls },
+          { on: agentsReach, listening: agents?.listening ?? false, pairing: agents?.pairing ?? null, paired: agentsPaired, calls: agentCalls },
           now,
         )
       : null;
@@ -975,6 +987,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // Once per request, as it becomes done.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewAsk?.id, reviewProgress?.done]);
+  // The Notice is the request's: it goes when the request is dismissed,
+  // cancelled or replaced, or another review is opened.
+  useEffect(() => {
+    setReviewFinished((finished) => (finished && finished.id === reviewAsk?.id ? finished : null));
+  }, [reviewAsk?.id]);
   useEffect(() => {
     reviewUnfinished.current.clear();
     setReviewFinished(null);

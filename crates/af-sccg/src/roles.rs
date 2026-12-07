@@ -1,6 +1,8 @@
 //! The SCCG element role of a node of the GSN view, and its review profile
 //! (SG3). The role is SCCG's table, read from what the view says a node is.
 
+use std::collections::{HashMap, HashSet};
+
 use af_gsn::view::{EdgeKind, Node, NodeKind, View};
 
 use crate::catalogue::{Catalogue, Profile};
@@ -43,16 +45,38 @@ impl Role {
 /// MX20). A module or contract reference has none for the same reason: it
 /// stands for the whole argument of a module reviewed where it is (M8).
 pub fn role(view: &View, node: &Node) -> Option<Role> {
+    role_by(node, |id| {
+        view.edges
+            .iter()
+            .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == id)
+    })
+}
+
+/// The role of each node of `view` that has one, by id: [`role`] of every
+/// node, reading the view's lines once, for a whole case at a time.
+pub fn roles(view: &View) -> HashMap<&str, Role> {
+    let challenging: HashSet<&str> = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Challenge)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    view.nodes
+        .iter()
+        .filter_map(|node| {
+            role_by(node, |id| challenging.contains(id)).map(|role| (node.id.as_str(), role))
+        })
+        .collect()
+}
+
+/// [`role`], `challenges` saying whether a challenge line leaves a node.
+fn role_by(node: &Node, challenges: impl Fn(&str) -> bool) -> Option<Role> {
     if node.elsewhere.is_some() || node.away.is_some() {
         return None;
     }
     Some(match node.kind {
         NodeKind::Goal => {
-            let challenges = view
-                .edges
-                .iter()
-                .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id);
-            if challenges {
+            if challenges(&node.id) {
                 Role::Challenge
             } else {
                 Role::Claim

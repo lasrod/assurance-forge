@@ -767,7 +767,9 @@ impl Core {
                     .collect();
             // The nodes it reaches, to stop a proposal on a request the user
             // cancelled (RP6): those it changes or removes, the parent of
-            // each it adds, and the node of the finding it answers.
+            // each it adds, both ends of each line it adds, changes or
+            // removes, and the node of the finding it answers.
+            let touched = |id: &String| added.contains(id) || changed.contains(id);
             let mut reached: Vec<String> = changed
                 .iter()
                 .cloned()
@@ -778,6 +780,20 @@ impl Core {
                         .iter()
                         .filter(|&edge| added.contains(&edge.to))
                         .map(|edge| edge.from.clone()),
+                )
+                .chain(
+                    shown_view
+                        .edges
+                        .iter()
+                        .filter(|&edge| touched(&edge.relationship))
+                        .flat_map(|edge| [edge.from.clone(), edge.to.clone()]),
+                )
+                .chain(
+                    on_view
+                        .edges
+                        .iter()
+                        .filter(|&edge| removed.iter().any(|gone| gone.id == edge.relationship))
+                        .flat_map(|edge| [edge.from.clone(), edge.to.clone()]),
                 )
                 .collect();
             reached.extend(

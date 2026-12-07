@@ -176,6 +176,21 @@ fn setting_g3(state: &str, answers: Option<&str>, preview: bool) -> Request {
     })
 }
 
+fn connecting(state: &str, element: &str, to: &str) -> Request {
+    let command = serde_json::json!({ "command": "connect", "element": element, "to": to });
+    let serde_json::Value::Object(command) = command else {
+        panic!("command");
+    };
+    Request::Propose(ProposeRequest {
+        commands: vec![ProposedCommand(command)],
+        answers: None,
+        state: state.to_owned(),
+        preview: Some(true),
+        reviewer: None,
+        after: None,
+    })
+}
+
 /// RP6, RP9: after a cancel, a packet of the request's nodes and every
 /// filing on them is refused to every session, one that never called
 /// `review_request` too, until the user asks again; `review_request` does
@@ -246,6 +261,14 @@ fn rp6_a_cancelled_requests_nodes_are_refused_to_every_session_until_a_new_reque
         )),
         std::slice::from_ref(&r1)
     );
+    // A line from it, or to it, between nodes already in the case.
+    for (element, to) in [("Sn2", "G3"), ("G3", "G2")] {
+        assert_eq!(
+            stopped(answered(&mut core, "s1", connecting(&state, element, to))),
+            std::slice::from_ref(&r1),
+            "{element} to {to}"
+        );
+    }
     // Taking a request again does not lift it.
     take(&mut core, "s1", None);
     assert_eq!(

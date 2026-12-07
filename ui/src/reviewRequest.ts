@@ -154,6 +154,8 @@ export interface AgentsLinkState {
   listening: boolean;
   /** In the browser, the pairing with af-mcp; null in the desktop, which has none. */
   pairing: { state: string } | null;
+  /** In the browser, whether the pairing was connected since agents were turned on. */
+  paired: boolean;
   /** When each agent call the page heard was made, by the shell's clock. */
   calls: readonly number[];
 }
@@ -187,8 +189,12 @@ export const QUIET_AFTER = 2 * 60 * 1000;
 export function requestState(ask: Pick<ReviewAsk, 'at'>, progress: RequestProgress, link: AgentsLinkState, now: number): RequestState {
   if (progress.done) return { state: 'done' };
   if (!link.on) return { state: 'off' };
-  if (link.pairing && link.pairing.state !== 'connected') return { state: 'unpaired' };
-  if (!link.listening) return { state: 'unreachable' };
+  if (link.pairing) {
+    // The browser dials af-mcp until an agent is given the code: waiting
+    // until it was paired once; lost when it dials again, or is refused.
+    const state = link.pairing.state;
+    if (state === 'refused' || state === 'blocked' || (state === 'dialing' && link.paired)) return { state: 'unpaired' };
+  } else if (!link.listening) return { state: 'unreachable' };
   const since = [...link.calls, ...(progress.lastFiled === null ? [] : [progress.lastFiled])].filter((at) => at >= ask.at);
   if (since.length === 0) return { state: 'waiting' };
   const last = Math.max(...since);

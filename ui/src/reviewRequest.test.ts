@@ -139,7 +139,7 @@ describe('the state of a review request, derived from the review and the calls h
       marks: [],
       findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, stillApplies: null }) as unknown as Review['findings'][number]),
     });
-  const link = (more: Partial<AgentsLinkState> = {}): AgentsLinkState => ({ on: true, listening: true, pairing: null, calls: [], ...more });
+  const link = (more: Partial<AgentsLinkState> = {}): AgentsLinkState => ({ on: true, listening: true, pairing: null, paired: false, calls: [], ...more });
 
   it('waits until an agent calls or files since the request', () => {
     expect(requestState(ask, progress(), link(), 20_000)).toEqual({ state: 'waiting' });
@@ -161,7 +161,10 @@ describe('the state of a review request, derived from the review and the calls h
   it('says the agents are off, not listening or not paired, as known; done before any', () => {
     expect(requestState(ask, progress(), link({ on: false }), 20_000)).toEqual({ state: 'off' });
     expect(requestState(ask, progress(), link({ listening: false }), 20_000)).toEqual({ state: 'unreachable' });
-    expect(requestState(ask, progress(), link({ pairing: { state: 'dialing' } }), 20_000)).toEqual({ state: 'unpaired' });
+    // Dialing before it was ever paired: the agent has yet to be given the code.
+    expect(requestState(ask, progress(), link({ listening: false, pairing: { state: 'dialing' } }), 20_000)).toEqual({ state: 'waiting' });
+    expect(requestState(ask, progress(), link({ listening: false, pairing: { state: 'dialing' }, paired: true }), 20_000)).toEqual({ state: 'unpaired' });
+    expect(requestState(ask, progress(), link({ listening: false, pairing: { state: 'blocked' } }), 20_000)).toEqual({ state: 'unpaired' });
     expect(requestState(ask, progress(), link({ pairing: { state: 'refused' } }), 20_000)).toEqual({ state: 'unpaired' });
     expect(requestState(ask, progress(), link({ pairing: { state: 'connected' }, calls: [15_000] }), 20_000)).toEqual({ state: 'working' });
     const done = progress([
