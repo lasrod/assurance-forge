@@ -11,7 +11,8 @@
 ;     copy, which the uninstaller then puts back;
 ;   - write the backup over whatever the default is at uninstall, even
 ;     when another program has taken `.sacm` since.
-; These hooks undo exactly that and nothing more.
+; These hooks undo exactly that and nothing more. Only a string (REG_SZ)
+; default is kept as it is; a default of another type is not handled.
 ;
 ; The association's name must match `bundle.fileAssociations[].name` in
 ; tauri.conf.json; `cargo test -p af-desktop --test packaging` checks it.
@@ -24,7 +25,6 @@ Var AfSacmValue
 Var AfSacmBackup
 Var AfSacmBackupKept
 Var AfSacmOther
-Var AfSacmHadKey
 Var AfSacmHadDefault
 Var AfSacmDefault
 
@@ -45,6 +45,7 @@ Var AfSacmDefault
       StrCpy $AfSacmBackup ""
     ${EndIf}
   ${EndIf}
+  ClearErrors
 !macroend
 
 ; After APP_ASSOCIATE, which has written our own class as the backup.
@@ -59,13 +60,7 @@ Var AfSacmDefault
 ; uninstaller must leave it as it is.
 !macro NSIS_HOOK_PREUNINSTALL
   StrCpy $AfSacmOther 0
-  StrCpy $AfSacmHadKey 0
   StrCpy $AfSacmHadDefault 0
-  ClearErrors
-  EnumRegKey $AfSacmValue SHCTX "${AF_SACM_KEY}" 0
-  ${IfNot} ${Errors}
-    StrCpy $AfSacmHadKey 1
-  ${EndIf}
   ClearErrors
   ReadRegStr $AfSacmDefault SHCTX "${AF_SACM_KEY}" ""
   ${IfNot} ${Errors}
@@ -75,6 +70,7 @@ Var AfSacmDefault
   ${OrIf} $AfSacmDefault != "${AF_SACM_CLASS}"
     StrCpy $AfSacmOther 1
   ${EndIf}
+  ClearErrors
 !macroend
 
 ; After APP_UNASSOCIATE, which has written the backup as the default.
@@ -87,10 +83,6 @@ Var AfSacmDefault
     ${Else}
       DeleteRegValue SHCTX "${AF_SACM_KEY}" ""
     ${EndIf}
-    ${If} $AfSacmHadKey = 0
-      ; APP_UNASSOCIATE made the key: remove it if nothing else is in it.
-      DeleteRegKey /ifempty SHCTX "${AF_SACM_KEY}"
-    ${EndIf}
   ${Else}
     ; The default is the backup: "" when `.sacm` had no default before.
     ClearErrors
@@ -99,8 +91,9 @@ Var AfSacmDefault
     ${AndIf} $AfSacmValue == ""
       DeleteRegValue SHCTX "${AF_SACM_KEY}" ""
     ${EndIf}
-    ; Only when no value and no subkey is left (NSIS: /ifempty).
-    DeleteRegKey /ifempty SHCTX "${AF_SACM_KEY}"
   ${EndIf}
+  ; The key goes only when no value and no subkey is left in it (NSIS:
+  ; /ifempty), in every case: never one that still holds anything.
+  DeleteRegKey /ifempty SHCTX "${AF_SACM_KEY}"
   ClearErrors
 !macroend

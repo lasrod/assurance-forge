@@ -15,6 +15,8 @@
 #     `Content Type` is left.
 # (g) what installing twice without the hooks leaves (our class as the
 #     default and as the backup): install, uninstall; no key is left.
+# (h) no key; install; the default alone is deleted; uninstall: no key.
+# (i) no key; install; the whole key is deleted; uninstall: no key.
 
 param([Parameter(Mandatory)] [string] $Installer)
 
@@ -162,5 +164,24 @@ Install-Package
 Assert-Installed '(g)' ''
 Uninstall-Package
 Assert-Left '(g)' @{}
+
+Write-Host '(h) the default deleted after the install'
+Install-Package
+Assert-Installed '(h)' ''
+$k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\.sacm', $true)
+$k.DeleteValue('')
+$k.Close()
+Show-Key '(h), default deleted'
+if ((Get-Item $key).GetValueNames() -contains '') { throw '(h): the default is still there' }
+Uninstall-Package
+Assert-Left '(h)' @{}
+
+Write-Host '(i) the key deleted after the install'
+Install-Package
+Assert-Installed '(i)' ''
+Remove-Key
+Show-Key '(i), key deleted'
+Uninstall-Package
+Assert-Left '(i)' @{}
 
 Write-Host 'the .sacm association cycles leave the registry as they found it'

@@ -262,7 +262,7 @@ jobs:
   # in it or makes it: the Tauri bundler over a placeholder page, then
   # installed for the user in a scratch folder, af-mcp, the bundle and the
   # plugin looked for there, af-mcp asked to initialize, and uninstalled.
-  # Before that, the `.sacm` association through seven install and uninstall
+  # Before that, the `.sacm` association through nine install and uninstall
   # cycles (#824), on a runner with no `.sacm` key. Also run by hand
   # (workflow_dispatch) on a branch.
   # Kept three days as the run's artifact; nothing is signed or published.
