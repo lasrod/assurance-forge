@@ -1,7 +1,7 @@
 // The Review tab (FI9 and PP9 of ARCHITECTURE.md, as amended): one list of
 // what waits on the user, proposals to decide and open findings, a proposal
 // that answers a finding under it, and what is done behind Show done. Kind is
-// a filter, not a place; Checked lists what was looked at and found nothing.
+// a filter, not a place; Checked lists the elements checked and being checked (RP2).
 // The one chosen is shown whole beside the list; what can be done to it is in
 // the tab's bar, beside its id, so that it stays in sight while the detail
 // scrolls (RT9). Choosing a proposal that waits previews it on the diagram;
@@ -18,7 +18,7 @@ import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary
 import { RecordedAs } from './ReviewerDialog';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
-import { coverage, doneCount, findingWaits, marksByNode, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
+import { changedSince, checkedByNode, coverage, doneCount, findingWaits, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -220,6 +220,8 @@ export function ReviewPanel({
   language,
   t,
   nodeOrder,
+  passesOf,
+  passesLoading = false,
   selected,
   onShow,
   reviewer,
@@ -239,6 +241,10 @@ export function ReviewPanel({
   t: T;
   /** The nodes in the argument's order: the Argument Navigator's. */
   nodeOrder: readonly string[];
+  /** A review profile's passes, from the SCCG catalogue; null while it is not read: what Checked counts by (RP2). */
+  passesOf: (profile: string) => readonly string[] | null;
+  /** The catalogue is still being read: a count waiting on it is not said yet. */
+  passesLoading?: boolean;
   /** The node selected on the diagram. */
   selected: string | null;
   onShow: (node: string) => void;
@@ -390,8 +396,10 @@ export function ReviewPanel({
   // What Show done would add where nothing waits: under the filter and the
   // element chosen, not the whole review.
   const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
-  const covered = coverage(review, nodeOrder);
-  const checked = marksByNode(review, nodeOrder, only);
+  const covered = coverage(review, nodeOrder, passesOf, passesLoading);
+  const checked = checkedByNode(covered, nodeOrder, only);
+  // Unknown while a checked element's passes are not read yet (RP2): not guessed.
+  const checkedCount = covered.checked ?? '–';
   const finding = chosen?.startsWith('finding:') ? (findings.find((each) => itemKey('finding', each.id) === chosen) ?? null) : null;
   const proposal = chosen?.startsWith('proposal:') ? (proposals.find((each) => itemKey('proposal', each.id) === chosen) ?? null) : null;
   const checkedNode = chosen?.startsWith('node:') ? (checked.find((each) => `node:${each.node}` === chosen) ?? null) : null;
@@ -420,11 +428,17 @@ export function ReviewPanel({
   const items =
     filter === 'checked'
       ? checked.map((each) => {
-          const [first] = each.marks;
+          const filings = [...each.marks, ...each.findings];
+          const passes = [...new Set(filings.map((filing) => words.passName(filing.profile, filing.pass)))];
           return {
             value: `node:${each.node}`,
-            label: `${elementName(first.node, language)} — ${each.marks.map((mark) => words.passName(mark.profile, mark.pass)).join(', ')}`,
-            meta: listed([each.marks.some((mark) => mark.state.state === 'stale') ? t('reviewStaleTag') : null]),
+            label: `${elementName(filings[0].node, language)} — ${passes.join(', ')}`,
+            meta: listed([
+              // Filed in some passes, not all: not yet checked (RP2). Not
+              // said while its passes are not known.
+              each.check === 'being' ? t('reviewBeingCheckedTag') : null,
+              changedSince(each) ? t('reviewStaleTag') : null,
+            ]),
           };
         })
       : rows.map((row) =>
@@ -612,7 +626,7 @@ export function ReviewPanel({
             { value: 'proposals', label: t('reviewFilterProposals', { count: counts.proposals }) },
             { value: 'findings', label: t('reviewFilterFindings', { count: counts.findings }) },
             { value: 'agents', label: t('reviewFilterAgents', { count: counts.agents }) },
-            { value: 'checked', label: t('reviewFilterChecked', { checked: covered.checked, elements: covered.elements }) },
+            { value: 'checked', label: t('reviewFilterChecked', { checked: checkedCount, elements: covered.elements }) },
           ]}
           value={filter}
           onChange={(next) => {
@@ -679,7 +693,7 @@ export function ReviewPanel({
             {filter === 'checked' && (
               <p className="datum-meta af-review-coverage" data-testid="review-coverage">
                 {[
-                  t('reviewCoverage', { checked: covered.checked, count: covered.elements }),
+                  t('reviewCoverage', { checked: checkedCount, count: covered.elements }),
                   t('reviewCoverageFindings', { count: covered.withFindings }),
                   t('reviewCoverageChanged', { count: covered.changedSince }),
                 ].join(' · ')}
@@ -749,7 +763,7 @@ export function ReviewPanel({
                 checking={proposalsChecking}
               />
             ) : checkedNode ? (
-              <CheckedDetail marks={checkedNode.marks} language={language} t={t} words={words} onShow={onShow} />
+              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
             ) : (
               <p className="datum-meta">{t('reviewChoose')}</p>
             )}
@@ -1100,20 +1114,31 @@ function ProposalDetail({
 }
 
 /** What was looked at on one element and found nothing: each check, by whom, and whether the element changed since. */
+/**
+ * An element of the Checked filter: each filing that counts towards its
+ * check (RP2), its marks and its findings, with who filed each and when; a
+ * finding that counts by being cited again, with who cited it and when.
+ */
 function CheckedDetail({
   marks,
+  findings,
+  cited,
   language,
   t,
   words,
   onShow,
 }: {
   marks: readonly ReviewMark[];
+  /** The findings that count towards its check (RP2). */
+  findings: readonly ReviewFinding[];
+  /** The ids of the findings that count by being cited again (MF18). */
+  cited: ReadonlySet<string>;
   language: Language;
   t: T;
   words: ReviewWords;
   onShow: (node: string) => void;
 }) {
-  const [first] = marks;
+  const first = marks[0] ?? findings[0];
   return (
     <article className="af-finding" data-testid="review-checked">
       <h3>
@@ -1130,6 +1155,24 @@ function CheckedDetail({
             {mark.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
           </li>
         ))}
+        {findings.map((finding) => {
+          // Counted by its citation: when it was cited, and by whom.
+          const said = cited.has(finding.id) ? finding.stillApplies : null;
+          const client = said ? said.client : finding.client;
+          const name = said ? said.by : finding.reviewer;
+          return (
+            <li key={finding.id}>
+              {t('reviewCheckedFindingLine', {
+                check: words.passName(finding.profile, finding.pass),
+                id: finding.id,
+                who: client ? t('reviewAgentTag', { client }) : (name ?? t('reviewReviewerNone')),
+                time: new Date(said ? said.at : finding.filedAt).toLocaleString(language),
+              })}
+              {said && <span className="af-finding-tag"> {t('reviewStillAppliesTag')}</span>}
+              {finding.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+            </li>
+          );
+        })}
       </ul>
     </article>
   );

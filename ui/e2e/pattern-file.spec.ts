@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
 import { asPattern } from './patternFile';
 import { copies } from './recovery-copies';
+import { middle, toPage } from './canvasPoint';
 
 const PATTERN = 'pattern.sacm.xmi';
 const PATTERN_FILE = 'pattern-file.sacm.xmi';
@@ -30,25 +31,17 @@ async function opened(page: Page, sample: string, query = '') {
 }
 
 async function nodeCentre(page: Page, id: string) {
-  const box = (await canvas(page).boundingBox())!;
   const state = await hook(page);
-  const rect = state.diagram!.diagram.nodes.find((node) => node.id === id)!.shape.rect;
-  const view = state.viewport!;
-  return {
-    x: box.x + (rect.x + rect.width / 2) * view.scale + view.offsetX,
-    y: box.y + (rect.y + rect.height / 2) * view.scale + view.offsetY,
-  };
+  return toPage(page, middle(state.diagram!.diagram.nodes.find((node) => node.id === id)!.shape.rect));
 }
 
 /** A point on the last segment of the line `relationship` draws into `to`. */
 async function onLine(page: Page, relationship: string, to: string) {
   const state = await hook(page);
-  const box = (await canvas(page).boundingBox())!;
-  const view = state.viewport!;
   const edge = state.diagram!.diagram.edges.find((candidate) => candidate.relationship === relationship && candidate.to === to)!;
   const [a, b] = edge.points.slice(-2);
   const point = { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 };
-  return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
+  return toPage(page, point);
 }
 
 async function nodeMenu(page: Page, id: string) {

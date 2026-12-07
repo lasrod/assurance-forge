@@ -13,9 +13,9 @@ const SAMPLE = 'prechecks.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
-async function opened(page: Page, language = 'en') {
+async function opened(page: Page, language = 'en', sample = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SAMPLE}&lang=${language}&agents=fake`);
+  await page.goto(`/?sample=${sample}&lang=${language}&agents=fake`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
 }
 
@@ -92,6 +92,28 @@ test('the user is asked before an agent reads the case, and Escape is Not now', 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(await answered(page, second)).toBe('notNow');
+});
+
+// A pattern file names itself "the pattern" where the dialogs name the file open (#848).
+test('in a pattern file, the agents dialogs say the pattern', async ({ page }) => {
+  await opened(page, 'en', 'pattern-file.sacm.xmi');
+  await viewMenu(page, 'Agents (MCP)…');
+  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
+  await expect(dialog.getByRole('checkbox', { name: 'Let my agents reach this pattern' })).toBeVisible();
+  const about = dialog.getByTestId('agents-tip');
+  await about.getByRole('button', { name: 'About agents' }).click();
+  await expect(await toggletipSaid(about)).toHaveText('Agents you run yourself, such as Claude Code, can read this pattern and file findings. Each asks you first.');
+  await page.screenshot({ path: test.info().outputPath('pattern-agents-dialog.png') });
+  await page.keyboard.press('Escape');
+  await dialog.getByTestId('agents-close').click();
+  await expect(dialog).toHaveCount(0);
+  await ask(page, 'Claude Code', 'read');
+  const question = page.getByRole('alertdialog');
+  await expect(question.getByTestId('agent-ask-caution')).toHaveText(
+    'Warning: A pattern from someone else may mislead an agent, and Assurance Forge cannot control what the agent does with its own tools.',
+  );
+  await expect(question.getByRole('button', { name: 'While this pattern is open' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('pattern-agent-ask.png') });
 });
 
 test('filing is asked apart, and Always for this client is kept per user', async ({ page }) => {

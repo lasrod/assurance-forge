@@ -3,6 +3,7 @@
 // package; a node of another package is marked with its name, which opens it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toPage } from './canvasPoint';
 
 const SAMPLE = 'oasc-ja.sacm.xmi';
 
@@ -82,13 +83,11 @@ test("an element added under another package's node is shown in that package", a
   await expect.poll(() => shown(page)).toBe('ARG_VehicleSafety');
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   // G4 is of the main argument: what is added under it goes there.
-  const box = (await canvas(page).boundingBox())!;
   const state = await hook(page);
   const g4 = state.diagram!.diagram.nodes.find((node) => node.id === 'G4')!;
-  const view = state.viewport!;
-  await page.mouse.click(box.x + (g4.bounds.x + g4.bounds.width / 2) * view.scale + view.offsetX, box.y + (g4.bounds.y + 8) * view.scale + view.offsetY, {
-    button: 'right',
-  });
+  // A quarter of the way down: well inside on screen.
+  const inside = await toPage(page, { x: g4.bounds.x + g4.bounds.width / 2, y: g4.bounds.y + g4.bounds.height / 4 });
+  await page.mouse.click(inside.x, inside.y, { button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Add Solution' }).click();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect.poll(() => shown(page)).toBe('ARG_Main');

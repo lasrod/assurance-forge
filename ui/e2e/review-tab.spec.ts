@@ -79,7 +79,8 @@ test('one list: proposals to decide first, a proposal under the finding it answe
   await expect(rows(page)).toHaveText([/^P2 · /, /^F2 · Goal G2/, /^F1 · Goal G3/, /^P1 · /]);
   // The filters count what waits.
   const filter = panel(page);
-  for (const name of ['All 4', 'Proposals 2', 'Findings 2', 'From agents 0', 'Checked 2/12']) await expect(filter.getByRole('radio', { name, exact: true })).toBeVisible();
+  // A claim is checked once all its passes have filed (RP2): one finding each is not.
+  for (const name of ['All 4', 'Proposals 2', 'Findings 2', 'From agents 0', 'Checked 0/12']) await expect(filter.getByRole('radio', { name, exact: true })).toBeVisible();
   await filter.getByRole('radio', { name: 'Proposals 2' }).click();
   await expect(rows(page)).toHaveText([/^P1 · .*for finding F1/, /^P2 · /]);
   await filter.getByRole('radio', { name: 'Findings 2' }).click();
@@ -156,10 +157,13 @@ test('how far the review got, and the Checked filter', async ({ page }) => {
   await file(page, 'CL.1', 'Vague.');
   await reviewTab(page);
   // The sample's argument has twelve elements.
-  // The Checked filter counts the elements looked at; it says how far the review got.
-  await panel(page).getByRole('radio', { name: 'Checked 1/12', exact: true }).click();
-  await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 1 of 12 elements · with findings: 1 · changed since: 0');
-  await expect(panel(page)).toContainText('No element has a check marked as having found nothing yet.');
+  // The Checked filter counts the elements checked, as the request strip
+  // does (RP2): a claim once every pass of its profile has filed, so one
+  // finding on G3 is not enough. It says how far the review got.
+  await panel(page).getByRole('radio', { name: 'Checked 0/12', exact: true }).click();
+  await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 0 of 12 elements · with findings: 1 · changed since: 0');
+  // Listed all the same, by its finding alone, as being checked.
+  await expect(rows(page)).toHaveText([/^Goal G3 — .*being checked$/]);
 });
 
 test('a finding shows its element as a link, its statement as it is now, and its guidelines by title', async ({ page }) => {
@@ -219,7 +223,7 @@ test('in Japanese', async ({ page }) => {
   await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', '曖昧。');
   await reviewTab(page);
-  for (const name of ['すべて 1', '提案 0', '指摘 1', 'エージェントから 0', 'チェック済み 1/12']) await expect(panel(page).getByRole('radio', { name, exact: true })).toBeVisible();
+  for (const name of ['すべて 1', '提案 0', '指摘 1', 'エージェントから 0', 'チェック済み 0/12']) await expect(panel(page).getByRole('radio', { name, exact: true })).toBeVisible();
   await page.getByTestId('review-view').click();
   await expect(page.getByRole('menuitemcheckbox', { name: '完了も表示 (0)' })).toBeVisible();
   await page.keyboard.press('Escape');
