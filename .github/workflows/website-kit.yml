@@ -45,7 +45,7 @@ jobs:
       # 2026), checked by SHA-256. If GitLab expires
       # the artifact, the download fails here and the pin is moved on.
       ANTORA_UI_URL: https://gitlab.com/antora/antora-ui-default/-/jobs/18623053396/artifacts/raw/build/ui-bundle.zip
-      ANTORA_UI_SHA256: 0de9b8701c2c67dacf0ccc12c74051c3ccc318d58864af96c3515bf3c2730354
+      ANTORA_UI_SHA256: bde9b8701c2c67dacf0ccc12c74051c3ccc318d58864af96c3515bf3c2730354
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
