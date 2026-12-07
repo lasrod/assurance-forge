@@ -2207,7 +2207,19 @@ elements: Array<ProblemElement>,
  * The elements it created, by SACM id: a later change that names one
  * names what the proposal adds, which the case does not draw.
  */
-created: Array<string>, };
+created: Array<string>, 
+/**
+ * What a `usePattern` writes into the case as its answers, for the
+ * change in words to quote: the value of each parameter asked once,
+ * as the command gives them. Empty for every other change.
+ */
+patternValues: Array<PatternValue>, 
+/**
+ * The instances of a `usePattern`'s solid balls, ball by ball, each
+ * the values of its parameters, as the command gives them. Empty for
+ * every other change.
+ */
+patternInstances: Array<Array<PatternValue>>, };
 
 export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number | null, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
 

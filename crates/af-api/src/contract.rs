@@ -3033,6 +3033,14 @@ pub struct ProposalChange {
     /// The elements it created, by SACM id: a later change that names one
     /// names what the proposal adds, which the case does not draw.
     pub created: Vec<String>,
+    /// What a `usePattern` writes into the case as its answers, for the
+    /// change in words to quote: the value of each parameter asked once,
+    /// as the command gives them. Empty for every other change.
+    pub pattern_values: Vec<PatternValue>,
+    /// The instances of a `usePattern`'s solid balls, ball by ball, each
+    /// the values of its parameters, as the command gives them. Empty for
+    /// every other change.
+    pub pattern_instances: Vec<Vec<PatternValue>>,
 }
 
 /// Open, accepted or rejected (PP1).

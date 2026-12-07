@@ -292,8 +292,8 @@ test('A use an agent proposes is named in Review by its pattern, version and Goa
     next: { finding: 1, proposal: 3, request: 1 },
   };
   for (const [lang, words, top] of [
-    ['en', 'Uses the pattern Argument over each command (version 1.1) on G3', 'Uses the pattern Argument over each command (version 1.1) on a new top-level Goal'],
-    ['ja', 'G3 にパターン Argument over each command（バージョン 1.1） を使用', '新しい最上位のゴールにパターン Argument over each command（バージョン 1.1） を使用'],
+    ['en', 'Uses the pattern “Argument over each command” (version 1.1) on G3', 'Uses the pattern “Argument over each command” (version 1.1) on a new top-level Goal'],
+    ['ja', 'G3 にパターン 「Argument over each command」（バージョン 1.1） を使用', '新しい最上位のゴールにパターン 「Argument over each command」（バージョン 1.1） を使用'],
   ] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/?sample=prechecks.sacm.xmi&lang=${lang}`);
@@ -309,6 +309,9 @@ test('A use an agent proposes is named in Review by its pattern, version and Goa
     await expect(page.getByTestId('review-proposal')).toContainText(words);
     // The words are the change's, the pattern named once: its file's texts are not quoted again.
     await expect(page.getByTestId('review-proposal')).not.toContainText('argument-over-each-command');
+    // What it writes into the case is quoted: the value asked once and the instance's (#884 review).
+    await expect(page.getByTestId('review-proposal')).toContainText(lang === 'en' ? '{list}: the shell’s command table' : '{list}：the shell’s command table');
+    await expect(page.getByTestId('review-proposal')).toContainText(lang === 'en' ? '{command}: open_case' : '{command}：open_case');
     await expect(page.getByTestId('status')).not.toContainText(/no longer applies|もう当てはまりません/);
   }
 });

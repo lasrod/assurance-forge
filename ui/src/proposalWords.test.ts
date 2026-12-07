@@ -20,6 +20,8 @@ const change = (command: string, elements: ProblemElement[], extra: Partial<Prop
   texts: [],
   elements,
   created: [],
+  patternValues: [],
+  patternInstances: [],
   ...extra,
 });
 const noTerms = () => null;
@@ -302,37 +304,77 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(changeWords(change('renameModule', [pkg('pkg_b', 'Braking')], { texts: ['Brakes'] }), en, noTerms)).toBe('Renames the module Braking');
     expect(changeWords(change('removeModule', [pkg('pkg_b', 'Braking')]), ja, noTerms)).toBe('モジュール Braking を削除');
     expect(changeWords(change('removeModule', [pkg('new3')]), en, noTerms)).toBe('Removes the module new3');
-    // A pattern's copy (W82), by its pattern's name and version as the core reads them.
+    // A pattern's copy (W82), by its pattern's name, quoted, and version as the core reads them.
     const copy = [pkg('pattern_commands')];
     expect(changeWords(change('removePattern', copy, { texts: ['Argument over each command', '1.1'] }), en, noTerms)).toBe(
-      'Removes the pattern Argument over each command (version 1.1) from the case',
+      'Removes the pattern “Argument over each command” (version 1.1) from the case',
     );
     expect(changeWords(change('removePattern', copy, { texts: ['Argument over each command', '1.1'] }), ja, noTerms)).toBe(
-      'パターン Argument over each command（バージョン 1.1） をケースから削除',
+      'パターン 「Argument over each command」（バージョン 1.1） をケースから削除',
     );
-    expect(changeWords(change('removePattern', copy, { texts: ['', ''] }), en, noTerms)).toBe('Removes the pattern pattern_commands from the case');
-    // A pattern used (W80, #878): its name, else its identifier, and its
-    // version, as its file says them, on the Goal or a new top-level one.
+    expect(changeWords(change('removePattern', copy, { texts: ['', ''] }), en, noTerms)).toBe('Removes the pattern “pattern_commands” from the case');
+    // A pattern used (W80, #878): its name, else its identifier, quoted, and
+    // its version, as its file says them, on the Goal or a new top-level one.
     const texts = ['Argument over each command', 'argument-over-each-command', '1.1'];
-    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts }), en, noTerms)).toBe('Uses the pattern Argument over each command (version 1.1) on G1');
-    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts }), ja, noTerms)).toBe('G1 にパターン Argument over each command（バージョン 1.1） を使用');
-    expect(changeWords(change('usePattern', [], { texts }), en, noTerms)).toBe('Uses the pattern Argument over each command (version 1.1) on a new top-level Goal');
-    expect(changeWords(change('usePattern', [], { texts }), ja, noTerms)).toBe('新しい最上位のゴールにパターン Argument over each command（バージョン 1.1） を使用');
+    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts }), en, noTerms)).toBe('Uses the pattern “Argument over each command” (version 1.1) on G1');
+    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts }), ja, noTerms)).toBe('G1 にパターン 「Argument over each command」（バージョン 1.1） を使用');
+    expect(changeWords(change('usePattern', [], { texts }), en, noTerms)).toBe('Uses the pattern “Argument over each command” (version 1.1) on a new top-level Goal');
+    expect(changeWords(change('usePattern', [], { texts }), ja, noTerms)).toBe('新しい最上位のゴールにパターン 「Argument over each command」（バージョン 1.1） を使用');
     expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts: ['', 'argument-over-each-command', ''] }), en, noTerms)).toBe(
-      'Uses the pattern argument-over-each-command on G1',
+      'Uses the pattern “argument-over-each-command” on G1',
     );
     // A file that names neither: still the Goal, or a new top-level one.
     expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts: ['', '', '1.1'] }), en, noTerms)).toBe('Uses a pattern on G1');
     expect(changeWords(change('usePattern', [], { texts: [] }), ja, noTerms)).toBe('新しい最上位のゴールにパターンを使用');
-    // In the detail, the Goal a link, and the pattern's texts not quoted again.
-    expect(proposalLines(proposal('P1', [change('usePattern', [node('goal_1', 'G1')], { texts })]), en, noTerms)).toEqual([
-      { parts: ['Uses the pattern Argument over each command (version 1.1) on ', { node: 'goal_1', label: 'G1' }], quotes: [] },
+    // In the detail, the Goal a link, and what the use writes quoted: each
+    // value asked once, then each instance's; never the pattern's texts.
+    const answers = {
+      patternValues: [{ token: '{list}', value: 'the command table' }],
+      patternInstances: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]],
+    };
+    expect(proposalLines(proposal('P1', [change('usePattern', [node('goal_1', 'G1')], { texts, ...answers })]), en, noTerms)).toEqual([
+      {
+        parts: ['Uses the pattern “Argument over each command” (version 1.1) on ', { node: 'goal_1', label: 'G1' }],
+        quotes: ['{list}: the command table', '{command}: open_case', '{command}: save_case'],
+      },
+    ]);
+    expect(proposalLines(proposal('P1', [change('usePattern', [], { texts, ...answers })]), ja, noTerms)[0]?.quotes).toEqual([
+      '{list}：the command table',
+      '{command}：open_case',
+      '{command}：save_case',
     ]);
     expect(proposalLines(proposal('P2', [change('removePattern', copy, { texts: ['Argument over each command', '1.1'] })]), en, noTerms)[0]?.quotes).toEqual([]);
     // A Goal an earlier change of the proposal added.
     expect(changeWords(change('usePattern', [node('g_new', null)], { texts }), en, noTerms, new Set(['g_new']))).toBe(
-      'Uses the pattern Argument over each command (version 1.1) on a node this proposal adds',
+      'Uses the pattern “Argument over each command” (version 1.1) on a node this proposal adds',
     );
+    // #884 review: a name the agent's file gives reads as the file's, not
+    // the app's: quoted, so a name that says more of the change stays inside
+    // its quotes; and capped.
+    const crafted = 'X (version 1.1) on G3; also keeps G1 unchanged';
+    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts: [crafted, '', '2'] }), en, noTerms)).toBe(
+      'Uses the pattern “X (version 1.1) on G3; also keeps G1 unchanged” (version 2) on G1',
+    );
+    const long = changeWords(change('usePattern', [node('goal_1', 'G1')], { texts: ['N'.repeat(500), '', 'V'.repeat(100)] }), en, noTerms);
+    expect(long).toBe(`Uses the pattern “${'N'.repeat(79)}…” (version ${'V'.repeat(23)}…) on G1`);
+    // A link's mark in a name makes no link, and control and reordering
+    // characters are taken out: in the words, the detail and its quotes.
+    const marked = '\u00010\u0001 G9‮ evil\u0007';
+    const line = proposalLines(
+      proposal('P1', [
+        change('usePattern', [node('goal_1', 'G1')], {
+          texts: [marked, '', ''],
+          patternValues: [{ token: '{list}', value: `a\u0001${'0'}\u0001b‮` }],
+        }),
+      ]),
+      en,
+      noTerms,
+    )[0];
+    expect(line).toEqual({
+      parts: ['Uses the pattern “0 G9 evil” on ', { node: 'goal_1', label: 'G1' }],
+      quotes: ['{list}: a0b'],
+    });
+    expect(changeWords(change('removePattern', copy, { texts: [marked, ''] }), en, noTerms)).toBe('Removes the pattern “0 G9 evil” from the case');
     // MX21 (a): inside the module it names.
     expect(changeWords(change('addModuleInside', [pkg('pkg_s', 'System')], { texts: ['Steering'] }), en, noTerms)).toBe('Adds a module inside System');
     expect(changeWords(change('addModuleInside', [pkg('pkg_s')], { texts: ['Steering'] }), ja, noTerms)).toBe('pkg_s の中にモジュールを追加');

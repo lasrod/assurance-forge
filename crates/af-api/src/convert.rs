@@ -906,6 +906,23 @@ pub(crate) fn proposal(
                     command => command.ids().into_iter().map(element).collect(),
                 },
                 created: step.created.clone(),
+                pattern_values: match &step.command {
+                    Command::UsePattern { values, .. } => values.iter().map(value_given).collect(),
+                    _ => Vec::new(),
+                },
+                pattern_instances: match &step.command {
+                    Command::UsePattern { balls, .. } => balls
+                        .iter()
+                        .flat_map(|ball| match ball {
+                            af_session::PatternBall::Many { instances, .. } => instances
+                                .iter()
+                                .map(|instance| instance.iter().map(value_given).collect())
+                                .collect(),
+                            af_session::PatternBall::Optional { .. } => Vec::new(),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                },
             }
         })
         .collect();
@@ -1111,6 +1128,14 @@ fn copy_names(documents: &[&sacm::model::Document], id: &str) -> Vec<String> {
             )
         })
         .unwrap_or_default()
+}
+
+/// A value a use gives a parameter, as the contract says it.
+fn value_given(value: &af_session::PatternValue) -> crate::contract::PatternValue {
+    crate::contract::PatternValue {
+        token: value.token.clone(),
+        value: value.value.clone(),
+    }
 }
 
 /// The name, identifier and version of the pattern whose file text is

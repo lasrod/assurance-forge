@@ -229,6 +229,16 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
         .map(|element| (element.id.as_str(), element.identifier.as_deref()))
         .collect();
     assert_eq!(named, [(goal.as_str(), Some("G1"))]);
+    // What it writes into the case, for the detail to quote (#884 review):
+    // the value asked once, and the solid ball's one instance.
+    assert_eq!(
+        change.pattern_values,
+        [value("{list}", "the shell's command table")]
+    );
+    assert_eq!(
+        change.pattern_instances,
+        [vec![value("{command}", "open_case")]]
+    );
     // On a new top-level Goal: none, not the package it goes into.
     let package = core
         .packages()
