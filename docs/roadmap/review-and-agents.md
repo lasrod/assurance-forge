@@ -144,13 +144,17 @@ record on its local agent bridge and MCP companion, and its live tests):
   ([step 2's DL9](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)).
 - The hub and relay of Simulation Studio, if several clients at once prove
   needed (RA8).
-- How an agent reads and reviews an ACP's description (#847). Proposed in
-  [the section below](#an-acps-description-847), AD1 to AD6.
+- How an agent reads and reviews an ACP's description (#847). Decided by
+  the user on 7 December 2026, AD1 to AD6, in
+  [the section below](#an-acps-description-847).
 
 ## An ACP's description (#847)
 
-**Status: proposed on 7 December 2026, for the user to decide.** Nothing here
-is built.
+**Status: decided by the user on 7 December 2026**, with the
+recommendations below accepted as proposed (AD1 to AD6). Nothing here is
+built yet. The user's condition: "later on we need to do proper testing to
+see if anything needs further adjustments": the build's last step is a
+live review that checks it.
 
 ### What happens now
 
@@ -289,16 +293,34 @@ SCCG's question, as which package carries an ACP's relationship already is
 Option 2 puts unnamed data into another node's review. When SCCG publishes
 an element or profile for it, the packet follows, as PK5 and V33 say.
 
-### Proposed, for the user to decide
+### Decisions
 
 | | Decision | Why |
 |---|---|---|
-| AD1 | **`element` reads an ACP's description** (R17): as a node, with its identifier, `acp_of`, its tokens and its problems, its kind `goal` as the view builds it, and `description: true`; no lines, findings or marks | Proposed. Issue question 1: reading has no review semantics. The details panel and the editor's commands already reach it |
-| AD2 | **An agent reading a line is told the claim is a description**: each `acps` entry carries `description: true`; the text is read with `element` | Proposed. One call more, and no case text in a new field (MF10) |
-| AD3 | **A description has no role and no packet** (V14): `review_packet`, `file_finding`, `mark_nothing_found`, `cite_finding` and a review request refuse it with AF-REVIEW-040, naming the description and its relationships, in place of AF-REVIEW-001; its meaning says to read it with `element` | Proposed. Issue question 2: GSN v3 §1:5.2.3 and §1:5.3.1 make it accompanying text, an argument about a relationship; SCCG names no element for it |
-| AD4 | **Not carried in another node's packet** (Option 2 rejected) | Proposed. SCCG names no field for it, and GSN v3 §1:5.3.1 calls it "a separate confidence argument", about the relationship |
-| AD5 | **Raised with SCCG**, as one issue: an element and profile for a confidence argument written as text, and a field for the assertion a confidence claim is about (V33). The packet follows what SCCG publishes | Proposed. A profile's semantics are SCCG's, and V33's open point is the same question |
-| AD6 | **The records follow the decision**: V14 and V33 in the mapping record, AF-AI-020 in `docs/capabilities.toml`, PK1 and MF5 in `ARCHITECTURE.md` | Proposed. As #847 asks |
+| AD1 | **`element` reads an ACP's description** (R17): as a node, with its identifier, `acp_of`, its tokens and its problems, its kind `goal` as the view builds it, and `description: true`; no lines, findings or marks | Decided by the user on 7 December 2026. Issue question 1: reading has no review semantics. The details panel and the editor's commands already reach it |
+| AD2 | **An agent reading a line is told the claim is a description**: each `acps` entry carries `description: true`; the text is read with `element` | Decided by the user on 7 December 2026, with the kind kept `goal` (AD1). One call more, and no case text in a new field (MF10) |
+| AD3 | **A description has no role and no packet** (V14): `review_packet`, `file_finding`, `mark_nothing_found`, `cite_finding` and a review request refuse it with AF-REVIEW-040, naming the description and its relationships, in place of AF-REVIEW-001; its meaning says to read it with `element` | Decided by the user on 7 December 2026. Issue question 2: GSN v3 §1:5.2.3 and §1:5.3.1 make it accompanying text, an argument about a relationship; SCCG names no element for it |
+| AD4 | **Not carried in another node's packet** (Option 2 rejected) | Decided by the user on 7 December 2026. SCCG names no field for it, and GSN v3 §1:5.3.1 calls it "a separate confidence argument", about the relationship |
+| AD5 | **Raised with SCCG**, as one issue: an element and profile for a confidence argument written as text, and a field for the assertion a confidence claim is about (V33). The packet follows what SCCG publishes | Decided by the user on 7 December 2026; the issue's text is put to the user before it is filed. A profile's semantics are SCCG's, and V33's open point is the same question |
+| AD6 | **The records follow the decision**: V14 and V33 in the mapping record, AF-AI-020 in `docs/capabilities.toml`, PK1 and MF5 in `ARCHITECTURE.md` | Decided by the user on 7 December 2026. As #847 asks |
+
+### The build
+
+1. **Reading** (AD1, AD2): `element` and `node_ref` look in
+   `view.descriptions`; the `description` mark on the answer and on each
+   `acps` entry. Tests in af-api's `agent.rs`.
+2. **Refusing** (AD3): AF-REVIEW-040 from `review_packet`, `file_finding`,
+   `mark_nothing_found`, `cite_finding` and a review request, with its
+   meaning in `af_agent::meanings`; af-mcp's stdio test and MF10's entry.
+3. **Records** (AD6): V14 and V33, AF-AI-020 with `cargo xtask
+   capabilities`, PK1 and MF5.
+4. **SCCG** (AD5): the issue filed once the user has read its text.
+5. **A live review**, the user's condition: over MCP with a real agent, on a
+   case with ACP descriptions, as [the live review](../testing/live-review.md)
+   was run. It checks that the agent reads a description with `element`,
+   follows the `description` mark, and stops at AF-REVIEW-040 without filing
+   on the description, or on its line's ends in its place. Where it does
+   not, AD1 to AD4 are adjusted.
 
 ## The steps
 
