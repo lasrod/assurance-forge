@@ -101,6 +101,7 @@ pub use module::{add_module, add_module_inside, module_removal, remove_module, r
 pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
+pub use named::{Named, named};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
 pub use public::{
     Narrowing, public_change, public_citers, public_narrowing, public_widening, set_public,
@@ -413,8 +414,9 @@ pub enum Refusal {
     /// AF-EDIT-089: XMI metadata in the file (an `xmi:Add`'s `addition`,
     /// an `xmi:Difference`'s `container`, an `xmi:Replace`'s
     /// `replacement`) names an element the change would delete, or what it
-    /// holds, and would then name nothing: libSACM refuses it
-    /// (LIB-EDIT-026), so it is refused before it is offered (#799).
+    /// holds, or a value a text set would drop, and would then name
+    /// nothing: libSACM refuses it (LIB-EDIT-026), so it is refused before
+    /// it is offered (#799, #802).
     NamedByMetadata,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,

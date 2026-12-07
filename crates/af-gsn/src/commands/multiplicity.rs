@@ -17,7 +17,7 @@ use sacm::edit::{
 };
 use sacm::model::{Document, ElementId, Flag, LangString, MultiLangString, SacmElement};
 
-use super::named::{deleted_by, unnamed};
+use super::named::{unfreed, unnamed};
 use super::{AddError, DEFAULT_LANGUAGE, Line, Refusal, TextSet};
 use crate::view::{
     EdgeKind, MULTIPLICITY_KEY, MULTIPLICITY_LABEL_KEY, MULTIPLICITY_MANY, MULTIPLICITY_OPTIONAL,
@@ -288,10 +288,9 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
                 Some(_) if several => Some(Refusal::BallOnSeveralParents),
                 Some(_) => instance,
             };
-            // #799: what the choice deletes is not deleted while XMI
-            // metadata names it.
-            let refusal =
-                refusal.or_else(|| unnamed(document, &ball_deleted(element, *kind)).err());
+            // #799, #802: what the choice deletes, or the values it drops
+            // from the tag it sets, go nowhere while XMI metadata names one.
+            let refusal = refusal.or_else(|| unfreed(document, &ball_steps(element, *kind)).err());
             (*kind, refusal)
         })
         .collect();
@@ -305,26 +304,47 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
     })
 }
 
-/// What setting the ball of the line into `element` to `kind` deletes, in
-/// a pattern file, where a ball is set (W55): the multiplicity tags but
-/// the first, and for an optional ball the label (its tags and the
-/// constraints they name); for `None`, every part of the ball.
-fn ball_deleted(element: SacmElement<'_>, kind: Option<MultiplicityKind>) -> Vec<ElementId> {
+/// What setting the ball of the line into `element` to `kind` does, as
+/// in a pattern file, where a ball is set (W55): the first multiplicity
+/// tag R18 reads set to the ball's value, or one made, and any other
+/// deleted; for a hollow ball the label deleted too, its tags and the
+/// constraints they name, as a hollow ball takes none; and the element
+/// marked uninstantiated if it is not (PT6). For `None`, every part of the
+/// ball deleted. Nothing when it would change nothing: the ball the line
+/// already has, on an abstract element, with no label a hollow ball would
+/// remove; or `None` where no ball is recorded, a label tag where none is
+/// (AF-VIEW-018) not being what the menu shows, and left as the file has
+/// it.
+fn ball_steps(element: SacmElement<'_>, kind: Option<MultiplicityKind>) -> Vec<edit::Operation> {
     let balls = tags(element, MULTIPLICITY_KEY);
-    match kind {
-        None if balls.is_empty() => Vec::new(),
-        None => ball_parts(element),
-        Some(kind) => {
-            let mut deleted: Vec<ElementId> =
-                balls.into_iter().skip(1).map(|(tag, _)| tag).collect();
-            if kind == MultiplicityKind::Optional {
-                let (labels, constraints) = label_parts(element);
-                deleted.extend(labels);
-                deleted.extend(constraints);
-            }
-            deleted
+    let delete = |part: &ElementId| -> edit::Operation { DeleteElement::new(part.clone()).into() };
+    let Some(kind) = kind else {
+        if balls.is_empty() {
+            return Vec::new();
         }
+        return ball_parts(element).iter().map(delete).collect();
+    };
+    let (labels, constraints) = label_parts(element);
+    let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));
+    let label_kept = kind == MultiplicityKind::Many || labels.is_empty();
+    if held && label_kept && element.is_abstract() {
+        return Vec::new();
     }
+    let id = element.id();
+    let mut steps = vec![tagged(
+        id,
+        balls.first().map(|(tag, _)| tag),
+        MULTIPLICITY_KEY,
+        value(kind),
+    )];
+    steps.extend(balls.iter().skip(1).map(|(tag, _)| delete(tag)));
+    if kind == MultiplicityKind::Optional {
+        steps.extend(labels.iter().chain(&constraints).map(delete));
+    }
+    if !element.is_abstract() {
+        steps.push(SetFlag::new(id.clone(), Flag::IsAbstract, true).into());
+    }
+    steps
 }
 
 /// W55: sets the ball of `line` to `kind`, or removes it for `None`.
@@ -354,67 +374,25 @@ pub fn set_ball(
     kind: Option<MultiplicityKind>,
 ) -> Result<TextSet, AddError> {
     let (element, several) = lower(document, view, line).map_err(AddError::Refused)?;
-    let id = element.id().clone();
-    let balls = tags(element, MULTIPLICITY_KEY);
-    let (labels, constraints) = label_parts(element);
-    let mut steps: Vec<edit::Operation> = Vec::new();
-    let unlabel = |steps: &mut Vec<edit::Operation>| {
-        for tag in &labels {
-            steps.push(DeleteElement::new(tag.clone()).into());
-        }
-        for constraint in &constraints {
-            steps.push(DeleteElement::new(constraint.clone()).into());
-        }
-    };
+    let steps = ball_steps(element, kind);
     match kind {
         // W65 (TP20): a case only removes a ball. The ball a line already
         // has, on an abstract element, changes nothing, as in a pattern.
-        Some(kind) if !crate::pattern::is_pattern(document) => {
-            let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));
-            let label_kept = kind == MultiplicityKind::Many || labels.is_empty();
-            if held && label_kept && element.is_abstract() {
+        Some(_) if !crate::pattern::is_pattern(document) => {
+            if steps.is_empty() {
                 return Ok(TextSet::Unchanged);
             }
             return Err(AddError::Refused(Refusal::PatternOnly));
         }
         Some(_) if several => return Err(AddError::Refused(Refusal::BallOnSeveralParents)),
-        Some(kind) => {
-            markable(element).map_err(AddError::Refused)?;
-            let held = matches!(balls.as_slice(), [(_, Some(held))] if *held == value(kind));
-            let label_kept = kind == MultiplicityKind::Many || labels.is_empty();
-            if held && label_kept && element.is_abstract() {
-                return Ok(TextSet::Unchanged);
-            }
-            // The first tag R18 reads is set, or one is made; any other goes.
-            steps.push(tagged(
-                &id,
-                balls.first().map(|(tag, _)| tag),
-                MULTIPLICITY_KEY,
-                value(kind),
-            ));
-            for (tag, _) in balls.iter().skip(1) {
-                steps.push(DeleteElement::new(tag.clone()).into());
-            }
-            if kind == MultiplicityKind::Optional {
-                unlabel(&mut steps);
-            }
-            if !element.is_abstract() {
-                steps.push(SetFlag::new(id.clone(), Flag::IsAbstract, true).into());
-            }
-        }
-        None => {
-            // No ball recorded: a label tag where none is (AF-VIEW-018) is
-            // not what the menu shows, and is left as the file has it.
-            if balls.is_empty() {
-                return Ok(TextSet::Unchanged);
-            }
-            for part in ball_parts(element) {
-                steps.push(DeleteElement::new(part).into());
-            }
-        }
+        Some(_) => markable(element).map_err(AddError::Refused)?,
+        None => {}
     }
-    // #799: as `balls` refuses it.
-    unnamed(document, deleted_by(&steps)).map_err(AddError::Refused)?;
+    if steps.is_empty() {
+        return Ok(TextSet::Unchanged);
+    }
+    // #799, #802: as `balls` refuses it.
+    unfreed(document, &steps).map_err(AddError::Refused)?;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         for step in steps {
             tx.apply(step)?;
@@ -492,6 +470,14 @@ pub fn label_settable(document: &Document, view: &View, id: &str) -> Result<(), 
     if current_label(element).is_none() {
         let labels = tags(element, MULTIPLICITY_LABEL_KEY);
         unnamed(document, labels.iter().skip(1).map(|(tag, _)| tag))?;
+        // #802: and sets the first to the new constraint's id, its one
+        // value, dropping its others. That id is the batch's to give, but
+        // any one value drops the same ones: libSACM keeps a value's id by
+        // its position.
+        if let Some((first, _)) = labels.first() {
+            let set = tagged(element.id(), Some(first), MULTIPLICITY_LABEL_KEY, "label");
+            unfreed(document, [&set])?;
+        }
     }
     Ok(())
 }

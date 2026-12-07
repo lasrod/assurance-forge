@@ -26,7 +26,7 @@ use sacm::model::{
     MultiLangString, SacmElement,
 };
 
-use super::named::unnamed;
+use super::named::{unfreed, unnamed};
 use super::{AddError, Refusal, TextSet};
 use crate::view::{
     EdgeKind, NodeKind, SUPPORTED_BY_CONTRACT_KEY, SUPPORTED_BY_CONTRACT_VALUE, View,
@@ -43,7 +43,8 @@ use crate::view::{
 /// and for a counter goal; [`Refusal::ContractGoalSupported`] when a
 /// supported Goal would be marked (GSN v3 §1:4.3.2); and
 /// [`Refusal::NamedByMetadata`] when XMI metadata names a tag the change
-/// deletes (#799). Clearing is otherwise always allowed on a Goal, so a
+/// deletes (#799), or a value of the first tag that setting it to `true`
+/// drops (#802). Clearing is otherwise always allowed on a Goal, so a
 /// mark the file left on a supported Goal (AF-GSN-020) is cleared.
 pub fn supported_by_contract_change(
     document: &Document,
@@ -110,7 +111,22 @@ pub fn supported_by_contract_change(
         tags.get(..)
     };
     unnamed(document, deleted.unwrap_or_default())?;
+    // #802: setting the first tag to the one value `true` drops its other
+    // values, which are not dropped while XMI metadata names one.
+    if let Some(first) = tags.first().filter(|_| contract) {
+        unfreed(document, [&marked(first)])?;
+    }
     Ok(true)
+}
+
+/// The set of the to-be-supported-by-contract tag `tag` to `true`, its one
+/// value.
+fn marked(tag: &ElementId) -> edit::Operation {
+    SetContent::new(
+        tag.clone(),
+        MultiLangString::from(SUPPORTED_BY_CONTRACT_VALUE),
+    )
+    .into()
 }
 
 /// W70: marks the Goal `id` to be supported by contract, or clears the
@@ -148,10 +164,7 @@ pub fn set_supported_by_contract(
             }
             match tags.split_first() {
                 Some((first, rest)) => {
-                    tx.apply(SetContent::new(
-                        first.clone(),
-                        MultiLangString::from(SUPPORTED_BY_CONTRACT_VALUE),
-                    ))?;
+                    tx.apply(marked(first))?;
                     for tag in rest {
                         tx.apply(DeleteElement::new(tag.clone()))?;
                     }

@@ -7,6 +7,10 @@
 //! asks does: the menu does not offer what the command would then fail to
 //! make. The metadata is never scrubbed, and the document is unchanged.
 //! Metadata naming what the change keeps refuses nothing.
+//!
+//! A text set that shortens a tag's values drops the ids of the values
+//! beyond its new length, libSACM keeping a value's id by its position: it
+//! is refused the same way while metadata names one (#802).
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
@@ -82,10 +86,10 @@ fn shown(document: &Document) -> View {
     view(document, "en")
 }
 
-/// For each kind of metadata naming `named`, which the change deletes:
-/// `query` refuses it with AF-EDIT-089, and `command` too, the document
-/// left as it was. With the metadata naming `kept` instead, which the
-/// change keeps, both make it. Without metadata, both make it too.
+/// For each kind of metadata naming `named`, which the change deletes or
+/// drops: `query` refuses it with AF-EDIT-089, and `command` too, the
+/// document left as it was. With the metadata naming `kept` instead, which
+/// the change keeps, both make it. Without metadata, both make it too.
 fn refused_for_metadata(
     base: &Document,
     named: &str,
@@ -93,8 +97,9 @@ fn refused_for_metadata(
     query: impl Fn(&Document, &View) -> Result<(), Refusal>,
     command: impl Fn(&mut Document, &View) -> Result<(), AddError>,
 ) {
-    assert!(base.contains(named), "setup: {named} is an element");
-    assert!(base.contains(kept), "setup: {kept} is an element");
+    // An element's id, or a value's.
+    assert!(base.is_id_in_use(named), "setup: {named} is an id");
+    assert!(base.is_id_in_use(kept), "setup: {kept} is an id");
     for kind in NAMINGS {
         let document = with_metadata(base, &naming(kind, named));
         let at = shown(&document);
@@ -760,5 +765,146 @@ fn w59_a_module_metadata_names_is_not_removed() {
         &g1,
         |document, _| module_removal(document, &module),
         |document, _| remove_module(document, &module).map(|_| ()),
+    );
+}
+
+/// `document` written, with `xml` put in before the first `close` after
+/// `xmi:id="id"`, and read back.
+fn inserted(document: &Document, id: &str, close: &str, xml: &str) -> Document {
+    let written = xmi::write(document, &WriteOptions::default())
+        .unwrap_or_else(|error| panic!("setup: not written: {error:?}"));
+    let anchor = format!(r#"xmi:id="{id}""#);
+    let at = written
+        .find(&anchor)
+        .and_then(|start| written[start..].find(close).map(|end| start + end))
+        .unwrap_or_else(|| panic!("setup: no {close} after {anchor}"));
+    read(&format!("{}{xml}{}", &written[..at], &written[at..]))
+}
+
+/// A pattern whose G1 is supported by G2, the line between them carrying a
+/// solid ball.
+fn ball() -> (Document, [String; 3]) {
+    let made = new_pattern(
+        "Pattern",
+        "Argument",
+        PatternNamed {
+            identifier: "P1",
+            version: "1",
+        },
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut document = made.document;
+    let g1 = made.goal;
+    let g2 = added(&mut document, &g1, ElementKind::Goal);
+    let named = relationship(&document, &g1, &g2);
+    let at = shown(&document);
+    let line = Line {
+        relationship: &named,
+        from: &g1,
+        to: &g2,
+    };
+    set_ball(&mut document, &at, line, Some(MultiplicityKind::Many))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    (document, [g1, g2, named])
+}
+
+#[test]
+fn w70_a_mark_is_not_set_while_metadata_names_a_value_its_tag_drops() {
+    // The goal's tag says `no`, then `true`: not every value says `true`, so
+    // R29 marks nothing. Marking sets the tag to `true`, one value, which
+    // drops the second; the first keeps its id.
+    let made = new_case("Case", "Argument").unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let goal = made.goal;
+    let tag = format!(
+        r#"<taggedValue xmi:id="contract_tag"><content><value xmi:id="first_value" content="no"/><value xmi:id="second_value" content="true"/></content><key><value content="{SUPPORTED_BY_CONTRACT_KEY}"/></key></taggedValue>"#
+    );
+    let base = inserted(&made.document, &goal, "</argumentElement>", &tag);
+    let at = shown(&base);
+    assert!(
+        at.nodes
+            .iter()
+            .any(|node| node.id == goal && !node.supported_by_contract),
+        "setup: the goal is not marked"
+    );
+    refused_for_metadata(
+        &base,
+        "second_value",
+        "first_value",
+        |document, at| supported_by_contract_change(document, at, &goal, true).map(|_| ()),
+        |document, at| set_supported_by_contract(document, at, &goal, true).map(|_| ()),
+    );
+}
+
+#[test]
+fn w55_a_ball_is_not_changed_while_metadata_names_a_value_its_tag_drops() {
+    // The multiplicity tag says `many` twice: a hollow ball sets it to
+    // `optional`, one value, which drops the second.
+    let (document, [g1, g2, named]) = ball();
+    let element = document.get(g2.as_str()).unwrap_or_else(|| panic!("setup"));
+    let tag = tag_with(element, MULTIPLICITY_KEY).id().as_str().to_owned();
+    let base = inserted(
+        &document,
+        &tag,
+        "</content>",
+        r#"<value xmi:id="second_value" content="many"/>"#,
+    );
+    let line = Line {
+        relationship: &named,
+        from: &g1,
+        to: &g2,
+    };
+    let choice = |document: &Document, at: &View, wanted: MultiplicityKind| {
+        let (_, refusal) = balls(document, at, line)?
+            .choices
+            .into_iter()
+            .find(|(kind, _)| *kind == Some(wanted))
+            .unwrap_or_else(|| panic!("{wanted:?} is listed"));
+        refusal.map_or(Ok(()), Err)
+    };
+    refused_for_metadata(
+        &base,
+        "second_value",
+        &tag,
+        |document, at| choice(document, at, MultiplicityKind::Optional),
+        |document, at| set_ball(document, at, line, Some(MultiplicityKind::Optional)).map(|_| ()),
+    );
+    // The ball it has already changes nothing, so drops nothing: offered,
+    // and made as nothing.
+    let document = with_metadata(&base, &naming(NAMINGS[0], "second_value"));
+    let at = shown(&document);
+    assert_eq!(choice(&document, &at, MultiplicityKind::Many), Ok(()));
+    let mut edited = document.clone();
+    let set = set_ball(&mut edited, &at, line, Some(MultiplicityKind::Many))
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(matches!(set, af_gsn::commands::TextSet::Unchanged));
+    assert!(edited == document);
+}
+
+#[test]
+fn w56_a_label_is_not_set_while_metadata_names_a_value_its_tag_drops() {
+    // A label tag whose two values name no constraint: R18 draws no label,
+    // and a new one sets the tag to the new constraint's id, one value,
+    // which drops the second.
+    let (document, [g1, g2, _]) = ball();
+    let tag = format!(
+        r#"<taggedValue xmi:id="label_tag"><content><value content="nothing"/><value xmi:id="second_value" content="nothing"/></content><key><value content="{MULTIPLICITY_LABEL_KEY}"/></key></taggedValue>"#
+    );
+    let base = inserted(&document, &g2, "</argumentElement>", &tag);
+    refused_for_metadata(
+        &base,
+        "second_value",
+        &g1,
+        |document, at| label_settable(document, at, &g2),
+        |document, at| {
+            set_text(
+                document,
+                at,
+                &g2,
+                TextField::MultiplicityLabel,
+                "one per hazard",
+                "en",
+            )
+            .map(|_| ())
+        },
     );
 }
