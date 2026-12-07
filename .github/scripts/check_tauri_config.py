@@ -24,9 +24,11 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
   merged over tauri.conf.json by `pnpm --dir ui package`, #793) sets
   anything but `bundle`, so a package cannot loosen what is checked above,
   or claims files the application does not, or turns on an updater;
-- a Linux package's MIME types (a file it installs in
-  /usr/share/mime/packages) or its desktop entry's template claim a type
-  or an extension the application does not (#793).
+- a Linux package's MIME types (a file it installs under share/mime) or
+  its desktop entry's template claim a type or an extension the
+  application does not, alias another type or make it a kind of anything
+  but XML, or claim files by their content; or the package installs a
+  desktop entry of its own beside the bundler's (#793).
 
 See docs/security/owasp.md (ASVS V3, V13 and V15).
 """
@@ -34,6 +36,7 @@ See docs/security/owasp.md (ASVS V3, V13 and V15).
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -174,8 +177,18 @@ def check_packages(packages: dict, problems: list[str]) -> None:
     for format_name in ("deb", "rpm", "appimage"):
         settings = table(linux.get(format_name))
         for destination, source in table(settings.get("files")).items():
-            if str(destination).lstrip("/").startswith("usr/share/mime/"):
-                check_mime_package(f"{where} ({format_name}: {destination})", DESKTOP / str(source), problems)
+            # As the system will read the path: `./usr//share/mime` is `/usr/share/mime`.
+            installed = posixpath.normpath("/" + str(destination).replace("\\", "/")) + "/"
+            named = f"{where} ({format_name}: {destination})"
+            source_path = DESKTOP / str(source)
+            if "/share/mime/" in installed:
+                # A folder is installed whole: every file in it.
+                sources = sorted(source_path.rglob("*")) if source_path.is_dir() else [source_path]
+                for path in sources:
+                    if path.is_file() or not path.exists():
+                        check_mime_package(named, path, problems)
+            elif "/share/applications/" in installed or installed.endswith(".desktop/"):
+                problems.append(f"{named} installs a desktop entry of its own; the bundler's, from desktopTemplate, is the one that names the types")
         template = settings.get("desktopTemplate")
         if template is not None:
             check_desktop_template(f"{where} ({format_name}: {template})", DESKTOP / str(template), problems)
@@ -196,6 +209,12 @@ def check_mime_package(where: str, path: Path, problems: list[str]) -> None:
         problems.append(f"{where} must hold mime-type elements alone, at least one")
     for mime_type in types:
         name = mime_type.get("type", "")
+        # An alias makes another type ours; a parent other than XML claims more than a case is.
+        for alias in mime_type.iter(f"{MIME_NS}alias"):
+            problems.append(f"{where} makes {alias.get('type')} an alias of {name}; the application claims {sorted(ASSOCIATED_MIME)} alone")
+        for parent in mime_type.iter(f"{MIME_NS}sub-class-of"):
+            if parent.get("type") != "application/xml":
+                problems.append(f"{where} makes {name} a kind of {parent.get('type')}; a case's file is XML")
         if name.lower() not in ASSOCIATED_MIME:
             problems.append(f"{where} defines the MIME type {name}; the application claims {sorted(ASSOCIATED_MIME)} alone")
         for glob in mime_type.iter(f"{MIME_NS}glob"):
@@ -215,7 +234,7 @@ def check_desktop_template(where: str, path: Path, problems: list[str]) -> None:
         problems.append(f"{where}: {error}")
         return
     for line in lines:
-        if re.match(r"\s*MimeType\s*=", line) and not re.fullmatch(r"MimeType=\{\{mime_type\}\};?", line.strip()):
+        if re.search(r"MimeType\s*=", line) and not re.fullmatch(r"MimeType=\{\{mime_type\}\};?", line.strip()):
             problems.append(f"{where} writes its own MimeType ({line.strip()}); it takes {{{{mime_type}}}}, the file associations', alone")
 
 

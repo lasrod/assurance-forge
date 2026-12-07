@@ -78,17 +78,20 @@ answers() {
 }
 
 # The application $1 started headless with the sample (--smoke): it opens
-# it, has a window, and says where it finds af-mcp; that line must start
-# with $2.
+# it, has a window, and says where it finds af-mcp; that line must be $2,
+# or start with it when $3 is `prefix` (a mount's name is new each time).
 smoke() {
-  local program=$1 agents=$2 log="$scratch/smoke.log" code=0
+  local program=$1 agents=$2 match=${3:-exact} log="$scratch/smoke.log" code=0 line found=""
   xvfb-run -a "$program" --smoke "$sample" 2> "$log" || code=$?
   echo "-- $program --smoke"
   cat "$log"
   [ "$code" -eq 0 ] || fail "$program --smoke exited with $code"
   grep -qE '^af-desktop opened .* revision=1 nodes=8 edges=7 ' "$log" || fail "$program did not open the sample"
   grep -qxF 'af-desktop smoke window=true' "$log" || fail "$program had no window"
-  grep -q "^$agents" "$log" || fail "$program does not find what it should: not '$agents'"
+  while IFS= read -r line; do
+    if [ "$line" = "$agents" ] || { [ "$match" = prefix ] && [[ $line == "$agents"* ]]; }; then found=1; fi
+  done < "$log"
+  [ -n "$found" ] || fail "$program does not find what it should: not '$agents'"
 }
 
 # Nothing of ours is installed, so what is found was put there by the package.
@@ -163,7 +166,7 @@ appimage() {
   answers "$root/usr/bin/af-mcp"
   # Through the runtime, as a user starts it: mounted under /tmp/.mount_*,
   # a place that does not last.
-  smoke "$file" 'af-desktop smoke agents found=true bundle=true plugin=true temporary=appImage path=/tmp/.mount_'
+  smoke "$file" 'af-desktop smoke agents found=true bundle=true plugin=true temporary=appImage path=/tmp/.mount_' prefix
   echo "the AppImage holds what it should and runs from its mount"
 }
 
