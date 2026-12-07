@@ -177,7 +177,7 @@ test('All modules adds a Module column and filters every module; a module with n
   await opened(page, '&theme=light&lang=en');
   const steering = await steeringWithAGoal(page);
   const before = await nodes(page);
-  const start = await revision(page);
+  const start = (await revision(page))!;
 
   // An away assumption: Steering has none, so it is listed and cannot be chosen.
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Assumption…' }).click();

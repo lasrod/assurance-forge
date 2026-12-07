@@ -282,7 +282,7 @@ test('a review changed is checked from the moment it changes, and choosing a fin
   await review.getByTestId('review-propose').click();
   await expect(banner).toContainText('Previewing P1', { timeout: 20 * slow });
   await expect(reviewNote).toHaveCount(0, { timeout: 20 * slow });
-  const before = await revision(page);
+  const before = (await revision(page))!;
   await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
   await page.getByTestId('element-statement').press('ControlOrMeta+Enter');
   await expect.poll(() => revision(page), { timeout: 20 * slow }).toBeGreaterThan(before);

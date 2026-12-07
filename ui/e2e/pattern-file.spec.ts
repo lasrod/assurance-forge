@@ -231,7 +231,7 @@ test('a case’s menus offer only removing pattern notation, never adding it', a
   await expect(menu.getByRole('menuitem', { name: /uninstantiated/ })).toHaveCount(0);
   await closeMenus(page);
   // Each removal is one undo step.
-  const removed = await revision(page);
+  const removed = (await revision(page))!;
   await canvas(page).focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(removed + 1);

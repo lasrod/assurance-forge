@@ -153,7 +153,7 @@ test('a contract module is made between two modules, given away elements, emptie
 
   // Emptied, element by element.
   for (const identifier of ['BC1', 'BG1', 'G2']) {
-    const before = await revision(page);
+    const before = (await revision(page))!;
     menu = await menuOf(page, await nodeId(page, identifier));
     await menu.getByRole('menuitem', { name: 'Remove' }).click();
     await expect.poll(() => revision(page)).toBe(before + 1);
