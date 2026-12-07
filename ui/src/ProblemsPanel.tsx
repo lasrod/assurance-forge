@@ -176,7 +176,7 @@ export function ProblemsPanel({
     setRefocus(null);
     const lost = document.activeElement === null || document.activeElement === document.body;
     if (!lost) return;
-    const target = panel.current?.querySelector<HTMLElement>('[role="listbox"] [role="option"][tabindex="0"], [data-testid="problems-none-shown"]');
+    const target = panel.current?.querySelector<HTMLElement>('[role="listbox"] [role="option"][tabindex="0"], [data-testid="problems-none-shown"], [data-testid="problems-none"]');
     target?.focus();
   }, [problems, refocus]);
   useEffect(() => {
@@ -212,10 +212,13 @@ export function ProblemsPanel({
   }
   if (problems.problems.length === 0) {
     return (
-      <>
+      // The panel's box even so: a repair that leaves no problem gives the focus here (#860).
+      <div className="af-problems-panel" ref={panel}>
         <CheckingNote freshness={freshness} t={t} />
-        <p className={checkingClass(freshness, 'datum-meta af-dock-empty')}>{t('problemsNone')}</p>
-      </>
+        <p className={checkingClass(freshness, 'datum-meta af-dock-empty')} tabIndex={-1} data-testid="problems-none">
+          {t('problemsNone')}
+        </p>
+      </div>
     );
   }
   const all = problems.problems;
@@ -266,6 +269,11 @@ export function ProblemsPanel({
     const done = onRepair(repair, problems.revision, picked);
     // A new revision turns it on anyway; with none, the answer does.
     if (done) void done.finally(() => setRepairing((now) => (now === asked ? null : now)));
+    // Not applied (refused, unchanged, or a question that answers for
+    // itself): the list does not take the focus at some later revision.
+    const kept = () => setRefocus((now) => (now === asked.revision ? null : now));
+    if (done) void done.then((answer) => (applied(answer) ? undefined : kept()), kept);
+    else kept();
   };
   // A problem about a term: the term is edited in the Glossary tab, opened
   // from here, not by choosing the row, so the arrows stay in the list.
@@ -412,6 +420,12 @@ function Mark({ problem, t }: { problem: Problem; t: T }) {
       <Icon aria-hidden size="1em" />
     </span>
   );
+}
+
+/** Whether an edit's answer says it applied: a text's outcome, or a glossary edit's. */
+function applied(answer: unknown): boolean {
+  if (answer === 'applied') return true;
+  return typeof answer === 'object' && answer !== null && (answer as { outcome?: unknown }).outcome === 'applied';
 }
 
 /** Why a repair cannot be made here, or null when it can. */

@@ -19,7 +19,7 @@ pub fn tokens(text: &str) -> Vec<&str> {
     let mut at = 0;
     while let Some(open) = text[at..].find('{').map(|offset| at + offset) {
         let inner = &text[open + 1..];
-        let close = inner.find(|character: char| matches!(character, '{' | '}' | '\n' | '\r'));
+        let close = inner.find(['{', '}', '\n', '\r']);
         match close {
             Some(end) if inner[end..].starts_with('}') && !inner[..end].trim().is_empty() => {
                 let token_end = open + 1 + end + 1;

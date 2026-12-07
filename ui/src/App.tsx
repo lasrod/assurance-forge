@@ -2740,7 +2740,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // the diagram draws, so nothing is selected (a term's is opened from the
   // panel); any other is shown on the diagram (P7).
   const showProblem = (id: string, problem: Problem) => {
-    if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-REG-003'].includes(problem.code)) showNode(id);
+    if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-GSN-028', 'AF-REG-003'].includes(problem.code)) showNode(id);
   };
   const termKey = (pointed: TermPointed) => `${pointed.node}:${pointed.occurrence}`;
   const pointTerm = (pointed: TermPointed | null) => {

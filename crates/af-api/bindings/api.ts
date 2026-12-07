@@ -1568,8 +1568,9 @@ categories: Array<GlossaryCategoryName>,
  */
 source: string | null, 
 /**
- * A pattern's parameter (TP5; R34): an abstract `Term` whose text is
- * one token in curly brackets, such as `{command}`.
+ * A pattern's parameter (TP5; R34): in a pattern file, an abstract
+ * `Term` whose text is one token in curly brackets, such as
+ * `{command}`. Never in a case, where a token is plain text.
  */
 parameter: boolean, };
 

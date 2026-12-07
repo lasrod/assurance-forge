@@ -275,7 +275,7 @@ fn af_gsn_027_a_token_no_parameter_declares_is_repaired_by_declaring_it() {
     let findings = of(&document, PatternRule::UndeclaredToken);
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].rule.code(), "AF-GSN-027");
-    assert_eq!(findings[0].elements, [item.clone()]);
+    assert_eq!(findings[0].elements, std::slice::from_ref(&item));
     assert_eq!(findings[0].argument, Some(("token", "{item}".to_owned())));
     let shown = view(&document, "en");
     assert_eq!(
@@ -359,7 +359,7 @@ fn af_gsn_028_a_parameter_no_text_uses_is_repaired_by_removing_it() {
     let findings = of(&document, PatternRule::UnusedParameter);
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].rule.code(), "AF-GSN-028");
-    assert_eq!(findings[0].elements, [term.clone()]);
+    assert_eq!(findings[0].elements, std::slice::from_ref(&term));
     assert_eq!(findings[0].argument, Some(("token", "{unused}".to_owned())));
     let shown = view(&document, "en");
     assert_eq!(
@@ -383,7 +383,7 @@ fn af_gsn_029_a_token_in_a_concrete_element_is_repaired_by_marking_it() {
     let findings = of(&document, PatternRule::TokenOnConcrete);
     assert_eq!(findings.len(), 1, "{findings:?}");
     assert_eq!(findings[0].rule.code(), "AF-GSN-029");
-    assert_eq!(findings[0].elements, [top.clone()]);
+    assert_eq!(findings[0].elements, std::slice::from_ref(&top));
     assert_eq!(
         findings[0].argument,
         Some(("tokens", "{system}".to_owned()))

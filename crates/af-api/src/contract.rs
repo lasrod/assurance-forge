@@ -2298,8 +2298,9 @@ pub struct GlossaryTerm {
     pub categories: Vec<GlossaryCategoryName>,
     /// Its source, a `Term`'s `externalReference`; null when it has none.
     pub source: Option<String>,
-    /// A pattern's parameter (TP5; R34): an abstract `Term` whose text is
-    /// one token in curly brackets, such as `{command}`.
+    /// A pattern's parameter (TP5; R34): in a pattern file, an abstract
+    /// `Term` whose text is one token in curly brackets, such as
+    /// `{command}`. Never in a case, where a token is plain text.
     pub parameter: bool,
 }
 

@@ -491,7 +491,7 @@ fn parameters_are_listed_checked_repaired_and_saved_through_the_contract() {
         nodes: ["G2", "C2", "G3", "G4", "Sn1"].map(str::to_owned).to_vec(),
         refusal: None,
     };
-    assert_eq!(fixture.parameters, [command.clone()]);
+    assert_eq!(fixture.parameters, std::slice::from_ref(&command));
     let glossary = core.glossary().expect("open");
     let terms: Vec<_> = glossary.packages.iter().flat_map(|p| &p.terms).collect();
     assert!(terms.len() == 1 && terms[0].parameter, "{terms:?}");
@@ -629,4 +629,21 @@ fn parameters_are_listed_checked_repaired_and_saved_through_the_contract() {
     let before = case.write();
     refused_with(case.declare_parameter("{g}", "", "Glossary"), "AF-EDIT-091");
     assert_eq!(case.write(), before, "the case is as it was");
+    // An abstract term written as a token, in a case: no parameter there
+    // either (R34), in the glossary as in the problem list.
+    let fixture = String::from_utf8(testdata("pattern-file.sacm.xmi")).expect("utf-8");
+    let concrete_root = fixture.replacen(
+        "xmi:id=\"pattern_commands\" isAbstract=\"true\"",
+        "xmi:id=\"pattern_commands\"",
+        1,
+    );
+    assert_ne!(concrete_root, fixture, "setup: the root made concrete");
+    let mut case = self::core();
+    assert_eq!(opened(&mut case, concrete_root.as_bytes()), None);
+    let glossary = case.glossary().expect("open");
+    let terms: Vec<_> = glossary.packages.iter().flat_map(|p| &p.terms).collect();
+    assert!(
+        terms.iter().all(|term| !term.parameter) && !terms.is_empty(),
+        "{terms:?}"
+    );
 }

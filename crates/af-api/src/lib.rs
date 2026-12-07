@@ -4009,6 +4009,8 @@ impl Core {
     fn glossary_made(&self) -> Option<contract::Glossary> {
         let open = self.open.as_ref()?;
         let found = af_terms::glossary(open.session.document(), &self.language);
+        // A case has no parameters (R34): a token there is plain text.
+        let pattern = af_gsn::pattern::is_pattern(open.session.document());
         Some(contract::Glossary {
             revision: self.revision,
             language: self.language.clone(),
@@ -4049,7 +4051,7 @@ impl Core {
                                 })
                                 .collect(),
                             source: term.source,
-                            parameter: term.parameter,
+                            parameter: pattern && term.parameter,
                         })
                         .collect(),
                 })

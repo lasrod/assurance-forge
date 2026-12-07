@@ -99,6 +99,13 @@ test('Pattern Properties lists the parameters, declares a token, sets its defini
   await expect(count(page)).toHaveText('2 parameters');
   await expect(page.getByTestId('pattern-parameter-state-1')).toHaveText('Not used');
   await expect(definition(page, 1)).toHaveValue('An item of the desktop shell.');
+  // Problems says it too, with the same repair; choosing it leaves the diagram's selection be.
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const unused = rows(page).filter({ hasText: 'AF-GSN-028' });
+  await expect(unused).toContainText('No name, statement or label uses the parameter {item}.');
+  await unused.click();
+  await expect(offered(page).getByRole('button')).toHaveText('Remove the parameter {item}');
+  expect((await hook(page)).selected).toBe('G1');
   await action(page, 1).focus();
   await page.keyboard.press('Enter');
   await expect(status(page)).toHaveText('Parameter {item} removed.');

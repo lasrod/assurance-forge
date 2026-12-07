@@ -183,14 +183,14 @@
     flex: none;
   }
 
-  /* The Problems panel's filters (PL8): severities, then sources, each a
-     toggle with its count; they wrap in a narrow dock. */
   /* The Problems panel's own box, which lays out nothing: its parts stay
      the dock's, as they were. */
   .af-problems-panel {
     display: contents;
   }
 
+  /* The Problems panel's filters (PL8): severities, then sources, each a
+     toggle with its count; they wrap in a narrow dock. */
   .af-problem-filters {
     position: sticky;
     top: 0;
