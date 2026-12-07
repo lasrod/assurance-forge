@@ -114,41 +114,50 @@ export interface Coverage {
   /**
    * Those checked (`nodeChecks`, RP2): every pass of the node's profile now
    * filed since it was last asked for in a request, or since the review
-   * began. Null when an element has filings whose passes are not known yet,
-   * so the count cannot be said.
+   * began. Null while the catalogue is being read and an element's passes
+   * wait on it, so the count cannot be said yet; once it is read, or could
+   * not be, an element whose passes are still not known is left out.
    */
   checked: number | null;
   /** Each element with a filing that counts towards its check, by id, with its check. */
   nodes: ReadonlyMap<string, NodeChecked>;
   /** Those with a finding open. */
   withFindings: number;
-  /** Those with a mark or an open finding made before the element last changed. */
+  /**
+   * Those of `nodes` with a mark or an open finding that counts towards its
+   * check and was made before the element last changed (`changedSince`).
+   */
   changedSince: number;
+}
+
+/** Whether what counts towards a node's check holds a mark, or an open finding, made before the node last changed. */
+export function changedSince(node: Pick<NodeChecked, 'marks' | 'findings'>): boolean {
+  return node.marks.some((mark) => mark.state.state === 'stale') || node.findings.some((finding) => finding.status.status === 'open' && finding.state.state === 'stale');
 }
 
 /**
  * How far the review has got, by the rule the request strip counts by
  * (`nodeChecks`). `passesOf` gives a profile's passes from the SCCG
- * catalogue, for a node the active request does not hold; null while it is
- * not read.
+ * catalogue, for a node the active request does not hold; null when it
+ * does not have them. `loading`: the catalogue is still being read.
  */
-export function coverage(review: Review | null, nodeOrder: readonly string[], passesOf: (profile: string) => readonly string[] | null): Coverage {
+export function coverage(
+  review: Review | null,
+  nodeOrder: readonly string[],
+  passesOf: (profile: string) => readonly string[] | null,
+  loading = false,
+): Coverage {
   const inCase = new Set(nodeOrder);
-  const marks = review?.marks.filter((mark) => inCase.has(mark.node.id)) ?? [];
   const findings = review?.findings.filter((finding) => inCase.has(finding.node.id) && finding.state.state !== 'orphaned') ?? [];
   const nodes = new Map([...nodeChecks(review, passesOf).entries()].filter(([node]) => inCase.has(node)));
   const checks = [...nodes.values()].map((node) => node.check);
   const withFindings = new Set(findings.filter((finding) => finding.status.status === 'open').map((finding) => finding.node.id));
-  const changedSince = new Set([
-    ...marks.filter((mark) => mark.state.state === 'stale').map((mark) => mark.node.id),
-    ...findings.filter((finding) => finding.status.status === 'open' && finding.state.state === 'stale').map((finding) => finding.node.id),
-  ]);
   return {
     elements: nodeOrder.length,
-    checked: checks.includes('unknown') ? null : checks.filter((check) => check === 'checked').length,
+    checked: loading && checks.includes('unknown') ? null : checks.filter((check) => check === 'checked').length,
     nodes,
     withFindings: withFindings.size,
-    changedSince: changedSince.size,
+    changedSince: [...nodes.values()].filter(changedSince).length,
   };
 }
 

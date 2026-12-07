@@ -3534,6 +3534,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       t={t}
                       nodeOrder={outline?.filter((row) => !row.reference).map((row) => row.id) ?? []}
                       passesOf={profilePasses}
+                      passesLoading={guidelines === null}
                       selected={selected}
                       onShow={showNode}
                       reviewer={named}

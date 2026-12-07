@@ -18,7 +18,7 @@ import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary
 import { RecordedAs } from './ReviewerDialog';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
-import { checkedByNode, coverage, doneCount, findingWaits, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
+import { changedSince, checkedByNode, coverage, doneCount, findingWaits, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -221,6 +221,7 @@ export function ReviewPanel({
   t,
   nodeOrder,
   passesOf,
+  passesLoading = false,
   selected,
   onShow,
   reviewer,
@@ -242,6 +243,8 @@ export function ReviewPanel({
   nodeOrder: readonly string[];
   /** A review profile's passes, from the SCCG catalogue; null while it is not read: what Checked counts by (RP2). */
   passesOf: (profile: string) => readonly string[] | null;
+  /** The catalogue is still being read: a count waiting on it is not said yet. */
+  passesLoading?: boolean;
   /** The node selected on the diagram. */
   selected: string | null;
   onShow: (node: string) => void;
@@ -393,7 +396,7 @@ export function ReviewPanel({
   // What Show done would add where nothing waits: under the filter and the
   // element chosen, not the whole review.
   const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
-  const covered = coverage(review, nodeOrder, passesOf);
+  const covered = coverage(review, nodeOrder, passesOf, passesLoading);
   const checked = checkedByNode(covered, nodeOrder, only);
   // Unknown while a checked element's passes are not read yet (RP2): not guessed.
   const checkedCount = covered.checked ?? '–';
@@ -434,7 +437,7 @@ export function ReviewPanel({
               // Filed in some passes, not all: not yet checked (RP2). Not
               // said while its passes are not known.
               each.check === 'being' ? t('reviewBeingCheckedTag') : null,
-              filings.some((filing) => filing.state.state === 'stale') ? t('reviewStaleTag') : null,
+              changedSince(each) ? t('reviewStaleTag') : null,
             ]),
           };
         })
@@ -760,7 +763,7 @@ export function ReviewPanel({
                 checking={proposalsChecking}
               />
             ) : checkedNode ? (
-              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} language={language} t={t} words={words} onShow={onShow} />
+              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
             ) : (
               <p className="datum-meta">{t('reviewChoose')}</p>
             )}
@@ -1111,9 +1114,15 @@ function ProposalDetail({
 }
 
 /** What was looked at on one element and found nothing: each check, by whom, and whether the element changed since. */
+/**
+ * An element of the Checked filter: each filing that counts towards its
+ * check (RP2), its marks and its findings, with who filed each and when; a
+ * finding that counts by being cited again, with who cited it and when.
+ */
 function CheckedDetail({
   marks,
   findings,
+  cited,
   language,
   t,
   words,
@@ -1122,6 +1131,8 @@ function CheckedDetail({
   marks: readonly ReviewMark[];
   /** The findings that count towards its check (RP2). */
   findings: readonly ReviewFinding[];
+  /** The ids of the findings that count by being cited again (MF18). */
+  cited: ReadonlySet<string>;
   language: Language;
   t: T;
   words: ReviewWords;
@@ -1144,17 +1155,24 @@ function CheckedDetail({
             {mark.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
           </li>
         ))}
-        {findings.map((finding) => (
-          <li key={finding.id}>
-            {t('reviewCheckedFindingLine', {
-              check: words.passName(finding.profile, finding.pass),
-              id: finding.id,
-              who: finding.client ? t('reviewAgentTag', { client: finding.client }) : (finding.reviewer ?? t('reviewReviewerNone')),
-              time: new Date(finding.filedAt).toLocaleString(language),
-            })}
-            {finding.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
-          </li>
-        ))}
+        {findings.map((finding) => {
+          // Counted by its citation: when it was cited, and by whom.
+          const said = cited.has(finding.id) ? finding.stillApplies : null;
+          const client = said ? said.client : finding.client;
+          const name = said ? said.by : finding.reviewer;
+          return (
+            <li key={finding.id}>
+              {t('reviewCheckedFindingLine', {
+                check: words.passName(finding.profile, finding.pass),
+                id: finding.id,
+                who: client ? t('reviewAgentTag', { client }) : (name ?? t('reviewReviewerNone')),
+                time: new Date(said ? said.at : finding.filedAt).toLocaleString(language),
+              })}
+              {said && <span className="af-finding-tag"> {t('reviewStillAppliesTag')}</span>}
+              {finding.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+            </li>
+          );
+        })}
       </ul>
     </article>
   );

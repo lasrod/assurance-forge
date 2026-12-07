@@ -103,6 +103,8 @@ export interface NodeChecked {
   check: NodeCheck;
   marks: Array<Review['marks'][number]>;
   findings: Array<Review['findings'][number]>;
+  /** The ids of those findings that count by being cited again since (MF18), not by when they were filed. */
+  cited: ReadonlySet<string>;
 }
 
 /** A filing's state against the case as it is: a finding's or a mark's. */
@@ -125,7 +127,9 @@ function counts(state: FiledState, pass: string | null, passes: readonly string[
  * Each node's check (RP2 of docs/roadmap/review-progress.md, as #850 reads
  * it), for the nodes with a filing that counts: a node is checked when every
  * pass of its profile now has filed since the node was last asked for in a
- * review request, or since the review began if it never was; filed by
+ * review request, or since the review began if it never was; a request the
+ * user cancelled (withdrawn) does not count as asking, since a cancel means
+ * stop, not start over, whether or not an agent had picked it up; filed by
  * anyone: a finding in the pass, a citation of an earlier finding in it
  * (MF18), or the pass marked as having found nothing. A filing made under
  * the node's earlier role, or in a pass its profile no longer has, does not
@@ -145,7 +149,8 @@ export function nodeChecks(
 ): Map<string, NodeChecked> {
   // When each node was last asked for.
   const since = new Map<string, number>();
-  for (const request of [...(review?.requests ?? []), ...asked]) {
+  const notCancelled = (review?.requests ?? []).filter((request) => request.status.status !== 'withdrawn');
+  for (const request of [...notCancelled, ...asked]) {
     for (const node of request.nodes) since.set(node, Math.max(since.get(node) ?? request.at, request.at));
   }
   const requested = new Map((review?.requestNodes ?? []).map((node) => [node.id, node]));
@@ -159,26 +164,26 @@ export function nodeChecks(
     const profile = profiles.get(node) ?? null;
     return profile === null ? null : (known.get(profile) ?? passesOf(profile));
   };
-  const filedOn = new Map<string, { passes: Set<string | null>; marks: NodeChecked['marks']; findings: NodeChecked['findings'] }>();
+  const filedOn = new Map<string, { passes: Set<string | null>; marks: NodeChecked['marks']; findings: NodeChecked['findings']; cited: Set<string> }>();
   const filed = (node: string, state: FiledState, pass: string | null, at: number) => {
     if ((profiles.get(node) ?? null) === null || at < (since.get(node) ?? -Infinity) || !counts(state, pass, passesOfNode(node))) return null;
     let these = filedOn.get(node);
-    if (!these) filedOn.set(node, (these = { passes: new Set(), marks: [], findings: [] }));
+    if (!these) filedOn.set(node, (these = { passes: new Set(), marks: [], findings: [], cited: new Set() }));
     these.passes.add(pass);
     return these;
   };
   for (const mark of review?.marks ?? []) filed(mark.node.id, mark.state, mark.pass, mark.at)?.marks.push(mark);
   for (const finding of review?.findings ?? []) {
     // Filed since, or cited since as still applying (MF18).
-    const these =
-      filed(finding.node.id, finding.state, finding.pass, finding.filedAt) ??
-      (finding.stillApplies ? filed(finding.node.id, finding.state, finding.pass, finding.stillApplies.at) : null);
-    these?.findings.push(finding);
+    const asFiled = filed(finding.node.id, finding.state, finding.pass, finding.filedAt);
+    const asCited = asFiled || !finding.stillApplies ? null : filed(finding.node.id, finding.state, finding.pass, finding.stillApplies.at);
+    (asFiled ?? asCited)?.findings.push(finding);
+    asCited?.cited.add(finding.id);
   }
   const checks = new Map<string, NodeChecked>();
-  for (const [node, { passes: these, marks, findings }] of filedOn) {
+  for (const [node, { passes: these, marks, findings, cited }] of filedOn) {
     const passes = passesOfNode(node);
-    checks.set(node, { check: passes === null ? 'unknown' : passes.every((pass) => these.has(pass)) ? 'checked' : 'being', marks, findings });
+    checks.set(node, { check: passes === null ? 'unknown' : passes.every((pass) => these.has(pass)) ? 'checked' : 'being', marks, findings, cited });
   }
   return checks;
 }

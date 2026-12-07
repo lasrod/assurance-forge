@@ -216,10 +216,48 @@ describe('coverage', () => {
     expect(both([], [mark('Sn1', 'current', { ...evidence, pass: null })])).toEqual({ tab: 1, strip: 1 });
   });
 
-  it('says the count is unknown while an element’s passes are not, and does not call it being checked', () => {
-    const covered = coverage(review(all, [], marks), order, () => null);
-    expect(covered.checked).toBeNull();
-    expect(covered.nodes.get('G3')?.check).toBe('unknown');
+  it('says the count is unknown while the catalogue is read, then leaves out an element whose passes it lacks, never calling it being checked', () => {
+    const loading = coverage(review(all, [], marks), order, () => null, true);
+    expect(loading.checked).toBeNull();
+    expect(loading.nodes.get('G3')?.check).toBe('unknown');
+    // Read, or unavailable: what is known is counted, and the rest left out.
+    const sn1 = mark('Sn1', 'current', { profile: 'evidence_review', pass: null });
+    const evidenceOnly = (profile: string) => (profile === 'evidence_review' ? [] : null);
+    expect(coverage(review(all, [], [...marks, sn1]), order, evidenceOnly, false).checked).toBe(1);
+    expect(coverage(review(all, [], [...marks, sn1]), order, evidenceOnly, true).checked).toBeNull();
+    expect(coverage(review(all, [], marks), order, () => null, false).checked).toBe(0);
+  });
+
+  it('keeps a node checked when a later request for it is cancelled, picked up or not', () => {
+    const r1 = all.map((each) => ({ ...each, filedAt: 1100 }));
+    const r1Marks = marks.map((each) => ({ ...each, at: 1200 }));
+    const cancelled = [request('R1', ['G3'], 1000, { status: 'replaced', at: 2000 }), request('R2', ['G3'], 2000, { status: 'withdrawn', at: 2100 })];
+    const shown = { ...review(r1, [], r1Marks), requestNodes, requests: cancelled } as Review;
+    expect(coverage(shown, order, fourPasses).checked).toBe(1);
+    expect(checkedByNode(coverage(shown, order, fourPasses), order, null).map((each) => each.node)).toEqual(['G3']);
+  });
+
+  it('says "changed since" of the filings the list shows, not of those left out', () => {
+    const role: Pick<ReviewMark, 'state'> = { state: { state: 'stale', changes: [{ change: 'role' }] } };
+    // A mark from G1's earlier role: not listed, so not changed since either.
+    const shown = review(all, [], [...marks, mark('G1', 'current', { ...claim, pass: 'scope', ...role })]);
+    const covered = coverage(shown, order, fourPasses);
+    expect(checkedByNode(covered, order, null).map((each) => each.node)).toEqual(['G3']);
+    expect(covered.changedSince).toBe(0);
+    // A mark stale by the statement alone still counts, and is changed since.
+    const stale = coverage(review(all, [], [marks[0], mark('G3', 'stale', { ...claim, pass: 'context' })]), order, fourPasses);
+    expect(stale.checked).toBe(1);
+    expect(stale.changedSince).toBe(1);
+  });
+
+  it('marks a finding that counts by being cited again since, not by when it was filed', () => {
+    const asked = [request('R1', ['G3'], 1000)];
+    const cited = finding('F1', 'G3', { ...claim, pass: 'wording', filedAt: 500, stillApplies: { at: 1500, by: null, client: 'Claude Code' } } as Partial<ReviewFinding>);
+    const fresh = finding('F2', 'G3', { ...claim, pass: 'support', filedAt: 1100 });
+    const shown = { ...review([cited, fresh], [], []), requestNodes, requests: asked } as Review;
+    const g3 = coverage(shown, order, fourPasses).nodes.get('G3')!;
+    expect(g3.findings.map((each) => each.id)).toEqual(['F1', 'F2']);
+    expect([...g3.cited]).toEqual(['F1']);
   });
 
   it('lists the elements checked and being checked, by findings alone too, in the argument order', () => {
