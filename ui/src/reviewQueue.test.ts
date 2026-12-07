@@ -131,7 +131,7 @@ describe('coverage', () => {
       [],
       [mark('G1'), mark('G2', 'stale'), mark('G9')],
     );
-    expect(coverage(shown, ['G1', 'G2', 'G3', 'G4'], passless)).toEqual({ elements: 4, checked: 3, withFindings: 2, changedSince: 2 });
+    expect(coverage(shown, ['G1', 'G2', 'G3', 'G4'], passless)).toEqual({ elements: 4, checked: 3, checkedNodes: new Set(['G1', 'G2', 'G3']), withFindings: 2, changedSince: 2 });
   });
 
   // #850: "checked" means one thing. A claim's four passes must all have
@@ -161,6 +161,8 @@ describe('coverage', () => {
     // A node with no profile is never checked; nor one whose passes are not known yet.
     expect(coverage(review([finding('F3', 'N1', { profile: null })], []), order, fourPasses).checked).toBe(0);
     expect(coverage(review(all, [], marks), order, () => null).checked).toBe(0);
+    // The passes the core gives with the request count before the catalogue is read, as the strip's do.
+    expect(coverage({ ...review(all, [], marks), requestNodes } as Review, order, () => null).checkedNodes).toEqual(new Set(['G3']));
   });
 
   it('lists the marks by element in the argument order', () => {

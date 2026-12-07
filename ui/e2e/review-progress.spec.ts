@@ -152,18 +152,26 @@ test('the Review tab’s Checked counts as the request strip does (#850)', async
   expect((await call(page, 'review_request')).code).toBeNull();
   const checkedFilter = (name: string) => page.getByTestId('review-panel').getByRole('radio', { name, exact: true });
   const marked = async () => (await hook(page)).requested?.checked ?? null;
-  // One pass of the claim's filed: checked in neither, nor on the diagram.
+  const listed = page.getByTestId('review-panel').getByRole('listbox').getByRole('option');
+  // Two passes of the claim's four filed, a finding and a mark: checked in
+  // none, nor on the diagram; the mark listed under Checked as being checked.
   expect((await fileIn(page, 0)).code).toBeNull();
+  expect((await markIn(page, 1)).code).toBeNull();
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
-  await expect(checkedFilter('Checked 0/12')).toBeVisible();
+  await checkedFilter('Checked 0/12').click();
+  await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 0 of 12 elements · with findings: 1 · changed since: 0');
+  await expect(listed).toHaveCount(1);
+  await expect(listed.first()).toContainText('being checked');
   expect(await marked()).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('checked-agrees-0.png') });
   // Every pass filed: checked in all three.
   const { passes } = await g3Packet(page);
-  for (let index = 1; index < passes.length; index += 1) expect((await markIn(page, index)).code).toBeNull();
+  for (let index = 2; index < passes.length; index += 1) expect((await markIn(page, index)).code).toBeNull();
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('1 of 1 checked');
   await expect.poll(marked).toEqual(['G3']);
-  await checkedFilter('Checked 1/12').click();
+  await expect(checkedFilter('Checked 1/12')).toBeVisible();
   await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 1 of 12 elements · with findings: 1 · changed since: 0');
+  await expect(listed.first()).not.toContainText('being checked');
   await page.screenshot({ path: test.info().outputPath('checked-agrees.png') });
 });
 

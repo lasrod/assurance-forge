@@ -191,9 +191,11 @@ The canvas, at the corner of a requested node (step 2):
   the four tools named in RP6, `cite_finding` is refused too, as it files.
   - RP1 to RP13, built in desktop and web.
   - The Review tab's Checked filter counts by RP2 too (#850), over the
-    whole review: a node's passes from the SCCG catalogue, its profile as
-    each finding and mark gives it. "Checked" means one thing in the strip,
-    the status bar, the diagram and the tab.
+    whole review: a profile's passes as `requestNodes` gives them, else
+    from the SCCG catalogue, a node's profile as each finding and mark
+    gives it. A node marked in some passes only is listed there as being
+    checked. "Checked" means one thing in the strip, the status bar, the
+    diagram and the tab.
   - Waiting and quiet are inferred from the calls the page already hears.
   - Tests:
     - RP2's count;

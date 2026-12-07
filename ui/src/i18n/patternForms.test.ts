@@ -41,14 +41,32 @@ describe('the messages of a pattern file (#838)', () => {
     expect(translate('en', 'proposalSummaryMore', { first: 'A', more: 2 }, true)).toBe(translate('en', 'proposalSummaryMore', { first: 'A', more: 2 }));
   });
 
-  // #848: every message a pattern file shows that names the file "the case"
-  // says the pattern there. AF-OPEN-002 is shown while a file opens, before
-  // the page knows whether it is a pattern, so it has no pattern form.
-  it('has a pattern form for every message naming the file open as the case, but the open phase', () => {
+  // #848: every message that names the file open as "the case" says the
+  // pattern there. The rest that say "case" do not name it: names of panels
+  // and commands, a package's kind, case files in general, a contrast of the
+  // two. AF-OPEN-002 is shown while a file opens, before the page knows
+  // whether it is a pattern, so it has no pattern form.
+  const NOT_THE_FILE = [
+    'caseExplorerInText',
+    'caseExplorer',
+    'explorerMenu',
+    'agentsSetupOtherTip',
+    'AF-OPEN-002',
+    'newCase',
+    'newCaseMenu',
+    'newCaseFile',
+    'newCaseName',
+    'pkgAssuranceCase',
+    'AF-EDIT-069',
+    'mdSccg',
+  ];
+  it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {
     const en = MESSAGES.en as Readonly<Record<string, string>>;
-    const names = Object.keys(en).filter((key) => isMessageKey(key) && /\b(the|this)( whole)? case\b/i.test(en[key]));
-    expect(names.length).toBeGreaterThan(20);
-    expect(names.filter((key) => en[`${key}InPattern`] === undefined)).toEqual(['AF-OPEN-002']);
+    // A placeholder, such as {case}, is the file's name, not the word.
+    const says = (key: string) => /\bcase\b/i.test(en[key].replace(/\{\w+\}/g, ''));
+    const without = Object.keys(en).filter((key) => isMessageKey(key) && says(key) && en[`${key}InPattern`] === undefined);
+    expect(without).toEqual(NOT_THE_FILE);
+    expect(Object.keys(en).filter((key) => isMessageKey(key) && says(key)).length).toBeGreaterThan(NOT_THE_FILE.length + 20);
   });
 
   it('says the pattern in the Agents dialog, beside the review and in the refusals of #848', () => {

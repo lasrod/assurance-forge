@@ -427,7 +427,11 @@ export function ReviewPanel({
           return {
             value: `node:${each.node}`,
             label: `${elementName(first.node, language)} — ${each.marks.map((mark) => words.passName(mark.profile, mark.pass)).join(', ')}`,
-            meta: listed([each.marks.some((mark) => mark.state.state === 'stale') ? t('reviewStaleTag') : null]),
+            meta: listed([
+              // Marked in some passes, not all: not yet counted as checked (RP2).
+              covered.checkedNodes.has(each.node) ? null : t('reviewBeingCheckedTag'),
+              each.marks.some((mark) => mark.state.state === 'stale') ? t('reviewStaleTag') : null,
+            ]),
           };
         })
       : rows.map((row) =>
