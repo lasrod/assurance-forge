@@ -1,3 +1,6 @@
+// Two projects: the interface without Node's types, and its tests with them.
+// Plain `tsc -p tsconfig.json` checks nothing here; run `pnpm check`, or
+// `tsc -b`, which follows the references.
 {
   "files": [],
   "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.test.json" }]
