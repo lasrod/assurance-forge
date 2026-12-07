@@ -412,12 +412,16 @@ test('Element Properties changes an element’s ID, name and description; each i
     'Nothing changed. The text holds a character a file cannot hold, such as a control character. Remove it and try again.',
   );
   await expect(name).toHaveValue('Braking is safe');
-  // Escape puts back what was there, and the same text again is no change.
+  // Escape puts back what was there and keeps the focus in the field (#861),
+  // and the same text again is no change.
   await name.fill('Not kept');
   await name.press('Escape');
   await expect(name).toHaveValue('Braking is safe');
-  await name.focus();
+  await expect(name).toBeFocused();
   await name.press('Enter');
+  // A second Escape has nothing to put back, and the focus stays.
+  await name.press('Escape');
+  await expect(name).toBeFocused();
   expect((await hook(page)).revision).toBe(4);
 
   // Each change is one undo step.
