@@ -412,12 +412,29 @@ test('Element Properties changes an element’s ID, name and description; each i
     'Nothing changed. The text holds a character a file cannot hold, such as a control character. Remove it and try again.',
   );
   await expect(name).toHaveValue('Braking is safe');
-  // Escape puts back what was there, and the same text again is no change.
+  // Escape puts back what was there and keeps the focus in the field (#861),
+  // and the same text again is no change.
   await name.fill('Not kept');
   await name.press('Escape');
   await expect(name).toHaveValue('Braking is safe');
-  await name.focus();
+  await expect(name).toBeFocused();
+  // Escape is an edit of the field's own, so the browser's undo takes back
+  // what is typed after it, then the Escape, and never mixes the texts:
+  // Chromium and WebKit once made it 'Braking is safeBraking is safe'.
+  await page.keyboard.press('End');
+  await page.keyboard.type('x');
+  await expect(name).toHaveValue('Braking is safex');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(name).toHaveValue('Braking is safe');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(name).toHaveValue('Not kept');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(name).toHaveValue('Braking is safe');
   await name.press('Enter');
+  // A second Escape has nothing to put back, and the focus stays. That the
+  // key goes on to the panel is checked in TextProperty.test.tsx.
+  await name.press('Escape');
+  await expect(name).toBeFocused();
   expect((await hook(page)).revision).toBe(4);
 
   // Each change is one undo step.

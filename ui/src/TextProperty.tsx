@@ -1,8 +1,9 @@
 // One editable text of the selected element: a single line (the identifier,
 // the name) or prose (the description). What is typed is a draft until it is
 // applied: on leaving the field, on Enter in a single line, on Ctrl+Enter
-// (⌘Enter) in prose. Escape puts back the element's text. What the draft does
-// is decided in textDraft.ts.
+// (⌘Enter) in prose. Escape puts back the element's text and keeps the focus
+// in the field; a second Escape, with nothing to put back, is the panel's
+// (DATUM's draft and commit). What the draft does is decided in textDraft.ts.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabelRow } from './design';
@@ -47,6 +48,24 @@ export interface TextPropertyProps {
   'data-testid'?: string;
 }
 
+/**
+ * Puts `text` in `field` as typing would, the old text selected and
+ * replaced, so the browser's own undo holds it as one more step: Ctrl+Z
+ * then takes back the Escape and nothing else. A value set by script is
+ * not in that history, and undo past it brought back text mixed with what
+ * was put back in Chromium and WebKit (#861). Where the browser cannot,
+ * the caller's draft sets it.
+ */
+function putBack(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  field.select();
+  try {
+    if (text === '') document.execCommand('delete');
+    else document.execCommand('insertText', false, text);
+  } catch {
+    // Not offered: the draft sets the text.
+  }
+}
+
 export function TextProperty({ label, value, of, onCommit, hint, multiline = false, rows = 3, help, mono, placeholder, readOnly = false, waiting = false, describedBy, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
@@ -74,15 +93,9 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
   }, [value, of]);
   const latest = useRef(value);
   latest.current = value;
-  // Escape leaves the field without applying what was typed.
-  const cancelled = useRef(false);
 
   const commit = () => {
     if (readOnly) return;
-    if (cancelled.current) {
-      cancelled.current = false;
-      return;
-    }
     // Against the text as it will stand, not the one the answers still show:
     // a text on its way or applied is not sent again, and the text before
     // it, typed back, is.
@@ -106,13 +119,17 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
     // While an input method is composing, Enter and Escape are its own.
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
+      // The text as it stands: one applied or on its way, not an older answer's.
+      const current = standing(pending.current, applied.current, value);
+      // Nothing to put back: the key goes on, to the panel (#861).
+      if (draft === current && !refused) return;
       event.preventDefault();
       event.stopPropagation();
-      cancelled.current = true;
-      // The text as it stands: one applied or on its way, not an older answer's.
-      setDraft(standing(pending.current, applied.current, value));
+      // The focus stays in the field, so a screen reader still has it, and
+      // the text is put back as an edit of the field's own (#861).
+      putBack(event.currentTarget, current);
+      setDraft(current);
       setRefused(false);
-      event.currentTarget.blur();
     } else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       commit();
