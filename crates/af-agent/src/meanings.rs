@@ -689,7 +689,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-007",
-        "Something in the case refers to the resource, or to something it holds, or XMI metadata in the file names one of them, so it is not removed. Remove what refers to it first; the metadata is the file's, and is not changed.",
+        "Something in the case refers to the resource, or to something it holds, so it is not removed: remove what refers to it first. Or XMI metadata in the file names one of them, which no command changes: the resource then stays.",
     ),
     (
         "AF-EVID-008",
