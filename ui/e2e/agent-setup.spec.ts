@@ -236,7 +236,7 @@ test('a Windows path PowerShell or cmd would expand gets a command for each, eac
   await expect(dialog.getByTestId('agents-setup-shell')).toHaveCount(0);
 });
 
-test('an AppImage gives no path to copy, says why, and still offers the bundle', async ({ page }) => {
+test('an AppImage gives no path to copy and says why', async ({ page }) => {
   await opened(page, '&lang=en&agents=fake', {
     path: '/tmp/.mount_AssuraXyZ/usr/bin/af-mcp',
     os: 'linux',
@@ -259,15 +259,19 @@ test('an AppImage gives no path to copy, says why, and still offers the bundle',
   // The plugin's marketplace would be added by a path that goes: not offered.
   await clients.getByRole('radio', { name: 'Claude Code', exact: true }).check();
   await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
+  // Claude Desktop has no Linux version: the bundle is not offered either.
   await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
-  await expect(dialog.getByRole('button', { name: 'Open the bundle' })).toBeVisible();
+  await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
 });
 
-test('a translocated macOS application says to move it', async ({ page }) => {
+test('a translocated macOS application says to move it, and still offers the bundle', async ({ page }) => {
+  const contents = '/private/var/folders/xy/T/AppTranslocation/6F2C/d/Assurance Forge.app/Contents';
   await opened(page, '&lang=en&agents=fake', {
-    path: '/private/var/folders/xy/T/AppTranslocation/6F2C/d/Assurance Forge.app/Contents/MacOS/af-mcp',
+    path: `${contents}/MacOS/af-mcp`,
     os: 'macos',
     found: true,
+    bundle: `${contents}/Resources/agents/assurance-forge-0.4.0-macos-aarch64.mcpb`,
+    plugin: `${contents}/Resources/agents/claude-code`,
     temporary: 'translocated',
   });
   const dialog = await agentsDialog(page);
@@ -276,6 +280,11 @@ test('a translocated macOS application says to move it', async ({ page }) => {
   const tip = dialog.getByTestId('agents-setup-temporary-tip');
   await tip.getByRole('button', { name: 'About af-mcp’s path' }).click();
   await expect(await toggletipSaid(tip)).toContainText('Move Assurance Forge to Applications');
+  await page.keyboard.press('Escape');
+  // Claude Desktop installs its own copy of the bundle; the plugin's folder would go.
+  await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
+  await dialog.getByRole('group', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await expect(dialog.getByRole('button', { name: 'Open the bundle' })).toBeVisible();
 });
 
 test('the setup is in Japanese, the clients by their own names', async ({ page }) => {

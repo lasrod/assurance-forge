@@ -2,7 +2,7 @@
 // ARCHITECTURE.md, "Distribution"): the application with af-mcp beside it
 // as an `externalBin`, and the Claude Desktop bundle and the Claude Code
 // plugin as resources in `agents/`. Unsigned: signing is left to the keys
-// in crates/af-desktop/tauri.packages.conf.json, unset here.
+// in crates/af-desktop/packaging/packages.conf.json, unset here.
 //
 //   pnpm --dir ui build      # first: the interface the application embeds
 //   pnpm --dir ui package [--bundles <list>]
@@ -41,13 +41,15 @@ function run(command, args, options = {}) {
   if (result.status !== 0) fail(`${command} ${args[0]} exited with ${result.status}`);
 }
 
-const args = process.argv.slice(2);
-const at = args.indexOf('--bundles');
-const bundles = at >= 0 ? args[at + 1] : DEFAULT_BUNDLES[process.platform];
-if (!bundles) fail(`no package formats for ${process.platform}: give --bundles`);
-if ((at >= 0 && !bundles) || args.some((_, index) => at < 0 || (index !== at && index !== at + 1))) {
-  fail('usage: pnpm --dir ui package [--bundles <list>]');
+// pnpm passes on a `--` written before the script's own arguments.
+const args = process.argv.slice(2).filter((arg, index) => !(index === 0 && arg === '--'));
+const usage = 'usage: pnpm --dir ui package [--bundles <list>]';
+let bundles = DEFAULT_BUNDLES[process.platform];
+if (args.length > 0) {
+  if (args.length !== 2 || args[0] !== '--bundles' || !args[1] || args[1].startsWith('-')) fail(usage);
+  bundles = args[1];
 }
+if (!bundles) fail(`no package formats for ${process.platform}: give --bundles`);
 
 if (!existsSync(join(ui, 'dist', 'index.html'))) fail('ui/dist has no index.html: run `pnpm --dir ui build` first');
 const tauri = join(ui, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
@@ -82,7 +84,7 @@ copyFileSync(afMcp, sidecar);
 if (exe === '') chmodSync(sidecar, 0o755);
 run('cargo', ['xtask', 'distribution', afMcp, join(staging, 'agents')]);
 
-run(process.execPath, [tauri, 'build', '--ci', '--config', 'tauri.packages.conf.json', '--bundles', ...bundles.split(',')], {
+run(process.execPath, [tauri, 'build', '--ci', '--config', join('packaging', 'packages.conf.json'), '--bundles', ...bundles.split(',')], {
   cwd: desktop,
 });
 console.error(`package: ${bundles} made, in <target>/release/bundle`);

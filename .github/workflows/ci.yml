@@ -66,9 +66,10 @@ jobs:
           # The website's files (docs/af/): what makes them, the core, the
           # viewer and the words of ui/, the samples, and the files themselves.
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|testdata/|ui/|docs/af/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then website=true; fi
-          # The desktop packages (#793, DI11): the shell, af-mcp, the bundle and
-          # the plugin they carry, and what makes them.
-          if echo "$changed" | grep -qE '^(crates/af-desktop/|crates/af-mcp/|crates/xtask/|distribution/|ui/scripts/package\.mjs$|ui/package\.json$|\.github/workflows/ci\.yml$)'; then packages=true; fi
+          # The desktop packages (#793, DI11): the shell, af-mcp and its link,
+          # the locked dependencies, the bundle, the plugin, the icons and the
+          # notices they carry, and what makes them.
+          if echo "$changed" | grep -qE '^(crates/(af-desktop|af-mcp|af-link|xtask)/|Cargo\.(toml|lock)$|assets/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|ui/scripts/package\.mjs$|ui/package\.json$|ui/pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then packages=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"

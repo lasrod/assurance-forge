@@ -1808,11 +1808,36 @@ fn this_agent_server(app: &tauri::AppHandle) -> Option<AgentServer> {
 /// Opens the bundle with the program the system has for it (Claude
 /// Desktop installs it from there, asking first), or the plugin's folder
 /// in the file manager (DI11). The page names which, never a path.
+///
+/// On a thread of its own: a file no program is set for has Windows ask
+/// the user which, and ShellExecute waits for that answer, which must hold
+/// neither the window nor the page's commands. The answer waits a moment
+/// for it: Windows' ShellExecute and macOS's `open` say whether a program
+/// took the file; on Linux `xdg-open` may run the program in the
+/// foreground, so it is started and not waited for. Still asking after
+/// that moment is taken as opened: the system is asking the user.
 #[tauri::command]
 fn open_agent_file(app: tauri::AppHandle, which: AgentFile) -> Result<(), String> {
     let server = this_agent_server(&app).ok_or("agent-file-missing")?;
-    let path = agent_setup::agent_file(&server, which)?;
-    open::that_detached(path).map_err(|_| "agent-file-unopened".to_owned())
+    let path = agent_setup::agent_file(&server, which)?.to_owned();
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("open-agent-file".to_owned())
+        .spawn(move || {
+            let opened = if cfg!(target_os = "macos") {
+                open::that(&path)
+            } else {
+                open::that_detached(&path)
+            };
+            let _ = answer.send(opened.is_ok());
+        })
+        .map_err(|_| "agent-file-unopened".to_owned())?;
+    match answered.recv_timeout(std::time::Duration::from_secs(3)) {
+        Ok(true) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(()),
+        Ok(false) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err("agent-file-unopened".to_owned())
+        }
+    }
 }
 
 /// The agents: the setting, the questions waiting, the clients and their

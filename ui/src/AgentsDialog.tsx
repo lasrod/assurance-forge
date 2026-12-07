@@ -103,10 +103,11 @@ export function AgentsDialog({
   // A place that does not last gives no path to copy (DI10); the bundle is
   // still offered, as Claude Desktop installs its own copy of it, the
   // plugin not, as Claude Code adds its marketplace by its path (DI11).
+  // Claude Desktop runs on Windows and macOS alone.
   const temporary = server?.temporary ?? null;
   const file: AgentFile | null = !onOpenFile
     ? null
-    : client === 'claudeDesktop' && server?.bundle
+    : client === 'claudeDesktop' && server?.bundle && server.os !== 'linux'
       ? 'bundle'
       : client === 'claudeCode' && server?.plugin && !temporary
         ? 'plugin'

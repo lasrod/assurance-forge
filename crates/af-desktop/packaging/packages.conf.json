@@ -7,10 +7,11 @@
     "homepage": "https://github.com/lasrod/assurance-forge",
     "category": "DeveloperTool",
     "shortDescription": "Safety case engineering: GSN arguments held as SACM 2.3.",
-    "license": "MIT",
     "externalBin": ["../../target/packages/af-mcp"],
     "resources": {
-      "../../target/packages/agents/": "agents/"
+      "../../target/packages/agents/": "agents/",
+      "../../LICENSE.md": "LICENSE.md",
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
     },
     "windows": {
       "certificateThumbprint": null,

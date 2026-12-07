@@ -19,7 +19,11 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
   and `.xml` are other tools' files too (UML models and the rest);
 - another Tauri configuration (a platform's, JSON5 or TOML) or a capability
   in a form this check does not read is there, since Tauri would merge or
-  load it unchecked.
+  load it unchecked;
+- the packages' configuration (crates/af-desktop/packaging/packages.conf.json,
+  merged over tauri.conf.json by `pnpm --dir ui package`, #793) sets
+  anything but `bundle`, so a package cannot loosen what is checked above,
+  or claims files the application does not, or turns on an updater.
 
 See docs/security/owasp.md (ASVS V3, V13 and V15).
 """
@@ -66,6 +70,10 @@ WINDOWS = {"main"}
 DEV_URL = "http://localhost:5183"
 FRONTEND_DIST = "../../ui/dist"
 CONFIG = "tauri.conf.json"
+# Merged over CONFIG when the packages are made (#793, DI11): the bundler's
+# settings alone.
+PACKAGES = Path("packaging") / "packages.conf.json"
+PACKAGES_KEYS = {"$schema", "bundle"}
 # The files the application is associated with (ARCHITECTURE.md, NC6): by
 # extension, by MIME type (Linux) and by macOS type. Its type may conform to
 # XML (`exportedType.conformsTo`): that claims no other file.
@@ -147,6 +155,18 @@ def check_config(config: dict, problems: list[str]) -> None:
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
 
 
+def check_packages(packages: dict, problems: list[str]) -> None:
+    """The packages' configuration sets the bundler alone."""
+    where = PACKAGES.as_posix()
+    for key in sorted(set(packages) - PACKAGES_KEYS):
+        problems.append(f"{where} sets {key}; it may set the bundler alone, and {CONFIG} the rest")
+    bundle = table(packages.get("bundle"))
+    for association in bundle.get("fileAssociations") or []:
+        check_association(table(association), problems)
+    if bundle.get("createUpdaterArtifacts"):
+        problems.append(f"{where} makes updater artifacts; the application has no updater")
+
+
 def names(value: object) -> list[str]:
     """A string or a list of them, as a list; anything else as itself, in one."""
     if isinstance(value, str):
@@ -219,6 +239,11 @@ def main() -> int:
             problems.append(f"{path.name}: Tauri would read it beside {CONFIG}, unchecked; put the setting in {CONFIG}")
     config = json.loads((DESKTOP / CONFIG).read_text(encoding="utf-8"))
     check_config(table(config), problems)
+    packages_path = DESKTOP / PACKAGES
+    if packages_path.is_file():
+        check_packages(table(json.loads(packages_path.read_text(encoding="utf-8"))), problems)
+    else:
+        problems.append(f"{PACKAGES.as_posix()} is missing: the packages are made from it")
     # Tauri loads every file under capabilities/, in any folder, as JSON,
     # JSON5 or TOML: each must be JSON, read here.
     files = sorted(path for path in (DESKTOP / "capabilities").rglob("*") if path.is_file())
