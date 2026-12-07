@@ -106,26 +106,26 @@ the repository's code scanning alerts.
 | Finding | Reach | For 1.0 | Step |
 |---|---|---|---|
 | #693: af-mcp can write a review report outside the allowed folders through a link | af-mcp on a file; hardening of MF3, not an exploitable vulnerability under SECURITY.md | Being fixed now: merged, with its test beside `a_path_out_of_the_allowed_folders_is_refused` | SR2 |
-| #687: `rustybuzz` (RUSTSEC-2026-0206) and `ttf-parser` (RUSTSEC-2026-0192) unmaintained | `af-layout`, every diagram; fonts the application ships, no known vulnerability | Moved to `harfrust`; the ignore removed from `deny.toml` and both from `osv-scanner.toml` | SR7 |
+| #687: `rustybuzz` (RUSTSEC-2026-0206) and `ttf-parser` (RUSTSEC-2026-0192) unmaintained | `af-layout`, every diagram; fonts the application ships, no known vulnerability | Done in #833 (SR7): moved to `harfrust`; the ignore removed from `deny.toml` and both from `osv-scanner.toml` | SR7 |
 | #688: vitest 3, `@vitest/mocker`, tinypool (four GHSA advisories) | Development only: none is in `ui/dist` | vitest 4; the four ignores removed. Also Scorecard's one Vulnerabilities alert. Done in #823 (vitest 4.1.12, no tinypool); the Scorecard alert closes on its next run on `main` | SR8 |
 | #690: `glib` 0.18 unsound (RUSTSEC-2024-0429), `proc-macro-error` unmaintained (RUSTSEC-2024-0370) | The Linux desktop only, through Tauri's GTK 3; upstream | Cannot be fixed here. Whether Tauri, wry or tao reach `VariantStrIter` is checked in their sources; then accepted for 1.0 in the release statement ([SD9](#decisions)) | SR15 |
 | RUSTSEC-2026-0543: `chrono` unmaintained, ignored in `osv-scanner.toml` **without an issue** | None: in `Cargo.lock` as an optional dependency no crate enables (`cargo tree -i chrono --target all -e all` prints nothing) | An issue opened, as every other exception has, and a check that fails if `chrono` enters the build ([SD8](#decisions)) | SR1 |
 | CodeQL alert 9, `js/incomplete-sanitization` (high), `ui/scripts/verify.mjs` line 46, open since 3 December 2026, no issue | A development script; not in what ships | Fixed (it escapes no backslash), or dismissed with its reason | SR1 |
 | Scorecard alerts: Branch-Protection, Code-Review, CII-Best-Practices, Fuzzing, Pinned-Dependencies (`pip install` in `ci.yml` and `docs-pages.yml`) | How the repository is run | Fuzzing is cleared by SR9 and Vulnerabilities by SR8; the rest are Priority 2 ("OpenSSF Scorecard improvements"), each recorded with why in SR1 | SR1 |
 
-**Every exception lapses on 2027-03-31.** The nine entries in
+**Every exception lapses on 2027-03-31.** The three entries left in
 `osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`;
-`deny.toml`'s one entry (RUSTSEC-2026-0206) carries no date, and the
-osv-scanner entry for the same advisory carries the lapse. `.gitleaksignore`
-holds one fingerprint, a made-up fixture on the `cpp` branch, with no date.
-By 1.0, SR7 and SR8 remove six of the nine; what remains (#690's two, and
-`chrono` unless SD8's check replaces it) is read again at the release
-checkpoint and named in the release statement (SD7).
+`deny.toml` has none. Of the nine there were, SR8 removed four (#823) and
+SR7 two, with `deny.toml`'s one entry (RUSTSEC-2026-0206, #833).
+`.gitleaksignore` holds one fingerprint, a made-up fixture on the `cpp`
+branch, with no date. What remains (#690's two, and `chrono` unless SD8's
+check replaces it) is read again at the release checkpoint and named in the
+release statement (SD7).
 
 | Exception | Where | Removed by |
 |---|---|---|
-| RUSTSEC-2026-0206 `rustybuzz` | `deny.toml`, `osv-scanner.toml` | #687, SR7 |
-| RUSTSEC-2026-0192 `ttf-parser` | `osv-scanner.toml` | #687, SR7 |
+| RUSTSEC-2026-0206 `rustybuzz` | `deny.toml`, `osv-scanner.toml` | #687, SR7: removed in #833 |
+| RUSTSEC-2026-0192 `ttf-parser` | `osv-scanner.toml` | #687, SR7: removed in #833 |
 | RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1 |
 | GHSA-wrw7-89jp-8q8g (RUSTSEC-2024-0429) `glib` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
 | RUSTSEC-2024-0370 `proc-macro-error` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
@@ -209,11 +209,19 @@ step ends with `owasp.md` brought up to date.
       nightly ZAP baseline against a server with the release header file,
       and the deployment's own scan at SR15. **Batch checkpoint:**
       `cargo test --workspace`, `pnpm --dir ui verify`, a nightly run.
-- [ ] **SR7. #687, `harfrust`.** *Checked:* `cargo test -p af-layout`; the
+- [x] **SR7. #687, `harfrust`.** *Checked:* `cargo test -p af-layout`; the
       gallery's geometry beside the last run's
       (`cargo run --release -p af-layout --example gallery`), differing
       only where the shaper explains it; `cargo deny check` with the
       ignores gone.
+      **Built on** 7 December 2026: `af-layout` shapes with `harfrust`
+      0.16.2, which reads the faces with `read-fonts` 0.47; `rustybuzz` and
+      `ttf-parser` are out of `Cargo.lock`. Every node text of every sample,
+      in both languages and each of the three stacks, shaped by both with
+      DATUM's faces and the test faces, gave the same glyphs, positions and
+      widths; the gallery's SVGs are byte for byte the same with either set
+      of faces. A layout's shaping is faster (the faces are read once, not
+      at every layout). Built in #833.
 - [ ] **SR8. #688, vitest 4.** *Checked:* `pnpm --dir ui check` locally
       (CI cannot: DATUM); osv-scanner with the four ignores gone; Scorecard's
       Vulnerabilities alert closed on the next run on `main`.

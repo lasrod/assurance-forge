@@ -33,10 +33,10 @@ af-terms = { path = "../af-terms" }
 roxmltree = "0.21.2"
 # Reads the samples in tests.
 sacm = "0.5.3"
-# Reads the subsets back, with the ttf-parser it re-exports, as the layout
-# reads the faces: ttf-parser named directly is held unmaintained by
-# cargo-deny (RUSTSEC-2026-0192), and rustybuzz is how the tree has it.
-rustybuzz = "0.20.1"
+# Reads the subsets back with the font parser the layout's shaper (harfrust)
+# reads the faces with, at the version harfrust uses: its tables, not the
+# shaper's choice among them.
+read-fonts = "0.47.0"
 
 [lints]
 workspace = true

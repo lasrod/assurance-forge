@@ -399,18 +399,31 @@ fn unbase64(text: &str) -> Vec<u8> {
     out
 }
 
-/// The characters a face's character map holds.
+/// The characters a face's character map holds: in any of its Unicode
+/// subtables, to a glyph other than the missing glyph.
 fn mapped(ttf: &[u8]) -> BTreeSet<char> {
-    let face =
-        rustybuzz::ttf_parser::Face::parse(ttf, 0).unwrap_or_else(|error| panic!("{error:?}"));
+    use read_fonts::TableProvider;
+    use read_fonts::tables::cmap::PlatformId;
+    let face = read_fonts::FontRef::new(ttf).unwrap_or_else(|error| panic!("{error:?}"));
     let mut chars = BTreeSet::new();
-    if let Some(cmap) = face.tables().cmap {
-        for subtable in cmap.subtables {
-            subtable.codepoints(|code| {
-                if subtable.glyph_index(code).is_some_and(|glyph| glyph.0 != 0) {
-                    chars.extend(char::from_u32(code));
-                }
-            });
+    if let Ok(cmap) = face.cmap() {
+        for record in cmap.encoding_records() {
+            let unicode = match record.platform_id() {
+                PlatformId::Unicode => true,
+                PlatformId::Windows => matches!(record.encoding_id(), 1 | 10),
+                _ => false,
+            };
+            let Ok(subtable) = record.subtable(cmap.offset_data()) else {
+                continue;
+            };
+            if unicode {
+                chars.extend(
+                    subtable
+                        .iter()
+                        .filter(|(_, glyph)| glyph.to_u32() != 0)
+                        .filter_map(|(code, _)| char::from_u32(code)),
+                );
+            }
         }
     }
     chars
@@ -460,15 +473,20 @@ fn the_faces_embedded_hold_only_what_is_drawn_and_draw_every_line_as_wide_as_mea
             let drawn: BTreeSet<char> = used.face(face).glyphs.keys().copied().collect();
             assert_eq!(mapped(&ttf), drawn, "{file}: {face:?}'s characters");
             // Its names are its own: no "Plex", which the licence reserves.
-            let parsed =
-                rustybuzz::ttf_parser::Face::parse(&ttf, 0).unwrap_or_else(|e| panic!("{e:?}"));
-            for name in parsed.names() {
-                if name.name_id == 0 {
+            let parsed = read_fonts::FontRef::new(&ttf).unwrap_or_else(|e| panic!("{e:?}"));
+            let names = read_fonts::TableProvider::name(&parsed)
+                .unwrap_or_else(|e| panic!("{file}: {face:?}'s names: {e:?}"));
+            for record in names.name_record() {
+                // The copyright notice names the original, as it must.
+                if record.name_id().to_u16() == 0 {
                     continue;
                 }
-                if let Some(text) = name.to_string() {
-                    assert!(!text.contains("Plex"), "{file}: {text}");
-                }
+                let text: String = record
+                    .string(names.string_data())
+                    .unwrap_or_else(|e| panic!("{file}: {face:?}'s names: {e:?}"))
+                    .chars()
+                    .collect();
+                assert!(!text.contains("Plex"), "{file}: {text}");
             }
             let index = FaceName::ALL
                 .iter()
