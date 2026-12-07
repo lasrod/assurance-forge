@@ -119,6 +119,16 @@ target/release/af-desktop testdata/sacm/sacm_example_core_argument.sacm.xmi
 The commands are written for a POSIX shell or PowerShell; in `cmd.exe` the
 last is `target\release\af-desktop.exe` with the same argument.
 
+An installable package, unsigned, from the Tauri bundler (an NSIS installer
+on Windows, `.app` and `.dmg` on macOS, AppImage and `.deb` on Linux), with
+af-mcp beside the application and the Claude Desktop bundle and the Claude
+Code plugin inside, written to `target/release/bundle/`:
+
+```bash
+pnpm --dir ui build
+pnpm --dir ui package
+```
+
 `CLAUDE.md` lists the checks to run before a pull request.
 
 ## Licence

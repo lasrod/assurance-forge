@@ -22,7 +22,9 @@ declare global {
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
 /** The sample open, a clipboard that records what is written to it, and af-mcp as the desktop would have it (`undefined`: the fake's own). */
-async function opened(page: Page, query: string, server?: { path: string; os: string; found: boolean } | null) {
+type Server = { path: string; os: string; found: boolean; bundle?: string | null; plugin?: string | null; temporary?: string | null };
+
+async function opened(page: Page, query: string, server?: Server | null) {
   await page.addInitScript((server) => {
     window.__copied = [];
     Object.defineProperty(navigator, 'clipboard', {
@@ -159,6 +161,8 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   const clients = dialog.getByRole('group', { name: 'Your agent' });
   await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
   await expect(text).toHaveText(JSON.stringify({ mcpServers: { 'assurance-forge': { command: 'af-mcp' } } }, null, 2));
+  // No package in the browser: neither the bundle nor the plugin.
+  await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
   await clients.getByRole('radio', { name: 'Other MCP client', exact: true }).check();
   await expect(text).toHaveText('af-mcp');
   await dialog.getByRole('button', { name: 'Copy the setup for Other MCP client' }).click();
@@ -168,6 +172,110 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   await expect(await toggletipSaid(tip)).toHaveText(
     'af-mcp comes with Assurance Forge for the desktop. Where it is not on your PATH, give its full path.',
   );
+});
+
+// The desktop packages (#793, DI11): the bundle and the plugin the package
+// carries, each with its client, opened by the shell; the page names which.
+const opens = (page: Page) => page.evaluate(() => window.__assuranceForgeAgentsOpened ?? []);
+
+test('the desktop offers the bundle and the plugin its package carries, and the shell opens them', async ({ page }) => {
+  await opened(page, '&lang=en&agents=fake');
+  const dialog = await agentsDialog(page);
+  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  // Claude Code: the plugin's folder.
+  await dialog.getByRole('button', { name: 'Show the plugin' }).click();
+  await expect.poll(() => opens(page)).toEqual(['plugin']);
+  await expect(page.getByTestId('status')).toHaveText('Plugin folder opened.');
+  const tip = dialog.getByTestId('agents-file-tip');
+  await tip.getByRole('button', { name: 'About the plugin' }).click();
+  await expect(await toggletipSaid(tip)).toContainText('/plugin marketplace add');
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByRole('button', { name: 'Open the bundle' })).toHaveCount(0);
+  // Claude Desktop: the bundle, which it installs from.
+  await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await expect(dialog.getByRole('button', { name: 'Show the plugin' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Open the bundle' }).click();
+  await expect.poll(() => opens(page)).toEqual(['plugin', 'bundle']);
+  await expect(page.getByTestId('status')).toHaveText('Bundle opened.');
+  // VS Code and any other client: neither.
+  for (const name of ['VS Code', 'Other MCP client']) {
+    await clients.getByRole('radio', { name, exact: true }).check();
+    await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
+  }
+});
+
+test('a file the shell could not open is said', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__assuranceForgeAgentsOpenFails = true;
+  });
+  await opened(page, '&lang=en&agents=fake');
+  const dialog = await agentsDialog(page);
+  await dialog.getByRole('group', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await dialog.getByRole('button', { name: 'Open the bundle' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Could not open the bundle.');
+});
+
+test('a Windows path PowerShell or cmd would expand gets a command for each, each copied as shown', async ({ page }) => {
+  const path = String.raw`C:\Users\a$b%c%\Assurance Forge\af-mcp.exe`;
+  await opened(page, '&lang=en&agents=fake', { path, os: 'windows', found: true });
+  const dialog = await agentsDialog(page);
+  const texts = dialog.getByTestId('agents-setup-text');
+  await expect(dialog.getByTestId('agents-setup-shell')).toHaveText(['PowerShell', 'Command Prompt']);
+  const powershell = `claude mcp add -s user assurance-forge -- '${path}'`;
+  const cmd = String.raw`claude mcp add -s user assurance-forge -- "C:\Users\a$b"^%"c"^%"\Assurance Forge\af-mcp.exe"`;
+  await expect(texts).toHaveText([powershell, cmd]);
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Code (PowerShell)' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Setup for Claude Code (PowerShell) copied.');
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Code (Command Prompt)' }).click();
+  await expect.poll(() => copied(page)).toEqual([powershell, cmd]);
+  // One (?) for the client, not one per shell.
+  await expect(dialog.getByTestId('agents-setup-tip')).toHaveCount(1);
+  // The JSON passes through no shell: one.
+  await dialog.getByRole('group', { name: 'Your agent' }).getByRole('radio', { name: 'VS Code', exact: true }).check();
+  await expect(texts).toHaveCount(1);
+  await expect(dialog.getByTestId('agents-setup-shell')).toHaveCount(0);
+});
+
+test('an AppImage gives no path to copy, says why, and still offers the bundle', async ({ page }) => {
+  await opened(page, '&lang=en&agents=fake', {
+    path: '/tmp/.mount_AssuraXyZ/usr/bin/af-mcp',
+    os: 'linux',
+    found: true,
+    bundle: '/tmp/.mount_AssuraXyZ/usr/lib/Assurance Forge/agents/assurance-forge-0.4.0-linux-x86_64.mcpb',
+    plugin: '/tmp/.mount_AssuraXyZ/usr/lib/Assurance Forge/agents/claude-code',
+    temporary: 'appImage',
+  });
+  const dialog = await agentsDialog(page);
+  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  for (const name of ['Claude Code', 'Claude Desktop', 'VS Code', 'Other MCP client']) {
+    await clients.getByRole('radio', { name, exact: true }).check();
+    await expect(dialog.getByTestId('agents-setup-text')).toHaveCount(0);
+    await expect(dialog.getByTestId('agents-setup-temporary')).toContainText('af-mcp’s path lasts only while this AppImage runs.');
+  }
+  const tip = dialog.getByTestId('agents-setup-temporary-tip');
+  await tip.getByRole('button', { name: 'About af-mcp’s path' }).click();
+  await expect(await toggletipSaid(tip)).toContainText('--appimage-extract');
+  await page.keyboard.press('Escape');
+  // The plugin's marketplace would be added by a path that goes: not offered.
+  await clients.getByRole('radio', { name: 'Claude Code', exact: true }).check();
+  await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
+  await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await expect(dialog.getByRole('button', { name: 'Open the bundle' })).toBeVisible();
+});
+
+test('a translocated macOS application says to move it', async ({ page }) => {
+  await opened(page, '&lang=en&agents=fake', {
+    path: '/private/var/folders/xy/T/AppTranslocation/6F2C/d/Assurance Forge.app/Contents/MacOS/af-mcp',
+    os: 'macos',
+    found: true,
+    temporary: 'translocated',
+  });
+  const dialog = await agentsDialog(page);
+  await expect(dialog.getByTestId('agents-setup-text')).toHaveCount(0);
+  await expect(dialog.getByTestId('agents-setup-temporary')).toContainText('macOS runs this copy of Assurance Forge from a temporary folder.');
+  const tip = dialog.getByTestId('agents-setup-temporary-tip');
+  await tip.getByRole('button', { name: 'About af-mcp’s path' }).click();
+  await expect(await toggletipSaid(tip)).toContainText('Move Assurance Forge to Applications');
 });
 
 test('the setup is in Japanese, the clients by their own names', async ({ page }) => {

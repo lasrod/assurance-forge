@@ -1,0 +1,298 @@
+//! af-mcp, the Claude Desktop bundle and the Claude Code plugin as this
+//! application has them, for the MCP dialog's setup of each client
+//! (milestone 5, step 4, and the desktop packages of #793; DI8, DI10, DI11).
+//!
+//! A package puts af-mcp beside the application's executable as a Tauri
+//! `externalBin`: the install folder on Windows, `Contents/MacOS` on macOS,
+//! `/usr/bin` or the AppImage's `usr/bin` on Linux; Cargo builds it there
+//! too. The bundle and the plugin are the package's resources, in
+//! `agents/`: `assurance-forge-<version>-<system>-<processor>.mcpb`, and
+//! `claude-code/`, the marketplace `cargo xtask distribution` makes.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// The package's folder of resources for agents.
+pub const AGENTS: &str = "agents";
+/// The plugin's marketplace in it.
+pub const PLUGIN: &str = "claude-code";
+
+/// af-mcp as this application has it, for the MCP dialog's setup of each
+/// client; and whether it is there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentServer {
+    /// Its absolute path, as the system writes it.
+    pub path: String,
+    /// The system, as the setup must quote for it: `windows`, `macos` or `linux`.
+    pub os: &'static str,
+    /// It is there; false in a build made without it.
+    pub found: bool,
+    /// The Claude Desktop bundle the package carries, when it carries one.
+    pub bundle: Option<String>,
+    /// The Claude Code plugin's marketplace the package carries, when it carries one.
+    pub plugin: Option<String>,
+    /// The application runs from a place that does not last, so af-mcp's
+    /// path is not one to copy into a client's setup (DI10).
+    pub temporary: Option<Temporary>,
+}
+
+/// A place the application runs from that is gone once it ends (DI10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Temporary {
+    /// An AppImage, mounted under a new name each time it runs.
+    AppImage,
+    /// A macOS application run where it was downloaded, which the system
+    /// runs from a random read-only copy (App Translocation).
+    Translocated,
+}
+
+/// What the page asks the shell to open (`open_agent_file`): never a path,
+/// which the shell finds itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentFile {
+    /// The bundle, opened with the program the system has for it: Claude Desktop.
+    Bundle,
+    /// The plugin's marketplace folder, opened in the file manager.
+    Plugin,
+}
+
+/// af-mcp beside the executable `exe`, on this system; the bundle and the
+/// plugin in `resources`, the package's folder of resources, when given;
+/// and whether `exe` runs from a place that does not last. `appimage` is the
+/// AppImage runtime's `APPIMAGE` and `APPDIR`, when both are set.
+pub fn agent_server(
+    exe: &Path,
+    resources: Option<&Path>,
+    appimage: Option<(&Path, &Path)>,
+) -> Option<AgentServer> {
+    let path = exe
+        .parent()?
+        .join(format!("af-mcp{}", std::env::consts::EXE_SUFFIX));
+    let (bundle, plugin) = resources.map(agent_files).unwrap_or_default();
+    let shown = |path: PathBuf| path.to_string_lossy().into_owned();
+    Some(AgentServer {
+        found: path.is_file(),
+        path: shown(path),
+        os: std::env::consts::OS,
+        bundle: bundle.map(shown),
+        plugin: plugin.map(shown),
+        temporary: temporary(exe, appimage),
+    })
+}
+
+/// The bundle and the plugin's marketplace in the package's resources,
+/// each when it is there: the first `.mcpb` in `agents/` by name, and
+/// `agents/claude-code` when it holds a marketplace.
+pub fn agent_files(resources: &Path) -> (Option<PathBuf>, Option<PathBuf>) {
+    let folder = resources.join(AGENTS);
+    let bundle = std::fs::read_dir(&folder).ok().and_then(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "mcpb") && path.is_file())
+            .min()
+    });
+    let plugin = folder.join(PLUGIN);
+    let plugin = plugin
+        .join(".claude-plugin")
+        .join("marketplace.json")
+        .is_file()
+        .then_some(plugin);
+    (bundle, plugin)
+}
+
+/// Whether `exe` runs from a place that does not last: inside the mount
+/// of the AppImage `appimage` names (its file and its mount), or under
+/// macOS's `AppTranslocation` folder. An `APPIMAGE` inherited from another
+/// AppImage, with the executable outside that mount, is not this one's.
+pub fn temporary(exe: &Path, appimage: Option<(&Path, &Path)>) -> Option<Temporary> {
+    if appimage.is_some_and(|(file, mount)| {
+        !file.as_os_str().is_empty() && !mount.as_os_str().is_empty() && exe.starts_with(mount)
+    }) {
+        return Some(Temporary::AppImage);
+    }
+    exe.components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+        .then_some(Temporary::Translocated)
+}
+
+/// The file the page asked for, as this application has it, or why not.
+pub fn agent_file(server: &AgentServer, which: AgentFile) -> Result<&str, &'static str> {
+    let path = match which {
+        AgentFile::Bundle => server.bundle.as_deref(),
+        AgentFile::Plugin => server.plugin.as_deref(),
+    };
+    path.ok_or("agent-file-missing")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(test: &str) -> PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("af-desktop-setup-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
+        folder
+    }
+
+    fn write(path: &Path) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap_or_else(|e| panic!("{e}"));
+        }
+        std::fs::write(path, b"x").unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    const EXE: &str = std::env::consts::EXE_SUFFIX;
+
+    /// A package laid out as the Tauri bundler lays it out on `os`: the
+    /// executable, af-mcp beside it, and the resources folder.
+    fn package(root: &Path, os: &str) -> (PathBuf, PathBuf) {
+        match os {
+            // The install folder holds all three (NSIS).
+            "windows" => (root.join(format!("af-desktop{EXE}")), root.to_owned()),
+            "macos" => {
+                let contents = root.join("Assurance Forge.app").join("Contents");
+                (
+                    contents.join("MacOS").join(format!("af-desktop{EXE}")),
+                    contents.join("Resources"),
+                )
+            }
+            // A .deb, and an AppImage's mount: `usr/bin` and `usr/lib/<product>`.
+            _ => (
+                root.join("usr/bin").join(format!("af-desktop{EXE}")),
+                root.join("usr/lib/Assurance Forge"),
+            ),
+        }
+    }
+
+    #[test]
+    fn af_mcp_the_bundle_and_the_plugin_are_found_in_each_package() {
+        for os in ["windows", "macos", "linux"] {
+            let root = scratch(os);
+            let (exe, resources) = package(&root, os);
+            let beside = exe.with_file_name(format!("af-mcp{EXE}"));
+            // Nothing there yet: a build made without them.
+            let server =
+                agent_server(&exe, Some(&resources), None).unwrap_or_else(|| panic!("{os}"));
+            assert_eq!(server.path, beside.to_string_lossy(), "{os}");
+            assert_eq!(server.os, std::env::consts::OS);
+            assert_eq!(
+                (
+                    server.found,
+                    &server.bundle,
+                    &server.plugin,
+                    server.temporary
+                ),
+                (false, &None, &None, None),
+                "{os}"
+            );
+
+            write(&beside);
+            let bundle = resources
+                .join(AGENTS)
+                .join("assurance-forge-0.4.0-windows-x86_64.mcpb");
+            write(&bundle);
+            // A folder named as a bundle is not one.
+            std::fs::create_dir_all(resources.join(AGENTS).join("a-folder.mcpb"))
+                .unwrap_or_else(|e| panic!("{e}"));
+            let plugin = resources.join(AGENTS).join(PLUGIN);
+            // The plugin is a marketplace: a folder without one is not offered.
+            std::fs::create_dir_all(&plugin).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(
+                agent_files(&resources),
+                (Some(bundle.clone()), None),
+                "{os}"
+            );
+            write(&plugin.join(".claude-plugin/marketplace.json"));
+
+            let server =
+                agent_server(&exe, Some(&resources), None).unwrap_or_else(|| panic!("{os}"));
+            assert!(server.found, "{os}");
+            assert_eq!(
+                server.bundle.as_deref(),
+                Some(&*bundle.to_string_lossy()),
+                "{os}"
+            );
+            assert_eq!(
+                server.plugin.as_deref(),
+                Some(&*plugin.to_string_lossy()),
+                "{os}"
+            );
+            assert_eq!(
+                agent_file(&server, AgentFile::Bundle),
+                Ok(&*bundle.to_string_lossy())
+            );
+            assert_eq!(
+                agent_file(&server, AgentFile::Plugin),
+                Ok(&*plugin.to_string_lossy())
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn a_development_build_has_af_mcp_beside_it_and_neither_file() {
+        let root = scratch("cargo");
+        let exe = root.join("debug").join(format!("af-desktop{EXE}"));
+        write(&exe.with_file_name(format!("af-mcp{EXE}")));
+        // Tauri's resource folder of a build that is not a package is its own.
+        let server = agent_server(&exe, exe.parent(), None).unwrap_or_else(|| panic!("a folder"));
+        assert!(server.found);
+        assert_eq!(
+            (server.bundle, server.plugin, server.temporary),
+            (None, None, None)
+        );
+        assert_eq!(
+            agent_file(
+                &agent_server(&exe, None, None).unwrap_or_else(|| panic!("a folder")),
+                AgentFile::Bundle
+            ),
+            Err("agent-file-missing")
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_appimage_mount_and_a_translocated_application_do_not_last() {
+        let mount = Path::new("/tmp/.mount_AssuraXyZ123");
+        let file = Path::new("/home/someone/Apps/Assurance_Forge_0.4.0_amd64.AppImage");
+        let inside = mount.join("usr/bin/af-desktop");
+        assert_eq!(
+            temporary(&inside, Some((file, mount))),
+            Some(Temporary::AppImage)
+        );
+        // APPIMAGE inherited from another AppImage: this application is installed.
+        assert_eq!(
+            temporary(Path::new("/usr/bin/af-desktop"), Some((file, mount))),
+            None
+        );
+        assert_eq!(temporary(&inside, Some((Path::new(""), mount))), None);
+        assert_eq!(temporary(&inside, None), None);
+
+        let translocated = Path::new(
+            "/private/var/folders/xy/abc123/T/AppTranslocation/6F2C1E0A-1B2C-4D3E-8F90-123456789ABC/d/Assurance Forge.app/Contents/MacOS/af-desktop",
+        );
+        assert_eq!(temporary(translocated, None), Some(Temporary::Translocated));
+        assert_eq!(
+            temporary(
+                Path::new("/Applications/Assurance Forge.app/Contents/MacOS/af-desktop"),
+                None
+            ),
+            None
+        );
+        // A folder that only has the name in it is not the system's.
+        assert_eq!(
+            temporary(
+                Path::new("/Users/someone/MyAppTranslocationNotes/af-desktop"),
+                None
+            ),
+            None
+        );
+    }
+}

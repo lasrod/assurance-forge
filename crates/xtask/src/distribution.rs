@@ -837,7 +837,7 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             .filter(|name| !name.contains('/'));
         // Only what the plugin is made of: a stray file in the source (an
         // editor's or a file manager's) is refused, not shipped.
-        let known = [".claude-plugin/plugin.json", ".mcp.json"]
+        let known = [".claude-plugin/plugin.json", ".mcp.json", "README.md"]
             .iter()
             .chain(NOTICES.iter())
             .any(|known| path == *known)
@@ -1138,6 +1138,7 @@ mod tests {
                     ".claude-plugin/plugin.json",
                     ".mcp.json",
                     "LICENSE.md",
+                    "README.md",
                     "THIRD-PARTY-NOTICES.md",
                     "agents/pass-reviewer.md",
                     server.as_str(),

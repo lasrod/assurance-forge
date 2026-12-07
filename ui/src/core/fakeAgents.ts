@@ -5,7 +5,7 @@
 // as af-mcp would through the desktop, and the page answers as it would there.
 
 import type { AgentFiled, AgentNeed, Agents, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentServer, AgentsLink } from './Core';
+import type { AgentAnswer, AgentFile, AgentServer, AgentsLink } from './Core';
 
 export interface FakeAgentsHook {
   /** A client asks to read or to file: a question, as the desktop's grants make it. `title` is its `clientInfo.title`. */
@@ -33,6 +33,10 @@ declare global {
     __assuranceForgeAgentsListenDelay?: number;
     /** Set before the page loads: af-mcp as the desktop has it, or null for none; a Windows install's when unset. */
     __assuranceForgeAgentsServer?: AgentServer | null;
+    /** The files the page asked the shell to open (DI11), in order. */
+    __assuranceForgeAgentsOpened?: AgentFile[];
+    /** Set before the page loads: the shell could not open a file. */
+    __assuranceForgeAgentsOpenFails?: boolean;
   }
 }
 
@@ -86,7 +90,17 @@ export function fakeAgents(): AgentsLink {
     server: async () =>
       window.__assuranceForgeAgentsServer !== undefined
         ? structuredClone(window.__assuranceForgeAgentsServer)
-        : { path: String.raw`C:\Program Files\Assurance Forge\af-mcp.exe`, os: 'windows', found: true },
+        : {
+            path: String.raw`C:\Program Files\Assurance Forge\af-mcp.exe`,
+            os: 'windows',
+            found: true,
+            bundle: String.raw`C:\Program Files\Assurance Forge\agents\assurance-forge-0.4.0-windows-x86_64.mcpb`,
+            plugin: String.raw`C:\Program Files\Assurance Forge\agents\claude-code`,
+          },
+    openFile: async (which) => {
+      if (window.__assuranceForgeAgentsOpenFails) throw new Error('agent-file-unopened');
+      (window.__assuranceForgeAgentsOpened ??= []).push(which);
+    },
     set: async (on, always) => {
       state.on = on;
       state.listening = on;

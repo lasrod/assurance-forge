@@ -1,0 +1,88 @@
+// The desktop packages, from the Tauri bundler (#793; DI8, DI11 in
+// ARCHITECTURE.md, "Distribution"): the application with af-mcp beside it
+// as an `externalBin`, and the Claude Desktop bundle and the Claude Code
+// plugin as resources in `agents/`. Unsigned: signing is left to the keys
+// in crates/af-desktop/tauri.packages.conf.json, unset here.
+//
+//   pnpm --dir ui build      # first: the interface the application embeds
+//   pnpm --dir ui package [--bundles <list>]
+//
+//   --bundles   the formats, comma separated; by default nsis on Windows,
+//               app,dmg on macOS, appimage,deb on Linux
+//
+// Steps: af-mcp built for release; staged in target/packages as the
+// bundler wants an external binary, named with the target triple; the
+// bundle and the plugin made around it by `cargo xtask distribution`, in
+// target/packages/agents; then `tauri build` with the packages'
+// configuration merged over the application's. The packages are in
+// Cargo's target folder, under release/bundle/<format>.
+
+import { spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = resolve(ui, '..');
+const desktop = join(root, 'crates', 'af-desktop');
+const staging = join(root, 'target', 'packages');
+
+const DEFAULT_BUNDLES = { win32: 'nsis', darwin: 'app,dmg', linux: 'appimage,deb' };
+
+function fail(message) {
+  console.error(`package: ${message}`);
+  process.exit(1);
+}
+
+function run(command, args, options = {}) {
+  console.error(`> ${command} ${args.join(' ')}`);
+  const result = spawnSync(command, args, { stdio: 'inherit', cwd: root, ...options });
+  if (result.error) fail(`${command}: ${result.error.message}`);
+  if (result.status !== 0) fail(`${command} ${args[0]} exited with ${result.status}`);
+}
+
+const args = process.argv.slice(2);
+const at = args.indexOf('--bundles');
+const bundles = at >= 0 ? args[at + 1] : DEFAULT_BUNDLES[process.platform];
+if (!bundles) fail(`no package formats for ${process.platform}: give --bundles`);
+if ((at >= 0 && !bundles) || args.some((_, index) => at < 0 || (index !== at && index !== at + 1))) {
+  fail('usage: pnpm --dir ui package [--bundles <list>]');
+}
+
+if (!existsSync(join(ui, 'dist', 'index.html'))) fail('ui/dist has no index.html: run `pnpm --dir ui build` first');
+const tauri = join(ui, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+if (!existsSync(tauri)) fail('the Tauri CLI is not installed: run `pnpm --dir ui install`');
+
+// af-mcp for release, found where Cargo says it put it (CARGO_TARGET_DIR is honoured).
+console.error('> cargo build --release -p af-mcp');
+const built = spawnSync('cargo', ['build', '--release', '-p', 'af-mcp', '--message-format=json-render-diagnostics'], {
+  cwd: root,
+  stdio: ['ignore', 'pipe', 'inherit'],
+  encoding: 'utf8',
+  maxBuffer: 1 << 28,
+});
+if (built.status !== 0) fail('cargo build -p af-mcp failed');
+const afMcp = built.stdout
+  .split('\n')
+  .filter((line) => line.startsWith('{'))
+  .map((line) => JSON.parse(line))
+  .find((message) => message.reason === 'compiler-artifact' && message.target?.name === 'af-mcp' && message.executable)?.executable;
+if (!afMcp) fail('cargo built no af-mcp');
+
+// The bundler takes an external binary named for the target it is built for.
+const rustc = spawnSync('rustc', ['-vV'], { encoding: 'utf8' });
+const triple = /^host: (.+)$/m.exec(rustc.stdout ?? '')?.[1]?.trim();
+if (!triple) fail('rustc -vV named no host');
+const exe = process.platform === 'win32' ? '.exe' : '';
+
+rmSync(staging, { recursive: true, force: true });
+mkdirSync(staging, { recursive: true });
+const sidecar = join(staging, `af-mcp-${triple}${exe}`);
+copyFileSync(afMcp, sidecar);
+if (exe === '') chmodSync(sidecar, 0o755);
+run('cargo', ['xtask', 'distribution', afMcp, join(staging, 'agents')]);
+
+run(process.execPath, [tauri, 'build', '--ci', '--config', 'tauri.packages.conf.json', '--bundles', ...bundles.split(',')], {
+  cwd: desktop,
+});
+console.error(`package: ${bundles} made, in <target>/release/bundle`);

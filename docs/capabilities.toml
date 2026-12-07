@@ -343,10 +343,13 @@ docs = ["docs/roadmap/diagram-export.md"]
 [[capability]]
 id = "AF-PLAT-109"
 title = "Installable desktop packages"
-description = "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it."
-status = "planned"
+description = "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it and af-mcp, the Claude Desktop bundle and the Claude Code plugin inside; the packages are not yet signed or published."
+status = "in-progress"
 milestone = 1
-docs = ["docs/roadmap/rust-rebuild-phase-0.md"]
+tests = [
+  "crates/af-desktop/src/agent_setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package",
+]
+docs = ["docs/roadmap/rust-rebuild-phase-0.md", "ARCHITECTURE.md#distribution"]
 
 # Milestone 2: edit
 
@@ -961,12 +964,15 @@ docs = ["docs/roadmap/review-and-agents.md", "docs/security/owasp.md"]
 [[capability]]
 id = "AF-AI-107"
 title = "Agent setup in one step"
-description = "The MCP dialog shows the setup of each client, and a Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages that would ship them are not built yet, and nothing is published."
+description = "The MCP dialog shows the setup of each client, and a Claude Desktop bundle and a Claude Code plugin carry the MCP server with the review skill; the desktop packages carry both and the dialog opens them, and nothing is published."
 status = "in-progress"
 milestone = 5
 tests = [
   "ui/e2e/agent-setup.spec.ts::the desktop sets up each client with af-mcp beside the application, and Copy gives what is shown",
   "ui/e2e/agent-setup.spec.ts::the browser names the program, af-mcp, and says where it comes from",
+  "ui/e2e/agent-setup.spec.ts::the desktop offers the bundle and the plugin its package carries, and the shell opens them",
+  "ui/e2e/agent-setup.spec.ts::a Windows path PowerShell or cmd would expand gets a command for each, each copied as shown",
+  "ui/src/agentSetup.test.ts::reads back as the path through cmd and the C runtime",
   "crates/xtask/src/distribution.rs::the_bundles_manifest_fits_the_mcp_bundle_schema_on_each_system",
   "crates/xtask/src/distribution.rs::the_plugin_keeps_to_claude_codes_plugin_reference_on_each_system",
   "crates/af-mcp/tests/distribution.rs::the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list",

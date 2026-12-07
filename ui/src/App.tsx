@@ -520,6 +520,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('agentsPairingCopied') };
     case 'setupCopied':
       return state.copied ? { text: t('agentsSetupCopied', { client: state.client }) } : { text: t('packetCopyFailed'), tone: 'error' };
+    case 'agentFileOpened':
+      if (state.which === 'bundle') return state.opened ? { text: t('agentsBundleOpened') } : { text: t('agentsBundleNotOpened'), tone: 'error' };
+      return state.opened ? { text: t('agentsPluginShown') } : { text: t('agentsPluginNotShown'), tone: 'error' };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'agentsTurnedOn':
@@ -4008,6 +4011,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               () => doc.say({ kind: 'setupCopied', client, copied: false }),
             );
           }}
+          onOpenFile={
+            core?.agents?.openFile
+              ? (which) => {
+                  // The shell opens it; the status line says whether it could.
+                  core.agents?.openFile?.(which).then(
+                    () => doc.say({ kind: 'agentFileOpened', which, opened: true }),
+                    () => doc.say({ kind: 'agentFileOpened', which, opened: false }),
+                  );
+                }
+              : undefined
+          }
           onClose={() => setAgentsShown(false)}
         />
       )}
