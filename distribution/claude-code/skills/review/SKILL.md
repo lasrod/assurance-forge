@@ -7,8 +7,8 @@ description: Review a safety case in Assurance Forge against the Safety Case Cor
 
 Assurance Forge's tools come from its MCP server, af-mcp: `status`,
 `review_request`, `argument_tree`, `element`, `review_packet`, `file_finding`,
-`mark_nothing_found`, `review`, `outcome`, `save_review`, `cases`,
-`open_case` and `pair`. A review follows SCCG's method: per node, per pass of
+`cite_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`,
+`cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
 the node's review profile, each pass judged by a reviewer of its own.
 
 ## Rules
@@ -64,11 +64,14 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
    node, the case author's reasoning or what other passes found: it judges
    the node from its packet alone, as a reviewer who has not seen the
    author's reasoning.
-4. Keep each reviewer's report: the findings it filed, the pass marked as
-   having found nothing, or a refusal.
+4. Keep each reviewer's report: the findings it filed, the prior findings
+   it cited as still applying, the pass marked as having found nothing, or
+   a refusal.
 
 Where no agents can be started, review each pass yourself in turn, from the
-packet, citing only that pass's guidelines.
+packet, citing only that pass's guidelines. An open prior finding of the
+node in that pass that already states a problem is cited with
+`cite_finding`, not filed again.
 
 ## After the review
 
@@ -77,5 +80,5 @@ packet, citing only that pass's guidelines.
 - On a file (`status` says `file`), ask the user before `save_review`: it
   writes the review beside the case. In the application, the user saves it.
 - Tell the user, node by node and pass by pass, what was found (the
-  guideline and the problem in a line) or that nothing was, and any refusal
-  with its meaning.
+  guideline and the problem in a line), the earlier findings cited as still
+  applying (by id), or that nothing was, and any refusal with its meaning.

@@ -38,6 +38,7 @@
     { "name": "review_packet" },
     { "name": "file_finding" },
     { "name": "mark_nothing_found" },
+    { "name": "cite_finding" },
     { "name": "save_review" },
     { "name": "pair" },
     { "name": "outcome" },

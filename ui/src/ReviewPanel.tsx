@@ -103,6 +103,12 @@ export function filedKey(reviewer: string | null, client: string | null): Messag
   return reviewer ? 'reviewFiledBy' : 'reviewFiledAnonymous';
 }
 
+/** Who said a finding still applies (MF18), in words, as {@link filedKey} says who filed it. */
+export function stillAppliesKey(reviewer: string | null, client: string | null): MessageKey {
+  if (client) return reviewer ? 'reviewStillAppliesByAgentFor' : 'reviewStillAppliesByAgent';
+  return reviewer ? 'reviewStillAppliesBy' : 'reviewStillAppliesAnonymous';
+}
+
 /** Who made a proposal, in words, as {@link filedKey} says who filed a finding. */
 export function madeKey(reviewer: string | null, client: string | null): MessageKey {
   if (client) return reviewer ? 'proposalMadeByAgentFor' : 'proposalMadeByAgent';
@@ -149,10 +155,19 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
   return (status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t('proposalStaleTag')}` : word) + after;
 }
 
-/** A finding's status in a word, when it is not simply open. */
-function findingTag(finding: ReviewFinding, t: T): string | null {
+/**
+ * A finding's status in a word, when it is not simply open. An open finding
+ * as it was filed that a later review's agent said still applies (MF18)
+ * says so; once its element changed, a person judges it again (FI4).
+ */
+export function findingTag(finding: ReviewFinding, t: T): string | null {
   if (finding.state.state === 'orphaned') return t('reviewOrphanedTag');
-  const parts = [finding.status.status === 'resolved' ? t('reviewResolvedTag') : null, finding.state.state === 'stale' ? t('reviewStaleTag') : null];
+  const said = finding.stillApplies !== null && finding.status.status === 'open' && finding.state.state === 'current';
+  const parts = [
+    finding.status.status === 'resolved' ? t('reviewResolvedTag') : null,
+    finding.state.state === 'stale' ? t('reviewStaleTag') : null,
+    said ? t('reviewStillAppliesTag') : null,
+  ];
   const shown = parts.filter((part): part is string => part !== null);
   return shown.length > 0 ? shown.join(' · ') : null;
 }
@@ -900,6 +915,15 @@ function FindingDetail({
           version: finding.sccgVersion,
         })}
       </p>
+      {finding.stillApplies && (
+        <p className="datum-meta" data-testid="review-finding-still-applies">
+          {t(stillAppliesKey(finding.stillApplies.by, finding.stillApplies.client), {
+            reviewer: finding.stillApplies.by ?? '',
+            client: finding.stillApplies.client ?? '',
+            time: new Date(finding.stillApplies.at).toLocaleString(language),
+          })}
+        </p>
+      )}
       {finding.state.state === 'stale' && (
         <div className="af-finding-stale" data-testid="review-finding-stale">
           <h4>{t('reviewStaleHeading')}</h4>

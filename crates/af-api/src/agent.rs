@@ -98,12 +98,19 @@ impl Sessions {
 
     /// Keeps of each session's findings those still as they were filed in
     /// `review` (MF17): one a person resolved, edited, confirmed or removed
-    /// since is an earlier review's from now on, even if opened again.
+    /// since is an earlier review's from now on, even if opened again. An
+    /// agent's word that it still applies (MF18) is not a person's
+    /// judgement of it, and leaves it as filed.
     pub(crate) fn as_filed(&mut self, review: &af_review::Review) {
         for filings in self.0.values_mut() {
-            filings
-                .findings
-                .retain(|id, filed| review.finding(id) == Some(&*filed));
+            filings.findings.retain(|id, filed| {
+                review.finding(id).is_some_and(|now| {
+                    af_review::Finding {
+                        still_applies: filed.still_applies.clone(),
+                        ..now.clone()
+                    } == *filed
+                })
+            });
         }
     }
 }
@@ -515,6 +522,10 @@ impl Core {
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
                 self.agent_mark(of, asked, context)
+            }
+            Request::CiteFinding(asked) => {
+                let of = self.of(&context)?;
+                self.agent_cite(of, asked, &context)
             }
             Request::Propose(asked) => {
                 let of = self.of(&context)?;
@@ -1556,6 +1567,40 @@ impl Core {
                 filings.marks.extend(mark);
             });
         }
+        filed(of, result)
+    }
+}
+
+impl Core {
+    /// `cite_finding` (MF18): an open prior finding of the packet's node, in
+    /// the pass named, still applies. Only a prior finding: one this session
+    /// filed in the review it is doing is refused, as its reads leave it out
+    /// (MF17). Not counted among what the session filed: the finding is an
+    /// earlier review's, and stays one.
+    fn agent_cite(
+        &mut self,
+        of: Of,
+        asked: af_agent::CiteRequest,
+        context: &Context<'_>,
+    ) -> Result<Answer, Refusal> {
+        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        if self.filings(context).findings.contains(&asked.finding) {
+            return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
+        }
+        let pass = asked.pass;
+        let reviewer = asked.reviewer;
+        let result = self.reviewed(|review, _| {
+            review
+                .still_applies_by(
+                    &asked.finding,
+                    &node,
+                    pass.as_deref(),
+                    reviewer.as_deref(),
+                    context.client,
+                    context.at,
+                )
+                .map(|finding| Some(finding.id.clone()))
+        });
         filed(of, result)
     }
 }

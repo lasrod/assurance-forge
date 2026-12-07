@@ -108,6 +108,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-022",
         "Said to a web page: another page is connected to af-mcp. One page at a time: the other must close, or turn Agents (MCP) off, first.",
     ),
+    (
+        "AF-MCP-023",
+        "The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited: only a prior finding of the packet is.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
@@ -181,7 +185,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ("AF-REVIEW-023", "There is no such mark."),
     (
         "AF-REVIEW-024",
-        "The finding's node is not the packet's: file it from that node's own packet.",
+        "The finding's node is not the packet's: file it, or cite it, from that node's own packet.",
     ),
     (
         "AF-REVIEW-025",
@@ -234,6 +238,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-037",
         "A review request must name at least one node. Only the user asks for reviews, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-038",
+        "The finding (the argument) is resolved, so it is not cited as still applying. If its problem is back, file it as a new finding.",
+    ),
+    (
+        "AF-REVIEW-039",
+        "The finding (the first argument) is of another pass, the second argument: cite it only from that pass, and file what this pass finds.",
     ),
     (
         "AF-REVIEW-101",

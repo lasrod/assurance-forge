@@ -23,6 +23,7 @@ fn the_tool_list_is_held() {
             "review_packet",
             "file_finding",
             "mark_nothing_found",
+            "cite_finding",
             "save_review",
             "pair",
             "outcome",

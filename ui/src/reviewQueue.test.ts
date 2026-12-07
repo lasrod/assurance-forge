@@ -19,6 +19,7 @@ const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): R
     profile: 'claim',
     status: { status: 'open' },
     state: { state: 'current' },
+    stillApplies: null,
     ...more,
   }) as ReviewFinding;
 
