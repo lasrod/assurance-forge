@@ -175,14 +175,16 @@ impl std::fmt::Debug for Fonts {
 }
 
 /// `bytes` read as a face the shaper can use: a font file with the tables
-/// text is measured with, `head`, `hhea` and `maxp`, as the shaper before
-/// `harfrust` required (#687).
+/// text is measured with, `head`, `hhea` and `maxp`, and units per em from
+/// 16 to 16384, as the shaper before `harfrust` required (#687). `read-fonts`
+/// would measure a face with other units per em as if it had 1000.
 fn read_face(bytes: &Arc<Vec<u8>>) -> Option<harfrust::Font> {
     let blob: Arc<dyn AsRef<[u8]> + Send + Sync> = bytes.clone();
     let font = harfrust::Font::new(harfrust::font::Blob::from(blob), 0)?;
     let metrics = font.metrics();
-    let readable =
-        metrics.raw_units_per_em != 0 && metrics.hhea_line.is_some() && metrics.num_glyphs > 0;
+    let readable = (16..=16384).contains(&metrics.raw_units_per_em)
+        && metrics.hhea_line.is_some()
+        && metrics.num_glyphs > 0;
     readable.then_some(font)
 }
 
@@ -251,7 +253,9 @@ impl<'a> Shaper<'a> {
         let face = &self.faces[SANS_REGULAR];
         let units = f32::from(face.units_per_em()).max(1.0);
         // `Fonts::new` checked that the face has `hhea`, so it has a line.
-        face.metrics().h_line().map_or((0.0, 0.0), |line| {
+        let line = face.metrics().h_line();
+        debug_assert!(line.is_some(), "a face without a line");
+        line.map_or((0.0, 0.0), |line| {
             (
                 line.ascender.to_f64() as f32 / units,
                 line.descender.to_f64().abs() as f32 / units,
@@ -323,9 +327,11 @@ impl<'a> Shaper<'a> {
         let features: &[Feature] = if kana { &no_kern } else { &[] };
         let options = ShapeOptions::new().features(features);
         // Shaping refuses only a buffer shaped already or without a
-        // direction, and this one is neither; were it refused, the run would
-        // be measured as nothing rather than as its characters.
-        if harfrust::shape(&self.faces[face], &mut buffer, options).is_err() {
+        // direction, and this one is neither. Were it refused, a test fails
+        // here; a release build measures the run as nothing.
+        let shaped = harfrust::shape(&self.faces[face], &mut buffer, options);
+        debug_assert!(shaped.is_ok(), "shaping refused: {shaped:?}");
+        if shaped.is_err() {
             buffer.clear();
         }
         buffer
@@ -646,6 +652,20 @@ mod tests {
             .find(|&at| &no_hhea[at..at + 4] == b"hhea")
             .unwrap_or_else(|| panic!("setup: no hhea"));
         no_hhea[record..record + 4].copy_from_slice(b"hhex");
+        // The same face with 20000 units per em, which `head` allows no
+        // face: `head`'s offset in its record, then the field at 18.
+        let mut too_many_units = sans.clone();
+        let head = (0..tables)
+            .map(|index| 12 + 16 * index)
+            .find(|&at| &too_many_units[at..at + 4] == b"head")
+            .unwrap_or_else(|| panic!("setup: no head"));
+        let offset = u32::from_be_bytes([
+            too_many_units[head + 8],
+            too_many_units[head + 9],
+            too_many_units[head + 10],
+            too_many_units[head + 11],
+        ]) as usize;
+        too_many_units[offset + 18..offset + 20].copy_from_slice(&20000u16.to_be_bytes());
         let fonts = |japanese_semibold: Vec<u8>, mono: Vec<u8>| {
             Fonts::new(
                 sans.clone(),
@@ -665,7 +685,13 @@ mod tests {
             })
         );
         assert_eq!(
-            fonts(japanese, no_hhea).err(),
+            fonts(japanese.clone(), no_hhea).err(),
+            Some(FontError {
+                face: FaceName::MonoRegular
+            })
+        );
+        assert_eq!(
+            fonts(japanese, too_many_units).err(),
             Some(FontError {
                 face: FaceName::MonoRegular
             })
