@@ -174,6 +174,22 @@ test('files added are kept in this browser until removed, and what is no pattern
   await expect(row(page, 'Argument over each command')).toHaveCount(0);
 });
 
+test('a pattern this browser cannot keep is said so, and nothing is listed', async ({ page }) => {
+  // The library's own database refused, as a private window or blocked site data may.
+  await page.addInitScript(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (name: string, version?: number) => {
+      if (name === 'assurance-forge-patterns') throw new DOMException('refused', 'SecurityError');
+      return open(name, version);
+    };
+  });
+  await newCase(page);
+  await openPatterns(page);
+  await addFiles(page, PATTERN);
+  await expect(page.getByTestId('patterns-refused')).toHaveText('This browser could not keep pattern-use.sacm.xmi.');
+  await expect(list(page).getByRole('treeitem')).toHaveCount(2);
+});
+
 test('one identifier and version with other content is marked, and what is wrong is listed', async ({ page }) => {
   await newCase(page);
   await openPatterns(page);

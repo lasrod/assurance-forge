@@ -1457,8 +1457,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // whose language reaches the core first.
   const library = usePatternLibrary(core, viewShown(measure, 'patterns'), language);
   const { refresh: refreshLibrary } = library;
+  // Listed again when a library file is gone, and after a save, which may
+  // have written a pattern of a folder: Use pattern… then builds from the
+  // file as saved.
   useEffect(() => {
-    if (state.kind === 'libraryGone') void refreshLibrary();
+    if (state.kind === 'libraryGone' || state.kind === 'saved') void refreshLibrary();
   }, [state, refreshLibrary]);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
   // The selected Solution's row, whose locations Element Properties edits (EV10).

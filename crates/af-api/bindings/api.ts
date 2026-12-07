@@ -116,7 +116,8 @@ problems: Array<Problem>, counts: DiagnosticCounts,
  */
 unusable: string | null, 
 /**
- * A SHA-256 of its content as a copy compares it (TP14), in hex.
+ * A digest of its content as a copy compares it (TP14), ids aside:
+ * `sha256:` and the hex of its SHA-256.
  */
 content: string, };
 

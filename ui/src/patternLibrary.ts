@@ -94,6 +94,12 @@ export function marked(entry: LibraryEntry): boolean {
   return entry.summary.counts.errors > 0 || entry.summary.counts.warnings > 0 || entry.clashes.length > 0;
 }
 
+/** What Add Files… did not keep: files that are no pattern, and patterns the browser's storage refused. */
+export interface AddedFiles {
+  refused: string[];
+  unkept: string[];
+}
+
 /** A summary read for a file's text in a language. */
 interface Read {
   text: string;
@@ -113,9 +119,12 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
   const [reads, setReads] = useState<ReadonlyMap<string, Read>>(new Map());
   const [listing, setListing] = useState(false);
   const listed = useRef(0);
+  // Listed only while the tab shows; it is listed again as it is shown.
+  const activeNow = useRef(active);
+  activeNow.current = active;
 
   const refresh = useCallback(async () => {
-    if (!core) return;
+    if (!core || !activeNow.current) return;
     listed.current += 1;
     const mine = listed.current;
     setListing(true);
@@ -131,6 +140,14 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
 
   useEffect(() => {
     if (active) void refresh();
+  }, [active, refresh]);
+  // A file of a folder may have changed while the application was away: listed
+  // again when the window comes back, while the tab shows.
+  useEffect(() => {
+    if (!active) return;
+    const again = () => void refresh();
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
   }, [active, refresh]);
 
   const files = useMemo(
@@ -178,11 +195,13 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
 
   /**
    * The browser's Add Files…: each file read, and those the core reads as a
-   * pattern kept. Answers the names of the others, which are not.
+   * pattern kept. Answers the names of the others, which are not
+   * (`refused`), and of the patterns this browser could not keep, its
+   * storage refused (`unkept`). Never rejects.
    */
   const addFiles = useCallback(
-    async (chosen: readonly File[]): Promise<string[]> => {
-      if (!core?.library.addFiles) return [];
+    async (chosen: readonly File[]): Promise<AddedFiles> => {
+      if (!core?.library.addFiles) return { refused: [], unkept: [] };
       const read = await Promise.all(
         chosen.map(async (file) => {
           let bytes: Uint8Array;
@@ -197,13 +216,20 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
       const patterns: { name: string; bytes: Uint8Array }[] = [];
       const refused: string[] = [];
       for (const file of read) {
-        const result = file.bytes ? await core.patternSummary(fileText(file.bytes)) : null;
+        const result = file.bytes ? await core.patternSummary(fileText(file.bytes)).catch(() => null) : null;
         if (file.bytes && result?.kind === 'summary') patterns.push({ name: file.name, bytes: file.bytes });
         else refused.push(file.name);
       }
-      if (patterns.length > 0) await core.library.addFiles(patterns);
+      let unkept: string[] = [];
+      if (patterns.length > 0) {
+        try {
+          await core.library.addFiles(patterns);
+        } catch {
+          unkept = patterns.map((file) => file.name);
+        }
+      }
       await refresh();
-      return refused;
+      return { refused, unkept };
     },
     [core, refresh],
   );
@@ -211,14 +237,15 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
   /** The desktop's Add Folder…: the folder dialog, and the folder chosen listed. */
   const addFolder = useCallback(async () => {
     if (!core?.library.addFolder) return;
-    const added = await core.library.addFolder();
+    const added = await core.library.addFolder().catch(() => null);
     if (added !== null) await refresh();
   }, [core, refresh]);
 
   const remove = useCallback(
     async (id: string) => {
       if (!core) return;
-      await core.library.remove(id);
+      // What could not be removed is listed again as it is.
+      await core.library.remove(id).catch(() => undefined);
       await refresh();
     },
     [core, refresh],

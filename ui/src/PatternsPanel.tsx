@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, ChevronLeft, CircleX, FolderOpen, Plus, PropertyGrid, PropertyRow, Trash2, Tree, TriangleAlert, type TreeNode } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { wordProblem } from './i18n/problems';
-import { marked, type LibraryEntry, type LibraryGroup } from './patternLibrary';
+import { marked, type AddedFiles, type LibraryEntry, type LibraryGroup } from './patternLibrary';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -32,8 +32,8 @@ export interface PatternsPanelProps {
   onUse: (entry: LibraryEntry) => void;
   onOpen: (entry: LibraryEntry) => void;
   onAddFolder: () => void;
-  /** The files the browser's file input chose: answers the names of those that are no pattern. */
-  onAddFiles: (files: File[]) => Promise<string[]>;
+  /** The files the browser's file input chose: answers the names of those not kept. */
+  onAddFiles: (files: File[]) => Promise<AddedFiles>;
   onRemove: (id: string) => void;
 }
 
@@ -43,11 +43,18 @@ export function folderName(location: string): string {
   return parts[parts.length - 1] ?? location;
 }
 
-/** A group's name, as its row and the detail say it. */
-export function groupName(group: LibraryGroup, t: T): string {
+/**
+ * A group's name, as its row and a clash say it: a folder by the last part
+ * of its path, or by its whole path when another folder of `groups` ends
+ * the same.
+ */
+export function groupName(group: LibraryGroup, t: T, groups: readonly LibraryGroup[] = []): string {
   if (group.kind === 'shipped') return t('patternsShipped');
   if (group.kind === 'picked') return t('patternsPicked');
-  return folderName(group.location ?? group.source ?? '');
+  const location = group.location ?? group.source ?? '';
+  const name = folderName(location);
+  const shared = groups.some((other) => other !== group && other.kind === 'folder' && folderName(other.location ?? other.source ?? '') === name);
+  return shared ? location : name;
 }
 
 /** A pattern's name: its own, else its file's. */
@@ -59,7 +66,7 @@ export function entryName(entry: LibraryEntry): string {
 function clashText(key: string, groups: readonly LibraryGroup[], t: T): string {
   for (const group of groups) {
     const entry = group.entries.find((each) => each.key === key);
-    if (entry) return t('patternsClashWhere', { name: entryName(entry), group: groupName(group, t) });
+    if (entry) return t('patternsClashWhere', { name: entryName(entry), group: groupName(group, t, groups) });
   }
   return key;
 }
@@ -68,7 +75,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   const [selected, setSelected] = useState<Row | null>(null);
   const [pane, setPane] = useState<'list' | 'detail'>('list');
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const [refused, setRefused] = useState<string[]>([]);
+  const [refused, setRefused] = useState<AddedFiles>({ refused: [], unkept: [] });
   const input = useRef<HTMLInputElement>(null);
 
   const entries = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
@@ -89,7 +96,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
         .filter((each) => each.kind !== 'picked' || each.entries.length > 0)
         .map((each) => ({
           value: `g:${each.key}` as Row,
-          label: groupName(each, t),
+          label: groupName(each, t, groups),
           icon: each.kind === 'folder' ? <FolderOpen aria-hidden="true" /> : undefined,
           meta: each.found ? undefined : t('patternsFolderGone'),
           children: each.entries.map((one) => ({
@@ -101,12 +108,12 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
               one.summary.version || marked(one) ? (
                 <span className="af-patterns-meta">
                   {one.summary.version}
-                  {marked(one) && <Mark entry={one} t={t} />}
+                  {marked(one) && <Mark entry={one} t={t} language={language} />}
                 </span>
               ) : undefined,
           })),
         })),
-    [groups, t],
+    [groups, t, language],
   );
   const expanded = useMemo(() => new Set(nodes.map((node) => node.value).filter((value) => !closed.has(value))), [nodes, closed]);
 
@@ -122,7 +129,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   const removeReason = removing ? undefined : group?.kind === 'shipped' ? t('patternsShippedStays') : t('patternsNothingChosen');
 
   const add = () => {
-    setRefused([]);
+    setRefused({ refused: [], unkept: [] });
     if (adds === 'folders') onAddFolder();
     else input.current?.click();
   };
@@ -165,10 +172,16 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
       </div>
       {/* Mounted from the start, so what is said in it is announced. */}
       <div className="af-patterns-refusal" role="alert" data-testid="patterns-refused">
-        {refused.length > 0 && (
+        {refused.refused.length > 0 && (
           <p className="af-glossary-refusal">
             <CircleX aria-hidden="true" />
-            {t('patternsNotPatterns', { names: refused.join(', '), count: refused.length })}
+            {t('patternsNotPatterns', { names: refused.refused.join(', '), count: refused.refused.length })}
+          </p>
+        )}
+        {refused.unkept.length > 0 && (
+          <p className="af-glossary-refusal">
+            <CircleX aria-hidden="true" />
+            {t('patternsNotKept', { names: refused.unkept.join(', '), count: refused.unkept.length })}
           </p>
         )}
       </div>
@@ -213,10 +226,19 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   );
 }
 
+/** What a pattern's mark says: each of its errors, warnings and clash that applies. */
+export function markLabel(entry: LibraryEntry, t: T, language: Language): string {
+  const reasons: MessageKey[] = [];
+  if (entry.summary.counts.errors > 0) reasons.push('patternsHasErrors');
+  if (entry.summary.counts.warnings > 0) reasons.push('patternsHasWarnings');
+  if (entry.clashes.length > 0) reasons.push('patternsClashMark');
+  return reasons.map((key) => t(key)).join(language === 'ja' ? '、' : ', ');
+}
+
 /** A pattern's mark in the list: an error, or a warning or a clash; its words are its name for a screen reader. */
-function Mark({ entry, t }: { entry: LibraryEntry; t: T }) {
+function Mark({ entry, t, language }: { entry: LibraryEntry; t: T; language: Language }) {
   const error = entry.summary.counts.errors > 0;
-  const label = t(error ? 'patternsHasErrors' : entry.clashes.length > 0 ? 'patternsClashMark' : 'patternsHasWarnings');
+  const label = markLabel(entry, t, language);
   return (
     <span className={error ? 'af-patterns-mark af-patterns-error' : 'af-patterns-mark'} role="img" aria-label={label} title={label}>
       {error ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}

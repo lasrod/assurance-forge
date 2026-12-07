@@ -239,7 +239,8 @@ pub struct PatternSummary {
     /// Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`; null
     /// when it can be used.
     pub unusable: Option<String>,
-    /// A SHA-256 of its content as a copy compares it (TP14), in hex.
+    /// A digest of its content as a copy compares it (TP14), ids aside:
+    /// `sha256:` and the hex of its SHA-256.
     pub content: String,
 }
 

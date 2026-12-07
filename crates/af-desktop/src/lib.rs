@@ -1035,12 +1035,17 @@ fn open_recent(
 }
 
 /// The folders of the pattern library, each with the files in it the panel
-/// lists (TP9). The files are read with the lock let go: a slow drive does
-/// not hold the core.
+/// lists (TP9). `async`, and the files read on a blocking thread with the
+/// lock let go: a slow or unreachable drive holds neither the core nor the
+/// commands queued behind this one (`off_main`).
 #[tauri::command]
-fn pattern_library(state: Shared<'_>) -> Result<Vec<LibraryFolder>, String> {
+async fn pattern_library(state: Shared<'_>) -> Result<Vec<LibraryFolder>, String> {
     let folders = lock(&state)?.pattern_folders().folders().to_vec();
-    Ok(folders.iter().map(|id| library::read_folder(id)).collect())
+    tauri::async_runtime::spawn_blocking(move || {
+        folders.iter().map(|id| library::read_folder(id)).collect()
+    })
+    .await
+    .map_err(|_| "core-poisoned".to_owned())
 }
 
 /// Patterns ▸ Add Folder… (TP9): the folder chosen in the system's folder
