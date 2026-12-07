@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
+import { ArgumentNavigator } from './ArgumentNavigator';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
@@ -96,7 +97,7 @@ import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } fro
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
+import { ancestors, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
@@ -1516,6 +1517,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
     multiplicity?: MultiplicityChoices | null;
   } | null>(null);
+  // The node a menu asked for on the canvas selected, while its menu is
+  // asked for and open: the Argument Navigator brings its row in once the
+  // menu has closed, as DATUM's menu closes at any scroll on the page.
+  const [menuSelected, setMenuSelected] = useState<string | null>(null);
+  useEffect(() => {
+    if (addMenu === null) setMenuSelected(null);
+  }, [addMenu]);
+  // A menu that never opened, as one a drag or another menu overtook: the
+  // next node selected is not held for it.
+  useEffect(() => {
+    setMenuSelected((held) => (held === selected ? held : null));
+  }, [selected]);
   const noDiagram = diagram === null;
   useEffect(() => {
     setAddMenu(null);
@@ -1793,7 +1806,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           setAddMenu({ revision: answer.revision, parent, about: null, at, source, choices: [] });
           return;
         }
-        if (parent) setSelected(parent);
+        if (parent) {
+          setSelected(parent);
+          setMenuSelected(parent);
+        }
         const awayOffered = away !== null && away.revision === answer.revision && awayItems(away.kinds, t).length > 0;
         if (!parent && answer.choices.every((choice) => choice.refusal !== null) && !awayOffered) {
           // A canvas takes only a Goal: when that is refused too, as in a
@@ -3189,13 +3205,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     argument.nodes.length === 0 ? (
                       empty('argumentNavigatorEmpty')
                     ) : (
-                      <Tree
+                      <ArgumentNavigator
                         label={t('argumentNavigator')}
                         nodes={argument.nodes}
                         selected={selected}
-                        onSelect={(value) => showNode(nodeOf(value))}
+                        onSelect={showNode}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
+                        hold={addMenu !== null || (menuSelected !== null && menuSelected === selected) || explorerMenu.menuProps.open}
                       />
                     ),
                 },
