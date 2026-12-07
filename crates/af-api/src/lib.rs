@@ -606,10 +606,12 @@ impl Core {
                 .unwrap_or_default();
                 return convert::diagram(&engine.layout_architecture(&architecture));
             }
-            let shown = open
-                .package
-                .as_deref()
-                .and_then(|package| view::of_package(open.session.document(), &open.view, package));
+            let document = open.session.document();
+            // A pattern package of the case shows the pattern's view (TP14).
+            let shown = open.package.as_deref().and_then(|package| {
+                view::pattern_view(document, package, language)
+                    .or_else(|| view::of_package(document, &open.view, package))
+            });
             let view = shown.as_ref().unwrap_or(&open.view);
             let mut laid = engine.layout(view);
             mark_terms(engine, open.session.document(), view, language, &mut laid);
@@ -625,8 +627,9 @@ impl Core {
     }
 
     /// Shows the argument package with SACM id `package` as the diagram, or
-    /// the contract module (R30; contracts plan CA5), or the whole case
-    /// when `None` (A5 of the ACP plan); a module of modules with no
+    /// the contract module (R30; contracts plan CA5), or the pattern
+    /// package of the case, whose diagram is the pattern's and read only
+    /// (TP14), or the whole case when `None` (A5 of the ACP plan); a module of modules with no
     /// argument, which has no argument view, shows its architecture view
     /// (MX21, CA9), as a module reference naming it opens it. Answers
     /// whether it is shown: `false` when nothing is open or `package` is
@@ -641,6 +644,11 @@ impl Core {
             let Some(element) = open.session.document().get(id) else {
                 return false;
             };
+            // TP14: a pattern package of the case shows the pattern's
+            // diagram, read only.
+            if view::pattern_view(open.session.document(), id, &self.language).is_some() {
+                return self.show_view(package, false);
+            }
             if view::holds_modules(element) && !view::has_argument_view(element) {
                 return self.show_architecture(Some(id));
             }
@@ -959,9 +967,11 @@ impl Core {
                 .children()
                 .filter(|child| !child.kind().is_a(AbstractClass::UtilityElement))
                 .count();
-            // TP14: a pattern package and what it holds are read only.
-            let pattern =
-                af_terms::scope::pattern_package_of(open.session.document(), element).is_some();
+            // TP14: a pattern package and what it holds are read only; the
+            // pattern package itself opens the pattern's diagram.
+            let holder = af_terms::scope::pattern_package_of(open.session.document(), element);
+            let pattern = holder.is_some();
+            let copy = holder.is_some_and(|holder| holder.id() == element.id());
             let read_only =
                 || pattern.then(|| commands::Refusal::InPatternPackage.code().to_owned());
             packages.push(Package {
@@ -986,8 +996,9 @@ impl Core {
                 // MX21 (a): a module of modules opens its argument view
                 // only when it has an argument; its architecture view
                 // otherwise (CA9).
-                opens: !pattern
-                    && (view::has_argument_view(element) || view::is_contract_module(element)),
+                opens: copy
+                    || (!pattern
+                        && (view::has_argument_view(element) || view::is_contract_module(element))),
                 architecture: !pattern
                     && af_gsn::architecture::has_view(
                         open.session.document(),
@@ -1003,6 +1014,16 @@ impl Core {
                     })
                     .flatten(),
                 pattern,
+                pattern_version: copy
+                    .then(|| {
+                        af_gsn::pattern::root_text(
+                            open.session.document(),
+                            element,
+                            af_gsn::pattern::PatternTopic::Version,
+                            &self.language,
+                        )
+                    })
+                    .flatten(),
             });
             let inner: Vec<_> = element
                 .children()
@@ -1987,6 +2008,73 @@ impl Core {
                 form: Box::new(convert::pattern_form(form)),
             },
             Err(refusal) => refused(refusal.code()),
+        }
+    }
+
+    /// What the use of the pattern whose file text is `text` that `ask`
+    /// says would leave (W80: the dialog's preview), made on a copy of the
+    /// document: the Goal's branch, laid out, with the nodes it adds marked.
+    /// Nothing of the case, its revision or its diagram changes. Refused as
+    /// [`Core::use_pattern`] refuses, the revision aside, and with
+    /// `AF-EDIT-007` when nothing is open or the fonts are not handed in.
+    pub fn pattern_preview(
+        &mut self,
+        text: &str,
+        ask: &contract::PatternUseAsk,
+    ) -> contract::PatternPreview {
+        let refused = |code: &str| contract::PatternPreview::Refused {
+            code: code.to_owned(),
+        };
+        let (Some(open), Some(engine)) = (self.open.as_ref(), self.engine.as_mut()) else {
+            return refused(NOTHING_OPEN);
+        };
+        if open.architecture && ask.goal.is_none() {
+            return refused(ARCHITECTURE_READ_ONLY);
+        }
+        let values: Vec<af_session::PatternValue> =
+            ask.values.iter().map(convert::pattern_value).collect();
+        let balls: Vec<af_session::PatternBall> =
+            ask.balls.iter().map(convert::pattern_ball).collect();
+        let (document, used) = match open.session.preview_pattern(
+            &open.view,
+            text,
+            ask.goal.as_deref(),
+            open.package.as_deref(),
+            &values,
+            &balls,
+            ask.take_statement,
+            &self.language,
+        ) {
+            Ok(previewed) => previewed,
+            Err(commands::AddError::Refused(refusal)) => return refused(refusal.code()),
+            Err(commands::AddError::Edit(_)) => return refused(NOT_MADE),
+        };
+        let after = view::view(&document, &self.language);
+        let branch = view::branch(&after, &used.top);
+        let before: std::collections::HashSet<&str> = open
+            .view
+            .nodes
+            .iter()
+            .map(|node| node.id.as_str())
+            .collect();
+        let added = branch
+            .nodes
+            .iter()
+            .filter(|node| !before.contains(node.id.as_str()))
+            .map(|node| node.id.clone())
+            .collect();
+        let changed = ask
+            .goal
+            .iter()
+            .filter(|_| ask.take_statement)
+            .cloned()
+            .collect();
+        let mut laid = engine.layout(&branch);
+        mark_terms(engine, &document, &branch, &self.language, &mut laid);
+        contract::PatternPreview::Preview {
+            diagram: Box::new(convert::diagram(&laid)),
+            added,
+            changed,
         }
     }
 
@@ -5108,7 +5196,8 @@ fn write_refused(code: &str) -> WriteResult {
 fn export_views(packages: Vec<Package>) -> Vec<(String, bool)> {
     let mut views = Vec::new();
     for package in packages {
-        if package.opens {
+        // A pattern package's diagram is the pattern's, not the case's (TP14).
+        if package.opens && !package.pattern {
             views.push((package.id.clone(), false));
         }
         if package.architecture && package.holds_modules {

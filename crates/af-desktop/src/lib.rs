@@ -2448,6 +2448,62 @@ fn pattern_form(
     Ok(lock(&state)?.core.pattern_form(&text))
 }
 
+/// What the use of the pattern whose file text is `text` would leave (W80):
+/// the dialog's preview. Nothing of the case changes.
+#[tauri::command]
+fn pattern_preview(
+    text: String,
+    ask: af_api::contract::PatternUseAsk,
+    state: Shared<'_>,
+) -> Result<af_api::contract::PatternPreview, String> {
+    Ok(lock(&state)?.core.pattern_preview(&text, &ask))
+}
+
+/// Use pattern…'s file (W80): a pattern file the user chooses in the
+/// system's open dialog, read as text, with its name; `None` when the
+/// dialog is cancelled. It starts beside the open case. Nothing is opened:
+/// the page hands the text to `pattern_form`.
+#[tauri::command]
+async fn pick_pattern_file(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: Shared<'_>,
+) -> Result<Option<PickedPattern>, String> {
+    let start = lock(&state)?.beside("sacm");
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("SACM", &CASE_EXTENSIONS);
+    if let Some(folder) = start.as_ref().and_then(|path| path.parent()) {
+        dialog = dialog.set_directory(folder);
+    }
+    let Some(chosen) = dialog.blocking_pick_file() else {
+        return Ok(None);
+    };
+    let path = chosen
+        .into_path()
+        .map_err(|_| "file-unreadable".to_owned())?;
+    let bytes = std::fs::read(&path).map_err(|_| "file-unreadable".to_owned())?;
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(Some(PickedPattern {
+        name,
+        // Not UTF-8 is not a pattern file, and is not read in part: the
+        // core refuses the empty text (AF-EDIT-094).
+        text: String::from_utf8(bytes).unwrap_or_default(),
+    }))
+}
+
+/// A pattern file chosen for Use pattern…: its name and its text.
+#[derive(serde::Serialize)]
+struct PickedPattern {
+    name: String,
+    text: String,
+}
+
 /// Uses the pattern whose file text is `text` in the open case (W80, W81).
 #[tauri::command]
 fn use_pattern(
@@ -2668,6 +2724,8 @@ pub fn run(args: Args) -> i32 {
             declare_parameter,
             pattern_form,
             use_pattern,
+            pattern_preview,
+            pick_pattern_file,
             undo,
             redo,
             history,

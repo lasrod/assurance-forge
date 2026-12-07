@@ -48,6 +48,7 @@ import type {
   PageExport,
   WriteResult,
   PatternFormResult,
+  PatternPreview,
 } from './Core';
 import { reviewName } from '../reviewFile';
 import { inOrder } from './inOrder';
@@ -68,6 +69,7 @@ type OnThePage =
   | 'dispose'
   | 'initialFile'
   | 'openDialog'
+  | 'pickPatternFile'
   | 'saveReviewMarkdown'
   | 'exportSvg'
   | 'exportPage'
@@ -342,6 +344,7 @@ export function createWasmCalls(
     declareParameter: async (token, definition, newPackageName) => answered<EditResult>(core.declareParameter(token, definition, newPackageName)),
     patternForm: async (text) => answered<PatternFormResult>(core.patternForm(text)),
     usePattern: async (text, ask, revision) => answered<EditResult>(core.usePattern(text, JSON.stringify(ask), revision)),
+    patternPreview: async (text, ask) => answered<PatternPreview>(core.patternPreview(text, JSON.stringify(ask))),
     undo: async () => answered<EditResult>(core.undo()),
     redo: async () => answered<EditResult>(core.redo()),
     history: async () => answered<History>(core.history()),

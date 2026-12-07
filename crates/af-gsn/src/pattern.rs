@@ -243,7 +243,7 @@ pub fn pattern_text(document: &Document, topic: PatternTopic, language: &str) ->
 /// The text the root package `root` holds for `topic` in `language`, read
 /// as [`pattern_text`] reads it, when it reads as something. The name is
 /// the first root's alone, and is read there.
-pub(crate) fn root_text(
+pub fn root_text(
     document: &Document,
     root: SacmElement<'_>,
     topic: PatternTopic,

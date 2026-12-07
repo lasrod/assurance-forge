@@ -101,6 +101,17 @@ parameters: Array<FormParameter>, };
 
 export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
 
+export type PatternPreview = { "kind": "preview", diagram: Diagram, 
+/**
+ * The SACM ids of the nodes the use adds.
+ */
+added: Array<string>, 
+/**
+ * The SACM id of the Goal whose statement the use changes, when it
+ * takes the pattern's (TP10).
+ */
+changed: Array<string>, } | { "kind": "refused", code: string, };
+
 export type PatternUseAsk = { 
 /**
  * The SACM id of the Goal the use is made on; null for a new
@@ -569,8 +580,9 @@ removalRefusal: string | null,
 /**
  * Whether its row opens a diagram (`show_package`): an argument
  * package with an argument view, which one that holds modules and no
- * argument has not (MX21 a), or a contract module the view draws
- * (R30).
+ * argument has not (MX21 a), a contract module the view draws (R30),
+ * or a pattern package of the case, whose row opens the pattern's
+ * diagram, read only (TP14).
  */
 opens: boolean, 
 /**
@@ -595,10 +607,16 @@ insideRefusal: string | null,
 /**
  * Whether it is a pattern package of the case, the copy of a pattern a
  * use made, or inside one (TP14): read only, so nothing is added to,
- * renamed in or removed from it (`AF-EDIT-103`), and its rows open no
- * diagram of the case.
+ * renamed in or removed from it (`AF-EDIT-103`). Only the pattern
+ * package itself opens a diagram: the pattern's, read only.
  */
-pattern: boolean, };
+pattern: boolean, 
+/**
+ * For a pattern package of the case, the version of the pattern it is
+ * a copy of (TP14), which tells two copies of one pattern apart; null
+ * for every other package.
+ */
+patternVersion: string | null, };
 
 export type Point = { x: number, y: number, };
 

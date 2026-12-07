@@ -18,6 +18,7 @@ const pkg = (id: string, kind: string, opens: boolean, architecture = false, hol
   holdsModules,
   insideRefusal: null,
   pattern: false,
+  patternVersion: null,
 });
 
 describe('every module, one .zip (X2, R12 of the UI text plan)', () => {
@@ -29,6 +30,8 @@ describe('every module, one .zip (X2, R12 of the UI text plan)', () => {
     expect(moduleFiles([caseRoot, pkg('system', 'ArgumentPackage', true, true, true), pkg('braking', 'ArgumentPackage', true)])).toBe(3);
     // A contract module the view draws is a file too.
     expect(moduleFiles([caseRoot, pkg('braking', 'ArgumentPackage', true), pkg('contract', 'ArgumentPackageBinding', true)])).toBe(2);
+    // A pattern's copy opens as the pattern's diagram, which no export takes (TP14).
+    expect(moduleFiles([caseRoot, pkg('main', 'ArgumentPackage', true), { ...pkg('copy', 'ArgumentPackage', true), pattern: true }])).toBe(1);
     expect(moduleFiles([caseRoot])).toBe(0);
   });
 

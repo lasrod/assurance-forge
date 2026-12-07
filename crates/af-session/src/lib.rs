@@ -103,6 +103,56 @@ fn read_pattern(text: &str) -> Result<Document, AddError> {
     }
 }
 
+/// Uses the pattern whose file text is `pattern` in `document`, as
+/// [`commands::use_pattern`] builds it from the session's answers.
+#[allow(clippy::too_many_arguments)]
+fn apply_pattern(
+    document: &mut Document,
+    view: &View,
+    pattern: &str,
+    goal: Option<&str>,
+    package: Option<&str>,
+    values: &[PatternValue],
+    balls: &[PatternBall],
+    take_statement: bool,
+    language: &str,
+) -> Result<commands::Used, AddError> {
+    let read = read_pattern(pattern)?;
+    let pairs = |values: &[PatternValue]| -> Vec<(String, String)> {
+        values
+            .iter()
+            .map(|each| (each.token.clone(), each.value.clone()))
+            .collect()
+    };
+    let given = pairs(values);
+    let answers: Vec<commands::BallAnswer> = balls
+        .iter()
+        .map(|ball| match ball {
+            PatternBall::Many { element, instances } => commands::BallAnswer::Many {
+                element: element.clone(),
+                instances: instances.iter().map(|row| pairs(row)).collect(),
+            },
+            PatternBall::Optional { element, included } => commands::BallAnswer::Optional {
+                element: element.clone(),
+                included: *included,
+            },
+        })
+        .collect();
+    commands::use_pattern(
+        document,
+        view,
+        &commands::PatternUse {
+            pattern: &read,
+            goal,
+            package,
+            values: &given,
+            balls: &answers,
+            take_statement,
+            language,
+        },
+    )
+}
+
 /// An edit that would change a pattern package of the case: refused,
 /// AF-EDIT-103 (TP14).
 #[derive(Clone, Copy, Debug)]
@@ -1352,40 +1402,17 @@ impl Session {
         take_statement: bool,
         language: &str,
     ) -> Result<(commands::Used, ChangeRecord), AddError> {
-        let read = read_pattern(pattern)?;
-        let pairs = |values: &[PatternValue]| -> Vec<(String, String)> {
-            values
-                .iter()
-                .map(|each| (each.token.clone(), each.value.clone()))
-                .collect()
-        };
-        let given = pairs(values);
-        let answers: Vec<commands::BallAnswer> = balls
-            .iter()
-            .map(|ball| match ball {
-                PatternBall::Many { element, instances } => commands::BallAnswer::Many {
-                    element: element.clone(),
-                    instances: instances.iter().map(|row| pairs(row)).collect(),
-                },
-                PatternBall::Optional { element, included } => commands::BallAnswer::Optional {
-                    element: element.clone(),
-                    included: *included,
-                },
-            })
-            .collect();
         let before = self.document.clone();
-        let used = commands::use_pattern(
+        let used = apply_pattern(
             &mut self.document,
             view,
-            &commands::PatternUse {
-                pattern: &read,
-                goal,
-                package,
-                values: &given,
-                balls: &answers,
-                take_statement,
-                language,
-            },
+            pattern,
+            goal,
+            package,
+            values,
+            balls,
+            take_statement,
+            language,
         )?;
         let command = Command::UsePattern {
             pattern: pattern.to_owned(),
@@ -1398,6 +1425,40 @@ impl Session {
         };
         let record = self.made(before, command, &used.mutation)?;
         Ok((used, record))
+    }
+
+    /// The document as [`Session::use_pattern`] would leave it, made on a
+    /// copy (W80: the dialog's preview): the session, its document and its
+    /// revision are unchanged.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::use_pattern`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn preview_pattern(
+        &self,
+        view: &View,
+        pattern: &str,
+        goal: Option<&str>,
+        package: Option<&str>,
+        values: &[PatternValue],
+        balls: &[PatternBall],
+        take_statement: bool,
+        language: &str,
+    ) -> Result<(Document, commands::Used), AddError> {
+        let mut document = self.document.clone();
+        let used = apply_pattern(
+            &mut document,
+            view,
+            pattern,
+            goal,
+            package,
+            values,
+            balls,
+            take_statement,
+            language,
+        )?;
+        Ok((document, used))
     }
 
     /// Removes the node `element` and what goes with it. `view` is the view
