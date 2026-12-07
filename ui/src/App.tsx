@@ -598,7 +598,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // the review's own revision, which the problem list carries (FI6).
   // Read again too once every open proposal is made again after a change
   // of the case (RS6).
-  const { value: review, checking: reviewChecking } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
+  const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
   const [agents, setAgents] = useState<Agents | null>(null);
@@ -1465,8 +1465,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const proposalsFreshness = useFreshness(doc.rebasing);
   // What the browser's timings wait for after an edit (e2e build only).
   useEffect(
-    () => reportReads({ problems: doc.problems?.revision ?? null, evidence: evidenceOn ? (evidence?.revision ?? null) : null, glossary: glossary?.revision ?? null, termUses: termUses?.revision ?? null }),
-    [doc.problems, evidence, evidenceOn, glossary, termUses],
+    () =>
+      reportReads({
+        problems: doc.problems?.revision ?? null,
+        evidence: evidenceOn ? (evidence?.revision ?? null) : null,
+        glossary: glossary?.revision ?? null,
+        termUses: termUses?.revision ?? null,
+        review: reviewAt,
+      }),
+    [doc.problems, evidence, evidenceOn, glossary, termUses, reviewAt],
   );
   // The use of a term the pointer is on, whose definition shows; and one
   // just clicked, whose definition does not show again until the pointer

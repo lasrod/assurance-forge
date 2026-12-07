@@ -37,6 +37,8 @@ export interface TestReads {
   evidence: number | null;
   glossary: number | null;
   termUses: number | null;
+  /** The review's, which the timings do not wait for (e2e/rebase.spec.ts reads it). */
+  review: number | null;
 }
 
 /** A call to the core as the two lanes sent it (core/lanes.ts, RS5): its name and its lane, in the order sent. */
