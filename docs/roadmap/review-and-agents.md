@@ -152,8 +152,8 @@ record on its local agent bridge and MCP companion, and its live tests):
 
 **Status: decided by the user on 7 December 2026**, with the
 recommendations below accepted as proposed (AD1 to AD6). The build's
-steps 1 to 3 are built (7 December 2026); step 4 waits on the user's
-reading of the issue's text, and step 5 on a live run. "What happens now"
+steps 1 to 3 are built (7 December 2026); step 4 is done, the issue filed
+as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) once the user approved its text; step 5 waits on a live run. "What happens now"
 is as it was before the build. The user's condition: "later on we need to do proper testing to
 see if anything needs further adjustments": the build's last step is a
 live review that checks it.
@@ -307,7 +307,7 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
 | AD2 | **An agent is told the claim is a description** wherever it meets one: each `acps` entry carries `description: true`, and so do `review_request`'s `selected` and each of its requested nodes, read on `view.descriptions` too (clicking an ACP selects its description, so "review the selection" can name one), with no profile; the text is read with `element` | Decided by the user on 7 December 2026, with the kind kept `goal` (AD1). One call more, and no case text in a new field (MF10) |
 | AD3 | **A description has no role and no packet** (V14): `review_packet`, `file_finding`, `mark_nothing_found`, `cite_finding` and a review request refuse it with AF-REVIEW-040, naming the description and its relationships, in place of AF-REVIEW-001; its meaning says to read it with `element` | Decided by the user on 7 December 2026. Issue question 2: GSN v3 §1:5.2.3 and §1:5.3.1 make it accompanying text, an argument about a relationship; SCCG names no element for it |
 | AD4 | **Not carried in another node's packet** (Option 2 rejected) | Decided by the user on 7 December 2026. SCCG names no field for it, and GSN v3 §1:5.3.1 calls it "a separate confidence argument", about the relationship |
-| AD5 | **Raised with SCCG**, as one issue: an element and profile for a confidence argument written as text, and a field for the assertion a confidence claim is about (V33). The packet follows what SCCG publishes | Decided by the user on 7 December 2026; the issue's text is put to the user before it is filed. A profile's semantics are SCCG's, and V33's open point is the same question |
+| AD5 | **Raised with SCCG**, as one issue: an element and profile for a confidence argument written as text, and a field for the assertion a confidence claim is about (V33). The packet follows what SCCG publishes | Decided by the user on 7 December 2026; the issue's text is put to the user before it is filed. Filed as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) on 7 December 2026, the user having approved it. A profile's semantics are SCCG's, and V33's open point is the same question |
 | AD6 | **The records follow the decision**: V14 and V33 in the mapping record, AF-AI-020 in `docs/capabilities.toml`, PK1 and MF5 in `ARCHITECTURE.md` | Decided by the user on 7 December 2026. As #847 asks |
 
 ### The build
@@ -327,7 +327,8 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
    it.
 3. **Records** (AD6): V14 and V33, AF-AI-020 with `cargo xtask
    capabilities`, PK1 and MF5.
-4. **SCCG** (AD5): the issue filed once the user has read its text.
+4. **SCCG** (AD5): the issue filed once the user has read its text. Done:
+   [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30), 7 December 2026.
 5. **A live review**, the user's condition: over MCP with a real agent, on a
    case with ACP descriptions, as [the live review](../testing/live-review.md)
    was run. It checks that the agent reads a description with `element`,

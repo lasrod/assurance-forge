@@ -2675,8 +2675,9 @@ pub enum PacketResult {
         revision: u32,
         packet: Box<ReviewPacket>,
     },
-    /// `AF-REVIEW-001` for a node the case lacks, `AF-REVIEW-021` for one
-    /// with no profile, `AF-REVIEW-010` when nothing is open.
+    /// `AF-REVIEW-001` for a node the case lacks, `AF-REVIEW-040` for an
+    /// ACP's description (V14), `AF-REVIEW-021` for one with no profile,
+    /// `AF-REVIEW-010` when nothing is open.
     Refused {
         code: String,
         arguments: Vec<String>,

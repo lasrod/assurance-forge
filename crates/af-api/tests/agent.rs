@@ -1206,6 +1206,67 @@ fn an_acps_description_is_read_with_element_and_marked() {
     );
 }
 
+/// #847 (AD1): a finding a review holds on a claim from when it was a node,
+/// read back once the claim is a description, is the review's, orphaned,
+/// and not the description's: `element` has no findings or marks for it.
+#[test]
+fn a_description_reads_no_finding_the_review_holds_on_its_id() {
+    let sample = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/acps.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    // ACP1 without its tag: a confidence claim drawn as a node.
+    let tag = r#"<taggedValue xmi:id="tv_ACP1_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>"#;
+    assert!(sample.contains(tag), "setup");
+    let drawn = sample.replace(tag, "");
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(drawn.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let (_, guidelines) = claim_pass();
+    assert!(matches!(
+        core.file_finding("ACP1", &guidelines[..1], "Vague.", None, None, AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let af_api::contract::ReviewWrite::Written { json, .. } =
+        core.write_review("acps.sacm.xmi", AT)
+    else {
+        panic!("not written");
+    };
+
+    let mut core = opened_sample("acps.sacm.xmi");
+    let opened = core.open_review(json.as_bytes(), AT);
+    assert!(
+        matches!(opened, af_api::contract::ReviewOpened::Opened { .. }),
+        "{opened:?}"
+    );
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "ACP1".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    assert!(element.node.description);
+    assert!(element.findings.is_empty(), "{:?}", element.findings);
+    // `review` still lists it.
+    let Answer::Review(review) = answer(&mut core, Request::Review(ReviewRequest::default()))
+    else {
+        panic!("review");
+    };
+    assert!(
+        review
+            .findings
+            .iter()
+            .any(|finding| finding.node.id == "ACP1"),
+        "{:?}",
+        review.findings
+    );
+}
+
 /// #847 (AD3): a description has no role, so no packet, finding, mark,
 /// citation or review request: each is refused with AF-REVIEW-040, naming
 /// it and the relationship it is the ACP of, in place of AF-REVIEW-001,

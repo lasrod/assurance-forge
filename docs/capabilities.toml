@@ -893,6 +893,7 @@ tests = [
   "crates/af-api/tests/agent.rs::an_acps_description_is_read_with_element_and_marked",
   "crates/af-api/tests/agent.rs::an_acps_description_has_no_packet_and_takes_no_finding",
   "crates/af-api/tests/agent.rs::a_review_request_marks_a_description_selected_or_requested",
+  "crates/af-api/tests/agent.rs::a_description_reads_no_finding_the_review_holds_on_its_id",
   "crates/af-mcp/tests/stdio.rs::an_acps_description_is_read_and_not_reviewed",
 ]
 

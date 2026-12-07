@@ -629,10 +629,11 @@ impl Core {
         let view = self.open.as_ref().map(|open| &open.view);
         let by_id: std::collections::HashMap<&str, (&af_gsn::view::Node, bool)> = view
             .map(|view| {
-                let nodes = view.nodes.iter().map(|node| (node, false));
+                // A node first, as `described` reads them: the later wins.
                 let descriptions = view.descriptions.iter().map(|node| (node, true));
-                nodes
-                    .chain(descriptions)
+                let nodes = view.nodes.iter().map(|node| (node, false));
+                descriptions
+                    .chain(nodes)
                     .map(|(node, description)| (node.id.as_str(), (node, description)))
                     .collect()
             })
@@ -1218,15 +1219,21 @@ impl Core {
             .into_iter()
             .filter(|problem| problem.elements.iter().any(|element| element == id))
             .collect();
-        let (findings, marks) = self.agent_findings(Some(id), current);
+        let (mut findings, mut marks) = self.agent_findings(Some(id), current);
         let open = self
             .open
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
         // An ACP's description is read as a node (AD1 of #847): no line
         // reaches it (R17), and it has no profile, so no finding or mark.
-        let (node, _) = described(&open.view, id)
+        let (node, description) = described(&open.view, id)
             .ok_or_else(|| refused(af_review::NODE_UNKNOWN, vec![id.to_owned()]))?;
+        // One a review holds from when the claim was a node is the
+        // review's, listed by `review`, orphaned: not the description's.
+        if description {
+            findings.clear();
+            marks.clear();
+        }
         let line = |edge: &af_gsn::view::Edge, other: &str| Line {
             kind: word(&convert::edge_kind(edge.kind)),
             node: self.node_ref(other),
