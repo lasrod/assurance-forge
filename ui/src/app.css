@@ -490,10 +490,23 @@
   /* The setup of each client (milestone 5, step 4): the command or the
      configuration as it is copied, in the monospace face, kept whole and
      scrolled sideways rather than wrapped, with Copy and its (?) beside. */
+  .af-agents-setups {
+    margin-block: var(--datum-space-8);
+  }
+
   .af-agents-setup {
     display: flex;
     align-items: flex-start;
     gap: var(--datum-space-8);
+    margin-block: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  /* The bundle or the plugin the package carries, and af-mcp's path that does not last (DI10, DI11). */
+  .af-agents-file {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-4);
     margin-block: var(--datum-space-8);
   }
 

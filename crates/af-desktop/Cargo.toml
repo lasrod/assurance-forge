@@ -39,6 +39,10 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "=2.12.7", features = [] }
 tauri-plugin-dialog = "=2.8.4"
+# Opens the bundle and the plugin's folder the package carries, with the
+# system's own program (ShellExecuteW on Windows, `open`, `xdg-open`): the
+# workspace forbids unsafe code (#793). Pinned.
+open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }
 
 [dev-dependencies]
 sacm = "0.5.3"

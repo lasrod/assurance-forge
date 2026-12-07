@@ -222,6 +222,8 @@ type Said =
   /** The web page's pairing code copied, for the user's agent (WL11). */
   | { kind: 'pairingCopied' }
   | { kind: 'setupCopied'; client: string; copied: boolean }
+  /** The bundle or the plugin's folder the desktop package carries, opened by the shell or not (DI11). */
+  | { kind: 'agentFileOpened'; which: 'bundle' | 'plugin'; opened: boolean }
   /** The review request's words copied for the user's agent, or not (R9 of the UI text plan). */
   | { kind: 'requestCopied'; copied: boolean }
   /** Agents (MCP) turned on from the review request (R10). */

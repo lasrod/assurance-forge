@@ -259,6 +259,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       web: false,
       state: () => invoke<Agents>('agents'),
       server: () => invoke<AgentServer | null>('agents_server'),
+      openFile: (which) => invoke('open_agent_file', { which }),
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),
       answer: (id, answer) => invoke<Agents>('answer_agent', { id, answer }),
       tell: (asked, selected) => invoke('tell_agents', { asked, selected }),

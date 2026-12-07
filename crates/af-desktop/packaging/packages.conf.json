@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Assurance Forge",
+    "homepage": "https://github.com/lasrod/assurance-forge",
+    "category": "DeveloperTool",
+    "shortDescription": "Safety case engineering: GSN arguments held as SACM 2.3.",
+    "externalBin": ["../../target/packages/af-mcp"],
+    "resources": {
+      "../../target/packages/agents/": "agents/",
+      "../../LICENSE.md": "LICENSE.md",
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+    },
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": null,
+      "timestampUrl": null,
+      "signCommand": null,
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "macOS": {
+      "signingIdentity": null,
+      "providerShortName": null,
+      "entitlements": null
+    },
+    "linux": {
+      "deb": {
+        "section": "devel"
+      }
+    }
+  }
+}

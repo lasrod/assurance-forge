@@ -11,7 +11,8 @@
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
     "check": "tsc --noEmit && eslint . && vitest run",
     "e2e": "pnpm build:e2e && playwright test",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "@assurance-forge/datum-charts": "0.4.0-rc.3",
@@ -28,6 +29,7 @@
   "devDependencies": {
     "@eslint/js": "^9.30.0",
     "@playwright/test": "1.61.1",
+    "@tauri-apps/cli": "2.12.6",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

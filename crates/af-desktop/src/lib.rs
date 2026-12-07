@@ -28,6 +28,7 @@
 //! saying what was read to standard error. `--smoke` exits after that line:
 //! it is how CI checks that the application starts.
 
+pub mod agent_setup;
 pub mod opening;
 pub mod recent;
 pub mod recovery;
@@ -43,12 +44,13 @@ use af_api::contract::{
 };
 use af_api::{Core, OpenWatch, Unwatched};
 use af_layout::{FaceName, Fonts, Style};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
+use agent_setup::{AgentFile, AgentServer, agent_server};
 use recent::{RecentFile, RecentFiles};
 
 pub mod link;
@@ -1786,40 +1788,56 @@ fn guidelines(state: Shared<'_>) -> Result<Option<af_api::contract::Guidelines>,
     Ok(lock(&state)?.core.guidelines())
 }
 
-/// af-mcp as this application has it, for the MCP dialog's setup of each
-/// client (milestone 5, step 4): beside the application's executable,
-/// where a package puts it (Tauri's `externalBin`: the install folder on
-/// Windows, `Contents/MacOS` on macOS, `/usr/bin` or the AppImage's on
-/// Linux) and where Cargo builds it; and whether it is there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AgentServer {
-    /// Its absolute path, as the system writes it.
-    pub path: String,
-    /// The system, as the setup must quote for it: `windows`, `macos` or `linux`.
-    pub os: &'static str,
-    /// It is there; false in a build made without it.
-    pub found: bool,
-}
-
-/// af-mcp beside the executable `exe`, on this system.
-pub fn agent_server(exe: &Path) -> Option<AgentServer> {
-    let path = exe
-        .parent()?
-        .join(format!("af-mcp{}", std::env::consts::EXE_SUFFIX));
-    Some(AgentServer {
-        found: path.is_file(),
-        path: path.to_string_lossy().into_owned(),
-        os: std::env::consts::OS,
-    })
-}
-
-/// af-mcp beside this application (milestone 5, step 4).
+/// af-mcp beside this application, and the bundle and the plugin its
+/// package carries (milestone 5, step 4; DI8, DI10, DI11).
 #[tauri::command]
-fn agents_server() -> Option<AgentServer> {
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| agent_server(&exe))
+fn agents_server(app: tauri::AppHandle) -> Option<AgentServer> {
+    this_agent_server(&app)
+}
+
+fn this_agent_server(app: &tauri::AppHandle) -> Option<AgentServer> {
+    let exe = std::env::current_exe().ok()?;
+    let resources = app.path().resource_dir().ok();
+    // The AppImage runtime's: the file and its mount (DI10).
+    let file = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    let mount = std::env::var_os("APPDIR").map(PathBuf::from);
+    let appimage = file.as_deref().zip(mount.as_deref());
+    agent_server(&exe, resources.as_deref(), appimage)
+}
+
+/// Opens the bundle with the program the system has for it (Claude
+/// Desktop installs it from there, asking first), or the plugin's folder
+/// in the file manager (DI11). The page names which, never a path.
+///
+/// On a thread of its own: a file no program is set for has Windows ask
+/// the user which, and ShellExecute waits for that answer, which must hold
+/// neither the window nor the page's commands. The answer waits a moment
+/// for it: Windows' ShellExecute and macOS's `open` say whether a program
+/// took the file; on Linux `xdg-open` may run the program in the
+/// foreground, so it is started and not waited for. Still asking after
+/// that moment is taken as opened: the system is asking the user.
+#[tauri::command]
+fn open_agent_file(app: tauri::AppHandle, which: AgentFile) -> Result<(), String> {
+    let server = this_agent_server(&app).ok_or("agent-file-missing")?;
+    let path = agent_setup::agent_file(&server, which)?.to_owned();
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("open-agent-file".to_owned())
+        .spawn(move || {
+            let opened = if cfg!(target_os = "macos") {
+                open::that(&path)
+            } else {
+                open::that_detached(&path)
+            };
+            let _ = answer.send(opened.is_ok());
+        })
+        .map_err(|_| "agent-file-unopened".to_owned())?;
+    match answered.recv_timeout(std::time::Duration::from_secs(3)) {
+        Ok(true) | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(()),
+        Ok(false) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err("agent-file-unopened".to_owned())
+        }
+    }
 }
 
 /// The agents: the setting, the questions waiting, the clients and their
@@ -2490,6 +2508,7 @@ pub fn run(args: Args) -> i32 {
             start,
             agents,
             agents_server,
+            open_agent_file,
             set_agents,
             tell_agents,
             answer_agent,
@@ -2675,22 +2694,6 @@ mod tests {
             "{}/../../testdata/{path}",
             env!("CARGO_MANIFEST_DIR")
         ))
-    }
-
-    #[test]
-    fn af_mcp_is_looked_for_beside_the_application() {
-        let folder = std::env::temp_dir().join(format!("af-desktop-server-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
-        let exe = folder.join(format!("af-desktop{}", std::env::consts::EXE_SUFFIX));
-        let beside = folder.join(format!("af-mcp{}", std::env::consts::EXE_SUFFIX));
-        let server = agent_server(&exe).unwrap_or_else(|| panic!("a folder"));
-        assert_eq!(server.path, beside.to_string_lossy());
-        assert_eq!(server.os, std::env::consts::OS);
-        assert!(!server.found, "not built");
-        std::fs::write(&beside, b"af-mcp").unwrap_or_else(|e| panic!("{e}"));
-        assert!(agent_server(&exe).is_some_and(|server| server.found));
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

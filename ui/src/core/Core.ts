@@ -167,7 +167,16 @@ export interface AgentServer {
   path: string;
   os: 'windows' | 'macos' | 'linux' | string;
   found: boolean;
+  /** The Claude Desktop bundle the desktop package carries, if it carries one (DI11). */
+  bundle?: string | null;
+  /** The Claude Code plugin's marketplace folder the desktop package carries, if it carries one (DI11). */
+  plugin?: string | null;
+  /** The application runs from a place that does not last, whose path is not one to copy (DI10). */
+  temporary?: 'appImage' | 'translocated' | null;
 }
+
+/** A file the desktop package carries for agents, which the shell opens (DI11). */
+export type AgentFile = 'bundle' | 'plugin';
 
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */
 export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
@@ -184,6 +193,8 @@ export interface AgentsLink {
   state(): Promise<Agents>;
   /** af-mcp beside the desktop application, for the setup of each client; null in the browser. */
   server(): Promise<AgentServer | null>;
+  /** Opens the bundle with its program, or the plugin's folder in the file manager: the desktop's only (DI11). */
+  openFile?(which: AgentFile): Promise<void>;
   /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */
   set(on: boolean, always: string[]): Promise<Agents>;
   /** The user's answer to the question `id`. */

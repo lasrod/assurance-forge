@@ -7,8 +7,8 @@
 
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, HelpTip, SegmentedControl } from './design';
-import { SETUP_CLIENTS, setupText, type SetupClient } from './agentSetup';
-import type { AgentClient, AgentServer, Agents, AgentsPairing } from './core/Core';
+import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
+import type { AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
 import { shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
 
@@ -56,6 +56,11 @@ export function setupClientName(client: SetupClient, t: T): string {
   }
 }
 
+/** A Windows shell by the name it shows: PowerShell is its own, cmd is said in the interface language. */
+export function shellName(shell: WindowsShell, t: T): string {
+  return shell === 'powershell' ? t('agentsSetupPowerShell') : t('agentsSetupCmd');
+}
+
 const SETUP_TIPS: Record<SetupClient, 'agentsSetupClaudeCodeTip' | 'agentsSetupClaudeDesktopTip' | 'agentsSetupVsCodeTip' | 'agentsSetupOtherTip'> = {
   claudeCode: 'agentsSetupClaudeCodeTip',
   claudeDesktop: 'agentsSetupClaudeDesktopTip',
@@ -72,6 +77,7 @@ export function AgentsDialog({
   onSet,
   onCopy,
   onCopySetup,
+  onOpenFile,
   onClose,
 }: {
   agents: Agents;
@@ -87,11 +93,25 @@ export function AgentsDialog({
   onCopy: (code: string) => void;
   /** Copies a client's setup as it is shown, naming the client. */
   onCopySetup: (text: string, client: string) => void;
+  /** Has the shell open the bundle or the plugin's folder the package carries; the desktop's only (DI11). */
+  onOpenFile?: (which: AgentFile) => void;
   onClose: () => void;
 }) {
   const [client, setClient] = useState<SetupClient>('claudeCode');
-  const setup = setupText(client, server);
+  const forms = setupForms(client, server);
   const clientShown = setupClientName(client, t);
+  // A place that does not last gives no path to copy (DI10); the bundle is
+  // still offered, as Claude Desktop installs its own copy of it, the
+  // plugin not, as Claude Code adds its marketplace by its path (DI11).
+  // Claude Desktop runs on Windows and macOS alone.
+  const temporary = server?.temporary ?? null;
+  const file: AgentFile | null = !onOpenFile
+    ? null
+    : client === 'claudeDesktop' && server?.bundle && server.os !== 'linux'
+      ? 'bundle'
+      : client === 'claudeCode' && server?.plugin && !temporary
+        ? 'plugin'
+        : null;
   const pairing = agents.on ? (agents.pairing ?? null) : null;
   // The checkbox says on or off; the line says only what it does not: a
   // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
@@ -148,20 +168,63 @@ export function AgentsDialog({
         value={client}
         onChange={setClient}
       />
-      <div className="af-agents-setup" data-testid="agents-setup" data-client={client}>
-        <pre className="af-agents-setup-text" data-testid="agents-setup-text">
-          <code>{setup}</code>
-        </pre>
-        <span className="af-agents-setup-actions">
-          <Button
-            data-testid="agents-setup-copy"
-            aria-label={t('agentsSetupCopyLabel', { client: clientShown })}
-            onClick={() => onCopySetup(setup, clientShown)}
-          >
-            {t('agentsSetupCopy')}
-          </Button>
-          <HelpTip label={t('agentsSetupAbout', { client: clientShown })} text={t(SETUP_TIPS[client])} data-testid="agents-setup-tip" />
-        </span>
+      <div className="af-agents-setups" data-testid="agents-setup" data-client={client}>
+        {forms.map((form, index) => {
+          // Where Windows needs one per shell, each is named, and its Copy says which (DI12).
+          const named = form.shell ? `${clientShown} (${shellName(form.shell, t)})` : clientShown;
+          return (
+            <div key={form.shell ?? 'one'} className="af-agents-setup-form" data-shell={form.shell}>
+              {form.shell && (
+                <span className="datum-meta" data-testid="agents-setup-shell">
+                  {shellName(form.shell, t)}
+                </span>
+              )}
+              <div className="af-agents-setup">
+                <pre className="af-agents-setup-text" data-testid="agents-setup-text">
+                  <code>{form.text}</code>
+                </pre>
+                <span className="af-agents-setup-actions">
+                  <Button
+                    data-testid="agents-setup-copy"
+                    aria-label={t('agentsSetupCopyLabel', { client: named })}
+                    onClick={() => onCopySetup(form.text, named)}
+                  >
+                    {t('agentsSetupCopy')}
+                  </Button>
+                  {index === 0 && (
+                    <HelpTip label={t('agentsSetupAbout', { client: clientShown })} text={t(SETUP_TIPS[client])} data-testid="agents-setup-tip" />
+                  )}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+        {/* af-mcp inside an AppImage's mount or a translocated application: no path to copy (DI10). */}
+        {temporary && (
+          <p className="af-agents-file" data-testid="agents-setup-temporary" data-temporary={temporary}>
+            <span className="datum-meta" role="status">
+              {t(temporary === 'appImage' ? 'agentsSetupAppImage' : 'agentsSetupTranslocated')}
+            </span>
+            <HelpTip
+              label={t('agentsSetupTemporaryAbout')}
+              text={t(temporary === 'appImage' ? 'agentsSetupAppImageTip' : 'agentsSetupTranslocatedTip')}
+              data-testid="agents-setup-temporary-tip"
+            />
+          </p>
+        )}
+        {/* The bundle and the plugin the desktop package carries, opened by the shell (DI11). */}
+        {file && onOpenFile && (
+          <p className="af-agents-file" data-testid="agents-file" data-file={file}>
+            <Button data-testid="agents-open-file" onClick={() => onOpenFile(file)}>
+              {t(file === 'bundle' ? 'agentsBundleOpen' : 'agentsPluginShow')}
+            </Button>
+            <HelpTip
+              label={t(file === 'bundle' ? 'agentsBundleAbout' : 'agentsPluginAbout')}
+              text={t(file === 'bundle' ? 'agentsBundleTip' : 'agentsPluginTip')}
+              data-testid="agents-file-tip"
+            />
+          </p>
+        )}
       </div>
       {/* The desktop that cannot find af-mcp beside it, or could not say where it is. */}
       {!web && !server?.found && (

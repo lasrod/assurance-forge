@@ -95,6 +95,16 @@ cargo run -p af-desktop -- testdata/sacm/sacm_example_core_argument.sacm.xmi   #
 pnpm --dir ui build && cargo build -p af-desktop --release --features custom-protocol
 ```
 
+The packages come from the Tauri bundler, unsigned: NSIS on Windows, `.app`
+and `.dmg` on macOS, AppImage and `.deb` on Linux, each with af-mcp beside
+the application and the Claude Desktop bundle and the Claude Code plugin in
+its resources (ARCHITECTURE.md, "Distribution", DI11). They are written to
+`<target>/release/bundle/`:
+
+```bash
+pnpm --dir ui build && pnpm --dir ui package   # --bundles <list> for other formats
+```
+
 af-mcp is the MCP server an agent launches; it opens case files only in the
 folders allowed it:
 
