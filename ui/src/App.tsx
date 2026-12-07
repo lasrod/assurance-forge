@@ -1143,6 +1143,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     return finding && finding.status.status === 'open' ? finding.id : null;
   };
   reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
+  // A pattern file (R24): the pattern editor's commands are offered (TP19),
+  // and a change no other words say is said of the pattern.
+  const isPattern = doc.pattern !== null;
   // A term or category named in a change, from the glossary shown (PP10);
   // a module, from the Case Explorer (W57 to W59).
   const termName: TermName = (id) => {
@@ -1223,7 +1226,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       // The change that no longer applies, by its place, in words (PP7).
       const place = Number(result.arguments[1]);
       const made = review?.proposals.find((each) => each.id === id);
-      const words = made ? proposalWords(made, t, termName)[place - 1] : undefined;
+      const words = made ? proposalWords(made, t, termName, isPattern)[place - 1] : undefined;
       if (result.code !== 'AF-REVIEW-014' || words === undefined) return reviewRefusal(result.code, result.arguments, t);
       const own = result.arguments[2];
       return own
@@ -1275,6 +1278,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
     statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
     termName,
+    pattern: isPattern,
   };
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);
@@ -1381,8 +1385,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
-  // A pattern file (R24): the pattern editor's commands are offered (TP19).
-  const isPattern = doc.pattern !== null;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
@@ -2803,7 +2805,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       passName: (profile, pass) => passName(profile, pass),
       changeWords: (proposal, index) => {
         const change = proposal.changes[index];
-        return change ? changeWords(change, t, termName) : '';
+        return change ? changeWords(change, t, termName, isPattern) : '';
       },
       identifierOf: (id) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
       time: (at) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
@@ -3256,6 +3258,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         proposals: selectedElement ? touching(review?.proposals ?? [], review?.findings ?? [], selectedElement.id) : [],
                         onShowProposal: openProposalDetail,
                         termName,
+                        pattern: isPattern,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
                         onPacket: development ? openPacket : null,
                         // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).

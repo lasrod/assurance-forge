@@ -115,6 +115,17 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('somethingNew', []), en, noTerms)).toBe('Changes the case');
   });
 
+  it('says it as a change of the pattern in a pattern file, in each language and wherever it is said', () => {
+    const unknown = change('somethingNew', []);
+    expect(changeWords(unknown, en, noTerms, true)).toBe('Changes the pattern');
+    expect(changeWords(unknown, ja, noTerms, true)).toBe('パターンを変更');
+    expect(changeWords(unknown, ja, noTerms)).toBe('ケースを変更');
+    const made = proposal('P1', [change('add', [node('G1')], { kind: 'goal', created: ['g_new'] }), unknown]);
+    expect(proposalWords(made, en, noTerms, true)).toEqual(['Adds a new Goal under G1', 'Changes the pattern']);
+    expect(proposalLines(made, en, noTerms, true)[1]).toEqual({ parts: ['Changes the pattern'], quotes: [] });
+    expect(proposalSummary(proposal('P2', [unknown]), en, noTerms, true)).toBe('Changes the pattern');
+  });
+
   it('in Japanese', () => {
     expect(changeWords(change('setText', [node('G3')], { field: 'statement' }), ja, noTerms)).toBe('G3 の記述を設定');
   });

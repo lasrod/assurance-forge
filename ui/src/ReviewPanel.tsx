@@ -87,6 +87,8 @@ export interface ReviewWords {
   statement: (node: string) => string | null;
   /** A term or category's name in the glossary shown, for a change in words. */
   termName: TermName;
+  /** The file open is a pattern (R24): a change no other words say is said of it. */
+  pattern: boolean;
 }
 
 /** The first node a proposal names that the diagram draws, by its id: the one selected when the proposal is chosen. */
@@ -442,7 +444,7 @@ export function ReviewPanel({
             : {
                 value: itemKey('proposal', row.proposal.id),
                 level: row.level,
-                label: `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`,
+                label: `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName, words.pattern)}`,
                 meta: listed([
                   fresh(itemKey('proposal', row.proposal.id)),
                   proposalTag(row.proposal, open, t, proposalsChecking),
@@ -1075,7 +1077,7 @@ function ProposalDetail({
         <p className="datum-meta">{t('proposalNoChanges')}</p>
       ) : (
         <ol className="af-proposal-changes" data-testid="review-proposal-changes">
-          {proposalLines(proposal, t, words.termName).map((line, index) => (
+          {proposalLines(proposal, t, words.termName, words.pattern).map((line, index) => (
             <li key={index}>
               {line.parts.map((part, at) =>
                 typeof part === 'string' ? (

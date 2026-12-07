@@ -4,7 +4,8 @@
 // made here. A node is named by its identifier as the view draws it; one the
 // view does not draw is one an earlier change of the proposal added, when it
 // is not open, or one the case has lost since. A term or category is named
-// from the glossary shown.
+// from the glossary shown. A change no other words say is said of the case,
+// or of the pattern in a pattern file (R24).
 
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
 import { kindName } from './addMenu';
@@ -41,14 +42,14 @@ function plainNode(t: T, added: ReadonlySet<string>, named: ReadonlyMap<string, 
 }
 
 /**
- * A change of a proposal in words; `added` holds what the proposal's earlier
- * changes created.
+ * A change of a proposal in words; `pattern` says the file open is a pattern,
+ * and `added` holds what the proposal's earlier changes created.
  */
-export function changeWords(change: ProposalChange, t: T, termName: TermName, added: ReadonlySet<string> = new Set()): string {
-  return wordsWith(change, t, termName, plainNode(t, added));
+export function changeWords(change: ProposalChange, t: T, termName: TermName, pattern = false, added: ReadonlySet<string> = new Set()): string {
+  return wordsWith(change, t, termName, plainNode(t, added), pattern);
 }
 
-function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords): string {
+function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords, pattern: boolean): string {
   const [a, b, c, d] = change.elements;
   const kind = change.kind ? kindName(change.kind, t) : '';
   const term = (element: ProblemElement | undefined) => (element ? termName(element.id) : null);
@@ -154,7 +155,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       // Nothing draws a resource: it is named by its id.
       return t('proposalChangeRemoveResource', { resource: a?.id ?? '' });
     default:
-      return t('proposalChangeOther');
+      return t(pattern ? 'proposalChangeOtherPattern' : 'proposalChangeOther');
   }
 }
 
@@ -185,7 +186,7 @@ function isFolded(field: TextField | null): field is 'identifier' | 'name' | 'st
  * G2", quoting what it says); every other change is a line of its own,
  * quoting the words it writes; each node the case draws is a link.
  */
-export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
+export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName, pattern = false): ProposalLine[] {
   // The node each add or challenge made, its first id created: the change
   // that shows the texts later changes set on it. The Goal added first under
   // a new Strategy is given by its own add, which takes the Strategy's
@@ -220,7 +221,7 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
         }
         return plainNode(t, added, named)(element);
       };
-      let words = wordsWith(change, t, termName, node);
+      let words = wordsWith(change, t, termName, node, pattern);
       let quotes = change.texts.filter((text) => text !== '');
       const made = change.created[0];
       const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
@@ -244,20 +245,20 @@ function cut(words: string, links: ReadonlyArray<{ node: string; label: string }
 }
 
 /** Every change of a proposal in words, in order, each knowing what the ones before it created. */
-export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName): string[] {
+export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName, pattern = false): string[] {
   const added = new Set<string>();
   return proposal.changes.map((change) => {
-    const words = changeWords(change, t, termName, added);
+    const words = changeWords(change, t, termName, pattern, added);
     change.created.forEach((id) => added.add(id));
     return words;
   });
 }
 
 /** A proposal's first change in words and how many more: its row in the Review tab and Element Properties. */
-export function proposalSummary(proposal: ReviewProposal, t: T, termName: TermName): string {
+export function proposalSummary(proposal: ReviewProposal, t: T, termName: TermName, pattern = false): string {
   const [first] = proposal.changes;
   if (!first) return t('proposalSummaryEmpty');
-  const words = changeWords(first, t, termName);
+  const words = changeWords(first, t, termName, pattern);
   const more = proposal.changes.length - 1;
   return more === 0 ? t('proposalSummary', { first: words }) : t('proposalSummaryMore', { first: words, more });
 }
