@@ -302,6 +302,15 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
     expect(changeWords(change('renameModule', [pkg('pkg_b', 'Braking')], { texts: ['Brakes'] }), en, noTerms)).toBe('Renames the module Braking');
     expect(changeWords(change('removeModule', [pkg('pkg_b', 'Braking')]), ja, noTerms)).toBe('モジュール Braking を削除');
     expect(changeWords(change('removeModule', [pkg('new3')]), en, noTerms)).toBe('Removes the module new3');
+    // A pattern's copy (W82), by its pattern's name and version as the core reads them.
+    const copy = [pkg('pattern_commands')];
+    expect(changeWords(change('removePattern', copy, { texts: ['Argument over each command', '1.1'] }), en, noTerms)).toBe(
+      'Removes the pattern Argument over each command, version 1.1 from the case',
+    );
+    expect(changeWords(change('removePattern', copy, { texts: ['Argument over each command', '1.1'] }), ja, noTerms)).toBe(
+      'パターン Argument over each command（バージョン 1.1） をケースから削除',
+    );
+    expect(changeWords(change('removePattern', copy, { texts: ['', ''] }), en, noTerms)).toBe('Removes the pattern pattern_commands from the case');
     // MX21 (a): inside the module it names.
     expect(changeWords(change('addModuleInside', [pkg('pkg_s', 'System')], { texts: ['Steering'] }), en, noTerms)).toBe('Adds a module inside System');
     expect(changeWords(change('addModuleInside', [pkg('pkg_s')], { texts: ['Steering'] }), ja, noTerms)).toBe('pkg_s の中にモジュールを追加');

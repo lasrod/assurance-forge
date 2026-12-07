@@ -142,7 +142,8 @@ pub fn declare_parameter(
 /// is not removed (AF-TERM-009), whatever the view found: a removal would
 /// leave the token undeclared.
 /// None for the top, the identifier and the description (AF-GSN-030 to
-/// 032): which node goes, or what the text says, is the author's.
+/// 032), nor for a token left in an instance (AF-GSN-033): which node goes,
+/// or what the text says, is the author's.
 pub fn pattern_repairs(document: &Document, view: &View, finding: &PatternFinding) -> Vec<Repair> {
     let argument = finding.argument.as_ref().map(|(_, value)| value.clone());
     match finding.rule {
@@ -177,8 +178,9 @@ pub fn pattern_repairs(document: &Document, view: &View, finding: &PatternFindin
             })
             .into_iter()
             .collect(),
-        PatternRule::TopNotOneGoal | PatternRule::NotIdentified | PatternRule::NotDescribed => {
-            Vec::new()
-        }
+        PatternRule::TopNotOneGoal
+        | PatternRule::NotIdentified
+        | PatternRule::NotDescribed
+        | PatternRule::TokenInInstance => Vec::new(),
     }
 }

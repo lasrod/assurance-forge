@@ -83,6 +83,7 @@ const FORWARDED: Record<Forwarded, true> = {
   addContractModule: true,
   renameModule: true,
   removeModule: true,
+  removePattern: true,
   problems: true,
   addChoices: true,
   challengeChoices: true,

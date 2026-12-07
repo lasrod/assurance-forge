@@ -47,12 +47,15 @@ describe('the messages of a pattern file (#838)', () => {
   // two. AF-OPEN-002 is shown while a file opens, before the page knows
   // whether it is a pattern, so it has no pattern form. A pattern's use
   // (AF-EDIT-096, 102, 104) is refused in a pattern file before anything
-  // else, so the rest of its refusals are only ever about a case.
+  // else, so the rest of its refusals are only ever about a case. A
+  // pattern's copy is only ever in a case, so its removal is too (W82:
+  // AF-EDIT-106, 107, and a proposal that removes it).
   const NOT_THE_FILE = [
     'caseExplorerInText',
     'caseExplorer',
     'explorerMenu',
     'agentsSetupOtherTip',
+    'proposalChangeRemovePattern',
     'AF-OPEN-002',
     'newCase',
     'newCaseMenu',
@@ -63,6 +66,8 @@ describe('the messages of a pattern file (#838)', () => {
     'AF-EDIT-096',
     'AF-EDIT-102',
     'AF-EDIT-104',
+    'AF-EDIT-106',
+    'AF-EDIT-107',
     'mdSccg',
   ];
   it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {

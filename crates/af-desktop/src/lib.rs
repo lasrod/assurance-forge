@@ -2343,6 +2343,15 @@ fn remove_module(
 }
 
 #[tauri::command]
+fn remove_pattern(
+    id: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_pattern(&id, revision))
+}
+
+#[tauri::command]
 fn fold_strategy(
     id: String,
     revision: u32,
@@ -2718,6 +2727,7 @@ pub fn run(args: Args) -> i32 {
             add_contract_module,
             rename_module,
             remove_module,
+            remove_pattern,
             term_uses,
             set_text,
             set_pattern_text,

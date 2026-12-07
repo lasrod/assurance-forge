@@ -441,6 +441,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-032",
         "Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText.",
     ),
+    (
+        "AF-GSN-033",
+        "The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3). Replace each with its value: setText. No repair is offered.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -585,7 +589,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-062",
-        "Something outside the module refers to it or into it, so it is not removed.",
+        "Something outside the module, or outside the pattern package (removePattern), refers to it or into it, so it is not removed.",
     ),
     (
         "AF-EDIT-063",
@@ -775,6 +779,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-105",
         "The Goal is already an instance of a pattern element (it has an abstractForm), and the pattern's top is uninstantiated: SACM holds one abstractForm, so use the pattern on another Goal or with goal null.",
+    ),
+    // A pattern package removed, refused (W82; pattern templates plan, T5).
+    (
+        "AF-EDIT-106",
+        "An element of the case is an instance of an element of the pattern package (its abstractForm names it), so the package is not removed: the instance would name nothing. Remove the instances first.",
+    ),
+    (
+        "AF-EDIT-107",
+        "The element is not a pattern package of the case, the copy of a pattern a use made, which is what removePattern removes.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

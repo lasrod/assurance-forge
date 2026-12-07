@@ -268,6 +268,7 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
         ),
         ("renameModule", &["element", "name"][..], "argument package"),
         ("removeModule", &["element"][..], "holds nothing"),
+        ("removePattern", &["element"][..], "abstractForm"),
         (
             "addAway",
             &["parent", "kind", "cites", "asContext"][..],

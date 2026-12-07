@@ -293,3 +293,63 @@ fn translated(
     let text = in_language(document, tag.content()?.values(), language)?;
     (!text.trim().is_empty()).then(|| text.to_owned())
 }
+
+/// What an element of a case instantiates (pattern templates plan, T5;
+/// R36 of `docs/standards/sacm-gsn-mapping.md`): the pattern package whose
+/// element its `abstractForm` names (SACM 2.3 §8.2, W81).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Instance {
+    /// The SACM id of the pattern package (R35).
+    pub package: String,
+    /// The pattern's name, its package's `name` (TP4), or `None`.
+    pub name: Option<String>,
+    /// The pattern's identifier (TP3), or `None`.
+    pub identifier: Option<String>,
+    /// The pattern's version (TP3), or `None`.
+    pub version: Option<String>,
+    /// The SACM id of the element of the pattern package it instantiates.
+    pub element: String,
+    /// That element's GSN identifier as the pattern's diagram draws it:
+    /// its identifier tag (T1), else its id.
+    pub element_identifier: String,
+}
+
+/// What the element `id` of a case instantiates (T5, R36): `None` unless it
+/// is concrete and its `abstractForm` names an element of a pattern package
+/// (R35). An `abstractForm` naming an element of the case's own, or of
+/// another file (an `href`, which libSACM keeps unresolved), is drawn by the
+/// other rules and kept (the plan's "What another tool reads").
+pub fn instance_of(document: &Document, id: &str, language: &str) -> Option<Instance> {
+    let (package, form) = instantiated(document, id)?;
+    let text = |topic| root_text(document, package, topic, language);
+    Some(Instance {
+        package: package.id().as_str().to_owned(),
+        name: text(PatternTopic::Name),
+        identifier: text(PatternTopic::Identifier),
+        version: text(PatternTopic::Version),
+        element: form.id().as_str().to_owned(),
+        element_identifier: crate::view::tagged_value(form, crate::view::GSN_IDENTIFIER_KEY)
+            .filter(|identifier| !identifier.is_empty())
+            .unwrap_or(form.id().as_str())
+            .to_owned(),
+    })
+}
+
+/// The pattern package, and its element, that the element `id` of a case
+/// instantiates ([`instance_of`]).
+pub(crate) fn instantiated<'d>(
+    document: &'d Document,
+    id: &str,
+) -> Option<(SacmElement<'d>, SacmElement<'d>)> {
+    let element = document.get(id)?;
+    if element.is_abstract() {
+        return None;
+    }
+    let form = document.get(element.abstract_form()?.as_str())?;
+    let package = af_terms::scope::pattern_package_of(document, form)?;
+    // An element of a pattern package is the pattern's, not an instance.
+    if af_terms::scope::pattern_package_of(document, element).is_some() {
+        return None;
+    }
+    Some((package, form))
+}

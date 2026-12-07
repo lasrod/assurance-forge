@@ -52,6 +52,8 @@ const en: Words = {
   'AF-GSN-030-many': 'Several nodes are at the pattern’s top, where one Goal belongs: {all}.',
   'AF-GSN-031': 'The pattern has no {topic}.',
   'AF-GSN-032': 'The pattern’s description has no {topic}.',
+  'AF-GSN-033': '{a} still holds {tokens}, a parameter of its pattern left unfilled.',
+  'AF-GSN-033-many': '{a} still holds {tokens}, parameters of its pattern left unfilled.',
   'AF-REG-001': '{a} is evidence for nothing: it supports and challenges nothing.',
   'AF-REG-002': '{a} has no location: it cites no resource with a location, and no other document.',
   'AF-REG-003': 'The resource “{name}” is cited by nothing.',
@@ -144,6 +146,8 @@ const ja: Words = {
   'AF-GSN-030-many': 'パターンの最上位に複数のノードがあります。最上位には一つのゴールが必要です：{all}。',
   'AF-GSN-031': 'パターンに{topic}がありません。',
   'AF-GSN-032': 'パターンの説明に{topic}がありません。',
+  'AF-GSN-033': '{a} にパターンのパラメータ {tokens} が値を入れないまま残っています。',
+  'AF-GSN-033-many': '{a} にパターンのパラメータ {tokens} が値を入れないまま残っています。',
   'AF-GSN-015': '{a} は外部要素ですが、ファイル内の自身の文が引用先の要素と一致しません（{differs}）。図には引用先の要素の文を描いています。',
   'AF-REG-001': '{a} は何も支持せず、何にも異議を唱えていない証拠です。',
   'AF-REG-002': '{a} には場所がありません。場所のあるリソースも、他の文書も引用していません。',
@@ -216,6 +220,7 @@ const enTips: Words = {
   'AF-GSN-027': 'GSN Table 1:3-2: a token in curly brackets is instantiated. Its parameter says what it means.',
   'AF-GSN-029': 'GSN Table 1:3-2: a token belongs in an uninstantiated element. A concrete one is copied as it is.',
   'AF-GSN-032': 'GSN 1:3.4: a pattern should say what it is for, when it applies, and what work remains.',
+  'AF-GSN-033': 'GSN 1:3.1.3: a delivered argument holds every pattern element instantiated. Type the value in its place.',
   'AF-GSN-021': 'GSN Table 1:4-1',
   'AF-GSN-022': 'GSN Table 1:4-1',
   'AF-GSN-023': 'GSN 1:4.7.3',
@@ -236,6 +241,7 @@ const jaTips: Words = {
   'AF-GSN-027': 'GSN 表 1:3-2：波括弧の中のトークンは具体化されます。その意味はパラメータが示します。',
   'AF-GSN-029': 'GSN 表 1:3-2：トークンは未具体化の要素に書きます。具体的な要素はそのまま写されます。',
   'AF-GSN-032': 'GSN 1:3.4：パターンは、目的、適用できる場面、残る作業を述べるべきです。',
+  'AF-GSN-033': 'GSN 1:3.1.3：提出する論証では、パターンの要素はすべて具体化されています。トークンの代わりに値を書きます。',
   'AF-GSN-021': 'GSN 表 1:4-1',
   'AF-GSN-022': 'GSN 表 1:4-1',
   'AF-GSN-023': 'GSN 1:4.7.3',
@@ -375,6 +381,9 @@ function variant(problem: WordedProblem, hasEnd: boolean): string {
   if ((problem.code === 'AF-GSN-001' || problem.code === 'AF-GSN-025') && !many) return `${problem.code}-self`;
   if (problem.code === 'AF-GSN-007' && many) return 'AF-GSN-007-many';
   if (problem.code === 'AF-GSN-027' && many) return 'AF-GSN-027-many';
+  // Several tokens left in one instance (T5): the core joins them with a space.
+  if (problem.code === 'AF-GSN-033' && problem.arguments.some((argument) => argument.name === 'tokens' && String(argument.value.value).includes(' {')))
+    return 'AF-GSN-033-many';
   if (problem.code === 'AF-GSN-030') return problem.elements.length === 0 ? 'AF-GSN-030-none' : many ? 'AF-GSN-030-many' : problem.code;
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
   if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';

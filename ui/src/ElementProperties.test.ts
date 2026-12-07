@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementDetails } from './core/Core';
 import {
+  instancePattern,
   behindSelection,
   consequenceShown,
   contractReason,
@@ -165,5 +166,17 @@ describe('the Support choice (UT7, R1)', () => {
       expect(en(key).match(/[.:;]/g), key).toHaveLength(1);
       expect(ja(key).match(/。/g), key).toHaveLength(1);
     }
+  });
+});
+
+describe('the pattern an instance names (T5, R36)', () => {
+  const instance = { package: 'pattern_commands', name: 'Argument over each command', identifier: 'argument-over-each-command', version: '1.1', element: 'G2', elementIdentifier: 'G2' };
+  const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+  const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+  it('is its name and version, else its identifier or its copy', () => {
+    expect(instancePattern(instance, en)).toBe('Argument over each command, version 1.1');
+    expect(instancePattern(instance, ja)).toBe('Argument over each command（バージョン 1.1）');
+    expect(instancePattern({ ...instance, name: null, version: null }, en)).toBe('argument-over-each-command');
+    expect(instancePattern({ ...instance, name: null, identifier: null }, en)).toBe('pattern_commands, version 1.1');
   });
 });

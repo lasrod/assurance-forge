@@ -92,6 +92,7 @@ pub(crate) mod reference;
 mod remove;
 mod remove_acp;
 mod remove_line;
+mod remove_pattern;
 mod renumber;
 mod repair;
 mod repairs;
@@ -124,6 +125,7 @@ pub use public::{
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
+pub use remove_pattern::{pattern_removal, remove_pattern};
 pub use renumber::{Renumbered, renumber, renumbering};
 pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
 pub use repairs::{Repair, Repairs, repairs};
@@ -494,6 +496,14 @@ pub enum Refusal {
     /// uninstantiated: SACM holds one `abstractForm` (§8.2, `[0..1]`), which
     /// a use does not overwrite (TP12).
     PatternGoalInstance,
+    /// AF-EDIT-106: an element of the case names an element of the pattern
+    /// package as its `abstractForm`, an instance of it (W81), so the
+    /// package is not removed: the instance would name nothing (W82; T5,
+    /// TP14).
+    PatternInUse,
+    /// AF-EDIT-107: the element is not a pattern package of the case (R35),
+    /// which is what is removed as a pattern (W82).
+    NotAPatternPackage,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the node's module has the
@@ -603,6 +613,8 @@ impl Refusal {
             Refusal::InPatternPackage => "AF-EDIT-103",
             Refusal::NoCaseForPattern => "AF-EDIT-104",
             Refusal::PatternGoalInstance => "AF-EDIT-105",
+            Refusal::PatternInUse => "AF-EDIT-106",
+            Refusal::NotAPatternPackage => "AF-EDIT-107",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

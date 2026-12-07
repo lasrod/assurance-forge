@@ -381,5 +381,12 @@
         "value": "the command table"
       }
     ]
+  },
+  {
+    "command": "removePattern",
+    "created": [
+      "new40"
+    ],
+    "element": "PP1"
   }
 ]
