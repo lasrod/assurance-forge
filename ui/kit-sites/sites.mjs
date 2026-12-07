@@ -230,9 +230,11 @@ async function check(system, site, picture) {
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
     const failed = [];
+    // Until the check below adds its own inline script, whose refusal Chromium logs as an error.
+    let watching = true;
     page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
     page.on('console', (message) => {
-      if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
+      if (watching && message.type() === 'error') problems.push(`console error: ${message.text()}`);
     });
     page.on('requestfailed', (request) => failed.push(`${request.url()} (${request.failure()?.errorText})`));
     page.on('response', (response) => {
@@ -263,6 +265,7 @@ async function check(system, site, picture) {
     if (height < 200) problems.push(`the element is ${height} px high`);
     await page.waitForTimeout(500);
     for (const each of await page.evaluate(() => window.__violations)) problems.push(`policy violated: ${each}`);
+    watching = false;
     // The policy is in force: a script the page adds inline is refused, as one the kit added would be.
     const refused = await page.evaluate(async () => {
       const script = document.createElement('script');
