@@ -2672,7 +2672,7 @@ pub fn run(args: Args) -> i32 {
         });
     #[cfg(target_os = "macos")]
     let builder = builder
-        .menu(|app| macos_menu(app))
+        .menu(macos_menu)
         .on_menu_event(|app, event| on_menu(app, &event));
     let built = builder.build(tauri::generate_context!());
     let app = match built {
