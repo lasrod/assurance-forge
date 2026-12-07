@@ -19,7 +19,10 @@ export interface ViewState {
   onCentreSize: (size: { inline: number; block: number }) => void;
   fitAll: () => void;
   zoomBy: (factor: number) => void;
-  /** Selects a node or a line and brings it into view if it is not wholly in it, at the same zoom. */
+  /**
+   * Selects a node or a line and, if it is not wholly in view, moves the
+   * view no further than brings it in, at the same zoom (`reveal`).
+   */
   selectAndShow: (id: string) => void;
   /** After a relayout for other text sizes: a view that is still the fit made for the earlier sizes is made again. */
   refitIfFitted: () => void;
@@ -57,6 +60,14 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   }
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  const diagramRef = useRef(diagram);
+  diagramRef.current = diagram;
+  // What a panel last brought into view, while it stays selected and the
+  // view is not moved otherwise: a narrower centre (a dock opened after the
+  // choice, as Enter on an Evidence row opens Element Properties) keeps it
+  // in view, which keeping the view's centre alone does not for a node
+  // brought in only to the margin.
+  const shown = useRef<string | null>(null);
 
   // The view is a fit the application made (a new file's, or Fit), which the
   // user has not moved since: it is made again when the diagram is laid out
@@ -64,11 +75,13 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   const fitted = useRef(false);
   const moveView = useCallback((next: Viewport | ((view: Viewport | null) => Viewport | null)) => {
     fitted.current = false;
+    shown.current = null;
     setViewport(next);
   }, []);
 
   // The canvas takes its size from the workspace's centre surface (D5). When
-  // it changes, the point at the centre of the view stays at its centre.
+  // it changes, the point at the centre of the view stays at its centre,
+  // and what a panel brought into view stays in it.
   const [centreSize, setCentreSize] = useState({ width: 0, height: 0 });
   // The size last given, outside React's updaters: StrictMode calls those
   // twice, which would move the view twice.
@@ -80,7 +93,14 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
     if (before.width > 0 && before.height > 0 && after.width > 0 && after.height > 0) {
       const dx = (after.width - before.width) / 2;
       const dy = (after.height - before.height) / 2;
-      setViewport((view) => view && { ...view, offsetX: view.offsetX + dx, offsetY: view.offsetY + dy });
+      const id = shown.current;
+      setViewport((view) => {
+        if (!view) return view;
+        const kept = { ...view, offsetX: view.offsetX + dx, offsetY: view.offsetY + dy };
+        const on = diagramRef.current;
+        const bounds = id !== null && id === selectedRef.current && on ? boundsOf(on.diagram, id) : null;
+        return bounds ? reveal(kept, bounds, after.width, after.height) : kept;
+      });
     }
     setCentreSize(after);
   }, []);
@@ -96,23 +116,22 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   const fitAll = () => {
     if (!diagram) return;
     fitted.current = true;
+    shown.current = null;
     setViewport(fit(diagram.diagram.bounds, centreSize.width, centreSize.height));
   };
   const zoomBy = (factor: number) => moveView((view) => view && zoomAbout(view, factor, centreSize.width / 2, centreSize.height / 2));
 
+  // Moved no further than brings it in, as an edit's node is: a node
+  // centred pushed the rest of a small diagram off the canvas (decided
+  // 7 December 2026). A view that shows it already stays as it is, and is
+  // still a fit if it was one. The move is made on the latest view.
   const selectAndShow = (id: string) => {
     setSelected(id);
     const bounds = diagram ? boundsOf(diagram.diagram, id) : null;
     if (!bounds || !viewport || centreSize.width <= 0 || centreSize.height <= 0) return;
-    const left = bounds.x * viewport.scale + viewport.offsetX;
-    const top = bounds.y * viewport.scale + viewport.offsetY;
-    const [width, height] = [bounds.width * viewport.scale, bounds.height * viewport.scale];
-    if (left >= 0 && top >= 0 && left + width <= centreSize.width && top + height <= centreSize.height) return;
-    moveView({
-      ...viewport,
-      offsetX: viewport.offsetX + (centreSize.width - width) / 2 - left,
-      offsetY: viewport.offsetY + (centreSize.height - height) / 2 - top,
-    });
+    const { width, height } = centreSize;
+    if (reveal(viewport, bounds, width, height) !== viewport) moveView((view) => view && reveal(view, bounds, width, height));
+    shown.current = id;
   };
 
   const refitIfFitted = useCallback(() => {
@@ -146,6 +165,7 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
       // The view is moved now, not a fit, and a relayout keeps it; the
       // first nodes' fit is made again as a new file's is.
       fitted.current = first;
+      shown.current = null;
       setViewport((view) => {
         if (!view) return view;
         if (first) return fit(next.diagram.bounds, centreSize.width, centreSize.height);
