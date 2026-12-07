@@ -53,6 +53,9 @@ def indent(text):
     return "\n".join("  " + line for line in text.split("\n"))
 
 
+if len(sys.argv) != 2:
+    sys.exit(__doc__)
+
 channels = [f"s_G{100 + n}" for n in range(1, CHANNELS + 1)]
 first, last = channels[0], channels[-1]
 
@@ -72,7 +75,7 @@ sensing += [
     element("Claim", "s_G2", "SensorLoadsSafe", "G2", "The sensors withstand the braking loads.", "センサーは制動時の荷重に耐える。"),
     citation("Claim", "s_away_braking", "api_b_G1"),
     # The away context the contract table's reference leads to, at the module's right end.
-    citation("ArtifactReference", "s_away_market", "v_C1", declared=False),
+    citation("ArtifactReference", "s_away_market", "api_v_C1", declared=False),
     rel("AssertedInference", "s_inf_channels", " ".join(["s_G1", *channels]), "s_G0", "s_S1"),
     rel("AssertedEvidence", "s_ev_tests", "s_Sn1", "s_G1"),
     rel("AssertedEvidence", "s_ev_first", "s_Sn101", first),

@@ -122,7 +122,7 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   // Then an element selected before the fit was made is brought into view,
   // no further than it must be, as selectAndShow does on a view that exists;
   // the view stays the fit when that shows it whole. Not if another is
-  // selected since. Also before the fit is painted.
+  // selected since.
   useLayoutEffect(() => {
     if (toShow === null || !viewport || !diagram || centreSize.width <= 0 || centreSize.height <= 0) return;
     setToShow(null);

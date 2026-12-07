@@ -60,8 +60,10 @@ async function openedWith(page: Page, pkg: string | null, id: string) {
   const state = await hook(page);
   const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
   const view = state.viewport!;
+  // The fit, once the canvas has been painted with it.
+  const paints = state.paints;
   await page.getByRole('button', { name: 'Fit to view' }).click();
-  await expect.poll(async () => (await hook(page)).viewport).not.toBeNull();
+  await expect.poll(async () => (await hook(page)).paints).toBeGreaterThan(paints);
   const fitted = (await hook(page)).viewport!;
   expect((await hook(page)).selected).toBe(id);
   return { size, bounds, view, fitted };

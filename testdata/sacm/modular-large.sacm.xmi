@@ -437,7 +437,7 @@
     <argumentElement xmi:type="sacm:Claim" xmi:id="s_away_braking" isCitation="true" citedElement="api_b_G1" assertionDeclaration="asCited">
       <name content="" />
     </argumentElement>
-    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="s_away_market" isCitation="true" citedElement="v_C1">
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="s_away_market" isCitation="true" citedElement="api_v_C1">
       <name content="" />
     </argumentElement>
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="s_inf_channels" source="s_G1 s_G101 s_G102 s_G103 s_G104 s_G105 s_G106 s_G107 s_G108 s_G109 s_G110 s_G111 s_G112 s_G113 s_G114 s_G115 s_G116 s_G117 s_G118 s_G119 s_G120 s_G121 s_G122 s_G123 s_G124 s_G125 s_G126 s_G127 s_G128 s_G129 s_G130 s_G131 s_G132 s_G133 s_G134 s_G135 s_G136 s_G137 s_G138 s_G139 s_G140 s_G141 s_G142 s_G143 s_G144 s_G145 s_G146 s_G147 s_G148 s_G149 s_G150 s_G151 s_G152 s_G153 s_G154 s_G155 s_G156 s_G157 s_G158 s_G159 s_G160 s_G161 s_G162 s_G163 s_G164 s_G165 s_G166 s_G167 s_G168 s_G169 s_G170 s_G171 s_G172 s_G173 s_G174 s_G175 s_G176 s_G177 s_G178 s_G179 s_G180" target="s_G0" reasoning="s_S1">
