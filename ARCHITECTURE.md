@@ -928,7 +928,7 @@ signed by the linker only; af-mcp is in `Contents/MacOS` and answered
 needs `CI=true`, as the Finder's layout of its window cannot be scripted
 there. A translocated application was not tried.
 
-**The Linux packages tried** (#793, 7 December 2026, CI on Ubuntu 24.04).
+**The Linux packages tried** (#793, 7 December 2026, CI on Ubuntu 26.04).
 The `.deb` (22.2 MiB; it depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`)
 installed with apt: `/usr/bin/af-desktop` and `/usr/bin/af-mcp`, and in
 `/usr/lib/Assurance Forge` the notices and `agents/` with the `.mcpb` and

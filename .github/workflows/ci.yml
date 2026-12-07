@@ -346,9 +346,9 @@ jobs:
     name: Desktop package (Linux)
     needs: changes
     if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.packages == 'true'
-    # Pinned: the system packages below are named as Ubuntu 24.04 names
+    # Pinned: the system packages below are named as Ubuntu 26.04 names
     # them (libfuse2t64), and the packages were tried there.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

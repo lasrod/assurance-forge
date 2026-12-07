@@ -82,7 +82,8 @@ answers() {
 # or start with it when $3 is `prefix` (a mount's name is new each time).
 smoke() {
   local program=$1 agents=$2 match=${3:-exact} log="$scratch/smoke.log" code=0 line found=""
-  xvfb-run -a "$program" --smoke "$sample" 2> "$log" || code=$?
+  # Both streams: some xvfb-run send the command's stderr to stdout.
+  xvfb-run -a "$program" --smoke "$sample" > "$log" 2>&1 || code=$?
   echo "-- $program --smoke"
   cat "$log"
   [ "$code" -eq 0 ] || fail "$program --smoke exited with $code"
@@ -134,7 +135,7 @@ deb() {
   # Opened as a file manager opens it: the application starts with the file
   # (Exec's %f) and says what it read; it is then ended, as no --smoke was given.
   xvfb-run -a bash -c '
-    gio open "$1" 2> "$2" || exit 1
+    gio open "$1" > "$2" 2>&1 || exit 1
     for _ in $(seq 60); do
       grep -q "^af-desktop opened " "$2" && break
       sleep 1
