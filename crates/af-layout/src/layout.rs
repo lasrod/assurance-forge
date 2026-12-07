@@ -175,17 +175,16 @@ pub(crate) fn layout(
             for edge in unplaced {
                 let Route::Vertical {
                     top,
+                    bottom,
                     tip_at_top: false,
-                    ..
                 } = routes[edge]
                 else {
                     continue;
                 };
-                if label_room[top] > 0.0 {
-                    continue;
-                }
-                // Room for every marked line into the row, not only this one.
-                label_room[top] = links
+                // Room for every marked line into the row, not only this
+                // one; laid out again only if the row gets more than it
+                // has, from this node or another a row above it.
+                let need = links
                     .iter()
                     .enumerate()
                     .filter(|(i, _)| {
@@ -193,7 +192,10 @@ pub(crate) fn layout(
                     })
                     .map(|(_, link)| room_for_labels(view, link, shaper, style))
                     .fold(0.0, f32::max);
-                more |= label_room[top] > 0.0;
+                if need > label_room[top] && need > placed.label_room[bottom] {
+                    label_room[top] = need;
+                    more = true;
+                }
             }
         }
         if !more {
@@ -272,6 +274,7 @@ fn draw(
             view,
             links,
             tree,
+            routes,
             &nodes,
             &placed.band_top,
             &keep_off,
@@ -384,7 +387,8 @@ fn room_for_labels(view: &View, link: &Link, shaper: &Shaper<'_>, style: Style) 
 
 /// Where room was made above a row for labels (#818), the stretch beside
 /// each marked line's straight run into the row that its labels may take,
-/// on both sides: what a routed line keeps off.
+/// on both sides, with the node the line goes into: what a routed line
+/// keeps off.
 fn label_areas(
     view: &View,
     links: &[Link],
@@ -393,7 +397,7 @@ fn label_areas(
     placed: &Placed,
     shaper: &Shaper<'_>,
     style: Style,
-) -> Vec<Rect> {
+) -> Vec<(usize, Rect)> {
     if placed.label_room.iter().all(|&room| room == 0.0) {
         return Vec::new();
     }
@@ -426,12 +430,15 @@ fn label_areas(
             }
             let node = nodes[bottom].shape.rect;
             let band_bottom = placed.band_top[top] + V_GAP;
-            Some(Rect {
-                x: node.centre().x - reach,
-                y: band_bottom,
-                width: 2.0 * reach,
-                height: (node.y - band_bottom).max(0.0),
-            })
+            Some((
+                bottom,
+                Rect {
+                    x: node.centre().x - reach,
+                    y: band_bottom,
+                    width: 2.0 * reach,
+                    height: (node.y - band_bottom).max(0.0),
+                },
+            ))
         })
         .collect()
 }
@@ -2003,9 +2010,13 @@ fn place(tree: &Tree, sized: &[Sized], room: &BallRoom, label_room: &[f32]) -> P
 
     let mut centres = vec![Point { x: 0.0, y: 0.0 }; count];
     let mut band_top = vec![0.0f32; count];
-    // The room above each node's row: its parent's, or its row's.
+    // The room above each node's row: its parent's, or its row's; none
+    // above a node beside another.
     let mut room_above: Vec<f32> = (0..count)
-        .map(|node| tree.parent[node].map_or(0.0, |(parent, _, _)| label_room[parent]))
+        .map(|node| match tree.parent[node] {
+            Some((parent, _, Slot::Below)) => label_room[parent],
+            _ => 0.0,
+        })
         .collect();
     let mut top = MARGIN;
     for (s, shelf) in shelves.iter().enumerate() {
@@ -2466,28 +2477,36 @@ fn side_entered(path: &[Point]) -> Option<usize> {
 }
 
 /// Every link's line, from where it leaves its `from` node to its tip.
-/// `keep_off` is where labels go in the room made for them above a row
-/// (#818): a routed line goes around it too where it can.
+/// `routes` is how each link's line runs. `keep_off` is where labels go in
+/// the room made for them above a row (#818), each with the node its line
+/// goes into: a routed line goes around it too where it can, but for the
+/// area above the node it ends at.
+#[allow(clippy::too_many_arguments)]
 fn paths(
     view: &View,
     links: &[Link],
     tree: &Tree,
+    routes: &[Route],
     nodes: &[DiagramNode],
     band_top: &[f32],
-    keep_off: &[Rect],
+    keep_off: &[(usize, Rect)],
 ) -> Vec<Vec<Point>> {
-    let routes: Vec<Route> = (0..links.len())
-        .map(|i| route(view, links, tree, i))
-        .collect();
     let mut paths: Vec<Option<Vec<Point>>> = vec![None; links.len()];
     // What a routed line goes around, and the runs of those already routed.
     let bounds: Vec<Rect> = nodes.iter().map(|node| node.bounds).collect();
     let obstacles = route::Obstacles::new(&bounds);
-    let labelled = (!keep_off.is_empty()).then(|| {
+    // The nodes and the labels' areas, but for those above `except`.
+    let labelled = |except: Option<usize>| {
         let mut both = bounds.clone();
-        both.extend_from_slice(keep_off);
+        both.extend(
+            keep_off
+                .iter()
+                .filter(|(node, _)| Some(*node) != except)
+                .map(|(_, area)| *area),
+        );
         route::Obstacles::new(&both)
-    });
+    };
+    let around_labels = (!keep_off.is_empty()).then(|| labelled(None));
     let area = bounds
         .iter()
         .copied()
@@ -2526,12 +2545,18 @@ fn paths(
     let zones = Zones::new(below, above);
     // Around the labels first, where there is room for them; failing that,
     // around the nodes only, as everywhere else.
-    let routed = |from: usize, starts: &[Port], ends: &[Port], runs: &mut Runs| {
-        labelled
-            .as_ref()
-            .and_then(|labelled| route::route(from, starts, ends, labelled, &zones, area, runs))
-            .or_else(|| route::route(from, starts, ends, &obstacles, &zones, area, runs))
-    };
+    // A line into a node with labels above it comes down to it between
+    // them.
+    let routed =
+        |from: usize, to: Option<usize>, starts: &[Port], ends: &[Port], runs: &mut Runs| {
+            let own = to.filter(|to| keep_off.iter().any(|(node, _)| node == to));
+            let custom = own.map(|to| labelled(Some(to)));
+            custom
+                .as_ref()
+                .or(around_labels.as_ref())
+                .and_then(|labelled| route::route(from, starts, ends, labelled, &zones, area, runs))
+                .or_else(|| route::route(from, starts, ends, &obstacles, &zones, area, runs))
+        };
     let mut runs = Runs::default();
     let mut tops: HashMap<String, Used> = HashMap::new();
     // A context placed in a lane beside its node is entered by its line at
@@ -2660,7 +2685,7 @@ fn paths(
                             .into_iter()
                             .map(|out| route::point_port(middle, out, 0.0))
                             .collect();
-                        routed(link.from, &starts, &ends, &mut runs)
+                        routed(link.from, None, &starts, &ends, &mut runs)
                             .unwrap_or_else(|| straight_path(from, middle))
                     }
                     (_, Target::Node(to), None) => {
@@ -2669,7 +2694,7 @@ fn paths(
                         // around every node.
                         let kind = view.edges[link.edge].kind;
                         let (starts, ends) = ports(kind, from, &nodes[to], &mut tops);
-                        let path = routed(link.from, &starts, &ends, &mut runs)
+                        let path = routed(link.from, Some(to), &starts, &ends, &mut runs)
                             .unwrap_or_else(|| fallback_path(from, &nodes[to]));
                         // The side it entered is taken: the next context
                         // line into it goes beside this one.
@@ -2952,6 +2977,12 @@ fn place_acps(
             length / 2.0 - BALL_RUN - ACP_HALF,
         );
         let points = &edge.points;
+        // An open arrowhead's line runs on to its tip.
+        let head = if edge.arrowhead == Arrowhead::Open {
+            ARROW_LENGTH
+        } else {
+            0.0
+        };
         // Each square with how many steps it is moved: where it is drawn,
         // then along its line.
         let squares: Vec<(usize, Rect)> = std::iter::once((0, square))
@@ -2978,7 +3009,7 @@ fn place_acps(
                 // the square above the arrowhead.
                 (0..)
                     .map(move |k| from + ACP_CLEAR + reach_up + k as f32 * slot)
-                    .take_while(move |y| *y + ACP_HALF + ACP_GAP <= to)
+                    .take_while(move |y| *y + ACP_HALF + ACP_GAP <= to - head)
                     .map(move |y| {
                         let moved = Rect {
                             x: x - ACP_HALF,
@@ -3043,10 +3074,15 @@ fn place_acps(
             .or_else(|| place(SquareLines::Moved, ACP_STEPS, true))
             .unwrap_or((square, preferred));
         // Where no place was clear, room is asked for if a line crosses the
-        // label, or another relationship's line the square, as the check
-        // measures them: without the margin kept around them here.
+        // label, or another relationship's line the square, or the label is
+        // over a node or a mark, as the check measures them: without the
+        // margin kept around them here.
+        let rough = label.rough_box();
         if !found
-            && (taken.crossed(&label.rough_box(), None) || taken.crossed_by_others(&square, index))
+            && (taken.crossed(&rough, None)
+                || taken.crossed_by_others(&square, index)
+                || nodes.iter().any(|node| node.covered_by(&rough))
+                || taken.over_mark(&rough, false))
         {
             unplaced.push(index);
         }
@@ -3372,13 +3408,15 @@ fn place_balls(
             };
             // The first side clear and under no line; failing that, the
             // first clear, crossed or not; failing that, the first.
-            let found = sides.iter().find(|rect| clear(rect) && uncrossed(rect));
-            if found.is_none() {
-                unplaced.push(index);
-            }
-            let rect = found
+            let rect = sides
+                .iter()
+                .find(|rect| clear(rect) && uncrossed(rect))
                 .or_else(|| sides.iter().find(|rect| clear(rect)))
                 .unwrap_or(&sides[0]);
+            // A line across it asks for room above its row (#818).
+            if !uncrossed(rect) {
+                unplaced.push(index);
+            }
             edge.bounds = edge.bounds.union(rect);
             label_at(rect)
         });
