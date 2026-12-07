@@ -11,6 +11,17 @@ export interface ConsequenceAction {
   onClick: () => void;
 }
 
+/** Confirming instead of informing: it waits for the person's answer (DATUM decision 0036). */
+export interface ConsequenceConfirm {
+  /** A verb, the action's own: "Cancel review", not OK. */
+  label: string;
+  /** The answer that keeps things as they are: never "Cancel" beside an action named so. */
+  keepLabel: string;
+  onConfirm: () => void;
+  /** Focus starts on the answer that keeps things as they are. */
+  risky?: boolean;
+}
+
 export interface ConsequenceProps {
   /** Keep it mounted and switch this, so its live region is in the page before its text. */
   open: boolean;
@@ -20,11 +31,17 @@ export interface ConsequenceProps {
    * node, or the point its menu opened at, is drawn.
    */
   anchor: RefObject<HTMLElement | null> | AnchorRect | null;
-  /** What the action did, in one sentence. */
+  /** What the action did, or will do, in one sentence. */
   children?: ReactNode;
-  /** One, usually Undo. */
+  /** One, usually Undo. Not with `confirm`. */
   action?: ConsequenceAction;
-  /** Escape, the next interaction elsewhere, or its action. The product sets `open` to false, as it does on the next action. */
+  /**
+   * Asks before the action instead of saying what it did: a non-modal
+   * dialog named by its sentence, which takes focus and returns it to the
+   * control (RP5 of docs/roadmap/review-progress.md).
+   */
+  confirm?: ConsequenceConfirm;
+  /** Escape, the next interaction elsewhere, either answer, or its action. The product sets `open` to false, as it does on the next action. */
   onDismiss: () => void;
 }
 
@@ -34,9 +51,25 @@ export interface ConsequenceProps {
  * to its action and back. Escape, the next interaction (a press, a key, a
  * wheel) and the next action close it; never a timer (WCAG 2.2.1). The
  * status line says the same with the same action, for whoever does not see
- * it.
+ * it. With `confirm` it asks first instead: it takes focus, waits for an
+ * answer, and Escape or a press outside keeps things as they are.
  */
-export function Consequence({ open, anchor, children, action, onDismiss }: ConsequenceProps) {
+export function Consequence({ open, anchor, children, action, confirm, onDismiss }: ConsequenceProps) {
+  if (confirm) {
+    return (
+      <ConsequencePopover
+        open={open}
+        anchor={anchor}
+        message={children}
+        mode="confirm"
+        confirmLabel={confirm.label}
+        cancelLabel={confirm.keepLabel}
+        onConfirm={confirm.onConfirm}
+        risky={confirm.risky}
+        onClose={onDismiss}
+      />
+    );
+  }
   return (
     <ConsequencePopover
       open={open}

@@ -135,8 +135,11 @@ fn dl16_a_request_is_a_change_to_the_review_the_next_replacing_it() {
     );
 }
 
+/// Asking and dismissing wait while a proposal is open (PP8); Cancel
+/// review does not, as an agent still files then (AU5; RP4 of
+/// docs/roadmap/review-progress.md).
 #[test]
-fn dl16_not_while_a_proposal_is_open() {
+fn dl16_not_while_a_proposal_is_open_but_a_cancel() {
     let mut core = opened();
     let _ = core.ask_review(ReviewScope::Element, strings(&["G3"]), None, AT);
     assert!(!matches!(
@@ -148,8 +151,12 @@ fn dl16_not_while_a_proposal_is_open() {
         Err("AF-REVIEW-018".to_owned())
     );
     assert_eq!(
-        done(core.withdraw_review_request("R1", AT)),
+        done(core.dismiss_review_request("R1", AT)),
         Err("AF-REVIEW-018".to_owned())
+    );
+    assert_eq!(
+        done(core.withdraw_review_request("R1", AT)),
+        Ok(Some("R1".to_owned()))
     );
 }
 

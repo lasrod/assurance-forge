@@ -94,6 +94,14 @@ pub mod codes {
     /// doing, not an earlier review; only a prior finding is cited (MF17,
     /// MF18). Its id is the argument.
     pub const NOT_PRIOR: &str = "AF-MCP-023";
+    /// `review_packet`, `file_finding`, `mark_nothing_found`,
+    /// `cite_finding` and `propose`: the user stopped the review this is
+    /// part of (RP6, RP8 of the review progress plan). They cancelled the
+    /// review request the first argument names, and this call is on one of
+    /// its nodes, until they ask again; or this session took that request
+    /// with `review_request` and the user asked again since, the new
+    /// request being the second argument, until the session takes it.
+    pub const REVIEW_STOPPED: &str = "AF-MCP-024";
 }
 
 /// At most this many rows in one page (MF6).
@@ -1407,7 +1415,7 @@ To build part of an argument on a proposal not yet accepted, as evidence under a
 call propose with after naming it. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. \
-When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. Nothing you file changes the case: a person reviews it.";
+When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it.";
 
 /// A resource af-mcp serves (MF11), readable before anything is open.
 pub const RESOURCES: &[(&str, &str)] = &[(

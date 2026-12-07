@@ -94,7 +94,8 @@ import {
   type PanelId,
   type ProblemFilters,
 } from './layout';
-import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } from './reviewRequest';
+import { holdsNotices, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, requestWhat, wholeCase } from './reviewRequest';
+import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
@@ -537,8 +538,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('agentsTurnedOn') };
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
-    case 'reviewWithdrawn':
-      return { text: t('reviewWithdrawnStatus', { id: state.id }) };
+    case 'reviewCancelled':
+      return { text: t('reviewCancelledStatus', { id: state.id, count: state.findings }) };
     case 'reviewRequestRefused':
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
@@ -901,28 +902,91 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // Where it is kept: the Review tab, with how to start it.
     showPanel('review');
   };
-  // How far the request has come: a node is checked by a pass marked or a
-  // finding filed on it since it was asked, by anyone. A node no longer in
-  // the case, and a neutral node, which has no profile and so no packet,
+  // How far the request has come: a node is checked once every pass of its
+  // profile has filed since it was asked, by anyone (RP2). A node no longer
+  // in the case, and a neutral node, which has no profile and so no packet,
   // cannot be: they are left out, of the count and of the marks.
-  const reviewProgress = useMemo(() => {
-    if (!reviewAsk) return null;
-    const reviewable = new Set(outline.filter((row) => row.kind !== 'neutral').map((row) => row.id));
-    return requestProgress(reviewAsk, review, new Set(reviewAsk.nodes.filter((node) => !reviewable.has(node))));
-  }, [reviewAsk, review, outline]);
+  const reviewProgress = useMemo(() => (reviewAsk ? requestProgress(reviewAsk, review) : null), [reviewAsk, review]);
+  // When each agent call the page heard was made: what waiting, in
+  // progress and quiet are read from (RP3).
+  const agentCalls = useMemo(() => (agents?.clients ?? []).flatMap((client) => client.requests.map((request) => request.at)), [agents]);
+  // The request's state, said in the status bar (RP1, RP3): derived, never set.
+  const reviewState =
+    reviewAsk && reviewProgress
+      ? requestState(
+          reviewAsk,
+          reviewProgress,
+          { on: agentsReach, listening: agents?.listening ?? false, pairing: agents?.pairing ?? null, calls: agentCalls },
+          now,
+        )
+      : null;
+  // What the status bar says, said once more for a screen reader as the
+  // state changes (WCAG 4.1.3): not each count or minute, and not
+  // finished, which the Notice says; and a cancel, with what stays.
+  const [reviewAnnounced, setReviewAnnounced] = useState('');
+  const reviewStateSaid = useRef<string | null>(null);
+  const reviewStateKey = reviewAsk && reviewState ? `${reviewAsk.id} ${reviewState.state}` : null;
+  useEffect(() => {
+    if (reviewStateKey === reviewStateSaid.current) return;
+    reviewStateSaid.current = reviewStateKey;
+    if (!reviewAsk || !reviewProgress || !reviewState || reviewState.state === 'done') return;
+    setReviewAnnounced(reviewStatusText({ id: reviewAsk.id, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }, t));
+    // Once per state of a request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewStateKey]);
   const requestedMarks = useMemo<RequestedMarks | null>(
     () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked } : null),
     [reviewProgress],
   );
-  /** Ends the request: Withdraw, or Dismiss once it is done. The shell is then told none. */
-  const endReviewRequest = async () => {
+  /**
+   * Cancel review (RP4 to RP7): the request ends, and with it its review;
+   * the core refuses agents its nodes until the user asks again. What was
+   * filed stays (RP9), and the status line says how many findings. The
+   * shell is then told none. A proposal open does not hold it.
+   */
+  const cancelReviewRequest = async () => {
     if (!reviewAsk) return;
     const id = reviewAsk.id;
-    const done = reviewProgress?.done === true;
-    const result = await doc.changeReview((on) => (done ? on.dismissReviewRequest(id, Date.now()) : on.withdrawReviewRequest(id, Date.now())));
+    const findings = reviewProgress?.findings ?? 0;
+    const result = await doc.changeReview((on) => on.withdrawReviewRequest(id, Date.now()));
     if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
-    else if (!done) doc.say({ kind: 'reviewWithdrawn', id });
+    else {
+      doc.say({ kind: 'reviewCancelled', id, findings });
+      setReviewAnnounced(t('reviewCancelledStatus', { id, count: findings }));
+    }
   };
+  /** Dismiss, once every node is checked. The shell is then told none. */
+  const dismissReviewRequest = async () => {
+    if (!reviewAsk) return;
+    const id = reviewAsk.id;
+    const result = await doc.changeReview((on) => on.dismissReviewRequest(id, Date.now()));
+    if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
+  };
+  // A request that finishes while the page watches is announced once, in
+  // the one Notice (RP10, RP11): finished is read from the filings, never
+  // said by the agent. One already done when the case is opened is not.
+  const [reviewFinished, setReviewFinished] = useState<{ id: string; checked: number; total: number } | null>(null);
+  const reviewUnfinished = useRef(new Set<string>());
+  const finishedNow = reviewAsk && reviewProgress?.done ? { id: reviewAsk.id, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length } : null;
+  useEffect(() => {
+    if (!reviewAsk || !reviewProgress) return;
+    if (!reviewProgress.done) reviewUnfinished.current.add(reviewAsk.id);
+    else if (finishedNow && reviewUnfinished.current.delete(reviewAsk.id)) setReviewFinished(finishedNow);
+    // Once per request, as it becomes done.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewAsk?.id, reviewProgress?.done]);
+  useEffect(() => {
+    reviewUnfinished.current.clear();
+    setReviewFinished(null);
+  }, [opened]);
+  // What Cancel review asks first, once something was picked up (RP5):
+  // what stays, and that the agent is stopped in its own chat.
+  const confirmCancel =
+    reviewAsk && reviewProgress && pickedUp(reviewAsk, reviewProgress, agentCalls)
+      ? reviewProgress.filed
+        ? t('reviewCancelConfirm', { id: reviewAsk.id, count: reviewProgress.findings })
+        : t('reviewCancelConfirmNothing', { id: reviewAsk.id })
+      : null;
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
     const result = await doc.changeReview(run);
@@ -1267,7 +1331,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // proposal chosen there is previewed on the diagram, as any chosen in the
   // tab (RT9); a finding goes back to the case, where the user files and
   // resolves (PP8). An agent goes on filing against the case (AU5).
-  const shownNews = waitingNews(agentNews, review);
+  // While a review request waits or is worked on, the notices of what is
+  // filed are held: they are let go as one Notice once it finishes, goes
+  // quiet, is cancelled or loses its agents, so nothing filed is left
+  // unannounced (RP11).
+  const shownNews = holdsNotices(reviewState) ? [] : waitingNews(agentNews, review);
   // What the Review tab says in words: checks by their published names,
   // guidelines with their titles, a node's statement as it is now.
   const reviewWords = {
@@ -1278,10 +1346,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);
+    const wasFinished = reviewFinished !== null;
     setAgentNews([]);
-    if (!target) return;
-    setReviewReveal(target);
-    showPanel('review');
+    setReviewFinished(null);
+    if (target) setReviewReveal(target);
+    if (target || wasFinished) showPanel('review');
+  };
+  const dismissAgentNews = () => {
+    setAgentNews([]);
+    setReviewFinished(null);
   };
   const newsNames = {
     client: (client: string) => clientName(client, t),
@@ -3457,6 +3530,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       request={
                         reviewAsk && reviewProgress ? (
                           <ReviewRequestStrip
+                            key={reviewAsk.id}
                             request={{
                               id: reviewAsk.id,
                               what: requestWhat(reviewAsk, nodeName(reviewAsk.nodes[0] ?? ''), t),
@@ -3465,11 +3539,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               done: reviewProgress.done,
                               reach: agentsReach,
                               marked: !proposalOpen,
-                              // The review changes nothing while a proposal is open (PP8).
-                              canEnd: !proposalOpen,
+                              // The review changes nothing while a proposal is open (PP8),
+                              // but a cancel: an agent still files then (AU5, RP4).
+                              canDismiss: !proposalOpen,
+                              confirmCancel,
                             }}
                             t={t}
-                            onWithdraw={() => void endReviewRequest()}
+                            onCancel={() => void cancelReviewRequest()}
+                            onDismiss={() => void dismissReviewRequest()}
                             onCopy={(text) => {
                               // Nothing is sent: the user pastes it in their agent's chat (R9).
                               const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('no clipboard'));
@@ -3959,6 +4036,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}
         </span>
+        <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
+          {reviewAnnounced}
+        </span>
         <StatusBarSpacer />
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.
@@ -4023,6 +4103,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {t('reviewModified')}
           </Status>
         )}
+        {hasFile && reviewAsk && reviewProgress && reviewState && (
+          // The request's state, whatever panel is open (RP1): opens the
+          // Review tab at the request.
+          <ReviewStatus
+            shown={{ id: reviewAsk.id, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }}
+            t={t}
+            onOpen={() => showPanel('review')}
+          />
+        )}
         {connected !== null && (
           // An agent called lately (DL10): the dialog says what it did.
           <Status data-testid="agent-connected">
@@ -4072,15 +4161,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       {/* Mounted from the start, so its live region is in the page before
           its text (DATUM decision 0033); F6 reaches its actions. */}
       <Notice
-        open={shownNews.length > 0}
+        open={reviewFinished !== null || shownNews.length > 0}
         label={t('agentNoticeLabel')}
-        onDismiss={() => setAgentNews([])}
+        onDismiss={dismissAgentNews}
         actions={[
-          { label: t('agentNoticeLater'), onClick: () => setAgentNews([]) },
+          { label: t('agentNoticeLater'), onClick: dismissAgentNews },
           { label: t('agentNoticeView'), onClick: viewAgentNews, primary: true },
         ]}
       >
-        {noticeText(shownNews, t, newsNames)}
+        {/* A request finished: one Notice in place of what each filing would say (RP11). */}
+        {reviewFinished ? t('reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
       </Notice>
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
     </DatumRoot>

@@ -35,6 +35,7 @@ const review: Review = {
     finding('F3', 'gone', { state: { state: 'orphaned' } }),
   ],
   proposals: [],
+  requestNodes: [],
   open: null,
   marks: [],
   requests: [],

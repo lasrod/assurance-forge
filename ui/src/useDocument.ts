@@ -233,8 +233,8 @@ type Said =
   | { kind: 'agentsTurnedOn' }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
-  /** The review request withdrawn in the Review tab (DL16). */
-  | { kind: 'reviewWithdrawn'; id: string }
+  /** The review request cancelled in the Review tab (DL16, RP4), with the findings filed for it, kept (RP9). */
+  | { kind: 'reviewCancelled'; id: string; findings: number }
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
   | { kind: 'reviewRequestRefused'; text: string }
   | { kind: 'recoveryDiscarded' }

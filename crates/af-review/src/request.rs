@@ -123,18 +123,22 @@ impl Review {
         Ok(&self.requests[self.requests.len() - 1])
     }
 
-    /// Withdraws the active request `id` at `at`.
+    /// Withdraws the active request `id` at `at`: the user cancelled it.
+    /// Taken while a proposal is open too, unlike every other change of the
+    /// user's to the review (PP8): an agent still files then (AU5), and the
+    /// user must be able to stop it (RP4 of docs/roadmap/review-progress.md).
     pub fn withdraw_request(&mut self, id: &str, at: f64) -> Result<&Request, Refusal> {
         self.end_request(id, RequestStatus::Withdrawn { at })
     }
 
-    /// Dismisses the active request `id` at `at`, once it is done.
+    /// Dismisses the active request `id` at `at`, once it is done. Refused
+    /// while a proposal is open (PP8).
     pub fn dismiss_request(&mut self, id: &str, at: f64) -> Result<&Request, Refusal> {
+        self.not_proposing(PROPOSING)?;
         self.end_request(id, RequestStatus::Dismissed { at })
     }
 
     fn end_request(&mut self, id: &str, status: RequestStatus) -> Result<&Request, Refusal> {
-        self.not_proposing(PROPOSING)?;
         let index = self
             .requests
             .iter()

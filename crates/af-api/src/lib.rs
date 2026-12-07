@@ -3352,6 +3352,39 @@ impl Core {
                     },
                 })
                 .collect(),
+            // The active request's nodes with the passes of each one's
+            // profile, read on the case, not a proposal shown (RP2).
+            request_nodes: open
+                .review
+                .active_request()
+                .map(|request| {
+                    request
+                        .nodes
+                        .iter()
+                        .map(|id| {
+                            let profile = case_now
+                                .nodes
+                                .iter()
+                                .find(|node| node.id == *id)
+                                .and_then(|node| af_sccg::role(case_now, node))
+                                .and_then(|role| af_sccg::profile_of(catalogue, role));
+                            contract::ReviewRequestNode {
+                                id: id.clone(),
+                                profile: profile.map(|profile| profile.id.clone()),
+                                passes: profile
+                                    .map(|profile| {
+                                        profile
+                                            .review_passes
+                                            .iter()
+                                            .map(|pass| pass.id.clone())
+                                            .collect()
+                                    })
+                                    .unwrap_or_default(),
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
             next_request: open.review.next_request(),
             findings: open
                 .review
@@ -3529,20 +3562,32 @@ impl Core {
                 .map(|request| Some(request.id.clone()))
         });
         // A new review starts: what agents filed in the one before is an
-        // earlier review's from now on, in the same session too (MF17).
+        // earlier review's from now on, in the same session too (MF17), and
+        // a request cancelled stops nothing more (RP6).
         if let (contract::ReviewResult::Done { .. }, Some(open)) = (&result, self.open.as_mut()) {
-            open.sessions.end();
+            open.sessions.asked();
         }
         result
     }
 
-    /// Withdraws the active review request `id` at `at` (DL16).
+    /// Withdraws the active review request `id` at `at` (DL16): the
+    /// interface's Cancel review, taken while a proposal is open too (RP4
+    /// of `docs/roadmap/review-progress.md`). Its review ends (RP7), and
+    /// until a new request starts every af-mcp session is refused a packet
+    /// of its nodes and a filing on them (RP6, AF-MCP-024). What was filed
+    /// stays as it was (RP9).
     pub fn withdraw_review_request(&mut self, id: &str, at: f64) -> contract::ReviewResult {
-        self.reviewed(|review, _| {
-            review
-                .withdraw_request(id, at)
-                .map(|request| Some(request.id.clone()))
-        })
+        let mut nodes = Vec::new();
+        let result = self.reviewed(|review, _| {
+            review.withdraw_request(id, at).map(|request| {
+                nodes.clone_from(&request.nodes);
+                Some(request.id.clone())
+            })
+        });
+        if let (contract::ReviewResult::Done { .. }, Some(open)) = (&result, self.open.as_mut()) {
+            open.sessions.cancelled(id, &nodes);
+        }
+        result
     }
 
     /// Dismisses the active review request `id` at `at`, every node checked

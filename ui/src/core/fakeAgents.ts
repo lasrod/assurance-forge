@@ -3,9 +3,19 @@
 // step 2, DL15). Only a build made with `--mode e2e` has it, and only with
 // `?agents=fake`: a test asks and files through `window.__assuranceForgeAgents`,
 // as af-mcp would through the desktop, and the page answers as it would there.
+// A scripted agent's `call` goes to the core itself, in its worker, as the
+// web link's does (`AgentSide`): what the core answers or refuses is real.
 
-import type { AgentFiled, AgentNeed, Agents, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentFile, AgentServer, AgentsLink } from './Core';
+import type { AgentFiled, AgentNeed, ReviewAsk } from '../../../crates/af-api/bindings/api';
+import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentsLink, AgentsPairing } from './Core';
+import type { WorkerAgents } from './webAgents';
+
+/** What the core answered a scripted agent's call: its answer, or its refusal's code and arguments. */
+export interface FakeAgentsReply {
+  answer: unknown;
+  code: string | null;
+  arguments: string[];
+}
 
 export interface FakeAgentsHook {
   /** A client asks to read or to file: a question, as the desktop's grants make it. `title` is its `clientInfo.title`. */
@@ -22,6 +32,15 @@ export interface FakeAgentsHook {
   setting(): { on: boolean; always: string[] };
   /** What the page last told the shell for `review_request` (DL16): the active review request and the node selected. */
   told(): { asked: ReviewAsk | null; selected: string | null };
+  /**
+   * A scripted agent's call, by the client `client` in the af-mcp session
+   * `session`, answered on the core as the link answers af-mcp's: listed,
+   * and what it files told to the page. The script answers the core's own
+   * questions to read (While this case is open) and to file (Always).
+   */
+  call(client: string, session: string, tool: string, args?: Record<string, unknown>): Promise<FakeAgentsReply>;
+  /** The link as the shell has it: not listening, why, and the browser's pairing. */
+  link(state: { listening?: boolean; failed?: string | null; pairing?: AgentsPairing | null }): void;
 }
 
 declare global {
@@ -40,7 +59,8 @@ declare global {
   }
 }
 
-export function fakeAgents(): AgentsLink {
+/** The stand-in, answering a scripted agent's calls on `core`, the core's worker, when it is given. */
+export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const state: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [] };
   const answers = new Map<string, AgentAnswer>();
   let told: { asked: ReviewAsk | null; selected: string | null } = { asked: null, selected: null };
@@ -82,6 +102,36 @@ export function fakeAgents(): AgentsLink {
     answered: (id) => answers.get(id) ?? null,
     setting: () => ({ on: state.on, always: [...state.always] }),
     told: () => structuredClone(told),
+    call: async (name, session, tool, args = {}) => {
+      if (!core) throw new Error('no core');
+      const send = async () =>
+        core.reply(
+          'e2e-fake',
+          JSON.stringify({ tool, arguments: args, client: name, ...(titles.has(name) ? { title: titles.get(name) } : {}), session, at: Date.now() }),
+        );
+      let replied = await send();
+      // The core asks its user first: the script answers as the user would.
+      for (let tries = 0; tries < 3; tries += 1) {
+        const reply = replied.reply as { reply: string; code?: string; arguments?: string[] };
+        const ask = reply.reply === 'refused' ? reply.arguments?.[0] : undefined;
+        if (reply.code === 'AF-MCP-004' && ask) await core.answer(ask, 'whileOpen');
+        else if (reply.code === 'AF-MCP-009' && ask) await core.answer(ask, 'always');
+        else break;
+        replied = await send();
+      }
+      const reply = replied.reply as { reply: string; answer?: unknown; code?: string; arguments?: string[] };
+      const code = reply.reply === 'refused' ? (reply.code ?? null) : null;
+      client(name).requests.push({ tool, at: Date.now(), code });
+      changed();
+      for (const what of replied.filed) filings.forEach((listener) => listener(what));
+      return { answer: reply.answer ?? null, code, arguments: reply.arguments ?? [] };
+    },
+    link: (more) => {
+      if (more.listening !== undefined) state.listening = more.listening;
+      if (more.failed !== undefined) state.failed = more.failed;
+      if (more.pairing !== undefined) state.pairing = more.pairing;
+      changed();
+    },
   };
   return {
     web: false,
@@ -105,6 +155,10 @@ export function fakeAgents(): AgentsLink {
       state.on = on;
       state.listening = on;
       state.always = [...always];
+      // Not awaited, so the setting answers as soon as the stand-in's did;
+      // the worker takes its calls in order, so a scripted call after it
+      // finds it set.
+      void core?.set(on, always).catch(() => undefined);
       // As the desktop's link starts, a client already waiting asks, just
       // after the answer: told only to a page that already listens.
       const early = window.__assuranceForgeAgentsAskOnStart;
@@ -127,8 +181,9 @@ export function fakeAgents(): AgentsLink {
       if (answer === 'always' && ask.need === 'file' && !state.always.includes(ask.client)) state.always.push(ask.client);
       return copy();
     },
-    tell: async (asked, selected) => {
+    tell: async (asked, selected, caseName) => {
       told = { asked: asked ? structuredClone(asked) : null, selected };
+      await core?.tell(asked, selected, caseName ?? null);
     },
     listen: async (onChanged, onFiled) => {
       // The shell's listening is a round trip, as Tauri's is; a test may make it a slow one.

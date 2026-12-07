@@ -23,6 +23,8 @@ look for them: judge the node as its review packet gives it.
   asking its user whether you may read or file: call `outcome` with the
   request id until it says `allowed`, then go on, or `refused`, then stop.
   AF-MCP-005: stop. Never try another way.
+- **AF-MCP-024: stop.** The user stopped the review: file nothing more, and
+  report what you filed.
 
 ## The pass
 

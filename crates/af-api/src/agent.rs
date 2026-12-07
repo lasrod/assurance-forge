@@ -84,16 +84,45 @@ impl Current {
     }
 }
 
-/// What each af-mcp session filed, by its session (DL14).
+/// What each af-mcp session filed, by its session (DL14), and what the user
+/// stopped: a review request cancelled, and the request each session took
+/// (RP6, RP8 of `docs/roadmap/review-progress.md`). A report opened or a
+/// recovery copy restored replaces the review, and starts these anew.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Sessions(HashMap<String, Filings>);
+pub(crate) struct Sessions {
+    filed: HashMap<String, Filings>,
+    /// The review request the user cancelled, with its nodes, until they
+    /// ask again (RP6): no session reads a packet of those nodes, or files
+    /// on them, meanwhile.
+    cancelled: Option<(String, BTreeSet<String>)>,
+    /// The review request each session took with `review_request`, by its
+    /// session (RP8): once the user asks again, a session on an earlier one
+    /// is stopped until it takes the new one.
+    taken: HashMap<String, String>,
+}
 
 impl Sessions {
     /// The reviews the sessions are doing end (MF17): saved by af-mcp on a
-    /// file, or a new review request started in the application. What they
-    /// filed is an earlier review's from now on, in the same session too.
+    /// file, a new review request started in the application, or the one
+    /// active cancelled (RP7). What they filed is an earlier review's from
+    /// now on, in the same session too.
     pub(crate) fn end(&mut self) {
-        self.0.clear();
+        self.filed.clear();
+    }
+
+    /// The user cancelled the review request `id` of `nodes` (RP6, RP7):
+    /// its review ends, and its nodes are refused to every session until a
+    /// new request starts ([`Self::asked`]).
+    pub(crate) fn cancelled(&mut self, id: &str, nodes: &[String]) {
+        self.end();
+        self.cancelled = Some((id.to_owned(), nodes.iter().cloned().collect()));
+    }
+
+    /// The user asked for a new review (MF17, RP6): the review before it
+    /// ends, and a request cancelled no longer stops anything.
+    pub(crate) fn asked(&mut self) {
+        self.end();
+        self.cancelled = None;
     }
 
     /// Keeps of each session's findings those still as they were filed in
@@ -102,7 +131,7 @@ impl Sessions {
     /// agent's word that it still applies (MF18) is not a person's
     /// judgement of it, and leaves it as filed.
     pub(crate) fn as_filed(&mut self, review: &af_review::Review) {
-        for filings in self.0.values_mut() {
+        for filings in self.filed.values_mut() {
             filings.findings.retain(|id, filed| {
                 review.finding(id).is_some_and(|now| {
                     af_review::Finding {
@@ -123,6 +152,16 @@ struct PacketRef {
     node: String,
     sccg_version: String,
     state: String,
+}
+
+/// The node a packet reference names, to stop a filing on a request the
+/// user cancelled (RP6); none for one that cannot be read, which is refused
+/// as it is checked.
+fn packet_node(reference: &str) -> Vec<String> {
+    serde_json::from_str::<PacketRef>(reference)
+        .map(|read| read.node)
+        .into_iter()
+        .collect()
 }
 
 /// The ball on a line as an agent reads it (R18, E13).
@@ -512,23 +551,31 @@ impl Core {
             }
             Request::ReviewPacket(asked) => {
                 let of = self.of(&context)?;
+                self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
                 self.agent_packet(of, &asked.node, asked.intent.as_deref(), &current)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
+                self.not_stopped(&context, &packet_node(&asked.packet))?;
                 self.agent_file(of, asked, context)
             }
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
+                self.not_stopped(&context, &packet_node(&asked.packet))?;
                 self.agent_mark(of, asked, context)
             }
             Request::CiteFinding(asked) => {
                 let of = self.of(&context)?;
+                self.not_stopped(&context, &packet_node(&asked.packet))?;
                 self.agent_cite(of, asked, &context)
             }
             Request::Propose(asked) => {
                 let of = self.of(&context)?;
+                // A session on a request replaced is stopped whatever it
+                // proposes (RP8); the nodes a proposal reaches are checked
+                // once they are known (RP6).
+                self.not_stopped(&context, &[])?;
                 // Built on another, on that one as the case is now (RS6).
                 if let Some(after) = asked.after.clone() {
                     self.settle(Some(&after), true);
@@ -538,6 +585,21 @@ impl Core {
             Request::ReviewRequest(held, which) => {
                 let of = self.of(&context)?;
                 the_active(&held, which)?;
+                // The request this session took: a later one stops it until
+                // it takes that (RP8). Taking one does not lift a cancel
+                // (RP6).
+                if let Some(open) = self.open.as_mut() {
+                    match &held.asked {
+                        Some(asked) => {
+                            open.sessions
+                                .taken
+                                .insert(context.session.to_owned(), asked.id.clone());
+                        }
+                        None => {
+                            open.sessions.taken.remove(context.session);
+                        }
+                    }
+                }
                 Ok(Answer::ReviewRequested(self.agent_review_request(of, held)))
             }
         }
@@ -620,7 +682,7 @@ impl Core {
             steps.push(step);
         }
         let language = self.language.clone();
-        let (made, added, changed, removed, created, unpublished) = {
+        let (made, added, changed, removed, created, unpublished, reached) = {
             let open = self
                 .open
                 .as_ref()
@@ -703,8 +765,31 @@ impl Core {
                     .into_iter()
                     .filter(|id| !before.contains(id))
                     .collect();
-            (made, added, changed, removed, created, unpublished)
+            // The nodes it reaches, to stop a proposal on a request the user
+            // cancelled (RP6): those it changes or removes, the parent of
+            // each it adds, and the node of the finding it answers.
+            let mut reached: Vec<String> = changed
+                .iter()
+                .cloned()
+                .chain(removed.iter().map(|node| node.id.clone()))
+                .chain(
+                    shown_view
+                        .edges
+                        .iter()
+                        .filter(|&edge| added.contains(&edge.to))
+                        .map(|edge| edge.from.clone()),
+                )
+                .collect();
+            reached.extend(
+                asked
+                    .answers
+                    .as_deref()
+                    .and_then(|id| open.review.finding(id))
+                    .map(|finding| finding.node.clone()),
+            );
+            (made, added, changed, removed, created, unpublished, reached)
         };
+        self.not_stopped(&context, &reached)?;
         let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
         if asked.preview == Some(true) {
             return Ok(Answer::Proposed(Proposed {
@@ -812,11 +897,43 @@ impl Core {
         })
     }
 
+    /// Refused when the user stopped the review this call is part of (RP6,
+    /// RP8 of `docs/roadmap/review-progress.md`), with AF-MCP-024: `nodes`
+    /// are of the request the user cancelled, whichever session asks, until
+    /// they ask again; or the session took a request with `review_request`
+    /// and the user has asked again since, until it takes the new one. A
+    /// session that never took one cannot be told from one on the new
+    /// request, and is not refused for it. Reads that are not of a review,
+    /// such as `element` and `argument_tree`, are not refused.
+    fn not_stopped(&self, context: &Context<'_>, nodes: &[String]) -> Result<(), Refusal> {
+        let Some(open) = self.open.as_ref() else {
+            return Ok(());
+        };
+        if let Some((id, cancelled)) = &open.sessions.cancelled
+            && nodes.iter().any(|node| cancelled.contains(node))
+        {
+            return Err(refused(codes::REVIEW_STOPPED, vec![id.clone()]));
+        }
+        if let Some(taken) = open.sessions.taken.get(context.session) {
+            let requests = open.review.requests();
+            let at = requests.iter().position(|request| request.id == *taken);
+            if let (Some(at), Some(latest)) = (at, requests.last())
+                && at + 1 < requests.len()
+            {
+                return Err(refused(
+                    codes::REVIEW_STOPPED,
+                    vec![taken.clone(), latest.id.clone()],
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// What the session asking filed in the review it is doing (MF17).
     fn filings(&self, context: &Context<'_>) -> Current {
         self.open
             .as_ref()
-            .and_then(|open| open.sessions.0.get(context.session))
+            .and_then(|open| open.sessions.filed.get(context.session))
             .map(Filings::current)
             .unwrap_or_default()
     }
@@ -835,7 +952,7 @@ impl Core {
         if let Some(open) = self.open.as_mut() {
             filed(
                 open.sessions
-                    .0
+                    .filed
                     .entry(context.session.to_owned())
                     .or_default(),
             );

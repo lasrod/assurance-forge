@@ -202,19 +202,15 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   // stand one in to try the dialogs (`?agents=fake`), and dial af-mcp on
   // a port of their own (`?agentsPort=`), in a build made for them.
   const testing = import.meta.env.MODE === 'e2e' ? new URLSearchParams(location.search) : null;
-  const web =
-    testing?.get('agents') === 'fake'
-      ? null
-      : createWebAgents({
-          port: Number(testing?.get('agentsPort') ?? 0) || undefined,
-          worker: {
-            reply: async (instance, call) => JSON.parse(await worker('agentReply')(instance, call)) as AgentReplied,
-            state: (on, listening, failed) => worker('agentsState')(on, listening, failed),
-            set: setting('setAgents') as WasmCalls['setAgents'],
-            answer: worker('answerAgent'),
-            tell: worker('tellAgents'),
-          },
-        });
+  const agentsWorker = {
+    reply: async (instance: string, call: string) => JSON.parse(await worker('agentReply')(instance, call)) as AgentReplied,
+    state: (on: boolean, listening: boolean, failed: string | null) => worker('agentsState')(on, listening, failed),
+    set: setting('setAgents') as WasmCalls['setAgents'],
+    answer: worker('answerAgent'),
+    tell: worker('tellAgents'),
+  };
+  const fake = testing?.get('agents') === 'fake';
+  const web = fake ? null : createWebAgents({ port: Number(testing?.get('agentsPort') ?? 0) || undefined, worker: agentsWorker });
   const calls = forwarded((method, args) => {
     if (OPENS.has(method)) opens += 1;
     const answer = link.call(method, args);
@@ -272,7 +268,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       return { result: 'saved', revision: 0, name: file.name };
     },
     closeGuard: null,
-    agents: web ?? fakeAgents(),
+    agents: web ?? fakeAgents(agentsWorker),
     dispose: () => {
       web?.dispose();
       link.dispose();
