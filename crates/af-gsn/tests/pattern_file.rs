@@ -304,6 +304,13 @@ fn the_fixture_is_a_pattern_read_strictly_with_no_diagnostic_and_no_af_gsn_011()
                     "A shell whose commands are listed, each with the arguments it accepts."
                         .to_owned()
                 ),
+                // T3: the consequences, so that no pattern check (TP8) has
+                // anything to say of it.
+                (
+                    PatternTopic::Consequences,
+                    "Each command's tests of refused arguments are to be found or written."
+                        .to_owned()
+                ),
             ],
         })
     );

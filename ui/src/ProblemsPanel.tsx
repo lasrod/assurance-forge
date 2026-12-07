@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Problem, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
 import { refusalText } from './addMenu';
 import { Button, ChevronDown, CircleX, HelpTip, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
@@ -84,8 +84,8 @@ export function revealWhenShown(find: () => Element | null, done: () => void, fr
   return () => frames.cancel(frame);
 }
 
-/** The problems about a term (AF-GLOS-001, 002): opened in the Glossary tab (PL13). */
-const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002']);
+/** The problems about a term (AF-GLOS-001, 002; a parameter, AF-GSN-028): opened in the Glossary tab (PL13). */
+const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002', 'AF-GSN-028']);
 
 const MARKS: Record<ProblemSeverity, { icon: typeof CircleX; name: MessageKey }> = {
   error: { icon: CircleX, name: 'severityError' },
@@ -165,6 +165,20 @@ export function ProblemsPanel({
   const [kept, setKept] = useState<ReadonlySet<SourceFilter>>(new Set());
   // A problem asked for from the diagram: chosen, and brought into view.
   const [revealing, setRevealing] = useState<{ revision: number; row: string } | null>(null);
+  // The revision a repair was asked at: when the list of the next comes,
+  // the focus the repair's button took with it goes to the list (#860),
+  // to its row in tab order, or to the note that none is shown; never left
+  // on the page. Focus the user has put elsewhere meanwhile stays there.
+  const panel = useRef<HTMLDivElement>(null);
+  const [refocus, setRefocus] = useState<number | null>(null);
+  useEffect(() => {
+    if (refocus === null || problems === null || problems.revision === refocus) return;
+    setRefocus(null);
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (!lost) return;
+    const target = panel.current?.querySelector<HTMLElement>('[role="listbox"] [role="option"][tabindex="0"], [data-testid="problems-none-shown"], [data-testid="problems-none"]');
+    target?.focus();
+  }, [problems, refocus]);
   useEffect(() => {
     if (!reveal) return;
     const asked = { revision: reveal.revision, row: String(reveal.row) };
@@ -198,10 +212,13 @@ export function ProblemsPanel({
   }
   if (problems.problems.length === 0) {
     return (
-      <>
+      // The panel's box even so: a repair that leaves no problem gives the focus here (#860).
+      <div className="af-problems-panel" ref={panel}>
         <CheckingNote freshness={freshness} t={t} />
-        <p className={checkingClass(freshness, 'datum-meta af-dock-empty')}>{t('problemsNone')}</p>
-      </>
+        <p className={checkingClass(freshness, 'datum-meta af-dock-empty')} tabIndex={-1} data-testid="problems-none">
+          {t('problemsNone')}
+        </p>
+      </div>
     );
   }
   const all = problems.problems;
@@ -248,9 +265,15 @@ export function ProblemsPanel({
     if (!picked || value === null || !actionable(freshness)) return;
     const asked = { revision: problems.revision, row: value };
     setRepairing(asked);
+    setRefocus(problems.revision);
     const done = onRepair(repair, problems.revision, picked);
     // A new revision turns it on anyway; with none, the answer does.
     if (done) void done.finally(() => setRepairing((now) => (now === asked ? null : now)));
+    // Not applied (refused, unchanged, or a question that answers for
+    // itself): the list does not take the focus at some later revision.
+    const kept = () => setRefocus((now) => (now === asked.revision ? null : now));
+    if (done) void done.then((answer) => (applied(answer) ? undefined : kept()), kept);
+    else kept();
   };
   // A problem about a term: the term is edited in the Glossary tab, opened
   // from here, not by choosing the row, so the arrows stay in the list.
@@ -274,7 +297,8 @@ export function ProblemsPanel({
   };
   const filtered = items.length < all.length;
   return (
-    <>
+    // A box of no layout of its own, so the list can be found to give it the focus.
+    <div className="af-problems-panel" ref={panel}>
       <CheckingNote freshness={freshness} t={t} />
       <Toolbar label={t('problemFilters')} className="af-problem-filters">
         <ToolbarGroup>
@@ -368,7 +392,9 @@ export function ProblemsPanel({
         </div>
       )}
       {items.length === 0 ? (
-        <p className="datum-meta af-dock-empty">{t('problemsNoneShown')}</p>
+        <p className="datum-meta af-dock-empty" tabIndex={-1} data-testid="problems-none-shown">
+          {t('problemsNoneShown')}
+        </p>
       ) : (
         <ListBox
           label={t('problems')}
@@ -383,7 +409,7 @@ export function ProblemsPanel({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -394,6 +420,12 @@ function Mark({ problem, t }: { problem: Problem; t: T }) {
       <Icon aria-hidden size="1em" />
     </span>
   );
+}
+
+/** Whether an edit's answer says it applied: a text's outcome, or a glossary edit's. */
+function applied(answer: unknown): boolean {
+  if (answer === 'applied') return true;
+  return typeof answer === 'object' && answer !== null && (answer as { outcome?: unknown }).outcome === 'applied';
 }
 
 /** Why a repair cannot be made here, or null when it can. */
@@ -429,6 +461,10 @@ export function repairText(repair: ProblemRepair, named: (id: string) => string,
     case 'removeResource':
       // Nothing draws a resource: it is named as its problem names it.
       return t('repairRemoveResource');
+    case 'declareParameter':
+      return t('repairDeclareParameter', { token: repair.token });
+    case 'removeParameter':
+      return t('repairRemoveParameter', { token: repair.token });
     case 'renumber':
       return t('repairRenumber', {
         identifier: named(repair.nodes[0] ?? ''),

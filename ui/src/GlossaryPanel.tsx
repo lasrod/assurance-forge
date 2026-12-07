@@ -140,7 +140,12 @@ export function GlossaryPanel({
             value: `t:${each.id}`,
             label: termLabel(each),
             textValue: termLabel(each),
-            meta: each.categories.map((named) => named.name).join(separator) || undefined,
+            // A pattern's parameter is marked as one (TP5), before its categories.
+            // Its kind apart from the list of its categories, which a category named alike would join.
+            meta:
+              [each.parameter ? t('glossaryParameter') : null, each.categories.map((named) => named.name).join(separator) || null]
+                .filter((part) => part !== null)
+                .join(' · ') || undefined,
           }))
         : entry.categories.map((each) => ({
             value: `c:${each.id}`,
@@ -533,7 +538,9 @@ function TermDetail({
       </div>
       <div className="af-text-property">
         <span className="af-text-label">{t('glossaryKind')}</span>
-        <p className="af-text-value">{t(term.kind === 'term' ? 'glossaryKindTerm' : 'glossaryKindExpression')}</p>
+        <p className="af-text-value" data-testid="glossary-kind">
+          {t(term.parameter ? 'glossaryKindParameter' : term.kind === 'term' ? 'glossaryKindTerm' : 'glossaryKindExpression')}
+        </p>
       </div>
     </div>
   );

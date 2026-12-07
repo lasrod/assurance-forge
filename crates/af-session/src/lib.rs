@@ -100,6 +100,18 @@ pub enum Command {
         /// statement's (W17). The name, identifier and version are one text.
         language: String,
     },
+    /// Declare `token`, a token in curly brackets such as `{command}` that
+    /// the pattern's texts use, a parameter of the pattern: an abstract
+    /// term written so, with `definition` unless it is empty, in the
+    /// file's first glossary, or in one made for it named `newPackageName`
+    /// (W79; pattern templates plan, TP5). Only in a pattern file
+    /// (AF-EDIT-091). Its definition is then set with `setTermText`, and
+    /// one no text uses removed with `removeTerm`.
+    DeclareParameter {
+        token: String,
+        definition: String,
+        new_package_name: String,
+    },
     /// Remove the node `element` and what goes with it.
     Remove { element: String },
     /// Move the node `element`, with what is under it, under the node `to`,
@@ -438,6 +450,7 @@ impl Command {
                 evidence, artifact, ..
             } => std::iter::once(evidence).chain(artifact).collect(),
             Command::SetPatternText { .. }
+            | Command::DeclareParameter { .. }
             | Command::Restore
             | Command::Accept { .. }
             | Command::Undo { .. }
@@ -650,6 +663,11 @@ impl Session {
                 text,
                 language,
             } => gsn(self.set_pattern_text(*topic, text, language))?,
+            Command::DeclareParameter {
+                token,
+                definition,
+                new_package_name,
+            } => Some(gsn(self.declare_parameter(token, definition, new_package_name))?.1),
             Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
             Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
             Command::Connect { element, to } => Some(gsn(self.connect_node(&view, element, to))?.1),
@@ -1163,6 +1181,34 @@ impl Session {
             language: language.to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)))
+    }
+
+    /// Declares `token` a parameter of the pattern, with `definition`, in
+    /// the file's first glossary or one made for it named
+    /// `new_package_name` (W79).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::declare_parameter`] refuses, AF-EDIT-091 in a case,
+    /// AF-EDIT-092 for what is not one token, AF-EDIT-093 for a token a term
+    /// is written as already; the document and the revision are then
+    /// unchanged.
+    pub fn declare_parameter(
+        &mut self,
+        token: &str,
+        definition: &str,
+        new_package_name: &str,
+    ) -> Result<(commands::Declared, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let declared =
+            commands::declare_parameter(&mut self.document, token, definition, new_package_name)?;
+        let command = Command::DeclareParameter {
+            token: token.to_owned(),
+            definition: definition.to_owned(),
+            new_package_name: new_package_name.to_owned(),
+        };
+        let record = self.made(before, command, &declared.mutation);
+        Ok((declared, record))
     }
 
     /// Removes the node `element` and what goes with it. `view` is the view

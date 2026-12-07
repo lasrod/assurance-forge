@@ -22,7 +22,7 @@ import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
-import { PatternProperties } from './PatternProperties';
+import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
@@ -413,6 +413,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.newGlossary ? 'termAddedNewGlossary' : 'termAdded', { name: state.name }) };
     case 'termRemoved':
       return { text: t('termRemoved', { name: state.name }) };
+    case 'parameterDeclared':
+      return { text: t('parameterDeclared', { token: state.token }) };
+    case 'parameterRemoved':
+      return { text: t('parameterRemoved', { token: state.token }) };
     case 'categoryAdded':
       return { text: t('categoryAdded', { name: state.name }) };
     case 'categoryRemoved':
@@ -2736,7 +2740,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // the diagram draws, so nothing is selected (a term's is opened from the
   // panel); any other is shown on the diagram (P7).
   const showProblem = (id: string, problem: Problem) => {
-    if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-REG-003'].includes(problem.code)) showNode(id);
+    if (!['AF-GLOS-001', 'AF-GLOS-002', 'AF-GSN-028', 'AF-REG-003'].includes(problem.code)) showNode(id);
   };
   const termKey = (pointed: TermPointed) => `${pointed.node}:${pointed.occurrence}`;
   const pointTerm = (pointed: TermPointed | null) => {
@@ -3065,6 +3069,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     showNode,
   };
 
+  // A pattern's parameters (T3), edits of its glossary as the Glossary's are.
+  const parameterActions: ParameterActions = {
+    declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
+    define: (term, text) => doc.setTermText(term, 'definition', text, followEdit),
+    remove: (term, token) => doc.removeParameter(term, token, followEdit),
+    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
+    nodes: (ids) =>
+      ids
+        .map((id) => outline.find((row) => row.id === id)?.identifier ?? diagram?.diagram.edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? id)
+        .join(language === 'ja' ? '、' : ', '),
+  };
+
   const status = message(state, t, language);
   const statusUndo = undoable(state, history);
   // The canvas's popup, while its edit is the last: at the node while it is
@@ -3381,6 +3397,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                             revision={doc.history?.revision ?? null}
                             t={t}
                             onText={(topic, text) => doc.setPatternText(topic, text, followEdit)}
+                            parameters={parameterActions}
                           />
                         ),
                       },
@@ -3447,6 +3464,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           const identifier = outline.find((row) => row.id === repair.to)?.identifier ?? repair.to;
                           const offered: MultiplicityChoices = { revision, element: repair.to, identifier, current: null, choices: [], marks: false, labelled: repair.labelled, removable: true };
                           return setMultiplicityWith(repair.relationship, { from: repair.from, to: repair.to }, null, offered, followEdit);
+                        }
+                        // TP5: a token declared, or a parameter no text uses removed, as Pattern Properties does.
+                        // A glossary edit takes no revision: a problem of an earlier one is refused here.
+                        if (repair.kind === 'declareParameter' || repair.kind === 'removeParameter') {
+                          if (revision !== shownRevision) return moveRefused('AF-EDIT-009', null);
+                          if (repair.kind === 'declareParameter') return doc.declareParameter(repair.token, '', t('glossary'), followEdit);
+                          return doc.removeParameter(repair.term, repair.token, followEdit);
                         }
                         const element = problem.elements.find((candidate) => candidate.id === repair.element);
                         const identifier = element?.identifier ?? repair.element;

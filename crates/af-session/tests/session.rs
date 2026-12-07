@@ -1095,6 +1095,71 @@ fn the_contract_mark_is_one_command_that_undo_restores_exactly() {
     assert!(*session.document() == after);
 }
 
+/// W79 (pattern templates plan, T3): a parameter is declared by one
+/// command, `declareParameter`, that undo takes back exactly and that runs
+/// again from its record, as a proposal runs it, its term given the id a
+/// later command names; its definition is then set, and an unused one
+/// removed, by the glossary's commands. In a case it is refused with
+/// AF-EDIT-091 and records nothing.
+#[test]
+fn a_parameter_is_declared_by_a_command_undo_restores_and_a_case_refuses() {
+    use af_gsn::commands::{AddError, Refusal};
+    use af_gsn::parameters::parameters;
+    use af_terms::edit::TermField;
+    let original = read_sample("pattern-file.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 1);
+    let (declared, record) =
+        match session.declare_parameter("{threat}", "A threat to a command.", "Glossary") {
+            Ok(made) => made,
+            Err(error) => panic!("{error:?}"),
+        };
+    let json = serde_json::to_value(&record.command).expect("serializes");
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "command": "declareParameter", "token": "{threat}",
+            "definition": "A threat to a command.", "newPackageName": "Glossary"
+        })
+    );
+    let defined = match session.set_term_text(&declared.term, TermField::Definition, "脅威。", "ja")
+    {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    let after = session.document().clone();
+    let listed = parameters(&after, "ja");
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[1].token, "{threat}");
+    assert_eq!(listed[1].definition.as_deref(), Some("脅威。"));
+    assert!(session.undo().is_some());
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original);
+    let mut given = std::collections::HashMap::new();
+    let made = session
+        .run(&record.command, "en")
+        .expect("ran")
+        .expect("made");
+    given.insert(declared.term.clone(), made.given[0].clone());
+    let again = defined.command.with_ids(&given);
+    assert!(matches!(session.run(&again, "en"), Ok(Some(_))));
+    assert!(*session.document() == after);
+
+    // In a case: refused from a call and from a record, nothing recorded.
+    let case = sample();
+    let mut session = Session::new(case.clone(), 1);
+    assert!(matches!(
+        session.declare_parameter("{threat}", "", "Glossary"),
+        Err(AddError::Refused(Refusal::ParameterPatternOnly))
+    ));
+    assert!(matches!(
+        session.run(&record.command, "en"),
+        Err(af_session::RunError::Refused("AF-EDIT-091"))
+    ));
+    assert_eq!(session.revision(), 1);
+    assert!(session.records().is_empty());
+    assert!(*session.document() == case);
+}
+
 /// W77, W78 (pattern templates plan, T2): a topic of a pattern's
 /// description and an element's participant text are each one command that
 /// undo takes back exactly and that runs again from its record, as a

@@ -336,5 +336,14 @@
     "language": "en",
     "text": "Ninety-nine commands are too many to argue one by one.",
     "topic": "Motivation"
+  },
+  {
+    "command": "declareParameter",
+    "created": [
+      "new38"
+    ],
+    "definition": "A threat to a command.",
+    "newPackageName": "Glossary",
+    "token": "{threat}"
   }
 ]

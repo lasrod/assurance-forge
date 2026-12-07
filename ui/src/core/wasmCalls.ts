@@ -338,6 +338,7 @@ export function createWasmCalls(
       return answer;
     },
     setPatternText: async (topic, text) => answered<EditResult>(core.setPatternText(topic, text)),
+    declareParameter: async (token, definition, newPackageName) => answered<EditResult>(core.declareParameter(token, definition, newPackageName)),
     undo: async () => answered<EditResult>(core.undo()),
     redo: async () => answered<EditResult>(core.redo()),
     history: async () => answered<History>(core.history()),

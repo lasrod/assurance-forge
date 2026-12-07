@@ -1074,6 +1074,19 @@ impl Core {
                             text: text.clone(),
                         })
                         .collect(),
+                    parameters: af_gsn::parameters::listed(
+                        open.session.document(),
+                        &open.view,
+                        &self.language,
+                    )
+                    .into_iter()
+                    .map(|row| af_agent::PatternParameter {
+                        term: row.parameter.as_ref().map(|parameter| parameter.id.clone()),
+                        definition: row.parameter.and_then(|parameter| parameter.definition),
+                        token: row.token,
+                        nodes: row.nodes,
+                    })
+                    .collect(),
                     name: file.name,
                     identifier: file.identifier,
                     version: file.version,
@@ -1271,6 +1284,28 @@ impl Core {
                     })
                     .collect(),
             });
+        // A pattern's tokens (TP18): what an instance replaces, with the
+        // parameter that declares each. A case's braces are plain text, and
+        // an away element's or a reference's texts are not its own.
+        let document = open.session.document();
+        let tokens = if af_gsn::pattern::is_pattern(document)
+            && node.away.is_none()
+            && node.reference.is_none()
+        {
+            af_gsn::parameters::node_tokens(document, id)
+                .into_iter()
+                .map(|token| {
+                    let declared = af_gsn::parameters::declared(document, &token, &self.language);
+                    af_agent::NodeToken {
+                        term: declared.as_ref().map(|parameter| parameter.id.clone()),
+                        definition: declared.and_then(|parameter| parameter.definition),
+                        token,
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         Ok(Answer::Element(Box::new(Element {
             of,
             node: self.node_ref(id),
@@ -1294,6 +1329,7 @@ impl Core {
                 let open = self.open.as_ref()?;
                 Some(contract_module(open.session.document(), contract))
             }),
+            tokens,
         })))
     }
 

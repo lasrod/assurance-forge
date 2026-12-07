@@ -42,10 +42,12 @@ export interface TextPropertyProps {
    * typed before, applied as the field is left, goes to its own element.
    */
   waiting?: boolean;
+  /** More that describes the field, by id: what its row says of it, beside the hint. */
+  describedBy?: string;
   'data-testid'?: string;
 }
 
-export function TextProperty({ label, value, of, onCommit, hint, multiline = false, rows = 3, help, mono, placeholder, readOnly = false, waiting = false, 'data-testid': testId }: TextPropertyProps) {
+export function TextProperty({ label, value, of, onCommit, hint, multiline = false, rows = 3, help, mono, placeholder, readOnly = false, waiting = false, describedBy, 'data-testid': testId }: TextPropertyProps) {
   const id = useId();
   const [draft, setDraft] = useState(value);
   // The element's text the draft started from, and a text sent and not yet answered.
@@ -129,7 +131,7 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
     spellCheck: multiline,
     placeholder,
     readOnly: readOnly || waiting,
-    'aria-describedby': `${id}-hint`,
+    'aria-describedby': describedBy ? `${id}-hint ${describedBy}` : `${id}-hint`,
     'aria-invalid': refused || undefined,
     'data-mono': mono ? '' : undefined,
     'data-testid': testId,

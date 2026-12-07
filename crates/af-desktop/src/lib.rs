@@ -2423,6 +2423,19 @@ fn set_pattern_text(
     Ok(lock(&state)?.core.set_pattern_text(topic, &text))
 }
 
+/// Declares a token of the open pattern a parameter (W79).
+#[tauri::command]
+fn declare_parameter(
+    token: String,
+    definition: String,
+    new_package_name: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .declare_parameter(&token, &definition, &new_package_name))
+}
+
 /// The recovery copy found when the open file was opened, if any (R5).
 #[tauri::command]
 fn recovery_found(state: Shared<'_>) -> Result<Option<FoundRecovery>, String> {
@@ -2629,6 +2642,7 @@ pub fn run(args: Args) -> i32 {
             term_uses,
             set_text,
             set_pattern_text,
+            declare_parameter,
             undo,
             redo,
             history,

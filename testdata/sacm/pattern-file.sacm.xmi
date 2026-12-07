@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- A pattern file (pattern templates plan, T1; R24 and W64 of docs/standards/sacm-gsn-mapping.md): the pattern plan's 99-command example in a root AssuranceCasePackage that is abstract, with its identifier and version as tagged values. Written by hand on 5 December 2026 from pattern.sacm.xmi. Its description (T2; TP4, R33) added on 7 December 2026: the intent as the root's description, the applicability as a tagged value, and G2's participant text as a tagged value of G2. -->
+<!-- A pattern file (pattern templates plan, T1; R24 and W64 of docs/standards/sacm-gsn-mapping.md): the pattern plan's 99-command example in a root AssuranceCasePackage that is abstract, with its identifier and version as tagged values. Written by hand on 5 December 2026 from pattern.sacm.xmi. Its description (T2; TP4, R33) added on 7 December 2026: the intent as the root's description, the applicability as a tagged value, and G2's participant text as a tagged value of G2. Its parameter (T3; TP5, R34) added on 7 December 2026: {command}, an abstract term with its definition, and the consequences, so that no check of a pattern file (TP8) has anything to say. -->
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pattern_commands" isAbstract="true">
   <name content="Argument over each command" />
   <description xmi:id="d_pattern_intent"><content><value lang="en" content="Argue that each command of a shell is safe by one branch per command." /><value lang="ja" content="シェルの各コマンドが安全であることを、コマンドごとに 1 つの枝で論証する。" /></content></description>
   <taggedValue xmi:id="tv_pattern_identifier"><key><value content="assuranceForge.pattern.identifier" /></key><content><value content="argument-over-each-command" /></content></taggedValue>
   <taggedValue xmi:id="tv_pattern_version"><key><value content="assuranceForge.pattern.version" /></key><content><value content="1.0" /></content></taggedValue>
   <taggedValue xmi:id="tv_pattern_applicability"><key><value content="assuranceForge.pattern.applicability" /></key><content><value lang="en" content="A shell whose commands are listed, each with the arguments it accepts." /><value lang="ja" content="コマンドが一覧にあり、それぞれが受け付ける引数が分かっているシェル。" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_consequences"><key><value content="assuranceForge.pattern.consequences" /></key><content><value lang="en" content="Each command's tests of refused arguments are to be found or written." /><value lang="ja" content="各コマンドについて、拒否する引数の試験を見つけるか書く。" /></content></taggedValue>
+  <terminologyPackage xmi:id="tp_pattern">
+    <name content="Parameters" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_command" value="{command}" isAbstract="true">
+      <name content="{command}" />
+      <description xmi:id="d_term_command"><content><value lang="en" content="A command the desktop shell offers its interface." /><value lang="ja" content="デスクトップシェルがインターフェースに提供するコマンド。" /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
   <argumentPackage xmi:id="argpkg_pattern">
     <name content="ShellArgument" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">

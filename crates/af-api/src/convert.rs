@@ -645,14 +645,58 @@ pub(crate) fn repair(
             element,
             refusal: code(refusal),
         },
+        Repair::DeclareParameter { token, refusal } => {
+            crate::contract::ProblemRepair::DeclareParameter {
+                token,
+                refusal: code(refusal),
+            }
+        }
+        Repair::RemoveParameter {
+            term,
+            token,
+            refusal,
+        } => crate::contract::ProblemRepair::RemoveParameter {
+            term,
+            token,
+            refusal: refusal.map(|refusal| refusal.code().to_owned()),
+        },
     }
 }
 
-/// A pattern file's summary (TP2 to TP4) in the contract's form.
-pub(crate) fn pattern_file(file: af_gsn::pattern::PatternFile) -> crate::contract::PatternFile {
+/// A pattern file's summary (TP2 to TP5) in the contract's form: `file`,
+/// read from `document`, whose view is `view`, in `language`, with its
+/// parameters (T3).
+pub(crate) fn pattern_file(
+    file: af_gsn::pattern::PatternFile,
+    document: &sacm::model::Document,
+    view: &af_gsn::view::View,
+    language: &str,
+) -> crate::contract::PatternFile {
     use af_gsn::pattern::PatternTopic as Topic;
     let text = |topic| file.text(topic).map(str::to_owned);
+    let parameters = af_gsn::parameters::listed(document, view, language)
+        .into_iter()
+        .map(|row| {
+            let refusal = match &row.parameter {
+                None => af_gsn::commands::declaration_refusal(document, &row.token)
+                    .map(|refusal| refusal.code().to_owned()),
+                Some(parameter) if row.nodes.is_empty() => {
+                    af_terms::edit::term_removal(document, &parameter.id)
+                        .map(|refusal| refusal.code().to_owned())
+                }
+                Some(_) => None,
+            };
+            crate::contract::PatternParameter {
+                term: row.parameter.as_ref().map(|parameter| parameter.id.clone()),
+                definition: row.parameter.and_then(|parameter| parameter.definition),
+                token: row.token,
+                nodes: row.nodes,
+                refusal,
+            }
+        })
+        .collect();
     crate::contract::PatternFile {
+        parameters,
         alias: text(Topic::Alias),
         intent: text(Topic::Intent),
         motivation: text(Topic::Motivation),
@@ -801,6 +845,9 @@ pub(crate) fn proposal(
                 | Command::SetEvidenceLocation { text, .. }
                 | Command::SetEvidenceArtifact { text, .. } => vec![text.clone()],
                 Command::AddTerm { name, text, .. } => vec![name.clone(), text.clone()],
+                Command::DeclareParameter {
+                    token, definition, ..
+                } => vec![token.clone(), definition.clone()],
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
                 | Command::AddModule { name, .. }

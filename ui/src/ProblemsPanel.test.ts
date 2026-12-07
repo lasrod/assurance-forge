@@ -56,6 +56,15 @@ describe('the repair of a resource nothing cites (W52)', () => {
     expect(repairText(repair, named, ja)).toBe('リソースを削除');
   });
 
+  it('words the repairs of a pattern’s parameters in both languages (T3, TP5)', () => {
+    const declare = { kind: 'declareParameter', token: '{item}', refusal: null } as const;
+    expect(repairText(declare, named, en)).toBe('Declare {item} as a parameter');
+    expect(repairText(declare, named, ja)).toBe('{item} をパラメータとして宣言する');
+    const remove = { kind: 'removeParameter', term: 'term_unused', token: '{unused}', refusal: null } as const;
+    expect(repairText(remove, named, en)).toBe('Remove the parameter {unused}');
+    expect(repairText(remove, named, ja)).toBe('パラメータ {unused} を削除する');
+  });
+
   it('words the repairs of a pattern in both languages (PT6, W55)', () => {
     const mark = { kind: 'markUninstantiated', element: 'G2', refusal: null } as const;
     expect(repairText(mark, named, en)).toBe('Mark G2 as uninstantiated');

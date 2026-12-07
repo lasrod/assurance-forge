@@ -10,6 +10,7 @@ const term = (id: string, value: string, definition: string | null = null): Glos
   definition,
   categories: [],
   source: null,
+  parameter: false,
 });
 
 const glossary: Glossary = {

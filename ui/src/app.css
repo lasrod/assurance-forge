@@ -183,6 +183,12 @@
     flex: none;
   }
 
+  /* The Problems panel's own box, which lays out nothing: its parts stay
+     the dock's, as they were. */
+  .af-problems-panel {
+    display: contents;
+  }
+
   /* The Problems panel's filters (PL8): severities, then sources, each a
      toggle with its count; they wrap in a narrow dock. */
   .af-problem-filters {
@@ -1313,6 +1319,35 @@
     gap: var(--datum-space-4) var(--datum-space-8);
     align-items: center;
     margin-block-end: var(--datum-space-8);
+  }
+
+  /* A pattern's parameters (T3): each token, its definition under it, then
+     where it is used, or what it lacks and the button that repairs it. */
+  .af-pattern-parameters {
+    display: grid;
+    gap: var(--datum-space-12);
+    margin-block-end: var(--datum-space-8);
+  }
+
+  .af-pattern-parameter {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-pattern-parameter > .af-text-label {
+    overflow-wrap: anywhere;
+  }
+
+  .af-pattern-parameter-uses {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-pattern-parameter-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--datum-space-8);
   }
 
   .af-text-property {

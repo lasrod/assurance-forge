@@ -39,6 +39,10 @@
 //! [`set_pattern_text`] sets a topic of a pattern's description (W77), and
 //! [`set_text`] with [`TextField::Participant`] an element's participant
 //! text (W78): only in a pattern file ([`description_refusal`], AF-EDIT-090).
+//! [`declare_parameter`] declares a token of a pattern's texts as its
+//! parameter, an abstract term (W79), only in a pattern file
+//! ([`declaration_refusal`], AF-EDIT-091 to 093); [`pattern_repairs`] gives
+//! the pattern checks' repairs (`crate::parameters`).
 //! [`add_contract_module`] makes a contract module relating two or more
 //! modules through their interfaces (W71), with [`contract_participants`]
 //! for the modules that may take part; [`add_away`] adds its away elements
@@ -77,6 +81,7 @@ mod move_node;
 mod multiplicity;
 pub(crate) mod named;
 mod new_case;
+mod parameters;
 mod pattern_text;
 mod public;
 #[cfg(test)]
@@ -107,6 +112,7 @@ pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use named::{Named, named};
 pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
+pub use parameters::{Declared, declaration_refusal, declare_parameter, pattern_repairs};
 pub use pattern_text::{description_refusal, set_pattern_text};
 pub use public::{
     Narrowing, public_change, public_citers, public_narrowing, public_widening, set_public,
@@ -427,6 +433,17 @@ pub enum Refusal {
     /// (R24): in a case no topic of it is set, nor an element's participant
     /// text (W77, W78; pattern templates plan, TP4, TP19).
     DescriptionPatternOnly,
+    /// AF-EDIT-091: a parameter is declared only in a pattern file (R24):
+    /// a case's terms are concrete, and a token in a case is plain text
+    /// (W79; pattern templates plan, TP5, TP19).
+    ParameterPatternOnly,
+    /// AF-EDIT-092: a parameter is one token in curly brackets, such as
+    /// `{command}` (GSN v3 Table 1:3-2; TP6, W79).
+    NotAToken,
+    /// AF-EDIT-093: a term of the file is written as the token already: a
+    /// parameter declared, or a term the token would be told from by
+    /// nothing (W79, W40's AF-TERM-002).
+    TokenTaken,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the node's module has the
@@ -521,6 +538,9 @@ impl Refusal {
             Refusal::HoldsArgument => "AF-EDIT-087",
             Refusal::NamedByMetadata => "AF-EDIT-089",
             Refusal::DescriptionPatternOnly => "AF-EDIT-090",
+            Refusal::ParameterPatternOnly => "AF-EDIT-091",
+            Refusal::NotAToken => "AF-EDIT-092",
+            Refusal::TokenTaken => "AF-EDIT-093",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

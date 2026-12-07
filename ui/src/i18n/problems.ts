@@ -43,6 +43,15 @@ const en: Words = {
   'AF-GSN-025': 'Circular support across modules: {all} support each other through away elements, references or contracts.',
   'AF-GSN-025-self': 'Circular support across modules: {a} supports itself through away elements, references or contracts.',
   'AF-GSN-026': '{a} is supported in its own module, yet the contract module {contract} cites it as a goal requiring support.',
+  'AF-GSN-027': '{all} uses {token}, which no parameter declares.',
+  'AF-GSN-027-many': '{all} use {token}, which no parameter declares.',
+  'AF-GSN-028': 'No name, statement or label uses the parameter {token}.',
+  'AF-GSN-029': '{a} uses {tokens}, but is not marked uninstantiated.',
+  'AF-GSN-030': '{a} is at the pattern’s top, where one Goal belongs.',
+  'AF-GSN-030-none': 'The pattern has no Goal at its top.',
+  'AF-GSN-030-many': 'Several nodes are at the pattern’s top, where one Goal belongs: {all}.',
+  'AF-GSN-031': 'The pattern has no {topic}.',
+  'AF-GSN-032': 'The pattern’s description has no {topic}.',
   'AF-REG-001': '{a} is evidence for nothing: it supports and challenges nothing.',
   'AF-REG-002': '{a} has no location: it cites no resource with a location, and no other document.',
   'AF-REG-003': 'The resource “{name}” is cited by nothing.',
@@ -126,6 +135,15 @@ const ja: Words = {
   'AF-GSN-025': 'モジュールをまたぐ循環した支持：{all} が外部要素・参照・契約を通じて互いを支持しています。',
   'AF-GSN-025-self': 'モジュールをまたぐ循環した支持：{a} が外部要素・参照・契約を通じて自分自身を支持しています。',
   'AF-GSN-026': '{a} は自身のモジュールで支持されていますが、契約モジュール {contract} が支持を要するゴールとして引用しています。',
+  'AF-GSN-027': '{all} が使う {token} を宣言するパラメータがありません。',
+  'AF-GSN-027-many': '{all} が使う {token} を宣言するパラメータがありません。',
+  'AF-GSN-028': 'パラメータ {token} を使う名前・説明・ラベルがありません。',
+  'AF-GSN-029': '{a} は {tokens} を使っていますが、未具体化の印がありません。',
+  'AF-GSN-030': '{a} がパターンの最上位にありますが、最上位には一つのゴールが必要です。',
+  'AF-GSN-030-none': 'パターンの最上位にゴールがありません。',
+  'AF-GSN-030-many': 'パターンの最上位に複数のノードがあります。最上位には一つのゴールが必要です：{all}。',
+  'AF-GSN-031': 'パターンに{topic}がありません。',
+  'AF-GSN-032': 'パターンの説明に{topic}がありません。',
   'AF-GSN-015': '{a} は外部要素ですが、ファイル内の自身の文が引用先の要素と一致しません（{differs}）。図には引用先の要素の文を描いています。',
   'AF-REG-001': '{a} は何も支持せず、何にも異議を唱えていない証拠です。',
   'AF-REG-002': '{a} には場所がありません。場所のあるリソースも、他の文書も引用していません。',
@@ -195,6 +213,9 @@ const enTips: Words = {
   'AF-GSN-018': 'GSN Table 1:4-2',
   'AF-GSN-019': 'GSN 1:4.3.7',
   'AF-GSN-020': 'GSN 1:4.3.2: a goal to be supported by contract is not decomposed in its own module.',
+  'AF-GSN-027': 'GSN Table 1:3-2: a token in curly brackets is instantiated. Its parameter says what it means.',
+  'AF-GSN-029': 'GSN Table 1:3-2: a token belongs in an uninstantiated element. A concrete one is copied as it is.',
+  'AF-GSN-032': 'GSN 1:3.4: a pattern should say what it is for, when it applies, and what work remains.',
   'AF-GSN-021': 'GSN Table 1:4-1',
   'AF-GSN-022': 'GSN Table 1:4-1',
   'AF-GSN-023': 'GSN 1:4.7.3',
@@ -212,6 +233,9 @@ const jaTips: Words = {
   'AF-GSN-018': 'GSN 表 1:4-2',
   'AF-GSN-019': 'GSN 1:4.3.7',
   'AF-GSN-020': 'GSN 1:4.3.2：契約で支持する予定のゴールは、自身のモジュールでは分解しません。',
+  'AF-GSN-027': 'GSN 表 1:3-2：波括弧の中のトークンは具体化されます。その意味はパラメータが示します。',
+  'AF-GSN-029': 'GSN 表 1:3-2：トークンは未具体化の要素に書きます。具体的な要素はそのまま写されます。',
+  'AF-GSN-032': 'GSN 1:3.4：パターンは、目的、適用できる場面、残る作業を述べるべきです。',
   'AF-GSN-021': 'GSN 表 1:4-1',
   'AF-GSN-022': 'GSN 表 1:4-1',
   'AF-GSN-023': 'GSN 1:4.7.3',
@@ -271,6 +295,12 @@ const OWN_TEXTS: Record<Language, Record<string, string>> = {
   ja: { identifier: 'ID', name: '名前', statement: '説明' },
 };
 
+/** A topic the pattern's own checks name (AF-GSN-031, AF-GSN-032), as Pattern Properties labels it. */
+const PATTERN_TOPICS: Record<Language, Record<string, string>> = {
+  en: { identifier: 'identifier', version: 'version', intent: 'intent', applicability: 'applicability', consequences: 'consequences' },
+  ja: { identifier: '識別子', version: 'バージョン', intent: '意図', applicability: '適用可能性', consequences: '結果' },
+};
+
 /** The `differs` argument's texts in words, in the order the core gives them. */
 function ownTexts(differs: string, language: Language): string {
   return differs
@@ -323,6 +353,14 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
       module: String(argument('module') ?? ''),
       // The contract module whose top away goal cites a supported goal (AF-GSN-026).
       contract: String(argument('contract') ?? ''),
+      // A pattern's token, and the tokens a concrete node uses (AF-GSN-027 to 029).
+      token: String(argument('token') ?? ''),
+      tokens: String(argument('tokens') ?? '')
+        .split(' {')
+        .map((each, at) => (at === 0 ? each : `{${each}`))
+        .join(LIST[language]),
+      // What the pattern lacks (AF-GSN-031, AF-GSN-032).
+      topic: PATTERN_TOPICS[language][String(argument('topic') ?? '')] ?? String(argument('topic') ?? ''),
     };
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.
@@ -336,6 +374,8 @@ function variant(problem: WordedProblem, hasEnd: boolean): string {
   const many = problem.elements.length > 1;
   if ((problem.code === 'AF-GSN-001' || problem.code === 'AF-GSN-025') && !many) return `${problem.code}-self`;
   if (problem.code === 'AF-GSN-007' && many) return 'AF-GSN-007-many';
+  if (problem.code === 'AF-GSN-027' && many) return 'AF-GSN-027-many';
+  if (problem.code === 'AF-GSN-030') return problem.elements.length === 0 ? 'AF-GSN-030-none' : many ? 'AF-GSN-030-many' : problem.code;
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
   if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';
   if ((problem.code === 'AF-REVIEW-101' || problem.code === 'AF-REVIEW-102') && problem.arguments.some((argument) => argument.name === 'client')) return `${problem.code}-agent`;

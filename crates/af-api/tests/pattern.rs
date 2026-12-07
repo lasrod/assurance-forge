@@ -115,6 +115,7 @@ fn a_new_pattern_opens_as_a_pattern_with_its_identifier_and_version() {
             examples: None,
             known_uses: None,
             related_patterns: None,
+            parameters: Vec::new(),
         })
     );
     assert_eq!(nodes, 1, "W51's one Goal");
@@ -472,4 +473,177 @@ fn the_description_is_read_set_and_saved_through_the_contract() {
         "AF-EDIT-090",
     );
     assert_eq!(case.write(), before, "the case is as it was");
+}
+
+/// T3 (TP5 to TP8; R34, W79): a pattern's parameters as Pattern Properties
+/// lists them, the glossary marking them, the checks with their repairs
+/// made through the contract, and a declaration saved and opened again. In
+/// a case nothing is checked and a declaration is refused with AF-EDIT-091.
+#[test]
+fn parameters_are_listed_checked_repaired_and_saved_through_the_contract() {
+    use af_api::contract::{PatternParameter, TermField};
+    let mut core = self::core();
+    let fixture = opened(&mut core, &testdata("pattern-file.sacm.xmi")).expect("a pattern");
+    let command = PatternParameter {
+        token: "{command}".to_owned(),
+        term: Some("term_command".to_owned()),
+        definition: Some("A command the desktop shell offers its interface.".to_owned()),
+        nodes: ["G2", "C2", "G3", "G4", "Sn1"].map(str::to_owned).to_vec(),
+        refusal: None,
+    };
+    assert_eq!(fixture.parameters, std::slice::from_ref(&command));
+    let glossary = core.glossary().expect("open");
+    let terms: Vec<_> = glossary.packages.iter().flat_map(|p| &p.terms).collect();
+    assert!(terms.len() == 1 && terms[0].parameter, "{terms:?}");
+    // The fixture has nothing for the pattern checks to say.
+    let pattern_codes = [
+        "AF-GSN-027",
+        "AF-GSN-028",
+        "AF-GSN-029",
+        "AF-GSN-030",
+        "AF-GSN-031",
+        "AF-GSN-032",
+    ];
+    let found = codes(&mut core);
+    assert!(
+        !found
+            .iter()
+            .any(|code| pattern_codes.contains(&code.as_str())),
+        "{found:?}"
+    );
+
+    // A token in G1, which is concrete: not declared, and not uninstantiated.
+    assert!(matches!(
+        core.set_text(
+            "G1",
+            TextField::Statement,
+            "Every {item} of the shell is checked."
+        ),
+        EditResult::Applied { .. }
+    ));
+    let list = core.problems().expect("open").problems;
+    let undeclared = list
+        .iter()
+        .find(|problem| problem.code == "AF-GSN-027")
+        .expect("AF-GSN-027");
+    assert_eq!(undeclared.elements[0].id, "G1");
+    assert_eq!(undeclared.requirement.as_deref(), Some("GSN3-PAT-007"));
+    assert_eq!(
+        undeclared.repairs,
+        [ProblemRepair::DeclareParameter {
+            token: "{item}".to_owned(),
+            refusal: None
+        }]
+    );
+    assert_eq!(
+        repairs(&mut core, "AF-GSN-029"),
+        [ProblemRepair::MarkUninstantiated {
+            element: "G1".to_owned(),
+            refusal: None
+        }]
+    );
+    let shown = core.history().pattern.expect("a pattern");
+    assert_eq!(
+        shown.parameters[0],
+        PatternParameter {
+            token: "{item}".to_owned(),
+            term: None,
+            definition: None,
+            nodes: vec!["G1".to_owned()],
+            refusal: None,
+        }
+    );
+    // Declared through the contract, its definition set as a term's.
+    let EditResult::Applied { element, .. } = core.declare_parameter("{item}", "", "Glossary")
+    else {
+        panic!("not declared");
+    };
+    let term = element.expect("the term");
+    assert!(matches!(
+        core.set_term_text(&term, TermField::Definition, "An item of the shell."),
+        EditResult::Applied { .. }
+    ));
+    let rows = core.history().pattern.expect("a pattern").parameters;
+    assert_eq!(rows[0].term.as_deref(), Some(term.as_str()));
+    assert_eq!(rows[0].definition.as_deref(), Some("An item of the shell."));
+    assert!(!codes(&mut core).contains(&"AF-GSN-027".to_owned()));
+    refused_with(
+        core.declare_parameter("{item}", "", "Glossary"),
+        "AF-EDIT-093",
+    );
+    refused_with(
+        core.declare_parameter("item", "", "Glossary"),
+        "AF-EDIT-092",
+    );
+    // Its use gone, it is unused, and its row and repair offer removal.
+    assert!(matches!(
+        core.set_text("G1", TextField::Statement, "Every command is checked."),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        repairs(&mut core, "AF-GSN-028"),
+        [ProblemRepair::RemoveParameter {
+            term: term.clone(),
+            token: "{item}".to_owned(),
+            refusal: None
+        }]
+    );
+    let rows = core.history().pattern.expect("a pattern").parameters;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0], command);
+    assert!(rows[1].nodes.is_empty() && rows[1].refusal.is_none());
+    // Saved and opened again: declared, defined, and unused.
+    let WriteResult::Written { xmi, .. } = core.write() else {
+        panic!("not written");
+    };
+    let mut again = self::core();
+    let reopened = opened(&mut again, xmi.as_bytes()).expect("a pattern");
+    assert_eq!(reopened.parameters, rows);
+    assert!(matches!(
+        core.remove_term(&term),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(
+        core.history().pattern.expect("a pattern").parameters,
+        [command]
+    );
+
+    // A case: nothing listed, nothing checked, a declaration refused.
+    let mut case = self::core();
+    assert_eq!(
+        opened(
+            &mut case,
+            ARGUMENT
+                .replace("content=\"g\"", "content=\"{g}\"")
+                .as_bytes()
+        ),
+        None
+    );
+    let found = codes(&mut case);
+    assert!(
+        !found
+            .iter()
+            .any(|code| pattern_codes.contains(&code.as_str())),
+        "{found:?}"
+    );
+    let before = case.write();
+    refused_with(case.declare_parameter("{g}", "", "Glossary"), "AF-EDIT-091");
+    assert_eq!(case.write(), before, "the case is as it was");
+    // An abstract term written as a token, in a case: no parameter there
+    // either (R34), in the glossary as in the problem list.
+    let fixture = String::from_utf8(testdata("pattern-file.sacm.xmi")).expect("utf-8");
+    let concrete_root = fixture.replacen(
+        "xmi:id=\"pattern_commands\" isAbstract=\"true\"",
+        "xmi:id=\"pattern_commands\"",
+        1,
+    );
+    assert_ne!(concrete_root, fixture, "setup: the root made concrete");
+    let mut case = self::core();
+    assert_eq!(opened(&mut case, concrete_root.as_bytes()), None);
+    let glossary = case.glossary().expect("open");
+    let terms: Vec<_> = glossary.packages.iter().flat_map(|p| &p.terms).collect();
+    assert!(
+        terms.iter().all(|term| !term.parameter) && !terms.is_empty(),
+        "{terms:?}"
+    );
 }

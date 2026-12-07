@@ -222,6 +222,31 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(wordProblem(acronym, 'en')).toBe('Goal G2 uses “ECU”, which the glossary does not define.');
   });
 
+  it('words a pattern’s own checks (T3, TP8), with its tokens and what it lacks', () => {
+    const token = (value: string) => ({ name: 'token', value: { type: 'text' as const, value } });
+    const g1 = element('G1', 'G1', 'goal');
+    const s1 = element('S1', 'S1', 'strategy');
+    const undeclared = problem({ code: 'AF-GSN-027', arguments: [token('{item}')], elements: [g1] });
+    expect(wordProblem(undeclared, 'en')).toBe('Goal G1 uses {item}, which no parameter declares.');
+    expect(wordProblem({ ...undeclared, elements: [g1, s1] }, 'en')).toBe('Goal G1, Strategy S1 use {item}, which no parameter declares.');
+    expect(wordProblem(undeclared, 'ja')).toBe('ゴール G1 が使う {item} を宣言するパラメータがありません。');
+    const unused = problem({ code: 'AF-GSN-028', arguments: [token('{unused}')], elements: [element('term_unused', null, null)] });
+    expect(wordProblem(unused, 'en')).toBe('No name, statement or label uses the parameter {unused}.');
+    // Tokens with a space in them stay whole.
+    const concrete = problem({ code: 'AF-GSN-029', arguments: [{ name: 'tokens', value: { type: 'text', value: '{item} {software Y}' } }], elements: [g1] });
+    expect(wordProblem(concrete, 'en')).toBe('Goal G1 uses {item}, {software Y}, but is not marked uninstantiated.');
+    expect(wordProblem(concrete, 'ja')).toBe('ゴール G1 は {item}、{software Y} を使っていますが、未具体化の印がありません。');
+    expect(wordProblem(problem({ code: 'AF-GSN-030' }), 'en')).toBe('The pattern has no Goal at its top.');
+    expect(wordProblem(problem({ code: 'AF-GSN-030', elements: [s1] }), 'en')).toBe('Strategy S1 is at the pattern’s top, where one Goal belongs.');
+    expect(wordProblem(problem({ code: 'AF-GSN-030', elements: [g1, s1] }), 'en')).toBe('Several nodes are at the pattern’s top, where one Goal belongs: Goal G1, Strategy S1.');
+    const topic = (code: string, value: string) => problem({ code, arguments: [{ name: 'topic', value: { type: 'text', value } }] });
+    expect(wordProblem(topic('AF-GSN-031', 'version'), 'en')).toBe('The pattern has no version.');
+    expect(wordProblem(topic('AF-GSN-031', 'identifier'), 'ja')).toBe('パターンに識別子がありません。');
+    expect(wordProblem(topic('AF-GSN-032', 'consequences'), 'en')).toBe('The pattern’s description has no consequences.');
+    expect(wordProblem(topic('AF-GSN-032', 'intent'), 'ja')).toBe('パターンの説明に意図がありません。');
+    expect(problemTip(problem({ code: 'AF-GSN-029' }), 'en')).toMatch(/^GSN Table 1:3-2/);
+  });
+
   it('words the CSE register’s', () => {
     const g3 = problem({ source: 'cse', code: 'AF-REG-004', elements: [element('G3', 'G3', 'goal')] });
     expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.');

@@ -118,6 +118,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeFold', { node: node(a) });
     case 'addTerm':
       return t('proposalChangeAddTerm');
+    case 'declareParameter':
+      // Its token, then its definition, as the command gives them (W79).
+      return t('proposalChangeDeclareParameter', { token: change.texts[0] ?? '' });
     case 'setTermText':
       return named('proposalChangeSetTerm', 'proposalChangeTermGeneric', a);
     case 'setTermCategories':
