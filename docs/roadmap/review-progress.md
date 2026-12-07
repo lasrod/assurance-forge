@@ -59,21 +59,34 @@ Things that look alike and are not:
 4 min" reports when the link last heard from it. Neither is a share of time
 or cost.
 
+## Questions decided
+
+The interaction designer asked eight questions. The user accepted the recommended answer to each:
+
+1. Does cancelling end the review? Yes (RP7).
+2. Is a replaced request's agent refused too? Yes (RP8).
+3. Is "finished" inferred, or said by the agent? Inferred (RP10).
+4. Does the window or taskbar title show progress? Not now (RP14).
+5. Is the stored word "withdrawn" or "cancelled"? It stays "withdrawn" (RP12).
+6. Are per-filing notices held during a run? Yes (RP11).
+7. Is there a cancel in the status bar too? No; it is in the Review tab only (RP4).
+8. Does the Ask dialog give the time and cost? Yes, behind a (?) (RP13).
+
 ## Decisions
 
 | | Decision |
 |---|---|
 | RP1 | **The state is said once in the window frame, in the status bar**, whatever panel is open. The Review tab keeps the detail and the controls. The status-bar item is a button that opens the Review tab at the request. |
-| RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked". This fixes the early tick and the early Dismiss. |
+| RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked". A profile with no passes (every profile but `claim_review` today) counts as checked at its first finding or mark. This fixes the early tick and the early Dismiss. |
 | RP3 | **Waiting, quiet and disconnected are said in words**, with a warning tone only for quiet and disconnected. There is no animation: the count changing is the motion. |
-| RP4 | **Cancel review** replaces Withdraw in the request strip. It shows from waiting until quiet; at done, Dismiss replaces it. It is unavailable, with the existing reason, while a proposal is open (PP8). It is not in the status bar (question 7). |
+| RP4 | **Cancel review** replaces Withdraw in the request strip. It shows in every state from waiting to disconnected; at done, Dismiss replaces it. It stays available while a proposal is open: an agent still files then (AU5), so the person must be able to stop it. It is not in the status bar (question 7). |
 | RP5 | **A confirmation appears only once something has been picked up.** It uses DATUM's ConsequencePopover in confirm mode, with focus on **Keep reviewing**. While the request is still waiting, Cancel review acts at once and the status line says so. |
-| RP6 | **Cancel is a real stop on the app's side.** The core remembers which request each af-mcp session answered with `review_request`. Once that request is cancelled, the session's `review_packet`, `file_finding`, `mark_nothing_found` and `propose` are refused with a new AF-MCP code. Its meaning tells the agent the user cancelled, to stop, and to say what it had filed. The refusal lifts when the session next calls `review_request`. Plain reads (`element`, `argument_tree`) are not refused. Server instructions and the pass reviewer each get one line: on that code, stop. |
+| RP6 | **Cancel is a real stop on the app's side.** After a cancel, the core refuses `review_packet`, `file_finding`, `mark_nothing_found` and `propose` on the cancelled request's nodes, from every af-mcp session, with a new AF-MCP code. The code's meaning tells the agent the user cancelled, to stop, and to say what it had filed. The refusal holds until the person starts a new request. Calling `review_request` does not lift it, so an agent told to review the selection cannot carry on with the same nodes. It covers sessions that never called `review_request`, such as a pass reviewer in a process of its own. Plain reads (`element`, `argument_tree`) are not refused. The server instructions and the pass reviewer each get one line: on that code, stop. |
 | RP7 | **Cancelling ends the review** (question 1). Nothing more is filed in it, so its findings count as earlier findings from then on. This amends MF17: a review ends when it is saved, when a new request starts, or when its request is cancelled. |
-| RP8 | **A replaced request is refused in the same way** (question 2). When the person asks again while R2 runs, R2's agent gets the same refusal, naming the new request. |
+| RP8 | **A replaced request's agent is refused too** (question 2). When the person asks again while R2 runs, a session that answered R2 with `review_request` is refused, with the same code naming the new request, until it calls `review_request` and takes the new one. A session that never called `review_request` cannot be told apart from one working on the new request, so it is not refused. |
 | RP9 | **What was filed before a cancel is kept**: findings, marks and proposals, exactly as filed. Each finding stands on its own node; the person may already have read, resolved or edited some; they were paid for; and discarding them would be a second, destructive change that "cancel" does not announce. A node with only some passes filed does not count as checked (RP2), so nothing claims the review was complete. |
-| RP10 | **"Finished" is inferred from the filings** (question 3). Every reviewable node has filed for every pass. There is no new call from the agent. |
-| RP11 | **The finish raises one Notice**, "Review R2 finished…", with View. During a run, the per-filing "View it now?" notices are held and replaced by that one (question 6). |
+| RP10 | **"Finished" is inferred from the filings** (question 3): every reviewable node is checked (RP2), so each has at least one finding or mark. There is no new call from the agent. |
+| RP11 | **One Notice replaces the per-filing ones.** During a run, the per-filing "View it now?" notices are held (question 6). They are let go as one Notice, with View, when the run finishes ("Review R2 finished…"), goes quiet, or is cancelled, so findings that arrived are never left unannounced. |
 | RP12 | **The stored word stays "withdrawn"** in review reports and the Markdown export, so the file format stays stable. The interface says "cancelled" (question 5). |
 | RP13 | **The Ask dialog gets a (?)** saying a review takes about 2–3 minutes a claim on the user's own subscription (question 8). |
 | RP14 | **Not now: the window or taskbar title** ("3/5"). Revisit after using step 1 (question 4). |
@@ -101,6 +114,8 @@ Rejected, with reasons:
 | Review {id} / {checked} of {total} checked | レビュー {id} / {total} 件中 {checked} 件を確認済み |
 | agent quiet {minutes} min | エージェントから {minutes} 分間応答なし |
 | Review {id}: agents are off | レビュー {id}：エージェントがオフです |
+| Review {id}: agents can't connect | レビュー {id}：エージェントが接続できません |
+| Review {id}: pairing lost | レビュー {id}：ペアリングが切れました |
 | Review {id} finished: {checked} of {total} checked | レビュー {id} 完了：{total} 件中 {checked} 件を確認済み |
 | Checking {node} | {node} を確認中 |
 | Being checked | 確認中 |
@@ -122,7 +137,7 @@ The status bar, in its right-hand group:
 waiting       | Review R2: waiting for your agent                 | Agent: … | Zoom 82% |
 in progress   | Review R2  [######....]  3 of 5 checked           | Agent: Claude Code | Zoom 82% |
 quiet         | ! Review R2: 3 of 5 checked, agent quiet 4 min    | Zoom 82% |
-disconnected  | ! Review R2: agents are off                       | Zoom 82% |
+disconnected  | ! Review R2: agents are off (or: agents can't connect, pairing lost) | Zoom 82% |
 done          | Review R2 finished: 5 of 5 checked                | Zoom 82% |
 ```
 
@@ -165,7 +180,7 @@ The canvas, at the corner of a requested node (step 2):
 ## The goals
 
 - [ ] **Step 1: seeing it, and cancelling it.**
-  - RP1 to RP6, RP8, RP10 to RP13, built in desktop and web.
+  - RP1 to RP13, built in desktop and web.
   - Waiting and quiet are inferred from the calls the page already hears.
   - Tests:
     - RP2's count;
@@ -189,7 +204,7 @@ The canvas, at the corner of a requested node (step 2):
 - The two-minute quiet threshold (`CONNECTED_FOR`). In the live-review runs,
   passes take about 30–45 s, but a slow pass could cross it.
 - That an agent stops on the refusal code.
-- That pass reviewers share one af-mcp session in every client.
+- That pass reviewers share one af-mcp session in every client. RP6 does not depend on it; RP8 does.
 - That "all passes filed" means finished. A pass can file a second finding
   after its first, so done may be said a few seconds early. Late filings are
   still taken.
