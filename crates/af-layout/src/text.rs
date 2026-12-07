@@ -9,9 +9,9 @@
 //! canvas spike; the browser build's text-width check (goal G7) confirms it
 //! against these faces.
 
-use rustybuzz::ttf_parser::Tag;
-use rustybuzz::{Face, Feature, UnicodeBuffer};
+use harfrust::{Buffer, Feature, GlyphId, ShapeOptions, ShaperFont, Tag};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 
@@ -157,11 +157,35 @@ pub struct FontError {
 }
 
 /// The five faces, as bytes the shell hands in: whole TrueType or OpenType
-/// files, not woff2.
-#[derive(Clone, Debug)]
+/// files, not woff2. Each is read once, here; a clone shares the bytes and
+/// what the shaper has read of them.
+#[derive(Clone)]
 pub struct Fonts {
     /// In the order of the `*_REGULAR` and `*_SEMIBOLD` indices.
-    faces: [Vec<u8>; 5],
+    faces: [harfrust::Font; 5],
+    /// The files the faces are read from, in the same order.
+    bytes: [Arc<Vec<u8>>; 5],
+}
+
+impl std::fmt::Debug for Fonts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let sizes = self.bytes.each_ref().map(|bytes| bytes.len());
+        f.debug_struct("Fonts").field("bytes", &sizes).finish()
+    }
+}
+
+/// `bytes` read as a face the shaper can use: a font file with the tables
+/// text is measured with, `head`, `hhea` and `maxp`, and units per em from
+/// 16 to 16384, as the shaper before `harfrust` required (#687). `read-fonts`
+/// would measure a face with other units per em as if it had 1000.
+fn read_face(bytes: &Arc<Vec<u8>>) -> Option<harfrust::Font> {
+    let blob: Arc<dyn AsRef<[u8]> + Send + Sync> = bytes.clone();
+    let font = harfrust::Font::new(harfrust::font::Blob::from(blob), 0)?;
+    let metrics = font.metrics();
+    let readable = (16..=16384).contains(&metrics.raw_units_per_em)
+        && metrics.hhea_line.is_some()
+        && metrics.num_glyphs > 0;
+    readable.then_some(font)
 }
 
 impl Fonts {
@@ -177,31 +201,27 @@ impl Fonts {
         japanese_semibold: Vec<u8>,
         mono_regular: Vec<u8>,
     ) -> Result<Self, FontError> {
-        let faces = [
+        let bytes = [
             sans_regular,
             sans_semibold,
             japanese_regular,
             japanese_semibold,
             mono_regular,
-        ];
-        let names = [
-            FaceName::SansRegular,
-            FaceName::SansSemiBold,
-            FaceName::JapaneseRegular,
-            FaceName::JapaneseSemiBold,
-            FaceName::MonoRegular,
-        ];
-        for (bytes, face) in faces.iter().zip(names) {
-            if Face::from_slice(bytes, 0).is_none() {
-                return Err(FontError { face });
-            }
-        }
-        Ok(Self { faces })
+        ]
+        .map(Arc::new);
+        // `FaceName::ALL` is in the order of the files.
+        let read = |index: usize| {
+            read_face(&bytes[index]).ok_or(FontError {
+                face: FaceName::ALL[index],
+            })
+        };
+        let faces = [read(0)?, read(1)?, read(2)?, read(3)?, read(4)?];
+        Ok(Self { faces, bytes })
     }
 
     /// The file of `face`, as it was handed in.
     pub fn bytes(&self, face: FaceName) -> &[u8] {
-        &self.faces[face.index()]
+        &self.bytes[face.index()]
     }
 }
 
@@ -212,34 +232,42 @@ pub struct Line {
     pub width: f32,
 }
 
-/// The faces parsed for one layout.
+/// The faces made ready for one layout's shaping.
 pub(crate) struct Shaper<'a> {
     /// In the order of the `*_REGULAR` and `*_SEMIBOLD` indices.
-    faces: [Face<'a>; 5],
+    faces: [ShaperFont<'a, 'static>; 5],
 }
 
 impl<'a> Shaper<'a> {
     pub(crate) fn new(fonts: &'a Fonts) -> Self {
-        // `Fonts::new` checked that every face parses.
-        let parse = |bytes: &'a Vec<u8>| match Face::from_slice(bytes, 0) {
-            Some(face) => face,
-            None => unreachable!("Fonts::new checked that the face parses"),
-        };
         Self {
-            faces: fonts.faces.each_ref().map(parse),
+            faces: fonts.faces.each_ref().map(ShaperFont::new),
         }
     }
 
     /// The Latin face's ascent and descent, in units of the size, which set
-    /// a line's baseline. Plex Mono's are the same (DATUM decision 0027), so
-    /// an identifier and a name share a baseline.
+    /// a line's baseline: the typographic line where the face asks for it,
+    /// else `hhea`'s. Plex Mono's are the same (DATUM decision 0027), so an
+    /// identifier and a name share a baseline.
     pub(crate) fn ascent_descent(&self) -> (f32, f32) {
         let face = &self.faces[SANS_REGULAR];
-        let units = (face.units_per_em() as f32).max(1.0);
-        (
-            f32::from(face.ascender()) / units,
-            f32::from(face.descender()).abs() / units,
-        )
+        let units = f32::from(face.units_per_em()).max(1.0);
+        // `Fonts::new` checked that the face has `hhea`, so it has a line.
+        let line = face.metrics().h_line();
+        debug_assert!(line.is_some(), "a face without a line");
+        line.map_or((0.0, 0.0), |line| {
+            (
+                line.ascender.to_f64() as f32 / units,
+                line.descender.to_f64().abs() as f32 / units,
+            )
+        })
+    }
+
+    /// The glyph `face` maps `c` to, if it has one.
+    fn glyph(&self, face: usize, c: char) -> Option<u16> {
+        self.faces[face]
+            .nominal_glyph(u32::from(c))
+            .map(|glyph| glyph.to_u32() as u16)
     }
 
     /// The first face of `font`'s stack that has a glyph for `c`, else the
@@ -249,7 +277,7 @@ impl<'a> Shaper<'a> {
         stack
             .iter()
             .copied()
-            .find(|&face| self.faces[face].glyph_index(c).is_some())
+            .find(|&face| self.glyph(face, c).is_some())
             .unwrap_or(stack[0])
     }
 
@@ -290,14 +318,23 @@ impl<'a> Shaper<'a> {
         }
     }
 
-    fn shape(&self, run: &str, (face, kana): (usize, bool)) -> rustybuzz::GlyphBuffer {
-        let face = &self.faces[face];
-        let mut buffer = UnicodeBuffer::new();
+    /// `run` shaped in its face, in the face's units.
+    fn shape(&self, run: &str, (face, kana): (usize, bool)) -> Buffer {
+        let mut buffer = Buffer::new();
         buffer.push_str(run);
         buffer.guess_segment_properties();
-        let no_kern = [Feature::new(Tag::from_bytes(b"kern"), 0, ..)];
+        let no_kern = [Feature::new(Tag::new(b"kern"), 0, ..)];
         let features: &[Feature] = if kana { &no_kern } else { &[] };
-        rustybuzz::shape(face, features, buffer)
+        let options = ShapeOptions::new().features(features);
+        // Shaping refuses only a buffer shaped already or without a
+        // direction, and this one is neither. Were it refused, a test fails
+        // here; a release build measures the run as nothing.
+        let shaped = harfrust::shape(&self.faces[face], &mut buffer, options);
+        debug_assert!(shaped.is_ok(), "shaping refused: {shaped:?}");
+        if shaped.is_err() {
+            buffer.clear();
+        }
+        buffer
     }
 
     fn run_width(&self, run: &str, key: (usize, bool), size: f32) -> f32 {
@@ -307,7 +344,7 @@ impl<'a> Shaper<'a> {
             .iter()
             .map(|position| i64::from(position.x_advance))
             .sum();
-        let units = (self.faces[key.0].units_per_em() as f32).max(1.0);
+        let units = f32::from(self.faces[key.0].units_per_em()).max(1.0);
         advance as f32 * size / units
     }
 
@@ -325,7 +362,7 @@ impl<'a> Shaper<'a> {
             // The run's characters by their byte offset, which a glyph's
             // cluster names.
             let chars: Vec<(usize, char)> = run.char_indices().collect();
-            let mapped = |c: char| face.glyph_index(c).map(|glyph| glyph.0);
+            let mapped = |c: char| self.glyph(key.0, c);
             for &(_, c) in &chars {
                 match mapped(c) {
                     Some(glyph) => {
@@ -378,9 +415,7 @@ impl<'a> Shaper<'a> {
                     used.complex = true;
                 }
                 let glyph = info.glyph_id as u16;
-                let own = face
-                    .glyph_hor_advance(rustybuzz::ttf_parser::GlyphId(glyph))
-                    .map_or(0, i32::from);
+                let own = face.glyph_h_advance(GlyphId::new(u32::from(glyph)));
                 let added = position.x_advance - own;
                 match infos.get(index + 1) {
                     Some(next) => {
@@ -583,7 +618,7 @@ fn is_kana(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Font, Fonts, Shaper};
+    use super::{FaceName, Font, FontError, Fonts, Shaper};
 
     fn fonts() -> Fonts {
         let read = |name: &str| {
@@ -600,6 +635,67 @@ mod tests {
             Ok(fonts) => fonts,
             Err(error) => panic!("setup: {error:?}"),
         }
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_face_with_its_metrics_is_refused_by_name() {
+        let read = |name: &str| {
+            let path = format!("{}/../../testdata/fonts/{name}", env!("CARGO_MANIFEST_DIR"));
+            std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+        };
+        let sans = read("IBMPlexSans-Regular.ttf");
+        // The same face without `hhea`: its table record renamed.
+        let mut no_hhea = sans.clone();
+        let tables = usize::from(u16::from_be_bytes([no_hhea[4], no_hhea[5]]));
+        let record = (0..tables)
+            .map(|index| 12 + 16 * index)
+            .find(|&at| &no_hhea[at..at + 4] == b"hhea")
+            .unwrap_or_else(|| panic!("setup: no hhea"));
+        no_hhea[record..record + 4].copy_from_slice(b"hhex");
+        // The same face with 20000 units per em, which `head` allows no
+        // face: `head`'s offset in its record, then the field at 18.
+        let mut too_many_units = sans.clone();
+        let head = (0..tables)
+            .map(|index| 12 + 16 * index)
+            .find(|&at| &too_many_units[at..at + 4] == b"head")
+            .unwrap_or_else(|| panic!("setup: no head"));
+        let offset = u32::from_be_bytes([
+            too_many_units[head + 8],
+            too_many_units[head + 9],
+            too_many_units[head + 10],
+            too_many_units[head + 11],
+        ]) as usize;
+        too_many_units[offset + 18..offset + 20].copy_from_slice(&20000u16.to_be_bytes());
+        let fonts = |japanese_semibold: Vec<u8>, mono: Vec<u8>| {
+            Fonts::new(
+                sans.clone(),
+                read("IBMPlexSans-SemiBold.ttf"),
+                read("AFTestSansJP-Regular.ttf"),
+                japanese_semibold,
+                mono,
+            )
+        };
+        let mono = read("IBMPlexMono-Regular.ttf");
+        let japanese = read("AFTestSansJP-SemiBold.ttf");
+        assert!(fonts(japanese.clone(), mono.clone()).is_ok());
+        assert_eq!(
+            fonts(b"not a font".to_vec(), mono).err(),
+            Some(FontError {
+                face: FaceName::JapaneseSemiBold
+            })
+        );
+        assert_eq!(
+            fonts(japanese.clone(), no_hhea).err(),
+            Some(FontError {
+                face: FaceName::MonoRegular
+            })
+        );
+        assert_eq!(
+            fonts(japanese, too_many_units).err(),
+            Some(FontError {
+                face: FaceName::MonoRegular
+            })
+        );
     }
 
     #[test]

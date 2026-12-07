@@ -9,16 +9,6 @@
 # Rust.
 
 [[IgnoredVulns]]
-id = "RUSTSEC-2026-0206"
-ignoreUntil = 2027-03-31
-reason = "rustybuzz unmaintained, no known vulnerability; af-layout shapes text with fonts the application ships. Replacement: #687"
-
-[[IgnoredVulns]]
-id = "RUSTSEC-2026-0192"
-ignoreUntil = 2027-03-31
-reason = "ttf-parser unmaintained, no known vulnerability; rustybuzz's font parser, fonts the application ships. Replacement: #687"
-
-[[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-03-31
 reason = "chrono unmaintained: in Cargo.lock as an optional dependency no crate enables (cargo tree -i chrono --target all -e all prints nothing); af-mcp leaves rmcp's chrono out on purpose"

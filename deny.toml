@@ -15,12 +15,7 @@ version = 2
 yanked = "deny"
 unmaintained = "workspace"
 unsound = "workspace"
-ignore = [
-    # rustybuzz is unmaintained; no vulnerability is known. af-layout shapes
-    # the case's text with fonts the application ships, so it reads no font
-    # from a case. Moving to harfrust: issue #687.
-    { id = "RUSTSEC-2026-0206", reason = "unmaintained, no known vulnerability; replacement tracked in #687" },
-]
+ignore = []
 
 [licenses]
 version = 2
