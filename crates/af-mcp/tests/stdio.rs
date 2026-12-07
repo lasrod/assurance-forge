@@ -3,8 +3,8 @@
 //! allowed folders and the ways out of them refused, a case opened, a
 //! finding filed and saved as the report beside it, which the core reads
 //! back, a changed report not written over, the resources and prompts, and
-//! a pass reviewer not reading what the other passes of its review filed
-//! (MF17).
+//! a pass reviewer not reading what the other passes of its review filed,
+//! until that review is saved or a new request starts (MF17).
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
@@ -826,6 +826,82 @@ fn in_the_application_another_session_reads_a_sessions_findings_as_history() {
     let element = later.answered("element", json!({ "id": "G3" }));
     assert_eq!(element_findings(&element), ["F1"]);
     drop((client, later, app));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A review ends when it is saved (MF17, decided by the user on 7 December
+/// 2026): after `save_review`, a second review in the same session reads
+/// the first's findings as prior findings, the real-client run's "same
+/// conversation"; its own passes still do not read each other's.
+#[test]
+fn after_save_review_a_review_in_the_same_session_reads_the_saved_findings() {
+    let folder = scratch("saved-review-ends", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let first = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&first), Vec::<String>::new());
+    assert_eq!(file_in_pass(&mut client, &first, 0, "Found first."), "F1");
+    let next = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&next), Vec::<String>::new(), "{next}");
+    client.answered("save_review", json!({}));
+    // The second review, in the same session.
+    let again = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&again), ["F1"], "{again}");
+    let element = client.answered("element", json!({ "id": "G3" }));
+    assert_eq!(element_findings(&element), ["F1"], "{element}");
+    assert_eq!(file_in_pass(&mut client, &again, 0, "Found again."), "F2");
+    let sibling = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&sibling), ["F1"], "{sibling}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// In the application, a review ends when a new review request starts, and
+/// a finding a person resolved or edited is a prior finding at once (MF17,
+/// decided by the user on 7 December 2026), in the same af-mcp session.
+#[test]
+fn in_the_application_a_new_request_or_a_persons_resolve_makes_findings_prior() {
+    let dir = instances("review-ends");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("review-ends-application", &[]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let core = || {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let ask = |core: &mut af_api::Core| {
+        assert!(matches!(
+            core.ask_review(
+                af_api::contract::ReviewScope::Element,
+                vec!["G3".to_owned()],
+                None,
+                1.0,
+            ),
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+    };
+    ask(&mut core());
+    let first = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(first["of"]["mode"], "application", "{first}");
+    assert_eq!(file_in_pass(&mut client, &first, 0, "For R1."), "F1");
+    let next = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&next), Vec::<String>::new(), "{next}");
+    // The user asks again: R2 starts, and R1's review ended.
+    ask(&mut core());
+    let r2 = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&r2), ["F1"], "{r2}");
+    assert_eq!(file_in_pass(&mut client, &r2, 0, "For R2."), "F2");
+    let sibling = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&sibling), ["F1"], "{sibling}");
+    // The user resolves R2's F2 while the review is under way.
+    assert!(matches!(
+        core().resolve_finding("F2", Some("Ada"), None, 2.0),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let resolved = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&resolved), ["F1", "F2"], "{resolved}");
+    drop((client, app));
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&folder);
 }

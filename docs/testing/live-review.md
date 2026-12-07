@@ -40,8 +40,10 @@ Four things need a fix or a decision. The first is fixed here; the others are is
    skill, with a check in `xtask`, and re-run once (below).
 2. **A pass reviewer sees what the other passes filed** (#804). The packet's
    `CHANGE_HISTORY` lists the same review's findings as `prior_findings`.
-   Since fixed: what an af-mcp session filed is left out of what it reads
-   (MF17 in `ARCHITECTURE.md`), and re-run once ([below](#isolation)).
+   Since fixed: what an af-mcp session filed in the review it is doing is
+   left out of what it reads, until that review is saved or a new request
+   starts (MF17 in `ARCHITECTURE.md`, #815), and re-run
+   ([below](#isolation)).
 3. **A confidence claim's packet does not say what it qualifies** (#805). An
    ACP's goal was reviewed as if it had no parent.
 4. **af-mcp on a file reads every case in English** (#806). A Japanese user
