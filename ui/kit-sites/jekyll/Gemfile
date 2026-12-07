@@ -1,0 +1,4 @@
+# A minimal Jekyll site for the website kit's snippet (../sites.mjs, issue #791).
+source "https://rubygems.org"
+
+gem "jekyll", "4.4.1"

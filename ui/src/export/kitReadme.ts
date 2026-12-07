@@ -9,22 +9,67 @@
 
 import type { Language } from '../i18n/messages';
 
-/** The snippets, the same in every language: code, not words. */
-const SNIPPETS = {
-  element: '<af-diagram src="../af/{data}"></af-diagram>',
-  plain: '<script type="module" src="../af/{script}"></script>\n  <af-diagram id="case" src="../af/{data}"></af-diagram>',
-  mkdocs:
-    'mkdocs.yml:\n    extra_javascript:\n      - path: af/{script}\n        type: module\n  docs/guide/case.md (served at guide/case/):\n    <af-diagram src="../../af/{data}"></af-diagram>',
-  docusaurus:
-    "the kit in static/af/; in docusaurus.config.js, with the site's own baseUrl:\n    const baseUrl = '/';\n    export default {baseUrl, scripts: [{src: baseUrl + 'af/{script}', type: 'module'}], ...};\n  a page (.mdx):\n    import useBaseUrl from '@docusaurus/useBaseUrl';\n    <af-diagram src={useBaseUrl('/af/{data}')}></af-diagram>",
-  sphinx:
-    'conf.py:\n    html_static_path = ["_static"]\n    html_js_files = [("af/{script}", {"type": "module"})]\n  guide/case.rst:\n    .. raw:: html\n\n       <af-diagram src="../_static/af/{data}"></af-diagram>',
-  hugo: 'layouts/shortcodes/af-diagram.html: copy the kit\'s\n  a page:\n    {{< af-diagram src="af/{data}" >}}',
-  antora:
-    'supplemental UI: af/{script}, with af-diagram-1.css and the .woff2 files beside it, loaded by a head partial\n  the data as an attachment of the module, then in a page at its root:\n    ++++\n    <af-diagram src="_attachments/{data}"></af-diagram>\n    ++++',
-  jekyll:
-    "a layout:\n    <script type=\"module\" src=\"{{ '/af/{script}' | relative_url }}\"></script>\n  a page:\n    <af-diagram src=\"{{ '/af/{data}' | relative_url }}\"></af-diagram>",
+/** The element alone, as the README's list of attributes shows it. */
+const ELEMENT = '<af-diagram src="../af/{data}"></af-diagram>';
+
+/**
+ * A piece of a system's snippet: where it goes, then its code, line by line.
+ * A piece without code is a step said in its `where` alone.
+ */
+export interface SnippetPart {
+  where: string;
+  code?: readonly string[];
+}
+
+export type KitSystem = 'plain' | 'mkdocs' | 'docusaurus' | 'sphinx' | 'hugo' | 'antora' | 'jekyll';
+
+/**
+ * Each system's snippet, the same in every language: code, not words. The
+ * user guide shows the same code (a test checks it), and the Website kit
+ * workflow builds a site with each, served under a prefix, and opens it
+ * (ui/kit-sites/sites.mjs, issue #791).
+ */
+export const SNIPPETS: Record<KitSystem, readonly SnippetPart[]> = {
+  plain: [{ where: '', code: ['<script type="module" src="../af/{script}"></script>', '<af-diagram id="case" src="../af/{data}"></af-diagram>'] }],
+  mkdocs: [
+    { where: 'mkdocs.yml', code: ['extra_javascript:', '  - path: af/{script}', '    type: module'] },
+    { where: 'docs/guide/case.md (served at guide/case/)', code: ['<af-diagram src="../../af/{data}"></af-diagram>'] },
+  ],
+  docusaurus: [
+    {
+      where: "the kit in static/af/; in docusaurus.config.js, with the site's own baseUrl",
+      code: ["const baseUrl = '/';", '', 'export default {', '  baseUrl,', "  scripts: [{src: baseUrl + 'af/{script}', type: 'module'}],", '  // the rest of the configuration', '};'],
+    },
+    { where: 'a page (.mdx)', code: ["import useBaseUrl from '@docusaurus/useBaseUrl';", '', "<af-diagram src={useBaseUrl('/af/{data}')}></af-diagram>"] },
+  ],
+  sphinx: [
+    { where: 'the kit in _static/af/; conf.py', code: ['html_static_path = ["_static"]', 'html_js_files = [("af/{script}", {"type": "module"})]'] },
+    { where: 'guide/case.rst', code: ['.. raw:: html', '', '   <af-diagram src="../_static/af/{data}"></af-diagram>'] },
+  ],
+  hugo: [
+    { where: "layouts/shortcodes/af-diagram.html: copy the kit's; the rest of the kit in static/af/" },
+    { where: 'a page', code: ['{{< af-diagram src="af/{data}" >}}'] },
+  ],
+  antora: [
+    { where: 'the playbook', code: ['ui:', '  supplemental_files: ./supplemental-ui'] },
+    { where: "supplemental-ui/af/: the kit's {script}, af-diagram-1.css and .woff2 files" },
+    { where: 'supplemental-ui/partials/head-meta.hbs', code: ['<script type="module" src="{{{uiRootPath}}}/af/{script}"></script>'] },
+    { where: "the data in the module's attachments/; a page in its pages/", code: ['++++', '<af-diagram src="_attachments/{data}"></af-diagram>', '++++'] },
+  ],
+  jekyll: [
+    { where: 'a layout', code: ['<script type="module" src="{{ \'/af/{script}\' | relative_url }}"></script>'] },
+    { where: 'a page', code: ['<af-diagram src="{{ \'/af/{data}\' | relative_url }}"></af-diagram>'] },
+  ],
 };
+
+/** A system's snippet as README.txt shows it, under the system's name. */
+function shown(parts: readonly SnippetPart[]): string[] {
+  return parts.flatMap(({ where, code }) => {
+    if (code === undefined) return [`  ${where}`];
+    const indent = where === '' ? '  ' : '    ';
+    return [...(where === '' ? [] : [`  ${where}:`]), ...code.map((line) => (line ? `${indent}${line}` : ''))];
+  });
+}
 
 interface Words {
   heading: string;
@@ -160,7 +205,7 @@ export function kitReadme(language: Language): string {
     '',
     w.attributes,
     '-'.repeat([...w.attributes].length),
-    `  ${SNIPPETS.element}`,
+    `  ${ELEMENT}`,
     '',
     `  src        ${w.src}`,
     `  id         ${w.id}`,
@@ -180,25 +225,25 @@ export function kitReadme(language: Language): string {
     '-'.repeat([...w.systems].length),
     '',
     w.plain,
-    `  ${SNIPPETS.plain}`,
+    ...shown(SNIPPETS.plain),
     '',
     'MkDocs (Material)',
-    `  ${SNIPPETS.mkdocs}`,
+    ...shown(SNIPPETS.mkdocs),
     '',
     'Docusaurus',
-    `  ${SNIPPETS.docusaurus}`,
+    ...shown(SNIPPETS.docusaurus),
     '',
     'Sphinx, Read the Docs',
-    `  ${SNIPPETS.sphinx}`,
+    ...shown(SNIPPETS.sphinx),
     '',
     w.hugo,
-    `  ${SNIPPETS.hugo}`,
+    ...shown(SNIPPETS.hugo),
     '',
     'Antora',
-    `  ${SNIPPETS.antora}`,
+    ...shown(SNIPPETS.antora),
     '',
     'GitHub Pages (Jekyll)',
-    `  ${SNIPPETS.jekyll}`,
+    ...shown(SNIPPETS.jekyll),
     '',
   ];
   return lines.join('\n');

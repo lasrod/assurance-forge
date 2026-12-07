@@ -1,0 +1,9 @@
+{
+  "name": "assurance-forge-kit-site-antora",
+  "private": true,
+  "description": "A minimal Antora site for the website kit's snippet (../sites.mjs, issue #791).",
+  "dependencies": {
+    "@antora/cli": "3.2.3",
+    "@antora/site-generator": "3.2.3"
+  }
+}

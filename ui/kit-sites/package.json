@@ -1,0 +1,12 @@
+{
+  "name": "assurance-forge-kit-sites",
+  "private": true,
+  "type": "module",
+  "description": "Each documentation system's snippet from the website kit's README, built and opened in Chromium (sites.mjs, issue #791). Playwright is the version ui/package.json pins.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}
