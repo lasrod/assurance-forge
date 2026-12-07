@@ -2566,9 +2566,11 @@ const ACP_ALONE_STEPS: usize = 24;
 /// another ACP, goes where it does not (#754): beside the square on its
 /// other side, above or below it, or at one of its corners, then with the
 /// square moved along its line, a step at a time, towards the arrowhead
-/// first. A square that another line crosses, as where lines from one node
-/// share a stem, is moved along its line the same way (#809); where no
-/// place on its own line only has a clear label, it is placed as before.
+/// first. A square that another relationship's line crosses, as where lines
+/// from one node share a stem, is moved along its line the same way (#809);
+/// where no place on its own line only has a clear label, it takes one whose
+/// label a line crosses, and only where there is none either is it placed
+/// as before.
 fn place_acps(
     view: &View,
     nodes: &[DiagramNode],
@@ -2739,10 +2741,14 @@ fn place_acps(
             balls,
         };
         // The first square on its own line only with a clear place for its
-        // label; failing that, as before #809, the first square, crossed or
-        // not, a few steps at most from where it is drawn, with one. Where
-        // it is drawn, the label first where it is drawn too.
-        let place = |alone: bool, steps: usize| {
+        // label. Failing that, the first on its own line only with a place
+        // for its label that a line may cross but that covers no node or
+        // mark: a square on lines it is not about would say it is about
+        // them, a line under its label says nothing (#809). Failing that, as
+        // before #809, the first square, crossed or not, a few steps at most
+        // from where it is drawn, with a clear place for its label. Where it
+        // is drawn, the label first where it is drawn too.
+        let place = |alone: bool, steps: usize, lines: bool| {
             squares
                 .iter()
                 .filter(|(step, _)| *step <= steps)
@@ -2752,12 +2758,13 @@ fn place_acps(
                     drawn
                         .into_iter()
                         .chain(around(placed))
-                        .find(|(label, elsewhere)| taken.label_clear(label, *elsewhere))
+                        .find(|(label, elsewhere)| taken.label_clear(label, *elsewhere, lines))
                         .map(|(label, _)| (placed, label))
                 })
         };
-        let (square, label) = place(true, ACP_ALONE_STEPS)
-            .or_else(|| place(false, ACP_STEPS))
+        let (square, label) = place(true, ACP_ALONE_STEPS, true)
+            .or_else(|| place(true, ACP_ALONE_STEPS, false))
+            .or_else(|| place(false, ACP_STEPS, true))
             .unwrap_or((square, preferred));
         let drawn = Rect {
             x: label.x,
@@ -2835,24 +2842,23 @@ impl Taken<'_> {
                 .any(|acp| area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box()))
     }
 
-    /// Whether a line runs inside `area`: of every edge but `except`.
+    /// Whether a line runs inside `area`: of every edge but those of the
+    /// relationship `except` draws, which a point's square marks together
+    /// where they share a stem (#809).
     fn crossed(&self, area: &Rect, except: Option<usize>) -> bool {
-        self.edges
-            .iter()
-            .zip(self.lines)
-            .enumerate()
-            .any(|(index, (edge, line))| {
-                Some(index) != except
-                    && edge.bounds.overlaps(area)
-                    && crate::check::crosses(line, area)
-            })
+        let own = except.map(|index| self.edges[index].relationship.as_str());
+        self.edges.iter().zip(self.lines).any(|(edge, line)| {
+            Some(edge.relationship.as_str()) != own
+                && edge.bounds.overlaps(area)
+                && crate::check::crosses(line, area)
+        })
     }
 
     /// Whether an ACP's label, with [`ACP_CLEAR`] around it, crosses no
-    /// line, its own included, and covers no node; and, without it, no ACP
-    /// or ball; put
-    /// `elsewhere` than where it is drawn, nor where a ball's label may go.
-    fn label_clear(&self, label: &TextLine, elsewhere: bool) -> bool {
+    /// line, its own included, unless `lines` is false, and covers no
+    /// node; and, without it, no ACP or ball; put `elsewhere` than where it
+    /// is drawn, nor where a ball's label may go.
+    fn label_clear(&self, label: &TextLine, elsewhere: bool, lines: bool) -> bool {
         let rough = label.rough_box();
         let area = Rect {
             x: rough.x - ACP_CLEAR,
@@ -2864,7 +2870,7 @@ impl Taken<'_> {
         // point's label a line height below the first's is clear of it.
         !self.nodes.iter().any(|node| node.covered_by(&area))
             && !self.over_mark(&rough, elsewhere)
-            && !self.crossed(&area, None)
+            && !(lines && self.crossed(&area, None))
     }
 
     /// Whether an ACP's square on the line of `edges[own]` covers no ACP
@@ -3004,12 +3010,6 @@ fn place_balls(
             let height = (ascent + descent) * size;
             // Where the label goes, and where it would go on the other side.
             let sides = ball_label_sides(&edge.points, width, height);
-            // Over no node and no assurance claim point on any line (placed
-            // before the balls).
-            let clear = |rect: &Rect| {
-                !nodes.iter().any(|node| node.covered_by(rect))
-                    && !acps.iter().any(|acp| rect.overlaps(acp))
-            };
             let label_at = |rect: &Rect| TextLine {
                 text: text.clone(),
                 role: TextRole::Multiplicity,
@@ -3019,8 +3019,14 @@ fn place_balls(
                 size,
                 weight: font.weight(),
             };
-            // And under no line, its own included (#809), measured on the
-            // box the check measures.
+            // Over no node and no assurance claim point on any line (placed
+            // before the balls), measured on the box the check measures.
+            let clear = |rect: &Rect| {
+                let rough = label_at(rect).rough_box();
+                !nodes.iter().any(|node| node.covered_by(&rough))
+                    && !acps.iter().any(|acp| rough.overlaps(acp))
+            };
+            // And under no line, its own included (#809).
             let uncrossed = |rect: &Rect| {
                 let rough = label_at(rect).rough_box();
                 !lines.iter().any(|(bounds, line)| {
@@ -3257,13 +3263,13 @@ mod tests {
         assert!(!taken.square_clear(&on_ball, 0, false, true));
         assert!(!taken.square_clear(&on_ball, 0, true, true));
         // A label over the ball, or across its own line: not clear.
-        assert!(!taken.label_clear(&label(90.0, 110.0), false));
-        assert!(!taken.label_clear(&label(-10.0, 39.0), false));
-        assert!(taken.label_clear(&label(14.0, 39.0), false));
+        assert!(!taken.label_clear(&label(90.0, 110.0), false, true));
+        assert!(!taken.label_clear(&label(-10.0, 39.0), false, true));
+        assert!(taken.label_clear(&label(14.0, 39.0), false, true));
         // Where a ball's label may go: clear where it is drawn, not
         // elsewhere; for a moved square, not either.
-        assert!(taken.label_clear(&label(60.0, 72.0), false));
-        assert!(!taken.label_clear(&label(60.0, 72.0), true));
+        assert!(taken.label_clear(&label(60.0, 72.0), false, true));
+        assert!(!taken.label_clear(&label(60.0, 72.0), true, true));
         let on_label = Rect {
             x: 65.0,
             y: 62.0,

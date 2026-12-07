@@ -57,10 +57,10 @@ pub struct AcpLabelOverlap {
     pub other: String,
 }
 
-/// An assurance claim point's square (E11) crossed by another line than its
-/// own: drawn where the line of another relationship, or another line of
-/// its own, runs, as where lines from one node share a stem, it marks that
-/// line too.
+/// An assurance claim point's square (E11) crossed by the line of another
+/// relationship: drawn where that line runs, as where lines from one node
+/// share a stem, it marks that relationship too. The lines of its own
+/// relationship, which it is about, may run through it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AcpSquareOverlap {
     /// The SACM id of the confidence `Claim` of the assurance claim point.
@@ -150,7 +150,8 @@ pub struct Report {
     pub ball_overlaps: Vec<BallOverlap>,
     /// Assurance claim points' labels crossed by a line or over a node.
     pub acp_label_overlaps: Vec<AcpLabelOverlap>,
-    /// Assurance claim points' squares crossed by another line.
+    /// Assurance claim points' squares crossed by another relationship's
+    /// line.
     pub acp_square_overlaps: Vec<AcpSquareOverlap>,
     /// Balls' labels crossed by a line.
     pub ball_label_crossings: Vec<BallLabelCrossing>,
@@ -177,7 +178,7 @@ impl Report {
     /// No overlap, no line through a node, no text outside its shape, no
     /// ball or label over a node or an assurance claim point, no ball's
     /// label crossed by a line, no assurance claim point's label crossed by
-    /// a line or over a node, nor its square crossed by another line, no
+    /// a line or over a node, nor its square by another relationship's, no
     /// public decorator over its node's text or across its outline, no
     /// off-diagram decorator over another node or under a line, and every
     /// reference's tab and to-be-supported-by-contract decorator where
@@ -370,11 +371,15 @@ pub fn check(diagram: &Diagram) -> Report {
             }
         }
     }
-    // Each point's square on its own line only: no other line runs
-    // through it.
+    // Each point's square on its own relationship's lines only: no other
+    // relationship's line runs through it.
     for &(own, acp) in &acps {
-        for (index, (edge, points)) in diagram.edges.iter().zip(&lines).enumerate() {
-            if index != own && edge.bounds.overlaps(&acp.square) && crosses(points, &acp.square) {
+        let relationship = &diagram.edges[own].relationship;
+        for (edge, points) in diagram.edges.iter().zip(&lines) {
+            if edge.relationship != *relationship
+                && edge.bounds.overlaps(&acp.square)
+                && crosses(points, &acp.square)
+            {
                 report.acp_square_overlaps.push(AcpSquareOverlap {
                     claim: acp.claim.clone(),
                     relationship: edge.relationship.clone(),

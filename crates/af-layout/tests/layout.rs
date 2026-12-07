@@ -2410,26 +2410,33 @@ fn acp_on_a_shared_stem() -> View {
         )
     };
     let acp = r#"<taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue>"#;
-    case_view(&[
-        described("Claim", "G1", "", "The braking system is acceptably safe."),
-        described("Claim", "G2", "", "The brake controller is acceptably safe."),
-        described("ArtifactReference", "Sn1", "", "Brake test report."),
-        described("Claim", "ACP1", acp, "The brake tests ran on the released build."),
-        described(
-            "ArtifactReference",
-            "C1",
-            "",
-            "The operating conditions: wet and dry roads, gradients up to twelve percent, loads from empty to the gross vehicle weight, ambient temperatures from minus thirty to plus fifty degrees, and speeds up to the vehicle's maximum, as the vehicle specification, revision four, lists them in its second chapter, with the limits of each and the combinations the hazard analysis found to matter most for stopping distance, brake fade and the wear of the friction material over the service life.",
-        ),
-        element("AssertedContext", "X1", r#" source="C1" target="G1""#),
-        element("AssertedInference", "I1", r#" source="G2" target="G1""#),
-        element(
-            "AssertedEvidence",
-            "E1",
-            r#" source="Sn1" target="G1" metaClaim="ACP1""#,
-        ),
-    ]
-    .concat())
+    case_view(
+        &[
+            described("Claim", "G1", "", "The braking system is acceptably safe."),
+            described(
+                "Claim",
+                "G2",
+                "",
+                "The brake controller is acceptably safe.",
+            ),
+            described("ArtifactReference", "Sn1", "", "Brake test report."),
+            described(
+                "Claim",
+                "ACP1",
+                acp,
+                "The brake tests ran on the released build.",
+            ),
+            described("ArtifactReference", "C1", "", TALL_CONTEXT),
+            element("AssertedContext", "X1", r#" source="C1" target="G1""#),
+            element("AssertedInference", "I1", r#" source="G2" target="G1""#),
+            element(
+                "AssertedEvidence",
+                "E1",
+                r#" source="Sn1" target="G1" metaClaim="ACP1""#,
+            ),
+        ]
+        .concat(),
+    )
 }
 
 /// The point `from_middle` along an edge's points from their midpoint.
@@ -2535,6 +2542,87 @@ fn e11_an_assurance_claim_points_square_with_no_line_near_stays_at_its_lines_mid
     assert!(
         (centre.x - middle.x).abs() < 0.01 && (centre.y - middle.y).abs() < 0.01,
         "{centre:?} is not the midpoint {middle:?}"
+    );
+}
+
+/// The context of `acp_on_a_shared_stem`, tall enough that the lines
+/// below its goal share a long stem.
+const TALL_CONTEXT: &str = "The operating conditions: wet and dry roads, gradients up to twelve percent, loads from empty to the gross vehicle weight, ambient temperatures from minus thirty to plus fifty degrees, and speeds up to the vehicle's maximum, as the vehicle specification, revision four, lists them in its second chapter, with the limits of each and the combinations the hazard analysis found to matter most for stopping distance, brake fade and the wear of the friction material over the service life.";
+
+/// G1 below a tall context, with `body` after it.
+fn below_a_tall_context(body: &str) -> View {
+    case_view(&format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="d_G1"><content><value lang="en" content="The braking system is acceptably safe."/></content></description></argumentElement><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/><description xmi:id="d_C1"><content><value lang="en" content="{TALL_CONTEXT}"/></content></description></argumentElement>{}{body}"#,
+        element("AssertedContext", "X1", r#" source="C1" target="G1""#),
+    ))
+}
+
+/// One relationship's lines share a stem: its assurance claim point stays
+/// on the stem, at its first line's midpoint, about the whole relationship,
+/// and the check finds nothing.
+#[test]
+fn e11_an_assurance_claim_point_on_the_stem_of_its_own_relationships_lines_stays_there() {
+    let acp = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue></argumentElement>"#;
+    let diagram = engine().layout(&below_a_tall_context(&format!(
+        "{}{}{}{acp}{}",
+        element("ArtifactReference", "Sn1", ""),
+        element("ArtifactReference", "Sn2", ""),
+        element("ArtifactReference", "Sn3", ""),
+        element(
+            "AssertedEvidence",
+            "E1",
+            r#" source="Sn1 Sn2 Sn3" target="G1" metaClaim="ACP1""#,
+        ),
+    )));
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let first = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.relationship == "E1" && !edge.acps.is_empty())
+        .unwrap_or_else(|| panic!("setup: no point"));
+    // Setup: the line's midpoint is on the stem its relationship's other
+    // lines share.
+    let stem = first.points[1];
+    let middle = from_midpoint(first, 0.0);
+    assert!(
+        (middle.x - stem.x).abs() < 0.01 && middle.y < stem.y,
+        "setup: {middle:?} {stem:?}"
+    );
+    let centre = first.acps[0].square.centre();
+    assert!(
+        (centre.x - middle.x).abs() < 0.01 && (centre.y - middle.y).abs() < 0.01,
+        "{centre:?} is not the midpoint {middle:?}"
+    );
+}
+
+/// Where no place on its own line has a clear place for its label, the
+/// point keeps off the other lines and lets a line cross its label: a long
+/// identifier on the line straight down to the middle of five goals.
+#[test]
+fn e11_where_no_label_place_is_clear_the_square_still_keeps_off_other_relationships_lines() {
+    let mut body = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue><taggedValue xmi:id="tv_ACP1_id"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="ACP1[BrakeTestConfidenceArgument]"/></content></taggedValue></argumentElement>"#.to_owned();
+    for n in 0..5 {
+        body += &element("Claim", &format!("H{n}"), "");
+        let claim = if n == 2 { r#" metaClaim="ACP1""# } else { "" };
+        body += &element(
+            "AssertedInference",
+            &format!("I{n}"),
+            &format!(r#" source="H{n}" target="G1"{claim}"#),
+        );
+    }
+    let diagram = engine().layout(&below_a_tall_context(&body));
+    let report = check(&diagram);
+    assert_eq!(report.acp_square_overlaps, [], "{report:?}");
+    // Setup: no place for the label is clear of every line.
+    assert!(
+        !report.acp_label_overlaps.is_empty(),
+        "setup: the label found a clear place"
+    );
+    let square = acp_square(&diagram, "G1", "H2");
+    assert!(
+        distance_to_line(first_edge(&diagram, "I2"), square.centre()) < 0.01,
+        "{square:?}"
     );
 }
 
