@@ -226,3 +226,72 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
     assert_eq!(core.outline().expect("open").rows.len(), 8);
     assert!(core.packages().iter().any(|package| package.pattern));
 }
+
+/// A problem inside a pattern package, written there by another tool, is
+/// listed with no repair: the copy is read only (TP14).
+#[test]
+fn a_problem_inside_the_copy_offers_no_repair() {
+    let pattern = sacm::xmi::read(
+        testdata("pattern-use.sacm.xmi").as_bytes(),
+        &sacm::xmi::ReadOptions::default().with_mode(sacm::xmi::Mode::Strict),
+    )
+    .expect("read")
+    .into_document();
+    let made = af_gsn::commands::new_case("Shell case", "Main argument").expect("made");
+    let mut document = made.document;
+    let shown = af_gsn::view::view(&document, "en");
+    let values = vec![("{list}".to_owned(), "the table".to_owned())];
+    let balls = vec![
+        af_gsn::commands::BallAnswer::Optional {
+            element: "A1".to_owned(),
+            included: false,
+        },
+        af_gsn::commands::BallAnswer::Many {
+            element: "G2".to_owned(),
+            instances: vec![vec![("{command}".to_owned(), "open_case".to_owned())]],
+        },
+    ];
+    let used = af_gsn::commands::use_pattern(
+        &mut document,
+        &shown,
+        &af_gsn::commands::PatternUse {
+            pattern: &pattern,
+            goal: Some(&made.goal),
+            package: None,
+            values: &values,
+            balls: &balls,
+            take_statement: false,
+            language: "en",
+        },
+    )
+    .expect("used");
+    let copy = af_gsn::view::pattern_view(&document, &used.copy, "en").expect("the copy");
+    let g3 = copy
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G3")
+        .map(|node| node.id.clone())
+        .expect("the copy's G3");
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateTaggedValue::new(
+            g3.as_str(),
+            sacm::model::LangString::new("assuranceForge.gsn.identifier"),
+            sacm::model::LangString::new("G2"),
+        ),
+    )
+    .expect("tagged");
+    let written =
+        sacm::xmi::write(&document, &sacm::xmi::WriteOptions::default()).expect("written");
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(written.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let problems = core.problems().expect("open").problems;
+    let clash = problems
+        .iter()
+        .find(|problem| problem.code == "AF-GSN-009")
+        .expect("the copy's clash");
+    assert!(clash.repairs.is_empty(), "{:?}", clash.repairs);
+}

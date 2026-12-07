@@ -638,10 +638,11 @@ pub fn use_pattern(
             {
                 return refused(Refusal::PatternGoalSupported);
             }
-            match crate::view::argument_package_of(document, goal) {
-                Some(package) => ElementId::from(package),
-                None => return refused(Refusal::NoPackage),
-            }
+            // As an add under the Goal is refused: by contract (W70), in a
+            // contract module (CA4), in a package that holds modules (MX21).
+            plan(document, view, Target::Node(goal), ElementKind::Goal, None)
+                .map_err(AddError::Refused)?
+                .package
         }
         None => {
             plan(
@@ -928,7 +929,13 @@ pub fn use_pattern(
             if !alive.contains(&target) {
                 continue;
             }
-            let ball = shape.solid(&target);
+            // The line's upper end in the view is the Strategy, when there
+            // is one: a solid ball on the Strategy makes an inference per
+            // instance of it, each with its own premises.
+            let ball = reasoning
+                .as_deref()
+                .and_then(|reasoning| shape.solid(reasoning))
+                .or_else(|| shape.solid(&target));
             let target_rows: Vec<Option<usize>> = match ball {
                 Some(ball) => (0..rows(ball).len()).map(Some).collect(),
                 None => vec![None],
@@ -939,7 +946,8 @@ pub fn use_pattern(
                         .get(node)
                         .into_iter()
                         .flatten()
-                        .filter(|(at, _)| row.is_none() || *at == row)
+                        // A node no ball holds has one instance, for every row.
+                        .filter(|(at, _)| row.is_none() || at.is_none() || *at == row)
                         .map(|(_, id)| id.clone())
                         .collect()
                 };

@@ -118,14 +118,16 @@ pub fn glossary(document: &Document, language: &str) -> Glossary {
         .filter(|element| is_package(element.kind()))
         .map(|package| {
             let (terms, categories) = held_by(document, package, language);
+            let pattern = scope::pattern_package_of(document, package)
+                .map(|pattern| pattern.id().as_str().to_owned());
             Package {
                 id: package.id().as_str().to_owned(),
                 name: name(package),
-                addable: package.kind() == SacmKind::TerminologyPackage,
+                // A pattern package's glossary is read only (TP14).
+                addable: package.kind() == SacmKind::TerminologyPackage && pattern.is_none(),
                 terms,
                 categories,
-                pattern: scope::pattern_package_of(document, package)
-                    .map(|pattern| pattern.id().as_str().to_owned()),
+                pattern,
             }
         })
         .collect();

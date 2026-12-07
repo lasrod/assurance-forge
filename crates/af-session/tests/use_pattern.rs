@@ -210,4 +210,40 @@ fn a_term_of_the_case_goes_into_the_cases_glossary_written_as_a_parameter_is() {
         })
         .expect("the term");
     assert_eq!(pattern_package_id(document, term), None);
+    // The Glossary offers adding to the case's glossary, not the copy's.
+    let glossary = af_terms::glossary(document, "en");
+    for package in &glossary.packages {
+        assert_eq!(package.addable, package.pattern.is_none(), "{}", package.id);
+    }
+    assert!(
+        glossary
+            .packages
+            .iter()
+            .any(|package| package.pattern.is_some())
+    );
+}
+
+/// A use made again on a case that holds the copy already gives as many
+/// ids as it did, none of them the copy's (TP14, AU2): a later command of a
+/// proposal still names its instances.
+#[test]
+fn a_use_gives_the_same_ids_whether_or_not_it_made_the_copy() {
+    let (session, _, _) = used();
+    let first = session.steps()[0].created.clone();
+    // The same use on a case that holds the copy: made from the canvas.
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let mut again = Session::new(made.document, 1);
+    again
+        .run(&use_on(None, &[]), "en")
+        .expect("used")
+        .expect("a change");
+    let record = again
+        .run(&use_on(Some(&made.goal), &["open_case", "save_case"]), "en")
+        .expect("used")
+        .expect("a change");
+    assert_eq!(pattern_packages(again.document()).len(), 1);
+    assert_eq!(record.given.len(), first.len());
+    for id in &record.given {
+        assert_eq!(pattern_package_id(again.document(), id), None, "{id}");
+    }
 }

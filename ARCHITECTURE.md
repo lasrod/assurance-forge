@@ -345,9 +345,9 @@ by `abstractForm` when that is uninstantiated (TP10 to TP13, W81). It is
 one command and one undo step (`Command::UsePattern`), so `propose` takes
 it, carrying the pattern's file text. A pattern package is the pattern's,
 read only: the case's diagram, architecture view, checks and numbering
-count none of it, its terms are a scope of their own, it is checked on its
-own as a pattern file is, and every other command that would change it is
-taken back and refused (AF-EDIT-103). One level of balls is built; a ball
+count none of it, its terms are a scope of their own, the GSN checks run
+on it alone, offering no repair, and every other command that would change
+it is taken back and refused (AF-EDIT-103). One level of balls is built; a ball
 under a solid ball's branch is refused (AF-EDIT-099) until T7.
 
 ### Review findings

@@ -4984,8 +4984,14 @@ pub(crate) fn problem_list(
                     contract::ProblemSeverity::Info
                 }
             };
+            // TP14: a problem inside a pattern package is the pattern's,
+            // which no edit changes, so it offers no repair.
+            let read_only = problem
+                .elements
+                .iter()
+                .any(|id| af_terms::scope::pattern_package_id(document, id).is_some());
             // F1: a GSN problem is its finding, whose repairs the rules say.
-            let finding = (problem.source == af_problems::Source::Gsn)
+            let finding = (problem.source == af_problems::Source::Gsn && !read_only)
                 .then(|| {
                     Rule::ALL
                         .into_iter()

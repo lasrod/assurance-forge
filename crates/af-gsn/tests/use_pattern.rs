@@ -602,3 +602,193 @@ fn a_later_use_is_numbered_counting_nothing_of_the_copy() {
         .expect("the top");
     assert_eq!(top.identifier, "G2");
 }
+
+/// The pattern with its solid ball on the Strategy S1 instead of G2: an
+/// argument per command, each Strategy with its own premises.
+fn ball_on_the_strategy() -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("the fixture");
+    let tag = |id: &str, key: &str, value: &str| {
+        format!(
+            r#"<taggedValue xmi:id="{id}"><key><value content="{key}" /></key><content><value content="{value}" /></content></taggedValue>"#
+        )
+    };
+    let moved = text
+        .replace(
+            &tag(
+                "tv_G2_multiplicity",
+                "assuranceForge.gsn.multiplicity",
+                "many",
+            ),
+            "",
+        )
+        .replace(
+            &tag(
+                "tv_G2_label",
+                "assuranceForge.gsn.multiplicity.label",
+                "ic_G2_label",
+            ),
+            "",
+        )
+        .replace(
+            r#"<name content="OverCommands" />"#,
+            &format!(
+                r#"<name content="OverCommands" />{}"#,
+                tag(
+                    "tv_S1_multiplicity",
+                    "assuranceForge.gsn.multiplicity",
+                    "many"
+                )
+            ),
+        );
+    assert!(
+        !moved.contains("tv_G2_multiplicity") && moved.contains("tv_S1_multiplicity"),
+        "setup"
+    );
+    strict(moved.as_bytes())
+}
+
+#[test]
+fn a_solid_ball_on_a_strategy_makes_an_inference_per_instance() {
+    let pattern = ball_on_the_strategy();
+    let form = pattern_form(&pattern, "en").expect("a form");
+    let solid = form
+        .balls
+        .iter()
+        .find(|ball| ball.kind == MultiplicityKind::Many)
+        .expect("a solid ball");
+    assert_eq!(solid.element, "S1");
+    let columns: Vec<String> = solid.parameters.iter().map(|p| p.token.clone()).collect();
+    let once: Vec<String> = form.parameters.iter().map(|p| p.token.clone()).collect();
+    let row = |command: &str| -> Vec<(String, String)> {
+        columns
+            .iter()
+            .map(|token| {
+                let value = if token == "{command}" {
+                    command
+                } else {
+                    "the command table"
+                };
+                (token.clone(), value.to_owned())
+            })
+            .collect()
+    };
+    let values: Vec<(String, String)> = once
+        .iter()
+        .map(|token| (token.clone(), "the command table".to_owned()))
+        .collect();
+    let balls = [
+        assumption(false),
+        BallAnswer::Many {
+            element: "S1".to_owned(),
+            instances: vec![row("open_case"), row("save_case")],
+        },
+    ];
+    let (mut document, goal) = case();
+    used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let shown = view(&round_trip(&document), "en");
+    let strategies: Vec<&str> = shown
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Strategy)
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(strategies.len(), 2);
+    for strategy in &strategies {
+        // Each Strategy is under G1 and over its own command's Goal.
+        assert!(
+            shown
+                .edges
+                .iter()
+                .any(|edge| edge.from == goal && edge.to == *strategy)
+        );
+        let below: Vec<&str> = shown
+            .edges
+            .iter()
+            .filter(|edge| edge.from == *strategy && edge.kind == EdgeKind::SupportedBy)
+            .map(|edge| edge.to.as_str())
+            .collect();
+        assert_eq!(below.len(), 1, "{below:?}");
+    }
+    let firsts: Vec<&str> = shown
+        .edges
+        .iter()
+        .filter(|edge| {
+            strategies.contains(&edge.from.as_str()) && edge.kind == EdgeKind::SupportedBy
+        })
+        .map(|edge| edge.to.as_str())
+        .collect();
+    assert_ne!(firsts[0], firsts[1]);
+    // Every node but G1 is under another.
+    for node in shown.nodes.iter().filter(|node| node.id != goal) {
+        assert!(
+            shown.edges.iter().any(|edge| edge.to == node.id),
+            "{} placed nowhere",
+            node.id
+        );
+    }
+}
+
+#[test]
+fn a_use_is_refused_where_an_add_under_the_goal_is() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case"])];
+    // A Goal to be supported by contract is not decomposed (W70).
+    let (mut document, goal) = case();
+    let shown = view(&document, "en");
+    af_gsn::commands::set_supported_by_contract(&mut document, &shown, &goal, true)
+        .expect("marked");
+    let before = document.clone();
+    assert_eq!(
+        refusal(used(
+            &mut document,
+            &request(&pattern, Some(&goal), &values, &balls)
+        )),
+        Refusal::ContractGoalSupported
+    );
+    assert_eq!(document, before);
+
+    // From the canvas, the package shown being the copy's: read only.
+    let (mut document, goal) = case();
+    let first = used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let module = document
+        .elements()
+        .find(|element| {
+            element.kind() == SacmKind::ArgumentPackage
+                && pattern_package_id(&document, element.id().as_str()).as_deref()
+                    == Some(first.copy.as_str())
+        })
+        .map(|element| element.id().as_str().to_owned())
+        .expect("the copy's module");
+    let mut shown_copy = request(&pattern, None, &values, &balls);
+    shown_copy.package = Some(&module);
+    let before = document.clone();
+    assert_eq!(
+        refusal(used(&mut document, &shown_copy)).code(),
+        "AF-EDIT-103"
+    );
+    assert_eq!(document, before);
+    let shown = view(&document, "en");
+    assert!(matches!(
+        af_gsn::commands::add_in(
+            &mut document,
+            &shown,
+            Target::Canvas,
+            ElementKind::Goal,
+            Some(&module)
+        ),
+        Err(AddError::Refused(Refusal::InPatternPackage))
+    ));
+}

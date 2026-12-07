@@ -2304,7 +2304,17 @@ impl Session {
             .into_iter()
             .filter(|id| after.get(id).is_some() && !held(id))
             .map(str::to_owned)
-            .chain(created.iter().filter(|id| !held(id)).cloned())
+            // A pattern package a use made is named by no later command
+            // (TP14): a use made again on a case that holds the copy
+            // already gives as many ids (AU2).
+            .chain(
+                created
+                    .iter()
+                    .filter(|id| {
+                        !held(id) && af_terms::scope::pattern_package_id(after, id).is_none()
+                    })
+                    .cloned(),
+            )
             .collect();
         let record = self.record_given(
             command,

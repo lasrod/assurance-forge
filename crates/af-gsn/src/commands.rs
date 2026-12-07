@@ -1173,6 +1173,12 @@ fn plan(
             return Err(Refusal::ContractOwnElement);
         }
         let shown = shown.filter(|element| element.kind() == SacmKind::ArgumentPackage);
+        // TP14: a pattern package is read only.
+        if shown
+            .is_some_and(|element| af_terms::scope::pattern_package_of(document, element).is_some())
+        {
+            return Err(Refusal::InPatternPackage);
+        }
         // MX21 (a): a module of modules holds no argument of its own; with
         // none shown, the first that holds no modules takes the goal.
         if shown.is_some_and(crate::view::holds_modules) {
@@ -1183,6 +1189,7 @@ fn plan(
                 document.elements().find(|element| {
                     element.kind() == SacmKind::ArgumentPackage
                         && !crate::view::holds_modules(*element)
+                        && af_terms::scope::pattern_package_of(document, *element).is_none()
                 })
             })
             // The innermost of any nesting holds none, so one is found
