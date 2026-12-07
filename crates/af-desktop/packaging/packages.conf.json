@@ -19,7 +19,8 @@
       "timestampUrl": null,
       "signCommand": null,
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "packaging/installer-hooks.nsh"
       }
     },
     "macOS": {
