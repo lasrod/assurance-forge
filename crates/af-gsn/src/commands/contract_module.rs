@@ -78,9 +78,10 @@ fn is_case_module(document: &Document, element: SacmElement<'_>) -> bool {
 ///
 /// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for the
 /// name, as W57; [`Refusal::NotAModule`] for a participant that is no
-/// argument package, or is one in a pattern's copy (R35); [`Refusal::ParticipantWithoutInterface`] for one that
-/// no interface implements, and [`Refusal::SeveralInterfaces`] for one that
-/// several do; [`Refusal::TooFewParticipants`] for fewer than two modules;
+/// argument package, or is one in a pattern's copy (R35);
+/// [`Refusal::ParticipantWithoutInterface`] for one that no interface
+/// implements, and [`Refusal::SeveralInterfaces`] for one that several do;
+/// [`Refusal::TooFewParticipants`] for fewer than two modules;
 /// [`AddError::Edit`] when libSACM refuses it: a name with a character a
 /// file cannot hold. The document is then unchanged.
 pub fn add_contract_module(
