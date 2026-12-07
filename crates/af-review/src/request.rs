@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::proposal::PROPOSING;
-use crate::{Case, NODE_UNKNOWN, Refusal, Review, text};
+use crate::{Case, Refusal, Review, text};
 
 /// No review request with this id; the id is the argument.
 pub const REQUEST_UNKNOWN: &str = "AF-REVIEW-035";
@@ -103,7 +103,7 @@ impl Review {
             return Err(Refusal::new(REQUEST_EMPTY, Vec::new()));
         }
         if let Some(unknown) = nodes.iter().find(|node| case.node(node).is_none()) {
-            return Err(Refusal::new(NODE_UNKNOWN, vec![unknown.clone()]));
+            return Err(case.not_a_node(unknown));
         }
         for request in &mut self.requests {
             if request.status == RequestStatus::Active {

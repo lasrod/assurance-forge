@@ -252,6 +252,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The finding (the first argument) is of another pass, the second argument, or of none when it is empty: cite it only from that pass, or without a pass, and file what this pass finds.",
     ),
     (
+        "AF-REVIEW-040",
+        "The id (the first argument) is an assurance claim point's description: text that argues for confidence in the relationships whose ids follow it, not a node. It has no SCCG profile, so no review packet, finding or mark, and a review request does not take it. Read it with element; file nothing on it, nor, in its place, on the nodes at those relationships' ends.",
+    ),
+    (
         "AF-REVIEW-101",
         "An open finding on the element; the finding's id, its problem and, if an agent filed it, the agent are the arguments.",
     ),

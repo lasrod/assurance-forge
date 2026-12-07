@@ -81,6 +81,10 @@ pub const CITED_ANOTHER_PASS: &str = "AF-REVIEW-039";
 /// A pass the node's profile does not have, or none named where it has
 /// passes (PK7).
 pub const PASS_UNKNOWN: &str = "AF-REVIEW-027";
+/// An ACP's description (R17), not a node: it has no role, so no packet,
+/// finding, mark or review request (V14, AD3 of #847). Its id, then each
+/// relationship it is the ACP of, are the arguments.
+pub const ACP_DESCRIPTION: &str = "AF-REVIEW-040";
 
 /// Why a filing or a change was not made: a code, and what it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,6 +111,27 @@ pub struct Case<'a> {
 impl<'a> Case<'a> {
     fn node(&self, id: &str) -> Option<&'a Node> {
         self.view.nodes.iter().find(|node| node.id == id)
+    }
+
+    /// Why `id` is not a node of the case: an ACP's description, named
+    /// with the relationships it is the ACP of (AF-REVIEW-040), or nothing
+    /// the case has (AF-REVIEW-001).
+    pub fn not_a_node(&self, id: &str) -> Refusal {
+        if !self
+            .view
+            .descriptions
+            .iter()
+            .any(|description| description.id == id)
+        {
+            return Refusal::new(NODE_UNKNOWN, vec![id.to_owned()]);
+        }
+        let mut arguments = vec![id.to_owned()];
+        for acp in self.view.acps.iter().filter(|acp| acp.claim == id) {
+            if !arguments.contains(&acp.relationship) {
+                arguments.push(acp.relationship.clone());
+            }
+        }
+        Refusal::new(ACP_DESCRIPTION, arguments)
     }
 }
 
@@ -403,9 +428,7 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Mark, Refusal> {
-        let at_node = case
-            .node(node)
-            .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
+        let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let profile = role(case.view, at_node)
@@ -591,9 +614,7 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
-        let at_node = case
-            .node(node)
-            .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
+        let at_node = case.node(node).ok_or_else(|| case.not_a_node(node))?;
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let (guidelines, pass) = checked(case, at_node, &content.guidelines)?;
@@ -650,7 +671,7 @@ impl Review {
         } else {
             let at_node = case
                 .node(&finding.node)
-                .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![finding.node.clone()]))?;
+                .ok_or_else(|| case.not_a_node(&finding.node))?;
             if role(case.view, at_node).is_none() {
                 return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
             }
@@ -726,9 +747,7 @@ impl Review {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
         let node = self.findings[index].node.clone();
-        let at_node = case
-            .node(&node)
-            .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.clone()]))?;
+        let at_node = case.node(&node).ok_or_else(|| case.not_a_node(&node))?;
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.clone()]))?;
         let (guidelines, pass) = checked(case, at_node, &self.findings[index].guidelines)?;

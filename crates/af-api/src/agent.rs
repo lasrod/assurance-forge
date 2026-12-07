@@ -223,6 +223,21 @@ fn word<T: Serialize>(value: &T) -> String {
     }
 }
 
+/// The node `id` names in `view`, or the ACP's description (R17), with
+/// whether it is one.
+fn described<'v>(view: &'v af_gsn::view::View, id: &str) -> Option<(&'v af_gsn::view::Node, bool)> {
+    view.nodes
+        .iter()
+        .find(|node| node.id == id)
+        .map(|node| (node, false))
+        .or_else(|| {
+            view.descriptions
+                .iter()
+                .find(|node| node.id == id)
+                .map(|node| (node, true))
+        })
+}
+
 fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
@@ -607,31 +622,40 @@ impl Core {
 
     /// What the user asked to be reviewed and the node selected (DL16), as
     /// the shell holds them, each node read on the case: a node removed
-    /// since has no identifier, kind or profile. The view's nodes are
-    /// found by id once, as a whole case's request names every one.
+    /// since has no identifier, kind or profile. The view's nodes and ACPs'
+    /// descriptions are found by id once, as a whole case's request names
+    /// every one; a description is marked, with no profile (AD2 of #847).
     fn agent_review_request(&self, of: Of, held: InApplication) -> ReviewRequested {
         let view = self.open.as_ref().map(|open| &open.view);
-        let by_id: std::collections::HashMap<&str, &af_gsn::view::Node> = view
+        let by_id: std::collections::HashMap<&str, (&af_gsn::view::Node, bool)> = view
             .map(|view| {
-                view.nodes
-                    .iter()
-                    .map(|node| (node.id.as_str(), node))
+                let nodes = view.nodes.iter().map(|node| (node, false));
+                let descriptions = view.descriptions.iter().map(|node| (node, true));
+                nodes
+                    .chain(descriptions)
+                    .map(|(node, description)| (node.id.as_str(), (node, description)))
                     .collect()
             })
             .unwrap_or_default();
         let catalogue = af_sccg::built_in().ok();
         let requested = |id: &str| {
-            let node = by_id.get(id).copied();
+            let found = by_id.get(id).copied();
+            let node = found.map(|(node, _)| node);
+            let description = found.is_some_and(|(_, description)| description);
             RequestedNode {
                 id: id.to_owned(),
                 identifier: node.map(af_gsn::view::Node::shown_identifier),
                 kind: node.map(|node| word(&convert::node_kind(node.kind))),
+                // A description has no role (V14), though the view builds
+                // it as a goal's node.
                 profile: node
+                    .filter(|_| !description)
                     .zip(view)
                     .and_then(|(node, view)| af_sccg::role(view, node))
                     .zip(catalogue)
                     .and_then(|(role, catalogue)| af_sccg::profile_of(catalogue, role))
                     .map(|profile| profile.id.clone()),
+                description,
             }
         };
         let request = held.asked.map(|asked| Requested {
@@ -975,15 +999,20 @@ impl Core {
         }
     }
 
+    /// The node `id` names, or the ACP's description (R17), marked as one.
     fn node_ref(&self, id: &str) -> NodeRef {
-        let node = self
+        let (node, description) = self
             .open
             .as_ref()
-            .and_then(|open| open.view.nodes.iter().find(|node| node.id == id));
+            .and_then(|open| described(&open.view, id))
+            .map_or((None, false), |(node, description)| {
+                (Some(node), description)
+            });
         NodeRef {
             id: id.to_owned(),
             identifier: node.map(af_gsn::view::Node::shown_identifier),
             kind: node.map(|node| word(&convert::node_kind(node.kind))),
+            description,
         }
     }
 
@@ -1194,11 +1223,9 @@ impl Core {
             .open
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
-        let node = open
-            .view
-            .nodes
-            .iter()
-            .find(|node| node.id == id)
+        // An ACP's description is read as a node (AD1 of #847): no line
+        // reaches it (R17), and it has no profile, so no finding or mark.
+        let (node, _) = described(&open.view, id)
             .ok_or_else(|| refused(af_review::NODE_UNKNOWN, vec![id.to_owned()]))?;
         let line = |edge: &af_gsn::view::Edge, other: &str| Line {
             kind: word(&convert::edge_kind(edge.kind)),
@@ -1237,6 +1264,11 @@ impl Core {
             to: acp.to.clone(),
             claim: acp.claim.clone(),
             label: acp.label.clone(),
+            description: open
+                .view
+                .descriptions
+                .iter()
+                .any(|description| description.id == acp.claim),
         };
         let acps = open
             .view

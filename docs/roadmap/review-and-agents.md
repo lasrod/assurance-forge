@@ -151,8 +151,10 @@ record on its local agent bridge and MCP companion, and its live tests):
 ## An ACP's description (#847)
 
 **Status: decided by the user on 7 December 2026**, with the
-recommendations below accepted as proposed (AD1 to AD6). Nothing here is
-built yet. The user's condition: "later on we need to do proper testing to
+recommendations below accepted as proposed (AD1 to AD6). The build's
+steps 1 to 3 are built (7 December 2026); step 4 waits on the user's
+reading of the issue's text, and step 5 on a live run. "What happens now"
+is as it was before the build. The user's condition: "later on we need to do proper testing to
 see if anything needs further adjustments": the build's last step is a
 live review that checks it.
 
