@@ -28,7 +28,7 @@ let root: Root;
 let scrolled: { value: string | undefined; options: unknown }[];
 let picked: string[];
 
-function show(selected: string | null, expanded: ReadonlySet<string>, nodes = NODES) {
+function show(selected: string | null, expanded: ReadonlySet<string>, nodes = NODES, hold = false) {
   act(() =>
     root.render(
       <ArgumentNavigator
@@ -38,6 +38,7 @@ function show(selected: string | null, expanded: ReadonlySet<string>, nodes = NO
         onSelect={(node) => picked.push(node)}
         expanded={expanded}
         onExpandedChange={() => undefined}
+        hold={hold}
       />,
     ),
   );
@@ -124,6 +125,16 @@ describe('the Argument Navigator', () => {
     show(null, ALL);
     show('G2', ALL);
     expect(scrolled.map((each) => each.value)).toEqual(['G3', 'G2']);
+  });
+
+  it('holds the row while a context menu is open, and brings it in once the menu closes', () => {
+    show('G1', ALL);
+    scrolled = [];
+    show('G3', ALL, NODES, true);
+    show('G3', new Set(ALL), NODES, true);
+    expect(scrolled).toEqual([]);
+    show('G3', ALL);
+    expect(scrolled.map((each) => each.value)).toEqual(['G3']);
   });
 
   it('brings in a row under a closed branch once the branch is opened for it', () => {

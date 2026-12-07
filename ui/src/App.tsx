@@ -1517,6 +1517,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
     multiplicity?: MultiplicityChoices | null;
   } | null>(null);
+  // The node a menu asked for on the canvas selected, while its menu is
+  // asked for and open: the Argument Navigator brings its row in once the
+  // menu has closed, as DATUM's menu closes at any scroll on the page.
+  const [menuSelected, setMenuSelected] = useState<string | null>(null);
+  useEffect(() => {
+    if (addMenu === null) setMenuSelected(null);
+  }, [addMenu]);
   const noDiagram = diagram === null;
   useEffect(() => {
     setAddMenu(null);
@@ -1794,7 +1801,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           setAddMenu({ revision: answer.revision, parent, about: null, at, source, choices: [] });
           return;
         }
-        if (parent) setSelected(parent);
+        if (parent) {
+          setSelected(parent);
+          setMenuSelected(parent);
+        }
         const awayOffered = away !== null && away.revision === answer.revision && awayItems(away.kinds, t).length > 0;
         if (!parent && answer.choices.every((choice) => choice.refusal !== null) && !awayOffered) {
           // A canvas takes only a Goal: when that is refused too, as in a
@@ -3197,6 +3207,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         onSelect={showNode}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
+                        hold={addMenu !== null || (menuSelected !== null && menuSelected === selected) || explorerMenu.menuProps.open}
                       />
                     ),
                 },

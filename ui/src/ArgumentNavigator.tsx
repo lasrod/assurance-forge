@@ -14,6 +14,11 @@ export interface ArgumentNavigatorProps {
   onSelect: (node: string) => void;
   expanded: ReadonlySet<string>;
   onExpandedChange: (expanded: Set<string>) => void;
+  /**
+   * A context menu is open or asked for: DATUM's closes at any scroll on the
+   * page, so the row waits until it has closed.
+   */
+  hold?: boolean;
 }
 
 /** Every row's value, under closed branches too. */
@@ -34,9 +39,10 @@ function valuesOf(nodes: ReadonlyArray<TreeNode<string>>): Set<string> {
  * shown with one: from the canvas, a Problems row, a module opened with an
  * element selected. A row chosen in the tree is where it was chosen and is
  * left there. A row not drawn yet, as one under a branch opened for it after
- * this render, is brought in once it is drawn.
+ * this render, is brought in once it is drawn, and while a context menu is
+ * open, once it has closed.
  */
-export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange }: ArgumentNavigatorProps) {
+export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange, hold = false }: ArgumentNavigatorProps) {
   const box = useRef<HTMLDivElement>(null);
   const values = useMemo(() => valuesOf(nodes), [nodes]);
   // The node a row chosen here is to select, until it or another node is
@@ -58,7 +64,7 @@ export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, 
   // row, as a line, wants none.
   useEffect(() => {
     const id = wanted.current;
-    if (id === null) return;
+    if (id === null || hold) return;
     if (!values.has(id)) {
       wanted.current = null;
       return;

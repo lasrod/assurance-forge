@@ -165,6 +165,24 @@ test("a node chosen on the canvas brings its row into the Navigator's view", asy
   await expectLeft(page, 's_G140', before);
 });
 
+test("a node's menu opened on the canvas stays open, and its row is brought in once the menu closes", async ({ page }) => {
+  await opened(page);
+  await showModule(page, /^Sensing Argument/, 'pkg_sensing');
+  await outOfViewBelow(page, 's_G150');
+  const far = await nodeCentre(page, 's_G150');
+  await page.mouse.click(far.x, far.y, { button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await expect.poll(async () => (await hook(page)).selected).toBe('s_G150');
+  // A scroll anywhere would have closed it by now.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(menu).toBeVisible();
+  expect((await placement(page, 's_G150')).scrollTop).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expectBroughtIn(page, 's_G150');
+});
+
 test('a row chosen in the Navigator is left where it was chosen, one another module draws too', async ({ page }) => {
   await opened(page);
   await showModule(page, /^Sensing Argument/, 'pkg_sensing');
