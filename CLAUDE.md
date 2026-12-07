@@ -166,6 +166,23 @@ workspace before pushing.
   without the rest.
 - Changes to reading, writing, GSN to SACM mapping or edit commands need tests.
 - Interface changes are checked in the running application, not only by tests.
+- Interface work uses DATUM's experts, from the `datum-ui-experts` plugin
+  that comes with DATUM. Install it at user scope from a DATUM checkout on
+  the version pinned in `ui/package.json`:
+  `claude plugin marketplace add <datum checkout>`, then
+  `claude plugin install datum-ui-experts@datum-ui --scope user`. Compare the
+  version `claude plugin list` shows with that pin. A pull request that moves
+  the pin also updates the plugin, from the checkout on the new version.
+  Load the `datum-ui-experts:datum-contract` skill before designing, building
+  or reviewing interface work.
+  - **Before a new screen or workflow is built:**
+    `datum-ui-experts:ui-interaction-designer`. Here it proposes and changes
+    nothing; a workbench composition is made in DATUM.
+  - **On every interface pull request:** `datum-ui-experts:ui-design-reviewer`.
+  - **Where controls or focus change:**
+    `datum-ui-experts:ui-accessibility-auditor`.
+  - **For a part DATUM lacks:** `datum-ui-experts:ui-component-engineer`. The
+    part is raised with DATUM, not built here.
 - `ARCHITECTURE.md` is the living description. Update it in the same change
   that alters the shape of the code, including its "Built" column.
 - A change that makes a capability available updates `docs/capabilities.toml`
