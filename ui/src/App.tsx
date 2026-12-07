@@ -3952,9 +3952,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             refusal={(code) => refusalText(code, 'goal', t)}
             preview={previewPattern}
             onApply={async (text, asked) => {
-              if (!useAsk) return null;
+              if (!useAsk) return '';
               const name = useAsk.result.kind === 'form' ? (useAsk.result.form.name ?? useAsk.result.form.identifier) : useAsk.file;
-              const code = await applyPattern(text, asked, useAsk.revision, name, followEdit);
+              // The case as it is now: the preview was made of it, as the answers last changed.
+              const code = await applyPattern(text, asked, diagram?.revision ?? useAsk.revision, name, followEdit);
               if (code === null) setUseAsk(null);
               return code;
             }}

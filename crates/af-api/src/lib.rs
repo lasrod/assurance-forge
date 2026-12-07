@@ -608,10 +608,10 @@ impl Core {
             }
             let document = open.session.document();
             // A pattern package of the case shows the pattern's view (TP14).
-            let shown = open.package.as_deref().and_then(|package| {
-                view::pattern_view(document, package, language)
-                    .or_else(|| view::of_package(document, &open.view, package))
-            });
+            let shown = open
+                .package
+                .as_deref()
+                .and_then(|package| shown_view(document, &open.view, package, language));
             let view = shown.as_ref().unwrap_or(&open.view);
             let mut laid = engine.layout(view);
             mark_terms(engine, open.session.document(), view, language, &mut laid);
@@ -2063,6 +2063,19 @@ impl Core {
             .filter(|node| !before.contains(node.id.as_str()))
             .map(|node| node.id.clone())
             .collect();
+        let lines_before: std::collections::HashSet<&str> = open
+            .view
+            .edges
+            .iter()
+            .map(|edge| edge.relationship.as_str())
+            .collect();
+        let mut added_lines: Vec<String> = branch
+            .edges
+            .iter()
+            .filter(|edge| !lines_before.contains(edge.relationship.as_str()))
+            .map(|edge| edge.relationship.clone())
+            .collect();
+        added_lines.dedup();
         let changed = ask
             .goal
             .iter()
@@ -2074,6 +2087,7 @@ impl Core {
         contract::PatternPreview::Preview {
             diagram: Box::new(convert::diagram(&laid)),
             added,
+            added_lines,
             changed,
         }
     }
@@ -2353,7 +2367,7 @@ impl Core {
         let shown = open
             .package
             .as_deref()
-            .and_then(|id| view::of_package(open.session.document(), &open.view, id));
+            .and_then(|id| shown_view(open.session.document(), &open.view, id, &self.language));
         let view = shown.as_ref().unwrap_or(&open.view);
         Some(contract::ExportSplitOffer {
             stem: af_export::case_stem(file),
@@ -2415,7 +2429,7 @@ impl Core {
         // longer an argument package, as the canvas then shows it, and the
         // package it is of.
         let view_of = |package: Option<&str>| {
-            let shown = package.and_then(|id| view::of_package(document, &open.view, id));
+            let shown = package.and_then(|id| shown_view(document, &open.view, id, &language));
             let package = package.filter(|_| shown.is_some()).map(str::to_owned);
             (shown, package)
         };
@@ -2682,7 +2696,7 @@ impl Core {
             let shown = open
                 .package
                 .as_deref()
-                .and_then(|id| view::of_package(document, &open.view, id));
+                .and_then(|id| shown_view(document, &open.view, id, &self.language));
             let package = open.package.as_deref().filter(|_| shown.is_some());
             views.push((
                 package,
@@ -4610,6 +4624,11 @@ impl Core {
                     open.package = None;
                     open.architecture = false;
                 }
+                // A pattern's copy shown stays: its diagram is the
+                // pattern's, which no command of the case changes (TP14).
+                (true, Some(element))
+                    if af_terms::scope::pattern_package_of(document, element)
+                        .is_some_and(|holder| holder.id() == element.id()) => {}
                 (true, Some(element)) if open.architecture => {
                     if !view::holds_modules(element) {
                         open.architecture = false;
@@ -5185,6 +5204,19 @@ fn write_refused(code: &str) -> WriteResult {
     WriteResult::Refused {
         code: code.to_owned(),
     }
+}
+
+/// The view of the package `package` as the canvas shows it: a pattern
+/// package's own diagram (TP14), or an argument package's or contract
+/// module's view of `whole` (A5, R30); `None` for any other package.
+fn shown_view(
+    document: &sacm::model::Document,
+    whole: &view::View,
+    package: &str,
+    language: &str,
+) -> Option<view::View> {
+    view::pattern_view(document, package, language)
+        .or_else(|| view::of_package(document, whole, package))
 }
 
 /// The views every module's export draws, in the Case Explorer's order:

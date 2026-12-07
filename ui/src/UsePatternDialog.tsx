@@ -178,7 +178,8 @@ function Answering({
     void onApply(ask.text, asked).then(
       (code) => {
         setApplying(false);
-        if (code) setRefused(refusal(code));
+        // Not made: the answers stay, and the dialog says why when the core did.
+        if (code !== null) setRefused(code ? refusal(code) : null);
       },
       () => setApplying(false),
     );
@@ -312,6 +313,7 @@ function Answering({
             <PreviewPicture
               diagram={current.diagram}
               added={current.added}
+              addedLines={current.addedLines}
               changed={current.changed}
               label={t('usePatternPreviewLabel', {
                 count: current.added.length,

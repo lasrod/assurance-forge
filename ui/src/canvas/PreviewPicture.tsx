@@ -13,11 +13,14 @@ import { draw, fit } from './draw';
 export function PreviewPicture({
   diagram,
   added,
+  addedLines,
   changed,
   label,
 }: {
   diagram: Diagram;
   added: readonly string[];
+  /** The relationships of the lines the use adds. */
+  addedLines: readonly string[];
   changed: readonly string[];
   /** What a screen reader is told it is. */
   label: string;
@@ -26,7 +29,7 @@ export function PreviewPicture({
   const [style, setStyle] = useState<CanvasStyle | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const colours = useMemo(() => (canvas.current && style ? palette(canvas.current, style) : null), [style]);
-  const proposed = useMemo(() => ({ added: new Set(added), changed: new Set(changed) }), [added, changed]);
+  const proposed = useMemo(() => ({ added: new Set([...added, ...addedLines]), changed: new Set(changed) }), [added, addedLines, changed]);
 
   useEffect(() => {
     const element = canvas.current;

@@ -226,10 +226,14 @@ pub enum PatternFormResult {
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PatternPreview {
+    #[serde(rename_all = "camelCase")]
     Preview {
         diagram: Box<Diagram>,
         /// The SACM ids of the nodes the use adds.
         added: Vec<String>,
+        /// The SACM ids of the relationships of the lines the use adds,
+        /// marked as a proposal's are (PP4).
+        added_lines: Vec<String>,
         /// The SACM id of the Goal whose statement the use changes, when it
         /// takes the pattern's (TP10).
         changed: Vec<String>,

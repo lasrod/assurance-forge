@@ -1708,12 +1708,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * Uses the pattern whose file text is `text` as `ask` says, as asked at
    * `revision` (W80, W81): one undo step, the Goal that stands for the
    * pattern's top selected. Null when it is made, else the code it was
-   * refused with, which the status line says too.
+   * refused with, which the status line says too: empty when the core gave
+   * none (it failed, and the status line says so).
    */
   const applyPattern = useCallback(
     async (text: string, ask: PatternUseAsk, revision: number, name: string, onShown: EditShown): Promise<string | null> => {
       let code: string | null = null;
-      await edit(
+      const outcome = await edit(
         async (on) => {
           const result = await on.usePattern(text, ask, await followingEdits(revision));
           if (result.result === 'refused') code = result.code;
@@ -1725,7 +1726,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         onShown,
         { kind: 'patternUsed', name },
       );
-      return code;
+      return outcome === 'applied' ? null : (code ?? '');
     },
     [edit, followingEdits],
   );

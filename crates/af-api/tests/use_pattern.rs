@@ -8,6 +8,7 @@ use af_agent::{Answer, Request};
 use af_api::contract::{
     EditResult, ElementKind, ExportScope, ExportTheme, ExportWords, MultiplicityKind, OpenResult,
     PatternBall, PatternFormResult, PatternPreview, PatternUseAsk, PatternValue, SvgExport,
+    TextField,
 };
 use af_api::{AgentContext, Core};
 use af_layout::{Fonts, Style};
@@ -372,11 +373,24 @@ fn the_preview_is_the_goals_branch_as_the_use_leaves_it_and_changes_nothing() {
     let PatternPreview::Preview {
         diagram,
         added,
+        added_lines,
         changed,
     } = core.pattern_preview(&text, &ask(Some(&goal)))
     else {
         panic!("a preview");
     };
+    // Every line of the branch is the use's: the case had none.
+    let mut lines: Vec<String> = diagram
+        .edges
+        .iter()
+        .map(|edge| edge.relationship.clone())
+        .collect();
+    lines.sort();
+    lines.dedup();
+    let mut sorted_lines = added_lines.clone();
+    sorted_lines.sort();
+    assert_eq!(sorted_lines, lines);
+    assert!(!lines.is_empty());
     // Nothing of the case changed: its revision, its diagram, its history.
     assert_eq!(core.revision(), revision);
     assert_eq!(core.diagram().expect("drawn").layout, layout);
@@ -424,6 +438,7 @@ fn the_preview_of_a_use_on_a_new_goal_keeps_the_cases_statement_apart() {
         diagram,
         added,
         changed,
+        ..
     } = core.pattern_preview(&testdata("pattern-use.sacm.xmi"), &asked)
     else {
         panic!("a preview");
@@ -480,11 +495,50 @@ fn the_copys_row_shows_the_patterns_diagram_which_no_export_takes() {
     assert_eq!(module_files(&mut core), ["Main argument.svg"]);
 }
 
-/// The files every module's export makes of `core`'s case.
-fn module_files(core: &mut Core) -> Vec<String> {
+#[test]
+fn the_copy_shown_stays_after_a_command_and_is_what_its_export_draws() {
+    let (mut core, goal) = drawn_case();
+    let revision = core.revision();
+    assert!(matches!(
+        core.use_pattern(
+            &testdata("pattern-use.sacm.xmi"),
+            &ask(Some(&goal)),
+            revision
+        ),
+        EditResult::Applied { .. }
+    ));
+    let copy = core
+        .packages()
+        .into_iter()
+        .find(|package| package.pattern && package.opens)
+        .expect("the copy's row");
+    assert!(core.show_package(Some(&copy.id)));
+    // A command of the case leaves the pattern's diagram shown.
+    assert!(matches!(
+        core.set_text(&goal, TextField::Name, "ShellChecked"),
+        EditResult::Applied { .. }
+    ));
+    let shown = core.diagram().expect("drawn");
+    assert_eq!(shown.package.as_deref(), Some(copy.id.as_str()));
+    assert_eq!(shown.diagram.nodes.len(), 9);
+    // Its export is the pattern's diagram: one Solution, not the case's two.
+    let svg = match core
+        .export_svg(&svg_request(ExportScope::Shown))
+        .unwrap_or_else(|code| panic!("{code}"))
+    {
+        af_export::Export::Svg { file, .. } => format!("{}{}", file.before, file.after),
+        _ => panic!("one SVG"),
+    };
+    assert!(svg.contains("Module Argument over each command of"));
+    assert!(svg.contains("id=\"af-Sn1\""));
+    assert!(!svg.contains("id=\"af-Sn2\""));
+}
+
+/// An SVG export of `scope`.
+fn svg_request(scope: ExportScope) -> SvgExport {
     let words = |text: &str| text.to_owned();
-    let request = SvgExport {
-        scope: ExportScope::Modules,
+    SvgExport {
+        scope,
         theme: ExportTheme::Light,
         file: "shell.sacm".to_owned(),
         words: ExportWords {
@@ -501,9 +555,13 @@ fn module_files(core: &mut Core) -> Vec<String> {
             separator: words(" + "),
         },
         split: None,
-    };
+    }
+}
+
+/// The files every module's export makes of `core`'s case.
+fn module_files(core: &mut Core) -> Vec<String> {
     match core
-        .export_svg(&request)
+        .export_svg(&svg_request(ExportScope::Modules))
         .unwrap_or_else(|code| panic!("{code}"))
     {
         af_export::Export::Zip { files, .. } => files.into_iter().map(|(name, _)| name).collect(),

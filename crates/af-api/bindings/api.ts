@@ -107,6 +107,11 @@ export type PatternPreview = { "kind": "preview", diagram: Diagram,
  */
 added: Array<string>, 
 /**
+ * The SACM ids of the relationships of the lines the use adds,
+ * marked as a proposal's are (PP4).
+ */
+addedLines: Array<string>, 
+/**
  * The SACM id of the Goal whose statement the use changes, when it
  * takes the pattern's (TP10).
  */
