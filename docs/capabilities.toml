@@ -884,12 +884,17 @@ tests = [
 [[capability]]
 id = "AF-AI-020"
 title = "Assurance claim points for an agent"
-description = "An agent reading an element is told the assurance claim points on its lines, and, reading a confidence claim drawn as a node or its review packet, the relationship it is the assurance claim point of."
+description = "An agent reading an element is told the assurance claim points on its lines, and, reading a confidence claim drawn as a node or its review packet, the relationship it is the assurance claim point of. It reads an assurance claim point's description too, told it is one; a description has no review packet, so the agent files nothing on it."
 status = "available"
 milestone = 5
 tests = [
   "crates/af-api/tests/agent.rs::an_element_says_the_acps_on_its_lines",
   "crates/af-api/tests/agent.rs::a_confidence_claim_names_the_relationship_it_is_the_acp_of",
+  "crates/af-api/tests/agent.rs::an_acps_description_is_read_with_element_and_marked",
+  "crates/af-api/tests/agent.rs::an_acps_description_has_no_packet_and_takes_no_finding",
+  "crates/af-api/tests/agent.rs::a_review_request_marks_a_description_selected_or_requested",
+  "crates/af-api/tests/agent.rs::a_description_reads_no_finding_the_review_holds_on_its_id",
+  "crates/af-mcp/tests/stdio.rs::an_acps_description_is_read_and_not_reviewed",
 ]
 
 [[capability]]

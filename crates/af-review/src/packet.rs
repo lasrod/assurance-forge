@@ -21,7 +21,7 @@ use af_terms::{Glossary, Matcher};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::{Case, NODE_UNKNOWN, Refusal, Review, Status};
+use crate::{Case, Refusal, Review, Status};
 
 /// Not implemented: the node has several parents or strategies, or an
 /// ancestor several parents (PK5).
@@ -188,17 +188,15 @@ pub struct Sources<'a> {
 ///
 /// # Errors
 ///
-/// `AF-REVIEW-001` for a node the case does not have, `AF-REVIEW-021` for
-/// one with no profile.
+/// `AF-REVIEW-001` for a node the case does not have, `AF-REVIEW-040` for
+/// an ACP's description (V14), `AF-REVIEW-021` for one with no profile.
 pub fn packet(
     case: Case<'_>,
     sources: Sources<'_>,
     node: &str,
     intent: Option<&str>,
 ) -> Result<Packet, Refusal> {
-    let at = case
-        .node(node)
-        .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![node.to_owned()]))?;
+    let at = case.node(node).ok_or_else(|| case.not_a_node(node))?;
     let (node_role, profile) = role(case.view, at)
         .and_then(|found| Some((found, profile_of(case.catalogue, found)?)))
         .ok_or_else(|| {

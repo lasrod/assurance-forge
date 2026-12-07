@@ -813,6 +813,12 @@ pub struct NodeRef {
     /// may (GSN v3 §1:4.2.2, §2:9.6.4). The id names the node.
     pub identifier: Option<String>,
     pub kind: Option<String>,
+    /// An ACP's description (R17): the text an assurance claim point shows,
+    /// a claim not drawn as a node, its kind `goal` as the case holds it.
+    /// `element` reads it; it has no review packet (AF-REVIEW-040). Absent
+    /// for a node.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub description: bool,
 }
 
 /// A line to or from a node.
@@ -979,12 +985,12 @@ pub struct Element {
     pub below: Vec<Line>,
     /// The assurance claim points on the lines that reach or leave it.
     pub acps: Vec<Acp>,
-    /// For a confidence claim drawn as a node (GSN v3 §1:5): each
-    /// assurance claim point that shows it, on the relationship whose
-    /// `metaClaim` names it, with that relationship's kind and the two ends
-    /// of its line. The claim is about that relationship; it has no line to
-    /// it. Absent for any other node. An ACP's description (R17) is no
-    /// node, and `element` does not read it yet (#847).
+    /// For a confidence claim (GSN v3 §1:5), drawn as a node or an ACP's
+    /// description (R17, `node.description`): each assurance claim point
+    /// that shows it, on the relationship whose `metaClaim` names it, with
+    /// that relationship's kind and the two ends of its line. The claim is
+    /// about that relationship; it has no line to it. Absent for any other
+    /// node.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_of: Vec<Acp>,
     pub problems: Vec<Problem>,
@@ -1092,6 +1098,10 @@ pub struct Acp {
     /// The SACM id of its confidence Claim, and its label as drawn.
     pub claim: String,
     pub label: String,
+    /// The claim is the ACP's description (R17): text, not a node. Read it
+    /// with `element`; it has no review packet (AF-REVIEW-040).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub description: bool,
 }
 
 /// One row of the outline.
@@ -1249,6 +1259,10 @@ pub struct RequestedNode {
     pub identifier: Option<String>,
     pub kind: Option<String>,
     pub profile: Option<String>,
+    /// An ACP's description (R17), as `NodeRef`'s: read it with `element`;
+    /// it has no profile.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub description: bool,
 }
 
 /// The user's active review request (DL16).
@@ -1374,7 +1388,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks (but for what this session filed in the review under way, which review lists), and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks (but for what this session filed in the review under way, which review lists), and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others. An ACP's description (node.description, and description in an acps entry) is read here too: the text an assurance claim point shows, with acp_of naming the lines it is about; it has no lines and no review packet."
     ),
     tool!(
         "argument_tree",
@@ -1402,7 +1416,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         WhichRequest,
         ReviewRequested,
-        "What the user asked to be reviewed in Assurance Forge (their active review request: the nodes, in the argument's order, and its scope), and the node selected there now. Call it without request when the user asks you to review their request, or what they asked for, in Assurance Forge. Give request (R1, R2, ...) only when the user names one: a request that is not the active one is refused. Needs the application open: refused on a file."
+        "What the user asked to be reviewed in Assurance Forge (their active review request: the nodes, in the argument's order, and its scope), and the node selected there now (an ACP's description is marked description, and has no profile: read it with element). Call it without request when the user asks you to review their request, or what they asked for, in Assurance Forge. Give request (R1, R2, ...) only when the user names one: a request that is not the active one is refused. Needs the application open: refused on a file."
     ),
     tool!(
         "guidelines",
@@ -1416,7 +1430,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp_of). Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats."
+        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp_of). Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats. An ACP's description has none either (AF-REVIEW-040): read it with element."
     ),
     tool!(
         "file_finding",
