@@ -1,0 +1,195 @@
+# A review in progress: seeing it, and cancelling it
+
+Status: **decided by the user on 7 December 2026**, with the
+recommendations below accepted as proposed. Nothing is built yet.
+Tracking issue: #826.
+
+The product owner's request: "Make it more obvious to the user that a review
+is ongoing", with "a way for the user to easily cancel an ongoing review".
+The design comes from DATUM's interaction designer, working to DATUM's design
+contract. It was read from the code; usability has not been studied.
+
+## The problem
+
+1. **A review shows only in the Review tab, in a dock that is closed by
+   default.** With the dock closed, an active request shows only as outlines
+   on the canvas. For two minutes after any agent call, the status bar also
+   shows "Agent: X" (`connectedAgent`, `ui/src/agents.ts`).
+2. **Waiting and working look the same.** Both read "0 of 5 checked". Nothing
+   says when the agent has picked the request up, and the user is usually in
+   the agent's chat window at that moment.
+3. **"Checked" comes too early.** `requestProgress`
+   (`ui/src/reviewRequest.ts`) counts a node as checked at its first finding
+   or mark. A claim has four passes that run over 2–3 minutes, so it is ticked
+   after the first, and Dismiss is offered while three passes still run.
+4. **A quiet or disconnected agent is not reported.** "Agent: X" just
+   disappears.
+5. **Withdraw stops nothing.** It marks the request withdrawn, but
+   `file_finding`, `mark_nothing_found`, `propose` and `review_packet` are not
+   bound to a request (`crates/af-api/src/agent.rs`). An agent that already
+   has its node list keeps filing, and each filing still asks "View it now?".
+6. **The end is not announced.** The strip's button changes from Withdraw to
+   Dismiss, and that is all.
+
+## The task model
+
+| State | Derived from | What the person can do |
+|---|---|---|
+| Idle | no active request | ask |
+| Requested, waiting | active; no call for it since it was asked | go to the agent; or cancel, losing nothing |
+| In progress | a call for it since it was asked, the last less than 2 min ago | wait, read filings as they arrive, or cancel |
+| Agent quiet | in progress; last call more than 2 min ago | look at the agent's chat; wait or cancel |
+| Disconnected | Agents (MCP) off, the link not listening, or web pairing lost: known, not guessed | turn it on or pair again; or cancel |
+| Cancelled | the person cancelled the request | nothing; asking again makes a new request |
+| Done | every reviewable node has filed for every pass of its profile | read the findings; Dismiss |
+
+Each state is derived from the review and the agent's calls, and never set by
+hand.
+
+Things that look alike and are not:
+
+- **The request and the agent's run.** The request is what the person asked;
+  the run is what the agent does. Cancel acts on the request, and the
+  agent's process belongs to the user.
+- **A node with one filing and a node whose checks are all in.**
+- **An agent connected and an agent working on this request.**
+- **Cancel, Dismiss, and the review ending.**
+
+"3 of 5" counts filings; it is not a promise about the agent. "Quiet for
+4 min" reports when the link last heard from it. Neither is a share of time
+or cost.
+
+## Decisions
+
+| | Decision |
+|---|---|
+| RP1 | **The state is said once in the window frame, in the status bar**, whatever panel is open. The Review tab keeps the detail and the controls. The status-bar item is a button that opens the Review tab at the request. |
+| RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked". This fixes the early tick and the early Dismiss. |
+| RP3 | **Waiting, quiet and disconnected are said in words**, with a warning tone only for quiet and disconnected. There is no animation: the count changing is the motion. |
+| RP4 | **Cancel review** replaces Withdraw in the request strip. It shows from waiting until quiet; at done, Dismiss replaces it. It is unavailable, with the existing reason, while a proposal is open (PP8). It is not in the status bar (question 7). |
+| RP5 | **A confirmation appears only once something has been picked up.** It uses DATUM's ConsequencePopover in confirm mode, with focus on **Keep reviewing**. While the request is still waiting, Cancel review acts at once and the status line says so. |
+| RP6 | **Cancel is a real stop on the app's side.** The core remembers which request each af-mcp session answered with `review_request`. Once that request is cancelled, the session's `review_packet`, `file_finding`, `mark_nothing_found` and `propose` are refused with a new AF-MCP code. Its meaning tells the agent the user cancelled, to stop, and to say what it had filed. The refusal lifts when the session next calls `review_request`. Plain reads (`element`, `argument_tree`) are not refused. Server instructions and the pass reviewer each get one line: on that code, stop. |
+| RP7 | **Cancelling ends the review** (question 1). Nothing more is filed in it, so its findings count as earlier findings from then on. This amends MF17: a review ends when it is saved, when a new request starts, or when its request is cancelled. |
+| RP8 | **A replaced request is refused in the same way** (question 2). When the person asks again while R2 runs, R2's agent gets the same refusal, naming the new request. |
+| RP9 | **What was filed before a cancel is kept**: findings, marks and proposals, exactly as filed. Each finding stands on its own node; the person may already have read, resolved or edited some; they were paid for; and discarding them would be a second, destructive change that "cancel" does not announce. A node with only some passes filed does not count as checked (RP2), so nothing claims the review was complete. |
+| RP10 | **"Finished" is inferred from the filings** (question 3). Every reviewable node has filed for every pass. There is no new call from the agent. |
+| RP11 | **The finish raises one Notice**, "Review R2 finished…", with View. During a run, the per-filing "View it now?" notices are held and replaced by that one (question 6). |
+| RP12 | **The stored word stays "withdrawn"** in review reports and the Markdown export, so the file format stays stable. The interface says "cancelled" (question 5). |
+| RP13 | **The Ask dialog gets a (?)** saying a review takes about 2–3 minutes a claim on the user's own subscription (question 8). |
+| RP14 | **Not now: the window or taskbar title** ("3/5"). Revisit after using step 1 (question 4). |
+
+Rejected, with reasons:
+
+- **A banner across the canvas, as proposals have.** That banner means "what
+  you see is not the case". A review changes nothing, blocks no editing, and
+  should not take canvas height for minutes.
+- **A modal progress dialog.** The person can keep working.
+- **A spinner or pulsing nodes.** The app knows when the agent last called,
+  not that it is alive.
+- **A time or cost estimate as progress.** The app sees neither the agent's
+  tokens nor its plan.
+- **Discarding filings on cancel.** See RP9.
+- **"Stop agent" as the label.** The app cannot stop the agent.
+- **A label that switches between "Withdraw" and "Cancel review".** It would
+  change under the pointer at the moment the agent picks up.
+
+## The words
+
+| English | Japanese (to be checked by a native speaker) |
+|---|---|
+| Review {id}: waiting for your agent | レビュー {id}：エージェント待ち |
+| Review {id} / {checked} of {total} checked | レビュー {id} / {total} 件中 {checked} 件を確認済み |
+| agent quiet {minutes} min | エージェントから {minutes} 分間応答なし |
+| Review {id}: agents are off | レビュー {id}：エージェントがオフです |
+| Review {id} finished: {checked} of {total} checked | レビュー {id} 完了：{total} 件中 {checked} 件を確認済み |
+| Checking {node} | {node} を確認中 |
+| Being checked | 確認中 |
+| Cancel review | レビューを中止 |
+| Keep reviewing | 続ける |
+| Cancel review {id}? Nothing more is filed. {count} findings stay. Stop your agent in its own chat. | レビュー {id} を中止しますか？以後は何も記録されません。指摘 {count} 件は残ります。エージェントはチャット側で止めてください。 |
+| Cancel review {id}? Nothing has been filed. Stop your agent in its own chat. | レビュー {id} を中止しますか？まだ何も記録されていません。エージェントはチャット側で止めてください。 |
+| Review {id} cancelled. {count} findings kept. | レビュー {id} を中止しました。指摘 {count} 件は残ります。 |
+
+Counts go through `messageForm`, with the singular forms the plural rule
+asks for. The second button is never "Cancel", because two buttons with that
+word are a known trap.
+
+## Sketches
+
+The status bar, in its right-hand group:
+
+```
+waiting       | Review R2: waiting for your agent                 | Agent: … | Zoom 82% |
+in progress   | Review R2  [######....]  3 of 5 checked           | Agent: Claude Code | Zoom 82% |
+quiet         | ! Review R2: 3 of 5 checked, agent quiet 4 min    | Zoom 82% |
+disconnected  | ! Review R2: agents are off                       | Zoom 82% |
+done          | Review R2 finished: 5 of 5 checked                | Zoom 82% |
+```
+
+The Review tab's request strip:
+
+```
+ Review request R2 · Goal G3 and the 4 under it · 3 of 5 checked · Checking G5   [Cancel review]
+                                        On the diagram: [ ] To check  [~] Being checked  [v] Checked
+```
+
+The canvas, at the corner of a requested node (step 2):
+
+```
+ +- - - - - -+      +- - - - - -(~)     +- - - - - -(v)
+ |    G4     |      |    G5     |       |    G3     |
+ +- - - - - -+      +- - - - - -+       +- - - - - -+
+   to check          being checked         checked
+```
+
+## What it needs
+
+- **DATUM.** These exist: `Status`, `StatusBar`, `ProgressBar` (inline, with
+  `valueLabel`), `Notice`, `Button` with its unavailable reason, and
+  `ConsequencePopover` in confirm mode with `risky`. `ui/src/design/Consequence.tsx`
+  exposes only the informing mode, so it needs the confirm mode passed
+  through.
+- **A gap in DATUM:** a status-bar item that is a button. It shows a standing
+  state in the frame and opens that state's panel. It is a native button
+  inside `Status`, with the default, hover, focus-visible and pressed states,
+  in the neutral, warning, error and success tones, and optionally holding an
+  inline progress bar. The app makes its own in three places today. This is
+  raised with DATUM.
+- **From the core:**
+  - which request each af-mcp session answered (RP6);
+  - the passes of each requested node's profile, to the page (RP2);
+  - for step 2, the review's activity: request id, client, when it was picked
+    up, the last call's time, and the node of the last `review_packet` or
+    filing. This is ids only, never the case's text (DL10).
+
+## The goals
+
+- [ ] **Step 1: seeing it, and cancelling it.**
+  - RP1 to RP6, RP8, RP10 to RP13, built in desktop and web.
+  - Waiting and quiet are inferred from the calls the page already hears.
+  - Tests:
+    - RP2's count;
+    - each state;
+    - the refusal after a cancel and after a replacement, over af-mcp on a pipe;
+    - the review ending at a cancel (RP7, with MF17's tests);
+    - the kept filings.
+  - Checked in the running application, and by DATUM's design reviewer and
+    accessibility auditor.
+- [ ] **Step 2: where the agent is.**
+  - The review's activity from the core, and the three node marks on the
+    canvas (`ui/src/canvas/draw.ts`, the `requested` colour, told apart by
+    shape).
+  - "Checking G5" in the strip, and quiet measured from real activity.
+  - The three marks checked at 25% zoom beside problem marks.
+
+## Unvalidated
+
+- That people miss an ongoing review today. This rests on the owner's report
+  and on reading the code.
+- The two-minute quiet threshold (`CONNECTED_FOR`). In the live-review runs,
+  passes take about 30–45 s, but a slow pass could cross it.
+- That an agent stops on the refusal code.
+- That pass reviewers share one af-mcp session in every client.
+- That "all passes filed" means finished. A pass can file a second finding
+  after its first, so done may be said a few seconds early. Late filings are
+  still taken.
