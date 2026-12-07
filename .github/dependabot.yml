@@ -14,6 +14,11 @@ updates:
       cargo:
         patterns:
           - "*"
+    ignore:
+      # Held at 9.1.3: later versions crash wasm-pack's wasm-opt on
+      # af-export-wasm (#867). Remove with the pin in af-export.
+      - dependency-name: brotli
+        versions: [">9.1.3"]
 
   # The SCCG guidelines and the example cases.
   - package-ecosystem: gitsubmodule
