@@ -21,10 +21,18 @@ async function opened(page: Page, query = '') {
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
 
+/**
+ * The diagram point on the page, at the nearest whole CSS pixel: Firefox and
+ * WebKit give a click's position in whole pixels, cutting the fraction off,
+ * and Chromium keeps it. Fitted, the sample is drawn at about a quarter of
+ * its size, so a module symbol is under 2 px high: cut off, the point at its
+ * middle can fall above it (#852). Rounded, every browser clicks the pixel
+ * nearest the point, inside any target at least a pixel high.
+ */
 async function toPage(page: Page, point: { x: number; y: number }) {
   const box = (await canvas(page).boundingBox())!;
   const view = (await hook(page)).viewport!;
-  return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
+  return { x: Math.round(box.x + point.x * view.scale + view.offsetX), y: Math.round(box.y + point.y * view.scale + view.offsetY) };
 }
 
 /** Each away element as the core lays it out: id, kind, identifier and module. */
@@ -95,7 +103,9 @@ test('a click on the module opens the package that holds the cited element, with
   await opened(page, '&theme=light&lang=en');
   const again = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'away_goal_cited')!;
   const rect = again.shape.rect;
-  const above = await toPage(page, { x: rect.x + rect.width / 2, y: rect.y + 4 });
+  // A quarter of the way down: well inside on screen, where 4 units below
+  // its top was under a pixel and, cut off, fell on the line above it.
+  const above = await toPage(page, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 4 });
   await page.mouse.click(above.x, above.y);
   await expect.poll(async () => (await hook(page)).selected).toBe('away_goal_cited');
   expect(await shown(page)).toBeNull();
