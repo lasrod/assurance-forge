@@ -13,13 +13,15 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AddError, Challenged, Line, PatternNamed, Refusal, Repair, Target, TextField, TextSet, add,
-    challenge, declaration_refusal, declare_parameter, new_case, new_pattern, pattern_repairs,
-    remove, set_ball, set_pattern_text, set_text, set_uninstantiated,
+    AcpKind, AddError, Challenged, Line, PatternNamed, Refusal, Repair, Target, TextField, TextSet,
+    add, add_acp, challenge, declaration_refusal, declare_parameter, new_case, new_pattern,
+    pattern_repairs, remove, set_ball, set_pattern_text, set_text, set_uninstantiated,
 };
-use af_gsn::parameters::{PatternFinding, PatternRule, check, node_tokens, parameters};
+use af_gsn::parameters::{
+    PatternFinding, PatternRule, check, node_tokens, parameters, token_used, tops,
+};
 use af_gsn::pattern::PatternTopic;
-use af_gsn::view::{MultiplicityKind, view};
+use af_gsn::view::{EdgeKind, MultiplicityKind, view};
 use sacm::model::{Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -375,6 +377,114 @@ fn af_gsn_028_a_parameter_no_text_uses_is_repaired_by_removing_it() {
     round_trip(&document);
 }
 
+/// A pattern whose one Goal has a Context, and an ACP of `kind` on the
+/// line between them: the Goal, and the Claim the ACP made.
+fn with_acp(kind: AcpKind) -> (Document, String, String) {
+    let mut document = described();
+    let goal = first(&mut document, "Each command is safe.");
+    let context = node(
+        &mut document,
+        Some(&goal),
+        ElementKind::Context,
+        "The commands.",
+    );
+    let shown = view(&document, "en");
+    let edge = shown
+        .edges
+        .iter()
+        .find(|edge| edge.from == goal && edge.to == context)
+        .expect("the line");
+    let claim = add_acp(
+        &mut document,
+        &shown,
+        Line {
+            relationship: &edge.relationship,
+            from: &goal,
+            to: &context,
+        },
+        kind,
+        "Confidence",
+    )
+    .expect("the ACP")
+    .element;
+    (document, goal, claim)
+}
+
+#[test]
+fn an_acp_description_uses_a_token_as_a_node_does_and_keeps_its_parameter() {
+    // #847's blind spot: an ACP's description is drawn, though not a node.
+    let (mut document, _, claim) = with_acp(AcpKind::Description);
+    let shown = view(&document, "en");
+    assert!(shown.descriptions.iter().any(|node| node.id == claim));
+    changed(set_text(
+        &mut document,
+        &shown,
+        &claim,
+        TextField::Statement,
+        "{command} is argued over well.",
+        "en",
+    ));
+    // Undeclared, it is found there.
+    let findings = of(&document, PatternRule::UndeclaredToken);
+    assert_eq!(findings.len(), 1, "{findings:?}");
+    assert_eq!(findings[0].elements, std::slice::from_ref(&claim));
+    // Declared, it is used: not unused, and not asked for a mark the
+    // description cannot take (W54 marks a node).
+    let term = declare(&mut document, "{command}", "A command.");
+    assert_eq!(found(&document), []);
+    // Asked to remove it all the same, the repair refuses: a text uses it.
+    assert!(token_used(&document, "{command}"));
+    let stale = PatternFinding {
+        rule: PatternRule::UnusedParameter,
+        elements: vec![term.clone()],
+        argument: Some(("token", "{command}".to_owned())),
+    };
+    let shown = view(&document, "en");
+    assert_eq!(
+        pattern_repairs(&document, &shown, &stale),
+        [Repair::RemoveParameter {
+            term,
+            token: "{command}".to_owned(),
+            refusal: Some(af_terms::edit::Refusal::InUse)
+        }]
+    );
+    round_trip(&document);
+}
+
+#[test]
+fn a_token_in_a_text_the_view_does_not_read_keeps_its_parameter() {
+    // G2's rule, an implementation constraint that is not its ball's
+    // label, uses {command}; no node's text does once they are changed.
+    let mut document = sample("pattern-file.sacm.xmi");
+    for id in ["G2", "C2", "G3", "G4", "Sn1"] {
+        let shown = view(&document, "en");
+        for language in ["en", "ja"] {
+            changed(set_text(
+                &mut document,
+                &shown,
+                id,
+                TextField::Statement,
+                "No token.",
+                language,
+            ));
+        }
+    }
+    let findings = of(&document, PatternRule::UnusedParameter);
+    assert_eq!(findings.len(), 1, "{:?}", found(&document));
+    assert!(token_used(&document, "{command}"));
+    let shown = view(&document, "en");
+    assert!(matches!(
+        pattern_repairs(&document, &shown, &findings[0]).as_slice(),
+        [Repair::RemoveParameter {
+            refusal: Some(af_terms::edit::Refusal::InUse),
+            ..
+        }]
+    ));
+    // A term's own text, in the glossary, is no use.
+    declare(&mut document, "{spare}", "What {spare} stands for.");
+    assert!(!token_used(&document, "{spare}"));
+}
+
 #[test]
 fn af_gsn_029_a_token_in_a_concrete_element_is_repaired_by_marking_it() {
     let mut document = described();
@@ -460,6 +570,68 @@ fn af_gsn_030_the_top_is_not_exactly_one_goal() {
     remove(&mut document, &shown, "G1").expect("removed");
     let findings = of(&document, PatternRule::TopNotOneGoal);
     assert_eq!(findings.len(), 1, "{:?}", found(&document));
+}
+
+#[test]
+fn af_gsn_030_another_module_has_a_top_of_its_own() {
+    // An ACP's confidence argument is a module beside the pattern's, its
+    // Claim its top Goal (W34): the main module still has one top.
+    let (mut document, goal, claim) = with_acp(AcpKind::Argument);
+    let shown = view(&document, "en");
+    assert!(shown.nodes.iter().any(|node| node.id == claim));
+    assert_ne!(
+        shown
+            .nodes
+            .iter()
+            .find(|node| node.id == claim)
+            .map(|node| &node.module),
+        shown
+            .nodes
+            .iter()
+            .find(|node| node.id == goal)
+            .map(|node| &node.module),
+    );
+    assert_eq!(tops(&shown), std::slice::from_ref(&goal));
+    assert!(
+        of(&document, PatternRule::TopNotOneGoal).is_empty(),
+        "{:?}",
+        found(&document)
+    );
+    // A second top in the main module is found, the other module's not.
+    let second = node(&mut document, None, ElementKind::Goal, "Another claim.");
+    let findings = of(&document, PatternRule::TopNotOneGoal);
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].elements, [goal, second]);
+}
+
+#[test]
+fn af_gsn_030_a_defeated_line_reaches_its_node() {
+    // I1, G1's support by G2 through S1, defeated (E5a): drawn below G1 as
+    // a support line is.
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-file.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("the sample");
+    let from = r#"xmi:id="I1" source="G2" target="G1" reasoning="S1""#;
+    assert_eq!(text.matches(from).count(), 1);
+    let defeated = text.replace(from, &format!(r#"{from} assertionDeclaration="defeated""#));
+    let document = strict(defeated.as_bytes());
+    let shown = view(&document, "en");
+    assert!(
+        shown
+            .edges
+            .iter()
+            .any(|edge| edge.to == "G2" && edge.kind == EdgeKind::Neutral),
+        "{:?}",
+        shown.edges
+    );
+    assert_eq!(tops(&shown), ["G1"]);
+    assert!(
+        of(&document, PatternRule::TopNotOneGoal).is_empty(),
+        "{:?}",
+        found(&document)
+    );
 }
 
 #[test]

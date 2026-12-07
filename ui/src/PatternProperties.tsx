@@ -114,17 +114,22 @@ export function PatternProperties({
 function Parameters({ rows, revision, t, actions }: { rows: PatternParameter[]; revision: number | null; t: T; actions: ParameterActions }) {
   const list = useRef<HTMLDivElement>(null);
   const ids = useId();
-  // The token whose definition takes the focus once its term is shown.
-  const [defining, setDefining] = useState<string | null>(null);
+  // The token whose definition takes the focus once its term is shown, and
+  // the revision it was declared from: a later one that does not show it
+  // declared (undone, or the token edited away) ends the wait.
+  const [defining, setDefining] = useState<{ token: string; from: number | null } | null>(null);
   // The token removed, and the row it was: the focus goes on from there once it is gone.
   const [removing, setRemoving] = useState<{ token: string; at: number } | null>(null);
   useEffect(() => {
     if (defining === null) return;
-    const at = rows.findIndex((row) => row.token === defining);
-    if (at < 0 || rows[at].term === null) return;
+    const at = rows.findIndex((row) => row.token === defining.token);
+    if (at < 0 || rows[at].term === null) {
+      if (revision !== defining.from) setDefining(null);
+      return;
+    }
     list.current?.querySelector<HTMLTextAreaElement>(`[data-testid="pattern-parameter-${at}"]`)?.focus();
     setDefining(null);
-  }, [rows, defining]);
+  }, [rows, revision, defining]);
   useEffect(() => {
     if (removing === null || rows.some((row) => row.token === removing.token)) return;
     const at = Math.min(removing.at, rows.length - 1);
@@ -190,8 +195,9 @@ function Parameters({ rows, revision, t, actions }: { rows: PatternParameter[]; 
                     aria-describedby={used ? usesId : undefined}
                     onClick={() => {
                       if (term === null) {
+                        const from = revision;
                         void actions.declare(row.token).then((answer) => {
-                          if (answer.element !== null) setDefining(row.token);
+                          if (answer.element !== null) setDefining({ token: row.token, from });
                         });
                       } else {
                         setRemoving({ token: row.token, at });

@@ -22,7 +22,7 @@
 
 use std::collections::HashSet;
 
-use sacm::model::{Document, SacmElement};
+use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
 use af_terms::text::{in_language, value_text};
 use af_terms::tokens::tokens;
@@ -123,11 +123,14 @@ fn own_texts(node: &Node) -> bool {
 }
 
 /// Each token the nodes of `view`, the view of `document`, use, with the
-/// SACM ids of the nodes that use it, in the order first used (TP5).
+/// SACM ids of the nodes that use it, in the order first used (TP5): its
+/// nodes, then the claims its ACPs show as their description (R17), whose
+/// text is drawn and edited as a node's is.
 pub fn token_uses(document: &Document, view: &View) -> Vec<(String, Vec<String>)> {
     let mut uses: Vec<(String, Vec<String>)> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
-    for node in view.nodes.iter().filter(|node| own_texts(node)) {
+    let texts = view.nodes.iter().chain(&view.descriptions);
+    for node in texts.filter(|node| own_texts(node)) {
         if !seen.insert(node.id.as_str()) {
             continue;
         }
@@ -268,6 +271,8 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
             });
         }
     }
+    // Nodes only: a claim an ACP shows as its description (R17) takes no
+    // uninstantiated mark (W54 marks a node), so it is not asked for one.
     let mut seen: HashSet<&str> = HashSet::new();
     for node in view.nodes.iter().filter(|node| own_texts(node)) {
         if node.uninstantiated || !seen.insert(node.id.as_str()) {
@@ -313,19 +318,28 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
     findings
 }
 
-/// The tops of `view`, in its order, each once: the nodes no support or
-/// context line reaches, and that challenge nothing, since a challenge
-/// stands beside what it challenges (E5).
+/// The tops of the pattern's main module in `view`, in its order, each
+/// once: the nodes of the module its first node is held in that no line
+/// reaches, and that challenge nothing, since a challenge stands beside
+/// what it challenges (E5). A defeated or cited line (E5a, E9) reaches its
+/// node as a support or context line does: it is drawn below its
+/// conclusion. The main module is the one Use pattern… builds from (TP10);
+/// another module, such as an ACP's confidence argument (W34), has a top
+/// of its own.
 pub fn tops(view: &View) -> Vec<String> {
     let reached: HashSet<&str> = view
         .edges
         .iter()
         .filter(|edge| {
             !edge.to_relationship
-                && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                && matches!(
+                    edge.kind,
+                    EdgeKind::SupportedBy | EdgeKind::InContextOf | EdgeKind::Neutral
+                )
         })
         .map(|edge| edge.to.as_str())
         .collect();
+    let main = view.nodes.first().map(|node| node.module.as_deref());
     let challenging: HashSet<&str> = view
         .edges
         .iter()
@@ -336,12 +350,39 @@ pub fn tops(view: &View) -> Vec<String> {
     view.nodes
         .iter()
         .filter(|node| {
-            !reached.contains(node.id.as_str())
+            main == Some(node.module.as_deref())
+                && !reached.contains(node.id.as_str())
                 && !challenging.contains(node.id.as_str())
                 && seen.insert(node.id.as_str())
         })
         .map(|node| node.id.clone())
         .collect()
+}
+
+/// Whether a text of `document` outside its glossaries uses `token`: a
+/// name, or a value of a description, a tagged value or an implementation
+/// constraint, of any element, drawn or not. What a repair that removes a
+/// parameter asks before it is offered (AF-GSN-028), beside the check's
+/// reading of what the view draws.
+pub fn token_used(document: &Document, token: &str) -> bool {
+    let in_glossary = |element: SacmElement<'_>| {
+        std::iter::successors(Some(element), |each| each.parent())
+            .any(|each| each.kind() == SacmKind::TerminologyPackage)
+    };
+    document
+        .elements()
+        .filter(|element| !in_glossary(*element))
+        .any(|element| {
+            let name = element.name().and_then(|name| name.content());
+            let values = element
+                .content()
+                .into_iter()
+                .flat_map(|content| content.values())
+                .filter_map(|value| value_text(document, value));
+            name.into_iter()
+                .chain(values)
+                .any(|text| tokens(text).contains(&token))
+        })
 }
 
 /// The definition of the parameter written `token` in `document`, read in

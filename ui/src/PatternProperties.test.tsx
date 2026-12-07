@@ -69,8 +69,8 @@ afterEach(() => {
   host.remove();
 });
 
-function show(parameters: PatternParameter[]) {
-  act(() => root.render(<PatternProperties pattern={{ ...PATTERN, parameters }} revision={1} t={t} onText={async () => 'applied'} parameters={actions} />));
+function show(parameters: PatternParameter[], revision = 1) {
+  act(() => root.render(<PatternProperties pattern={{ ...PATTERN, parameters }} revision={revision} t={t} onText={async () => 'applied'} parameters={actions} />));
 }
 
 const testid = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -105,6 +105,26 @@ describe('a pattern’s parameters (T3)', () => {
     // The core's answer: the token declared, its definition empty.
     show([{ ...UNDECLARED, term: 'term_new' }, DECLARED]);
     expect(document.activeElement).toBe(testid('pattern-parameter-0'));
+  });
+
+  it('does not take the focus later when the declaration is not shown at the next revision', async () => {
+    show([UNDECLARED, DECLARED], 1);
+    const declare = testid('pattern-parameter-action-0') as HTMLButtonElement;
+    await act(async () => declare.click());
+    // Undone before it was shown: the next revision has it undeclared.
+    show([UNDECLARED, DECLARED], 2);
+    const count = testid('pattern-parameters-count') as HTMLElement;
+    count.focus();
+    // Declared again later, by another path: the focus stays where it is.
+    show([{ ...UNDECLARED, term: 'term_new' }, DECLARED], 3);
+    expect(document.activeElement).toBe(count);
+    // Edited away, then declared: the same.
+    show([UNDECLARED, DECLARED], 4);
+    await act(async () => (testid('pattern-parameter-action-0') as HTMLButtonElement).click());
+    show([DECLARED], 5);
+    count.focus();
+    show([{ ...UNDECLARED, term: 'term_new' }, DECLARED], 6);
+    expect(document.activeElement).toBe(count);
   });
 
   it('offers Remove for a parameter no text uses, as one edit, and the focus goes on to the row before', async () => {

@@ -20,7 +20,7 @@ use sacm::edit::{
 use sacm::model::{Document, ElementKind as SacmKind, Flag, LangString};
 
 use super::{AddError, Refusal, Repair, uninstantiated_change};
-use crate::parameters::{PatternFinding, PatternRule};
+use crate::parameters::{PatternFinding, PatternRule, token_used};
 use crate::pattern::is_pattern;
 use crate::view::View;
 use af_terms::text::DEFAULT_LANGUAGE;
@@ -87,7 +87,6 @@ pub fn declare_parameter(
         .roots()
         .find(|root| root.kind() == SacmKind::AssuranceCasePackage)
         .map(|root| root.id().clone());
-    let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match package {
             Some(package) => package,
@@ -116,11 +115,22 @@ pub fn declare_parameter(
                 LangString::new(&definition).with_lang(DEFAULT_LANGUAGE),
             ))?;
         }
-        made = Some(term.as_str().to_owned());
         Ok(())
     })
     .map_err(AddError::Edit)?;
-    let term = made.ok_or(AddError::Refused(Refusal::NotAToken))?;
+    // The batch made one Term: the parameter.
+    let Some(term) = mutation
+        .created_ids()
+        .iter()
+        .find(|id| {
+            document
+                .get(id.as_str())
+                .is_some_and(|element| element.kind() == SacmKind::Term)
+        })
+        .map(|id| id.as_str().to_owned())
+    else {
+        unreachable!("W79's batch makes its Term or is refused");
+    };
     Ok(Declared { term, mutation })
 }
 
@@ -128,6 +138,9 @@ pub fn declare_parameter(
 /// `view`, in the order offered: a token declared (AF-GSN-027, W79), an
 /// unused parameter removed (AF-GSN-028, W43), and a node marked
 /// uninstantiated (AF-GSN-029, W54), each with why it cannot be made here.
+/// A parameter whose token a text of the file still uses, drawn or not,
+/// is not removed (AF-TERM-009), whatever the view found: a removal would
+/// leave the token undeclared.
 /// None for the top, the identifier and the description (AF-GSN-030 to
 /// 032): which node goes, or what the text says, is the author's.
 pub fn pattern_repairs(document: &Document, view: &View, finding: &PatternFinding) -> Vec<Repair> {
@@ -146,8 +159,12 @@ pub fn pattern_repairs(document: &Document, view: &View, finding: &PatternFindin
             .zip(argument)
             .map(|(term, token)| Repair::RemoveParameter {
                 term: term.clone(),
+                refusal: if token_used(document, &token) {
+                    Some(af_terms::edit::Refusal::InUse)
+                } else {
+                    af_terms::edit::term_removal(document, term)
+                },
                 token,
-                refusal: af_terms::edit::term_removal(document, term),
             })
             .into_iter()
             .collect(),
