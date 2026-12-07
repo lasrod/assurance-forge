@@ -7,6 +7,7 @@
 // by name, as no page can know where it is.
 
 import { expect, test, type Page } from '@playwright/test';
+import type { AgentServer } from '../src/core/Core';
 import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -22,9 +23,7 @@ declare global {
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 
 /** The sample open, a clipboard that records what is written to it, and af-mcp as the desktop would have it (`undefined`: the fake's own). */
-type Server = { path: string; os: string; found: boolean; bundle?: string | null; plugin?: string | null; temporary?: string | null };
-
-async function opened(page: Page, query: string, server?: Server | null) {
+async function opened(page: Page, query: string, server?: AgentServer | null) {
   await page.addInitScript((server) => {
     window.__copied = [];
     Object.defineProperty(navigator, 'clipboard', {

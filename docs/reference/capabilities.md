@@ -93,10 +93,22 @@ A test is cited as `<path>::<name>`:
   `ui/website/website.test.mjs::refuses a face whose hash is not the one pinned`,
   is read as an interface test is.
 
-The check reads the files; it does not run the tests. CI runs the Rust tests
-and the website's files' (`ui/website/`);
-the interface's need DATUM and run locally and each night
-([the nightly run](../testing/nightly.md)).
+The check reads the files; it does not run the tests. CI runs them, each on a
+pull request that touches what it tests and on every push to `main`:
+
+- the Rust tests: the workspace's but `af-desktop`'s on Linux, in the
+  **Rust** job; `af-desktop`'s, and on Windows `af-mcp`'s, `af-files`' and
+  `af-link`'s, in the **Desktop** job; and the whole workspace's on Windows
+  and macOS in the **Rust tests** jobs, on `main` only;
+- the interface's, in the **Interface** job, which installs DATUM from npm at
+  the version `ui/package.json` pins: the unit tests (`pnpm --dir ui check`),
+  and the browser tests (`ui/e2e/`) on Windows, in Chromium on a pull request
+  and in Chromium, Firefox and WebKit on `main`;
+- the website's files' (`ui/website/`), in the **Website files** job, which
+  installs nothing of DATUM: `ui/website/` has a lockfile of its own.
+
+[The nightly run](../testing/nightly.md) runs them again on the maintainer's
+machine, with a real agent.
 
 ## Changing it
 

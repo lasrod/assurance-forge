@@ -1073,10 +1073,10 @@ flowchart TD
 |---|---|
 | `af-mcp` | Built on a file ([above](#agents-over-mcp-on-a-file)), with the link to the open desktop application (step 2) and to the web application (step 3, [above](#the-web-link)), and carried by a Claude Code plugin and a Claude Desktop bundle (step 4, [above](#distribution)); shipped inside the desktop packages once they are built |
 
-Planned additions to built crates: well-formedness checks in `af-gsn`; the
-split of the SVG export and the interactive diagram's data in `af-layout` and
-`af-export` (X2 on); the change stream and the storage trait in
-`af-session`; and, for milestone 5, the agent's `propose` (step 2).
+Planned additions to built crates: the change stream and the storage trait in
+`af-session`. The diagram export's split, interactive page and website files
+(X2 to X7) are built: see the `af-layout`, `af-export` and `ui/website/` rows
+above.
 
 A crate is added when it can be built and tested without the rest.
 

@@ -110,7 +110,7 @@ import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
-import { changeWords, proposalWords, touching, type TermName } from './proposalWords';
+import { proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
@@ -564,9 +564,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [layout, setLayout] = useState<WorkspaceLayout>(loadLayout);
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
   const input = useRef<HTMLInputElement>(null);
-  const t: T = useCallback((key, values) => translate(language, key, values), [language]);
 
   const doc = useDocument(start, initialLanguage, language);
+  // A pattern file (R24): the pattern editor's commands are offered (TP19),
+  // and the words that name the file open say "the pattern" (#838).
+  const isPattern = doc.pattern !== null;
+  const t: T = useCallback((key, values) => translate(language, key, values, isPattern), [language, isPattern]);
   const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened, showPackage, showArchitecture } = doc;
   const view = useViewport(diagram, opened);
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
@@ -1471,8 +1474,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Edit ▸ Undo and Redo, with the view following each.
   const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
-  // A pattern file (R24): the pattern editor's commands are offered (TP19).
-  const isPattern = doc.pattern !== null;
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
@@ -2891,10 +2892,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       },
       guidelineTitle: (id) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
       passName: (profile, pass) => passName(profile, pass),
-      changeWords: (proposal, index) => {
-        const change = proposal.changes[index];
-        return change ? changeWords(change, t, termName) : '';
-      },
+      termName,
       identifierOf: (id) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
       time: (at) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
       t,

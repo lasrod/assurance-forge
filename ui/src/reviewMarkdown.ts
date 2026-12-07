@@ -6,6 +6,7 @@
 
 import type { ProblemElement, Review, ReviewFinding, ReviewProposal } from './core/Core';
 import type { MessageKey } from './i18n/messages';
+import { proposalWords, type TermName } from './proposalWords';
 import { stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -21,8 +22,8 @@ export interface MarkdownInput {
   guidelineTitle: (id: string) => string | null;
   /** A pass of a finding's or mark's profile in words. */
   passName: (profile: string | null, pass: string | null) => string;
-  /** A proposal's change in words (PP10). */
-  changeWords: (proposal: ReviewProposal, index: number) => string;
+  /** A term or category's name in the glossary shown, for a proposal's changes in words (PP10). */
+  termName: TermName;
   /** A node's identifier by its SACM id, for the review requests' nodes; the id when not given. */
   identifierOf?: (id: string) => string;
   /** A time, milliseconds since 1970, in words as the Review tab gives it, with its zone: the file is read elsewhere. */
@@ -114,7 +115,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const proposalLines = (proposal: ReviewProposal) => {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
     const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
-    proposal.changes.forEach((_, index) => out.push(`  - ${plain(input.changeWords(proposal, index))}`));
+    // In order, each knowing what the ones before it added, as the Review tab says them.
+    for (const words of proposalWords(proposal, t, input.termName)) out.push(`  - ${plain(words)}`);
     if (proposal.client) out.push(`  - ${byAgent('mdMadeByAgent', 'mdMadeByAgentFor', proposal.by, proposal.client)}`);
     if (proposal.status.status === 'rejected' && proposal.status.note) out.push(`  - ${t('mdNote')}: ${plain(proposal.status.note)}`);
     return out;

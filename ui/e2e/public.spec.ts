@@ -358,7 +358,7 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
 
   test('says what it narrowed, as the menu does: in the status line and at the node, and Undo takes it back', async ({ page }) => {
     await chosen(page);
-    const before = await revision(page);
+    const before = (await revision(page))!;
     await accept(page);
     await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
     await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);

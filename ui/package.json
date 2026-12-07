@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
-    "check": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.test.json && eslint . && vitest run",
+    "check": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.node.json && eslint . && vitest run",
     "e2e": "pnpm build:e2e && playwright test",
     "verify": "node scripts/verify.mjs",
     "package": "node scripts/package.mjs"

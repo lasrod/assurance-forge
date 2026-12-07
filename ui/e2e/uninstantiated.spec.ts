@@ -100,7 +100,9 @@ test('an undeveloped goal takes the combined mark, and a strategy, a solution an
   // The diamond and the triangle about one centre: the bisected diamond.
   expect(await marks(page, 'cl_sub_2')).toEqual(['undeveloped', 'uninstantiated']);
   const sub = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'cl_sub_2')!;
-  const centres = sub.decorators.flatMap((decorator) => (decorator.type === 'letter' ? [] : [decorator.centre]));
+  const centres = sub.decorators.flatMap((decorator) =>
+    decorator.type === 'undeveloped' || decorator.type === 'uninstantiated' ? [decorator.centre] : [],
+  );
   expect(centres[0]).toEqual(centres[1]);
   for (const id of ['ar_1', 'ev_1', 'ctx_1']) expect(await marks(page, id)).toEqual(['uninstantiated']);
   // The undeveloped mark stays the user's to clear, apart from this one.

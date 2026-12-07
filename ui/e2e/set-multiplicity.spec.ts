@@ -234,7 +234,7 @@ const UNMARKED = `<?xml version="1.0" encoding="UTF-8"?>
 
 test('a label typed on a node with a ball and no mark marks it, and the status says so', async ({ page }) => {
   await openedFile(page, UNMARKED);
-  const opened = await revision(page);
+  const opened = (await revision(page))!;
   expect(await marked(page, 'plain')).toBe(false);
   const point = await nodeCentre(page, 'plain');
   await page.mouse.click(point.x, point.y);
@@ -254,7 +254,7 @@ test('a label typed on a node with a ball and no mark marks it, and the status s
 
 test('choosing the ball a line already carries adds the mark it lacks', async ({ page }) => {
   await openedFile(page, UNMARKED);
-  const opened = await revision(page);
+  const opened = (await revision(page))!;
   await chooseBall(page, 'i1', 'plain', 'Many (solid ball)');
   await expect.poll(() => marked(page, 'plain')).toBe(true);
   await expect(status(page)).toHaveText('The line to plain has a solid ball: many. plain marked as uninstantiated.');

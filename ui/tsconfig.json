@@ -1,7 +1,13 @@
-// Two projects: the interface without Node's types, and its tests with them.
+// Three projects: the interface without Node's types, its unit tests with
+// them, and the code that runs in Node (the browser tests, the Vite and
+// Playwright configs).
 // Plain `tsc -p tsconfig.json` checks nothing here; run `pnpm check`, or
 // `tsc -b`, which follows the references.
 {
   "files": [],
-  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.test.json" }]
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.test.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
 }
