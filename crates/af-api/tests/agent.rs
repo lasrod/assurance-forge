@@ -2563,7 +2563,19 @@ fn case_overview_says_a_pattern_file_is_one_with_its_identifier_and_version() {
                     text: "A shell whose commands are listed, each with the arguments it accepts."
                         .to_owned(),
                 },
+                af_agent::PatternText {
+                    topic: af_session::PatternTopic::Consequences,
+                    text: "Each command's tests of refused arguments are to be found or written."
+                        .to_owned(),
+                },
             ],
+            // T3 (TP5): its one parameter, with the nodes that use it.
+            parameters: vec![af_agent::PatternParameter {
+                token: "{command}".to_owned(),
+                term: Some("term_command".to_owned()),
+                definition: Some("A command the desktop shell offers its interface.".to_owned()),
+                nodes: ["G2", "C2", "G3", "G4", "Sn1"].map(str::to_owned).to_vec(),
+            }],
         })
     );
     let json = serde_json::to_value(overview(&mut core)).unwrap_or_default();
@@ -2574,6 +2586,61 @@ fn case_overview_says_a_pattern_file_is_one_with_its_identifier_and_version() {
     assert_eq!(overview(&mut case).pattern, None);
     let json = serde_json::to_value(overview(&mut case)).unwrap_or_default();
     assert!(json.get("pattern").is_none(), "{json}");
+}
+
+#[test]
+fn element_carries_a_pattern_nodes_tokens_with_their_parameters() {
+    // TP18 (a), T3: an agent reads each node's tokens, and which parameter
+    // declares each; a case's braces are plain text.
+    let element = |core: &mut Core, id: &str| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    let mut core = opened_sample("pattern-file.sacm.xmi");
+    let g2 = element(&mut core, "G2");
+    assert_eq!(
+        g2.tokens,
+        [af_agent::NodeToken {
+            token: "{command}".to_owned(),
+            term: Some("term_command".to_owned()),
+            definition: Some("A command the desktop shell offers its interface.".to_owned()),
+        }]
+    );
+    assert!(element(&mut core, "G1").tokens.is_empty());
+    let json = serde_json::to_value(element(&mut core, "G1")).unwrap_or_default();
+    assert!(json.get("tokens").is_none(), "{json}");
+    // A token no parameter declares has no term.
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            af_api::contract::TextField::Statement,
+            "{command} refuses {argument}."
+        ),
+        EditResult::Applied { .. }
+    ));
+    let g3 = element(&mut core, "G3");
+    let tokens: Vec<(&str, Option<&str>)> = g3
+        .tokens
+        .iter()
+        .map(|token| (token.token.as_str(), token.term.as_deref()))
+        .collect();
+    assert_eq!(
+        tokens,
+        [("{command}", Some("term_command")), ("{argument}", None)]
+    );
+    assert!(
+        g3.problems
+            .iter()
+            .any(|problem| problem.code == "AF-GSN-027"),
+        "{:?}",
+        g3.problems
+    );
+    // In a case, none.
+    let mut case = opened_sample("pattern.sacm.xmi");
+    assert!(element(&mut case, "G2").tokens.is_empty());
 }
 
 // ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====

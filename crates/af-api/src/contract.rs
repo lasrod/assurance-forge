@@ -100,6 +100,36 @@ pub struct PatternFile {
     pub examples: Option<String>,
     pub known_uses: Option<String>,
     pub related_patterns: Option<String>,
+    /// Its parameters (T3; TP5, R34): each token its texts use, in the
+    /// order first used, declared or not, then each parameter no text uses.
+    pub parameters: Vec<PatternParameter>,
+}
+
+/// A parameter of a pattern as Pattern Properties lists it (TP5; R34): a
+/// token in curly brackets in the texts of its nodes, declared by an
+/// abstract term written as the token, or not yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternParameter {
+    /// The token, braces and all, such as `{command}`.
+    pub token: String,
+    /// The SACM id of the abstract term that declares it, which the
+    /// glossary's commands edit (W41, W43); null when none does
+    /// (AF-GSN-027): `Core::declare_parameter` declares it (W79).
+    pub term: Option<String>,
+    /// What it means: the term's definition in the interface language; null
+    /// when it has none, or is not declared.
+    pub definition: Option<String>,
+    /// The SACM ids of the nodes whose names, statements or labels use it,
+    /// in the diagram's order; empty for a parameter no text uses
+    /// (AF-GSN-028).
+    pub nodes: Vec<String>,
+    /// Why what its row offers cannot be made: declaring one not declared
+    /// (`AF-EDIT-093`), removing one no text uses (`AF-TERM-009`,
+    /// `AF-TERM-012`). Null when it can, and for one declared and used,
+    /// which offers neither.
+    pub refusal: Option<String>,
 }
 
 /// A topic of a pattern's description, as Pattern Properties sets it (W77;
@@ -1886,6 +1916,21 @@ pub enum ProblemRepair {
         resource: String,
         refusal: Option<String>,
     },
+    /// Declare `token` a parameter of the pattern:
+    /// `Core::declare_parameter` (W79). AF-GSN-027's repair (TP5).
+    #[serde(rename_all = "camelCase")]
+    DeclareParameter {
+        token: String,
+        refusal: Option<String>,
+    },
+    /// Remove the parameter `term`, written `token`, which no text uses:
+    /// `Core::remove_term` (W43). AF-GSN-028's repair (TP5).
+    #[serde(rename_all = "camelCase")]
+    RemoveParameter {
+        term: String,
+        token: String,
+        refusal: Option<String>,
+    },
 }
 
 /// The case's glossary at `revision` (L1, L2 of the terminology plan):
@@ -2253,6 +2298,9 @@ pub struct GlossaryTerm {
     pub categories: Vec<GlossaryCategoryName>,
     /// Its source, a `Term`'s `externalReference`; null when it has none.
     pub source: Option<String>,
+    /// A pattern's parameter (TP5; R34): an abstract `Term` whose text is
+    /// one token in curly brackets, such as `{command}`.
+    pub parameter: bool,
 }
 
 /// Where the statements of the whole case's nodes, and of the ACP
@@ -3379,6 +3427,7 @@ pub fn typescript() -> String {
         OpenResult::decl(&cfg),
         OpenPhase::decl(&cfg),
         PatternFile::decl(&cfg),
+        PatternParameter::decl(&cfg),
         PatternTopic::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),

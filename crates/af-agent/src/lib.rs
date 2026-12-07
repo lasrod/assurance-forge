@@ -752,6 +752,49 @@ pub struct PatternSummary {
     /// participant text with `setText` and the field `Participant`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub description: Vec<PatternText>,
+    /// Its parameters (TP5): each token in curly brackets its nodes'
+    /// names, statements and labels use, in the order first used, declared
+    /// or not, then each declared parameter no text uses. Declared with
+    /// `propose` and `declareParameter`; a definition set with `setTermText`
+    /// (field `Definition`) on its `term`, and one no text uses removed with
+    /// `removeTerm`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<PatternParameter>,
+}
+
+/// A parameter of a pattern, or a token its texts use that no parameter
+/// declares yet (TP5): the file's texts, data.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PatternParameter {
+    /// The token, braces and all, such as `{command}`.
+    pub token: String,
+    /// The SACM id of the abstract term that declares it. Absent when none
+    /// does: the problem list then has AF-GSN-027.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term: Option<String>,
+    /// What it means: its term's definition. Absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<String>,
+    /// The SACM ids of the nodes whose texts use it. Empty for a parameter
+    /// no text uses: the problem list then has AF-GSN-028.
+    #[serde(default)]
+    pub nodes: Vec<String>,
+}
+
+/// A token in curly brackets a node's texts use, in a pattern file (TP5,
+/// TP18): what an instance of the node replaces with a value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct NodeToken {
+    /// The token, braces and all, such as `{command}`.
+    pub token: String,
+    /// The SACM id of the abstract term that declares it a parameter.
+    /// Absent when none does (AF-GSN-027): `propose` declares one with
+    /// `declareParameter`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term: Option<String>,
+    /// What it means: its term's definition. Absent when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<String>,
 }
 
 /// One topic of a pattern's description and its text, the file's: data.
@@ -971,6 +1014,13 @@ pub struct Element {
     /// others (§1:4.3.2). Absent for a node of an ordinary module.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract_module: Option<Names>,
+    /// In a pattern file (TP18): each token in curly brackets its name,
+    /// statement (in any language) and ball's label use, in that order,
+    /// with the parameter that declares it. A token in an element that is
+    /// not uninstantiated has AF-GSN-029. Absent in a case, whose braces are
+    /// plain text, and for a node that uses none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tokens: Vec<NodeToken>,
 }
 
 /// What a module or contract reference names: a module reference stands

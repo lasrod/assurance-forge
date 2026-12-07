@@ -488,11 +488,16 @@ fn every_command() -> Vec<Command> {
             text: s("Ninety-nine commands are too many to argue one by one."),
             language: s("en"),
         },
+        Command::DeclareParameter {
+            token: s("{threat}"),
+            definition: s("A threat to a command."),
+            new_package_name: s("Glossary"),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 38;
+const RUNNABLE: usize = 39;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -536,6 +541,7 @@ fn listed(command: &Command) -> usize {
         Command::AddContractModule { .. } => 35,
         Command::AddModuleInside { .. } => 36,
         Command::SetPatternText { .. } => 37,
+        Command::DeclareParameter { .. } => 38,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

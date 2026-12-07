@@ -409,8 +409,14 @@ impl Core {
         // diagram (RS7): `problems` then keeps it until the document changes.
         let review = af_review::Review::new();
         let result = OpenResult::Opened {
-            pattern: af_gsn::pattern::pattern(&document, &self.language)
-                .map(|file| Box::new(convert::pattern_file(file))),
+            pattern: af_gsn::pattern::pattern(&document, &self.language).map(|file| {
+                Box::new(convert::pattern_file(
+                    file,
+                    &document,
+                    &view,
+                    &self.language,
+                ))
+            }),
             revision: self.revision,
             nodes: count(view.nodes.len()),
             edges: count(view.edges.len()),
@@ -1921,6 +1927,34 @@ impl Core {
         }
     }
 
+    /// Declares `token`, a token in curly brackets the open pattern's texts
+    /// use, a parameter of the pattern (W79; TP5): an abstract term written
+    /// so, with `definition` when not empty, in the file's first glossary,
+    /// or in one made for it named `new_package_name`, the interface's word
+    /// for a glossary. `Applied` with the term as its element. Refused with
+    /// `AF-EDIT-091` in a case, `AF-EDIT-092` for what is not one token,
+    /// `AF-EDIT-093` for a token a term is written as already. Like
+    /// `set_text`, it takes no revision: a token is declared by what it
+    /// says, whatever changed since.
+    pub fn declare_parameter(
+        &mut self,
+        token: &str,
+        definition: &str,
+        new_package_name: &str,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        match open
+            .session
+            .declare_parameter(token, definition, new_package_name)
+        {
+            Ok((declared, record)) => self.changed(&record, Some(declared.term)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Marks the Goal with SACM id `id` undeveloped, or clears the mark
     /// (W26), as asked at `revision`: asked at another, it is refused
     /// (AF-EDIT-009). `Unchanged` when it was that already.
@@ -2086,8 +2120,11 @@ impl Core {
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             review_modified: open.review_modified(),
-            pattern: af_gsn::pattern::pattern(open.session.document(), &self.language)
-                .map(convert::pattern_file),
+            pattern: af_gsn::pattern::pattern(open.session.document(), &self.language).map(
+                |file| {
+                    convert::pattern_file(file, open.session.document(), &open.view, &self.language)
+                },
+            ),
             rebasing: u32::try_from(open.review.waiting()).unwrap_or(u32::MAX),
         }
     }
@@ -4012,6 +4049,7 @@ impl Core {
                                 })
                                 .collect(),
                             source: term.source,
+                            parameter: term.parameter,
                         })
                         .collect(),
                 })
@@ -4879,6 +4917,27 @@ pub(crate) fn problem_list(
                     nodes: problem.elements.clone(),
                     relationship: problem.relationship.clone(),
                 });
+            // T3 (TP8): a pattern check, whose repairs its rule says.
+            let checked = (problem.source == af_problems::Source::Gsn)
+                .then(|| {
+                    af_gsn::parameters::PatternRule::ALL
+                        .into_iter()
+                        .find(|rule| rule.code() == problem.code)
+                })
+                .flatten()
+                .map(|rule| af_gsn::parameters::PatternFinding {
+                    rule,
+                    elements: problem.elements.clone(),
+                    argument: problem.arguments.first().and_then(|(name, value)| {
+                        let name = ["token", "tokens", "topic"]
+                            .into_iter()
+                            .find(|known| known == name)?;
+                        match value {
+                            af_problems::Value::Text(text) => Some((name, text.clone())),
+                            af_problems::Value::Count(_) => None,
+                        }
+                    }),
+                });
             // W52: a Resource nothing cites is removed.
             let uncited = (problem.source == af_problems::Source::Evidence
                 && problem.code == af_registers::problems::Rule::ResourceUncited.code())
@@ -4887,6 +4946,12 @@ pub(crate) fn problem_list(
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)
+                    .into_iter()
+                    .map(|repair| convert::repair(repair, view))
+                    .collect();
+            }
+            if let Some(checked) = checked {
+                problem.repairs = commands::pattern_repairs(document, view, &checked)
                     .into_iter()
                     .map(|repair| convert::repair(repair, view))
                     .collect();

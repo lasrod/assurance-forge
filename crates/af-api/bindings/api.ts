@@ -16,7 +16,42 @@ pattern: PatternFile | null, } | { "result": "refused" } & Refusal;
 
 export type OpenPhase = "AF-OPEN-001" | "AF-OPEN-002" | "AF-OPEN-003";
 
-export type PatternFile = { name: string | null, identifier: string | null, version: string | null, alias: string | null, intent: string | null, motivation: string | null, participants: string | null, collaboration: string | null, applicability: string | null, consequences: string | null, implementation: string | null, examples: string | null, knownUses: string | null, relatedPatterns: string | null, };
+export type PatternFile = { name: string | null, identifier: string | null, version: string | null, alias: string | null, intent: string | null, motivation: string | null, participants: string | null, collaboration: string | null, applicability: string | null, consequences: string | null, implementation: string | null, examples: string | null, knownUses: string | null, relatedPatterns: string | null, 
+/**
+ * Its parameters (T3; TP5, R34): each token its texts use, in the
+ * order first used, declared or not, then each parameter no text uses.
+ */
+parameters: Array<PatternParameter>, };
+
+export type PatternParameter = { 
+/**
+ * The token, braces and all, such as `{command}`.
+ */
+token: string, 
+/**
+ * The SACM id of the abstract term that declares it, which the
+ * glossary's commands edit (W41, W43); null when none does
+ * (AF-GSN-027): `Core::declare_parameter` declares it (W79).
+ */
+term: string | null, 
+/**
+ * What it means: the term's definition in the interface language; null
+ * when it has none, or is not declared.
+ */
+definition: string | null, 
+/**
+ * The SACM ids of the nodes whose names, statements or labels use it,
+ * in the diagram's order; empty for a parameter no text uses
+ * (AF-GSN-028).
+ */
+nodes: Array<string>, 
+/**
+ * Why what its row offers cannot be made: declaring one not declared
+ * (`AF-EDIT-093`), removing one no text uses (`AF-TERM-009`,
+ * `AF-TERM-012`). Null when it can, and for one declared and used,
+ * which offers neither.
+ */
+refusal: string | null, };
 
 export type PatternTopic = "name" | "identifier" | "version" | "alias" | "intent" | "motivation" | "participants" | "collaboration" | "applicability" | "consequences" | "implementation" | "examples" | "knownUses" | "relatedPatterns";
 
@@ -1531,7 +1566,12 @@ categories: Array<GlossaryCategoryName>,
 /**
  * Its source, a `Term`'s `externalReference`; null when it has none.
  */
-source: string | null, };
+source: string | null, 
+/**
+ * A pattern's parameter (TP5; R34): an abstract `Term` whose text is
+ * one token in curly brackets, such as `{command}`.
+ */
+parameter: boolean, };
 
 export type TermField = "name" | "text" | "definition" | "source";
 
@@ -1578,7 +1618,7 @@ export type ProblemRepair = { "kind": "makeContext", element: string, relationsh
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.
  */
-goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, };
+goalIdentifier: string | null, refusal: string | null, } | { "kind": "removeResource", resource: string, refusal: string | null, } | { "kind": "declareParameter", token: string, refusal: string | null, } | { "kind": "removeParameter", term: string, token: string, refusal: string | null, };
 
 export type EditResult = { "result": "applied", revision: number, 
 /**

@@ -734,7 +734,9 @@ fn every_repair_offered_on_the_samples_clears_its_problem() {
                     | Repair::MarkUninstantiated { refusal, .. }
                     | Repair::RemoveLabel { refusal, .. }
                     | Repair::RemoveBall { refusal, .. }
-                    | Repair::ClearLabel { refusal, .. } => refusal.is_none(),
+                    | Repair::ClearLabel { refusal, .. }
+                    | Repair::DeclareParameter { refusal, .. } => refusal.is_none(),
+                    Repair::RemoveParameter { refusal, .. } => refusal.is_none(),
                     Repair::MakeContext { .. } => true,
                 };
                 if !offered {

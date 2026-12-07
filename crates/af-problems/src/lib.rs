@@ -6,7 +6,8 @@
 //!
 //! - **Read**: what libSACM's strict read reported, about the file as read;
 //! - **SACM**: what libSACM's validation finds in the document;
-//! - **GSN**: where the argument breaks GSN's rules (`af_gsn::wellformed`);
+//! - **GSN**: where the argument breaks GSN's rules (`af_gsn::wellformed`),
+//!   and where a pattern file breaks a pattern's (`af_gsn::parameters`);
 //! - **Diagram**: what the GSN view does not draw, or draws neutral;
 //! - **Evidence**: the evidence register's (`af_registers::problems`);
 //! - **Glossary**: the glossary's, in a case with one (`af_terms::problems`);
@@ -130,6 +131,11 @@ pub fn problems(
     let mut list: Vec<Problem> = wellformed::check(document, view)
         .into_iter()
         .map(|finding| gsn(document, view, finding))
+        .chain(
+            af_gsn::parameters::check(document, view)
+                .into_iter()
+                .map(pattern),
+        )
         .chain(validation.iter().map(|d| diagnostic(Source::Sacm, d)))
         .chain(read.iter().map(|d| diagnostic(Source::Read, d)))
         .chain(diagram(view))
@@ -199,6 +205,33 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
         arguments,
         elements: finding.nodes,
         relationship: finding.relationship,
+        line: None,
+        column: None,
+    }
+}
+
+/// A check of a pattern file (pattern templates plan, TP8;
+/// `af_gsn::parameters`) as a problem: a GSN problem, about its tokens, its
+/// parameters, its nodes or the pattern itself, with the value its words
+/// take.
+fn pattern(finding: af_gsn::parameters::PatternFinding) -> Problem {
+    Problem {
+        source: Source::Gsn,
+        severity: if finding.rule.is_warning() {
+            Severity::Warning
+        } else {
+            Severity::Info
+        },
+        code: finding.rule.code().to_owned(),
+        requirement: Some(finding.rule.requirement().to_owned()),
+        template: None,
+        arguments: finding
+            .argument
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), Value::Text(value)))
+            .collect(),
+        elements: finding.elements,
+        relationship: None,
         line: None,
         column: None,
     }

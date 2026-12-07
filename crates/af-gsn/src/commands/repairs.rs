@@ -102,6 +102,19 @@ pub enum Repair {
         element: String,
         refusal: Option<Refusal>,
     },
+    /// Declare `token` a parameter of the pattern (W79), or why it cannot
+    /// be: AF-GSN-027's repair (TP5).
+    DeclareParameter {
+        token: String,
+        refusal: Option<Refusal>,
+    },
+    /// Remove the parameter `term`, written `token`, which no text uses
+    /// (W43), or why it cannot be: AF-GSN-028's repair (TP5).
+    RemoveParameter {
+        term: String,
+        token: String,
+        refusal: Option<af_terms::edit::Refusal>,
+    },
 }
 
 /// The repairs of `finding`, where `view` is the view of `document` the

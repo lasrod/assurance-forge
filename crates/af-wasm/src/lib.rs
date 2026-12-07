@@ -1222,6 +1222,23 @@ impl WasmCore {
         json(&self.core.set_pattern_text(topic, text))
     }
 
+    /// Declares `token` a parameter of the open pattern, with `definition`,
+    /// in a glossary named `new_package_name` when the file has none (W79).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = declareParameter)]
+    pub fn declare_parameter(
+        &mut self,
+        token: &str,
+        definition: &str,
+        new_package_name: &str,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .declare_parameter(token, definition, new_package_name),
+        )
+    }
+
     /// Takes back the last command. `EditResult` as JSON.
     pub fn undo(&mut self) -> Result<String, JsError> {
         json(&self.core.undo())

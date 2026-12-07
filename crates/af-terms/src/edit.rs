@@ -402,9 +402,21 @@ pub fn remove_category(document: &mut Document, id: &str) -> Result<BatchMutatio
     remove(document, id)
 }
 
-fn remove(document: &mut Document, id: &str) -> Result<BatchMutation, TermError> {
+/// Why the term `id` cannot be removed (W43), or `None` when it can: what
+/// [`remove_term`] refuses, asked without changing anything, as a repair
+/// that removes a pattern's unused parameter is offered (R34).
+pub fn term_removal(document: &Document, id: &str) -> Option<Refusal> {
+    match term(document, id) {
+        Ok(_) => removal(document, id),
+        Err(TermError::Refused(refusal)) => Some(refusal),
+        Err(TermError::Edit(_)) => Some(Refusal::NotATerm),
+    }
+}
+
+/// Why `id` cannot be removed with what it holds, or `None` when it can.
+fn removal(document: &Document, id: &str) -> Option<Refusal> {
     if !uses(document, id).is_empty() {
-        return Err(Refusal::InUse.into());
+        return Some(Refusal::InUse);
     }
     // #799: asked with every reference scrubbed, so that only what names it
     // from where no reference is read refuses it: XMI metadata, or a
@@ -414,9 +426,15 @@ fn remove(document: &mut Document, id: &str) -> Result<BatchMutation, TermError>
         .with_reference_policy(ReferenceDeletePolicy::ScrubReferences)
         .with_cross_package_policy(CrossPackageReferencePolicy::ApplyReferencePolicy);
     match edit::check(document, &scrubbed.into()) {
-        Err(EditError::MetadataReference { .. }) => return Err(Refusal::NamedByMetadata.into()),
-        Err(EditError::PartReference { .. }) => return Err(Refusal::InUse.into()),
-        _ => {}
+        Err(EditError::MetadataReference { .. }) => Some(Refusal::NamedByMetadata),
+        Err(EditError::PartReference { .. }) => Some(Refusal::InUse),
+        _ => None,
+    }
+}
+
+fn remove(document: &mut Document, id: &str) -> Result<BatchMutation, TermError> {
+    if let Some(refusal) = removal(document, id) {
+        return Err(refusal.into());
     }
     let operation =
         DeleteElement::new(id).with_package_policy(PackageDeletePolicy::DeleteRecursively);

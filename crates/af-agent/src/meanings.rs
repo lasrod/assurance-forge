@@ -412,6 +412,31 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-026",
         "The goal is cited by the top away goal of the contract module named, as the goal requiring support, yet it is supported in its own module: a goal supported by contract must not be decomposed in its host module (GSN v3 1:4.3.2, 2:9.4.3). A contract reference under it naming that contract is not counted, nor a top away goal with nothing under it in the contract. No repair is offered: the author removes the support, or the contract cites another goal.",
     ),
+    // A pattern file's own checks (pattern templates plan, TP8; T3).
+    (
+        "AF-GSN-027",
+        "The token named (a word in curly brackets, such as {command}) is used in the names, statements or labels of the elements listed, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter.",
+    ),
+    (
+        "AF-GSN-028",
+        "The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern uses that token. Repaired by removing it: propose with removeTerm.",
+    ),
+    (
+        "AF-GSN-029",
+        "The element's texts use the tokens named, but it is not uninstantiated: a token is what an instance of an uninstantiated element replaces (GSN v3 Table 1:3-2), and a concrete element is copied as it is. Repaired by marking it: setUninstantiated.",
+    ),
+    (
+        "AF-GSN-030",
+        "The pattern's top, the elements listed that no support or context line reaches, is not exactly one Goal; Use pattern builds from one top Goal. None listed: the pattern has no element. No repair is offered.",
+    ),
+    (
+        "AF-GSN-031",
+        "The pattern has no identifier, or no version, as the argument topic names: a copy of the pattern in a case is told apart by both. Set with setPatternText (topic Identifier or Version).",
+    ),
+    (
+        "AF-GSN-032",
+        "Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText.",
+    ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
         "check-explicit-strategy",
@@ -682,6 +707,20 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-090",
         "A pattern's description is set only in a pattern file, one whose top packages are all abstract (case_overview says pattern): in a case no topic of it (setPatternText) is set, nor an element's participant text (setText with the field Participant).",
+    ),
+    // A parameter declared where it cannot be (W79; pattern templates plan,
+    // TP5, TP6).
+    (
+        "AF-EDIT-091",
+        "A parameter is declared only in a pattern file, one whose top packages are all abstract (case_overview says pattern): in a case, braces in a text are plain text.",
+    ),
+    (
+        "AF-EDIT-092",
+        "A parameter is one token in curly brackets, such as {command}, with no other text: angle brackets and empty braces are not tokens.",
+    ),
+    (
+        "AF-EDIT-093",
+        "A term of the file is already written as the token: a parameter declares it, or a concrete term has the same text and could not be told from it.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

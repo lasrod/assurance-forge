@@ -1400,6 +1400,21 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-090"), "{said}");
+    // So is a parameter (TP5, W79): AF-EDIT-091, with its meaning.
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "declareParameter", "token": "{command}",
+                           "definition": "", "newPackageName": "Glossary" }],
+            "state": state
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-091"), "{said}");
+    assert!(
+        said.to_string().contains("declared only in a pattern file"),
+        "{said}"
+    );
     drop(client);
     drop(app);
 
@@ -1417,10 +1432,69 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
                     { "topic": "Intent",
                       "text": "Argue that each command of a shell is safe by one branch per command." },
                     { "topic": "Applicability",
-                      "text": "A shell whose commands are listed, each with the arguments it accepts." }
+                      "text": "A shell whose commands are listed, each with the arguments it accepts." },
+                    { "topic": "Consequences",
+                      "text": "Each command's tests of refused arguments are to be found or written." }
+                ],
+                "parameters": [
+                    { "token": "{command}", "term": "term_command",
+                      "definition": "A command the desktop shell offers its interface.",
+                      "nodes": ["G2", "C2", "G3", "G4", "Sn1"] }
                 ] }),
         "{overview}"
     );
+    // An element carries its tokens, with the parameter of each (TP18, T3).
+    let g3 = client.answered("element", json!({ "id": "G3" }));
+    assert_eq!(
+        g3["tokens"],
+        json!([{ "token": "{command}", "term": "term_command",
+                 "definition": "A command the desktop shell offers its interface." }]),
+        "{g3}"
+    );
+    // A parameter is declared by propose, as Pattern Properties declares it (TP18, W79).
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [
+                { "command": "setText", "element": "G3", "field": "Statement",
+                  "text": "{command} refuses an argument outside {accepted}.", "language": "en" },
+                { "command": "declareParameter", "token": "{accepted}",
+                  "definition": "What the command accepts.", "newPackageName": "Glossary" }
+            ],
+            "state": overview["of"]["state"].clone(),
+            "preview": true
+        }),
+    );
+    // The declaration makes its term (W79).
+    let created = filed["created"].as_array().cloned().unwrap_or_default();
+    assert_eq!(created.len(), 2, "{filed}");
+    assert!(
+        created[1].as_array().is_some_and(|ids| !ids.is_empty()),
+        "{filed}"
+    );
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [
+                { "command": "declareParameter", "token": "{accepted}",
+                  "definition": "What the command accepts.", "newPackageName": "Glossary" }
+            ],
+            "state": overview["of"]["state"].clone()
+        }),
+    );
+    assert!(filed["proposal"].is_string(), "{filed}");
+    // What is not one token is refused, with what its code means.
+    let (refused, said) = client.tool(
+        "propose",
+        json!({
+            "commands": [{ "command": "declareParameter", "token": "<accepted>",
+                           "definition": "", "newPackageName": "Glossary" }],
+            "state": overview["of"]["state"].clone()
+        }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-EDIT-092"), "{said}");
+    assert!(said.to_string().contains("curly brackets"), "{said}");
     // Its description is set by propose, as Pattern Properties sets it (TP18, W77).
     let filed = client.answered(
         "propose",

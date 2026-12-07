@@ -148,6 +148,10 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-089",
         // A pattern's description set in a case (W77, W78).
         "AF-EDIT-090",
+        // A parameter declared in a case, not a token, or taken (W79).
+        "AF-EDIT-091",
+        "AF-EDIT-092",
+        "AF-EDIT-093",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

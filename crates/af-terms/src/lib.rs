@@ -9,6 +9,8 @@
 //! - [`edit`]: adding, changing and removing terms and categories (W40 to
 //!   W43), and what refers to one (L9).
 //! - [`problems`]: the glossary's problems, AF-GLOS-001 to 003 (step 4).
+//! - [`tokens`]: a pattern's parameters as its texts write them, `{command}`
+//!   (pattern templates plan, TP5 and TP6).
 //!
 //! It depends on libSACM alone, and does no I/O.
 
@@ -17,6 +19,7 @@ use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd
 pub mod edit;
 pub mod problems;
 pub mod text;
+pub mod tokens;
 
 impl Term {
     /// What the term is called where a title is shown, as a term context
@@ -95,6 +98,10 @@ pub struct Term {
     pub categories: Vec<CategoryName>,
     /// Its source: a `Term`'s `externalReference` (§10.11).
     pub source: Option<String>,
+    /// A pattern's parameter (pattern templates plan, TP5; R34): an
+    /// abstract `Term` (§10.11, "placeholders for concrete terms") whose
+    /// text is one token, `{command}` ([`tokens::is_token`]).
+    pub parameter: bool,
 }
 
 /// The glossary of `document` (L1, L2), its definitions in `language`.
@@ -187,7 +194,16 @@ pub fn term(document: &Document, element: SacmElement<'_>, language: &str) -> Op
             })
             .collect(),
         source: element.external_reference().map(str::to_owned),
+        parameter: is_parameter(element),
     })
+}
+
+/// Whether `element` declares a pattern's parameter (TP5; R34): an abstract
+/// `Term` whose `value` is one token, braces and all.
+pub fn is_parameter(element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::Term
+        && element.is_abstract()
+        && element.value().is_some_and(tokens::is_token)
 }
 
 /// A terminology package: a `TerminologyPackage`, or its interface or
@@ -408,6 +424,7 @@ mod tests {
                         definition: None,
                         categories: Vec::new(),
                         source: None,
+                        parameter: false,
                     })
                     .collect(),
             }],
