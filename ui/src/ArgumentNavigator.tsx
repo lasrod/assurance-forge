@@ -1,7 +1,7 @@
 // The Argument Navigator: DATUM's tree of the argument, with the selected
 // node's row brought into view when the selection is made elsewhere (#813).
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Tree, type TreeNode } from './design';
 import { nodeOf } from './outline';
 
@@ -16,29 +16,53 @@ export interface ArgumentNavigatorProps {
   onExpandedChange: (expanded: Set<string>) => void;
 }
 
+/** Every row's value, under closed branches too. */
+function valuesOf(nodes: ReadonlyArray<TreeNode<string>>): Set<string> {
+  const values = new Set<string>();
+  const walk = (list: ReadonlyArray<TreeNode<string>>) =>
+    list.forEach((node) => {
+      values.add(node.value);
+      if (node.children) walk(node.children);
+    });
+  walk(nodes);
+  return values;
+}
+
 /**
  * The tree, which brings the selected node's row into view, no further than
- * it must be, when the selection changes and when the tree is first shown
- * with one: from the canvas, a Problems row, a module opened with an element
- * selected. A row chosen in the tree is where it was chosen and is left
- * there. A row not drawn yet, as one under a branch opened for it after this
- * render, is brought in once it is drawn.
+ * it must be, when the selection changes to a node and when the tree is first
+ * shown with one: from the canvas, a Problems row, a module opened with an
+ * element selected. A row chosen in the tree is where it was chosen and is
+ * left there. A row not drawn yet, as one under a branch opened for it after
+ * this render, is brought in once it is drawn.
  */
 export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, onExpandedChange }: ArgumentNavigatorProps) {
   const box = useRef<HTMLDivElement>(null);
-  // The node a row chosen here selects, until the selection changes.
+  const values = useMemo(() => valuesOf(nodes), [nodes]);
+  // The node a row chosen here is to select, until it or another node is
+  // selected, or the focus leaves the tree. A module shown for it clears the
+  // selection first: the choice holds through that.
   const chosen = useRef<string | null>(null);
   // The node whose row is to be brought into view once it is drawn.
   const wanted = useRef<string | null>(null);
   useEffect(() => {
-    wanted.current = selected !== null && selected !== chosen.current ? selected : null;
+    if (selected === null) {
+      wanted.current = null;
+      return;
+    }
+    wanted.current = selected === chosen.current ? null : selected;
     chosen.current = null;
   }, [selected]);
   // After each render, but only while a row is wanted: once in view, it is
-  // not asked for again until the selection changes.
+  // not asked for again until the selection changes. A selection with no
+  // row, as a line, wants none.
   useEffect(() => {
     const id = wanted.current;
     if (id === null) return;
+    if (!values.has(id)) {
+      wanted.current = null;
+      return;
+    }
     const row = box.current?.querySelector(`[role="treeitem"][data-value="${CSS.escape(id)}"]`);
     if (!row || row.getClientRects().length === 0) return;
     wanted.current = null;
@@ -46,11 +70,18 @@ export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, 
   });
   const choose = (value: string) => {
     const node = nodeOf(value);
-    chosen.current = node;
+    // The node selected already: no selection comes for the choice to hold.
+    chosen.current = node === selected ? null : node;
     onSelect(node);
   };
   return (
-    <div ref={box} className="af-navigator">
+    <div
+      ref={box}
+      className="af-navigator"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) chosen.current = null;
+      }}
+    >
       <Tree label={label} nodes={nodes} selected={selected} onSelect={choose} expanded={expanded} onExpandedChange={onExpandedChange} />
     </div>
   );

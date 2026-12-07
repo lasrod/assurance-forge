@@ -99,6 +99,33 @@ describe('the Argument Navigator', () => {
     expect(scrolled.map((each) => each.value)).toEqual(['G1']);
   });
 
+  it('holds a choice in the tree through the selection cleared while its module is shown', () => {
+    show('G1', ALL);
+    scrolled = [];
+    act(() => row('G3').click());
+    show(null, ALL);
+    show('G3', ALL);
+    expect(scrolled).toEqual([]);
+  });
+
+  it('lets a choice go that no selection follows: the row already selected, or the focus gone from the tree', () => {
+    show('G3', ALL);
+    scrolled = [];
+    act(() => row('G3').click());
+    show(null, ALL);
+    show('G3', ALL);
+    expect(scrolled.map((each) => each.value)).toEqual(['G3']);
+    // A module that failed to open for a row: the user goes elsewhere.
+    act(() => row('G2').click());
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    act(() => row('G2').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: outside })));
+    outside.remove();
+    show(null, ALL);
+    show('G2', ALL);
+    expect(scrolled.map((each) => each.value)).toEqual(['G3', 'G2']);
+  });
+
   it('brings in a row under a closed branch once the branch is opened for it', () => {
     show('G1', new Set(['G1']));
     scrolled = [];

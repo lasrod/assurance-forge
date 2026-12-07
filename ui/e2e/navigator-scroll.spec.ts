@@ -165,7 +165,7 @@ test("a node chosen on the canvas brings its row into the Navigator's view", asy
   await expectLeft(page, 's_G140', before);
 });
 
-test('a row chosen in the Navigator is left where it was chosen', async ({ page }) => {
+test('a row chosen in the Navigator is left where it was chosen, one another module draws too', async ({ page }) => {
   await opened(page);
   await showModule(page, /^Sensing Argument/, 'pkg_sensing');
   // The last row in view, partly cut by the box's lower edge.
@@ -178,4 +178,16 @@ test('a row chosen in the Navigator is left where it was chosen', async ({ page 
   await expect.poll(async () => (await hook(page)).selected).toBe('s_G115');
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect((await placement(page, 's_G115')).scrollTop).toBe(0);
+  // A node another module draws: the whole case is shown for it, which
+  // clears the selection before selecting it.
+  const before = await placement(page, 'b_Sn1');
+  const cut = Math.round(before.scrollTop + before.rowTop - before.boxBottom + (before.rowBottom - before.rowTop) / 2);
+  const shownCut = await placement(page, 'b_Sn1', cut);
+  expect(shownCut.rowTop).toBeLessThan(shownCut.boxBottom);
+  expect(shownCut.rowBottom).toBeGreaterThan(shownCut.boxBottom);
+  await page.mouse.click(shown.x + 40, shownCut.boxBottom - 4);
+  await expect.poll(async () => (await hook(page)).diagram?.package ?? 'whole').toBe('whole');
+  await expect.poll(async () => (await hook(page)).selected).toBe('b_Sn1');
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect((await placement(page, 'b_Sn1')).scrollTop).toBe(shownCut.scrollTop);
 });
