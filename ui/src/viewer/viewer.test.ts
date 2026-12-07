@@ -4,10 +4,8 @@
 // nothing of DATUM (DX20). The page itself is tried in the browsers
 // (e2e/interactive-export.spec.ts).
 
-// It reads its folder from disk, under Node. vitest 3's types brought Node's
-// in for every test; vitest 4's do not, so this test names them. The directive
-// still adds them to the whole program `tsc` checks, as vitest 3 did.
-/// <reference types="node" />
+// It reads its folder from disk, under Node: the tests have Node's types
+// (tsconfig.test.json), the interface's own code does not (tsconfig.json).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

@@ -13,5 +13,6 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "../crates/af-api/bindings"]
+  "include": ["src", "../crates/af-api/bindings"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }
