@@ -190,6 +190,10 @@ The canvas, at the corner of a requested node (step 2):
   worked on, and one Notice when it finishes; the Ask dialog's (?). Besides
   the four tools named in RP6, `cite_finding` is refused too, as it files.
   - RP1 to RP13, built in desktop and web.
+  - The Review tab's Checked filter counts by RP2 too (#850), over the
+    whole review: a node's passes from the SCCG catalogue, its profile as
+    each finding and mark gives it. "Checked" means one thing in the strip,
+    the status bar, the diagram and the tab.
   - Waiting and quiet are inferred from the calls the page already hears.
   - Tests:
     - RP2's count;

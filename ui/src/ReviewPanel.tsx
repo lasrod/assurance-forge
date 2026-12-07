@@ -220,6 +220,7 @@ export function ReviewPanel({
   language,
   t,
   nodeOrder,
+  passesOf,
   selected,
   onShow,
   reviewer,
@@ -239,6 +240,8 @@ export function ReviewPanel({
   t: T;
   /** The nodes in the argument's order: the Argument Navigator's. */
   nodeOrder: readonly string[];
+  /** A review profile's passes, from the SCCG catalogue; null while it is not read: what Checked counts by (RP2). */
+  passesOf: (profile: string) => readonly string[] | null;
   /** The node selected on the diagram. */
   selected: string | null;
   onShow: (node: string) => void;
@@ -390,7 +393,7 @@ export function ReviewPanel({
   // What Show done would add where nothing waits: under the filter and the
   // element chosen, not the whole review.
   const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
-  const covered = coverage(review, nodeOrder);
+  const covered = coverage(review, nodeOrder, passesOf);
   const checked = marksByNode(review, nodeOrder, only);
   const finding = chosen?.startsWith('finding:') ? (findings.find((each) => itemKey('finding', each.id) === chosen) ?? null) : null;
   const proposal = chosen?.startsWith('proposal:') ? (proposals.find((each) => itemKey('proposal', each.id) === chosen) ?? null) : null;

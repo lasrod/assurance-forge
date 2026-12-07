@@ -96,6 +96,18 @@ export interface RequestProgress {
 type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'>;
 
 /**
+ * Whether a node is checked (RP2 of docs/roadmap/review-progress.md), its
+ * profile having `passes` and `filed` being the passes filed on it (null
+ * for a profile with none): every pass has filed, or, for a profile with
+ * no passes, anything has. The one rule "checked" means, in the request
+ * strip, the status bar, the diagram and the Review tab's Checked filter.
+ */
+export function allPassesFiled(passes: readonly string[], filed: ReadonlySet<string | null> | undefined): boolean {
+  if (!filed || filed.size === 0) return false;
+  return passes.every((pass) => filed.has(pass));
+}
+
+/**
  * How far `ask` has come (RP2 of docs/roadmap/review-progress.md): a node
  * is checked once every pass of its profile has filed since the request
  * was made, by anyone: a finding in the pass, a citation of an earlier
@@ -131,8 +143,7 @@ export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Pr
   for (const node of nodes) {
     const these = filedOn.get(node);
     if (!these) continue;
-    const of = passes.get(node)!.passes;
-    if (of.length === 0 || of.every((pass) => these.has(pass))) checked.add(node);
+    if (allPassesFiled(passes.get(node)!.passes, these)) checked.add(node);
     else being.add(node);
   }
   return {

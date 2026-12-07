@@ -5,6 +5,7 @@
 
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
 import { touching } from './proposalWords';
+import { allPassesFiled } from './reviewRequest';
 
 /** Which items the list shows. */
 export type ReviewFilter = 'all' | 'proposals' | 'findings' | 'agents' | 'checked';
@@ -110,7 +111,11 @@ export function doneCount(review: Review | null): number {
 export interface Coverage {
   /** The elements of the argument. */
   elements: number;
-  /** Those with a pass marked as having found nothing, or a finding. */
+  /**
+   * Those checked as the request strip counts them (RP2): every pass of the
+   * node's profile has a finding or is marked as having found nothing; a
+   * profile with no passes, either. Over the whole review, not one request.
+   */
   checked: number;
   /** Those with a finding open. */
   withFindings: number;
@@ -118,17 +123,35 @@ export interface Coverage {
   changedSince: number;
 }
 
-export function coverage(review: Review | null, nodeOrder: readonly string[]): Coverage {
+/**
+ * How far the review has got. `passesOf` gives a profile's passes, from the
+ * SCCG catalogue; null while it is not known, and a node of that profile is
+ * then not counted as checked, as the request strip does not count a node
+ * before the core has said its passes. A node's profile is its role's now,
+ * as the core says it with each finding and mark.
+ */
+export function coverage(review: Review | null, nodeOrder: readonly string[], passesOf: (profile: string) => readonly string[] | null): Coverage {
   const inCase = new Set(nodeOrder);
   const marks = review?.marks.filter((mark) => inCase.has(mark.node.id)) ?? [];
   const findings = review?.findings.filter((finding) => inCase.has(finding.node.id) && finding.state.state !== 'orphaned') ?? [];
-  const checked = new Set([...marks.map((mark) => mark.node.id), ...findings.map((finding) => finding.node.id)]);
+  // The passes filed on each node, and its profile: a node with none is not reviewed.
+  const filedOn = new Map<string, { profile: string | null; passes: Set<string | null> }>();
+  for (const filing of [...marks, ...findings]) {
+    const node = filedOn.get(filing.node.id) ?? { profile: null, passes: new Set<string | null>() };
+    node.profile ??= filing.profile;
+    node.passes.add(filing.pass);
+    filedOn.set(filing.node.id, node);
+  }
+  const checked = [...filedOn.values()].filter(({ profile, passes }) => {
+    const of = profile === null ? null : passesOf(profile);
+    return of !== null && allPassesFiled(of, passes);
+  });
   const withFindings = new Set(findings.filter((finding) => finding.status.status === 'open').map((finding) => finding.node.id));
   const changedSince = new Set([
     ...marks.filter((mark) => mark.state.state === 'stale').map((mark) => mark.node.id),
     ...findings.filter((finding) => finding.status.status === 'open' && finding.state.state === 'stale').map((finding) => finding.node.id),
   ]);
-  return { elements: nodeOrder.length, checked: checked.size, withFindings: withFindings.size, changedSince: changedSince.size };
+  return { elements: nodeOrder.length, checked: checked.length, withFindings: withFindings.size, changedSince: changedSince.size };
 }
 
 /** The marks by element, in the argument's order: the Checked filter's list. */
