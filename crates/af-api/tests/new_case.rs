@@ -140,6 +140,7 @@ fn an_agent_sees_the_new_case_as_the_open_case() {
         answerer: "app-1",
         case: "New case.sacm.xmi",
         client: Some("Claude Code"),
+        session: "s1",
         at: 1_764_000_000_000.0,
         mode: af_agent::modes::APPLICATION,
     };

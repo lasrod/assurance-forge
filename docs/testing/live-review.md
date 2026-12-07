@@ -40,6 +40,8 @@ Four things need a fix or a decision. The first is fixed here; the others are is
    skill, with a check in `xtask`, and re-run once (below).
 2. **A pass reviewer sees what the other passes filed** (#804). The packet's
    `CHANGE_HISTORY` lists the same review's findings as `prior_findings`.
+   Since fixed: what an af-mcp session filed is left out of what it reads
+   (MF17 in `ARCHITECTURE.md`), and re-run once ([below](#isolation)).
 3. **A confidence claim's packet does not say what it qualifies** (#805). An
    ACP's goal was reviewed as if it had no parent.
 4. **af-mcp on a file reads every case in English** (#806). A Japanese user
@@ -320,6 +322,20 @@ read F1 to F7, and `ar_1`, the strategy above it, read all eight of
 neighbour. No reviewer cited another's finding, so no effect on a judgement
 could be shown. Started together, the reviewers saw none. What a reviewer
 sees should not depend on the order it was started in.
+
+**Re-run after the fix** (7 December 2026). What an af-mcp session filed since
+the case was opened is now the review it is doing (MF17): `review_packet` and
+`element` leave it out, and `review` lists it. `cl_sub_1` was reviewed again,
+in a copy of the case with run 1's report beside it, set up as above, with
+the plugin made around the fixed af-mcp. The four pass reviewers ran one at a
+time and filed F18 to F27. Every pass's packet listed the same prior
+findings: run 1's F1 to F8 on `cl_sub_1` and F12 to F17 on `ev_1`, an earlier
+review's. None listed F18 to F25, filed a moment before by the earlier
+passes. The structure pass also called `element` on `cl_sub_1`: it carried
+F1 to F8, not the wording pass's F18 to F20. The session took 14 turns and
+113 s ($1.12 notional), and saved nothing. Its summary noted that the new
+findings largely repeat run 1's F1 to F8, and suggested merging them before
+saving.
 
 ## Packet repetition
 

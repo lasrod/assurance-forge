@@ -152,6 +152,9 @@ struct Open {
     /// for the case as the proposal leaves it; only saving, the recovery
     /// copy and whether the case is saved reach the case.
     proposed: Option<Proposed>,
+    /// What each af-mcp session filed in the review since the case was
+    /// opened, by its session: the review it is doing (MF17).
+    sessions: agent::Sessions,
 }
 
 /// What the core makes from the document shown and keeps until it changes
@@ -441,6 +444,7 @@ impl Core {
             review_saved_empty: review.is_empty(),
             review,
             proposed: None,
+            sessions: agent::Sessions::default(),
         });
         if lay_out && self.engine.is_some() {
             watch.phase(contract::OpenPhase::LayingOut);
@@ -2690,6 +2694,9 @@ impl Core {
         };
         let document = open.session.document().clone();
         open.review.replace(kept, &document);
+        // The review is another: what a session filed is in it or not as
+        // the report says, and an id may be another finding's.
+        open.sessions = agent::Sessions::default();
         open.review_saved = open.review.kept_revision();
         open.review_saved_empty = open.review.is_empty();
         open.problems = None;
@@ -2869,6 +2876,9 @@ impl Core {
         };
         let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review, &document);
+            // As for a report opened (`open_review`): another review, whose
+            // ids may be other findings'.
+            open.sessions = agent::Sessions::default();
             open.problems = None;
             open.review.revision()
         });
@@ -3411,6 +3421,17 @@ impl Core {
     /// The review packet of the node `node`, as the case is shown, in the
     /// interface language, with the user's `intent`, if any (PK1, PK6).
     pub fn packet(&self, node: &str, intent: Option<&str>) -> contract::PacketResult {
+        self.packet_for(node, intent, &std::collections::BTreeSet::new())
+    }
+
+    /// The packet of `node` read for the review that filed `current`,
+    /// whose findings are not prior findings (V29, MF17).
+    pub(crate) fn packet_for(
+        &self,
+        node: &str,
+        intent: Option<&str>,
+        current: &std::collections::BTreeSet<String>,
+    ) -> contract::PacketResult {
         let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
             return contract::PacketResult::Refused {
                 code: REVIEW_UNAVAILABLE.to_owned(),
@@ -3427,6 +3448,7 @@ impl Core {
         let sources = af_review::Sources {
             glossary: &glossary,
             review: &open.review,
+            current,
         };
         match af_review::packet(case, sources, node, intent) {
             Ok(packet) => contract::PacketResult::Packet {

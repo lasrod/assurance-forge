@@ -214,6 +214,7 @@ fn agent() -> crate::AgentContext<'static> {
         answerer: "file-1",
         case: "case.sacm.xmi",
         client: Some("Test"),
+        session: "s1",
         at: cases::AT,
         mode: af_agent::modes::FILE,
     }

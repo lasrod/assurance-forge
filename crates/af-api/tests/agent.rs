@@ -1,7 +1,8 @@
 //! An agent's requests answered on the open case (milestone 5, step 1;
-//! MF1 to MF16): each tool's answer on a sample, paging and its caps, a
-//! finding filed from its packet and stamped with its client, and every
-//! refusal made to fire.
+//! MF1 to MF17): each tool's answer on a sample, paging and its caps, a
+//! finding filed from its packet and stamped with its client, a session's
+//! own review not read back by its pass reviewers, and every refusal made
+//! to fire.
 
 use af_agent::{
     Answer, FileFinding, GuidelinesRequest, MarkRequest, PacketRequest, ProblemsRequest, Refusal,
@@ -18,6 +19,7 @@ fn context() -> AgentContext<'static> {
         answerer: "file-1",
         case: "prechecks.sacm.xmi",
         client: Some("Claude Code"),
+        session: "s1",
         at: AT,
         mode: af_agent::modes::FILE,
     }
@@ -401,6 +403,216 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
         refusal(&mut core, file(&packet, ids[..1].to_vec())).code,
         "AF-MCP-006"
     );
+}
+
+/// A pass reviewer is not shown what the other passes of its review found
+/// (DI5, MF17; #804): what its session filed is left out of `review_packet`'s
+/// `prior_findings` and of `element`'s findings, marks and problems, on the
+/// node and on its neighbours. Findings of an earlier review, a person's or
+/// another session's, are still there, as SCCG's `prior_findings` are; and
+/// `review` lists everything.
+#[test]
+fn a_sessions_own_review_is_not_shown_back_to_its_pass_reviewers() {
+    let mut core = opened();
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let passes = &catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"))
+        .review_passes;
+    let (first, second, third) = (&passes[0], &passes[1], &passes[2]);
+    let in_session = |session: &'static str| AgentContext {
+        session,
+        ..context()
+    };
+    let ask = |core: &mut Core, session: &'static str, request: Request| {
+        core.answer(request, in_session(session))
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    let packet = |core: &mut Core, session: &'static str, node: &str| match ask(
+        core,
+        session,
+        Request::ReviewPacket(PacketRequest {
+            node: node.to_owned(),
+            intent: None,
+        }),
+    ) {
+        Answer::Packet(packet) => packet,
+        other => panic!("{other:?}"),
+    };
+    let prior = |packet: &af_agent::Packet| -> Vec<String> {
+        packet.packet["data_packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|package| package["id"] == "CHANGE_HISTORY")
+            .flat_map(|package| package["data"]["prior_findings"].as_array().cloned())
+            .flatten()
+            .map(|finding| {
+                finding["finding_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect()
+    };
+    let element = |core: &mut Core, session: &'static str, id: &str| match ask(
+        core,
+        session,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    let findings = |element: &af_agent::Element| -> Vec<String> {
+        element
+            .findings
+            .iter()
+            .map(|finding| finding.id.clone())
+            .collect()
+    };
+    let in_problems = |element: &af_agent::Element| -> Vec<String> {
+        element
+            .problems
+            .iter()
+            .filter(|problem| problem.source == "review")
+            .flat_map(|problem| &problem.arguments)
+            .filter(|argument| argument.name == "finding")
+            .map(|argument| argument.value.clone())
+            .collect()
+    };
+
+    // An earlier review: a person's finding, in the third pass.
+    assert!(matches!(
+        core.file_finding(
+            "G3",
+            &third.guideline_ids[..1],
+            "Raised before.",
+            None,
+            Some("Ada"),
+            AT
+        ),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    // This review's first pass files F2 on G3 in session s1.
+    let read = packet(&mut core, "s1", "G3");
+    assert_eq!(prior(&read), ["F1"]);
+    let Answer::Filed(filed) = ask(
+        &mut core,
+        "s1",
+        Request::FileFinding(FileFinding {
+            packet: read.packet_ref.clone(),
+            pass: Some(first.id.clone()),
+            guidelines: first.guideline_ids[..1].to_vec(),
+            problem: "Found by the first pass.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("filed");
+    };
+    assert_eq!(filed.finding.as_deref(), Some("F2"));
+    // Its second pass marks G3 as having found nothing.
+    assert!(matches!(
+        ask(
+            &mut core,
+            "s1",
+            Request::MarkNothingFound(MarkRequest {
+                packet: read.packet_ref.clone(),
+                pass: Some(second.id.clone()),
+                reviewer: None,
+            })
+        ),
+        Answer::Filed(_)
+    ));
+
+    // The next pass of s1 reads the packet and the element: the earlier
+    // review's finding, not this one's finding or mark.
+    assert_eq!(prior(&packet(&mut core, "s1", "G3")), ["F1"]);
+    let g3 = element(&mut core, "s1", "G3");
+    assert_eq!(findings(&g3), ["F1"]);
+    assert!(g3.marks.is_empty(), "{:?}", g3.marks);
+    assert_eq!(in_problems(&g3), ["F1"]);
+    // Nor on a neighbour: G3 is in its parent's packet (#804's `ar_1`).
+    let parent = g3
+        .above
+        .iter()
+        .find(|line| line.kind == "supportedBy")
+        .map(|line| line.node.id.clone())
+        .unwrap_or_else(|| panic!("G3 has a parent"));
+    assert_eq!(prior(&packet(&mut core, "s1", &parent)), ["F1"]);
+    assert_eq!(prior(&packet(&mut core, "s2", &parent)), ["F1", "F2"]);
+
+    // Another session, a later review, has both as history.
+    assert_eq!(prior(&packet(&mut core, "s2", "G3")), ["F1", "F2"]);
+    let g3 = element(&mut core, "s2", "G3");
+    assert_eq!(findings(&g3), ["F1", "F2"]);
+    assert_eq!(g3.marks.len(), 1);
+    assert_eq!(in_problems(&g3), ["F1", "F2"]);
+    // The review lists all of it to the session that filed it.
+    let Answer::Review(review) = ask(&mut core, "s1", Request::Review(ReviewRequest::default()))
+    else {
+        panic!("review");
+    };
+    assert_eq!(review.findings.len(), 2);
+    assert_eq!(review.marks.len(), 1);
+    // A person's packet is the whole review's.
+    let af_api::contract::PacketResult::Packet { packet: shown, .. } = core.packet("G3", None)
+    else {
+        panic!("packet");
+    };
+    assert!(shown.json.contains("\"F2\""), "{}", shown.json);
+}
+
+/// A review put in the place of the open one, by a recovery copy, is not
+/// what a session filed: its F1 is another finding, read as history (MF17).
+#[test]
+fn a_restored_review_is_not_the_sessions_own() {
+    let (pass, ids) = claim_pass();
+    // The copy: a person's finding F1 on G3, from before a crash.
+    let mut before = opened();
+    assert!(matches!(
+        before.file_finding("G3", &ids[..1], "From before.", None, Some("Ada"), AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let af_api::contract::RecoveryCopy::Keep { copy, .. } =
+        before.recovery_copy("prechecks.sacm.xmi", AT)
+    else {
+        panic!("no copy");
+    };
+    // The session files its own F1 before the copy is restored.
+    let mut core = opened();
+    let packet = packet_ref(&mut core, "G3");
+    let Answer::Filed(filed) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet,
+            pass: Some(pass),
+            guidelines: ids[..1].to_vec(),
+            problem: "Found now.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("filed");
+    };
+    assert_eq!(filed.finding.as_deref(), Some("F1"));
+    core.restore(copy.as_bytes());
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G3".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    let problems: Vec<&str> = element
+        .findings
+        .iter()
+        .map(|finding| finding.problem.as_str())
+        .collect();
+    assert_eq!(problems, ["From before."]);
 }
 
 #[test]

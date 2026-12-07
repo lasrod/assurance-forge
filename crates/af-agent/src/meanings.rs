@@ -176,7 +176,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-022",
-        "The pass has an open finding on this node, so it is not marked as having found nothing.",
+        "The pass has an open finding on this node, so it is not marked as having found nothing. Its id follows; when this session filed it, element and review_packet leave it out, and review lists it.",
     ),
     ("AF-REVIEW-023", "There is no such mark."),
     (

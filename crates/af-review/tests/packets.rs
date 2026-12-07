@@ -5,6 +5,8 @@
 //! a pass that found nothing (PK7), and the checks of a finding filed from a
 //! packet (PK9). The case is `testdata/sacm/review-packets.sacm.xmi`.
 
+use std::collections::BTreeSet;
+
 use af_gsn::commands::TextField;
 use af_gsn::view::{View, view};
 use af_review::{
@@ -63,12 +65,24 @@ impl Held {
     }
 
     fn packet(&self, review: &Review, node: &str, intent: Option<&str>) -> Result<Packet, Refusal> {
+        self.packet_for(review, node, intent, &BTreeSet::new())
+    }
+
+    /// The packet read for the review that filed `current`.
+    fn packet_for(
+        &self,
+        review: &Review,
+        node: &str,
+        intent: Option<&str>,
+        current: &BTreeSet<String>,
+    ) -> Result<Packet, Refusal> {
         let terms = glossary(&self.document, self.language);
         packet(
             self.case(),
             Sources {
                 glossary: &terms,
                 review,
+                current,
             },
             node,
             intent,
@@ -575,6 +589,73 @@ fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
         .packet(&review, "Sn3", None)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(state(&sn3, "CHANGE_HISTORY"), Availability::Empty);
+}
+
+/// The findings a pass filed a moment ago are not an earlier review's
+/// (SCCG: `prior_findings` are "findings an earlier review ... raised"):
+/// read for the review that filed them, the packet leaves them out of its
+/// history, on the node and on its neighbours, and keeps the rest (V29,
+/// MF17; #804).
+#[test]
+fn v29_the_history_leaves_out_the_findings_of_the_review_it_is_read_for() {
+    let held = Held::sample();
+    let profile = catalogue()
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"));
+    let (first, second) = (&profile.review_passes[0], &profile.review_passes[1]);
+    let mut review = Review::new();
+    let mut file = |guideline: &str, problem: &str| {
+        review
+            .file(
+                held.case(),
+                "G2",
+                Content {
+                    guidelines: vec![guideline.to_owned()],
+                    problem: problem.to_owned(),
+                    repair: None,
+                },
+                None,
+                1.0,
+            )
+            .map(|finding| finding.id.clone())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    // F1 from an earlier review; F2 just filed by this review's first pass.
+    let earlier = file(&first.guideline_ids[0], "Raised last week.");
+    let now = file(&second.guideline_ids[0], "Raised a moment ago.");
+    let current: BTreeSet<String> = [now.clone()].into();
+    let ids = |built: &Packet| -> Vec<String> {
+        field(built, "CHANGE_HISTORY", "prior_findings")
+            .as_array()
+            .unwrap_or_else(|| panic!("a list"))
+            .iter()
+            .map(|finding| {
+                finding["finding_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect()
+    };
+    for node in ["G2", "G1"] {
+        let read = held
+            .packet_for(&review, node, None, &current)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        assert_eq!(ids(&read), std::slice::from_ref(&earlier), "{node}");
+        // A person's packet is the whole review's.
+        let whole = held
+            .packet(&review, node, None)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        assert_eq!(ids(&whole), [earlier.clone(), now.clone()], "{node}");
+    }
+    // With only this review's findings, there is no history.
+    let all: BTreeSet<String> = [earlier, now].into();
+    let read = held
+        .packet_for(&review, "G2", None, &all)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(state(&read, "CHANGE_HISTORY"), Availability::Empty);
 }
 
 #[test]

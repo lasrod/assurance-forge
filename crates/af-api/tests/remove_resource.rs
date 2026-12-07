@@ -96,6 +96,7 @@ fn context() -> AgentContext<'static> {
         answerer: "file-1",
         case: "problems-registers.sacm.xmi",
         client: Some("Claude Code"),
+        session: "s1",
         at: 1_764_000_000_000.0,
         mode: af_agent::modes::FILE,
     }

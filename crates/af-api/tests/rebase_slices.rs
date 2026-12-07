@@ -23,6 +23,7 @@ fn context() -> AgentContext<'static> {
         answerer: "app-1",
         case: "prechecks.sacm.xmi",
         client: Some("Claude Code"),
+        session: "s1",
         at: AT,
         mode: af_agent::modes::APPLICATION,
     }

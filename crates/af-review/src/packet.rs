@@ -149,6 +149,10 @@ pub struct PrecheckResult {
 pub struct Sources<'a> {
     pub glossary: &'a Glossary,
     pub review: &'a Review,
+    /// The ids of the findings filed in the review the packet is read for:
+    /// not an earlier review's, so not `prior_findings` (V29). For an
+    /// agent, what its session filed (MF17); none for a person's packet.
+    pub current: &'a BTreeSet<String>,
 }
 
 /// The packet of `node` in `case` (PK1), with the user's `intent`, if any.
@@ -894,14 +898,17 @@ impl<'a> Builder<'a> {
         fields([("terms", Value::Array(terms))])
     }
 
-    /// The review's findings on the packet's elements, and its proposals
-    /// whose commands name one of them.
+    /// The review's findings on the packet's elements but for those of the
+    /// review the packet is read for (V29, MF17), and its proposals whose
+    /// commands name one of them.
     fn history(&self, named: &[String]) -> Built {
         let review = self.sources.review;
         let findings: Vec<Value> = review
             .findings()
             .iter()
-            .filter(|finding| named.contains(&finding.node))
+            .filter(|finding| {
+                named.contains(&finding.node) && !self.sources.current.contains(&finding.id)
+            })
             .map(|finding| {
                 json!({
                     "finding_id": finding.id,
