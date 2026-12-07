@@ -120,6 +120,13 @@ fn reviewed() -> (Review, Session) {
     review
         .resolve("F2", Some("Bo"), Some("Reworded."), 4.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // A later review's agent says F1 still applies (MF18).
+    let pass = review
+        .finding("F1")
+        .and_then(|finding| finding.pass.clone());
+    review
+        .still_applies_by("F1", "G2", pass.as_deref(), None, Some("Claude Code"), 4.05)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     with_case(case.document(), |at| {
         let ask = |review: &mut Review, scope, nodes: &[&str], by, when| {
             let nodes = nodes.iter().map(|node| (*node).to_owned()).collect();
@@ -293,10 +300,15 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
 fn rr1_the_format_is_held_by_a_fixture() {
     let (review, case) = reviewed();
     let bytes = written(&review, case.document());
-    fixture("report-v4.json", &bytes);
+    fixture("report-v5.json", &bytes);
     let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(value["format"], "assurance-forge-review");
-    assert_eq!(value["version"], 4);
+    assert_eq!(value["version"], 5);
+    assert_eq!(
+        value["findings"][0]["stillApplies"],
+        serde_json::json!({ "at": 4.05, "by": null, "client": "Claude Code" })
+    );
+    assert!(value["findings"][1].get("stillApplies").is_none());
     assert_eq!(value["reviewers"], serde_json::json!(["Ana", "Bo", "Cy"]));
     assert_eq!(value["next"]["request"], 4);
     assert_eq!(value["requests"][0]["status"]["state"], "withdrawn");
@@ -589,8 +601,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 5.into())),
-        (VERSION_UNKNOWN, vec!["5".to_owned()])
+        refusal(&changed(|value| value["version"] = 6.into())),
+        (VERSION_UNKNOWN, vec!["6".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -908,6 +920,43 @@ fn a_version_3_report_still_reads_and_has_no_requests() {
         assert_eq!(
             refusal(&bytes),
             (FIELD_UNKNOWN, vec!["requests".to_owned(), String::new()])
+        );
+    }
+}
+
+#[test]
+fn a_version_4_report_still_reads_and_has_no_still_applies() {
+    // As the build before a finding was cited as still applying (MF18)
+    // wrote it.
+    let path = format!(
+        "{}/tests/fixtures/report-v4.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let v4 = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let base = parse();
+    let read = with_case(&base, |at| report::read(&v4, at))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        read.findings()
+            .iter()
+            .all(|finding| finding.still_applies.is_none())
+    );
+    // ...but not with a finding said to still apply, which it does not
+    // have, not even a null one.
+    let mut with_said: Value =
+        serde_json::from_slice(&v4).unwrap_or_else(|error| panic!("{error}"));
+    for said in [
+        serde_json::json!({ "at": 1.0, "by": null, "client": "Claude Code" }),
+        Value::Null,
+    ] {
+        with_said["findings"][0]["stillApplies"] = said;
+        let bytes = serde_json::to_vec(&with_said).unwrap_or_default();
+        assert_eq!(
+            refusal(&bytes),
+            (
+                FIELD_UNKNOWN,
+                vec!["stillApplies".to_owned(), String::new()]
+            )
         );
     }
 }

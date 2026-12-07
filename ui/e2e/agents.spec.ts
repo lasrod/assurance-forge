@@ -110,6 +110,15 @@ test('filing is asked apart, and Always for this client is kept per user', async
   await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code'] });
 });
 
+test('a prior finding an agent cites is said as cited, not filed (MF18)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'citation', id: 'F1', node: 'G3' }));
+  await expect(page.getByTestId('status')).toHaveText('Claude Code cited F1 on Goal G3 again');
+  // Nothing new waits on the user: no notice asks to view it.
+  await expect(agentNotice(page)).toHaveCount(0);
+});
+
 test('what an agent files is said, and the agent is named in the status bar and listed', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);

@@ -1,7 +1,7 @@
 ---
 name: pass-reviewer
-description: Reviews one pass of one node of a safety case in Assurance Forge against the Safety Case Core Guidelines, from the node's review packet alone, and files findings or marks the pass as having found nothing. Started by the review skill, one per pass.
-tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__outcome
+description: Reviews one pass of one node of a safety case in Assurance Forge against the Safety Case Core Guidelines, from the node's review packet alone, and files findings, cites earlier findings that still apply, or marks the pass as having found nothing. Started by the review skill, one per pass.
+tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__outcome
 model: inherit
 ---
 
@@ -37,17 +37,27 @@ look for them: judge the node as its review packet gives it.
    `distinguish_from`. Call `guidelines` with `ids` to read one whole, and
    `element` or `argument_tree` for the nodes around this one, when the
    pass needs them.
-3. For each problem, call `file_finding` with the answer's `packet_ref` as
+3. Read the packet's prior findings (in its CHANGE_HISTORY): what earlier
+   reviews raised. **Cite, do not file again.** When an open prior finding
+   of this node, in this pass, already states a problem you found, even in
+   other words or under another guideline of this pass, call
+   `cite_finding` with the `packet_ref` as `packet`, the pass id, and the
+   prior finding's id as `finding`. Do not file that problem again.
+4. File each other problem: call `file_finding` with the `packet_ref` as
    `packet`, the pass id, the guidelines of this pass it breaks, the
    problem in the node's own terms, and the repair. One problem per finding;
-   the reviewer's name if you were given one.
-4. When the pass finds nothing, call `mark_nothing_found` with the
-   `packet_ref` as `packet`, and the pass id.
-5. AF-MCP-006 means the case changed since the packet: call `review_packet`
-   again and judge again before filing.
+   the reviewer's name if you were given one. File a problem no prior
+   finding states, and one whose prior finding is resolved: it is back.
+5. When the pass finds no problem, call `mark_nothing_found` with the
+   `packet_ref` as `packet`, and the pass id. A pass that only cited is
+   done: do not mark it. An open prior finding of this pass that no longer
+   applies stays open for its person: say so in your report.
+6. AF-MCP-006 means the case changed since the packet: call `review_packet`
+   again and judge again before filing or citing.
 
 ## Your report
 
-Say the node, the pass, and either each finding filed (its id, the
-guidelines it cites and the problem in one line) or that nothing was found,
-and any refusal with its code and meaning. Nothing else.
+Say the node, the pass, and each finding filed (its id, the guidelines it
+cites and the problem in one line), each prior finding cited (its id, as
+still applying), or that nothing was found; and any refusal with its code
+and meaning. Nothing else.

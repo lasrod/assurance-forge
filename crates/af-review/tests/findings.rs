@@ -651,3 +651,154 @@ fn a_guideline_out_of_the_profile_or_in_another_pass_is_stale() {
     let confirmed = review.confirm(held.case(), "F1").cloned();
     assert_eq!(confirmed.map(|finding| finding.pass), Ok(Some(was)));
 }
+
+/// MF18: a later review's agent says an open finding still applies instead
+/// of filing it again. Kept on the finding, the last time, with who said
+/// it; the finding's text, status and what it was filed against stay. Only
+/// an open finding of the node and the pass named is cited, and an edit of
+/// what it says takes the word away.
+#[test]
+fn mf18_an_agent_says_an_open_finding_still_applies() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let first = guidelines_of("claim_review", Some(0));
+    let second = guidelines_of("claim_review", Some(1));
+    let pass = |review: &Review, id: &str| {
+        review
+            .finding(id)
+            .and_then(|finding| finding.pass.clone())
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    file(&mut review, &held, "G2", &first[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    file(&mut review, &held, "G2", &second[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    file(&mut review, &held, "G1", &first[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let (f1_pass, f2_pass) = (pass(&review, "F1"), pass(&review, "F2"));
+    let before = review.finding("F1").cloned();
+    let revision = review.revision();
+
+    let said = review
+        .still_applies_by(
+            "F1",
+            "G2",
+            Some(&f1_pass),
+            None,
+            Some("Claude Code"),
+            2000.0,
+        )
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.revision(), revision + 1);
+    assert_eq!(
+        said.still_applies,
+        Some(af_review::StillApplies {
+            at: 2000.0,
+            by: None,
+            client: Some("Claude Code".to_owned()),
+        })
+    );
+    // Nothing else of the finding changes.
+    assert_eq!(
+        Some(Finding {
+            still_applies: None,
+            ..said.clone()
+        }),
+        before
+    );
+    // Said again, the last time is kept, with who said it.
+    let again = review
+        .still_applies_by(
+            "F1",
+            "G2",
+            Some(&f1_pass),
+            Some("Bo"),
+            Some("Claude Code"),
+            3000.0,
+        )
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        again.still_applies.map(|said| (said.at, said.by)),
+        Some((3000.0, Some("Bo".to_owned())))
+    );
+
+    // Refused: no such finding, another node's, another pass's, resolved.
+    let code = |result: Result<&Finding, Refusal>| match result {
+        Ok(finding) => panic!("cited: {finding:?}"),
+        Err(refusal) => (refusal.code.to_owned(), refusal.arguments),
+    };
+    assert_eq!(
+        code(review.still_applies_by("F9", "G2", Some(&f1_pass), None, None, 1.0)),
+        ("AF-REVIEW-009".to_owned(), vec!["F9".to_owned()])
+    );
+    assert_eq!(
+        code(review.still_applies_by("F3", "G2", Some(&f1_pass), None, None, 1.0)),
+        (
+            "AF-REVIEW-024".to_owned(),
+            vec!["G1".to_owned(), "G2".to_owned()]
+        )
+    );
+    assert_eq!(
+        code(review.still_applies_by("F2", "G2", Some(&f1_pass), None, None, 1.0)),
+        (
+            "AF-REVIEW-039".to_owned(),
+            vec!["F2".to_owned(), f2_pass.clone()]
+        )
+    );
+    review
+        .resolve("F3", Some("Ana"), None, 1500.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        code(review.still_applies_by("F3", "G1", Some(&f1_pass), None, None, 1.0)),
+        ("AF-REVIEW-038".to_owned(), vec!["F3".to_owned()])
+    );
+
+    // A person's judgement takes the word away: resolved, and opened
+    // again, it was not said after the fix; said to still apply to its
+    // node as it is now, it was said of the node before.
+    let word = |review: &Review, id: &str| {
+        review
+            .finding(id)
+            .map(|finding| finding.still_applies.is_some())
+    };
+    let cite_f2 = |review: &mut Review| {
+        review
+            .still_applies_by("F2", "G2", Some(&f2_pass), None, None, 5000.0)
+            .map(|_| ())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    };
+    cite_f2(&mut review);
+    review
+        .resolve("F2", Some("Ana"), None, 5100.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+    review
+        .reopen("F2")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+    cite_f2(&mut review);
+    // Confirmed against the node as it is, unchanged: nothing changes.
+    review
+        .confirm(held.case(), "F2")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(true));
+    let changed = Held::new(parse(&CASE.replace(
+        "Loss of braking is mitigated.",
+        "Loss of braking is detected.",
+    )));
+    review
+        .confirm(changed.case(), "F2")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+
+    // An edit of what it says takes the word away: it was said of the
+    // words before.
+    review
+        .edit(held.case(), "F1", content(&first[..1], "Vaguer."), 4000.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review
+            .finding("F1")
+            .map(|finding| finding.still_applies.clone()),
+        Some(None)
+    );
+}

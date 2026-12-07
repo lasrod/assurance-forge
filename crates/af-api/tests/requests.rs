@@ -164,7 +164,7 @@ fn dl16_a_report_keeps_the_requests_and_the_active_one_comes_back() {
     };
     let report: serde_json::Value =
         serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(report["version"], 4);
+    assert_eq!(report["version"], 5);
     assert_eq!(report["requests"][1]["status"]["state"], "active");
     assert_eq!(report["next"]["request"], 3);
     // The case opened again, and its report.

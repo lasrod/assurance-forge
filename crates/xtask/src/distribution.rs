@@ -933,6 +933,17 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not say to start the pass reviewers one at a time"
             ));
         }
+        // A skill or agent that files findings cites an open prior finding
+        // that states the problem instead of filing it again (MF18, #815):
+        // three real-client runs read the prior findings and filed almost
+        // every one again.
+        if body.contains("file_finding")
+            && !(body.contains("`cite_finding`") && words.contains("prior finding"))
+        {
+            problems.push(format!(
+                "{path}: does not say to cite an open prior finding instead of filing it again"
+            ));
+        }
     }
     if skills == 0 {
         problems.push("skills/: no skill".to_owned());
@@ -1253,6 +1264,17 @@ mod tests {
             Vec::<String>::new(),
             "a rewrapped line still says it"
         );
+        for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
+            for (said, instead) in [("`cite_finding`", "`review`"), ("prior", "earlier")] {
+                assert_eq!(
+                    broken(path, &|t| t.replace(said, instead)),
+                    vec![format!(
+                        "{path}: does not say to cite an open prior finding instead of filing it again"
+                    )],
+                    "{path}: {said}"
+                );
+            }
+        }
         assert_eq!(
             broken("agents/pass-reviewer.md", &|t| t
                 .replace("AF-MCP-004", "AF-MCP-00x")),

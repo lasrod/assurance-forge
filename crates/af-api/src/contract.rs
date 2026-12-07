@@ -2831,6 +2831,23 @@ pub struct ReviewFinding {
     pub profile: Option<String>,
     pub status: FindingStatus,
     pub state: FindingState,
+    /// The last time a later review's agent said it still applies, citing
+    /// it instead of filing it again (MF18); null until one has.
+    pub still_applies: Option<StillApplies>,
+}
+
+/// An agent's word that a finding of an earlier review still applies
+/// (MF18).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct StillApplies {
+    /// Milliseconds since 1970, by the shell's clock.
+    pub at: f64,
+    /// The reviewer's name, if the agent's user gave one.
+    pub by: Option<String>,
+    /// The MCP client that said it (MF8).
+    pub client: Option<String>,
 }
 
 /// The node as it was when the finding was filed.
@@ -3015,7 +3032,7 @@ pub struct AgentRequest {
 pub struct AgentFiled {
     /// The client as people are shown it: its title, else its name.
     pub client: String,
-    /// `finding`, `mark` or `proposal`.
+    /// `finding`, `citation` (MF18), `mark` or `proposal`.
     pub kind: String,
     /// The finding's or proposal's id; null for a mark.
     pub id: Option<String>,
@@ -3424,6 +3441,7 @@ pub fn typescript() -> String {
         FiledAgainst::decl(&cfg),
         FiledText::decl(&cfg),
         FindingStatus::decl(&cfg),
+        StillApplies::decl(&cfg),
         FindingState::decl(&cfg),
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),

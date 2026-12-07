@@ -27,14 +27,17 @@ use sha2::{Digest as _, Sha256};
 
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestStatus, Scope};
-use crate::{Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status, Text};
+use crate::{
+    Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status, StillApplies, Text,
+};
 
 /// What a report's `format` is.
 pub const FORMAT: &str = "assurance-forge-review";
 /// The version this build writes. Version 1, which has no `client`,
-/// version 2, which has no proposal's `after` (AU4), and version 3, which
-/// has no review requests (DL16), are still read.
-pub const VERSION: u32 = 4;
+/// version 2, which has no proposal's `after` (AU4), version 3, which
+/// has no review requests (DL16), and version 4, which has no finding's
+/// `stillApplies` (MF18), are still read.
+pub const VERSION: u32 = 5;
 
 /// Not a review report: no `format`, or another one.
 pub const NOT_A_REPORT: &str = "AF-REPORT-001";
@@ -156,6 +159,18 @@ struct FindingOut {
     status: FindingStatusOut,
     /// Version 2: the MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    client: Option<String>,
+    /// Version 5: when an agent of a later review last said it still
+    /// applies (MF18), absent until one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    still_applies: Option<StillAppliesOut>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StillAppliesOut {
+    at: f64,
+    by: Option<String>,
     client: Option<String>,
 }
 
@@ -313,6 +328,9 @@ pub fn write(
         if let Status::Resolved { by, .. } = &finding.status {
             name(by);
         }
+        if let Some(said) = &finding.still_applies {
+            name(&said.by);
+        }
     }
     for mark in &kept.marks {
         name(&mark.by);
@@ -428,6 +446,18 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         return Err(Refusal::new(
             FIELD_UNKNOWN,
             vec!["requests".to_owned(), String::new()],
+        ));
+    }
+    // Versions 1 to 4 have no finding's `stillApplies`: one there, even
+    // null, is a field they do not have.
+    let has_still_applies = value
+        .get("findings")
+        .and_then(Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| item.get("stillApplies").is_some()));
+    if version.is_some_and(|version| version < 5) && has_still_applies {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["stillApplies".to_owned(), String::new()],
         ));
     }
     // From version 4 they are written, empty or not: left out, or null,
@@ -795,6 +825,11 @@ fn finding_out(finding: &Finding) -> FindingOut {
         sccg_version: finding.sccg_version.clone(),
         filed_against: against_out(&finding.filed_against),
         client: finding.client.clone(),
+        still_applies: finding.still_applies.as_ref().map(|said| StillAppliesOut {
+            at: said.at,
+            by: said.by.clone(),
+            client: said.client.clone(),
+        }),
         status: match &finding.status {
             Status::Open => FindingStatusOut::Open {},
             Status::Resolved { at, by, note } => FindingStatusOut::Resolved {
@@ -820,6 +855,11 @@ fn finding_in(finding: FindingOut) -> Finding {
         sccg_version: finding.sccg_version,
         filed_against: against_in(finding.filed_against),
         client: finding.client,
+        still_applies: finding.still_applies.map(|said| StillApplies {
+            at: said.at,
+            by: said.by,
+            client: said.client,
+        }),
         status: match finding.status {
             FindingStatusOut::Open {} => Status::Open,
             FindingStatusOut::Resolved { at, by, note } => Status::Resolved { at, by, note },

@@ -72,6 +72,12 @@ pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
 pub const PASS_HAS_FINDINGS: &str = "AF-REVIEW-022";
 /// No such mark (PK7).
 pub const MARK_UNKNOWN: &str = "AF-REVIEW-023";
+/// A resolved finding is not cited as still applying: its problem, back,
+/// is filed again (MF18). The finding's id is the argument.
+pub const CITED_RESOLVED: &str = "AF-REVIEW-038";
+/// A finding cited from another pass than its own (MF18): its id and its
+/// pass are the arguments.
+pub const CITED_ANOTHER_PASS: &str = "AF-REVIEW-039";
 /// A pass the node's profile does not have, or none named where it has
 /// passes (PK7).
 pub const PASS_UNKNOWN: &str = "AF-REVIEW-027";
@@ -201,6 +207,23 @@ pub struct Finding {
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
     /// it names itself; `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    /// The last time a later review's agent said it still applies, citing
+    /// it instead of filing it again (MF18); `None` until one does, and
+    /// again after an edit of what it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_applies: Option<StillApplies>,
+}
+
+/// An agent's word that an open finding of an earlier review still applies
+/// (MF18): a re-check of the finding, not a change to it or to the case.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StillApplies {
+    pub at: f64,
+    /// The reviewer's name, if the agent's user gave one.
+    pub by: Option<String>,
+    /// The MCP client that said it (MF8), as it names itself.
     pub client: Option<String>,
 }
 
@@ -591,6 +614,7 @@ impl Review {
             filed_against,
             status: Status::Open,
             client: text(client),
+            still_applies: None,
         });
         self.revision += 1;
         let index = self.findings.len() - 1;
@@ -649,13 +673,16 @@ impl Review {
         finding.problem = problem;
         finding.repair = repair;
         finding.edited_at = Some(at);
+        // What was said to still apply is what it said before.
+        finding.still_applies = None;
         self.revision += 1;
         self.unmark(index);
         Ok(&self.findings[index])
     }
 
     /// Resolves finding `id`, by `by`, with an optional note of how. A
-    /// resolved finding is resolved again with the new note.
+    /// resolved finding is resolved again with the new note. An agent's
+    /// word that it still applies (MF18) goes: it was given before.
     pub fn resolve(
         &mut self,
         id: &str,
@@ -671,6 +698,7 @@ impl Review {
         if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, .. } if *was_by == by && *was_note == note)
         {
             finding.status = Status::Resolved { at, by, note };
+            finding.still_applies = None;
             self.revision += 1;
         }
         Ok(&self.findings[index])
@@ -692,7 +720,8 @@ impl Review {
     /// now (FI4): it is filed against the node's present text and role. Its
     /// guidelines are checked against that role's profile, so a finding
     /// whose node now has another profile is refused, and must be edited or
-    /// resolved instead.
+    /// resolved instead. An agent's word that it still applies (MF18), of
+    /// the node as it was, goes.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
@@ -714,9 +743,57 @@ impl Review {
             finding.guidelines = guidelines;
             finding.pass = pass;
             finding.sccg_version = version.clone();
+            finding.still_applies = None;
             self.revision += 1;
             self.unmark(index);
         }
+        Ok(&self.findings[index])
+    }
+
+    /// An agent says that finding `id`, open, of `node` and in `pass`, still
+    /// applies (MF18): a later review cites it instead of filing it again.
+    /// The finding's text, status and the node it was filed against stay as
+    /// they are, so a stale one stays stale for its person to judge (FI4);
+    /// only who said it and when are kept, the last time. Taken while a
+    /// proposal is open, as an agent's filing is (AU5).
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-009` for no such finding, `AF-REVIEW-024` for one of
+    /// another node, `AF-REVIEW-039` for one of another pass, and
+    /// `AF-REVIEW-038` for one resolved.
+    pub fn still_applies_by(
+        &mut self,
+        id: &str,
+        node: &str,
+        pass: Option<&str>,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        let index = self.index(id)?;
+        let finding = &self.findings[index];
+        if finding.node != node {
+            return Err(Refusal::new(
+                packet::NOT_THE_PACKETS_NODE,
+                vec![finding.node.clone(), node.to_owned()],
+            ));
+        }
+        if finding.pass.as_deref() != pass {
+            return Err(Refusal::new(
+                CITED_ANOTHER_PASS,
+                vec![id.to_owned(), finding.pass.clone().unwrap_or_default()],
+            ));
+        }
+        if finding.status != Status::Open {
+            return Err(Refusal::new(CITED_RESOLVED, vec![id.to_owned()]));
+        }
+        self.findings[index].still_applies = Some(StillApplies {
+            at,
+            by: text(by),
+            client: text(client),
+        });
+        self.revision += 1;
         Ok(&self.findings[index])
     }
 

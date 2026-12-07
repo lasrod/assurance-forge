@@ -855,6 +855,223 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
     assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2", "F3"]);
 }
 
+/// `cite_finding` on G3 in the session `session`: the finding cited, or
+/// the refusal's code and arguments.
+fn cite_on_g3(
+    core: &mut Core,
+    session: &'static str,
+    pass: usize,
+    finding: &str,
+) -> Result<Option<String>, (String, Vec<String>)> {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let pass = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"))
+        .review_passes[pass]
+        .id
+        .clone();
+    let packet = g3_packet(core, session).packet_ref;
+    match core.answer(
+        Request::CiteFinding(af_agent::CiteRequest {
+            packet,
+            pass: Some(pass),
+            finding: finding.to_owned(),
+            reviewer: None,
+        }),
+        AgentContext {
+            session,
+            ..context()
+        },
+    ) {
+        Ok(Answer::Filed(filed)) => Ok(filed.finding),
+        Ok(other) => panic!("{other:?}"),
+        Err(refusal) => Err((refusal.code, refusal.arguments)),
+    }
+}
+
+/// A later review cites an open prior finding that still applies instead
+/// of filing it again (MF18, #815): kept on the finding with the client
+/// and when, in the review a person reads, the finding's words and the
+/// case as they were. Only a prior finding, open, of the packet's node and
+/// the pass named, is cited.
+#[test]
+fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
+    let mut core = opened();
+    let revision = core.history().revision;
+    // An earlier review: F1 in the first pass, F2 in the second; saved.
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Vague."), "F1");
+    assert_eq!(file_on_g3(&mut core, "s1", 1, "Unsupported."), "F2");
+    // Before the review ends, they are this session's own: not cited.
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 0, "F1"),
+        Err(("AF-MCP-023".to_owned(), vec!["F1".to_owned()]))
+    );
+    core.review_saved_by_agent();
+    let before = core.review().map(|review| review.findings);
+
+    // The later review's first pass cites F1.
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 0, "F1"),
+        Ok(Some("F1".to_owned()))
+    );
+    let findings = core
+        .review()
+        .map(|review| review.findings)
+        .unwrap_or_default();
+    let f1 = findings.iter().find(|finding| finding.id == "F1");
+    assert_eq!(
+        f1.and_then(|finding| finding.still_applies.clone()),
+        Some(af_api::contract::StillApplies {
+            at: AT,
+            by: None,
+            client: Some("Claude Code".to_owned()),
+        })
+    );
+    // Nothing else of it changed, nor the case.
+    let as_before = before
+        .unwrap_or_default()
+        .into_iter()
+        .find(|finding| finding.id == "F1");
+    assert_eq!(
+        f1.cloned().map(|finding| af_api::contract::ReviewFinding {
+            still_applies: None,
+            ..finding
+        }),
+        as_before
+    );
+    assert_eq!(core.history().revision, revision);
+    // The citation is the review's to save.
+    assert!(core.history().review_modified);
+    // Cited, F1 is still a prior finding to the later review's next pass.
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2"]);
+
+    // Refused: F2 from the first pass, another node's, one unknown.
+    let second = claim_pass_at(1);
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 0, "F2"),
+        Err(("AF-REVIEW-039".to_owned(), vec!["F2".to_owned(), second]))
+    );
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 0, "F9"),
+        Err(("AF-REVIEW-009".to_owned(), vec!["F9".to_owned()]))
+    );
+    // A resolved finding is not cited: its problem, back, is filed again.
+    assert!(matches!(
+        core.resolve_finding("F2", Some("Ada"), None, AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 1, "F2"),
+        Err(("AF-REVIEW-038".to_owned(), vec!["F2".to_owned()]))
+    );
+    // A finding on another node, from G3's packet.
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let goal_pass = &catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"))
+        .review_passes[0];
+    let other = packet_ref(&mut core, "G1");
+    let Answer::Filed(on_g1) = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet: other,
+            pass: Some(goal_pass.id.clone()),
+            guidelines: goal_pass.guideline_ids[..1].to_vec(),
+            problem: "Elsewhere.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    ) else {
+        panic!("filed");
+    };
+    core.review_saved_by_agent();
+    let g1 = on_g1.finding.unwrap_or_default();
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 0, &g1),
+        Err((
+            "AF-REVIEW-024".to_owned(),
+            vec!["G1".to_owned(), "G3".to_owned()]
+        ))
+    );
+}
+
+/// Another agent's word that a finding still applies (MF18) is not a
+/// person's judgement of it: the finding stays the review of the session
+/// that filed it, left out of what that session reads (MF17).
+#[test]
+fn mf18_another_sessions_citation_leaves_a_finding_as_filed() {
+    let mut core = opened();
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Vague."), "F1");
+    // s2 reads F1 as prior, and cites it.
+    assert_eq!(g3_prior(&mut core, "s2"), ["F1"]);
+    assert_eq!(
+        cite_on_g3(&mut core, "s2", 0, "F1"),
+        Ok(Some("F1".to_owned()))
+    );
+    // s1's review is still under way: F1 is still its own.
+    assert_eq!(g3_prior(&mut core, "s1"), Vec::<String>::new());
+}
+
+/// A recovery copy keeps what an agent said still applies (MF18) as version
+/// 8, and a build before it, which would drop it, sets it aside.
+#[test]
+fn mf18_a_recovery_copy_keeps_the_word_as_version_8() {
+    let mut core = opened();
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Vague."), "F1");
+    core.review_saved_by_agent();
+    assert_eq!(
+        cite_on_g3(&mut core, "s1", 0, "F1"),
+        Ok(Some("F1".to_owned()))
+    );
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 1.0) {
+        af_api::RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 8);
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    let said = again.review().and_then(|review| {
+        review
+            .findings
+            .into_iter()
+            .find(|finding| finding.id == "F1")
+            .and_then(|finding| finding.still_applies)
+    });
+    assert_eq!(
+        said.and_then(|said| said.client).as_deref(),
+        Some("Claude Code")
+    );
+    // An earlier version holding it is not read.
+    let as_seven = copy.replace("\"version\":8", "\"version\":7");
+    assert_ne!(as_seven, copy, "setup");
+    assert!(matches!(
+        opened().read_recovery(as_seven.as_bytes()),
+        af_api::FoundRecovery::Unreadable { .. }
+    ));
+}
+
+/// The id of `claim_review`'s pass at `index`.
+fn claim_pass_at(index: usize) -> String {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"))
+        .review_passes[index]
+        .id
+        .clone()
+}
+
 #[test]
 fn a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused() {
     let mut core = opened();

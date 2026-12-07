@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
-import { diagramFor, filedKey, madeKey, proposalChecking, proposalOffers, proposalTag } from './ReviewPanel';
+import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalOffers, proposalTag, stillAppliesKey, stillAppliesShown } from './ReviewPanel';
 import { queue } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
@@ -19,6 +19,7 @@ const finding = (id: string, node: string, guideline: string, extra: Partial<Rev
   profile: 'claim_review',
   status: { status: 'open' },
   state: { state: 'current' },
+  stillApplies: null,
   ...extra,
 });
 
@@ -55,6 +56,33 @@ describe('who filed a finding or made a proposal (MF8, RA3)', () => {
     expect(madeKey('Ana', 'claude-code')).toBe('proposalMadeByAgentFor');
     expect(madeKey('Ana', null)).toBe('proposalMadeBy');
     expect(madeKey(null, null)).toBe('proposalMadeAnonymous');
+  });
+});
+
+describe('a finding a later review said still applies (MF18)', () => {
+  const t = (key: string) => key;
+  const said = { at: 1, by: null, client: 'claude-code' };
+  it('names who said it, as who filed it is named', () => {
+    expect(stillAppliesKey(null, 'claude-code')).toBe('reviewStillAppliesByAgent');
+    expect(stillAppliesKey('Ana', 'claude-code')).toBe('reviewStillAppliesByAgentFor');
+    expect(stillAppliesKey('Ana', null)).toBe('reviewStillAppliesBy');
+    expect(stillAppliesKey(null, null)).toBe('reviewStillAppliesAnonymous');
+  });
+  it('is tagged while open and as filed, and not once resolved or changed', () => {
+    expect(findingTag(finding('F1', 'G3', 'CL.1'), t as never)).toBeNull();
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said }), t as never)).toBe('reviewStillAppliesTag');
+    const resolved = { status: 'resolved', at: 2, by: null, note: null } as const;
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, status: resolved }), t as never)).toBe('reviewResolvedTag');
+    const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }), t as never)).toBe('reviewStaleTag');
+  });
+  it('is said in the detail under the same rule', () => {
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1'))).toBe(false);
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said }))).toBe(true);
+    const resolved = { status: 'resolved', at: 2, by: null, note: null } as const;
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said, status: resolved }))).toBe(false);
+    const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }))).toBe(false);
   });
 });
 

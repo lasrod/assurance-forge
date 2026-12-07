@@ -340,6 +340,14 @@ pub(crate) fn finding(
             },
         },
         state: finding_state(state),
+        still_applies: finding
+            .still_applies
+            .as_ref()
+            .map(|said| crate::contract::StillApplies {
+                at: said.at,
+                by: said.by.clone(),
+                client: said.client.clone(),
+            }),
     }
 }
 
