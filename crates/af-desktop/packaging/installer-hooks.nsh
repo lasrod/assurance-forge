@@ -23,7 +23,9 @@ Var AfSacmIndex
 Var AfSacmEmpty
 
 ; Before APP_ASSOCIATE: when our class is already the default and a backup
-; is there, the backup is the user's earlier default; keep it.
+; is there, the backup is the user's earlier default; keep it. A backup that
+; names our own class (left by installing twice without these hooks) is
+; never the user's, and is kept as "".
 !macro NSIS_HOOK_PREINSTALL
   StrCpy $AfSacmBackupKept 0
   ClearErrors
@@ -34,6 +36,9 @@ Var AfSacmEmpty
     ReadRegStr $AfSacmBackup SHCTX "${AF_SACM_KEY}" "${AF_SACM_BACKUP}"
     ${IfNot} ${Errors}
       StrCpy $AfSacmBackupKept 1
+      ${If} $AfSacmBackup == "${AF_SACM_CLASS}"
+        StrCpy $AfSacmBackup ""
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend

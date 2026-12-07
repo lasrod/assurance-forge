@@ -8,6 +8,7 @@
 # (a) no `.sacm` key: install, uninstall; no key is left.
 # (b) a default set first: install, uninstall; that default alone is left.
 # (c) installed twice, then uninstalled: as (a).
+# (d) a default set first, installed twice, then uninstalled: as (b).
 
 param([Parameter(Mandatory)] [string] $Installer)
 
@@ -86,8 +87,20 @@ Set-ItemProperty -Path $key -Name '(default)' -Value $dummy
 Show-Key '(b), before'
 Install-Package
 Assert-Installed '(b)'
+if ((Get-Item $key).GetValue($backup) -ne $dummy) { throw "(b): the backup is not the earlier default" }
 Uninstall-Package
 Assert-OnlyDefault '(b)' $dummy
+Remove-Item -Path $key -Recurse -Force
+
+Write-Host "(d) a default set first, installed twice"
+New-Item -Path $key -Force | Out-Null
+Set-ItemProperty -Path $key -Name '(default)' -Value $dummy
+Install-Package
+Install-Package
+Assert-Installed '(d)'
+if ((Get-Item $key).GetValue($backup) -ne $dummy) { throw "(d): the second install lost the earlier default" }
+Uninstall-Package
+Assert-OnlyDefault '(d)' $dummy
 Remove-Item -Path $key -Recurse -Force
 
 Write-Host "(c) installed twice"
