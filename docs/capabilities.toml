@@ -1167,6 +1167,27 @@ tests = [
 docs = ["docs/roadmap/pattern-templates.md", "docs/standards/sacm-gsn-mapping.md"]
 
 [[capability]]
+id = "AF-PAT-105"
+title = "A pattern's use checked in the case"
+description = "Element Properties of an instance names its pattern, version and element; a token left in an instance is a warning; a pattern's copy is removed only while no instance names it."
+status = "available"
+milestone = "later"
+tests = [
+  "crates/af-gsn/tests/pattern_instances.rs::an_instance_names_its_pattern_its_version_and_its_element",
+  "crates/af-gsn/tests/pattern_instances.rs::a_use_leaves_no_token_and_a_token_typed_back_is_found",
+  "crates/af-gsn/tests/pattern_instances.rs::a_token_its_pattern_does_not_declare_or_in_no_instance_is_plain_text",
+  "crates/af-gsn/tests/pattern_instances.rs::the_copy_is_not_removed_while_an_instance_names_it",
+  "crates/af-gsn/tests/pattern_instances.rs::the_copy_no_instance_names_is_removed_whole",
+  "crates/af-session/tests/use_pattern.rs::the_copy_is_removed_whole_only_while_no_instance_names_it",
+  "crates/af-api/tests/pattern_instances.rs::a_token_left_in_an_instance_is_a_warning_with_no_repair",
+  "crates/af-api/tests/pattern_instances.rs::an_agent_proposes_the_copys_removal_named_by_its_pattern",
+  "ui/e2e/pattern-instances.spec.ts::Element Properties of an instance names its pattern, version and element, and shows the element in the pattern",
+  "ui/e2e/pattern-instances.spec.ts::A token left in an instance is a warning with no repair",
+  "ui/e2e/pattern-instances.spec.ts::The copy is removed from the Case Explorer only while no instance names it, as one undo step",
+]
+docs = ["docs/roadmap/pattern-templates.md", "docs/standards/sacm-gsn-mapping.md"]
+
+[[capability]]
 id = "AF-PAT-008"
 title = "Choice"
 description = "GSN's choice, with its \"m of n\", is drawn and made in patterns."

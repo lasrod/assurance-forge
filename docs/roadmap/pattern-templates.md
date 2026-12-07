@@ -467,9 +467,21 @@ checked in the running application, and adds its mapping rows and codes.
       missing as its reason. The copy is listed under Patterns in the
       Case Explorer with its version, and its row opens the pattern's
       diagram, read only; no export of every module takes it.
-- [ ] **T5. The case's checks.** A token left in an instance; removing a
+- [x] **T5. The case's checks.** A token left in an instance; removing a
       pattern package refused while an instance names it; Element
       Properties of an instance names its pattern, version and element.
+      *Built on 8 December 2026* (#879) as R36, W82 and AF-GSN-033 of the
+      mapping record, with AF-EDIT-106 to 108. A node whose
+      `abstractForm` is in a pattern package and that still holds one of
+      that pattern's tokens is a warning, with no repair; a brace that is
+      no token of the pattern is plain text. The copy's row in the Case
+      Explorer offers Remove Pattern, unavailable while an instance names
+      the copy (AF-EDIT-106) and refused, as for a module, while anything
+      else refers into it (AF-EDIT-062) or while it holds what is not
+      read (AF-EDIT-108); the copy goes whole, one undo
+      step, and `propose` takes `removePattern`. Element Properties of an
+      instance names the pattern and its version, and the pattern element
+      with a link that shows it in the pattern's diagram.
 - [ ] **T6. The library.** The Patterns panel (TP9): shipped patterns, the
       desktop's folders, the browser's picked files; Use pattern… from it.
       One pattern is shipped: "argument over each item", written for this

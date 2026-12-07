@@ -853,6 +853,9 @@ pub(crate) fn proposal(
                 Command::UsePattern {
                     pattern, language, ..
                 } => pattern_names(pattern, language),
+                // The copy by its pattern's name and version, from the
+                // first of the documents that holds it (W82).
+                Command::RemovePattern { element } => copy_names(documents, element),
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
                 | Command::AddModule { name, .. }
@@ -1082,6 +1085,29 @@ pub(crate) fn pattern_ball(ball: &crate::contract::PatternBall) -> af_session::P
             }
         }
     }
+}
+
+/// The name and version of the pattern whose copy in the case is the
+/// pattern package `id` (R35), read from the first of `documents` that
+/// holds it, each empty where it has none: what a proposal that removes it
+/// says (W82).
+fn copy_names(documents: &[&sacm::model::Document], id: &str) -> Vec<String> {
+    use af_gsn::pattern::{PatternTopic, root_text};
+    documents
+        .iter()
+        .find_map(|document| {
+            let package = document.get(id)?;
+            Some(
+                [PatternTopic::Name, PatternTopic::Version]
+                    .into_iter()
+                    .map(|topic| {
+                        root_text(document, package, topic, af_terms::text::DEFAULT_LANGUAGE)
+                            .unwrap_or_default()
+                    })
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
 }
 
 /// The name, identifier and version of the pattern whose file text is

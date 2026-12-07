@@ -760,6 +760,15 @@ impl Core {
                 .err()
                 .map(|refusal| refusal.code().to_owned()),
             participant: af_gsn::pattern::participant(open.session.document(), id, &self.language),
+            instance: af_gsn::pattern::instance_of(open.session.document(), id, &self.language)
+                .map(|instance| contract::ElementInstance {
+                    package: instance.package,
+                    name: instance.name,
+                    identifier: instance.identifier,
+                    version: instance.version,
+                    element: instance.element,
+                    element_identifier: instance.element_identifier,
+                }),
             participant_refusal: if described.is_some() {
                 Some(commands::Refusal::NotANode)
             } else {
@@ -983,16 +992,24 @@ impl Core {
                     .and_then(|name| name.content())
                     .map(str::to_owned),
                 elements: count(held),
-                removal_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage
-                    || view::is_contract_module(element))
-                .then(|| {
-                    read_only().or_else(|| {
-                        commands::module_removal(open.session.document(), element.id().as_str())
-                            .err()
-                            .map(|refusal| refusal.code().to_owned())
+                removal_refusal: if copy {
+                    // W82: the copy is removed whole, while no instance
+                    // names it (T5).
+                    commands::pattern_removal(open.session.document(), element.id().as_str())
+                        .err()
+                        .map(|refusal| refusal.code().to_owned())
+                } else {
+                    (element.kind() == sacm::model::ElementKind::ArgumentPackage
+                        || view::is_contract_module(element))
+                    .then(|| {
+                        read_only().or_else(|| {
+                            commands::module_removal(open.session.document(), element.id().as_str())
+                                .err()
+                                .map(|refusal| refusal.code().to_owned())
+                        })
                     })
-                })
-                .flatten(),
+                    .flatten()
+                },
                 // MX21 (a): a module of modules opens its argument view
                 // only when it has an argument; its architecture view
                 // otherwise (CA9).
@@ -4511,6 +4528,25 @@ impl Core {
             return refused(OUT_OF_DATE);
         }
         match open.session.remove_module(id) {
+            Ok(record) => self.changed(&record, None),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the pattern package `id`, the copy of a pattern a use made,
+    /// whole (W82; pattern templates plan, TP14, T5), as the Case Explorer
+    /// of `revision` offered it: one asked for at another revision is
+    /// refused (AF-EDIT-009); one an instance names, with AF-EDIT-106.
+    /// Shown, the whole case is shown after it.
+    pub fn remove_pattern(&mut self, id: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_pattern(id) {
             Ok(record) => self.changed(&record, None),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),

@@ -517,11 +517,12 @@ fn every_command() -> Vec<Command> {
             take_statement: true,
             language: s("en"),
         },
+        Command::RemovePattern { element: s("PP1") },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 40;
+const RUNNABLE: usize = 41;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -567,6 +568,7 @@ fn listed(command: &Command) -> usize {
         Command::SetPatternText { .. } => 37,
         Command::DeclareParameter { .. } => 38,
         Command::UsePattern { .. } => 39,
+        Command::RemovePattern { .. } => 40,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

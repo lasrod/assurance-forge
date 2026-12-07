@@ -197,6 +197,8 @@ type Said =
   | { kind: 'contractModuleAdded'; name: string; modules: string }
   | { kind: 'moduleRenamed'; name: string; contract?: boolean }
   | { kind: 'moduleRemoved'; name: string; contract?: boolean }
+  /** A pattern's copy removed from the case (W82): the pattern's name. */
+  | { kind: 'patternRemoved'; name: string }
   | { kind: 'undone' }
   | { kind: 'redone' }
   /** A refusal; `citedBy`, the away elements that refuse a removal (AF-EDIT-068). */
@@ -1838,6 +1840,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [moduleEdit, followingEdits],
   );
+  /**
+   * Removes the pattern package `id`, the copy of the pattern `name` (W82),
+   * as the Case Explorer on screen offered it: at another revision the core
+   * refuses it as out of date.
+   */
+  const removePattern = useCallback(
+    (id: string, name: string, onShown: EditShown) => {
+      const revision = shown.current ?? 0;
+      return moduleEdit(async (on) => on.removePattern(id, await followingEdits(revision)), onShown, { kind: 'patternRemoved', name });
+    },
+    [moduleEdit, followingEdits],
+  );
   /** What refers to a term or a category, at the revision on screen; null if it changed before the answer came. */
   const glossaryUses = useCallback(async (id: string): Promise<GlossaryUses | null> => {
     const on = coreRef.current;
@@ -2403,6 +2417,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     contractTable,
     renameModule,
     removeModule,
+    removePattern,
     glossaryUses,
     undo,
     redo,

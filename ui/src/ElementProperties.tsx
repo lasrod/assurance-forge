@@ -10,7 +10,7 @@
 // plan); an away element reads as a citation of the element it repeats (R3).
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
-import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
+import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, Consequence, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
@@ -761,6 +761,15 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
   );
 }
 
+/**
+ * The pattern an instance names (T5, R36): its name, else its identifier,
+ * else its copy's SACM id, with its version when it has one.
+ */
+export function instancePattern(instance: ElementInstance, t: T): string {
+  const name = instance.name ?? instance.identifier ?? instance.package;
+  return instance.version ? t('instanceOfVersion', { name, version: instance.version }) : name;
+}
+
 /** A text's first line that says something: what a list shows of a finding. */
 export function firstLine(text: string): string {
   return text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '';
@@ -809,6 +818,7 @@ function ElementSection({
   // A module or contract reference (R27, R28): its identifier is the
   // module's, changed by renaming the module (W69); its texts are its own.
   const reference = details.reference;
+  const instance = details.instance;
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
@@ -1022,6 +1032,25 @@ function ElementSection({
               {kindLabel(details, t)}
             </p>
           </div>
+          {/* An instance (T5, R36): the pattern its abstractForm names, by
+              its name and version, and the element, shown in the pattern's
+              diagram, read only (TP14). */}
+          {instance && (
+            <>
+              <div className="af-text-property" data-testid="element-instance">
+                <span className="af-text-label">{t('propertyPattern')}</span>
+                <p className="af-text-value">{instancePattern(instance, t)}</p>
+              </div>
+              <div className="af-text-property" data-testid="element-instance-element">
+                <span className="af-text-label">{t('propertyPatternElement')}</span>
+                <p className="af-text-value">
+                  <ReferenceLink onClick={() => onOpenAway(instance.element, instance.package)} data-testid="element-instance-open">
+                    {t('instanceElementOpen', { identifier: instance.elementIdentifier })}
+                  </ReferenceLink>
+                </p>
+              </div>
+            </>
+          )}
           {away ? (
             <>
               {/* A citation: what it repeats, and where that is edited (MX14). */}

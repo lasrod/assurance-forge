@@ -147,6 +147,12 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeRenameModule', { module: a?.identifier ?? a?.id ?? '' });
     case 'removeModule':
       return t('proposalChangeRemoveModule', { module: a?.identifier ?? a?.id ?? '' });
+    case 'removePattern': {
+      // The copy by its pattern's name and version, as the core reads them (W82).
+      const [name = '', version = ''] = change.texts;
+      const pattern = name || a?.id || '';
+      return t('proposalChangeRemovePattern', { pattern: version ? t('instanceOfVersion', { name: pattern, version }) : pattern });
+    }
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
     case 'setEvidenceArtifact':

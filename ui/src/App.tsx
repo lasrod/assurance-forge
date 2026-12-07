@@ -172,6 +172,8 @@ const NEW_MODULE_INSIDE = 'new-module-inside';
 const ARCHITECTURE_VIEW = 'architecture-view';
 const RENAME_MODULE = 'rename-module';
 const REMOVE_MODULE = 'remove-module';
+/** The Case Explorer's item that removes a pattern's copy from the case (W82). */
+const REMOVE_PATTERN = 'remove-pattern';
 const NEW_CONTRACT_MODULE = 'new-contract-module';
 /** The menu item that marks a node uninstantiated, or clears the mark (W54). */
 const UNINSTANTIATED = 'uninstantiated';
@@ -447,6 +449,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t(state.contract ? 'contractModuleRenamed' : 'moduleRenamed', { name: state.name }) };
     case 'moduleRemoved':
       return { text: t(state.contract ? 'contractModuleRemoved' : 'moduleRemoved', { name: state.name }) };
+    case 'patternRemoved':
+      return { text: t('patternRemoved', { name: state.name }) };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
     case 'repaired':
@@ -1507,7 +1511,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
-  const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, removeModule: removeModuleWith } = doc;
+  const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
   const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
@@ -2590,6 +2594,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       (item) => item.id === explorerMenuRow && !item.pattern && (item.kind === 'ArgumentPackage' || (item.kind === 'ArgumentPackageBinding' && item.opens)),
     ) ?? null;
   const menuContract = menuModule?.kind === 'ArgumentPackageBinding';
+  /** A pattern's copy itself (TP14), removed whole while no instance names it (W82). */
+  const menuCopy = packages.find((item) => item.id === explorerMenuRow && item.pattern && item.kind === 'AssuranceCasePackage' && item.opens) ?? null;
   /** New Module… on the row adds inside it: a module of modules that takes one (MX21 a). */
   const menuInside = !menuContract && menuModule?.holdsModules === true && menuModule.insideRefusal === null;
   const menuRow = packages.find((item) => item.id === explorerMenuRow) ?? null;
@@ -2622,6 +2628,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     else if (id === RENAME_MODULE && menuModule) setModuleAsk({ mode: 'rename', id: menuModule.id, name: menuModule.name ?? '', contract: menuContract });
     else if (id === REMOVE_MODULE && menuModule && menuModule.removalRefusal === null)
       void removeModuleWith(menuModule.id, menuModule.name?.trim() || menuModule.id, (before, next) => followEdit(before, next, null, null), menuContract);
+    else if (id === REMOVE_PATTERN && menuCopy && menuCopy.removalRefusal === null)
+      void removePatternWith(menuCopy.id, menuCopy.name?.trim() || menuCopy.id, (before, next) => followEdit(before, next, null, null));
   };
   // A new contract module being named and given its modules (W71).
   const [contractAsk, setContractAsk] = useState<ContractModuleAsk | null>(null);
@@ -3491,6 +3499,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               reason={menuModule.removalRefusal ? reasonPhrase(menuModule.removalRefusal, null, t) : undefined}
                             >
                               {t(menuContract ? 'removeContractModule' : 'removeModule')}
+                            </MenuItem>
+                          )}
+                          {menuCopy && <MenuSeparator />}
+                          {menuCopy && (
+                            <MenuItem
+                              id={REMOVE_PATTERN}
+                              danger
+                              unavailable={menuCopy.removalRefusal !== null}
+                              reason={menuCopy.removalRefusal ? reasonPhrase(menuCopy.removalRefusal, null, t) : undefined}
+                            >
+                              {t('removePattern')}
                             </MenuItem>
                           )}
                         </ContextMenu>

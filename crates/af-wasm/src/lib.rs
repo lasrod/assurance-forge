@@ -968,6 +968,13 @@ impl WasmCore {
         json(&self.core.remove_module(id, revision))
     }
 
+    /// Removes the pattern package `id`, the copy of a pattern a use made,
+    /// whole (W82), as asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = removePattern)]
+    pub fn remove_pattern(&mut self, id: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.remove_pattern(id, revision))
+    }
+
     /// `TermUses` as JSON: where the statements use the terms; `None` when
     /// nothing is open.
     #[wasm_bindgen(js_name = termUses)]

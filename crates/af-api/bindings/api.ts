@@ -312,6 +312,12 @@ multiplicityLabelRefusal: string | null,
  */
 participant: string | null, 
 /**
+ * What it is an instance of (pattern templates plan, T5; R36): the
+ * pattern package whose element its `abstractForm` names (W81); null
+ * for any element that is no instance of one.
+ */
+instance: ElementInstance | null, 
+/**
  * Why its participant text cannot be set, or null when it can (W78):
  * `AF-EDIT-090` in a case, which is not a pattern file; `AF-EDIT-011`
  * for an ACP's description, which is no node.
@@ -578,7 +584,12 @@ elements: number,
  * cannot be removed (W59, W73): `AF-EDIT-061` when it holds elements,
  * `AF-EDIT-062` when something outside it refers to it or into it,
  * `AF-EDIT-063` when it is all the file holds; null when it can be.
- * Null for every other package, which is not removed from the Case
+ * For a pattern package of the case, why it cannot be removed whole
+ * (W82): `AF-EDIT-106` while an instance names one of its elements,
+ * `AF-EDIT-062` when anything else outside it refers into it,
+ * `AF-EDIT-108` when it holds a link to another file or content not
+ * read, `AF-EDIT-089` when XMI metadata names it; null when it can be. Null
+ * for every other package, which is not removed from the Case
  * Explorer.
  */
 removalRefusal: string | null, 
@@ -1172,6 +1183,33 @@ module: string,
  * in module" shows its diagram with `cites` selected (MX14).
  */
 package: string, };
+
+export type ElementInstance = { 
+/**
+ * The SACM id of the pattern package: its row in the Case Explorer
+ * opens the pattern's diagram (`show_package`).
+ */
+package: string, 
+/**
+ * The pattern's name (TP4), or null.
+ */
+name: string | null, 
+/**
+ * The pattern's identifier (TP3), or null.
+ */
+identifier: string | null, 
+/**
+ * The pattern's version (TP3), or null.
+ */
+version: string | null, 
+/**
+ * The SACM id of the element of the pattern package it instantiates.
+ */
+element: string, 
+/**
+ * That element's identifier as the pattern's diagram draws it (T1).
+ */
+elementIdentifier: string, };
 
 export type ElementReference = { 
 /**

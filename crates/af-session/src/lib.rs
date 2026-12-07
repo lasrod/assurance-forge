@@ -432,6 +432,10 @@ pub enum Command {
     /// Remove the argument package or contract module `element`, which
     /// holds nothing and which nothing refers to or into (W59, W73).
     RemoveModule { element: String },
+    /// Remove the pattern package `element`, the copy of a pattern a use
+    /// made, whole: refused while an element of the case names one of its
+    /// elements by `abstractForm` (W82; pattern templates plan, TP14, T5).
+    RemovePattern { element: String },
     /// Add an away goal, solution, context, assumption or justification of
     /// `kind` under the node `parent`, citing the element `cites` of
     /// another module (W60 to W62, W66); or, with a contract module's id as
@@ -525,7 +529,8 @@ impl Command {
             | Command::RemoveCategory { element }
             | Command::RemoveResource { resource: element }
             | Command::RenameModule { element, .. }
-            | Command::RemoveModule { element } => vec![element],
+            | Command::RemoveModule { element }
+            | Command::RemovePattern { element } => vec![element],
             Command::AddAway { parent, cites, .. } => vec![parent, cites],
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
@@ -1020,6 +1025,7 @@ impl Session {
             }
             Command::RenameModule { element, name } => gsn(self.rename_module(element, name))?,
             Command::RemoveModule { element } => Some(gsn(self.remove_module(element))?),
+            Command::RemovePattern { element } => Some(gsn(self.remove_pattern(element))?),
             Command::AddContractModule { name, participants } => {
                 Some(gsn(self.add_contract_module(name, participants))?.1)
             }
@@ -2214,6 +2220,21 @@ impl Session {
         Ok(self.made(before, command, &mutation)?)
     }
 
+    /// Removes the pattern package `element` whole (W82).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::remove_pattern`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_pattern(&mut self, element: &str) -> Result<ChangeRecord, AddError> {
+        let before = self.document.clone();
+        let mutation = commands::remove_pattern(&mut self.document, element)?;
+        let command = Command::RemovePattern {
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation)?)
+    }
+
     /// Sets the location of the evidence `evidence` (W45, W46). `None` when
     /// it was that already: nothing is recorded.
     ///
@@ -2320,9 +2341,9 @@ impl Session {
 
     /// Records an applied command, which undo can take back to `before`.
     ///
-    /// A command other than `usePattern` that created, changed or deleted
-    /// an element of a pattern package is taken back and refused,
-    /// AF-EDIT-103 (TP14): the document is again `before`.
+    /// A command other than `usePattern` and `removePattern` that created,
+    /// changed or deleted an element of a pattern package is taken back and
+    /// refused, AF-EDIT-103 (TP14): the document is again `before`.
     fn made(
         &mut self,
         before: Document,
@@ -2334,7 +2355,10 @@ impl Session {
                 .map(|id| id.as_str().to_owned())
                 .collect::<Vec<_>>()
         };
-        if !matches!(command, Command::UsePattern { .. }) {
+        if !matches!(
+            command,
+            Command::UsePattern { .. } | Command::RemovePattern { .. }
+        ) {
             let inside = |document: &Document, id: &sacm::model::ElementId| {
                 af_terms::scope::pattern_package_id(document, id.as_str()).is_some()
             };
@@ -2365,9 +2389,11 @@ impl Session {
             .into_iter()
             .filter(|id| after.get(id).is_some() && !held(id))
             .map(str::to_owned)
-            // A pattern package a use made is named by no later command
-            // (TP14): a use made again on a case that holds the copy
-            // already gives as many ids (AU2).
+            // A pattern package a use made is left out (TP14): a use made
+            // again on a case that holds the copy already gives as many ids
+            // (AU2). Only removePattern names one (W82), and one naming a
+            // copy an earlier command of the same proposal made keeps its
+            // literal id on replay (#881).
             .chain(
                 created
                     .iter()

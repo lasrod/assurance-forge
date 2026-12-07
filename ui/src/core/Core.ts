@@ -433,6 +433,12 @@ export interface Core {
    * refers to or into (W59), as the Case Explorer of `revision` offered it.
    */
   removeModule(id: string, revision: number): Promise<EditResult>;
+  /**
+   * Removes the pattern package `id`, the copy of a pattern a use made, whole
+   * (W82), as the Case Explorer of `revision` offered it: refused while an
+   * instance names it (AF-EDIT-106).
+   */
+  removePattern(id: string, revision: number): Promise<EditResult>;
   /** The problem list at the revision: errors, then warnings, then information; null when nothing is open. */
   problems(): Promise<Problems | null>;
   /**

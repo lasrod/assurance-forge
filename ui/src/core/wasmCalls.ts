@@ -288,6 +288,7 @@ export function createWasmCalls(
     addContractModule: async (name, participants) => answered<EditResult>(core.addContractModule(name, participants)),
     renameModule: async (id, name) => answered<EditResult>(core.renameModule(id, name)),
     removeModule: async (id, revision) => answered<EditResult>(core.removeModule(id, revision)),
+    removePattern: async (id, revision) => answered<EditResult>(core.removePattern(id, revision)),
     problems: async () => checked(() => parse<Problems>(core.problems())),
     addChoices: async (parent) => parse<AddChoices>(core.addChoices(parent ?? undefined)),
     challengeChoices: async (at, line) => parse<AddChoices>(core.challengeChoices(at, line?.from, line?.to)),

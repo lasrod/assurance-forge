@@ -15,12 +15,13 @@
 //! no text uses (AF-GSN-028), a token in an element that is not
 //! uninstantiated (AF-GSN-029), a top that is not exactly one Goal
 //! (AF-GSN-030), no identifier or no version (AF-GSN-031), and no intent,
-//! applicability or consequences (AF-GSN-032). In a case nothing is
-//! raised: its tokens are plain text until a pattern is used in it (T5).
+//! applicability or consequences (AF-GSN-032). In a case its tokens are
+//! plain text, but for one left in an instance of a pattern element whose
+//! pattern declares it (AF-GSN-033, T5): a parameter left unfilled.
 //!
 //! [`commands::declare_parameter`]: crate::commands::declare_parameter
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
 
@@ -168,17 +169,25 @@ pub enum PatternRule {
     /// a pattern "should" have its description, and §1:3.4.9's consequences
     /// say what work remains.
     NotDescribed,
+    /// AF-GSN-033, in a case (T5): a concrete element whose `abstractForm`
+    /// names an element of a pattern package (W81, R36) still holds a token
+    /// that pattern declares: a parameter left unfilled (the plan's
+    /// direction, item 2), where §1:3.1.3 asks the delivered argument to
+    /// hold every pattern element "removed, or instantiated". No repair:
+    /// the value is the author's.
+    TokenInInstance,
 }
 
 impl PatternRule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [PatternRule; 6] = [
+    pub const ALL: [PatternRule; 7] = [
         PatternRule::UndeclaredToken,
         PatternRule::UnusedParameter,
         PatternRule::TokenOnConcrete,
         PatternRule::TopNotOneGoal,
         PatternRule::NotIdentified,
         PatternRule::NotDescribed,
+        PatternRule::TokenInInstance,
     ];
 
     /// The code, such as `AF-GSN-027`.
@@ -190,6 +199,7 @@ impl PatternRule {
             PatternRule::TopNotOneGoal => "AF-GSN-030",
             PatternRule::NotIdentified => "AF-GSN-031",
             PatternRule::NotDescribed => "AF-GSN-032",
+            PatternRule::TokenInInstance => "AF-GSN-033",
         }
     }
 
@@ -197,9 +207,12 @@ impl PatternRule {
     /// `docs/reference/cpp-gsn-v3-conformance-matrix.md` names it: the
     /// uninstantiated decorator (GSN3-PAT-001), whose token Table 1:3-2
     /// gives; the pattern argument (GSN3-PAT-007); the pattern definition
-    /// and its identifier (GSN3-PAT-009, §1:3.4).
+    /// and its identifier (GSN3-PAT-009, §1:3.4); and, for a token left in
+    /// an instance, the delivered argument's (GSN3-PAT-014, §1:3.1.3), as
+    /// AF-GSN-011 names it.
     pub fn requirement(self) -> &'static str {
         match self {
+            PatternRule::TokenInInstance => "GSN3-PAT-014",
             PatternRule::TokenOnConcrete => "GSN3-PAT-001",
             PatternRule::UndeclaredToken
             | PatternRule::UnusedParameter
@@ -221,11 +234,11 @@ pub struct PatternFinding {
     pub rule: PatternRule,
     /// The SACM ids it is about, the first the one to show: the nodes that
     /// use the token (AF-GSN-027), the parameter's term (AF-GSN-028), the
-    /// node (AF-GSN-029), the tops (AF-GSN-030); none for the pattern's
-    /// own identifier and description (AF-GSN-031, AF-GSN-032).
+    /// node (AF-GSN-029, AF-GSN-033), the tops (AF-GSN-030); none for the
+    /// pattern's own identifier and description (AF-GSN-031, AF-GSN-032).
     pub elements: Vec<String>,
     /// The value its words take, by name: `token` (AF-GSN-027, 028),
-    /// `tokens`, separated by spaces (AF-GSN-029), or `topic`, the
+    /// `tokens`, separated by spaces (AF-GSN-029, AF-GSN-033), or `topic`, the
     /// [`PatternTopic`] missing as Pattern Properties names it (AF-GSN-031,
     /// 032). `None` for AF-GSN-030, whose count is its elements'.
     pub argument: Option<(&'static str, String)>,
@@ -245,10 +258,11 @@ const DESCRIBED: [(PatternTopic, &str); 3] = [
 /// What is wrong with the pattern file `document`, whose view is `view`
 /// (TP8): its tokens in the order first used, its parameters in document
 /// order, its nodes in the view's, then its top, its identifier and version
-/// and its description. Nothing in a case.
+/// and its description. In a case, only the tokens left in its instances
+/// ([`tokens_left`]).
 pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
     if !is_pattern(document) {
-        return Vec::new();
+        return tokens_left(document, view);
     }
     let mut findings = Vec::new();
     let declared = parameters(document, af_terms::text::DEFAULT_LANGUAGE);
@@ -313,6 +327,47 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
                     argument: Some(("topic", (*name).to_owned())),
                 });
             }
+        }
+    }
+    findings
+}
+
+/// AF-GSN-033 (T5): each node of `view`, the view of the case `document`,
+/// that is an instance of an element of a pattern package (R36) and whose
+/// texts, as [`node_tokens`] reads them, still hold a token a parameter of
+/// that package declares; in the view's order, its argument `tokens` those
+/// tokens in the order used. A token no parameter of that pattern declares
+/// is plain text, as any other in a case.
+pub fn tokens_left(document: &Document, view: &View) -> Vec<PatternFinding> {
+    let mut declared: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut findings = Vec::new();
+    for node in view.nodes.iter().filter(|node| own_texts(node)) {
+        if !seen.insert(node.id.as_str()) {
+            continue;
+        }
+        let Some((package, _)) = crate::pattern::instantiated(document, &node.id) else {
+            continue;
+        };
+        let tokens = declared
+            .entry(package.id().as_str().to_owned())
+            .or_insert_with(|| {
+                std::iter::once(package)
+                    .chain(package.descendants().map(|(held, _)| held))
+                    .filter(|element| af_terms::is_parameter(*element))
+                    .filter_map(|element| element.value().map(str::to_owned))
+                    .collect()
+            });
+        let left: Vec<String> = node_tokens(document, &node.id)
+            .into_iter()
+            .filter(|token| tokens.contains(token))
+            .collect();
+        if !left.is_empty() {
+            findings.push(PatternFinding {
+                rule: PatternRule::TokenInInstance,
+                elements: vec![node.id.clone()],
+                argument: Some(("tokens", left.join(" "))),
+            });
         }
     }
     findings

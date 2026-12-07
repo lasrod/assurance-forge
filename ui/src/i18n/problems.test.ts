@@ -247,6 +247,17 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(problemTip(problem({ code: 'AF-GSN-029' }), 'en')).toMatch(/^GSN Table 1:3-2/);
   });
 
+  it('words a token left in an instance (T5), with its tokens', () => {
+    const g5 = element('g5', 'G5', 'goal');
+    const left = problem({ code: 'AF-GSN-033', arguments: [{ name: 'tokens', value: { type: 'text', value: '{command} {list}' } }], elements: [g5] });
+    expect(wordProblem(left, 'en')).toBe('Goal G5 still holds {command}, {list}, parameters of its pattern left unfilled.');
+    const one = { ...left, arguments: [{ name: 'tokens', value: { type: 'text' as const, value: '{software Y}' } }] };
+    expect(wordProblem(one, 'en')).toBe('Goal G5 still holds {software Y}, a parameter of its pattern left unfilled.');
+    expect(wordProblem(left, 'ja')).toBe('ゴール G5 にパターンのパラメータ {command}、{list} が値を入れないまま残っています。');
+    expect(problemTip(left, 'en')).toMatch(/^GSN 1:3\.1\.3/);
+    expect(problemTip(left, 'ja')).toMatch(/^GSN 1:3\.1\.3/);
+  });
+
   it('words the CSE register’s', () => {
     const g3 = problem({ source: 'cse', code: 'AF-REG-004', elements: [element('G3', 'G3', 'goal')] });
     expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.');

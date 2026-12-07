@@ -106,6 +106,7 @@ problem names the element once, not once per relationship.
 | AF-GSN-030 | Warning | GSN3-PAT-007 | In a pattern file, the top is not exactly one Goal (TP8, TP10, T3) |
 | AF-GSN-031 | Warning | GSN3-PAT-009 | In a pattern file, no identifier or no version (TP3, TP8, T3) |
 | AF-GSN-032 | Information | GSN3-PAT-009 | In a pattern file, no intent, applicability or consequences (§1:3.4.1, §1:3.4.9; TP8, T3) |
+| AF-GSN-033 | Warning | GSN3-PAT-014 | In a case, a token its pattern declares left in an instance of a pattern element (§1:3.1.3; R36, T5) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.
