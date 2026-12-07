@@ -25,7 +25,7 @@ export interface MarkdownInput {
   changeWords: (proposal: ReviewProposal, index: number) => string;
   /** A node's identifier by its SACM id, for the review requests' nodes; the id when not given. */
   identifierOf?: (id: string) => string;
-  /** A time, milliseconds since 1970, in words as the Review tab gives it. */
+  /** A time, milliseconds since 1970, in words as the Review tab gives it, with its zone: the file is read elsewhere. */
   time: (at: number) => string;
   t: T;
 }
@@ -89,7 +89,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   // Who said an open finding as filed still applies (MF18), and when, as the
   // Review tab's detail says it.
   const stillApplies = (said: NonNullable<ReviewFinding['stillApplies']>) => {
-    const values = { reviewer: plain(said.by ?? ''), client: plain(said.client ?? ''), time: input.time(said.at) };
+    const values = { reviewer: plain(said.by ?? ''), client: plain(said.client ?? ''), time: plain(input.time(said.at)) };
     if (said.client) return t(said.by ? 'mdStillAppliesByAgentFor' : 'mdStillAppliesByAgent', values);
     return t(said.by ? 'mdStillAppliesBy' : 'mdStillAppliesAnonymous', values);
   };

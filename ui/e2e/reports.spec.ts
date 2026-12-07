@@ -206,12 +206,15 @@ for (const theme of ['light', 'dark']) {
     const again = JSON.parse((await downloaded(page, 'Save Review')).text);
     expect(again.version).toBe(5);
     expect(again.findings[0].stillApplies).toEqual(json.findings[0].stillApplies);
-    // The Markdown export says it as the detail does, and names the agent (RR10).
+    // The Markdown export says it as the detail does, the time with its zone,
+    // and names the agent (RR10).
     const detail = ((await page.getByTestId('review-finding-still-applies').textContent()) ?? '').trim().replace(/\.$/, '');
     const markdown = (await downloaded(page, 'Export Review as Markdown…')).text;
     expect(markdown).toContain('Agents: claude-code\n');
     expect(markdown).toContain('**F1** (open, cited again, ');
-    expect(markdown).toContain(`  - ${detail}\n`);
+    expect(detail).toContain('Still applies, said by the agent claude-code, ');
+    const said = markdown.split('\n').find((line) => line.startsWith(`  - ${detail} `));
+    expect(said, markdown).toBeDefined();
   });
 }
 
