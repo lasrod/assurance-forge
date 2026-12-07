@@ -1156,8 +1156,11 @@ tests = [
   "crates/af-api/tests/use_pattern.rs::an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted",
   "crates/af-api/tests/use_pattern.rs::the_preview_is_the_goals_branch_as_the_use_leaves_it_and_changes_nothing",
   "crates/af-api/tests/use_pattern.rs::the_copys_row_shows_the_patterns_diagram_which_no_export_takes",
+  "crates/af-api/tests/use_pattern.rs::the_preview_of_a_use_on_a_counter_goal_holds_none_of_what_it_challenges",
   "ui/e2e/use-pattern.spec.ts::Use pattern… on a Goal asks every answer, previews the branch, and applies as one undo step",
   "ui/e2e/use-pattern.spec.ts::A file that is not a pattern is refused with why, and another can be chosen",
+  "ui/e2e/use-pattern.spec.ts::A file that cannot be read is refused, and another can be chosen for the same Goal",
+  "ui/e2e/use-pattern.spec.ts::Edit ▸ Use pattern… is offered on a Goal or the canvas, and not on another node",
   "ui/e2e/use-pattern.spec.ts::The copy is listed under Patterns and opens as the pattern’s diagram, read only",
   "ui/e2e/use-pattern.spec.ts::Use pattern… on the empty canvas makes a new top-level Goal",
 ]

@@ -2423,7 +2423,8 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
 
 /// The branch of `whole` below the node `top`: `top`, and every node a line
 /// runs down to from one kept, to any depth, with the lines between them,
-/// their ACPs and the descriptions those show, and the nodes' findings. What
+/// their ACPs and the descriptions those show, and the nodes' findings. A
+/// challenge is not followed: it runs up, to what it challenges (E5). What
 /// Use pattern… previews (W80): the Goal's branch as the use leaves it.
 /// Empty when `top` is no node of `whole`.
 pub fn branch(whole: &View, top: &str) -> View {
@@ -2434,7 +2435,10 @@ pub fn branch(whole: &View, top: &str) -> View {
     loop {
         let before = kept.len();
         for edge in &whole.edges {
-            if !edge.to_relationship && kept.contains(edge.from.as_str()) {
+            if !edge.to_relationship
+                && edge.kind != EdgeKind::Challenge
+                && kept.contains(edge.from.as_str())
+            {
                 kept.insert(edge.to.as_str());
             }
         }

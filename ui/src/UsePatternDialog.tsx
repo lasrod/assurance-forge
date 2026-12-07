@@ -94,7 +94,8 @@ function UsePatternBody({
         )}
       >
         <p className="af-away-refusal" role="alert" data-testid="use-pattern-refused">
-          {t('usePatternRefused', { file: ask?.file ?? '' })} {result?.kind === 'refused' ? refusal(result.code) : ''}
+          {ask?.file ? `${t('usePatternRefused', { file: ask.file })} ` : ''}
+          {result?.kind === 'refused' ? refusal(result.code) : ''}
         </p>
       </Dialog>
     );
@@ -145,9 +146,10 @@ function Answering({
   const askedKey = asked ? JSON.stringify(asked) : null;
 
   // The preview, asked once the answers rest, for the answers it was asked for.
+  // A preview of null: the core could not be asked, and none is coming.
   const [shown, setShown] = useState<{
     key: string;
-    preview: PatternPreview;
+    preview: PatternPreview | null;
   } | null>(null);
   useEffect(() => {
     if (!asked || !askedKey) return;
@@ -157,7 +159,9 @@ function Answering({
         (made) => {
           if (live) setShown({ key: askedKey, preview: made });
         },
-        () => undefined,
+        () => {
+          if (live) setShown({ key: askedKey, preview: null });
+        },
       );
     }, PREVIEW_DELAY_MS);
     return () => {
@@ -196,6 +200,7 @@ function Answering({
   const topFilled = form.topStatement ? filled(form.topStatement, answers.values) : null;
   const name = form.name ?? form.identifier;
   const current = shown && shown.key === askedKey ? shown.preview : null;
+  const failed = shown !== null && shown.key === askedKey && shown.preview === null;
   const previewHeading = useId();
 
   return (
@@ -304,6 +309,10 @@ function Answering({
           </h3>
           {!asked ? (
             <Status data-testid="use-pattern-unanswered">{t('usePatternNotAnswered')}</Status>
+          ) : failed ? (
+            <p className="af-away-refusal" role="status" data-testid="use-pattern-preview-failed">
+              {t('usePatternPreviewFailed')}
+            </p>
           ) : current?.kind === 'refused' ? (
             // Polite: it may follow the answers as they are typed.
             <p className="af-away-refusal" role="status" data-testid="use-pattern-preview-refused">

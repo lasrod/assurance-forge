@@ -25,6 +25,7 @@ import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcom
 import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
+import { PATTERN_UNREADABLE } from './patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './PatternDialog';
 import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
@@ -2210,14 +2211,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const patternRefusal = (goal: string | null): string | null => {
     if (goal === null) return null;
     const node = diagram?.diagram.nodes.find((each) => each.id === goal);
-    if (!node || node.kind !== 'goal') return reasonPhrase('AF-EDIT-021', node?.kind ?? null, t);
+    if (!node || node.kind !== 'goal') return t('usePatternOnlyGoal');
     if (diagram?.diagram.edges.some((edge) => edge.from === goal && edge.kind === 'supportedBy')) return t('menuReasonSupportedBelow');
     return null;
   };
-  const readPattern = async (file: string, text: string) => {
-    if (!core || !diagram) return;
+  /** The Goal Use pattern… was asked on, as its dialog names it, or null for a new top-level Goal. */
+  const patternGoalAsked = (): UsePatternAsk['goal'] => {
     const goal = patternGoal.current;
     const row = goal ? outline.find((each) => each.id === goal && !each.reference) : undefined;
+    return goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null } : null;
+  };
+  const readPattern = async (file: string, text: string) => {
+    if (!core || !diagram) return;
+    const goal = patternGoalAsked();
     const revision = diagram.revision;
     let result;
     try {
@@ -2230,8 +2236,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       text,
       result,
       revision,
-      goal: goal ? { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null } : null,
+      goal,
     });
+  };
+  /** A file chosen that could not be read: refused as a file that is not a pattern is, and another can be chosen. */
+  const patternUnreadable = (file: string) => {
+    if (!diagram) return;
+    setUseAsk({ file, text: '', result: { kind: 'refused', code: PATTERN_UNREADABLE }, revision: diagram.revision, goal: patternGoalAsked() });
   };
   const startUsePattern = (goal: string | null) => {
     if (!core) return;
@@ -2241,7 +2252,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         (picked) => {
           if (picked) void readPattern(picked.name, picked.text);
         },
-        () => undefined,
+        // The desktop names no file it could not read.
+        () => patternUnreadable(''),
       );
     } else patternInput.current?.click();
   };
@@ -2251,6 +2263,55 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   );
   const { applyPattern } = doc;
   const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
+  // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
+  // canvas when nothing is: where the menus would offer it, a Goal added
+  // there (W81). The core's add choices say so, as for the menus.
+  const editPatternGoal = selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null;
+  const editPatternKey = `${diagram?.revision ?? ''}|${shownPackage ?? ''}|${selected ?? ''}`;
+  const [editPatternChecked, setEditPatternChecked] = useState<{ key: string; reason: string | null } | null>(null);
+  useEffect(() => {
+    if (!diagram || isPattern || readOnlyView) return;
+    const key = editPatternKey;
+    const goal = editPatternGoal;
+    // A line or an ACP selected: nothing is built on it.
+    if (selected !== null && goal === null) {
+      setEditPatternChecked({ key, reason: t('usePatternOnlyGoal') });
+      return;
+    }
+    let live = true;
+    void addChoices(goal).then(
+      (answer) => {
+        if (!live || !answer) return;
+        let reason: string | null;
+        if (goal !== null) {
+          const first = answer.choices.find((choice) => choice.refusal !== null)?.refusal ?? null;
+          reason = addItems(answer.choices, t).length > 0 ? null : first ? reasonPhrase(first, 'goal', t) : t('usePatternOnlyGoal');
+        } else {
+          const offered = answer.choices.find((choice) => choice.kind === 'goal');
+          reason = shownContract
+            ? reasonPhrase('AF-EDIT-080', null, t)
+            : !offered
+              ? t('usePatternOnlyGoal')
+              : offered.refusal !== null
+                ? reasonPhrase(offered.refusal, null, t)
+                : null;
+        }
+        setEditPatternChecked({ key, reason });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+    // The key names the revision, the module shown and the selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editPatternKey, isPattern, readOnlyView, shownContract, addChoices, t]);
+  /** Why Edit ▸ Use pattern… is unavailable, or null when it is not; undefined while the core is asked. */
+  const editPatternReason = (): string | null | undefined => {
+    const refused = patternRefusal(editPatternGoal);
+    if (refused !== null) return refused;
+    return editPatternChecked?.key === editPatternKey ? editPatternChecked.reason : undefined;
+  };
 
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
@@ -3224,10 +3285,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           hasFile && !isPattern && proposalOpen === null
             ? {
                 // The pattern's copy shown is read only (TP14): nothing is built on it.
-                reason: readOnlyView
-                  ? t('patternReadOnly')
-                  : patternRefusal(selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null),
-                onAction: () => startUsePattern(selected && diagram?.diagram.nodes.some((node) => node.id === selected) ? selected : null),
+                // Asked of the core while the menu is shown: available only once it answers.
+                reason: readOnlyView ? t('patternReadOnly') : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
+                onAction: () => {
+                  if (!readOnlyView && editPatternReason() === null) startUsePattern(editPatternGoal);
+                },
               }
             : null
         }
@@ -3260,7 +3322,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               text = '';
             }
             void readPattern(file.name, text);
-          });
+          }, () => patternUnreadable(file.name));
         }}
       />
       <input
@@ -3736,7 +3798,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           >
             <DiagramCanvas
               diagram={diagram}
-              label={shownCopy ? t('canvasPattern', { name: shownCopy.name ?? shownCopy.id }) : t(shownArchitecture ? 'canvasArchitecture' : 'canvas')}
+              label={shownCopy ? t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id }) : t(shownArchitecture ? 'canvasArchitecture' : 'canvas')}
               size={centreSize}
               viewport={viewport}
               onViewport={moveView}
@@ -3949,7 +4011,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <UsePatternDialog
             ask={useAsk}
             t={t}
-            refusal={(code) => refusalText(code, 'goal', t)}
+            refusal={(code) => (code === PATTERN_UNREADABLE ? t('unreadable') : refusalText(code, 'goal', t))}
             preview={previewPattern}
             onApply={async (text, asked) => {
               if (!useAsk) return '';
@@ -4233,7 +4295,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         </span>
         {/* The pattern's copy opened (TP14): said, as the canvas's name and the chip are not. */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="pattern-copy-announced">
-          {shownCopy ? t('canvasPattern', { name: shownCopy.name ?? shownCopy.id }) : ''}
+          {shownCopy ? t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id }) : ''}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewAnnounced}
@@ -4241,7 +4303,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         <StatusBarSpacer />
         {hasFile && shownCopy && (
           // A pattern's copy shown (TP14): its diagram is read only.
-          <Status data-testid="pattern-copy-shown">{t('canvasPattern', { name: shownCopy.name ?? shownCopy.id })}</Status>
+          <Status data-testid="pattern-copy-shown">{t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id })}</Status>
         )}
         {hasFile && pattern && (
           // A pattern file (W64): the pattern editor's commands are offered.

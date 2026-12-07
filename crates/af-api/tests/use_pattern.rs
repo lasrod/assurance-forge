@@ -430,6 +430,41 @@ fn the_preview_is_the_goals_branch_as_the_use_leaves_it_and_changes_nothing() {
 }
 
 #[test]
+fn the_preview_of_a_use_on_a_counter_goal_holds_none_of_what_it_challenges() {
+    // CG thin, with no support of its own, challenges G trap, which has
+    // support below it: the challenge runs up, not down the branch.
+    let text = testdata("challenges.sacm.xmi");
+    let incident = text
+        .lines()
+        .find(|line| line.contains(r#"xmi:id="e_incident""#))
+        .expect("setup: e_incident");
+    let case = text.replace(incident, "");
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let PatternPreview::Preview { diagram, added, .. } =
+        core.pattern_preview(&testdata("pattern-use.sacm.xmi"), &ask(Some("cg_thin")))
+    else {
+        panic!("a preview");
+    };
+    let shown = node_ids(&diagram);
+    for challenged in ["g_trap", "sn_trials", "g_top", "s_hazards"] {
+        assert!(
+            !shown.iter().any(|id| id == challenged),
+            "{challenged} in {shown:?}"
+        );
+    }
+    let mut expected = shown.clone();
+    expected.retain(|id| id != "cg_thin");
+    let mut sorted_added = added.clone();
+    sorted_added.sort();
+    assert_eq!(sorted_added, expected);
+    assert!(shown.iter().any(|id| id == "cg_thin"));
+}
+
+#[test]
 fn the_preview_of_a_use_on_a_new_goal_keeps_the_cases_statement_apart() {
     let (mut core, goal) = drawn_case();
     let mut asked = ask(None);

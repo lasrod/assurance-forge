@@ -7,6 +7,13 @@
 
 import type { PatternForm, PatternUseAsk, PatternValue } from './core/Core';
 
+/**
+ * A pattern file that could not be read at all, as the desktop's open dialog
+ * refuses it and the browser's file input fails to: the refused file's code,
+ * worded as an open that could not read its file is.
+ */
+export const PATTERN_UNREADABLE = 'file-unreadable';
+
 /** A hollow ball's answer: none until the user gives one. */
 export type HollowAnswer = 'include' | 'leave' | '';
 

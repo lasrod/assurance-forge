@@ -145,6 +145,52 @@ test('A file that is not a pattern is refused with why, and another can be chose
   expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
 });
 
+test('A file that cannot be read is refused, and another can be chosen for the same Goal', async ({ page }) => {
+  const goal = await newCase(page);
+  // The browser fails to read the file chosen.
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      File.prototype.arrayBuffer = read;
+      return Promise.reject(new DOMException('gone', 'NotReadableError'));
+    };
+  });
+  await usePattern(page, goal);
+  await expect(page.getByTestId('use-pattern-refused')).toHaveText('pattern-use.sacm.xmi cannot be used as a pattern. Could not read the file.');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByTestId('use-pattern-another').click();
+  await (await chooser).setFiles(PATTERN);
+  await expect(dialog(page)).toHaveAccessibleName('Use pattern Argument over each command');
+  await expect(dialog(page)).toContainText('G1');
+});
+
+test('Edit ▸ Use pattern… is offered on a Goal or the canvas, and not on another node', async ({ page }) => {
+  const goal = await newCase(page);
+  const menu = await nodeMenu(page, goal);
+  await menu.getByRole('menuitem', { name: 'Add Strategy' }).click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 2, edges: 1 });
+  const strategy = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id !== goal)!.id;
+  const editItem = async () => {
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    return page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use pattern…' });
+  };
+  await expect.poll(async () => (await hook(page)).selected).toBe(strategy);
+  let item = await editItem();
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription('Only on a Goal');
+  await page.keyboard.press('Escape');
+  // Nothing selected: a new top-level Goal, which the canvas takes.
+  const box = (await canvas(page).boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + box.height - 20);
+  await expect.poll(async () => (await hook(page)).selected).toBeNull();
+  item = await editItem();
+  await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+  const chooser = page.waitForEvent('filechooser');
+  await item.click();
+  await (await chooser).setFiles(PATTERN);
+  await expect(dialog(page)).toContainText('A new top-level Goal');
+});
+
 test('The copy is listed under Patterns and opens as the pattern’s diagram, read only', async ({ page }) => {
   const goal = await newCase(page);
   await usePattern(page, goal);

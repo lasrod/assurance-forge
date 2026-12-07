@@ -95,6 +95,12 @@ test('a contract module is made between two modules, given away elements, emptie
   expect(made).not.toBeNull();
   expect((await hook(page)).diagram!.diagram.nodes).toHaveLength(0);
   await page.screenshot({ path: 'test-results/contract-module-made.png' });
+  // No Goal is built there: Edit ▸ Use pattern… is unavailable, and says why.
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+  const usePattern = page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use pattern…' });
+  await expect(usePattern).toHaveAttribute('aria-disabled', 'true');
+  await expect(usePattern).toHaveAccessibleDescription('A contract module holds only away elements and the lines between them: SACM 2.3 cannot hold an element of its own there.');
+  await page.keyboard.press('Escape');
 
   // Its canvas adds its top away goal, from a participant's interface.
   let menu = await menuOf(page, null);
