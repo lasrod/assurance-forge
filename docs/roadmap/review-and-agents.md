@@ -343,9 +343,9 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
    pass reviewer of the goal above took the text as support and found
    nothing where another node's reviewer, not reading it, filed the same
    doubt. So the run is done, and its adjustment is not: AD1 to AD4 are
-   unchanged until the user chooses between the two adjustments the record
+   unchanged until the user decides on the two adjustments the record
    proposes, to the skill and to what a reviewer is told a description is.
-   #847 stays open for that choice.
+   #847 stays open for that decision.
 
 ## The steps
 
