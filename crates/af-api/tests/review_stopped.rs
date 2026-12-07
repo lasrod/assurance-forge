@@ -85,6 +85,8 @@ fn packet(
         Request::ReviewPacket(PacketRequest {
             node: node.to_owned(),
             intent: None,
+            pass: None,
+            passes_only: None,
         }),
     )
 }
