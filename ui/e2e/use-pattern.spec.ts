@@ -292,7 +292,7 @@ test('A use an agent proposes is named in Review by its pattern, version and Goa
     next: { finding: 1, proposal: 3, request: 1 },
   };
   for (const [lang, words, top] of [
-    ['en', 'Uses the pattern Argument over each command, version 1.1 on G3', 'Uses the pattern Argument over each command, version 1.1 on a new top-level Goal'],
+    ['en', 'Uses the pattern Argument over each command (version 1.1) on G3', 'Uses the pattern Argument over each command (version 1.1) on a new top-level Goal'],
     ['ja', 'G3 にパターン Argument over each command（バージョン 1.1） を使用', '新しい最上位のゴールにパターン Argument over each command（バージョン 1.1） を使用'],
   ] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });

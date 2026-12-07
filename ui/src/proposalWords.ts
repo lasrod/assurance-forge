@@ -150,17 +150,18 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'usePattern': {
       // The pattern by its name, else its identifier, and its version, as
       // its file says them; the Goal it is used on, or a new top-level one.
+      // A file that names neither: a pattern, unnamed.
       const [name = '', identifier = '', version = ''] = change.texts;
       const called = name || identifier;
-      if (!called) return t('proposalChangeOther');
-      const pattern = version ? t('instanceOfVersion', { name: called, version }) : called;
+      if (!called) return a ? t('proposalChangeUsePatternUnnamed', { node: node(a) }) : t('proposalChangeUsePatternUnnamedTop');
+      const pattern = version ? t('proposalPatternVersion', { name: called, version }) : called;
       return a ? t('proposalChangeUsePattern', { pattern, node: node(a) }) : t('proposalChangeUsePatternTop', { pattern });
     }
     case 'removePattern': {
       // The copy by its pattern's name and version, as the core reads them (W82).
       const [name = '', version = ''] = change.texts;
       const pattern = name || a?.id || '';
-      return t('proposalChangeRemovePattern', { pattern: version ? t('instanceOfVersion', { name: pattern, version }) : pattern });
+      return t('proposalChangeRemovePattern', { pattern: version ? t('proposalPatternVersion', { name: pattern, version }) : pattern });
     }
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
