@@ -183,7 +183,7 @@ const TYPES = {
 /** The policy for an HTML page: the kit's, and the hash of each inline script the build wrote into it. */
 export function policy(page) {
   const hashes = [];
-  for (const [, attributes, body] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+  for (const [, attributes, body] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)) {
     if (/\bsrc\s*=/i.test(attributes)) continue;
     hashes.push(`'sha256-${createHash('sha256').update(body, 'utf-8').digest('base64')}'`);
   }
