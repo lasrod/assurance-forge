@@ -42,7 +42,7 @@ const POLICY = ["script-src 'self'", "connect-src 'self'", "font-src 'self'"];
 
 /** The page the snippet's element is on, under the prefix, for each system. */
 export const PAGES = {
-  plain: 'guide/case/',
+  plain: 'guide/case.html',
   mkdocs: 'guide/case/',
   docusaurus: 'guide/case/',
   sphinx: 'guide/case.html',
@@ -82,7 +82,8 @@ const MAKE = {
   plain(site) {
     const [page] = snippet('plain', 1);
     kit(join(site, 'af'), [...VIEWER, DATA]);
-    write(join(site, 'guide', 'case', 'index.html'), html('Case', '', page));
+    // One folder below the site's root, as the README says.
+    write(join(site, 'guide', 'case.html'), html('Case', '', page));
   },
 
   mkdocs(site) {
@@ -105,6 +106,7 @@ const MAKE = {
     ].join('\n');
     write(join(site, 'docusaurus.config.js'), `${replaced(replaced(config, "const baseUrl = '/';", `const baseUrl = '${PREFIX}';`), '  // the rest of the configuration', rest)}\n`);
     kit(join(site, 'static', 'af'), [...VIEWER, DATA]);
+    write(join(site, 'src', 'pages', 'index.md'), '# Kit\n');
     write(join(site, 'src', 'pages', 'guide', 'case.mdx'), `# Case\n\n${page}\n`);
   },
 
@@ -121,7 +123,7 @@ const MAKE = {
     write(join(site, 'hugo.toml'), `baseURL = "https://example.org${PREFIX}"\ntitle = "Kit"\ndisableKinds = ["taxonomy", "term", "rss", "sitemap"]\n`);
     cpSync(SHORTCODE, join(site, 'layouts', 'shortcodes', 'af-diagram.html'));
     write(join(site, 'layouts', 'single.html'), html('{{ .Title }}', '', '{{ .Content }}'));
-    write(join(site, 'layouts', 'home.html'), html('{{ .Title }}', '', '{{ .Content }}'));
+    write(join(site, 'layouts', 'list.html'), html('{{ .Title }}', '', '{{ .Content }}'));
     kit(join(site, 'static', 'af'), [...VIEWER, DATA]);
     write(join(site, 'content', '_index.md'), '---\ntitle: Kit\n---\n');
     write(join(site, 'content', 'guide', 'case.md'), `---\ntitle: Case\n---\n\n${page}\n`);
@@ -241,7 +243,8 @@ async function check(system, site, picture) {
       document.addEventListener('securitypolicyviolation', (event) => window.__violations.push(`${event.violatedDirective} ${event.blockedURI} at ${event.sourceFile}:${event.lineNumber}`));
     });
     const url = `${server.origin}${PREFIX}${PAGES[system]}`;
-    console.log(`${system}: opening ${url}`);
+    const response = await fetch(url);
+    console.log(`${system}: opening ${url} under ${response.headers.get('content-security-policy')}`);
     await page.goto(url, { waitUntil: 'load' });
     let drawn = 0;
     try {
@@ -260,6 +263,15 @@ async function check(system, site, picture) {
     if (height < 200) problems.push(`the element is ${height} px high`);
     await page.waitForTimeout(500);
     for (const each of await page.evaluate(() => window.__violations)) problems.push(`policy violated: ${each}`);
+    // The policy is in force: a script the page adds inline is refused, as one the kit added would be.
+    const refused = await page.evaluate(async () => {
+      const script = document.createElement('script');
+      script.textContent = 'window.__ran = true';
+      document.head.append(script);
+      await new Promise((done) => setTimeout(done, 100));
+      return !window.__ran && window.__violations.some((each) => each.startsWith('script-src'));
+    });
+    if (!refused) problems.push('the policy is not in force: an inline script the page added ran');
     for (const each of failed) problems.push(`not loaded: ${each}`);
     if (picture) {
       mkdirSync(dirname(picture), { recursive: true });
