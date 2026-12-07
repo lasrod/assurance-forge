@@ -330,6 +330,79 @@ jobs:
           path: target/release/bundle/nsis/*-setup.exe
           retention-days: 3
 
+  # The Linux packages (#793, DI11), on the same changes as the Windows
+  # package: the .deb from the Tauri bundler over a placeholder page,
+  # installed with apt, af-mcp, the bundle, the plugin, the desktop entry
+  # and the `.sacm` MIME type looked for where the application and the
+  # system look, af-mcp asked to initialize, the application started under
+  # xvfb (where it says what it finds), a `.sacm` file opened through the
+  # association, and purged (`packaging/linux-package-cycle.sh`). Then the
+  # AppImage, over a square stand-in for the icon made on the runner alone,
+  # as the bundler wants a square one and assets/icon.png is not (#563):
+  # unpacked, looked through, and started from its mount (DI10). Only the
+  # .deb is kept, three days, as the run's artifact; nothing is signed or
+  # published. af-desktop is built on Linux only here: WebKitGTK.
+  desktop-package-linux:
+    name: Desktop package (Linux)
+    needs: changes
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      # Tauri's prerequisites on Linux; xvfb, gio, desktop-file-validate and
+      # FUSE to try the packages; ImageMagick for the stand-in icon.
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            xvfb xauth libglib2.0-bin desktop-file-utils shared-mime-info libfuse2t64 imagemagick
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      # The Tauri CLI, pinned in ui/package.json.
+      - run: pnpm --dir ui install --frozen-lockfile
+      - name: Placeholder page
+        run: |
+          mkdir -p ui/dist
+          printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' > ui/dist/index.html
+      - run: pnpm --dir ui package
+      - name: The .deb installed, checked, opening a .sacm file, and purged
+        run: |
+          deb=$(ls target/release/bundle/deb/*.deb | head -n 1)
+          test -n "$deb"
+          ./crates/af-desktop/packaging/linux-package-cycle.sh deb "$deb"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-package-linux
+          path: target/release/bundle/deb/*.deb
+          retention-days: 3
+      # On the runner alone, never committed: the icon padded to a square,
+      # transparent around it, so the bundler makes the AppImage at all.
+      - name: Square stand-in for the icon
+        run: |
+          side=$(identify -format '%[fx:max(w,h)]' assets/icon.png)
+          convert assets/icon.png -background none -gravity center -extent "${side}x${side}" assets/icon.png
+          identify assets/icon.png
+      - run: pnpm --dir ui package --bundles appimage
+      - name: The AppImage looked through and started from its mount
+        run: |
+          image=$(ls target/release/bundle/appimage/*.AppImage | head -n 1)
+          test -n "$image"
+          ./crates/af-desktop/packaging/linux-package-cycle.sh appimage "$image"
+
   # The other operating systems run on main only, so a pull request is not
   # held up by them. A failure here is a failure of main and must be fixed.
   rust-platforms:

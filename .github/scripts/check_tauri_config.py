@@ -23,7 +23,10 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
 - the packages' configuration (crates/af-desktop/packaging/packages.conf.json,
   merged over tauri.conf.json by `pnpm --dir ui package`, #793) sets
   anything but `bundle`, so a package cannot loosen what is checked above,
-  or claims files the application does not, or turns on an updater.
+  or claims files the application does not, or turns on an updater;
+- a Linux package's MIME types (a file it installs in
+  /usr/share/mime/packages) or its desktop entry's template claim a type
+  or an extension the application does not (#793).
 
 See docs/security/owasp.md (ASVS V3, V13 and V15).
 """
@@ -31,7 +34,9 @@ See docs/security/owasp.md (ASVS V3, V13 and V15).
 from __future__ import annotations
 
 import json
+import re
 import sys
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -165,6 +170,53 @@ def check_packages(packages: dict, problems: list[str]) -> None:
         check_association(table(association), problems)
     if bundle.get("createUpdaterArtifacts"):
         problems.append(f"{where} makes updater artifacts; the application has no updater")
+    linux = table(bundle.get("linux"))
+    for format_name in ("deb", "rpm", "appimage"):
+        settings = table(linux.get(format_name))
+        for destination, source in table(settings.get("files")).items():
+            if str(destination).lstrip("/").startswith("usr/share/mime/"):
+                check_mime_package(f"{where} ({format_name}: {destination})", DESKTOP / str(source), problems)
+        template = settings.get("desktopTemplate")
+        if template is not None:
+            check_desktop_template(f"{where} ({format_name}: {template})", DESKTOP / str(template), problems)
+
+
+MIME_NS = "{http://www.freedesktop.org/standards/shared-mime-info}"
+
+
+def check_mime_package(where: str, path: Path, problems: list[str]) -> None:
+    """A shared-mime-info file a package installs defines the application's own type alone, by its extension alone."""
+    try:
+        root = ElementTree.parse(path).getroot()
+    except (OSError, ElementTree.ParseError) as error:
+        problems.append(f"{where}: {error}")
+        return
+    types = root.findall(f"{MIME_NS}mime-type")
+    if not types or len(types) != len(list(root)):
+        problems.append(f"{where} must hold mime-type elements alone, at least one")
+    for mime_type in types:
+        name = mime_type.get("type", "")
+        if name.lower() not in ASSOCIATED_MIME:
+            problems.append(f"{where} defines the MIME type {name}; the application claims {sorted(ASSOCIATED_MIME)} alone")
+        for glob in mime_type.iter(f"{MIME_NS}glob"):
+            pattern = glob.get("pattern", "")
+            if pattern.lower() not in {f"*.{extension}" for extension in ASSOCIATED}:
+                problems.append(f"{where} claims files named {pattern}; the application claims {sorted(ASSOCIATED)} alone")
+        for element in mime_type.iter():
+            if element.tag in (f"{MIME_NS}magic", f"{MIME_NS}root-XML", f"{MIME_NS}treemagic"):
+                problems.append(f"{where} claims files by their content ({element.tag[len(MIME_NS):]}); the application claims its extension alone")
+
+
+def check_desktop_template(where: str, path: Path, problems: list[str]) -> None:
+    """A desktop entry's MIME types are the bundler's, from the file associations checked above."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        problems.append(f"{where}: {error}")
+        return
+    for line in lines:
+        if re.match(r"\s*MimeType\s*=", line) and not re.fullmatch(r"MimeType=\{\{mime_type\}\};?", line.strip()):
+            problems.append(f"{where} writes its own MimeType ({line.strip()}); it takes {{{{mime_type}}}}, the file associations', alone")
 
 
 def names(value: object) -> list[str]:

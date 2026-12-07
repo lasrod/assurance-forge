@@ -30,7 +30,11 @@
     },
     "linux": {
       "deb": {
-        "section": "devel"
+        "section": "devel",
+        "desktopTemplate": "packaging/linux/assurance-forge.desktop",
+        "files": {
+          "/usr/share/mime/packages/assurance-forge.xml": "packaging/linux/assurance-forge.xml"
+        }
       }
     }
   }

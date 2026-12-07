@@ -26,7 +26,9 @@
 //!
 //! `af-desktop [--smoke] [FILE]` opens `FILE` at start and writes one line
 //! saying what was read to standard error. `--smoke` exits after that line:
-//! it is how CI checks that the application starts.
+//! it is how CI checks that the application starts. It also writes where
+//! the application finds af-mcp, the bundle and the plugin (`agent_setup`),
+//! which CI's package jobs check in the installed application.
 
 pub mod agent_setup;
 pub mod opening;
@@ -2691,6 +2693,10 @@ pub fn run(args: Args) -> i32 {
                 // The window exists by now: the shell has started.
                 let window = app.get_webview_window("main").is_some();
                 eprintln!("af-desktop smoke window={window}");
+                // What the MCP dialog's setup would offer, as this
+                // installation lays it out (#793).
+                let server = this_agent_server(app.handle());
+                eprintln!("{}", agent_setup::smoke_line(server.as_ref()));
                 app.handle().exit(if window { smoke_code } else { 3 });
             }
             Ok(())

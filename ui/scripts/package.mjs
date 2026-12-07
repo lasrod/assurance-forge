@@ -8,7 +8,10 @@
 //   pnpm --dir ui package [--bundles <list>]
 //
 //   --bundles   the formats, comma separated; by default nsis on Windows,
-//               app,dmg on macOS, appimage,deb on Linux
+//               app,dmg on macOS, deb on Linux. The AppImage (appimage)
+//               needs a square PNG among the icons, which the bundler stops
+//               without: assets/icon.png is 624 by 647 until the brand mark
+//               is redrawn (#563), and the AppImage joins the default then.
 //
 // Over SSH on macOS, set CI=true: the bundler then skips laying out the
 // .dmg's Finder window, which needs a logged-in session to script.
@@ -30,7 +33,7 @@ const root = resolve(ui, '..');
 const desktop = join(root, 'crates', 'af-desktop');
 const staging = join(root, 'target', 'packages');
 
-const DEFAULT_BUNDLES = { win32: 'nsis', darwin: 'app,dmg', linux: 'appimage,deb' };
+const DEFAULT_BUNDLES = { win32: 'nsis', darwin: 'app,dmg', linux: 'deb' };
 
 function fail(message) {
   console.error(`package: ${message}`);

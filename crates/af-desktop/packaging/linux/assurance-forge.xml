@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- `.sacm` as a type of the system's own (shared-mime-info), so that the
+     .deb's desktop entry, which names this type (MimeType=), is offered for
+     a case's file (#793; ARCHITECTURE.md, Distribution, NC6). Installed in
+     /usr/share/mime/packages by packages.conf.json (`bundle.linux.deb.files`);
+     dpkg's trigger for that folder updates the system's MIME database. The
+     type and the extension are tauri.conf.json's file association's,
+     checked by af-desktop's tests (tests/packaging.rs) and by
+     .github/scripts/check_tauri_config.py. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.assurance-forge.sacm+xml">
+    <comment>SACM assurance case</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.sacm"/>
+  </mime-type>
+</mime-info>
