@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 22] = [
+const SAMPLES: [&str; 23] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -44,6 +44,8 @@ const SAMPLES: [&str; 22] = [
     "contract-checks.sacm.xmi",
     // Identifiers per module (the modular plan's M11).
     "modules-numbered-per-module.sacm.xmi",
+    // Marks where lines run together (#809).
+    "marks-on-shared-lines.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -2393,6 +2395,394 @@ fn the_geometry_check_finds_an_assurance_claim_points_label_over_a_node() {
             .any(|overlap| overlap.claim == claim && overlap.other == target.id),
         "{:?}",
         report.acp_label_overlaps
+    );
+}
+
+// ===== Marks where lines run together (#809) =====
+
+/// A Goal with a context tall enough that the line to its evidence, which
+/// carries an assurance claim point, shares a long stem with the line to
+/// its sub-goal: the line's midpoint is on the stem.
+fn acp_on_a_shared_stem() -> View {
+    let described = |kind: &str, id: &str, extra: &str, text: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"><name content="{id}"/>{extra}<description xmi:id="d_{id}"><content><value lang="en" content="{text}"/></content></description></argumentElement>"#
+        )
+    };
+    let acp = r#"<taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue>"#;
+    case_view(
+        &[
+            described("Claim", "G1", "", "The braking system is acceptably safe."),
+            described(
+                "Claim",
+                "G2",
+                "",
+                "The brake controller is acceptably safe.",
+            ),
+            described("ArtifactReference", "Sn1", "", "Brake test report."),
+            described(
+                "Claim",
+                "ACP1",
+                acp,
+                "The brake tests ran on the released build.",
+            ),
+            described("ArtifactReference", "C1", "", TALL_CONTEXT),
+            element("AssertedContext", "X1", r#" source="C1" target="G1""#),
+            element("AssertedInference", "I1", r#" source="G2" target="G1""#),
+            element(
+                "AssertedEvidence",
+                "E1",
+                r#" source="Sn1" target="G1" metaClaim="ACP1""#,
+            ),
+        ]
+        .concat(),
+    )
+}
+
+/// The point `from_middle` along an edge's points from their midpoint.
+fn from_midpoint(edge: &DiagramEdge, from_middle: f32) -> Point {
+    let length: f32 = edge
+        .points
+        .windows(2)
+        .map(|pair| (pair[1].x - pair[0].x).hypot(pair[1].y - pair[0].y))
+        .sum();
+    let mut left = length / 2.0 + from_middle;
+    for pair in edge.points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let step = (b.x - a.x).hypot(b.y - a.y);
+        if step > 0.0 && step >= left {
+            let t = left / step;
+            return Point {
+                x: a.x + (b.x - a.x) * t,
+                y: a.y + (b.y - a.y) * t,
+            };
+        }
+        left -= step;
+    }
+    edge.points
+        .last()
+        .copied()
+        .unwrap_or(Point { x: 0.0, y: 0.0 })
+}
+
+/// The square of the assurance claim point on the line from `from` to `to`.
+fn acp_square(diagram: &Diagram, from: &str, to: &str) -> af_layout::Rect {
+    diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == from && edge.to == to)
+        .and_then(|edge| edge.acps.first())
+        .map(|acp| acp.square)
+        .unwrap_or_else(|| panic!("setup: no point on {from} to {to}"))
+}
+
+/// Where G1's lines to G2 and to Sn1 share a stem and the line to Sn1 has
+/// its midpoint on it, its assurance claim point is moved along its line,
+/// towards the arrowhead, off the stem: on its own line only, its label
+/// clear.
+#[test]
+fn e11_an_assurance_claim_points_square_on_a_shared_stem_moves_off_it() {
+    let diagram = engine().layout(&acp_on_a_shared_stem());
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let to_g2 = first_edge(&diagram, "I1");
+    let to_sn1 = first_edge(&diagram, "E1");
+    // Setup: the two lines leave G1 together, down a stem longer than
+    // the rest of the line to Sn1, so that line's midpoint is on it.
+    let stem = to_sn1.points[1];
+    assert_eq!(to_g2.points[..2], to_sn1.points[..2], "setup: one stem");
+    let middle = from_midpoint(to_sn1, 0.0);
+    assert!(
+        (middle.x - stem.x).abs() < 0.01 && middle.y < stem.y,
+        "setup: the midpoint {middle:?} is not on the stem down to {stem:?}"
+    );
+    // The square is on its line, past where the lines part, and the line
+    // to G2 runs nowhere through it.
+    let square = acp_square(&diagram, "G1", "Sn1");
+    assert!(
+        distance_to_line(to_sn1, square.centre()) < 0.01,
+        "{square:?}"
+    );
+    assert!(square.y > stem.y, "{square:?} {stem:?}");
+    assert!(
+        along(to_g2).iter().all(|point| {
+            point.x <= square.x
+                || point.x >= square.right()
+                || point.y <= square.y
+                || point.y >= square.bottom()
+        }),
+        "{square:?}"
+    );
+}
+
+/// An assurance claim point whose line has no other line near its middle
+/// stays at the midpoint: G1's two lines part straight away.
+#[test]
+fn e11_an_assurance_claim_points_square_with_no_line_near_stays_at_its_lines_midpoint() {
+    let view = case_view(
+        &[
+            element("Claim", "G1", ""),
+            element("Claim", "G2", ""),
+            element("ArtifactReference", "Sn1", ""),
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue></argumentElement>"#.to_owned(),
+            element("AssertedInference", "I1", r#" source="G2" target="G1""#),
+            element(
+                "AssertedEvidence",
+                "E1",
+                r#" source="Sn1" target="G1" metaClaim="ACP1""#,
+            ),
+        ]
+        .concat(),
+    );
+    let diagram = engine().layout(&view);
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let middle = from_midpoint(first_edge(&diagram, "E1"), 0.0);
+    let centre = acp_square(&diagram, "G1", "Sn1").centre();
+    assert!(
+        (centre.x - middle.x).abs() < 0.01 && (centre.y - middle.y).abs() < 0.01,
+        "{centre:?} is not the midpoint {middle:?}"
+    );
+}
+
+/// The context of `acp_on_a_shared_stem`, tall enough that the lines
+/// below its goal share a long stem.
+const TALL_CONTEXT: &str = "The operating conditions: wet and dry roads, gradients up to twelve percent, loads from empty to the gross vehicle weight, ambient temperatures from minus thirty to plus fifty degrees, and speeds up to the vehicle's maximum, as the vehicle specification, revision four, lists them in its second chapter, with the limits of each and the combinations the hazard analysis found to matter most for stopping distance, brake fade and the wear of the friction material over the service life.";
+
+/// G1 below a tall context, with `body` after it.
+fn below_a_tall_context(body: &str) -> View {
+    case_view(&format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="d_G1"><content><value lang="en" content="The braking system is acceptably safe."/></content></description></argumentElement><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/><description xmi:id="d_C1"><content><value lang="en" content="{TALL_CONTEXT}"/></content></description></argumentElement>{}{body}"#,
+        element("AssertedContext", "X1", r#" source="C1" target="G1""#),
+    ))
+}
+
+/// One relationship's lines share a stem: its assurance claim point stays
+/// on the stem, at its first line's midpoint, about the whole relationship,
+/// and the check finds nothing.
+#[test]
+fn e11_an_assurance_claim_point_on_the_stem_of_its_own_relationships_lines_stays_there() {
+    let acp = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue></argumentElement>"#;
+    let diagram = engine().layout(&below_a_tall_context(&format!(
+        "{}{}{}{acp}{}",
+        element("ArtifactReference", "Sn1", ""),
+        element("ArtifactReference", "Sn2", ""),
+        element("ArtifactReference", "Sn3", ""),
+        element(
+            "AssertedEvidence",
+            "E1",
+            r#" source="Sn1 Sn2 Sn3" target="G1" metaClaim="ACP1""#,
+        ),
+    )));
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let first = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.relationship == "E1" && !edge.acps.is_empty())
+        .unwrap_or_else(|| panic!("setup: no point"));
+    // Setup: the line's midpoint is on the stem its relationship's other
+    // lines share.
+    let stem = first.points[1];
+    let middle = from_midpoint(first, 0.0);
+    assert!(
+        (middle.x - stem.x).abs() < 0.01 && middle.y < stem.y,
+        "setup: {middle:?} {stem:?}"
+    );
+    let centre = first.acps[0].square.centre();
+    assert!(
+        (centre.x - middle.x).abs() < 0.01 && (centre.y - middle.y).abs() < 0.01,
+        "{centre:?} is not the midpoint {middle:?}"
+    );
+}
+
+/// Where no place on its own line has a clear place for its label, the
+/// point keeps off the other lines and lets a line cross its label: a long
+/// identifier on the line straight down to the middle of five goals.
+#[test]
+fn e11_where_no_label_place_is_clear_the_square_still_keeps_off_other_relationships_lines() {
+    let mut body = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue><taggedValue xmi:id="tv_ACP1_id"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="ACP1[BrakeTestConfidenceArgument]"/></content></taggedValue></argumentElement>"#.to_owned();
+    for n in 0..5 {
+        body += &element("Claim", &format!("H{n}"), "");
+        let claim = if n == 2 { r#" metaClaim="ACP1""# } else { "" };
+        body += &element(
+            "AssertedInference",
+            &format!("I{n}"),
+            &format!(r#" source="H{n}" target="G1"{claim}"#),
+        );
+    }
+    let diagram = engine().layout(&below_a_tall_context(&body));
+    let report = check(&diagram);
+    assert_eq!(report.acp_square_overlaps, [], "{report:?}");
+    // Setup: no place for the label is clear of every line.
+    assert!(
+        !report.acp_label_overlaps.is_empty(),
+        "setup: the label found a clear place"
+    );
+    let square = acp_square(&diagram, "G1", "H2");
+    assert!(
+        distance_to_line(first_edge(&diagram, "I2"), square.centre()) < 0.01,
+        "{square:?}"
+    );
+}
+
+/// G3, below a context tall enough that its lines share a long stem,
+/// and its evidence: four solutions, the third large and marked by a
+/// labelled ball. The line to it comes from the left, so its label's first
+/// side is the right, where the line to the small fourth solution still
+/// runs down; on the left, no line runs.
+fn ball_label_beside_a_sibling_line() -> View {
+    let described = |kind: &str, id: &str, name: &str, extra: &str, text: &str, inner: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{extra}><name content="{name}"/><description xmi:id="d_{id}"><content><value lang="en" content="{text}"/></content></description>{inner}</argumentElement>"#
+        )
+    };
+    let ball = r#"<implementationConstraint xmi:id="ic_Sn4"><content><value lang="en" content="one per function of the brake controller"/></content></implementationConstraint><taggedValue xmi:id="tv_Sn4_ball"><key><value content="assuranceForge.gsn.multiplicity"/></key><content><value content="many"/></content></taggedValue><taggedValue xmi:id="tv_Sn4_label"><key><value content="assuranceForge.gsn.multiplicity.label"/></key><content><value content="ic_Sn4"/></content></taggedValue>"#;
+    case_view(
+        &[
+            described("Claim", "G3", "BrakingVerified", "", "The braking functions are verified.", ""),
+            described("ArtifactReference", "Sn2", "ValidationReport", "", "Validation report VR-04, section 6.3, table 12.", ""),
+            described("ArtifactReference", "Sn3", "Inspection", "", "Inspection record.", ""),
+            described(
+                "ArtifactReference",
+                "Sn4",
+                "FunctionTests",
+                r#" isAbstract="true""#,
+                "The test report of {function}, from the verification campaign of the released brake software, version 17.",
+                ball,
+            ),
+            described("ArtifactReference", "Sn5", "Judgement", "", "Engineering judgement", ""),
+            element(
+                "AssertedEvidence",
+                "E2",
+                r#" source="Sn2 Sn3 Sn4 Sn5" target="G3""#,
+            ),
+            described(
+                "ArtifactReference",
+                "C1",
+                "OperatingConditions",
+                "",
+                "The operating conditions: wet and dry roads, gradients up to twelve percent, loads from empty to the gross vehicle weight, ambient temperatures from minus thirty to plus fifty degrees, and speeds up to the vehicle's maximum, as the vehicle specification, revision four, lists them in its second chapter, with the limits of each and the combinations the hazard analysis found to matter most for stopping distance, brake fade and the wear of the friction material over the service life.",
+                "",
+            ),
+            element("AssertedContext", "X2", r#" source="C1" target="G3""#),
+        ]
+        .concat(),
+    )
+}
+
+/// E13: a ball's label whose first side a sibling line crosses goes to its
+/// other side, which no line crosses.
+#[test]
+fn e13_a_balls_label_crossed_by_a_sibling_line_goes_to_its_clear_side() {
+    let diagram = engine().layout(&ball_label_beside_a_sibling_line());
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let edge = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.to == "Sn4")
+        .unwrap_or_else(|| panic!("setup: no line to Sn4"));
+    let ball = edge
+        .multiplicity
+        .as_ref()
+        .unwrap_or_else(|| panic!("setup: no ball"));
+    let label = ball
+        .label
+        .as_ref()
+        .unwrap_or_else(|| panic!("setup: no label"));
+    // Setup: the line comes into Sn4 from the left, so its label's first
+    // side is the right.
+    assert!(edge.points[0].x < ball.centre.x, "setup: {:?}", edge.points);
+    // To the left of the ball.
+    assert!(label.x + label.width < ball.centre.x, "{label:?} {ball:?}");
+    // On the right, the line to Sn5 would run through it.
+    let mut right = diagram.clone();
+    let moved = right
+        .edges
+        .iter_mut()
+        .find(|edge| edge.to == "Sn4")
+        .and_then(|edge| edge.multiplicity.as_mut())
+        .and_then(|ball| ball.label.as_mut())
+        .unwrap_or_else(|| panic!("setup: no label"));
+    moved.x = ball.centre.x + ball.radius + 4.0;
+    let report = check(&right);
+    assert!(!report.is_valid());
+    assert_eq!(
+        report.ball_label_crossings,
+        [af_layout::BallLabelCrossing {
+            relationship: "E2".to_owned(),
+            other: "E2".to_owned(),
+        }],
+    );
+}
+
+#[test]
+fn the_geometry_check_finds_an_assurance_claim_points_square_crossed_by_another_line() {
+    let diagram = engine().layout(&acp_on_a_shared_stem());
+    assert_eq!(check(&diagram).acp_square_overlaps, []);
+    // The square put back at its line's midpoint, on the stem the line to
+    // G2 shares.
+    let middle = from_midpoint(first_edge(&diagram, "E1"), 0.0);
+    let mut moved = diagram.clone();
+    let acp = moved
+        .edges
+        .iter_mut()
+        .find(|edge| edge.relationship == "E1")
+        .and_then(|edge| edge.acps.first_mut())
+        .unwrap_or_else(|| panic!("setup: no point"));
+    acp.square.x = middle.x - acp.square.width / 2.0;
+    acp.square.y = middle.y - acp.square.height / 2.0;
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    // The line to G2 crosses it; its own line, which runs through it, not.
+    assert_eq!(
+        report.acp_square_overlaps,
+        [af_layout::AcpSquareOverlap {
+            claim: "ACP1".to_owned(),
+            relationship: "I1".to_owned(),
+        }],
+    );
+}
+
+#[test]
+fn the_geometry_check_finds_a_balls_label_crossed_by_its_own_line() {
+    let diagram = engine().layout(&sample_view("pattern.sacm.xmi", "en"));
+    assert_eq!(check(&diagram).ball_label_crossings, []);
+    // A label moved onto the line that carries its ball.
+    let mut moved = diagram.clone();
+    let edge = moved
+        .edges
+        .iter_mut()
+        .find(|edge| {
+            edge.multiplicity
+                .as_ref()
+                .is_some_and(|ball| ball.label.is_some())
+        })
+        .unwrap_or_else(|| panic!("setup: no labelled ball"));
+    let relationship = edge.relationship.clone();
+    let centre = edge
+        .multiplicity
+        .as_ref()
+        .map(|ball| ball.centre)
+        .unwrap_or_else(|| panic!("setup: no ball"));
+    if let Some(label) = edge
+        .multiplicity
+        .as_mut()
+        .and_then(|ball| ball.label.as_mut())
+    {
+        label.x = centre.x - label.width / 2.0;
+        label.baseline = centre.y - 20.0;
+    }
+    let report = check(&moved);
+    assert!(!report.is_valid());
+    assert!(
+        report
+            .ball_label_crossings
+            .iter()
+            .any(|crossing| crossing.relationship == relationship && crossing.other == relationship),
+        "{:?}",
+        report.ball_label_crossings
     );
 }
 
