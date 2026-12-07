@@ -18,7 +18,7 @@ use af_review::{
     Status,
 };
 use af_sccg::{Catalogue, built_in};
-use af_session::{Command, PatternTopic, Session, Step};
+use af_session::{Command, PatternBall, PatternTopic, PatternValue, Session, Step};
 use af_terms::edit::TermField;
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -493,11 +493,35 @@ fn every_command() -> Vec<Command> {
             definition: s("A threat to a command."),
             new_package_name: s("Glossary"),
         },
+        Command::UsePattern {
+            pattern: s("<sacm:AssuranceCasePackage isAbstract=\"true\"/>"),
+            goal: Some(s("G1")),
+            package: None,
+            values: vec![PatternValue {
+                token: s("{list}"),
+                value: s("the command table"),
+            }],
+            balls: vec![
+                PatternBall::Many {
+                    element: s("G2"),
+                    instances: vec![vec![PatternValue {
+                        token: s("{command}"),
+                        value: s("open_case"),
+                    }]],
+                },
+                PatternBall::Optional {
+                    element: s("A1"),
+                    included: false,
+                },
+            ],
+            take_statement: true,
+            language: s("en"),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 39;
+const RUNNABLE: usize = 40;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -542,6 +566,7 @@ fn listed(command: &Command) -> usize {
         Command::AddModuleInside { .. } => 36,
         Command::SetPatternText { .. } => 37,
         Command::DeclareParameter { .. } => 38,
+        Command::UsePattern { .. } => 39,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

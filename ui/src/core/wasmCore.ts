@@ -123,6 +123,8 @@ const FORWARDED: Record<Forwarded, true> = {
   setText: true,
   setPatternText: true,
   declareParameter: true,
+  patternForm: true,
+  usePattern: true,
   undo: true,
   redo: true,
   history: true,

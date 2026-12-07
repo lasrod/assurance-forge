@@ -848,6 +848,11 @@ pub(crate) fn proposal(
                 Command::DeclareParameter {
                     token, definition, ..
                 } => vec![token.clone(), definition.clone()],
+                // The pattern by its name, identifier and version, as its
+                // file says them; the rest of a use is its answers.
+                Command::UsePattern {
+                    pattern, language, ..
+                } => pattern_names(pattern, language),
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
                 | Command::AddModule { name, .. }
@@ -1017,4 +1022,88 @@ pub(crate) fn contract_table(
             })
             .collect(),
     }
+}
+
+/// What Use pattern… asks of a pattern (TP11), for the interface.
+pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contract::PatternForm {
+    let parameter = |parameter: af_gsn::commands::FormParameter| crate::contract::FormParameter {
+        token: parameter.token,
+        definition: parameter.definition,
+    };
+    crate::contract::PatternForm {
+        name: form.name,
+        identifier: form.identifier,
+        version: form.version,
+        intent: form.intent,
+        applicability: form.applicability,
+        consequences: form.consequences,
+        top: form.top,
+        top_statement: form.top_statement,
+        parameters: form.parameters.into_iter().map(parameter).collect(),
+        balls: form
+            .balls
+            .into_iter()
+            .map(|ball| crate::contract::FormBall {
+                element: ball.element,
+                identifier: ball.identifier,
+                kind: multiplicity_kind(ball.kind),
+                statement: ball.statement,
+                label: ball.label,
+                parameters: ball.parameters.into_iter().map(parameter).collect(),
+            })
+            .collect(),
+    }
+}
+
+/// A parameter's value in a use, as the session records it.
+pub(crate) fn pattern_value(value: &crate::contract::PatternValue) -> af_session::PatternValue {
+    af_session::PatternValue {
+        token: value.token.clone(),
+        value: value.value.clone(),
+    }
+}
+
+/// A ball's answer in a use, as the session records it.
+pub(crate) fn pattern_ball(ball: &crate::contract::PatternBall) -> af_session::PatternBall {
+    match ball {
+        crate::contract::PatternBall::Many { element, instances } => {
+            af_session::PatternBall::Many {
+                element: element.clone(),
+                instances: instances
+                    .iter()
+                    .map(|row| row.iter().map(pattern_value).collect())
+                    .collect(),
+            }
+        }
+        crate::contract::PatternBall::Optional { element, included } => {
+            af_session::PatternBall::Optional {
+                element: element.clone(),
+                included: *included,
+            }
+        }
+    }
+}
+
+/// The name, identifier and version of the pattern whose file text is
+/// `text`, each empty where it has none or does not read.
+fn pattern_names(text: &str, language: &str) -> Vec<String> {
+    use af_gsn::pattern::{PatternTopic, pattern_text};
+    use sacm::xmi::{self, Mode, ReadOptions};
+    let read = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .ok();
+    [
+        PatternTopic::Name,
+        PatternTopic::Identifier,
+        PatternTopic::Version,
+    ]
+    .into_iter()
+    .map(|topic| {
+        read.as_ref()
+            .and_then(|read| pattern_text(read.document(), topic, language))
+            .unwrap_or_default()
+    })
+    .collect()
 }

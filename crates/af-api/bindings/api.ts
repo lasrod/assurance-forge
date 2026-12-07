@@ -55,6 +55,76 @@ refusal: string | null, };
 
 export type PatternTopic = "name" | "identifier" | "version" | "alias" | "intent" | "motivation" | "participants" | "collaboration" | "applicability" | "consequences" | "implementation" | "examples" | "knownUses" | "relatedPatterns";
 
+export type PatternForm = { name: string | null, identifier: string, version: string, intent: string | null, applicability: string | null, consequences: string | null, 
+/**
+ * The SACM id, in the pattern, of its top Goal.
+ */
+top: string, 
+/**
+ * The top Goal's statement, its tokens as written.
+ */
+topStatement: string | null, 
+/**
+ * The parameters asked once: those no solid ball holds every use of.
+ */
+parameters: Array<FormParameter>, 
+/**
+ * The balls, in the pattern's order from its top.
+ */
+balls: Array<FormBall>, };
+
+export type FormParameter = { token: string, definition: string | null, };
+
+export type FormBall = { 
+/**
+ * The SACM id, in the pattern, of the element the ball is on.
+ */
+element: string, 
+/**
+ * Its GSN identifier in the pattern.
+ */
+identifier: string, kind: MultiplicityKind, 
+/**
+ * The element's statement, its tokens as written.
+ */
+statement: string | null, 
+/**
+ * A solid ball's label: what the count of its instances is to
+ * satisfy, which the user reads and the tool does not check.
+ */
+label: string | null, 
+/**
+ * For a solid ball, the parameters that vary per instance, its list's
+ * columns; empty for a hollow ball.
+ */
+parameters: Array<FormParameter>, };
+
+export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
+
+export type PatternUseAsk = { 
+/**
+ * The SACM id of the Goal the use is made on; null for a new
+ * top-level Goal in the package shown.
+ */
+goal: string | null, 
+/**
+ * The value of each parameter asked once.
+ */
+values: Array<PatternValue>, 
+/**
+ * The answer for each ball, by the element it is on.
+ */
+balls: Array<PatternBall>, 
+/**
+ * Whether the Goal takes the pattern's top statement, its tokens
+ * replaced; it keeps its own otherwise.
+ */
+takeStatement: boolean, };
+
+export type PatternValue = { token: string, value: string, };
+
+export type PatternBall = { "ball": "many", element: string, instances: Array<Array<PatternValue>>, } | { "ball": "optional", element: string, included: boolean, };
+
 export type OpenedFile = { name: string, result: OpenResult, };
 
 export type Guidelines = { sccgVersion: string, schemaVersion: string, 
@@ -521,7 +591,14 @@ holdsModules: boolean,
  * `AF-EDIT-087` when it holds an argument (MX21 a); null when one can.
  * Null for every other package.
  */
-insideRefusal: string | null, };
+insideRefusal: string | null, 
+/**
+ * Whether it is a pattern package of the case, the copy of a pattern a
+ * use made, or inside one (TP14): read only, so nothing is added to,
+ * renamed in or removed from it (`AF-EDIT-103`), and its rows open no
+ * diagram of the case.
+ */
+pattern: boolean, };
 
 export type Point = { x: number, y: number, };
 

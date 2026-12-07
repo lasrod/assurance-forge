@@ -22,7 +22,7 @@
 //! `commands::set_pattern_text` and `commands::set_text` with
 //! `TextField::Participant` (W77, W78).
 
-use sacm::model::{Document, ElementKind as SacmKind, SacmElement};
+use sacm::model::{Document, SacmElement};
 
 use af_terms::text::in_language;
 
@@ -38,13 +38,7 @@ pub const PATTERN_VERSION_KEY: &str = "assuranceForge.pattern.version";
 /// top, and every element there is an abstract `AssuranceCasePackage`. A
 /// file with a case package beside a pattern package is a case.
 pub fn is_pattern(document: &Document) -> bool {
-    let mut roots = document.roots().peekable();
-    roots.peek().is_some() && roots.all(is_pattern_package)
-}
-
-/// An abstract `AssuranceCasePackage`: what a pattern's root is (TP2).
-fn is_pattern_package(element: SacmElement<'_>) -> bool {
-    element.kind() == SacmKind::AssuranceCasePackage && element.is_abstract()
+    af_terms::scope::is_pattern_file(document)
 }
 
 /// The tagged value of an element of a pattern that holds its participant

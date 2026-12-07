@@ -55,6 +55,8 @@ import type {
   ExportSplitOffer,
   TextField,
   PatternTopic,
+  PatternFormResult,
+  PatternUseAsk,
 } from '../../../crates/af-api/bindings/api';
 
 export type * from '../../../crates/af-api/bindings/api';
@@ -641,6 +643,18 @@ export interface Core {
    * with AF-EDIT-091 in a case, 092 for not one token, 093 when taken.
    */
   declareParameter(token: string, definition: string, newPackageName: string): Promise<EditResult>;
+  /**
+   * What Use pattern… asks of the pattern file whose text is `text` (W80,
+   * W81): its form, or why no use can be made of it (AF-EDIT-094 to 100).
+   * Nothing need be open.
+   */
+  patternForm(text: string): Promise<PatternFormResult>;
+  /**
+   * Uses the pattern whose file text is `text` in the open case as `ask`
+   * says, as asked at `revision` (W80, W81): one undo step. Applied names
+   * the Goal that stands for the pattern's top.
+   */
+  usePattern(text: string, ask: PatternUseAsk, revision: number): Promise<EditResult>;
   /** Takes back the last command. */
   undo(): Promise<EditResult>;
   /** Makes again the last command undo took back. */

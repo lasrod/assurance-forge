@@ -53,6 +53,79 @@ pub enum Origin {
     User,
 }
 
+/// The value of a pattern's parameter in a use (`usePattern`, TP11):
+/// the token, with its braces, and what replaces it.
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct PatternValue {
+    pub token: String,
+    pub value: String,
+}
+
+/// The answer for one ball of a pattern in a use (`usePattern`, TP11),
+/// `element` the SACM id of the pattern element the ball is on.
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(
+    tag = "ball",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum PatternBall {
+    /// A solid ball: one entry per instance, each the values of the
+    /// parameters that vary per instance.
+    Many {
+        element: String,
+        instances: Vec<Vec<PatternValue>>,
+    },
+    /// A hollow ball: whether its branch is built.
+    Optional { element: String, included: bool },
+}
+
+/// The pattern file whose text is `text`, read strictly as a file is
+/// opened; AF-EDIT-094 when it does not read, or is no pattern.
+fn read_pattern(text: &str) -> Result<Document, AddError> {
+    use sacm::xmi::{self, Mode, ReadOptions};
+    let not_a_pattern = AddError::Refused(commands::Refusal::NotAPattern);
+    let read = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .map_err(|_| not_a_pattern)?
+    .into_document();
+    if af_gsn::pattern::is_pattern(&read) {
+        Ok(read)
+    } else {
+        Err(AddError::Refused(commands::Refusal::NotAPattern))
+    }
+}
+
+/// An edit that would change a pattern package of the case: refused,
+/// AF-EDIT-103 (TP14).
+#[derive(Clone, Copy, Debug)]
+struct InPatternPackage;
+
+impl From<InPatternPackage> for AddError {
+    fn from(_: InPatternPackage) -> Self {
+        AddError::Refused(commands::Refusal::InPatternPackage)
+    }
+}
+
+impl From<InPatternPackage> for TermError {
+    fn from(_: InPatternPackage) -> Self {
+        TermError::Refused(terms::Refusal::InPatternPackage)
+    }
+}
+
+impl From<InPatternPackage> for LocationError {
+    fn from(_: InPatternPackage) -> Self {
+        LocationError::Refused(registers::Refusal::InPatternPackage)
+    }
+}
+
 /// A requested change. It serializes with its kind as `command`, so a
 /// review proposal can be kept in a recovery copy (PP11).
 #[derive(
@@ -111,6 +184,28 @@ pub enum Command {
         token: String,
         definition: String,
         new_package_name: String,
+    },
+    /// Use the pattern `pattern`, the text of a pattern file, on the Goal
+    /// `goal`, or on a new top-level Goal in the argument package `package`
+    /// (the one shown) when `goal` is null (W80, W81; pattern templates
+    /// plan, TP10 to TP15). The pattern is copied into the case once per
+    /// identifier and version, an abstract package below its root, and its
+    /// structure built under the Goal: each instance concrete, its tokens
+    /// replaced, numbered as an added node is, and linked by `abstractForm`
+    /// to the copy's element when that is uninstantiated. `values` gives
+    /// each parameter asked once; `balls` each ball's answer, by the SACM
+    /// id of the pattern element it is on: a solid ball's instances, each
+    /// its values, or whether a hollow ball's branch is built. The Goal
+    /// takes the pattern's top statement when `takeStatement`. `language`
+    /// is the one the pattern's texts are read in. One undo step.
+    UsePattern {
+        pattern: String,
+        goal: Option<String>,
+        package: Option<String>,
+        values: Vec<PatternValue>,
+        balls: Vec<PatternBall>,
+        take_statement: bool,
+        language: String,
     },
     /// Remove the node `element` and what goes with it.
     Remove { element: String },
@@ -449,6 +544,9 @@ impl Command {
             Command::SetEvidenceArtifact {
                 evidence, artifact, ..
             } => std::iter::once(evidence).chain(artifact).collect(),
+            Command::UsePattern { goal, package, .. } => {
+                goal.iter_mut().chain(package.iter_mut()).collect()
+            }
             Command::SetPatternText { .. }
             | Command::DeclareParameter { .. }
             | Command::Restore
@@ -668,6 +766,27 @@ impl Session {
                 definition,
                 new_package_name,
             } => Some(gsn(self.declare_parameter(token, definition, new_package_name))?.1),
+            Command::UsePattern {
+                pattern,
+                goal,
+                package,
+                values,
+                balls,
+                take_statement,
+                language: read_in,
+            } => Some(
+                gsn(self.use_pattern(
+                    &view,
+                    pattern,
+                    goal.as_deref(),
+                    package.as_deref(),
+                    values,
+                    balls,
+                    *take_statement,
+                    read_in,
+                ))?
+                .1,
+            ),
             Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
             Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
             Command::Connect { element, to } => Some(gsn(self.connect_node(&view, element, to))?.1),
@@ -1121,7 +1240,7 @@ impl Session {
                 Target::Node(_) => None,
             },
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1153,7 +1272,7 @@ impl Session {
             text: text.to_owned(),
             language: language.to_owned(),
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Sets the topic `topic` of the pattern's description to `text`, a text
@@ -1180,7 +1299,7 @@ impl Session {
             text: text.to_owned(),
             language: language.to_owned(),
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Declares `token` a parameter of the pattern, with `definition`, in
@@ -1207,8 +1326,78 @@ impl Session {
             definition: definition.to_owned(),
             new_package_name: new_package_name.to_owned(),
         };
-        let record = self.made(before, command, &declared.mutation);
+        let record = self.made(before, command, &declared.mutation)?;
         Ok((declared, record))
+    }
+
+    /// Uses the pattern whose file text is `pattern` on the Goal `goal`,
+    /// or on a new top-level Goal in `package` (W80, W81; TP10 to TP14), as
+    /// [`commands::use_pattern`] builds it: one undo step. `view` is the
+    /// view of the document as it is now.
+    ///
+    /// # Errors
+    ///
+    /// AF-EDIT-094 for a text that is not a pattern file read strictly;
+    /// what [`commands::use_pattern`] refuses. The document and the
+    /// revision are then unchanged.
+    #[allow(clippy::too_many_arguments)]
+    pub fn use_pattern(
+        &mut self,
+        view: &View,
+        pattern: &str,
+        goal: Option<&str>,
+        package: Option<&str>,
+        values: &[PatternValue],
+        balls: &[PatternBall],
+        take_statement: bool,
+        language: &str,
+    ) -> Result<(commands::Used, ChangeRecord), AddError> {
+        let read = read_pattern(pattern)?;
+        let pairs = |values: &[PatternValue]| -> Vec<(String, String)> {
+            values
+                .iter()
+                .map(|each| (each.token.clone(), each.value.clone()))
+                .collect()
+        };
+        let given = pairs(values);
+        let answers: Vec<commands::BallAnswer> = balls
+            .iter()
+            .map(|ball| match ball {
+                PatternBall::Many { element, instances } => commands::BallAnswer::Many {
+                    element: element.clone(),
+                    instances: instances.iter().map(|row| pairs(row)).collect(),
+                },
+                PatternBall::Optional { element, included } => commands::BallAnswer::Optional {
+                    element: element.clone(),
+                    included: *included,
+                },
+            })
+            .collect();
+        let before = self.document.clone();
+        let used = commands::use_pattern(
+            &mut self.document,
+            view,
+            &commands::PatternUse {
+                pattern: &read,
+                goal,
+                package,
+                values: &given,
+                balls: &answers,
+                take_statement,
+                language,
+            },
+        )?;
+        let command = Command::UsePattern {
+            pattern: pattern.to_owned(),
+            goal: goal.map(str::to_owned),
+            package: package.map(str::to_owned),
+            values: values.to_vec(),
+            balls: balls.to_vec(),
+            take_statement,
+            language: language.to_owned(),
+        };
+        let record = self.made(before, command, &used.mutation)?;
+        Ok((used, record))
     }
 
     /// Removes the node `element` and what goes with it. `view` is the view
@@ -1228,7 +1417,7 @@ impl Session {
         let command = Command::Remove {
             element: element.to_owned(),
         };
-        let record = self.made(before, command, &removed.mutation);
+        let record = self.made(before, command, &removed.mutation)?;
         Ok((removed, record))
     }
 
@@ -1254,7 +1443,7 @@ impl Session {
                 Target::Node(id) => Some(id.to_owned()),
             },
         };
-        let record = self.made(before, command, &moved.mutation);
+        let record = self.made(before, command, &moved.mutation)?;
         Ok((moved, record))
     }
 
@@ -1277,7 +1466,7 @@ impl Session {
             element: element.to_owned(),
             to: to.to_owned(),
         };
-        let record = self.made(before, command, &connected.mutation);
+        let record = self.made(before, command, &connected.mutation)?;
         Ok((connected, record))
     }
 
@@ -1309,7 +1498,7 @@ impl Session {
             from: from.to_owned(),
             to: to.to_owned(),
         };
-        let record = self.made(before, command, &moved.mutation);
+        let record = self.made(before, command, &moved.mutation)?;
         Ok((moved, record))
     }
 
@@ -1335,7 +1524,7 @@ impl Session {
             element: element.to_owned(),
             undeveloped,
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Marks the node `element` uninstantiated, or clears the mark (W54).
@@ -1360,7 +1549,7 @@ impl Session {
             element: element.to_owned(),
             uninstantiated,
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Makes the node `element` public, or clears the mark (W67). `None`
@@ -1385,7 +1574,7 @@ impl Session {
             element: element.to_owned(),
             public,
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Marks the Goal `element` to be supported by contract, or clears the
@@ -1415,7 +1604,7 @@ impl Session {
             element: element.to_owned(),
             supported_by_contract,
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Sets the ball of `line` to `multiplicity`, or removes it for `None`
@@ -1442,7 +1631,7 @@ impl Session {
             to: line.to.to_owned(),
             multiplicity,
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Joins the node `element` by context in place of the support line
@@ -1464,7 +1653,7 @@ impl Session {
             element: element.to_owned(),
             relationship: relationship.to_owned(),
         };
-        let record = self.made(before, command, &repaired.mutation);
+        let record = self.made(before, command, &repaired.mutation)?;
         Ok((repaired, record))
     }
 
@@ -1487,7 +1676,7 @@ impl Session {
             node: node.to_owned(),
             term: term.to_owned(),
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1519,7 +1708,7 @@ impl Session {
             line,
             kind,
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1546,7 +1735,7 @@ impl Session {
             kind,
             package_name: package_name.to_owned(),
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1571,7 +1760,7 @@ impl Session {
             to: line.to.to_owned(),
             claim: claim.to_owned(),
         };
-        Ok(self.made(before, command, &mutation))
+        Ok(self.made(before, command, &mutation)?)
     }
 
     /// Removes the ACP that `relationship` carries for the Claim `claim`,
@@ -1597,7 +1786,7 @@ impl Session {
             claim: claim.to_owned(),
             with_argument,
         };
-        Ok(self.made(before, command, &mutation))
+        Ok(self.made(before, command, &mutation)?)
     }
 
     /// Removes `line`, the nodes at its ends staying (W37). `view` is the
@@ -1615,7 +1804,7 @@ impl Session {
             from: line.from.to_owned(),
             to: line.to.to_owned(),
         };
-        Ok(self.made(before, command, &removed.mutation))
+        Ok(self.made(before, command, &removed.mutation)?)
     }
 
     /// Renumbers the nodes `elements`, which share one identifier, the first
@@ -1631,7 +1820,7 @@ impl Session {
         let command = Command::Renumber {
             elements: elements.to_vec(),
         };
-        Ok(self.made(before, command, &renumbered.mutation))
+        Ok(self.made(before, command, &renumbered.mutation)?)
     }
 
     /// Makes the Strategy `element` the reasoning of the one relationship
@@ -1647,7 +1836,7 @@ impl Session {
         let command = Command::FoldStrategy {
             element: element.to_owned(),
         };
-        Ok(self.made(before, command, &folded.mutation))
+        Ok(self.made(before, command, &folded.mutation)?)
     }
 
     /// Adds a term to the glossary (W40).
@@ -1670,7 +1859,7 @@ impl Session {
             name: name.to_owned(),
             text: text.to_owned(),
         };
-        let record = self.made(before, command, &made.mutation);
+        let record = self.made(before, command, &made.mutation)?;
         Ok((made, record))
     }
 
@@ -1696,7 +1885,9 @@ impl Session {
             text: text.to_owned(),
             language: language.to_owned(),
         };
-        Ok(set.map(|mutation| self.made(before, command, &mutation)))
+        Ok(set
+            .map(|mutation| self.made(before, command, &mutation))
+            .transpose()?)
     }
 
     /// Sets the categories of the term `element` (W41). `None` when they
@@ -1717,7 +1908,9 @@ impl Session {
             element: element.to_owned(),
             categories: categories.to_vec(),
         };
-        Ok(set.map(|mutation| self.made(before, command, &mutation)))
+        Ok(set
+            .map(|mutation| self.made(before, command, &mutation))
+            .transpose()?)
     }
 
     /// Removes the term `element` (W43).
@@ -1732,7 +1925,7 @@ impl Session {
         let command = Command::RemoveTerm {
             element: element.to_owned(),
         };
-        Ok(self.made(before, command, &mutation))
+        Ok(self.made(before, command, &mutation)?)
     }
 
     /// Adds a category to the glossary (W42).
@@ -1753,7 +1946,7 @@ impl Session {
             new_package_name: place.new_package_name.to_owned(),
             name: name.to_owned(),
         };
-        let record = self.made(before, command, &made.mutation);
+        let record = self.made(before, command, &made.mutation)?;
         Ok((made, record))
     }
 
@@ -1775,7 +1968,9 @@ impl Session {
             element: element.to_owned(),
             name: name.to_owned(),
         };
-        Ok(set.map(|mutation| self.made(before, command, &mutation)))
+        Ok(set
+            .map(|mutation| self.made(before, command, &mutation))
+            .transpose()?)
     }
 
     /// Removes the category `element` (W43).
@@ -1790,7 +1985,7 @@ impl Session {
         let command = Command::RemoveCategory {
             element: element.to_owned(),
         };
-        Ok(self.made(before, command, &mutation))
+        Ok(self.made(before, command, &mutation)?)
     }
 
     /// Adds an empty argument package named `name` beside `beside` (W57).
@@ -1812,7 +2007,7 @@ impl Session {
             beside: beside.map(str::to_owned),
             name: name.trim().to_owned(),
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1835,7 +2030,7 @@ impl Session {
             inside: inside.to_owned(),
             name: name.trim().to_owned(),
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1860,7 +2055,7 @@ impl Session {
             element: element.to_owned(),
             name: name.trim().to_owned(),
         };
-        Ok(Some(self.made(before, command, &mutation)))
+        Ok(Some(self.made(before, command, &mutation)?))
     }
 
     /// Adds an away element of `kind` under the node `parent`, citing
@@ -1888,7 +2083,7 @@ impl Session {
             cites: cites.to_owned(),
             as_context: as_context && kind == ElementKind::Goal,
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1915,7 +2110,7 @@ impl Session {
             module: module.to_owned(),
             as_context,
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1939,7 +2134,7 @@ impl Session {
             name: name.trim().to_owned(),
             participants: participants.to_vec(),
         };
-        let record = self.made(before, command, &added.mutation);
+        let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))
     }
 
@@ -1955,7 +2150,7 @@ impl Session {
         let command = Command::RemoveModule {
             element: element.to_owned(),
         };
-        Ok(self.made(before, command, &mutation))
+        Ok(self.made(before, command, &mutation)?)
     }
 
     /// Sets the location of the evidence `evidence` (W45, W46). `None` when
@@ -1983,7 +2178,9 @@ impl Session {
             text: text.to_owned(),
             language: language.to_owned(),
         };
-        Ok(set.map(|located| self.made(before, command, &located.mutation)))
+        Ok(set
+            .map(|located| self.made(before, command, &located.mutation))
+            .transpose()?)
     }
 
     /// Sets the version or the date of the `Artifact` the evidence
@@ -2011,7 +2208,9 @@ impl Session {
             field,
             text: text.to_owned(),
         };
-        Ok(set.map(|dated| self.made(before, command, &dated.mutation)))
+        Ok(set
+            .map(|dated| self.made(before, command, &dated.mutation))
+            .transpose()?)
     }
 
     /// Removes the `Resource` `resource`, which nothing cites, with what it
@@ -2027,7 +2226,7 @@ impl Session {
         let command = Command::RemoveResource {
             resource: resource.to_owned(),
         };
-        Ok(self.made(before, command, &mutation))
+        Ok(self.made(before, command, &mutation)?)
     }
 
     /// Replaces the document by `document`, the one a recovery copy kept, as
@@ -2059,17 +2258,37 @@ impl Session {
     }
 
     /// Records an applied command, which undo can take back to `before`.
+    ///
+    /// A command other than `usePattern` that created, changed or deleted
+    /// an element of a pattern package is taken back and refused,
+    /// AF-EDIT-103 (TP14): the document is again `before`.
     fn made(
         &mut self,
         before: Document,
         command: Command,
         mutation: &sacm::edit::BatchMutation,
-    ) -> ChangeRecord {
+    ) -> Result<ChangeRecord, InPatternPackage> {
         let ids = |list: &[sacm::model::ElementId]| {
             list.iter()
                 .map(|id| id.as_str().to_owned())
                 .collect::<Vec<_>>()
         };
+        if !matches!(command, Command::UsePattern { .. }) {
+            let inside = |document: &Document, id: &sacm::model::ElementId| {
+                af_terms::scope::pattern_package_id(document, id.as_str()).is_some()
+            };
+            let after = &self.document;
+            let touched = mutation.created_ids().iter().any(|id| inside(after, id))
+                || mutation
+                    .changed_ids()
+                    .iter()
+                    .any(|id| inside(after, id) || inside(&before, id))
+                || mutation.deleted_ids().iter().any(|id| inside(&before, id));
+            if touched {
+                self.document = before;
+                return Err(InPatternPackage);
+            }
+        }
         let created = ids(mutation.created_ids());
         // R16: a placeholder is not drawn, so no command can name it, or its
         // tag, until a Goal takes it (W3), whose Claim it then is.
@@ -2094,7 +2313,7 @@ impl Session {
             ids(mutation.deleted_ids()),
             given,
         );
-        self.step(before, record)
+        Ok(self.step(before, record))
     }
 
     /// Keeps a command undo can take back to `before`; redo is cleared.

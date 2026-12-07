@@ -442,9 +442,11 @@ checked in the running application, and adds its mapping rows and codes.
       AF-GSN-009, W10 and W15 count no element of a pattern package
       (TP13); AF-GSN-011 is not raised for its nodes; its terms are its
       own (TP5); every edit inside it is refused; the Case Explorer shows
-      it under Patterns, read only. The 99-command pattern used with the
-      list of commands is the fixture, applied to a case that already has
-      a G1.
+      it under Patterns, read only. The fixture is a variant of the
+      99-command pattern with one level of balls
+      (`pattern-use.sacm.xmi`), used with a list of commands on a case
+      that already has a G1; the 99-command pattern itself, with balls
+      under its solid ball, is refused (AF-EDIT-099) and moves to T7.
 - [ ] **T5. The case's checks.** A token left in an instance; removing a
       pattern package refused while an instance names it; Element
       Properties of an instance names its pattern, version and element.
@@ -453,7 +455,9 @@ checked in the running application, and adds its mapping rows and codes.
       One pattern is shipped: "argument over each item", written for this
       project.
 - [ ] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
-      Figure 2:8-1's hazards and contributions.
+      Figure 2:8-1's hazards and contributions. Lifts T4's refusal
+      (AF-EDIT-099); the 99-command pattern used with the list of commands
+      is its fixture.
 - [ ] **T8. Agents.** `UsePattern` through `propose`, the patterns an agent
       can read, the meanings (TP15); building a pattern by proposals, and
       `NewPattern` opening an unsaved pattern on Accept (TP18); tested over

@@ -532,10 +532,50 @@ const GSN_NAMESPACES: [&str; 3] = [
 
 /// Derives the GSN view of `document`, with node text in `language`, a BCP 47
 /// tag such as `en` or `ja` (T3).
+///
+/// The case's own argument: what a pattern package holds (TP14, R35) is the
+/// pattern's, drawn only in its own view ([`pattern_view`]).
 pub fn view(document: &Document, language: &str) -> View {
+    let patterns = af_terms::scope::pattern_packages(document);
+    if patterns.is_empty() {
+        return view_of(document, language, |_| true);
+    }
+    let patterns: HashSet<&str> = patterns
+        .iter()
+        .map(|package| package.id().as_str())
+        .collect();
+    view_of(document, language, |element| {
+        !element
+            .ancestors()
+            .any(|holder| patterns.contains(holder.id().as_str()))
+    })
+}
+
+/// The view of the pattern package `package` of a case (TP14, R35): the
+/// argument it holds, and nothing of the case's. `None` when `package` is no
+/// pattern package of `document`.
+pub fn pattern_view(document: &Document, package: &str, language: &str) -> Option<View> {
+    let shown = document.get(package)?;
+    let outermost = af_terms::scope::pattern_package_of(document, shown)?;
+    if outermost.id() != shown.id() {
+        return None;
+    }
+    Some(view_of(document, language, |element| {
+        element.ancestors().any(|holder| holder.id() == shown.id())
+    }))
+}
+
+/// The view of the argument elements of `document` that `kept` keeps.
+fn view_of<'d>(
+    document: &'d Document,
+    language: &str,
+    kept: impl Fn(SacmElement<'d>) -> bool,
+) -> View {
     let elements: Vec<SacmElement<'_>> = document
         .elements()
-        .filter(|element| is_argument_element(element.kind()) && !is_contract_module(*element))
+        .filter(|element| {
+            is_argument_element(element.kind()) && !is_contract_module(*element) && kept(*element)
+        })
         .collect();
     let order: HashMap<&str, usize> = elements
         .iter()

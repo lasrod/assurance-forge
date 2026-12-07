@@ -128,9 +128,29 @@ pub fn problems(
     } else {
         Vec::new()
     };
+    // Each pattern package of a case is checked on its own (TP8, TP13,
+    // TP14): its identifiers apart from the case's, its pattern notation in
+    // place.
+    let copies: Vec<Problem> = af_terms::scope::pattern_packages(document)
+        .iter()
+        .filter_map(|package| {
+            af_gsn::view::pattern_view(
+                document,
+                package.id().as_str(),
+                af_terms::text::DEFAULT_LANGUAGE,
+            )
+        })
+        .flat_map(|shown| {
+            wellformed::check_pattern(document, &shown)
+                .into_iter()
+                .map(|finding| gsn(document, &shown, finding))
+                .collect::<Vec<_>>()
+        })
+        .collect();
     let mut list: Vec<Problem> = wellformed::check(document, view)
         .into_iter()
         .map(|finding| gsn(document, view, finding))
+        .chain(copies)
         .chain(
             af_gsn::parameters::check(document, view)
                 .into_iter()

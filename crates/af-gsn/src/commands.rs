@@ -43,6 +43,9 @@
 //! parameter, an abstract term (W79), only in a pattern file
 //! ([`declaration_refusal`], AF-EDIT-091 to 093); [`pattern_repairs`] gives
 //! the pattern checks' repairs (`crate::parameters`).
+//! [`pattern_form`] says what a use of a pattern asks, and [`use_pattern`]
+//! builds it in a case: the pattern copied in as a pattern package, and its
+//! instances under a Goal (W80, W81; pattern templates plan, T4).
 //! [`add_contract_module`] makes a contract module relating two or more
 //! modules through their interfaces (W71), with [`contract_participants`]
 //! for the modules that may take part; [`add_away`] adds its away elements
@@ -94,6 +97,7 @@ mod repair;
 mod repairs;
 mod term_context;
 mod uninstantiated;
+mod use_pattern;
 pub use acp::{
     ACP_KINDS, ACP_PREFIX, AcpChoices, AcpGoal, AcpKind, acp_choices, acp_node_refusal, add_acp,
     link_acp,
@@ -125,6 +129,9 @@ pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped
 pub use repairs::{Repair, Repairs, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
+pub use use_pattern::{
+    BallAnswer, FormBall, FormParameter, PatternForm, PatternUse, Used, pattern_form, use_pattern,
+};
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
 /// what an ACP goes on (W33), and what a line's removal takes (W37).
@@ -444,6 +451,44 @@ pub enum Refusal {
     /// parameter declared, or a term the token would be told from by
     /// nothing (W79, W40's AF-TERM-002).
     TokenTaken,
+    /// AF-EDIT-094: the file a use is made from is not a pattern: not every
+    /// element at its top is an abstract `AssuranceCasePackage` (R24; T4).
+    NotAPattern,
+    /// AF-EDIT-095: the pattern has no identifier or no version, which tell
+    /// its copy in a case apart (TP3, TP14).
+    PatternUnnamed,
+    /// AF-EDIT-096: the case holds a copy of a pattern with this identifier
+    /// and version and other content: the pattern needs a new version
+    /// (TP14).
+    PatternCopyDiffers,
+    /// AF-EDIT-097: a pattern is used on a Goal with no support line below
+    /// it, so the use does not mix with support already there (TP10).
+    PatternGoalSupported,
+    /// AF-EDIT-098: the pattern's top is not exactly one Goal, which a use
+    /// builds from (TP10, AF-GSN-030).
+    PatternTopNotOneGoal,
+    /// AF-EDIT-099: the pattern has a ball under a solid ball, which is
+    /// asked per instance of the outer one (TP11): not built yet (T7).
+    BallUnderBall,
+    /// AF-EDIT-100: the pattern holds what a use does not build: something
+    /// other than Goals, Strategies, Solutions, Contexts, Assumptions and
+    /// Justifications joined by support and context lines under one top
+    /// Goal, such as an ACP, an away element, a challenge or a second root
+    /// (T4).
+    PatternNotBuilt,
+    /// AF-EDIT-101: the answers are not those the use asks: a value missing
+    /// or empty, a ball not answered, or an answer for what the pattern
+    /// does not have (TP11).
+    PatternAnswers,
+    /// AF-EDIT-102: a pattern is used in a case, not in a pattern: a pattern
+    /// that uses another is out of the plan's scope.
+    PatternInPattern,
+    /// AF-EDIT-103: the element is in a pattern package of the case, which
+    /// is the pattern's, read only (TP14).
+    InPatternPackage,
+    /// AF-EDIT-104: the case has no root `AssuranceCasePackage` to hold the
+    /// pattern's copy as a package of its own (TP14).
+    NoCaseForPattern,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the node's module has the
@@ -541,6 +586,17 @@ impl Refusal {
             Refusal::ParameterPatternOnly => "AF-EDIT-091",
             Refusal::NotAToken => "AF-EDIT-092",
             Refusal::TokenTaken => "AF-EDIT-093",
+            Refusal::NotAPattern => "AF-EDIT-094",
+            Refusal::PatternUnnamed => "AF-EDIT-095",
+            Refusal::PatternCopyDiffers => "AF-EDIT-096",
+            Refusal::PatternGoalSupported => "AF-EDIT-097",
+            Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
+            Refusal::BallUnderBall => "AF-EDIT-099",
+            Refusal::PatternNotBuilt => "AF-EDIT-100",
+            Refusal::PatternAnswers => "AF-EDIT-101",
+            Refusal::PatternInPattern => "AF-EDIT-102",
+            Refusal::InPatternPackage => "AF-EDIT-103",
+            Refusal::NoCaseForPattern => "AF-EDIT-104",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
@@ -745,6 +801,7 @@ fn identifier_taken(document: &Document, view: &View, id: &str, text: &str) -> b
             && node.module.as_deref() == module.as_deref()
     }) || document.elements().any(|other| {
         other.id().as_str() != id
+            && af_terms::scope::pattern_package_of(document, other).is_none()
             && (other.id().as_str() == text
                 || crate::view::tagged_value(other, GSN_IDENTIFIER_KEY) == Some(text))
             && crate::view::package_of(other).map(|held| held.id().as_str().to_owned()) == module
@@ -1412,7 +1469,8 @@ impl Identifiers {
     /// Every identifier the file already uses: each drawn node's, a
     /// reference's left out as `identifier_taken` leaves it, and each
     /// element's tagged identifier and SACM id, so that an element the view
-    /// does not draw keeps its identifier to itself.
+    /// does not draw keeps its identifier to itself. A pattern package's are
+    /// the pattern's own, and count for nothing here (TP13, R35).
     pub(crate) fn of(document: &Document, view: &View) -> Self {
         let mut taken: Vec<String> = view
             .nodes
@@ -1420,7 +1478,14 @@ impl Identifiers {
             .filter(|node| node.reference.is_none())
             .map(|node| node.identifier.clone())
             .collect();
-        for element in document.elements() {
+        let patterns = af_terms::scope::pattern_packages(document);
+        let in_pattern = |element: SacmElement<'_>| {
+            !patterns.is_empty()
+                && element
+                    .ancestors()
+                    .any(|holder| patterns.iter().any(|pattern| pattern.id() == holder.id()))
+        };
+        for element in document.elements().filter(|element| !in_pattern(*element)) {
             taken.push(element.id().as_str().to_owned());
             if let Some(identifier) = crate::view::tagged_value(element, GSN_IDENTIFIER_KEY) {
                 taken.push(identifier.to_owned());

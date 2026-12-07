@@ -1,0 +1,213 @@
+//! Use pattern… through the session (pattern templates plan, T4: TP10 to
+//! TP15; W80, W81). A use is one command and one undo step, made again
+//! from its record as a proposal is; an edit inside the copy it made is
+//! taken back and refused, AF-EDIT-103 (TP14), whichever command made it.
+
+use af_gsn::commands::new_case;
+use af_gsn::view::view;
+use af_session::{Command, PatternBall, PatternValue, RunError, Session, Step};
+use af_terms::edit::TermField;
+use af_terms::scope::{pattern_package_id, pattern_packages};
+use sacm::model::{Document, ElementKind as SacmKind};
+
+fn pattern_text() -> String {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+fn value(token: &str, value: &str) -> PatternValue {
+    PatternValue {
+        token: token.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
+fn use_on(goal: Option<&str>, commands: &[&str]) -> Command {
+    Command::UsePattern {
+        pattern: pattern_text(),
+        goal: goal.map(str::to_owned),
+        package: None,
+        values: vec![value("{list}", "the shell's command table")],
+        balls: vec![
+            PatternBall::Optional {
+                element: "A1".to_owned(),
+                included: true,
+            },
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                instances: commands
+                    .iter()
+                    .map(|command| vec![value("{command}", command)])
+                    .collect(),
+            },
+        ],
+        take_statement: true,
+        language: "en".to_owned(),
+    }
+}
+
+/// A new case with the pattern used on its G1.
+fn used() -> (Session, String, Document) {
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let before = made.document.clone();
+    let mut session = Session::new(made.document, 1);
+    let record = session
+        .run(&use_on(Some(&made.goal), &["open_case", "save_case"]), "en")
+        .expect("used")
+        .expect("a change");
+    assert_eq!(record.revision, 2);
+    (session, made.goal, before)
+}
+
+/// The SACM id of the element of the copy that `pick` finds.
+fn in_copy(document: &Document, pick: impl Fn(sacm::model::SacmElement<'_>) -> bool) -> String {
+    document
+        .elements()
+        .find(|element| {
+            pattern_package_id(document, element.id().as_str()).is_some() && pick(*element)
+        })
+        .map(|element| element.id().as_str().to_owned())
+        .expect("in the copy")
+}
+
+#[test]
+fn a_use_is_one_undo_step_and_is_made_again_from_its_record() {
+    let (mut session, _, before) = used();
+    let after = session.document().clone();
+    assert_eq!(pattern_packages(&after).len(), 1);
+    assert_eq!(view(&after, "en").nodes.len(), 14);
+    session.undo().expect("undone");
+    assert_eq!(*session.document(), before);
+    session.redo().expect("redone");
+    assert_eq!(*session.document(), after);
+
+    // Made again from its step, as a proposal is: the same document.
+    let steps = session.steps();
+    assert_eq!(steps.len(), 1);
+    let again = Session::replayed(before.clone(), 1, &steps, "en").expect("made again");
+    assert_eq!(view(again.document(), "en"), view(&after, "en"));
+    // Through JSON, as a proposal is kept.
+    let json = serde_json::to_string(&steps).expect("written");
+    let read: Vec<Step> = serde_json::from_str(&json).expect("read");
+    assert_eq!(read, steps);
+}
+
+#[test]
+fn a_pattern_text_that_is_not_a_pattern_is_refused() {
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let mut session = Session::new(made.document.clone(), 1);
+    let mut command = use_on(Some(&made.goal), &["open_case"]);
+    if let Command::UsePattern { pattern, .. } = &mut command {
+        *pattern = "not a file".to_owned();
+    }
+    assert_eq!(
+        session.run(&command, "en"),
+        Err(RunError::Refused("AF-EDIT-094"))
+    );
+    assert_eq!(*session.document(), made.document);
+    assert_eq!(session.revision(), 1);
+}
+
+#[test]
+fn an_edit_inside_the_copy_is_refused_and_taken_back() {
+    let (mut session, _, _) = used();
+    let after = session.document().clone();
+    let term = in_copy(&after, |element| element.kind() == SacmKind::Term);
+    let glossary = in_copy(&after, |element| {
+        element.kind() == SacmKind::TerminologyPackage
+    });
+    let module = in_copy(&after, |element| {
+        element.kind() == SacmKind::ArgumentPackage
+    });
+    let refused = [
+        Command::SetTermText {
+            element: term.clone(),
+            field: TermField::Definition,
+            text: "Changed".to_owned(),
+            language: "en".to_owned(),
+        },
+        Command::RemoveTerm {
+            element: term.clone(),
+        },
+        Command::AddTerm {
+            package: Some(glossary),
+            new_package_name: "Glossary".to_owned(),
+            name: "Shell".to_owned(),
+            text: "shell".to_owned(),
+        },
+        Command::RenameModule {
+            element: module,
+            name: "Changed".to_owned(),
+        },
+    ];
+    for command in &refused {
+        assert_eq!(
+            session.run(command, "en"),
+            Err(RunError::Refused("AF-EDIT-103")),
+            "{command:?}"
+        );
+        assert_eq!(*session.document(), after, "{command:?}");
+        assert_eq!(session.revision(), 2, "{command:?}");
+    }
+}
+
+#[test]
+fn an_instance_is_edited_and_removed_as_any_node_is() {
+    let (mut session, _, _) = used();
+    let shown = view(session.document(), "en");
+    let instance = shown
+        .nodes
+        .iter()
+        .find(|node| {
+            node.statement.as_deref()
+                == Some("open_case refuses an argument outside what it accepts.")
+        })
+        .map(|node| node.id.clone())
+        .expect("an instance");
+    session
+        .run(
+            &Command::SetText {
+                element: instance.clone(),
+                field: af_gsn::commands::TextField::Statement,
+                text: "open_case refuses what it does not accept.".to_owned(),
+                language: "en".to_owned(),
+            },
+            "en",
+        )
+        .expect("set");
+    session
+        .run(&Command::Remove { element: instance }, "en")
+        .expect("removed");
+    assert_eq!(pattern_packages(session.document()).len(), 1);
+}
+
+#[test]
+fn a_term_of_the_case_goes_into_the_cases_glossary_written_as_a_parameter_is() {
+    let (mut session, _, _) = used();
+    let record = session
+        .run(
+            &Command::AddTerm {
+                package: None,
+                new_package_name: "Glossary".to_owned(),
+                name: "Command".to_owned(),
+                text: "{command}".to_owned(),
+            },
+            "en",
+        )
+        .expect("added")
+        .expect("a change");
+    let document = session.document();
+    let term = record
+        .created
+        .iter()
+        .find(|id| {
+            document
+                .get(id.as_str())
+                .is_some_and(|element| element.kind() == SacmKind::Term)
+        })
+        .expect("the term");
+    assert_eq!(pattern_package_id(document, term), None);
+}

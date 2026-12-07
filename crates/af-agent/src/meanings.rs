@@ -726,6 +726,52 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-093",
         "A term of the file is already written as the token: a parameter declares it, or a concrete term has the same text and could not be told from it.",
     ),
+    // A use of a pattern refused (W80, W81; pattern templates plan, T4),
+    // or an edit inside the copy a use made.
+    (
+        "AF-EDIT-094",
+        "The pattern text given to usePattern is not a pattern file read strictly: not every package at its top is an abstract AssuranceCasePackage.",
+    ),
+    (
+        "AF-EDIT-095",
+        "The pattern has no identifier or no version (assuranceForge.pattern.identifier, assuranceForge.pattern.version on its root package), which tell its copy in a case apart; its author gives them.",
+    ),
+    (
+        "AF-EDIT-096",
+        "The case already holds a copy of a pattern with this identifier and version, and other content: the changed pattern needs a new version before it is used.",
+    ),
+    (
+        "AF-EDIT-097",
+        "A pattern is used only on a Goal with no support line below it, so that the use does not mix with support already there; use it on another Goal, or with goal null for a new top-level Goal.",
+    ),
+    (
+        "AF-EDIT-098",
+        "The pattern's top is not exactly one Goal, which a use builds from.",
+    ),
+    (
+        "AF-EDIT-099",
+        "The pattern has a ball (solid or hollow) inside a solid ball's branch, asked per instance of the outer one: such a pattern cannot be used yet.",
+    ),
+    (
+        "AF-EDIT-100",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions and Justifications joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge or a second root.",
+    ),
+    (
+        "AF-EDIT-101",
+        "The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask.",
+    ),
+    (
+        "AF-EDIT-102",
+        "A pattern is used in a case, not in a pattern file.",
+    ),
+    (
+        "AF-EDIT-103",
+        "The element is inside a pattern package of the case, the copy of a pattern a use made, which no edit changes: edit the pattern's own file and use it again under a new version.",
+    ),
+    (
+        "AF-EDIT-104",
+        "The case has no root AssuranceCasePackage that is not abstract, to hold the pattern's copy.",
+    ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
     (

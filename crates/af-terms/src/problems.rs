@@ -63,15 +63,49 @@ pub struct Node<'a> {
 /// for each node, each acronym once. None in a case with no glossary (PL10).
 pub fn problems(document: &Document, nodes: &[Node<'_>]) -> Vec<Finding> {
     let glossary = glossary(document, "en");
-    let terms: Vec<&crate::Term> = glossary
+    // The case's terms, then each pattern package's, each a scope of its
+    // own (TP5): two scopes may each have a term written alike.
+    let mut scopes: Vec<Option<&str>> = vec![None];
+    for pattern in glossary
         .packages
         .iter()
-        .flat_map(|package| &package.terms)
-        .collect();
-    if terms.is_empty() {
-        return Vec::new();
+        .filter_map(|package| package.pattern.as_deref())
+    {
+        if !scopes.contains(&Some(pattern)) {
+            scopes.push(Some(pattern));
+        }
     }
-    let mut found = same_text(&terms);
+    let mut found = Vec::new();
+    for scope in scopes {
+        let terms: Vec<&crate::Term> = glossary
+            .packages
+            .iter()
+            .filter(|package| package.pattern.as_deref() == scope)
+            .flat_map(|package| &package.terms)
+            .collect();
+        if terms.is_empty() {
+            continue;
+        }
+        found.extend(scoped(
+            document,
+            &glossary,
+            &terms,
+            scope.is_none().then_some(nodes),
+        ));
+    }
+    found
+}
+
+/// The findings of one scope's `terms`: the case's, read with the drawn
+/// `nodes` for acronyms, or a pattern package's, whose nodes the case does
+/// not draw.
+fn scoped(
+    document: &Document,
+    glossary: &Glossary,
+    terms: &[&crate::Term],
+    nodes: Option<&[Node<'_>]>,
+) -> Vec<Finding> {
+    let mut found = same_text(terms);
     found.extend(
         terms
             .iter()
@@ -86,7 +120,9 @@ pub fn problems(document: &Document, nodes: &[Node<'_>]) -> Vec<Finding> {
                     .to_owned(),
             }),
     );
-    found.extend(acronyms(document, &glossary, &terms, nodes));
+    if let Some(nodes) = nodes {
+        found.extend(acronyms(document, glossary, terms, nodes));
+    }
     found
 }
 

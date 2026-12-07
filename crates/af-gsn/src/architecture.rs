@@ -134,7 +134,12 @@ pub fn architecture(
     let names = view::ModuleNames::new(document);
     let symbols: Vec<Symbol> = document
         .elements()
-        .filter(|element| is_module(*element) && holder(*element).as_deref() == of)
+        // A pattern package's modules are the pattern's (TP14).
+        .filter(|element| {
+            is_module(*element)
+                && holder(*element).as_deref() == of
+                && af_terms::scope::pattern_package_of(document, *element).is_none()
+        })
         .map(|element| Symbol {
             id: element.id().as_str().to_owned(),
             contract: element.kind() == SacmKind::ArgumentPackageBinding,

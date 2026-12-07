@@ -11,6 +11,8 @@
 //! - [`problems`]: the glossary's problems, AF-GLOS-001 to 003 (step 4).
 //! - [`tokens`]: a pattern's parameters as its texts write them, `{command}`
 //!   (pattern templates plan, TP5 and TP6).
+//! - [`scope`]: a pattern copied into a case, a scope of its own for its
+//!   terms, checks and identifiers (TP5, TP13, TP14).
 //!
 //! It depends on libSACM alone, and does no I/O.
 
@@ -18,6 +20,7 @@ use sacm::model::{AbstractClass, Document, ElementKind as SacmKind, ReferenceEnd
 
 pub mod edit;
 pub mod problems;
+pub mod scope;
 pub mod text;
 pub mod tokens;
 
@@ -53,6 +56,10 @@ pub struct Package {
     pub addable: bool,
     pub terms: Vec<Term>,
     pub categories: Vec<Category>,
+    /// The SACM id of the pattern package of a case that holds it (TP5,
+    /// TP14; [`scope`]): its terms are the pattern's own, matched only in
+    /// the pattern's texts and checked apart. `None` for the case's own.
+    pub pattern: Option<String>,
 }
 
 /// A `Category` (§10.8).
@@ -117,6 +124,8 @@ pub fn glossary(document: &Document, language: &str) -> Glossary {
                 addable: package.kind() == SacmKind::TerminologyPackage,
                 terms,
                 categories,
+                pattern: scope::pattern_package_of(document, package)
+                    .map(|pattern| pattern.id().as_str().to_owned()),
             }
         })
         .collect();
@@ -258,12 +267,27 @@ enum Rule {
 }
 
 impl Matcher {
-    /// The matcher of `glossary`'s terms. A term with an empty text is never
-    /// found.
+    /// The matcher of `glossary`'s terms, the case's own: a pattern
+    /// package's terms are matched only in its own texts (TP5,
+    /// [`Matcher::of_pattern`]). A term with an empty text is never found.
     pub fn new(glossary: &Glossary) -> Self {
+        Self::scoped(glossary, None)
+    }
+
+    /// The matcher of the terms of the pattern package `pattern` of a case
+    /// (TP5): what its own texts are matched against, and nothing of the
+    /// case's.
+    pub fn of_pattern(glossary: &Glossary, pattern: &str) -> Self {
+        Self::scoped(glossary, Some(pattern))
+    }
+
+    /// The matcher of the terms of the packages in `pattern`'s scope: the
+    /// case's own for `None`.
+    fn scoped(glossary: &Glossary, pattern: Option<&str>) -> Self {
         let mut terms: Vec<(String, String, Rule)> = glossary
             .packages
             .iter()
+            .filter(|package| package.pattern.as_deref() == pattern)
             .flat_map(|package| &package.terms)
             .filter(|term| !term.value.is_empty())
             .map(|term| {
@@ -414,6 +438,7 @@ mod tests {
                 name: None,
                 addable: true,
                 categories: Vec::new(),
+                pattern: None,
                 terms: terms
                     .iter()
                     .map(|(id, value)| Term {

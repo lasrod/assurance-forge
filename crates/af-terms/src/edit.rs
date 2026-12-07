@@ -54,6 +54,10 @@ pub enum Refusal {
     /// names it or what it holds, and would then name nothing: libSACM
     /// refuses the delete (LIB-EDIT-026), so it is refused first (#799).
     NamedByMetadata,
+    /// It is inside a pattern package of the case, a copy of a pattern
+    /// that a use made, which no edit changes (pattern templates plan,
+    /// TP14).
+    InPatternPackage,
 }
 
 impl Refusal {
@@ -72,6 +76,8 @@ impl Refusal {
             Refusal::TextIsExpression => "AF-TERM-010",
             Refusal::CategoryNameEmpty => "AF-TERM-011",
             Refusal::NamedByMetadata => "AF-TERM-012",
+            // One rule for every edit, whichever command made it.
+            Refusal::InPatternPackage => "AF-EDIT-103",
         }
     }
 }
@@ -471,9 +477,11 @@ fn package_for(document: &Document, package: Option<&str>) -> Result<Option<Elem
             .map(|element| Some(element.id().clone()))
             .ok_or(TermError::Refused(Refusal::NotAPackage));
     }
-    let mut packages = document
-        .elements()
-        .filter(|element| element.kind() == SacmKind::TerminologyPackage);
+    // A pattern package's glossary is the pattern's own (TP5).
+    let mut packages = document.elements().filter(|element| {
+        element.kind() == SacmKind::TerminologyPackage
+            && crate::scope::pattern_package_of(document, *element).is_none()
+    });
     match (packages.next(), packages.next()) {
         (None, _) => Ok(None),
         (Some(only), None) => Ok(Some(only.id().clone())),
@@ -509,12 +517,19 @@ fn new_name(text: &str) -> LangString {
     }
 }
 
-/// Whether a term other than `except` is written `text`.
+/// Whether a term other than `except`, of its scope (the case's own, or one
+/// pattern package's; TP5), is written `text`.
 fn written_by_another(document: &Document, except: Option<&str>, text: &str) -> bool {
+    // Within one scope (TP5): the case's own, or one pattern package's. A
+    // new term is the case's.
+    let scope = except.and_then(|id| crate::scope::pattern_package_id(document, id));
     document.elements().any(|element| {
         matches!(element.kind(), SacmKind::Term | SacmKind::Expression)
             && Some(element.id().as_str()) != except
             && element.value() == Some(text)
+            && crate::scope::pattern_package_of(document, element)
+                .map(|package| package.id().as_str().to_owned())
+                == scope
     })
 }
 
