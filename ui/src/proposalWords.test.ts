@@ -5,6 +5,9 @@ import { changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, pr
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+/** As a pattern file says them (R24, #838). */
+const enPattern = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values, true);
+const jaPattern = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values, true);
 const node = (id: string, identifier: string | null = id): ProblemElement => ({ id, identifier, kind: identifier ? 'goal' : null });
 const change = (command: string, elements: ProblemElement[], extra: Partial<ProposalChange> = {}): ProposalChange => ({
   command,
@@ -115,15 +118,28 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('somethingNew', []), en, noTerms)).toBe('Changes the case');
   });
 
-  it('says it as a change of the pattern in a pattern file, in each language and wherever it is said', () => {
+  it('names the pattern, not the case, in a pattern file, in each language and wherever it is said (#838)', () => {
     const unknown = change('somethingNew', []);
-    expect(changeWords(unknown, en, noTerms, true)).toBe('Changes the pattern');
-    expect(changeWords(unknown, ja, noTerms, true)).toBe('パターンを変更');
-    expect(changeWords(unknown, ja, noTerms)).toBe('ケースを変更');
+    expect(changeWords(unknown, enPattern, noTerms)).toBe('Changes the pattern');
+    expect(changeWords(unknown, jaPattern, noTerms)).toBe('パターンを変更');
+    // A node neither the pattern nor an earlier change has.
+    expect(changeWords(change('remove', [node('lost', null)]), enPattern, noTerms)).toBe('Removes a node the pattern does not have and what is under it');
+    expect(changeWords(change('remove', [node('lost', null)]), jaPattern, noTerms)).toBe('パターンにないノード とその下を削除');
     const made = proposal('P1', [change('add', [node('G1')], { kind: 'goal', created: ['g_new'] }), unknown]);
-    expect(proposalWords(made, en, noTerms, true)).toEqual(['Adds a new Goal under G1', 'Changes the pattern']);
-    expect(proposalLines(made, en, noTerms, true)[1]).toEqual({ parts: ['Changes the pattern'], quotes: [] });
-    expect(proposalSummary(proposal('P2', [unknown]), en, noTerms, true)).toBe('Changes the pattern');
+    expect(proposalWords(made, enPattern, noTerms)).toEqual(['Adds a new Goal under G1', 'Changes the pattern']);
+    expect(proposalLines(made, enPattern, noTerms)[1]).toEqual({ parts: ['Changes the pattern'], quotes: [] });
+    expect(proposalSummary(proposal('P2', [unknown]), enPattern, noTerms)).toBe('Changes the pattern');
+    // Why it is stale, and its ids now.
+    const held = (code: string, ...args: string[]) => proposal('P3', [], { state: 'stale', held: { code, arguments: ['P3', ...args] } });
+    expect(proposalHeldWords(held('AF-REVIEW-030', 'claim_3', 'G3'), enPattern, noTerms)).toBe('G3 changed in the pattern after this was proposed, and this proposal changes it too.');
+    expect(proposalHeldWords(held('AF-REVIEW-014', '3', 'AF-EDIT-001'), enPattern, noTerms)).toBe('Change 3 can no longer be made on the pattern.');
+    expect(proposalHeldWords(held('AF-REVIEW-017'), enPattern, noTerms)).toBe('It would now change nothing in the pattern.');
+    expect(proposalHeldWords(held('AF-REVIEW-017'), jaPattern, noTerms)).toBe('この提案は、現在のパターンでは何も変更しません。');
+    const renamed = proposal('P4', [], { renamed: [{ was: 'g_new', is: 'g_new_2', wasIdentifier: 'G6', isIdentifier: 'G7' }] });
+    expect(proposalRenamedWords(renamed, enPattern)).toEqual(['Made again on the pattern as it is: G6 is now G7.']);
+    // Outside a pattern file, the case, as before.
+    expect(changeWords(unknown, ja, noTerms)).toBe('ケースを変更');
+    expect(proposalHeldWords(held('AF-REVIEW-017'), en, noTerms)).toBe('It would now change nothing in the case.');
   });
 
   it('in Japanese', () => {

@@ -326,6 +326,7 @@ const en = {
   agentsAskReadCaution: 'A case from someone else may mislead an agent, and Assurance Forge cannot control what the agent does with its own tools.',
   agentsAskFileTitle: 'Allow {client} to file findings and proposals in this review?',
   agentsAskFileText: 'A proposal changes the case only when you accept it.',
+  agentsAskFileTextInPattern: 'A proposal changes the pattern only when you accept it.',
   agentsClientName: 'The agent names itself.',
   agentsClientNameAbout: 'Warning about the name {client}',
   agentsOnce: 'Once',
@@ -398,6 +399,8 @@ const en = {
   askReviewBranchNone: 'Nothing is under this element.',
   askReviewCase: 'The whole case ({count} elements)',
   askReviewCaseOne: 'The whole case ({count} element)',
+  askReviewCaseInPattern: 'The whole pattern ({count} elements)',
+  askReviewCaseInPatternOne: 'The whole pattern ({count} element)',
   askReviewAsk: 'Ask',
   reviewAskedStatus: 'Review request {id} recorded. Ask your agent to review it.',
   askReviewReplaces: 'Replaces {id}.',
@@ -406,6 +409,7 @@ const en = {
   reviewRequestBranch: '{node} and the {count} under it',
   reviewRequestBranchOne: '{node} and the one under it',
   reviewRequestCase: 'the whole case',
+  reviewRequestCaseInPattern: 'the whole pattern',
   reviewRequestProgress: '{checked} of {total} checked',
   reviewRequestWithdraw: 'Withdraw',
   reviewRequestCopy: 'Copy the request for your agent',
@@ -433,6 +437,7 @@ const en = {
   proposalAccept: 'Accept…',
   proposalReject: 'Reject…',
   proposalClose: 'Back to the case',
+  proposalCloseInPattern: 'Back to the pattern',
   proposalAcceptTitle: 'Accept proposal {id}',
   proposalAcceptResolve: 'Resolve {finding}',
   proposalAcceptConfirm: 'Accept',
@@ -444,10 +449,13 @@ const en = {
   proposalNew: 'Propose changes…',
   previewingReason: 'Not while a proposal is previewed.',
   proposalShownStatus: 'Previewing proposal {id}: your edits go into it, not the case.',
+  proposalShownStatusInPattern: 'Previewing proposal {id}: your edits go into it, not the pattern.',
   proposalClosedStatus: 'Back to the case: proposal {id} is kept, waiting.',
+  proposalClosedStatusInPattern: 'Back to the pattern: proposal {id} is kept, waiting.',
   proposalAcceptedStatus: 'Proposal {id} accepted.',
   proposalRejectedStatus: 'Proposal {id} rejected.',
   proposalNodeNotInCase: 'a node the case does not have',
+  proposalNodeNotInCaseInPattern: 'a node the pattern does not have',
   proposalNodeAdded: 'a node this proposal adds',
   proposalChangeAdd: 'Adds a new {kind} under {node}',
   proposalChangeAddTop: 'Adds a new {kind} at the top level',
@@ -501,7 +509,7 @@ const en = {
   proposalChangeNewVersion: 'Gives the evidence {node} a new artifact, with a version',
   proposalChangeNewDate: 'Gives the evidence {node} a new artifact, with a date',
   proposalChangeOther: 'Changes the case',
-  proposalChangeOtherPattern: 'Changes the pattern',
+  proposalChangeOtherInPattern: 'Changes the pattern',
   proposalSummary: '{first}',
   proposalSummaryMore: '{first}, and {more} more',
   proposalSummaryEmpty: 'No changes yet',
@@ -509,7 +517,9 @@ const en = {
   proposalAcceptedTag: 'accepted',
   proposalRejectedTag: 'rejected',
   proposalStaleTag: 'case edited since',
+  proposalStaleTagInPattern: 'pattern edited since',
   proposalCheckingTag: 'checking against the case',
+  proposalCheckingTagInPattern: 'checking against the pattern',
   proposalAnswersTag: 'for finding {finding}',
   proposalAnswers: 'For finding',
   proposalMadeBy: 'Made by {reviewer}, {time}.',
@@ -522,15 +532,21 @@ const en = {
   proposalRejectedBy: 'Rejected by {reviewer}, {time}.',
   proposalRejectedAnonymous: 'Rejected {time}.',
   proposalStaleText: 'The case changed since.',
+  proposalStaleTextInPattern: 'The pattern changed since.',
   proposalCheckingText: 'Checking against the case…',
+  proposalCheckingTextInPattern: 'Checking against the pattern…',
   proposalChangesHeading: 'Changes ({count})',
   proposalNoChanges: 'No changes yet.',
   proposalRemake: 'Check against the case now',
+  proposalRemakeInPattern: 'Check against the pattern now',
   proposalHeldConflict: '{node} changed in the case after this was proposed, and this proposal changes it too.',
+  proposalHeldConflictInPattern: '{node} changed in the pattern after this was proposed, and this proposal changes it too.',
   proposalHeldReaches: 'Change {place} would now also change or remove {node}, which it did not when it was proposed.',
   proposalHeldDiffers: 'Change {place} would now do something other than when it was proposed.',
   proposalHeldNotMade: 'Change {place} can no longer be made on the case.',
+  proposalHeldNotMadeInPattern: 'Change {place} can no longer be made on the pattern.',
   proposalHeldEmpty: 'It would now change nothing in the case.',
+  proposalHeldEmptyInPattern: 'It would now change nothing in the pattern.',
   proposalHeldAfter: 'It is built on {id}, which is rejected, removed or stale.',
   proposalHeldAfterEdited: 'It is built on {id}, which was edited since: check it against {id} as it is now.',
   proposalAfterTag: 'after {id}',
@@ -545,21 +561,28 @@ const en = {
   proposalLegendTheirs: 'changed by {ids}, which it is built on',
   proposalHeldElement: 'An element',
   proposalRenamed: 'Made again on the case as it is: {was} is now {is}.',
+  proposalRenamedInPattern: 'Made again on the pattern as it is: {was} is now {is}.',
   proposalRemove: 'Remove',
   proposalRemoveAsk: 'Remove {id}? Its changes are lost.',
   proposalAnsweredBy: 'Proposed fixes',
   proposalsCount: 'Proposals ({count})',
   proposalRemovedStatus: 'Proposal {id} removed.',
   proposalRemadeStatus: 'Proposal {id} made again on the case as it is.',
+  proposalRemadeStatusInPattern: 'Proposal {id} made again on the pattern as it is.',
   reviewRefusedNotMadeAt: 'Change {place} of the proposal, “{change}”, no longer applies to the case.',
+  reviewRefusedNotMadeAtInPattern: 'Change {place} of the proposal, “{change}”, no longer applies to the pattern.',
   reviewRefusedNotMadeBecause: 'Change {place} of the proposal, “{change}”, no longer applies to the case: {reason}',
+  reviewRefusedNotMadeBecauseInPattern: 'Change {place} of the proposal, “{change}”, no longer applies to the pattern: {reason}',
   reviewRefusedProposal: 'There is no such proposal.',
   reviewRefusedStale: 'The case was edited since the proposal was made: check it against the case first.',
+  reviewRefusedStaleInPattern: 'The pattern was edited since the proposal was made: check it against the pattern first.',
   reviewRefusedNotMade: 'A change of the proposal no longer applies to the case.',
+  reviewRefusedNotMadeInPattern: 'A change of the proposal no longer applies to the pattern.',
   reviewRefusedDecided: 'The proposal is accepted or rejected already.',
   reviewRefusedOpen: 'Another proposal is open, or none is.',
   reviewRefusedEmpty: 'The proposal changes nothing.',
   reviewRefusedProposing: 'The review is paused while a proposal is previewed: go back to the case first.',
+  reviewRefusedProposingInPattern: 'The review is paused while a proposal is previewed: go back to the pattern first.',
   reviewEditNoProfile: 'Its node is gone, or has no review profile now: the finding can be resolved or removed.',
   reviewOutsideProfile: 'Cited, not in this profile: untick to take off',
   reviewStillApplies: 'Still applies',
@@ -601,8 +624,11 @@ const en = {
   packetEmpty: 'Empty',
   packetNotImplemented: 'Not implemented',
   packetNoCarrier: 'The case has no place for this in SACM, so it is not sent.',
+  packetNoCarrierInPattern: 'The pattern has no place for this in SACM, so it is not sent.',
   packetMissingFields: 'Not sent: nothing in the case carries {fields}.',
+  packetMissingFieldsInPattern: 'Not sent: nothing in the pattern carries {fields}.',
   packetSeveral: 'The case has several here ({ids}); SCCG’s package holds one, so none is chosen.',
+  packetSeveralInPattern: 'The pattern has several here ({ids}); SCCG’s package holds one, so none is chosen.',
   packetSeveralAncestors: '{node} has several parents ({ids}); SCCG reads ancestors as one chain, so none is chosen.',
   packetPrechecks: 'Pre-checks',
   packetCandidate: 'Candidate',
@@ -666,6 +692,7 @@ const en = {
   reviewPublishedRepairs: 'The repair the guideline prescribes:',
   reviewUseRepair: 'Use',
   reviewRefusedNode: 'The node is no longer in the case.',
+  reviewRefusedNodeInPattern: 'The node is no longer in the pattern.',
   reviewRefusedProfile: 'SCCG has no review profile for this node.',
   reviewRefusedUnknown: 'The catalogue does not publish {id}.',
   reviewRefusedRetired: '{id} is retired: cite {replacements} instead.',
@@ -1195,6 +1222,7 @@ const en = {
   reviewExportDownloaded: 'Downloaded {name}.',
   reviewOpened: 'Review opened: {findings}, {marks} and {proposals}.',
   reviewOpenedChanged: 'Review opened: {findings}, {marks} and {proposals}; {stale} changed since and {orphaned} on elements no longer in the case.',
+  reviewOpenedChangedInPattern: 'Review opened: {findings}, {marks} and {proposals}; {stale} changed since and {orphaned} on elements no longer in the pattern.',
   reviewNotOpened: 'The review report was not opened. {reason}',
   reviewNotSaved: 'The review was not saved. {reason}',
   exportMenu: 'Export',
@@ -1303,7 +1331,9 @@ const en = {
   mdAnswers: 'answers {finding}',
   mdNothingFound: 'Nothing found: {pass}',
   mdOtherProposals: 'Elsewhere in the case',
+  mdOtherProposalsInPattern: 'Elsewhere in the pattern',
   mdOrphaned: 'On nodes no longer in the case',
+  mdOrphanedInPattern: 'On nodes no longer in the pattern',
   mdRequests: 'Review requests',
   mdRequestActive: 'active',
   mdRequestWithdrawn: 'withdrawn',
@@ -1312,6 +1342,7 @@ const en = {
   mdRequestElement: 'one element',
   mdRequestBranch: 'an element and everything under it',
   mdRequestCase: 'the whole case',
+  mdRequestCaseInPattern: 'the whole pattern',
   mdAskedBy: 'asked by {name}',
   unsavedTitle: 'Save the changes to {name}?',
   dontSave: 'Don’t save',
@@ -1362,12 +1393,20 @@ type Key = keyof typeof en;
  */
 export type SingularKey = Extract<Key, `${string}One`>;
 
+/**
+ * A message as a pattern file says it (R24): `<key>InPattern`, said in place
+ * of `<key>` where that names the file open as "the case" (#838). `translate`
+ * chooses it when told the file is a pattern, so no message asks for it by
+ * name; both languages have each.
+ */
+export type PatternKey = Exclude<Extract<Key, `${string}InPattern`>, SingularKey>;
+
 /** A message's name: what the interface asks `translate` for. */
-export type MessageKey = Exclude<Key, SingularKey>;
+export type MessageKey = Exclude<Key, SingularKey | PatternKey>;
 
 /** Whether `key` is a message, as a code the core sends is when it is worded. */
 export function isMessageKey(key: string): key is MessageKey {
-  return Object.prototype.hasOwnProperty.call(en, key) && !key.endsWith('One');
+  return Object.prototype.hasOwnProperty.call(en, key) && !key.endsWith('One') && !key.endsWith('InPattern');
 }
 
 /** Whether `code`, why an export was refused, is worded: every AF-EXPORT code that has words, and AF-SAVE-005. */
@@ -1375,7 +1414,7 @@ export function isExportRefusal(code: string): code is MessageKey {
   return (/^AF-EXPORT-\d{3}$/.test(code) || code === 'AF-SAVE-005') && isMessageKey(code);
 }
 
-const ja: Record<MessageKey, string> = {
+const ja: Record<MessageKey | PatternKey, string> = {
   open: '開く…',
   english: 'English',
   japanese: '日本語',
@@ -1692,6 +1731,7 @@ const ja: Record<MessageKey, string> = {
   agentsAskReadCaution: '他の人のケースはエージェントを誤らせる可能性があり、エージェントが自身のツールで行うことを Assurance Forge は制御できません。',
   agentsAskFileTitle: '{client} にこのレビューへの指摘と提案の記録を許可しますか？',
   agentsAskFileText: '提案は、あなたが承認したときだけケースを変更します。',
+  agentsAskFileTextInPattern: '提案は、あなたが承認したときだけパターンを変更します。',
   agentsClientName: 'この名前はエージェント自身が名乗るものです。',
   agentsClientNameAbout: '名前「{client}」についての注意',
   agentsOnce: '今回のみ',
@@ -1763,6 +1803,7 @@ const ja: Record<MessageKey, string> = {
   askReviewBranch: 'この要素とその下のすべて（ほか {count} 件）',
   askReviewBranchNone: 'この要素の下には何もありません。',
   askReviewCase: 'ケース全体（{count} 件）',
+  askReviewCaseInPattern: 'パターン全体（{count} 件）',
   askReviewAsk: '依頼',
   reviewAskedStatus: 'レビュー依頼 {id} を記録しました。エージェントにレビューを頼んでください。',
   askReviewReplaces: '{id} を置き換えます。',
@@ -1770,6 +1811,7 @@ const ja: Record<MessageKey, string> = {
   reviewRequestTitle: 'レビュー依頼 {id}',
   reviewRequestBranch: '{node} とその下の {count} 件',
   reviewRequestCase: 'ケース全体',
+  reviewRequestCaseInPattern: 'パターン全体',
   reviewRequestProgress: '{total} 件中 {checked} 件を確認済み',
   reviewRequestWithdraw: '取り下げ',
   reviewRequestCopy: 'エージェント用に依頼をコピー',
@@ -1797,6 +1839,7 @@ const ja: Record<MessageKey, string> = {
   proposalAccept: '承認…',
   proposalReject: '却下…',
   proposalClose: 'ケースに戻る',
+  proposalCloseInPattern: 'パターンに戻る',
   proposalAcceptTitle: '提案 {id} を承認',
   proposalAcceptResolve: '{finding} を解決済みにする',
   proposalAcceptConfirm: '承認',
@@ -1808,10 +1851,13 @@ const ja: Record<MessageKey, string> = {
   proposalNew: '変更を提案…',
   previewingReason: '提案のプレビュー中はできません。',
   proposalShownStatus: '提案 {id} をプレビュー中です。編集はケースではなく提案に入ります。',
+  proposalShownStatusInPattern: '提案 {id} をプレビュー中です。編集はパターンではなく提案に入ります。',
   proposalClosedStatus: 'ケースに戻りました。提案 {id} は待機中のまま残っています。',
+  proposalClosedStatusInPattern: 'パターンに戻りました。提案 {id} は待機中のまま残っています。',
   proposalAcceptedStatus: '提案 {id} を承認しました。',
   proposalRejectedStatus: '提案 {id} を却下しました。',
   proposalNodeNotInCase: 'ケースにないノード',
+  proposalNodeNotInCaseInPattern: 'パターンにないノード',
   proposalNodeAdded: 'この提案で追加するノード',
   proposalChangeAdd: '{node} の下に {kind} を追加',
   proposalChangeAddTop: '最上位に {kind} を追加',
@@ -1865,7 +1911,7 @@ const ja: Record<MessageKey, string> = {
   proposalChangeNewVersion: 'エビデンス {node} に新しいアーティファクトを版付きで追加',
   proposalChangeNewDate: 'エビデンス {node} に新しいアーティファクトを日付付きで追加',
   proposalChangeOther: 'ケースを変更',
-  proposalChangeOtherPattern: 'パターンを変更',
+  proposalChangeOtherInPattern: 'パターンを変更',
   proposalSummary: '{first}',
   proposalSummaryMore: '{first} ほか {more} 件',
   proposalSummaryEmpty: '変更はまだありません',
@@ -1873,7 +1919,9 @@ const ja: Record<MessageKey, string> = {
   proposalAcceptedTag: '承認済み',
   proposalRejectedTag: '却下済み',
   proposalStaleTag: 'その後にケースが編集',
+  proposalStaleTagInPattern: 'その後にパターンが編集',
   proposalCheckingTag: 'ケースで確認中',
+  proposalCheckingTagInPattern: 'パターンで確認中',
   proposalAnswersTag: '指摘 {finding} への対応',
   proposalAnswers: '対応する指摘',
   proposalMadeBy: '{reviewer} が {time} に作成。',
@@ -1886,15 +1934,21 @@ const ja: Record<MessageKey, string> = {
   proposalRejectedBy: '{reviewer} が {time} に却下。',
   proposalRejectedAnonymous: '{time} に却下。',
   proposalStaleText: '提案の後にケースが変わりました。',
+  proposalStaleTextInPattern: '提案の後にパターンが変わりました。',
   proposalCheckingText: 'ケースで確認しています…',
+  proposalCheckingTextInPattern: 'パターンで確認しています…',
   proposalChangesHeading: '変更 ({count})',
   proposalNoChanges: '変更はまだありません。',
   proposalRemake: '現在のケースで確認',
+  proposalRemakeInPattern: '現在のパターンで確認',
   proposalHeldConflict: '{node} はこの提案の後にケースで変更されており、この提案もそれを変更します。',
+  proposalHeldConflictInPattern: '{node} はこの提案の後にパターンで変更されており、この提案もそれを変更します。',
   proposalHeldReaches: '変更 {place} は、提案時には変更しなかった {node} を、今は変更または削除します。',
   proposalHeldDiffers: '変更 {place} は、提案時とは異なる結果になります。',
   proposalHeldNotMade: '変更 {place} は、現在のケースでは行えません。',
+  proposalHeldNotMadeInPattern: '変更 {place} は、現在のパターンでは行えません。',
   proposalHeldEmpty: 'この提案は、現在のケースでは何も変更しません。',
+  proposalHeldEmptyInPattern: 'この提案は、現在のパターンでは何も変更しません。',
   proposalHeldAfter: 'この提案は {id} の上に作られていますが、{id} は却下、削除、または古くなっています。',
   proposalHeldAfterEdited: 'この提案は {id} の上に作られていますが、その後 {id} が編集されました。現在の {id} に対して確認してください。',
   proposalAfterTag: '{id} の後',
@@ -1908,21 +1962,28 @@ const ja: Record<MessageKey, string> = {
   proposalLegendTheirs: '{ids} による変更（この提案の土台）',
   proposalHeldElement: 'ある要素',
   proposalRenamed: '現在のケースに合わせて作り直されました：{was} は現在 {is} です。',
+  proposalRenamedInPattern: '現在のパターンに合わせて作り直されました：{was} は現在 {is} です。',
   proposalRemove: '削除',
   proposalRemoveAsk: '{id} を削除しますか？変更は失われます。',
   proposalAnsweredBy: '提案された修正',
   proposalsCount: '提案（{count} 件）',
   proposalRemovedStatus: '提案 {id} を削除しました。',
   proposalRemadeStatus: '提案 {id} を現在のケースに対して作り直しました。',
+  proposalRemadeStatusInPattern: '提案 {id} を現在のパターンに対して作り直しました。',
   reviewRefusedNotMadeAt: '提案の変更 {place}「{change}」はもうケースに適用できません。',
+  reviewRefusedNotMadeAtInPattern: '提案の変更 {place}「{change}」はもうパターンに適用できません。',
   reviewRefusedNotMadeBecause: '提案の変更 {place}「{change}」はもうケースに適用できません：{reason}',
+  reviewRefusedNotMadeBecauseInPattern: '提案の変更 {place}「{change}」はもうパターンに適用できません：{reason}',
   reviewRefusedProposal: 'その提案はありません。',
   reviewRefusedStale: '提案の後にケースが編集されました。先に現在のケースで確認してください。',
+  reviewRefusedStaleInPattern: '提案の後にパターンが編集されました。先に現在のパターンで確認してください。',
   reviewRefusedNotMade: '提案の変更の一つがケースにもう当てはまりません。',
+  reviewRefusedNotMadeInPattern: '提案の変更の一つがパターンにもう当てはまりません。',
   reviewRefusedDecided: 'この提案はすでに承認または却下されています。',
   reviewRefusedOpen: '別の提案が開いているか、開いている提案がありません。',
   reviewRefusedEmpty: 'この提案は何も変更しません。',
   reviewRefusedProposing: '提案のプレビュー中はレビューを一時停止しています。先にケースに戻ってください。',
+  reviewRefusedProposingInPattern: '提案のプレビュー中はレビューを一時停止しています。先にパターンに戻ってください。',
   reviewEditNoProfile: 'ノードがないか、今はレビュー・プロファイルがありません。指摘は解決または削除できます。',
   reviewOutsideProfile: '引用中ですが、このプロファイルにありません（チェックを外すと除かれます）',
   reviewStillApplies: 'まだ該当する',
@@ -1963,8 +2024,11 @@ const ja: Record<MessageKey, string> = {
   packetEmpty: '空',
   packetNotImplemented: '未実装',
   packetNoCarrier: 'SACM のケースにはこれを保持する場所がないため、送られません。',
+  packetNoCarrierInPattern: 'SACM のパターンにはこれを保持する場所がないため、送られません。',
   packetMissingFields: '送られません: ケースには {fields} を保持するものがありません。',
+  packetMissingFieldsInPattern: '送られません: パターンには {fields} を保持するものがありません。',
   packetSeveral: 'ケースには複数あります（{ids}）。SCCG のパッケージは 1 つしか保持できないため、どれも選びません。',
+  packetSeveralInPattern: 'パターンには複数あります（{ids}）。SCCG のパッケージは 1 つしか保持できないため、どれも選びません。',
   packetSeveralAncestors: '{node} には複数の親（{ids}）があります。SCCG は祖先を 1 本の連なりとして読むため、どれも選びません。',
   packetPrechecks: '事前チェック',
   packetCandidate: '候補',
@@ -2018,6 +2082,7 @@ const ja: Record<MessageKey, string> = {
   reviewPublishedRepairs: 'ガイドラインが示す修正：',
   reviewUseRepair: '使う',
   reviewRefusedNode: 'このノードはもうケースにありません。',
+  reviewRefusedNodeInPattern: 'このノードはもうパターンにありません。',
   reviewRefusedProfile: 'SCCG にはこのノードのレビュー・プロファイルがありません。',
   reviewRefusedUnknown: 'カタログは {id} を公開していません。',
   reviewRefusedRetired: '{id} は廃止されました。代わりに {replacements} を引用してください。',
@@ -2541,6 +2606,7 @@ const ja: Record<MessageKey, string> = {
   reviewExportDownloaded: '{name} をダウンロードしました。',
   reviewOpened: 'レビューを開きました: {findings}、{marks}、{proposals}。',
   reviewOpenedChanged: 'レビューを開きました: {findings}、{marks}、{proposals}。そのうち {stale} 件はその後変更があり、{orphaned} 件はケースにもうない要素のものです。',
+  reviewOpenedChangedInPattern: 'レビューを開きました: {findings}、{marks}、{proposals}。そのうち {stale} 件はその後変更があり、{orphaned} 件はパターンにもうない要素のものです。',
   reviewNotOpened: 'レビューレポートは開かれませんでした。{reason}',
   reviewNotSaved: 'レビューは保存されませんでした。{reason}',
   exportMenu: '書き出し',
@@ -2647,7 +2713,9 @@ const ja: Record<MessageKey, string> = {
   mdAnswers: '{finding} への回答',
   mdNothingFound: '指摘なし: {pass}',
   mdOtherProposals: 'ケースのその他の箇所',
+  mdOtherProposalsInPattern: 'パターンのその他の箇所',
   mdOrphaned: 'ケースにもうないノード',
+  mdOrphanedInPattern: 'パターンにもうないノード',
   mdRequests: 'レビュー依頼',
   mdRequestActive: '有効',
   mdRequestWithdrawn: '取り下げ',
@@ -2656,6 +2724,7 @@ const ja: Record<MessageKey, string> = {
   mdRequestElement: '要素のみ',
   mdRequestBranch: '要素とその下のすべて',
   mdRequestCase: 'ケース全体',
+  mdRequestCaseInPattern: 'パターン全体',
   mdAskedBy: '依頼者 {name}',
   unsavedTitle: '{name} への変更を保存しますか？',
   dontSave: '保存しない',
@@ -2697,7 +2766,7 @@ const ja: Record<MessageKey, string> = {
 };
 
 /** Every message, by language: for the tests of their length and their singulars (UT11, #780). */
-export const MESSAGES: { en: Readonly<Record<Key, string>>; ja: Readonly<Record<MessageKey, string>> } = { en, ja };
+export const MESSAGES: { en: Readonly<Record<Key, string>>; ja: Readonly<Record<MessageKey | PatternKey, string>> } = { en, ja };
 
 /** How each language says a count: `Intl.PluralRules`, whose Japanese has no "one". */
 const PLURALS: Record<Language, Intl.PluralRules> = { en: new Intl.PluralRules('en'), ja: new Intl.PluralRules('ja') };
@@ -2707,7 +2776,7 @@ const PLURALS: Record<Language, Intl.PluralRules> = { en: new Intl.PluralRules('
  * (`<key>One`) where the language calls the count "one" and has the form,
  * else `key` itself. The one place a count chooses a message's words (#780).
  */
-export function messageForm(language: Language, key: MessageKey, values: Readonly<Record<string, string | number>> = {}): Key {
+export function messageForm(language: Language, key: MessageKey | PatternKey, values: Readonly<Record<string, string | number>> = {}): Key {
   if (values.count === undefined) return key;
   const singular = `${key}One`;
   const has = Object.prototype.hasOwnProperty.call(MESSAGES[language], singular);
@@ -2716,11 +2785,14 @@ export function messageForm(language: Language, key: MessageKey, values: Readonl
 
 /**
  * A message in `language`, its placeholders filled from `values`; a count,
- * the value `count`, chooses its singular or plural (`messageForm`).
+ * the value `count`, chooses its singular or plural (`messageForm`). In a
+ * pattern file (`pattern`), a message with a `<key>InPattern` form says that.
  */
-export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}): string {
+export function translate(language: Language, key: MessageKey, values: Record<string, string | number> = {}, pattern = false): string {
   const table: Readonly<Partial<Record<Key, string>>> = MESSAGES[language];
-  const text = table[messageForm(language, key, values)] ?? table[key] ?? key;
+  const inPattern = `${key}InPattern`;
+  const form = pattern && Object.prototype.hasOwnProperty.call(table, inPattern) ? (inPattern as PatternKey) : key;
+  const text = table[messageForm(language, form, values)] ?? table[form] ?? key;
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name] ?? `{${name}}`));
 }
 

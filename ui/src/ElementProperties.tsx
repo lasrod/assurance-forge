@@ -582,8 +582,6 @@ export interface GuidelinesShown {
   onShowProposal: (id: string) => void;
   /** A term or category's name, for a change in words. */
   termName: TermName;
-  /** The file open is a pattern (R24): a change no other words say is said of it. */
-  pattern: boolean;
   /** The node's passes marked as having found nothing (milestone 4, step 3, PK7). */
   marks: readonly ReviewMark[];
   /** Open the node's review packet (PK6); null unless View ▸ Development mode is on (DL18). */
@@ -742,7 +740,7 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                 <ReferenceLink mono onClick={() => guidelines.onShowProposal(proposal.id)}>
                   {proposal.id}
                 </ReferenceLink>{' '}
-                {proposalSummary(proposal, t, guidelines.termName, guidelines.pattern)}
+                {proposalSummary(proposal, t, guidelines.termName)}
                 {proposal.state === 'stale' && (
                   <span className="af-finding-tag">
                     {' '}
