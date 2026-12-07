@@ -379,7 +379,8 @@
       "status": "in-progress",
       "milestone": 1,
       "tests": [
-        "crates/af-desktop/src/agent_setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package"
+        "crates/af-desktop/src/agent_setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package",
+        "crates/af-desktop/tests/packaging.rs::the_linux_desktop_entry_and_mime_type_name_the_sacm_association"
       ],
       "docs": [
         "docs/roadmap/rust-rebuild-phase-0.md",
