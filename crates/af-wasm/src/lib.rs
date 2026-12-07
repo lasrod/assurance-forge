@@ -1253,6 +1253,13 @@ impl WasmCore {
         json(&self.core.pattern_form(text))
     }
 
+    /// What the Patterns panel shows of the pattern file whose text is
+    /// `text` (TP9): `PatternSummaryResult` as JSON. Nothing open changes.
+    #[wasm_bindgen(js_name = patternSummary)]
+    pub fn pattern_summary(&self, text: &str) -> Result<String, JsError> {
+        json(&self.core.pattern_summary(text))
+    }
+
     /// What the use of the pattern whose file text is `text` that `ask`
     /// (`PatternUseAsk` as JSON) says would leave (W80): `PatternPreview`
     /// as JSON. Nothing of the case changes.

@@ -382,6 +382,92 @@
     }
   }
 
+  /* The Patterns tab (pattern templates plan, TP9): the Glossary's layout,
+     with a line for a refusal between the bar and the panes. */
+  .af-patterns {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .af-patterns-refusal > .af-glossary-refusal {
+    margin: 0;
+    padding: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  .af-patterns-reading {
+    margin-inline-start: auto;
+  }
+
+  .af-patterns-entry {
+    display: grid;
+    gap: var(--datum-space-8);
+    padding-block: var(--datum-space-4);
+  }
+
+  .af-patterns-name {
+    margin: 0;
+    font-size: var(--datum-type-heading-size);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .af-patterns-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-4);
+  }
+
+  .af-patterns-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--datum-space-4);
+  }
+
+  /* A mark in the list: its shape and its name say it, not its colour alone. */
+  .af-patterns-mark {
+    display: inline-flex;
+    color: var(--datum-status-warning);
+  }
+
+  .af-patterns-mark.af-patterns-error {
+    color: var(--datum-status-error);
+  }
+
+  .af-patterns-mark svg,
+  .af-patterns-said svg,
+  .af-patterns-problems svg {
+    flex: none;
+    inline-size: 1em;
+    block-size: 1em;
+  }
+
+  .af-patterns-said,
+  .af-patterns-problems li {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--datum-space-8);
+    margin: 0;
+    font-size: var(--datum-type-control-size);
+    overflow-wrap: anywhere;
+  }
+
+  .af-patterns-said svg,
+  .af-patterns-problems svg {
+    margin-block-start: 0.2em;
+    color: var(--datum-status-warning);
+  }
+
+  .af-patterns-problems .af-patterns-error svg {
+    color: var(--datum-status-error);
+  }
+
+  .af-patterns-problems {
+    display: grid;
+    gap: var(--datum-space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   /* The Guidelines tab (SG4): the Glossary's layout; a guideline's parts,
      its short rule set apart, and the catalogue's credit at the foot (SG9). */
   .af-guideline-title {

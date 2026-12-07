@@ -101,6 +101,27 @@ parameters: Array<FormParameter>, };
 
 export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
 
+export type PatternSummary = { name: string | null, identifier: string | null, version: string | null, 
+/**
+ * In the interface language, as a statement is.
+ */
+intent: string | null, 
+/**
+ * Its problem list as it would be opened, with no review.
+ */
+problems: Array<Problem>, counts: DiagnosticCounts, 
+/**
+ * Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`; null
+ * when it can be used.
+ */
+unusable: string | null, 
+/**
+ * A SHA-256 of its content as a copy compares it (TP14), in hex.
+ */
+content: string, };
+
+export type PatternSummaryResult = { "kind": "summary", summary: PatternSummary, } | { "kind": "refused", code: string, };
+
 export type PatternPreview = { "kind": "preview", diagram: Diagram, 
 /**
  * The SACM ids of the nodes the use adds.

@@ -2028,6 +2028,51 @@ impl Core {
         }
     }
 
+    /// What the Patterns panel shows of the pattern file whose text is
+    /// `text` (TP9): its name, identifier, version and intent in the
+    /// interface language, its problem list as it would be opened, why Use
+    /// pattern… would refuse it, and a digest of its content as a copy
+    /// compares it (TP14). `Refused` with `AF-EDIT-094` for a text that is
+    /// not a pattern file read strictly. Nothing need be open, and nothing
+    /// open changes.
+    pub fn pattern_summary(&self, text: &str) -> contract::PatternSummaryResult {
+        let not_a_pattern = || contract::PatternSummaryResult::Refused {
+            code: commands::Refusal::NotAPattern.code().to_owned(),
+        };
+        let Ok(output) = xmi::read(
+            text.as_bytes(),
+            &ReadOptions::default().with_mode(Mode::Strict),
+        ) else {
+            return not_a_pattern();
+        };
+        let read = output.diagnostics().to_vec();
+        let document = output.into_document();
+        let Some(file) = af_gsn::pattern::pattern(&document, &self.language) else {
+            return not_a_pattern();
+        };
+        let view = view::view(&document, &self.language);
+        let listed =
+            af_problems::problems(&read, &document, &view, af_problems::Options::default());
+        let list = problem_list(listed, &document, &view, 0, &af_review::Review::new());
+        let intent = file
+            .text(af_gsn::pattern::PatternTopic::Intent)
+            .map(str::to_owned);
+        contract::PatternSummaryResult::Summary {
+            summary: Box::new(contract::PatternSummary {
+                name: file.name,
+                identifier: file.identifier,
+                version: file.version,
+                intent,
+                problems: list.problems,
+                counts: list.counts,
+                unusable: commands::pattern_form(&document, &self.language)
+                    .err()
+                    .map(|refusal| refusal.code().to_owned()),
+                content: recovery::digest(commands::content_key(&document).as_bytes()),
+            }),
+        }
+    }
+
     /// What the use of the pattern whose file text is `text` that `ask`
     /// says would leave (W80: the dialog's preview), made on a copy of the
     /// document: the Goal's branch, laid out, with the nodes it adds marked.

@@ -558,6 +558,90 @@ fn same_copy(root: SacmElement<'_>, copy: SacmElement<'_>) -> Option<HashMap<Str
     Some(map)
 }
 
+/// The content of the pattern file `pattern` as a copy of it is compared
+/// (TP14, [`same_copy`]): every element of its roots in pre-order, with its
+/// kind, name, texts, values, flags and declarations, and each reference,
+/// expression and label tag naming an element by its place in that order,
+/// not its id. A `gid` is left out, as a copy may lose one (W81). Two files
+/// whose keys are equal hold the same pattern however their ids are
+/// written; the library marks two patterns with one identifier and version
+/// and different keys (TP9).
+pub fn content_key(pattern: &Document) -> String {
+    let elements: Vec<SacmElement<'_>> = pattern
+        .roots()
+        .flat_map(|root| {
+            std::iter::once(root).chain(root.descendants().map(|(element, _)| element))
+        })
+        .collect();
+    let places: HashMap<&str, usize> = elements
+        .iter()
+        .enumerate()
+        .map(|(place, element)| (element.id().as_str(), place))
+        .collect();
+    // An id outside the file, or an `href`, is kept as written.
+    let mapped = |id: &str| {
+        places
+            .get(id)
+            .map_or_else(|| format!("'{id}'"), |place| format!("#{place}"))
+    };
+    let texts = |text: Option<&MultiLangString>, label: bool| -> Vec<String> {
+        text.map(|text| {
+            text.values()
+                .iter()
+                .map(|value| {
+                    let content = value.content().map(|content| {
+                        if label {
+                            mapped(content)
+                        } else {
+                            format!("{content:?}")
+                        }
+                    });
+                    format!(
+                        "{:?}|{content:?}|{:?}",
+                        value.lang(),
+                        value.expression().map(|id| mapped(id.as_str()))
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+    };
+    let mut key = String::new();
+    for element in &elements {
+        let label = element
+            .key()
+            .and_then(|key| key.values().first())
+            .and_then(|value| value.content())
+            == Some(MULTIPLICITY_LABEL_KEY);
+        let line = format!(
+            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}\n",
+            element.kind(),
+            element.name().map(|name| (name.content(), name.lang())),
+            texts(element.content(), label),
+            texts(element.key(), false),
+            element.value(),
+            element.external_reference(),
+            Flag::ALL
+                .iter()
+                .map(|flag| element.flag(*flag))
+                .collect::<Vec<_>>(),
+            element.assertion_declaration(),
+            ReferenceEnd::ALL
+                .iter()
+                .map(|end| {
+                    element
+                        .references(*end)
+                        .iter()
+                        .map(|id| mapped(id.as_str()))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>(),
+        );
+        key.push_str(&line);
+    }
+    key
+}
+
 /// `text` with each token that `values` gives a value replaced by it, in
 /// one pass: a value that holds a token is not read again.
 fn replaced(text: &str, values: &HashMap<&str, &str>) -> String {

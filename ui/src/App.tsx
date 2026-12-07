@@ -102,6 +102,8 @@ import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from 
 import { MenuBar } from './MenuBar';
 import { ancestors, explorerTree, outlineTree, saidBeside } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
+import { PatternsPanel } from './PatternsPanel';
+import { usePatternLibrary, type LibraryEntry } from './patternLibrary';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
@@ -162,6 +164,7 @@ const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
   evidence: ['evidence', 'evidenceInText'],
   guidelines: ['sccgGuidelines', 'sccgGuidelinesInText'],
   review: ['review', 'reviewInText'],
+  patterns: ['patternsPanel', 'patternsPanelInText'],
   cse: ['cse', 'cseInText'],
 };
 /** The menu item that marks a Goal undeveloped, or clears the mark. */
@@ -324,6 +327,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: state.name ? t('openCancelled', { name: state.name }) : t('openCancelledUnnamed') };
     case 'recentGone':
       return { text: t('recentGone'), tone: 'error' };
+    case 'libraryGone':
+      return { text: t('libraryGone'), tone: 'error' };
     case 'unreadable':
       return { text: t('unreadable'), tone: 'error' };
     case 'relayoutFailed':
@@ -1448,6 +1453,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     details?.type === 'element' && details.element.kind === 'solution' && details.element.away === null;
   const evidenceOn = viewShown(measure, 'evidence') || solutionSelected;
   const { value: evidence, checking: evidenceChecking } = useEvidence(core, diagram, evidenceOn);
+  // The pattern library (TP9), read while its tab shows: after useDocument,
+  // whose language reaches the core first.
+  const library = usePatternLibrary(core, viewShown(measure, 'patterns'), language);
+  const { refresh: refreshLibrary } = library;
+  useEffect(() => {
+    if (state.kind === 'libraryGone') void refreshLibrary();
+  }, [state, refreshLibrary]);
   const [evidenceSort, setEvidenceSort] = useState<TableSort | null>(null);
   // The selected Solution's row, whose locations Element Properties edits (EV10).
   const selectedEvidence: EvidenceShown = {
@@ -2337,6 +2349,28 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (refused !== null) return refused;
     return editPatternChecked?.key === editPatternKey ? editPatternChecked.reason : undefined;
   };
+
+  /**
+   * Why the Patterns panel's Use pattern… cannot use `entry` now (TP9): as
+   * Edit ▸ Use pattern…, on the Goal selected or a new top-level Goal, and
+   * not with a pattern Use pattern… would refuse. Undefined while the core
+   * is asked.
+   */
+  const whyNotUse = (entry: LibraryEntry): string | null | undefined => {
+    if (!hasFile) return t('patternsNoCase');
+    if (isPattern) return t('patternsWithinPattern');
+    if (proposalOpen !== null) return t('patternsProposalOpen');
+    if (readOnlyView) return t('patternsReadOnly');
+    if (entry.summary.unusable) return reasonPhrase(entry.summary.unusable, null, t);
+    return editPatternReason();
+  };
+  const useFromLibrary = (entry: LibraryEntry) => {
+    if (whyNotUse(entry) !== null) return;
+    patternGoal.current = editPatternGoal;
+    void readPattern(entry.file.name, entry.file.text);
+  };
+  const openFromLibrary = (entry: LibraryEntry) =>
+    guard(() => (entry.kind === 'shipped' ? doc.openShipped(entry.file.name, entry.file.text) : doc.openLibrary(entry.file.id, entry.file.name)));
 
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {
@@ -3850,6 +3884,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                           />
                         ) : null
                       }
+                    />
+                  ),
+                },
+                {
+                  id: 'patterns',
+                  label: t('patternsPanel'),
+                  nameInText: t('patternsPanelInText'),
+                  content: (
+                    <PatternsPanel
+                      groups={library.groups}
+                      reading={library.reading}
+                      adds={core?.library.addFolder ? 'folders' : 'files'}
+                      t={t}
+                      language={language}
+                      whyNotUse={whyNotUse}
+                      onUse={useFromLibrary}
+                      onOpen={openFromLibrary}
+                      onAddFolder={() => void library.addFolder()}
+                      onAddFiles={library.addFiles}
+                      onRemove={(id) => void library.remove(id)}
                     />
                   ),
                 },

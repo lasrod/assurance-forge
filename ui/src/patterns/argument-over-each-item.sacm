@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A pattern shipped with Assurance Forge (pattern templates plan, T6; TP9): "argument over each item", written for this project. A claim about every item of a list, argued by one branch per item (the solid ball on G2), with the list's completeness claimed beside them (G3). {list} and {property} are asked once; {item} varies per instance. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pattern_each_item" isAbstract="true">
+  <name content="Argument over each item" />
+  <description xmi:id="d_pattern_intent"><content><value lang="en" content="Argue that a claim holds for every item of a list, with one branch for each item." /><value lang="ja" content="一覧のすべての項目について主張が成り立つことを、項目ごとに 1 つの枝で論証する。" /></content></description>
+  <taggedValue xmi:id="tv_pattern_identifier"><key><value content="assuranceForge.pattern.identifier" /></key><content><value content="argument-over-each-item" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_version"><key><value content="assuranceForge.pattern.version" /></key><content><value content="1.0" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_motivation"><key><value content="assuranceForge.pattern.motivation" /></key><content><value lang="en" content="Many claims hold for a set because they hold for each of its members: each command, hazard or requirement. Such an argument also needs the list to be complete." /><value lang="ja" content="多くの主張は、集合の各要素について成り立つことで集合について成り立つ。コマンド、ハザード、要求などである。この論証には、一覧が漏れなく挙げていることも必要である。" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_applicability"><key><value content="assuranceForge.pattern.applicability" /></key><content><value lang="en" content="A claim about every item of a set that one list names in full, such as commands, hazards or requirements." /><value lang="ja" content="1 つの一覧が漏れなく挙げる集合の、すべての項目についての主張。コマンド、ハザード、要求など。" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_consequences"><key><value content="assuranceForge.pattern.consequences" /></key><content><value lang="en" content="Each item's claim is to be developed, and the claim that the list is complete is to be supported." /><value lang="ja" content="各項目の主張を展開し、一覧が漏れなく挙げているという主張を裏付ける必要がある。" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_implementation"><key><value content="assuranceForge.pattern.implementation" /></key><content><value lang="en" content="Write the property so that it reads after an item's name, such as &quot;is acceptably secure&quot;. Paste the list, one item a line." /><value lang="ja" content="性質は項目名の後に続くように書く。例:「十分に安全である」。一覧は 1 行に 1 項目ずつ貼り付ける。" /></content></taggedValue>
+  <terminologyPackage xmi:id="tp_pattern">
+    <name content="Parameters" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_list" value="{list}" isAbstract="true">
+      <name content="{list}" />
+      <description xmi:id="d_term_list"><content><value lang="en" content="The list that names the items, such as a document or a table." /><value lang="ja" content="項目を挙げる一覧。文書や表など。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_property" value="{property}" isAbstract="true">
+      <name content="{property}" />
+      <description xmi:id="d_term_property"><content><value lang="en" content="What is claimed of each item, written to follow its name." /><value lang="ja" content="各項目について主張すること。項目名の後に続くように書く。" /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_item" value="{item}" isAbstract="true">
+      <name content="{item}" />
+      <description xmi:id="d_term_item"><content><value lang="en" content="One item the list names." /><value lang="ja" content="一覧が挙げる 1 つの項目。" /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="argpkg_pattern">
+    <name content="Argument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1" isAbstract="true">
+      <name content="EveryItem" />
+      <description xmi:id="d_G1"><content><value lang="en" content="Every item that {list} names {property}." /><value lang="ja" content="{list} が挙げるすべての項目は {property}。" /></content></description>
+      <taggedValue xmi:id="tv_G1_participant"><key><value content="assuranceForge.pattern.participant" /></key><content><value lang="en" content="The claim about the whole set." /><value lang="ja" content="集合全体についての主張。" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1" isAbstract="true">
+      <name content="OverEachItem" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each item that {list} names." /><value lang="ja" content="{list} が挙げる各項目についての議論。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1" isAbstract="true">
+      <name content="ItemList" />
+      <description xmi:id="d_C1"><content><value lang="en" content="The items {list} names." /><value lang="ja" content="{list} が挙げる項目。" /></content></description>
+      <taggedValue xmi:id="tv_C1_participant"><key><value content="assuranceForge.pattern.participant" /></key><content><value lang="en" content="The list the argument goes over." /><value lang="ja" content="論証がたどる一覧。" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" isAbstract="true" assertionDeclaration="needsSupport">
+      <name content="ThisItem" />
+      <description xmi:id="d_G2"><content><value lang="en" content="{item} {property}." /><value lang="ja" content="{item} は {property}。" /></content></description>
+      <implementationConstraint xmi:id="ic_G2_rule">
+        <content><value lang="en" content="{item} is one of the items {list} names." /><value lang="ja" content="{item} は {list} が挙げる項目の 1 つである。" /></content>
+      </implementationConstraint>
+      <implementationConstraint xmi:id="ic_G2_label">
+        <content><value lang="en" content="one per item that {list} names" /><value lang="ja" content="{list} が挙げる項目ごとに 1 つ" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_G2_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_G2_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_G2_label" /></content></taggedValue>
+      <taggedValue xmi:id="tv_G2_participant"><key><value content="assuranceForge.pattern.participant" /></key><content><value lang="en" content="The claim made once for each item of the list, to be developed for that item." /><value lang="ja" content="一覧の項目ごとに 1 度ずつ立て、その項目について展開する主張。" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" isAbstract="true" assertionDeclaration="needsSupport">
+      <name content="ListComplete" />
+      <description xmi:id="d_G3"><content><value lang="en" content="{list} names every item that the claim is about." /><value lang="ja" content="{list} は、主張が対象とするすべての項目を挙げている。" /></content></description>
+      <taggedValue xmi:id="tv_G3_participant"><key><value content="assuranceForge.pattern.participant" /></key><content><value lang="en" content="The claim that the list leaves no item out." /><value lang="ja" content="一覧が項目を漏らしていないという主張。" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="S1">
+      <name content="X1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" reasoning="S1">
+      <name content="I1" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

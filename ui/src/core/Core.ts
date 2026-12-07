@@ -56,6 +56,7 @@ import type {
   TextField,
   PatternTopic,
   PatternFormResult,
+  PatternSummaryResult,
   PatternPreview,
   PatternUseAsk,
 } from '../../../crates/af-api/bindings/api';
@@ -138,6 +139,54 @@ export interface Recovery {
    * is still to be decided.
    */
   keep(name: string, revision: number): Promise<KeepResult>;
+}
+
+/** A file of the user's pattern library (TP9): its name and its text. */
+export interface LibraryFile {
+  /** What names it to `PatternLibrary.open`. */
+  id: string;
+  /** Its file name. */
+  name: string;
+  text: string;
+}
+
+/**
+ * Where patterns of the user's library come from (TP9): a folder the
+ * desktop application keeps, or the files picked in this browser, kept as
+ * copies. The patterns shipped with the application are the interface's.
+ */
+export interface LibrarySource {
+  /** What names it to `PatternLibrary.remove`: a folder's path, or `picked`. */
+  id: string;
+  kind: 'folder' | 'picked';
+  /** A folder's path; null for the files picked. */
+  location: string | null;
+  /** Whether it could be read: a folder gone stays with nothing in it. */
+  found: boolean;
+  /** Its files, any of which may be no pattern: the core says which. */
+  files: LibraryFile[];
+}
+
+/**
+ * The user's pattern library (pattern templates plan, TP9), kept on this
+ * machine only: the folders the desktop application reads, or copies of the
+ * files picked in this browser, in an IndexedDB store of their own that only
+ * the user empties.
+ */
+export interface PatternLibrary {
+  /** Its sources, in the order they were added. */
+  list(): Promise<LibrarySource[]>;
+  /** The desktop's folder dialog: the folder chosen kept, or null when cancelled. Null in the browser. */
+  readonly addFolder: (() => Promise<string | null>) | null;
+  /** The browser's: files the page read, each a pattern, kept as copies. Null in the desktop. */
+  readonly addFiles: ((files: { name: string; bytes: Uint8Array }[]) => Promise<void>) | null;
+  /** Takes a folder (desktop) or a copy (browser) off the library: no file on disk changes. */
+  remove(id: string): Promise<void>;
+  /**
+   * Opens a file of the library as a recent file opens, or answers null
+   * when it is no longer there or `wanted` answers false once it is read.
+   */
+  open(id: string, wanted: () => boolean): Promise<OpenedFile | null>;
 }
 
 /** A pattern file chosen for Use pattern… (W80): its name and its text. */
@@ -663,6 +712,13 @@ export interface Core {
    */
   patternForm(text: string): Promise<PatternFormResult>;
   /**
+   * What the Patterns panel shows of the pattern file whose text is `text`
+   * (TP9): its name, identifier, version and intent, its problems, why Use
+   * pattern… refuses it, and its content's digest; refused with AF-EDIT-094
+   * for what is not a pattern file. Nothing open changes.
+   */
+  patternSummary(text: string): Promise<PatternSummaryResult>;
+  /**
    * Uses the pattern whose file text is `text` in the open case as `ask`
    * says, as asked at `revision` (W80, W81): one undo step. Applied names
    * the Goal that stands for the pattern's top.
@@ -767,6 +823,7 @@ export interface Core {
    */
   readonly openDialog: (() => Promise<OpenedFile | null>) | null;
   readonly recent: Recent;
+  readonly library: PatternLibrary;
   readonly recovery: Recovery;
   readonly agents: AgentsLink | null;
 }

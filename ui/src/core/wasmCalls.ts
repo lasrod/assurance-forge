@@ -48,6 +48,7 @@ import type {
   PageExport,
   WriteResult,
   PatternFormResult,
+  PatternSummaryResult,
   PatternPreview,
 } from './Core';
 import { reviewName } from '../reviewFile';
@@ -65,6 +66,7 @@ type OnThePage =
   | 'closeGuard'
   | 'agents'
   | 'recent'
+  | 'library'
   | 'recovery'
   | 'dispose'
   | 'initialFile'
@@ -344,6 +346,7 @@ export function createWasmCalls(
     setPatternText: async (topic, text) => answered<EditResult>(core.setPatternText(topic, text)),
     declareParameter: async (token, definition, newPackageName) => answered<EditResult>(core.declareParameter(token, definition, newPackageName)),
     patternForm: async (text) => answered<PatternFormResult>(core.patternForm(text)),
+    patternSummary: async (text) => answered<PatternSummaryResult>(core.patternSummary(text)),
     usePattern: async (text, ask, revision) => answered<EditResult>(core.usePattern(text, JSON.stringify(ask), revision)),
     patternPreview: async (text, ask) => answered<PatternPreview>(core.patternPreview(text, JSON.stringify(ask))),
     undo: async () => answered<EditResult>(core.undo()),

@@ -132,7 +132,8 @@ pub use repairs::{Repair, Repairs, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 pub use use_pattern::{
-    BallAnswer, FormBall, FormParameter, PatternForm, PatternUse, Used, pattern_form, use_pattern,
+    BallAnswer, FormBall, FormParameter, PatternForm, PatternUse, Used, content_key, pattern_form,
+    use_pattern,
 };
 
 /// One line of a relationship, from `from` to `to` as the view draws it:

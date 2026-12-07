@@ -218,6 +218,41 @@ pub enum PatternFormResult {
     Refused { code: String },
 }
 
+/// What the Patterns panel shows of a pattern file in the library
+/// (`Core::pattern_summary`; pattern templates plan, TP9): its name,
+/// identifier, version and intent, read from its bytes as a case is read;
+/// what is wrong with it, as its own problem list says when it is opened;
+/// why Use pattern… would refuse it; and a key of its content, equal for two
+/// files that hold the same pattern however their ids are written (TP14).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternSummary {
+    pub name: Option<String>,
+    pub identifier: Option<String>,
+    pub version: Option<String>,
+    /// In the interface language, as a statement is.
+    pub intent: Option<String>,
+    /// Its problem list as it would be opened, with no review.
+    pub problems: Vec<Problem>,
+    pub counts: DiagnosticCounts,
+    /// Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`; null
+    /// when it can be used.
+    pub unusable: Option<String>,
+    /// A SHA-256 of its content as a copy compares it (TP14), in hex.
+    pub content: String,
+}
+
+/// A pattern file's summary (`Core::pattern_summary`), or `AF-EDIT-094`
+/// for bytes that are not a pattern file read strictly.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PatternSummaryResult {
+    Summary { summary: Box<PatternSummary> },
+    Refused { code: String },
+}
+
 /// What Use pattern… previews (`Core::pattern_preview`; W80): the Goal's
 /// branch as the use would leave it, laid out, with the nodes the use adds
 /// and the Goal whose statement it changes; or why the use would be
@@ -3619,6 +3654,8 @@ pub fn typescript() -> String {
         FormParameter::decl(&cfg),
         FormBall::decl(&cfg),
         PatternFormResult::decl(&cfg),
+        PatternSummary::decl(&cfg),
+        PatternSummaryResult::decl(&cfg),
         PatternPreview::decl(&cfg),
         PatternUseAsk::decl(&cfg),
         PatternValue::decl(&cfg),

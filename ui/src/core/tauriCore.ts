@@ -28,6 +28,7 @@ import type {
   ExportSplitOffer,
   Problems,
   RecentFile,
+  LibrarySource,
   RelationshipDetails,
   ConnectTargets,
   MoveTargets,
@@ -49,6 +50,7 @@ import type {
   TermUses,
   SaveResult,
   PatternFormResult,
+  PatternSummaryResult,
   PatternPreview,
   PickedPattern,
 } from './Core';
@@ -233,6 +235,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     setPatternText: (topic, text) => invoke<EditResult>('set_pattern_text', { topic, text }),
     declareParameter: (token, definition, newPackageName) => invoke<EditResult>('declare_parameter', { token, definition, newPackageName }),
     patternForm: (text) => invoke<PatternFormResult>('pattern_form', { text }),
+    patternSummary: (text) => invoke<PatternSummaryResult>('pattern_summary', { text }),
     usePattern: (text, ask, revision) => invoke<EditResult>('use_pattern', { text, ask, revision }),
     patternPreview: (text, ask) => invoke<PatternPreview>('pattern_preview', { text, ask }),
     pickPatternFile: () => invoke<PickedPattern | null>('pick_pattern_file'),
@@ -299,6 +302,16 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       },
       remember: async () => undefined,
       keepsCopies: false,
+    },
+    // The pattern library's folders (TP9): the shell keeps their paths and
+    // reads the files in them; it opens only a file of a folder it keeps.
+    library: {
+      list: async () =>
+        (await invoke<Omit<LibrarySource, 'kind'>[]>('pattern_library')).map((folder): LibrarySource => ({ ...folder, kind: 'folder' })),
+      addFolder: () => invoke<string | null>('add_pattern_folder'),
+      addFiles: null,
+      remove: (id) => invoke('remove_pattern_folder', { id }),
+      open: async (id, wanted) => (wanted() ? numbered((mine) => invoke<OpenedFile | null>('open_library_file', { id, ticket: mine })) : null),
     },
     // The shell keeps the copy in the working folder beside the file, and
     // knows which file is open: the name is the page's, for the browser.

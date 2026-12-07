@@ -50,7 +50,7 @@ export type Laned = Core & Lanes;
 export type Sent = (method: string, lane: 'first' | 'second') => void;
 
 /** The objects of `Core` whose methods are calls too, each in the first lane. */
-const NESTED: ReadonlySet<PropertyKey> = new Set(['recent', 'recovery', 'agents', 'reviewBeside', 'closeGuard']);
+const NESTED: ReadonlySet<PropertyKey> = new Set(['recent', 'library', 'recovery', 'agents', 'reviewBeside', 'closeGuard']);
 
 /**
  * Calls in neither lane: no one waits for them, and they keep nothing of

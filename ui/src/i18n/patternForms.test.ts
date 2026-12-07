@@ -61,6 +61,9 @@ describe('the messages of a pattern file (#838)', () => {
     'newCaseMenu',
     'newCaseFile',
     'newCaseName',
+    // The Patterns panel's Use pattern… with no file open: a pattern file
+    // open says it cannot be used within a pattern instead.
+    'patternsNoCase',
     'pkgAssuranceCase',
     'AF-EDIT-069',
     'AF-EDIT-096',

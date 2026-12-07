@@ -31,6 +31,7 @@
 //! which CI's package jobs check in the installed application.
 
 pub mod agent_setup;
+pub mod library;
 pub mod opening;
 pub mod recent;
 pub mod recovery;
@@ -53,6 +54,7 @@ use tauri::{Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 use agent_setup::{AgentFile, AgentServer, agent_server};
+use library::{LibraryFolder, PatternFolders};
 use recent::{RecentFile, RecentFiles};
 
 pub mod link;
@@ -230,6 +232,8 @@ pub struct Desktop {
     /// Save As… (S6).
     file: Option<FileOnDisk>,
     recent: RecentFiles,
+    /// The folders of the pattern library (TP9).
+    patterns: PatternFolders,
     /// A recovery copy found when the open file was opened, not yet restored
     /// or discarded: nothing is written over it, and closing the file leaves
     /// it (R5).
@@ -308,6 +312,7 @@ impl Desktop {
             initial_path,
             file,
             recent: RecentFiles::default(),
+            patterns: PatternFolders::default(),
             found: None,
             found_said: None,
             save_as_only: false,
@@ -794,6 +799,40 @@ impl Desktop {
         self.recent.files()
     }
 
+    /// Reads the folders of the pattern library kept in `store` (TP9).
+    pub fn load_pattern_folders(&mut self, store: PathBuf) {
+        self.patterns = PatternFolders::load(store);
+    }
+
+    /// The folders of the pattern library, in the order they were added.
+    pub fn pattern_folders(&mut self) -> &mut PatternFolders {
+        &mut self.patterns
+    }
+
+    /// Opens the file `id` of a folder of the pattern library (TP9), as a
+    /// file chosen in the open dialog opens, or answers `None` when it is
+    /// no file of a folder kept or is no longer there: nothing else is
+    /// opened from the panel.
+    ///
+    /// # Errors
+    ///
+    /// `file-unreadable` when the file is there but cannot be read.
+    pub fn open_library_file_watched(
+        &mut self,
+        id: &str,
+        watch: &mut dyn OpenWatch,
+    ) -> Result<Option<Opened>, String> {
+        let path = Path::new(id);
+        if !self.patterns.holds(path) {
+            return Ok(None);
+        }
+        match std::fs::read(path) {
+            Ok(bytes) => Ok(Some(self.open_bytes(path, &bytes, watch))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err("file-unreadable".to_owned()),
+        }
+    }
+
     /// Whether the file named on the command line opened.
     pub fn initial_opened(&self) -> bool {
         matches!(
@@ -993,6 +1032,71 @@ fn open_recent(
     telling_agents(&app, &state, |desktop| {
         desktop.open_recent_watched(&id, &mut watch)
     })?
+}
+
+/// The folders of the pattern library, each with the files in it the panel
+/// lists (TP9). The files are read with the lock let go: a slow drive does
+/// not hold the core.
+#[tauri::command]
+fn pattern_library(state: Shared<'_>) -> Result<Vec<LibraryFolder>, String> {
+    let folders = lock(&state)?.pattern_folders().folders().to_vec();
+    Ok(folders.iter().map(|id| library::read_folder(id)).collect())
+}
+
+/// Patterns ▸ Add Folder… (TP9): the folder chosen in the system's folder
+/// dialog kept in the library, or `None` when the dialog is cancelled. Not on
+/// the main thread: the dialog blocks.
+#[tauri::command]
+async fn add_pattern_folder(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: Shared<'_>,
+) -> Result<Option<String>, String> {
+    let Some(chosen) = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .blocking_pick_folder()
+    else {
+        return Ok(None);
+    };
+    let path = chosen
+        .into_path()
+        .map_err(|_| "file-unreadable".to_owned())?;
+    Ok(Some(lock(&state)?.pattern_folders().add(&path)))
+}
+
+/// Takes a folder off the pattern library. Nothing in it changes.
+#[tauri::command]
+fn remove_pattern_folder(id: String, state: Shared<'_>) -> Result<(), String> {
+    lock(&state)?.pattern_folders().remove(&id);
+    Ok(())
+}
+
+/// Opens a pattern file of a library folder, or answers `None` when it is
+/// not one or is no longer there.
+#[tauri::command]
+fn open_library_file(
+    app: tauri::AppHandle,
+    id: String,
+    state: Shared<'_>,
+    cancels: State<'_, opening::Cancels>,
+    ticket: Option<String>,
+) -> Result<Option<Opened>, String> {
+    let mut watch = watching(&app, ticket, Some(file_name(Path::new(&id))), &cancels);
+    telling_agents(&app, &state, |desktop| {
+        desktop.open_library_file_watched(&id, &mut watch)
+    })?
+}
+
+/// What the Patterns panel shows of the pattern file whose text is `text`
+/// (TP9). Nothing open changes.
+#[tauri::command]
+fn pattern_summary(
+    text: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::PatternSummaryResult, String> {
+    Ok(lock(&state)?.core.pattern_summary(&text))
 }
 
 #[tauri::command]
@@ -2655,6 +2759,11 @@ pub fn run(args: Args) -> i32 {
             recent_files,
             open_recent,
             forget_recent,
+            pattern_library,
+            add_pattern_folder,
+            remove_pattern_folder,
+            open_library_file,
+            pattern_summary,
             outline,
             problems,
             packages,
@@ -2777,6 +2886,7 @@ pub fn run(args: Args) -> i32 {
                     let state = app.state::<Mutex<Desktop>>();
                     if let Ok(mut desktop) = state.lock() {
                         desktop.load_recent(directory.join("recent.json"));
+                        desktop.load_pattern_folders(directory.join("pattern-folders.json"));
                     }
                 }
             }
@@ -2965,6 +3075,59 @@ mod tests {
         assert!(std::fs::remove_file(&copy).is_ok());
         assert_eq!(desktop.open_recent(&id), Ok(None));
         assert!(desktop.recent_files().is_empty());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_library_file_opens_only_from_a_folder_kept() {
+        let (directory, _) = scratch("library");
+        let folder = directory.join("patterns");
+        assert!(std::fs::create_dir_all(&folder).is_ok());
+        let pattern = folder.join("pattern-use.sacm");
+        assert!(std::fs::copy(testdata("sacm/pattern-use.sacm.xmi"), &pattern).is_ok());
+        let id = pattern.display().to_string();
+
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        // No folder kept: nothing opens, whatever file the page names.
+        assert_eq!(
+            desktop.open_library_file_watched(&id, &mut Unwatched),
+            Ok(None)
+        );
+        assert!(desktop.save_path().is_none());
+        desktop.pattern_folders().add(&folder);
+        let opened = desktop
+            .open_library_file_watched(&id, &mut Unwatched)
+            .ok()
+            .flatten();
+        assert!(
+            matches!(
+                opened,
+                Some(Opened {
+                    result: OpenResult::Opened {
+                        pattern: Some(_),
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "{opened:?}"
+        );
+        // It opened as a file chosen in the open dialog does: Save writes it.
+        assert_eq!(
+            desktop.save_path().map(|path| path.file_name()),
+            Some(pattern.file_name())
+        );
+        // A file beside the folder, or gone, opens nothing.
+        let case = directory.join("case.sacm.xmi").display().to_string();
+        assert_eq!(
+            desktop.open_library_file_watched(&case, &mut Unwatched),
+            Ok(None)
+        );
+        assert!(std::fs::remove_file(&pattern).is_ok());
+        assert_eq!(
+            desktop.open_library_file_watched(&id, &mut Unwatched),
+            Ok(None)
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 

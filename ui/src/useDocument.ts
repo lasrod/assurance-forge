@@ -104,6 +104,7 @@ export interface ModuleSharing {
 type Said =
   | { kind: 'starting' }
   | { kind: 'recentGone' }
+  | { kind: 'libraryGone' }
   | { kind: 'failed'; code: string; detail: string }
   | { kind: 'empty' }
   | { kind: 'unreadable' }
@@ -695,11 +696,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [core, show],
   );
 
-  const openRecent = (id: string) => {
+  /**
+   * Opens a file the shell keeps (`reading`, given whether this request is
+   * still the latest), named `name` while it is on its way: a recent file,
+   * or a file of the pattern library. One no longer there opens nothing, the
+   * file open stays, and `gone` is said.
+   */
+  const openKept = (name: string | null, reading: (wanted: () => boolean) => Promise<OpenedFile | null>, gone: 'recentGone' | 'libraryGone') => {
     if (!core) return;
-    const request = begin(recent.find((file) => file.id === id)?.name ?? null);
+    const request = begin(name);
     sentFor.current = request;
-    core.recent.open(id, () => request === latest.current).then(
+    reading(() => request === latest.current).then(
       (file) => {
         if (file) {
           void show(core, async () => file, request);
@@ -721,10 +728,27 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         );
         setReading(false);
         setOpening(null);
-        setState({ kind: 'recentGone' });
+        setState({ kind: gone });
       },
       () => unreadable(request),
     );
+  };
+
+  const openRecent = (id: string) => {
+    if (!core) return;
+    openKept(recent.find((file) => file.id === id)?.name ?? null, (wanted) => core.recent.open(id, wanted), 'recentGone');
+  };
+
+  /** A file of the pattern library (TP9), a folder's or a copy picked, opened as a recent file is. */
+  const openLibrary = (id: string, name: string) => {
+    if (!core) return;
+    openKept(name, (wanted) => core.library.open(id, wanted), 'libraryGone');
+  };
+
+  /** A pattern shipped with the application (TP9): a file of the build, opened as the example is. */
+  const openShipped = (name: string, text: string) => {
+    const request = begin(name);
+    void open(name, new TextEncoder().encode(text), request);
   };
 
   const clearRecent = () => {
@@ -2359,6 +2383,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     newPattern,
     pattern,
     openRecent,
+    openLibrary,
+    openShipped,
     clearRecent,
     closeFile,
     chooseFile,
