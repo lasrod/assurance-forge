@@ -44,7 +44,7 @@ export const SNIPPETS: Record<KitSystem, readonly SnippetPart[]> = {
   ],
   sphinx: [
     { where: 'the kit in _static/af/; conf.py', code: ['html_static_path = ["_static"]', 'html_js_files = [("af/{script}", {"type": "module"})]'] },
-    { where: 'guide/case.rst', code: ['.. raw:: html', '', '   <af-diagram src="../_static/af/{data}"></af-diagram>'] },
+    { where: 'guide/case.rst', code: ['.. raw:: html', '', '   <af-diagram src="_static/af/{data}"></af-diagram>'] },
   ],
   hugo: [
     { where: "layouts/shortcodes/af-diagram.html: copy the kit's; the rest of the kit in static/af/" },
