@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
+import { ArgumentNavigator } from './ArgumentNavigator';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
@@ -96,7 +97,7 @@ import { nodesUnder, requestNodes, requestProgress, requestWhat, wholeCase } fro
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
 import { MenuBar } from './MenuBar';
-import { ancestors, nodeOf, outlineTree, packageTree, saidBeside } from './outline';
+import { ancestors, outlineTree, packageTree, saidBeside } from './outline';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
@@ -3189,11 +3190,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                     argument.nodes.length === 0 ? (
                       empty('argumentNavigatorEmpty')
                     ) : (
-                      <Tree
+                      <ArgumentNavigator
                         label={t('argumentNavigator')}
                         nodes={argument.nodes}
                         selected={selected}
-                        onSelect={(value) => showNode(nodeOf(value))}
+                        onSelect={showNode}
                         expanded={expanded}
                         onExpandedChange={setExpanded}
                       />

@@ -1246,6 +1246,11 @@
   /* A tree row is one line: a name too long for the dock is cut with an
      ellipsis, and the dock can be widened. Its trailing text (an identifier,
      a kind) is kept whole. */
+  /* The Argument Navigator's tree, held for its rows (#813): no box of its own. */
+  .af-navigator {
+    display: contents;
+  }
+
   .datum-tree > .datum-list-item {
     padding-block: 0;
     gap: var(--datum-space-4);
