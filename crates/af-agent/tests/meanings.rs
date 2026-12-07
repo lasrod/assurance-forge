@@ -152,6 +152,20 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-091",
         "AF-EDIT-092",
         "AF-EDIT-093",
+        // A use of a pattern refused, and an edit inside the copy a use
+        // made (W80, W81; pattern templates plan, T4).
+        "AF-EDIT-094",
+        "AF-EDIT-095",
+        "AF-EDIT-096",
+        "AF-EDIT-097",
+        "AF-EDIT-098",
+        "AF-EDIT-099",
+        "AF-EDIT-100",
+        "AF-EDIT-101",
+        "AF-EDIT-102",
+        "AF-EDIT-103",
+        "AF-EDIT-104",
+        "AF-EDIT-105",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

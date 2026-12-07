@@ -1,0 +1,320 @@
+//! Use pattern… through the contract (pattern templates plan, T4: TP10 to
+//! TP15; W80, W81 and R35 of the mapping record): the form a pattern file
+//! asks, a use as one command and one undo step, the copy listed read only
+//! in the Case Explorer, and a use an agent proposes, named by its pattern
+//! and accepted as any proposal is.
+
+use af_agent::{Answer, Request};
+use af_api::contract::{
+    EditResult, MultiplicityKind, OpenResult, PatternBall, PatternFormResult, PatternUseAsk,
+    PatternValue,
+};
+use af_api::{AgentContext, Core};
+use af_layout::Style;
+
+fn testdata(name: &str) -> String {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+/// A new case, open, and the SACM id of its G1.
+fn case() -> (Core, String) {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(
+            core.new_case("Shell case", "Main argument"),
+            OpenResult::Opened { .. }
+        ),
+        "setup"
+    );
+    let goal = core
+        .outline()
+        .expect("open")
+        .rows
+        .first()
+        .map(|row| row.id.clone())
+        .expect("G1");
+    (core, goal)
+}
+
+fn value(token: &str, value: &str) -> PatternValue {
+    PatternValue {
+        token: token.to_owned(),
+        value: value.to_owned(),
+    }
+}
+
+fn ask(goal: Option<&str>) -> PatternUseAsk {
+    PatternUseAsk {
+        goal: goal.map(str::to_owned),
+        values: vec![value("{list}", "the shell's command table")],
+        balls: vec![
+            PatternBall::Optional {
+                element: "A1".to_owned(),
+                included: true,
+            },
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                instances: vec![
+                    vec![value("{command}", "open_case")],
+                    vec![value("{command}", "save_case")],
+                ],
+            },
+        ],
+        take_statement: true,
+    }
+}
+
+#[test]
+fn the_form_says_what_a_use_asks_or_why_none_can_be_made() {
+    let core = Core::without_fonts(Style::default(), "en");
+    let PatternFormResult::Form { form } = core.pattern_form(&testdata("pattern-use.sacm.xmi"))
+    else {
+        panic!("a form");
+    };
+    assert_eq!(form.identifier, "argument-over-each-command");
+    assert_eq!(form.version, "1.1");
+    assert_eq!(form.name.as_deref(), Some("Argument over each command"));
+    assert_eq!(form.parameters.len(), 1);
+    assert_eq!(form.parameters[0].token, "{list}");
+    assert_eq!(
+        form.parameters[0].definition.as_deref(),
+        Some("Where the shell's commands are listed.")
+    );
+    let balls: Vec<(&str, MultiplicityKind)> = form
+        .balls
+        .iter()
+        .map(|ball| (ball.element.as_str(), ball.kind))
+        .collect();
+    assert_eq!(
+        balls,
+        [
+            ("A1", MultiplicityKind::Optional),
+            ("G2", MultiplicityKind::Many)
+        ]
+    );
+    for (text, code) in [
+        (testdata("pattern-file.sacm.xmi"), "AF-EDIT-099"),
+        (
+            testdata("sacm_example_core_argument.sacm.xmi"),
+            "AF-EDIT-094",
+        ),
+        ("not a file".to_owned(), "AF-EDIT-094"),
+    ] {
+        assert_eq!(
+            core.pattern_form(&text),
+            PatternFormResult::Refused {
+                code: code.to_owned()
+            }
+        );
+    }
+}
+
+#[test]
+fn a_use_is_one_change_and_its_copy_is_listed_read_only() {
+    let (mut core, goal) = case();
+    let revision = core.revision();
+    let text = testdata("pattern-use.sacm.xmi");
+    // Asked at another revision, refused.
+    assert_eq!(
+        core.use_pattern(&text, &ask(Some(&goal)), revision + 1),
+        EditResult::Refused {
+            code: "AF-EDIT-009".to_owned()
+        }
+    );
+    let EditResult::Applied { element, .. } = core.use_pattern(&text, &ask(Some(&goal)), revision)
+    else {
+        panic!("applied");
+    };
+    assert_eq!(element.as_deref(), Some(goal.as_str()));
+    assert_eq!(core.outline().expect("open").rows.len(), 14);
+
+    let packages = core.packages();
+    let copy = packages
+        .iter()
+        .find(|package| package.pattern && package.kind == "AssuranceCasePackage")
+        .expect("the copy");
+    assert_eq!(copy.name.as_deref(), Some("Argument over each command"));
+    assert!(!copy.opens && !copy.architecture);
+    let module = packages
+        .iter()
+        .find(|package| package.pattern && package.kind == "ArgumentPackage")
+        .expect("the copy's module");
+    assert!(!module.opens);
+    assert_eq!(module.removal_refusal.as_deref(), Some("AF-EDIT-103"));
+    assert_eq!(module.inside_refusal.as_deref(), Some("AF-EDIT-103"));
+    // The case's own are as they were.
+    assert!(
+        packages
+            .iter()
+            .filter(|package| !package.pattern)
+            .all(|package| package.removal_refusal.as_deref() != Some("AF-EDIT-103"))
+    );
+
+    // One undo step takes all of it back.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(core.outline().expect("open").rows.len(), 1);
+    assert!(core.packages().iter().all(|package| !package.pattern));
+}
+
+fn context() -> AgentContext<'static> {
+    AgentContext {
+        answerer: "file-1",
+        case: "shell.sacm",
+        client: Some("Claude Code"),
+        session: "s1",
+        at: 1_764_000_000_000.0,
+        mode: af_agent::modes::FILE,
+    }
+}
+
+#[test]
+fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
+    let (mut core, goal) = case();
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    let state = overview.of.state;
+    let command = serde_json::json!({
+        "command": "usePattern",
+        "pattern": testdata("pattern-use.sacm.xmi"),
+        "goal": goal,
+        "package": null,
+        "values": [{ "token": "{list}", "value": "the shell's command table" }],
+        "balls": [
+            { "ball": "optional", "element": "A1", "included": false },
+            { "ball": "many", "element": "G2", "instances": [[{ "token": "{command}", "value": "open_case" }]] }
+        ],
+        "takeStatement": false,
+        "language": "en"
+    });
+    let proposed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(
+                command.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+        }),
+        context(),
+    );
+    let Ok(Answer::Proposed(filed)) = proposed else {
+        panic!("{proposed:?}");
+    };
+    let id = filed.proposal.expect("filed");
+    // Nothing is applied until the user accepts.
+    assert_eq!(core.outline().expect("open").rows.len(), 1);
+    let review = core.review().expect("a review");
+    let change = &review.proposals[0].changes[0];
+    assert_eq!(change.command, "usePattern");
+    assert_eq!(
+        change.texts,
+        [
+            "Argument over each command",
+            "argument-over-each-command",
+            "1.1"
+        ]
+    );
+    assert!(matches!(
+        core.accept_proposal(&id, None, None, 1_764_000_000_001.0),
+        EditResult::Applied { .. }
+    ));
+    // G1, S1, C1 and one command's G2, C2, G3, G4 and Sn1.
+    assert_eq!(core.outline().expect("open").rows.len(), 8);
+    assert!(core.packages().iter().any(|package| package.pattern));
+}
+
+/// A problem inside a pattern package, written there by another tool, is
+/// listed with no repair: the copy is read only (TP14).
+#[test]
+fn a_problem_inside_the_copy_offers_no_repair() {
+    let pattern = sacm::xmi::read(
+        testdata("pattern-use.sacm.xmi").as_bytes(),
+        &sacm::xmi::ReadOptions::default().with_mode(sacm::xmi::Mode::Strict),
+    )
+    .expect("read")
+    .into_document();
+    let made = af_gsn::commands::new_case("Shell case", "Main argument").expect("made");
+    let mut document = made.document;
+    let shown = af_gsn::view::view(&document, "en");
+    let values = vec![("{list}".to_owned(), "the table".to_owned())];
+    let balls = vec![
+        af_gsn::commands::BallAnswer::Optional {
+            element: "A1".to_owned(),
+            included: false,
+        },
+        af_gsn::commands::BallAnswer::Many {
+            element: "G2".to_owned(),
+            instances: vec![vec![("{command}".to_owned(), "open_case".to_owned())]],
+        },
+    ];
+    let used = af_gsn::commands::use_pattern(
+        &mut document,
+        &shown,
+        &af_gsn::commands::PatternUse {
+            pattern: &pattern,
+            goal: Some(&made.goal),
+            package: None,
+            values: &values,
+            balls: &balls,
+            take_statement: false,
+            language: "en",
+        },
+    )
+    .expect("used");
+    let copy = af_gsn::view::pattern_view(&document, &used.copy, "en").expect("the copy");
+    let g3 = copy
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G3")
+        .map(|node| node.id.clone())
+        .expect("the copy's G3");
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateTaggedValue::new(
+            g3.as_str(),
+            sacm::model::LangString::new("assuranceForge.gsn.identifier"),
+            sacm::model::LangString::new("G2"),
+        ),
+    )
+    .expect("tagged");
+    // A Resource in the copy that nothing cites (AF-REG-003).
+    let artifacts = sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateArtifactPackage::new(
+            used.copy.as_str(),
+            sacm::model::LangString::new("Artifacts"),
+        ),
+    )
+    .expect("an artifact package")
+    .created_ids()[0]
+        .clone();
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateResource::new(artifacts, sacm::model::LangString::new("Unused"))
+            .with_location(sacm::model::LangString::new("docs/unused.md")),
+    )
+    .expect("a resource");
+    let written =
+        sacm::xmi::write(&document, &sacm::xmi::WriteOptions::default()).expect("written");
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(written.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let problems = core.problems().expect("open").problems;
+    let clash = problems
+        .iter()
+        .find(|problem| problem.code == "AF-GSN-009")
+        .expect("the copy's clash");
+    assert!(clash.repairs.is_empty(), "{:?}", clash.repairs);
+    // Nor does a register's problem there: the Resource is not removed.
+    let uncited = problems
+        .iter()
+        .find(|problem| problem.code == "AF-REG-003")
+        .expect("the copy's uncited resource");
+    assert!(uncited.repairs.is_empty(), "{:?}", uncited.repairs);
+}

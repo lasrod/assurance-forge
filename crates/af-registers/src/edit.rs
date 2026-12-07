@@ -59,6 +59,10 @@ pub enum Refusal {
     /// No `Artifact` was named, and the evidence cites several: which one
     /// is changed is the caller's to say (W53).
     ChooseArtifact,
+    /// It is inside a pattern package of the case, a copy of a pattern
+    /// that a use made, which no edit changes (pattern templates plan,
+    /// TP14).
+    InPatternPackage,
 }
 
 impl Refusal {
@@ -74,6 +78,8 @@ impl Refusal {
             Refusal::ResourceCited => "AF-EVID-007",
             Refusal::ArtifactNotCited => "AF-EVID-008",
             Refusal::ChooseArtifact => "AF-EVID-009",
+            // One rule for every edit, whichever command made it.
+            Refusal::InPatternPackage => "AF-EDIT-103",
         }
     }
 }

@@ -155,6 +155,113 @@ pub enum PatternTopic {
     RelatedPatterns,
 }
 
+/// What Use pattern… asks of a pattern file (W80, W81; pattern templates
+/// plan, TP11): its description, its top, and its parameters and balls in
+/// the pattern's order from its top. Texts are in the interface language.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternForm {
+    pub name: Option<String>,
+    pub identifier: String,
+    pub version: String,
+    pub intent: Option<String>,
+    pub applicability: Option<String>,
+    pub consequences: Option<String>,
+    /// The SACM id, in the pattern, of its top Goal.
+    pub top: String,
+    /// The top Goal's statement, its tokens as written.
+    pub top_statement: Option<String>,
+    /// The parameters asked once: those no solid ball holds every use of.
+    pub parameters: Vec<FormParameter>,
+    /// The balls, in the pattern's order from its top.
+    pub balls: Vec<FormBall>,
+}
+
+/// A parameter Use pattern… asks (TP11): its token, braces and all, and
+/// what it means, the definition of the term that declares it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormParameter {
+    pub token: String,
+    pub definition: Option<String>,
+}
+
+/// A ball Use pattern… asks about (TP11): on the pattern element `element`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormBall {
+    /// The SACM id, in the pattern, of the element the ball is on.
+    pub element: String,
+    /// Its GSN identifier in the pattern.
+    pub identifier: String,
+    pub kind: MultiplicityKind,
+    /// The element's statement, its tokens as written.
+    pub statement: Option<String>,
+    /// A solid ball's label: what the count of its instances is to
+    /// satisfy, which the user reads and the tool does not check.
+    pub label: Option<String>,
+    /// For a solid ball, the parameters that vary per instance, its list's
+    /// columns; empty for a hollow ball.
+    pub parameters: Vec<FormParameter>,
+}
+
+/// The form of a pattern file (`Core::pattern_form`), or why no use can be
+/// made of it: `AF-EDIT-094` to `AF-EDIT-100`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum PatternFormResult {
+    Form { form: Box<PatternForm> },
+    Refused { code: String },
+}
+
+/// A use of a pattern, as Use pattern… asks it (`Core::use_pattern`; TP10,
+/// TP11).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternUseAsk {
+    /// The SACM id of the Goal the use is made on; null for a new
+    /// top-level Goal in the package shown.
+    pub goal: Option<String>,
+    /// The value of each parameter asked once.
+    pub values: Vec<PatternValue>,
+    /// The answer for each ball, by the element it is on.
+    pub balls: Vec<PatternBall>,
+    /// Whether the Goal takes the pattern's top statement, its tokens
+    /// replaced; it keeps its own otherwise.
+    pub take_statement: bool,
+}
+
+/// A parameter's value in a use: its token, braces and all, and the text
+/// that replaces it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternValue {
+    pub token: String,
+    pub value: String,
+}
+
+/// The answer for one ball in a use, `element` the SACM id in the pattern
+/// of the element it is on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "ball", rename_all = "camelCase")]
+pub enum PatternBall {
+    /// A solid ball: one entry per instance, each the values of its
+    /// columns.
+    Many {
+        element: String,
+        instances: Vec<Vec<PatternValue>>,
+    },
+    /// A hollow ball: whether its branch is built.
+    Optional { element: String, included: bool },
+}
+
 /// A file a shell read itself (named on the desktop application's command
 /// line, or chosen in its open dialog): the file's name and what opening it
 /// gave.
@@ -597,6 +704,11 @@ pub struct Package {
     /// `AF-EDIT-087` when it holds an argument (MX21 a); null when one can.
     /// Null for every other package.
     pub inside_refusal: Option<String>,
+    /// Whether it is a pattern package of the case, the copy of a pattern a
+    /// use made, or inside one (TP14): read only, so nothing is added to,
+    /// renamed in or removed from it (`AF-EDIT-103`), and its rows open no
+    /// diagram of the case.
+    pub pattern: bool,
 }
 
 // ===== The render model =====
@@ -3431,6 +3543,13 @@ pub fn typescript() -> String {
         PatternFile::decl(&cfg),
         PatternParameter::decl(&cfg),
         PatternTopic::decl(&cfg),
+        PatternForm::decl(&cfg),
+        FormParameter::decl(&cfg),
+        FormBall::decl(&cfg),
+        PatternFormResult::decl(&cfg),
+        PatternUseAsk::decl(&cfg),
+        PatternValue::decl(&cfg),
+        PatternBall::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),
         ElementSccg::decl(&cfg),

@@ -959,6 +959,11 @@ impl Core {
                 .children()
                 .filter(|child| !child.kind().is_a(AbstractClass::UtilityElement))
                 .count();
+            // TP14: a pattern package and what it holds are read only.
+            let pattern =
+                af_terms::scope::pattern_package_of(open.session.document(), element).is_some();
+            let read_only =
+                || pattern.then(|| commands::Refusal::InPatternPackage.code().to_owned());
             packages.push(Package {
                 id: element.id().as_str().to_owned(),
                 level,
@@ -971,26 +976,33 @@ impl Core {
                 removal_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage
                     || view::is_contract_module(element))
                 .then(|| {
-                    commands::module_removal(open.session.document(), element.id().as_str())
-                        .err()
-                        .map(|refusal| refusal.code().to_owned())
+                    read_only().or_else(|| {
+                        commands::module_removal(open.session.document(), element.id().as_str())
+                            .err()
+                            .map(|refusal| refusal.code().to_owned())
+                    })
                 })
                 .flatten(),
                 // MX21 (a): a module of modules opens its argument view
                 // only when it has an argument; its architecture view
                 // otherwise (CA9).
-                opens: view::has_argument_view(element) || view::is_contract_module(element),
-                architecture: af_gsn::architecture::has_view(
-                    open.session.document(),
-                    element.id().as_str(),
-                ),
+                opens: !pattern
+                    && (view::has_argument_view(element) || view::is_contract_module(element)),
+                architecture: !pattern
+                    && af_gsn::architecture::has_view(
+                        open.session.document(),
+                        element.id().as_str(),
+                    ),
                 holds_modules: view::holds_modules(element),
                 inside_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
                     .then(|| {
-                        view::holds_argument(element)
-                            .then(|| commands::Refusal::HoldsArgument.code().to_owned())
+                        read_only().or_else(|| {
+                            view::holds_argument(element)
+                                .then(|| commands::Refusal::HoldsArgument.code().to_owned())
+                        })
                     })
                     .flatten(),
+                pattern,
             });
             let inner: Vec<_> = element
                 .children()
@@ -1950,6 +1962,72 @@ impl Core {
             .declare_parameter(token, definition, new_package_name)
         {
             Ok((declared, record)) => self.changed(&record, Some(declared.term)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// What Use pattern… asks of the pattern file whose text is `text`
+    /// (W80, W81; TP11), its texts in the interface language: `Form`, or
+    /// `Refused` with `AF-EDIT-094` for a text that is not a pattern file
+    /// read strictly, and `AF-EDIT-095` to `AF-EDIT-100` for a pattern no
+    /// use can be made of. Nothing need be open.
+    pub fn pattern_form(&self, text: &str) -> contract::PatternFormResult {
+        let refused = |code: &str| contract::PatternFormResult::Refused {
+            code: code.to_owned(),
+        };
+        let Ok(read) = xmi::read(
+            text.as_bytes(),
+            &ReadOptions::default().with_mode(Mode::Strict),
+        ) else {
+            return refused(commands::Refusal::NotAPattern.code());
+        };
+        match commands::pattern_form(read.document(), &self.language) {
+            Ok(form) => contract::PatternFormResult::Form {
+                form: Box::new(convert::pattern_form(form)),
+            },
+            Err(refusal) => refused(refusal.code()),
+        }
+    }
+
+    /// Uses the pattern whose file text is `text` as `ask` says (W80, W81;
+    /// TP10 to TP14), as asked at `revision`: on a Goal, or on a new
+    /// top-level Goal in the package shown. One command and one undo step;
+    /// `Applied` with the Goal that stands for the pattern's top as its
+    /// element. Refused with `AF-EDIT-009` for another revision,
+    /// `AF-EDIT-088` with no Goal while the architecture view is shown, and
+    /// as [`af_session::Session::use_pattern`] refuses.
+    pub fn use_pattern(
+        &mut self,
+        text: &str,
+        ask: &contract::PatternUseAsk,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        if open.architecture && ask.goal.is_none() {
+            return refused(ARCHITECTURE_READ_ONLY);
+        }
+        let values: Vec<af_session::PatternValue> =
+            ask.values.iter().map(convert::pattern_value).collect();
+        let balls: Vec<af_session::PatternBall> =
+            ask.balls.iter().map(convert::pattern_ball).collect();
+        let home = open.package.clone();
+        match open.session.use_pattern(
+            &open.view,
+            text,
+            ask.goal.as_deref(),
+            home.as_deref(),
+            &values,
+            &balls,
+            ask.take_statement,
+            &self.language,
+        ) {
+            Ok((used, record)) => self.changed(&record, Some(used.top)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),
         }
@@ -4906,8 +4984,15 @@ pub(crate) fn problem_list(
                     contract::ProblemSeverity::Info
                 }
             };
+            // TP14: a problem inside a pattern package is the pattern's,
+            // which no edit changes, so it offers no repair: none of the
+            // GSN rules', the pattern checks' or the registers'.
+            let read_only = problem
+                .elements
+                .iter()
+                .any(|id| af_terms::scope::pattern_package_id(document, id).is_some());
             // F1: a GSN problem is its finding, whose repairs the rules say.
-            let finding = (problem.source == af_problems::Source::Gsn)
+            let finding = (problem.source == af_problems::Source::Gsn && !read_only)
                 .then(|| {
                     Rule::ALL
                         .into_iter()
@@ -4920,7 +5005,7 @@ pub(crate) fn problem_list(
                     relationship: problem.relationship.clone(),
                 });
             // T3 (TP8): a pattern check, whose repairs its rule says.
-            let checked = (problem.source == af_problems::Source::Gsn)
+            let checked = (problem.source == af_problems::Source::Gsn && !read_only)
                 .then(|| {
                     af_gsn::parameters::PatternRule::ALL
                         .into_iter()
@@ -4942,9 +5027,10 @@ pub(crate) fn problem_list(
                 });
             // W52: a Resource nothing cites is removed.
             let uncited = (problem.source == af_problems::Source::Evidence
-                && problem.code == af_registers::problems::Rule::ResourceUncited.code())
-            .then(|| problem.elements.first().cloned())
-            .flatten();
+                && problem.code == af_registers::problems::Rule::ResourceUncited.code()
+                && !read_only)
+                .then(|| problem.elements.first().cloned())
+                .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)

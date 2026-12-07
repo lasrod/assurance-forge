@@ -1239,6 +1239,23 @@ impl WasmCore {
         )
     }
 
+    /// What Use pattern… asks of the pattern file whose text is `text`
+    /// (W80, W81; TP11). `PatternFormResult` as JSON.
+    #[wasm_bindgen(js_name = patternForm)]
+    pub fn pattern_form(&self, text: &str) -> Result<String, JsError> {
+        json(&self.core.pattern_form(text))
+    }
+
+    /// Uses the pattern whose file text is `text` in the open case as `ask`
+    /// (`PatternUseAsk` as JSON) says, as asked at `revision` (W80, W81).
+    /// `EditResult` as JSON.
+    #[wasm_bindgen(js_name = usePattern)]
+    pub fn use_pattern(&mut self, text: &str, ask: &str, revision: u32) -> Result<String, JsError> {
+        let ask: af_api::contract::PatternUseAsk =
+            serde_json::from_str(ask).map_err(|_| JsError::new("core-serialize"))?;
+        json(&self.core.use_pattern(text, &ask, revision))
+    }
+
     /// Takes back the last command. `EditResult` as JSON.
     pub fn undo(&mut self) -> Result<String, JsError> {
         json(&self.core.undo())

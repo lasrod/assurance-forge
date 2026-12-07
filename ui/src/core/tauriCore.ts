@@ -48,6 +48,7 @@ import type {
   ReviewResult,
   TermUses,
   SaveResult,
+  PatternFormResult,
 } from './Core';
 import { StartError, type FontBytes } from './start';
 
@@ -228,6 +229,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     setText: (id, field, text) => invoke<EditResult>('set_text', { id, field, text }),
     setPatternText: (topic, text) => invoke<EditResult>('set_pattern_text', { topic, text }),
     declareParameter: (token, definition, newPackageName) => invoke<EditResult>('declare_parameter', { token, definition, newPackageName }),
+    patternForm: (text) => invoke<PatternFormResult>('pattern_form', { text }),
+    usePattern: (text, ask, revision) => invoke<EditResult>('use_pattern', { text, ask, revision }),
     undo: () => invoke<EditResult>('undo'),
     redo: () => invoke<EditResult>('redo'),
     history: () => invoke<History>('history'),

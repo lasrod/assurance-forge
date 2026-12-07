@@ -393,6 +393,20 @@ impl OwnText {
 /// Extension's (per node, then per line), then away elements' own texts,
 /// then cycles, each in document order.
 pub fn check(document: &Document, view: &View) -> Vec<Finding> {
+    check_in(document, view, !crate::pattern::is_pattern(document))
+}
+
+/// [`check`] for `view`, the view of a pattern package of a case
+/// ([`crate::view::pattern_view`]; TP8, TP14): checked on its own, as a
+/// pattern file is, so AF-GSN-011 is not raised in it (§1:3.1.3 is about
+/// the delivered argument), and its identifiers are counted apart (TP13).
+pub fn check_pattern(document: &Document, view: &View) -> Vec<Finding> {
+    check_in(document, view, false)
+}
+
+/// The checks of `view`; AF-GSN-011 raised only when `notation` says that
+/// pattern notation is out of place: in the delivered argument.
+fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
     let kinds: HashMap<&str, NodeKind> = view
         .nodes
         .iter()
@@ -598,7 +612,7 @@ pub fn check(document: &Document, view: &View) -> Vec<Finding> {
         }
     }
 
-    findings.extend(patterns(document, view));
+    findings.extend(patterns(document, view, notation));
 
     // AF-GSN-015: once per away element whose own text differs (MX4).
     for node in view.nodes.iter().filter(|node| node.away.is_some()) {
@@ -1129,9 +1143,8 @@ fn outside_contract(
 /// draw so. A choice (G5) is not yet read, so not reported. In a pattern
 /// file AF-GSN-011 is not raised: §1:3.1.3 is about the delivered argument,
 /// which a pattern is not (TP8, R24); the other two are.
-fn patterns(document: &Document, view: &View) -> Vec<Finding> {
+fn patterns(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
     let mut findings = Vec::new();
-    let notation = !crate::pattern::is_pattern(document);
     let known = |id: &str| {
         view.nodes
             .iter()

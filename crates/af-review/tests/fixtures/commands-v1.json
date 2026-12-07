@@ -345,5 +345,41 @@
     "definition": "A threat to a command.",
     "newPackageName": "Glossary",
     "token": "{threat}"
+  },
+  {
+    "balls": [
+      {
+        "ball": "many",
+        "element": "G2",
+        "instances": [
+          [
+            {
+              "token": "{command}",
+              "value": "open_case"
+            }
+          ]
+        ]
+      },
+      {
+        "ball": "optional",
+        "element": "A1",
+        "included": false
+      }
+    ],
+    "command": "usePattern",
+    "created": [
+      "new39"
+    ],
+    "goal": "G1",
+    "language": "en",
+    "package": null,
+    "pattern": "<sacm:AssuranceCasePackage isAbstract=\"true\"/>",
+    "takeStatement": true,
+    "values": [
+      {
+        "token": "{list}",
+        "value": "the command table"
+      }
+    ]
   }
 ]

@@ -290,3 +290,219 @@ fn the_away_checks_name_the_requirement_of_their_kind_and_which_own_texts_differ
     );
     assert_eq!(said[0], said[1]);
 }
+
+/// A pattern used in a case (pattern templates plan, T4; TP13, TP14): the
+/// copy's identifiers are counted apart from the case's, which also has a
+/// G1, and its uninstantiated nodes are in place in it; the instances,
+/// numbered after the case's, are found nothing.
+#[test]
+fn a_pattern_package_is_checked_on_its_own() {
+    let (_, pattern) = read("pattern-use.sacm.xmi");
+    let made = commands::new_case("Shell case", "Main argument").expect("made");
+    let mut document = made.document;
+    let value = |token: &str, value: &str| (token.to_owned(), value.to_owned());
+    let values = vec![value("{list}", "the shell's command table")];
+    let balls = vec![
+        commands::BallAnswer::Optional {
+            element: "A1".to_owned(),
+            included: true,
+        },
+        commands::BallAnswer::Many {
+            element: "G2".to_owned(),
+            instances: vec![
+                vec![value("{command}", "open_case")],
+                vec![value("{command}", "save_case")],
+            ],
+        },
+    ];
+    let shown = view(&document, "en");
+    let used = commands::use_pattern(
+        &mut document,
+        &shown,
+        &commands::PatternUse {
+            pattern: &pattern,
+            goal: Some(&made.goal),
+            package: None,
+            values: &values,
+            balls: &balls,
+            take_statement: true,
+            language: "en",
+        },
+    )
+    .expect("used");
+    // The copy keeps the pattern's ids where they are free: its G1 is
+    // there beside the case's.
+    let copy = af_gsn::view::pattern_view(&document, &used.copy, "en").expect("the copy");
+    assert!(copy.nodes.iter().any(|node| node.identifier == "G1"));
+    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    let codes: Vec<(&str, &[String])> = found
+        .iter()
+        .map(|problem| (problem.code.as_str(), problem.elements.as_slice()))
+        .collect();
+    assert!(
+        found
+            .iter()
+            .all(|problem| !["AF-GSN-009", "AF-GSN-011"].contains(&problem.code.as_str())),
+        "{codes:?}"
+    );
+    // The pattern has nothing for its checks to say, in its file or here.
+    assert!(
+        found.iter().all(|problem| problem
+            .elements
+            .iter()
+            .all(|id| af_terms::scope::pattern_package_id(&document, id).is_none())),
+        "{codes:?}"
+    );
+}
+
+/// Two versions of a pattern used in one case each declare `{command}` and
+/// `{list}`: each pattern package's terms are a scope of their own (TP5),
+/// so AF-GLOS-001, terms written alike, says nothing of them, nor of the
+/// case's own term written as one of them.
+#[test]
+fn the_terms_of_two_pattern_packages_are_each_their_own() {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let later = text
+        .replace(r#"<value content="1.1" />"#, r#"<value content="1.2" />"#)
+        .replace(
+            "acts only on the open case.",
+            "acts on the open case alone.",
+        );
+    assert_ne!(later, text, "setup: the version");
+    let strict = |text: &str| {
+        xmi::read(
+            text.as_bytes(),
+            &ReadOptions::default().with_mode(Mode::Strict),
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"))
+        .into_document()
+    };
+    let made = commands::new_case("Shell case", "Main argument").expect("made");
+    let mut document = made.document;
+    // The case's own term, written as the patterns' parameter is.
+    af_terms::edit::add_term(
+        &mut document,
+        af_terms::edit::Place {
+            package: None,
+            new_package_name: "Glossary",
+        },
+        "List",
+        "{list}",
+    )
+    .expect("added");
+    let value = |token: &str, value: &str| (token.to_owned(), value.to_owned());
+    let values = vec![value("{list}", "the shell's command table")];
+    let balls = vec![
+        commands::BallAnswer::Optional {
+            element: "A1".to_owned(),
+            included: false,
+        },
+        commands::BallAnswer::Many {
+            element: "G2".to_owned(),
+            instances: vec![vec![value("{command}", "open_case")]],
+        },
+    ];
+    for (pattern, goal) in [
+        (strict(&text), Some(made.goal.as_str())),
+        (strict(&later), None),
+    ] {
+        let shown = view(&document, "en");
+        commands::use_pattern(
+            &mut document,
+            &shown,
+            &commands::PatternUse {
+                pattern: &pattern,
+                goal,
+                package: None,
+                values: &values,
+                balls: &balls,
+                take_statement: false,
+                language: "en",
+            },
+        )
+        .expect("used");
+    }
+    assert_eq!(af_terms::scope::pattern_packages(&document).len(), 2);
+    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    assert!(
+        found.iter().all(|problem| problem.code != "AF-GLOS-001"),
+        "{:?}",
+        found
+            .iter()
+            .map(|problem| (&problem.code, &problem.elements))
+            .collect::<Vec<_>>()
+    );
+}
+
+/// A defect inside a pattern package, written there by another tool, is
+/// found by the package's own checks (TP8, TP13): two of its nodes with one
+/// identifier, which the case's own G2 does not clash with.
+#[test]
+fn a_pattern_packages_own_defect_is_found_in_it() {
+    let (_, pattern) = read("pattern-use.sacm.xmi");
+    let made = commands::new_case("Shell case", "Main argument").expect("made");
+    let mut document = made.document;
+    let value = |token: &str, value: &str| (token.to_owned(), value.to_owned());
+    let values = vec![value("{list}", "the shell's command table")];
+    let balls = vec![
+        commands::BallAnswer::Optional {
+            element: "A1".to_owned(),
+            included: true,
+        },
+        commands::BallAnswer::Many {
+            element: "G2".to_owned(),
+            instances: vec![vec![value("{command}", "open_case")]],
+        },
+    ];
+    let shown = view(&document, "en");
+    let used = commands::use_pattern(
+        &mut document,
+        &shown,
+        &commands::PatternUse {
+            pattern: &pattern,
+            goal: Some(&made.goal),
+            package: None,
+            values: &values,
+            balls: &balls,
+            take_statement: false,
+            language: "en",
+        },
+    )
+    .expect("used");
+    let copy = af_gsn::view::pattern_view(&document, &used.copy, "en").expect("the copy");
+    let g3 = copy
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G3")
+        .map(|node| node.id.clone())
+        .expect("the copy's G3");
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateTaggedValue::new(
+            g3.as_str(),
+            sacm::model::LangString::new("assuranceForge.gsn.identifier"),
+            sacm::model::MultiLangString::from_iter([sacm::model::LangString::new("G2")]),
+        ),
+    )
+    .expect("tagged");
+    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    let clash: Vec<&Problem> = found
+        .iter()
+        .filter(|problem| problem.code == "AF-GSN-009")
+        .collect();
+    assert_eq!(clash.len(), 1, "{found:?}");
+    assert!(
+        clash[0]
+            .elements
+            .iter()
+            .all(
+                |id| af_terms::scope::pattern_package_id(&document, id).as_deref()
+                    == Some(used.copy.as_str())
+            ),
+        "{clash:?}"
+    );
+}

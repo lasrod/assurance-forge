@@ -1269,12 +1269,22 @@
     {
       "id": "AF-PAT-010",
       "title": "Using a pattern in a case",
-      "description": "A pattern is instantiated into a case, its uninstantiated elements filled in.",
-      "status": "planned",
+      "description": "A pattern file is used on a Goal of a case: copied into the case once, read only, and its structure built under the Goal with each parameter and ball answered, as one undo step; an agent proposes a use. The dialog is not built yet, nor a ball under a ball.",
+      "status": "in-progress",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-gsn/tests/use_pattern.rs::a_use_on_g1_of_a_case_copies_the_pattern_and_builds_its_instances",
+        "crates/af-gsn/tests/use_pattern.rs::a_case_holding_a_copied_labels_id_keeps_it_and_the_copy_names_its_own",
+        "crates/af-gsn/tests/use_pattern.rs::a_pattern_with_no_identifier_or_version_is_refused",
+        "crates/af-gsn/tests/use_pattern.rs::the_99_command_pattern_with_balls_under_a_solid_ball_waits_for_t7",
+        "crates/af-session/tests/use_pattern.rs::a_use_is_one_undo_step_and_is_made_again_from_its_record",
+        "crates/af-session/tests/use_pattern.rs::an_edit_inside_the_copy_is_refused_and_taken_back",
+        "crates/af-problems/tests/problems.rs::a_pattern_package_is_checked_on_its_own",
+        "crates/af-api/tests/use_pattern.rs::an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted"
+      ],
       "docs": [
-        "docs/roadmap/pattern-templates.md"
+        "docs/roadmap/pattern-templates.md",
+        "docs/standards/sacm-gsn-mapping.md"
       ]
     },
     {

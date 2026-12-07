@@ -2436,6 +2436,27 @@ fn declare_parameter(
         .declare_parameter(&token, &definition, &new_package_name))
 }
 
+/// What Use pattern… asks of the pattern file whose text is `text` (W80,
+/// W81; TP11).
+#[tauri::command]
+fn pattern_form(
+    text: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::PatternFormResult, String> {
+    Ok(lock(&state)?.core.pattern_form(&text))
+}
+
+/// Uses the pattern whose file text is `text` in the open case (W80, W81).
+#[tauri::command]
+fn use_pattern(
+    text: String,
+    ask: af_api::contract::PatternUseAsk,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.use_pattern(&text, &ask, revision))
+}
+
 /// The recovery copy found when the open file was opened, if any (R5).
 #[tauri::command]
 fn recovery_found(state: Shared<'_>) -> Result<Option<FoundRecovery>, String> {
@@ -2643,6 +2664,8 @@ pub fn run(args: Args) -> i32 {
             set_text,
             set_pattern_text,
             declare_parameter,
+            pattern_form,
+            use_pattern,
             undo,
             redo,
             history,
