@@ -35,11 +35,13 @@ pub struct Participant {
 }
 
 /// Every argument package of `document`, in document order, with the
-/// interface it would take part through, or why it cannot (CA8).
+/// interface it would take part through, or why it cannot (CA8). One in a
+/// pattern's copy is left out: the copy and what it holds are no module of
+/// the case (R35).
 pub fn contract_participants(document: &Document) -> Vec<Participant> {
     document
         .elements()
-        .filter(|element| element.kind() == SacmKind::ArgumentPackage)
+        .filter(|element| is_case_module(document, *element))
         .map(|package| {
             let id = package.id().as_str();
             let interface = interface_of(document, id);
@@ -56,6 +58,13 @@ pub fn contract_participants(document: &Document) -> Vec<Participant> {
         .collect()
 }
 
+/// An argument package of the case's own: not one in a pattern's copy
+/// (R35), which no contract module relates.
+fn is_case_module(document: &Document, element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::ArgumentPackage
+        && af_terms::scope::pattern_package_of(document, element).is_none()
+}
+
 /// W71: makes a contract module named `name`, without the space around it,
 /// whose participants are the interfaces of the argument packages
 /// `modules`, in the order given, a module named twice taking part once
@@ -69,7 +78,7 @@ pub fn contract_participants(document: &Document) -> Vec<Participant> {
 ///
 /// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for the
 /// name, as W57; [`Refusal::NotAModule`] for a participant that is no
-/// argument package; [`Refusal::ParticipantWithoutInterface`] for one that
+/// argument package, or is one in a pattern's copy (R35); [`Refusal::ParticipantWithoutInterface`] for one that
 /// no interface implements, and [`Refusal::SeveralInterfaces`] for one that
 /// several do; [`Refusal::TooFewParticipants`] for fewer than two modules;
 /// [`AddError::Edit`] when libSACM refuses it: a name with a character a
@@ -85,7 +94,7 @@ pub fn add_contract_module(
     for module in modules {
         document
             .get(module)
-            .filter(|element| element.kind() == SacmKind::ArgumentPackage)
+            .filter(|element| is_case_module(document, *element))
             .ok_or(AddError::Refused(Refusal::NotAModule))?;
         let interface = interface_of(document, module).map_err(AddError::Refused)?;
         if !packages.contains(module) {

@@ -499,3 +499,101 @@ fn the_copy_holding_what_is_not_read_is_not_removed() {
     );
     assert_eq!(Refusal::PatternHoldsUnread.code(), "AF-EDIT-108");
 }
+
+/// #882: a module in a pattern's copy is no module of the case (R35), so no
+/// contract module relates it (W71). The copy's G2 is published here, as
+/// another tool could write it (a pattern with an interface is not used,
+/// AF-EDIT-100), so the copy's module has an interface and would otherwise
+/// take part; the case's own module publishes its G1 and takes part.
+#[test]
+fn a_module_in_the_copy_takes_no_part_in_a_contract_module() {
+    use af_gsn::commands::{add_contract_module, contract_participants, set_public};
+    let pattern = sample("pattern-use.sacm.xmi");
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let mut document = made.document;
+    let values = vec![("{list}".to_owned(), "the table".to_owned())];
+    let balls = [
+        BallAnswer::Optional {
+            element: "A1".to_owned(),
+            included: false,
+        },
+        BallAnswer::Many {
+            element: "G2".to_owned(),
+            instances: vec![vec![("{command}".to_owned(), "open_case".to_owned())]],
+        },
+    ];
+    let request = PatternUse {
+        pattern: &pattern,
+        goal: Some(&made.goal),
+        package: None,
+        values: &values,
+        balls: &balls,
+        take_statement: true,
+        language: "en",
+    };
+    let shown = view(&document, "en");
+    let copy = use_pattern(&mut document, &shown, &request)
+        .expect("built")
+        .copy;
+    let shown = view(&document, "en");
+    set_public(&mut document, &shown, &made.goal, true).expect("published in the case");
+    let drawn = af_gsn::view::pattern_view(&document, &copy, "en").expect("the copy's diagram");
+    let top = drawn
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G2")
+        .expect("the copy's G2")
+        .id
+        .clone();
+    set_public(&mut document, &drawn, &top, true).expect("published in the copy");
+    let document = round_trip(&document);
+    // The copy's module, with the interface its pattern's public G2 made.
+    let held: Vec<String> = document
+        .elements()
+        .filter(|element| element.kind() == sacm::model::ElementKind::ArgumentPackage)
+        .filter(|element| {
+            pattern_package_id(&document, element.id().as_str()).as_deref() == Some(copy.as_str())
+        })
+        .map(|element| element.id().as_str().to_owned())
+        .collect();
+    assert_eq!(held.len(), 1, "{held:?}");
+    let inside = &held[0];
+    assert!(
+        !af_gsn::interfaces::package_interfaces(&document, inside).is_empty(),
+        "the copy's module has an interface"
+    );
+    // Only the case's own module is offered, and it can take part.
+    let offered = contract_participants(&document);
+    let offered: Vec<(&str, bool)> = offered
+        .iter()
+        .map(|participant| (participant.package.as_str(), participant.refusal.is_none()))
+        .collect();
+    let own = document
+        .elements()
+        .find(|element| {
+            element.kind() == sacm::model::ElementKind::ArgumentPackage
+                && pattern_package_id(&document, element.id().as_str()).is_none()
+        })
+        .expect("the case's module")
+        .id()
+        .as_str()
+        .to_owned();
+    assert_eq!(offered, [(own.as_str(), true)]);
+    // Named all the same, it is refused as no module of the case, and the
+    // document is as it was.
+    let before = xmi::write(&document, &WriteOptions::default()).expect("written");
+    let mut after = document.clone();
+    for modules in [
+        [own.as_str(), inside.as_str()],
+        [inside.as_str(), own.as_str()],
+    ] {
+        match add_contract_module(&mut after, "K", &modules) {
+            Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::NotAModule),
+            other => panic!("not refused: {other:?}"),
+        }
+    }
+    assert_eq!(
+        xmi::write(&after, &WriteOptions::default()).expect("written"),
+        before
+    );
+}

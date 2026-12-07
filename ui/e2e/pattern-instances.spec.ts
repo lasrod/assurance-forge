@@ -147,3 +147,18 @@ test('New Module… on the copy’s row adds a module of the case, as on the cas
   expect(await level(/^New module/)).toBe(await level(/^Main argument/));
   expect(Number(await level(/^New module/))).toBeLessThan(Number(await level(/^ShellArgument/)));
 });
+
+test('New Contract Module… lists the case’s modules, not the copy’s (#882)', async ({ page }) => {
+  await used(page, 'open_case', false, 8);
+  for (const row of [copyRow(page), explorer(page).getByRole('treeitem', { name: /^Main argument/ })]) {
+    await row.click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'New Contract Module…' }).click();
+    await expect(dialog(page)).toHaveAccessibleName('New contract module');
+    const participants = dialog(page).getByTestId('contract-module-participants');
+    await expect(participants.getByRole('checkbox')).toHaveCount(1);
+    await expect(participants).toContainText('Main argument');
+    await expect(participants).not.toContainText('ShellArgument');
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+  }
+});
