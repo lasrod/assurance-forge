@@ -358,6 +358,22 @@ F5 and F8, and one is new; the sufficiency pass did not file F6 and F7
 again. Citing an open prior finding instead of repeating it is #815's
 second part.
 
+**Citing instead of filing again** (7 December 2026, #815, MF18). The
+pass reviewer and the skill now say to cite an open prior finding of the
+node in the pass that already states a problem, with `cite_finding`, and to
+file only what no prior finding states. Run in a new conversation on a fresh
+copy of the case with the report holding F1 to F8, with the plugin made
+around the changed af-mcp and the prompt of the run above: each of the four
+pass reviewers read F1 to F8 as prior findings, filed nothing, and cited
+its own pass's: F1 and F2 (wording), F3 to F5 (structure), F6 and F7
+(sufficiency), F8 (reasoning). No pass was marked as having found nothing,
+and nothing was refused. Each report named the findings cited and why each
+still applies, and the summary listed them as still applying. Of eight
+repeats before, none was filed; all eight were cited. The session took 14
+turns and 76 s ($0.91 notional); the case and its report were unchanged, as
+the prompt did not allow saving. One run; the pass reviewers found no new
+problem, so filing beside citing was not seen here.
+
 ## Packet repetition
 
 This is #793's question. Each pass reviewer read the node's whole packet once.

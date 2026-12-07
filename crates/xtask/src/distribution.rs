@@ -1265,7 +1265,7 @@ mod tests {
             "a rewrapped line still says it"
         );
         for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
-            for (said, instead) in [("`cite_finding`", "`review`"), ("prior finding", "finding")] {
+            for (said, instead) in [("`cite_finding`", "`review`"), ("prior", "earlier")] {
                 assert_eq!(
                     broken(path, &|t| t.replace(said, instead)),
                     vec![format!(

@@ -904,7 +904,7 @@ fn a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it() {
     let f1 = &report["findings"][0];
     assert_eq!(f1["problem"], "Found first.", "{f1}");
     assert_eq!(f1["status"]["state"], "open", "{f1}");
-    assert_eq!(f1["stillApplies"]["client"], "scripted", "{f1}");
+    assert_eq!(f1["stillApplies"]["client"], "Scripted client", "{f1}");
     assert!(f1["stillApplies"]["at"].is_number(), "{f1}");
     assert_eq!(report["findings"].as_array().map(Vec::len), Some(1));
     assert_eq!(std::fs::read(&case).unwrap_or_default(), case_before);
