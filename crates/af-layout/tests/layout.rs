@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 23] = [
+const SAMPLES: [&str; 24] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -46,6 +46,8 @@ const SAMPLES: [&str; 23] = [
     "modules-numbered-per-module.sacm.xmi",
     // Marks where lines run together (#809).
     "marks-on-shared-lines.sacm.xmi",
+    // Marks in a wide fan (#818).
+    "marks-in-a-wide-fan.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -2597,11 +2599,13 @@ fn e11_an_assurance_claim_point_on_the_stem_of_its_own_relationships_lines_stays
 }
 
 /// Where no place on its own line has a clear place for its label, the
-/// point keeps off the other lines and lets a line cross its label: a long
-/// identifier on the line straight down to the middle of five goals.
+/// point keeps off the other lines and lets a line cross its label: an
+/// identifier on the line straight down to the middle of five goals, wider
+/// than the room between that line and the next on either side, even in
+/// the room made for labels above the row (#818).
 #[test]
 fn e11_where_no_label_place_is_clear_the_square_still_keeps_off_other_relationships_lines() {
-    let mut body = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue><taggedValue xmi:id="tv_ACP1_id"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="ACP1[BrakeTestConfidenceArgument]"/></content></taggedValue></argumentElement>"#.to_owned();
+    let mut body = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="ACP1"><name content="ACP1"/><taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue><taggedValue xmi:id="tv_ACP1_id"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="ACP1[BrakeTestConfidenceArgumentOfTheWholeFleetOfVehiclesAndOfTheirMaintenance]"/></content></taggedValue></argumentElement>"#.to_owned();
     for n in 0..5 {
         body += &element("Claim", &format!("H{n}"), "");
         let claim = if n == 2 { r#" metaClaim="ACP1""# } else { "" };
@@ -3771,4 +3775,342 @@ fn the_whole_case_draws_two_modules_g1_as_module_and_identifier() {
     let vehicle = af_gsn::view::of_package(document, &whole, "pkg_vehicle").expect("a package");
     let diagram = engine.layout(&vehicle);
     assert_eq!(identifier(&diagram, "v_G1"), "G1");
+}
+
+/// Every file in `testdata/sacm`, read strictly where it can be.
+fn every_sample() -> Vec<(String, af_gsn::view::View, af_gsn::view::View)> {
+    let dir = format!("{}/../../testdata/sacm", env!("CARGO_MANIFEST_DIR"));
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap_or_else(|error| panic!("setup: {dir}: {error}"))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".sacm.xmi"))
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|name| {
+            let bytes = testdata(&format!("sacm/{name}"));
+            let read = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+                .or_else(|_| xmi::read(&bytes, &ReadOptions::default()))
+                .unwrap_or_else(|error| panic!("setup: {name}: {error:?}"));
+            let en = view(read.document(), "en");
+            let ja = view(read.document(), "ja");
+            (name, en, ja)
+        })
+        .collect()
+}
+
+/// An assurance claim point on every support line, each its own.
+fn with_a_point_on_every_support_line(mut view: View) -> View {
+    let lines: Vec<af_gsn::view::Edge> = view
+        .edges
+        .iter()
+        .filter(|edge| !edge.to_relationship && edge.kind == EdgeKind::SupportedBy)
+        .cloned()
+        .collect();
+    for (n, edge) in lines.into_iter().enumerate() {
+        view.acps.push(af_gsn::view::Acp {
+            relationship: edge.relationship,
+            from: edge.from,
+            to: edge.to,
+            claim: format!("FORCED_ACP{n}"),
+            label: format!("ACP{n}"),
+            package: None,
+        });
+    }
+    view
+}
+
+/// A labelled ball on every support line that is the one line reaching
+/// its element, where the view would draw one (R18).
+fn with_a_ball_on_every_support_line(mut view: View) -> View {
+    let reaching = |edge: &af_gsn::view::Edge| {
+        !edge.to_relationship && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+    };
+    let mut reached: HashMap<String, usize> = HashMap::new();
+    for edge in view.edges.iter().filter(|edge| reaching(edge)) {
+        *reached.entry(edge.to.clone()).or_default() += 1;
+    }
+    for edge in &mut view.edges {
+        if reaching(edge) && edge.kind == EdgeKind::SupportedBy && reached[&edge.to] == 1 {
+            edge.multiplicity = Some(Multiplicity {
+                kind: MultiplicityKind::Many,
+                label: Some("one per hazard (9)".to_owned()),
+            });
+        }
+    }
+    view
+}
+
+/// #818: in `modular-large`'s fan of 80 support lines, an assurance claim
+/// point on every line finds no clear place in the band the lines bend in.
+/// The layout makes room above the row for the labels, and every label is
+/// clear of every line, node and mark, its square on its own line only.
+#[test]
+fn e11_in_a_wide_fan_every_assurance_claim_points_label_finds_room() {
+    let plain = sample_view("modular-large.sacm.xmi", "en");
+    let marked = with_a_point_on_every_support_line(plain.clone());
+    let before = engine().layout(&plain);
+    let diagram = engine().layout(&marked);
+    let report = check(&diagram);
+    assert_eq!(report.acp_label_overlaps, [], "{report:?}");
+    assert_eq!(report.acp_square_overlaps, [], "{report:?}");
+    assert_eq!(report.ball_overlaps, [], "{report:?}");
+    let fan: Vec<&DiagramEdge> = diagram
+        .edges
+        .iter()
+        .filter(|edge| edge.from == "s_S1" && edge.kind == EdgeKind::SupportedBy)
+        .collect();
+    assert!(fan.len() >= 80, "setup: the fan has {} lines", fan.len());
+    assert!(fan.iter().all(|edge| edge.acps.len() == 1), "setup");
+    // Setup: the room was made, below the band the fan bends in.
+    let (row, row_before) = (node(&diagram, "s_G101"), node(&before, "s_G101"));
+    assert!(
+        row.shape.rect.y > row_before.shape.rect.y,
+        "no room: {:?} {:?}",
+        row.shape.rect,
+        row_before.shape.rect
+    );
+    // Each square on its own line.
+    for edge in &fan {
+        let square = edge.acps[0].square;
+        assert!(
+            distance_to_line(edge, square.centre()) < 0.01,
+            "{} {square:?}",
+            edge.to
+        );
+    }
+}
+
+/// #818: every sample with an assurance claim point on every support line,
+/// with a labelled ball on every support line that the view would draw one
+/// on, and with both: no label of either is crossed by a line or drawn over
+/// a node or another mark, in English and Japanese.
+#[test]
+fn e11_e13_marks_on_every_support_line_of_every_sample_have_clear_labels() {
+    let mut engine = engine();
+    let mut points = 0;
+    let mut balls = 0;
+    for (name, en, ja) in every_sample() {
+        for (language, plain) in [("en", en), ("ja", ja)] {
+            let marked = [
+                with_a_point_on_every_support_line(plain.clone()),
+                with_a_ball_on_every_support_line(plain.clone()),
+                with_a_ball_on_every_support_line(with_a_point_on_every_support_line(plain)),
+            ];
+            for (variant, view) in marked.iter().enumerate() {
+                let diagram = engine.layout(view);
+                let report = check(&diagram);
+                let at = format!("{name} {language} variant {variant}");
+                assert_eq!(report.acp_label_overlaps, [], "{at}");
+                assert_eq!(report.acp_square_overlaps, [], "{at}");
+                assert_eq!(report.ball_label_crossings, [], "{at}");
+                assert_eq!(report.ball_overlaps, [], "{at}");
+                points += diagram.edges.iter().map(|e| e.acps.len()).sum::<usize>();
+                balls += diagram
+                    .edges
+                    .iter()
+                    .filter(|e| e.multiplicity.as_ref().is_some_and(|b| b.label.is_some()))
+                    .count();
+            }
+        }
+    }
+    // The marks were drawn, and measured.
+    assert!(points > 2_000, "{points}");
+    assert!(balls > 2_000, "{balls}");
+}
+
+/// #818: the layout makes room for labels only where one found no clear
+/// place. In every sample but the two fans that need it, an assurance claim
+/// point on every support line moves no node.
+#[test]
+fn e11_points_whose_labels_find_a_place_move_no_node() {
+    let mut engine = engine();
+    let mut compared = 0;
+    for (name, en, _) in every_sample() {
+        if ["modular-large.sacm.xmi", "marks-in-a-wide-fan.sacm.xmi"].contains(&name.as_str()) {
+            continue;
+        }
+        let before = engine.layout(&en);
+        let after = engine.layout(&with_a_point_on_every_support_line(en));
+        assert_eq!(before.nodes, after.nodes, "{name}");
+        compared += after.edges.iter().filter(|e| !e.acps.is_empty()).count();
+    }
+    assert!(compared > 500, "{compared}");
+}
+
+/// #818, the gallery's fan: twelve lines into a row, each with an
+/// assurance claim point. With no clear place in the band for every label,
+/// the row is laid out lower than it is without the points, each square on
+/// the straight run of its own line into its goal, and no label is crossed.
+#[test]
+fn e11_the_gallerys_wide_fan_makes_room_for_its_points_labels() {
+    let marked = sample_view("marks-in-a-wide-fan.sacm.xmi", "en");
+    let mut plain = marked.clone();
+    plain.acps.clear();
+    let diagram = engine().layout(&marked);
+    let report = check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    let before = engine().layout(&plain);
+    assert!(
+        node(&diagram, "G1").shape.rect.y > node(&before, "G1").shape.rect.y,
+        "setup: no room was made"
+    );
+    // The goal above is where it was.
+    assert_eq!(node(&diagram, "G0"), node(&before, "G0"));
+    let mut on_runs = 0;
+    for edge in diagram.edges.iter().filter(|edge| edge.from == "G0") {
+        assert_eq!(edge.acps.len(), 1, "{}", edge.to);
+        let square = edge.acps[0].square;
+        assert!(distance_to_line(edge, square.centre()) < 0.01, "{square:?}");
+        let end = edge.points[edge.points.len() - 1];
+        if (square.centre().x - end.x).abs() < 0.01 {
+            on_runs += 1;
+        }
+    }
+    // Setup: some found no place in the band.
+    assert!(on_runs > 0, "no square is on its line's straight run");
+}
+
+/// `before` small trees, a tree whose top goal is supported by twelve goals,
+/// each by a relationship an assurance claim point marks, and `after` small
+/// trees, the first's last goal `pad` characters longer: without the
+/// points, and with them.
+fn trees_beside_a_marked_fan(before: usize, after: usize, pad: usize) -> (View, View) {
+    let claim = |id: &str, text: &str, extra: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"><name content="{id}"/>{extra}<description xmi:id="d_{id}"><content><value lang="en" content="{text}"/></content></description></argumentElement>"#
+        )
+    };
+    let support = |id: &str, from: &str, to: &str, meta: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{from}" target="{to}"{meta}><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let mut body = String::new();
+    for t in 0..before + 1 + after {
+        if t == before {
+            body += &claim(
+                "F0",
+                "Every identified hazard of the brake system is mitigated.",
+                "",
+            );
+            for k in 1..=12 {
+                body += &claim(&format!("F{k}"), &format!("Hazard H{k} is mitigated."), "");
+                body += &claim(
+                    &format!("ACP{k}"),
+                    &format!("The analysis of hazard H{k} is complete."),
+                    &format!(
+                        r#"<taggedValue xmi:id="tv_ACP{k}"><key><value content="assuranceForge.gsn.acp"/></key><content><value content="description"/></content></taggedValue>"#
+                    ),
+                );
+                body += &support(
+                    &format!("FI{k}"),
+                    &format!("F{k}"),
+                    "F0",
+                    &format!(r#" metaClaim="ACP{k}""#),
+                );
+            }
+            continue;
+        }
+        // A goal over two, one of them over a third: three rows.
+        let id = |n: usize| format!("T{t}_{n}");
+        for n in 0..4 {
+            let wider = if t == 0 && n == 2 {
+                "x".repeat(pad)
+            } else {
+                String::new()
+            };
+            body += &claim(&id(n), &format!("Claim {n} of tree {t} holds.{wider}"), "");
+        }
+        for (n, (from, to)) in [(1, 0), (2, 0), (3, 1)].into_iter().enumerate() {
+            body += &support(&format!("T{t}_I{n}"), &id(from), &id(to), "");
+        }
+    }
+    let marked = case_view(&body);
+    let mut plain = marked.clone();
+    plain.acps.clear();
+    (plain, marked)
+}
+
+/// #818: the room made above a row of one tree moves no other tree to
+/// another shelf or sideways. Rows line up across a shelf, so a tree on the
+/// marked tree's shelf has its rows from that one down lower by the room,
+/// and every tree on a shelf below is lower by it as a whole; a tree on a
+/// shelf above is where it was.
+#[test]
+fn e11_room_for_one_trees_labels_moves_no_other_tree_to_another_shelf() {
+    let (before, after, pad) = BESIDE_THE_FAN;
+    let (shelves, moved) = shelf_moves(before, after, pad);
+    assert_eq!(moved, Vec::<String>::new());
+    // Setup: trees on the shelf above, beside the fan and below.
+    assert!(
+        shelves.0 > 0 && shelves.1 > 0 && shelves.2 > 0,
+        "{shelves:?}"
+    );
+}
+
+/// How many small trees go before the marked fan and after it, and how
+/// many characters longer the first's last goal is: chosen so that the
+/// room, were it counted in the trees' area, would move trees to other
+/// shelves.
+const BESIDE_THE_FAN: (usize, usize, usize) = (8, 46, 400);
+
+/// The other trees' nodes on the shelves above the fan's, on it and below
+/// it, and those that moved other than room above the fan's row moves
+/// them.
+fn shelf_moves(before: usize, after: usize, pad: usize) -> ((usize, usize, usize), Vec<String>) {
+    let (plain, marked) = trees_beside_a_marked_fan(before, after, pad);
+    let mut engine = engine();
+    let (was, now) = (engine.layout(&plain), engine.layout(&marked));
+    assert!(check(&now).is_valid(), "{:?}", check(&now));
+    let room = node(&now, "F1").shape.rect.y - node(&was, "F1").shape.rect.y;
+    assert!(room > 0.0, "setup: no room was made");
+    let fan_top = node(&was, "F0").shape.rect.centre().y;
+    let mut shelves = (0, 0, 0);
+    let mut moved = Vec::new();
+    for t in (0..before + 1 + after).filter(|&t| t != before) {
+        let root = node(&was, &format!("T{t}_0")).shape.rect.centre().y;
+        for n in 0..4 {
+            let id = format!("T{t}_{n}");
+            let (a, b) = (node(&was, &id).shape.rect, node(&now, &id).shape.rect);
+            let dy = b.y - a.y;
+            let fine = if root < fan_top - 0.5 {
+                shelves.0 += 1;
+                dy == 0.0
+            } else if root > fan_top + 0.5 {
+                shelves.2 += 1;
+                (dy - room).abs() < 0.01
+            } else {
+                shelves.1 += 1;
+                dy == 0.0 || (dy - room).abs() < 0.01
+            };
+            if a.x != b.x || !fine {
+                moved.push(format!("{id}: {a:?} -> {b:?}, room {room}"));
+            }
+        }
+    }
+    (shelves, moved)
+}
+
+/// #818: room above a row helps a point's label only if the label fits
+/// beside its line between the next lines. In the gallery's fan with
+/// labels too wide for that, no room is made and no node moves.
+#[test]
+fn e11_no_room_is_made_for_labels_too_wide_to_fit_between_the_lines() {
+    let marked = sample_view("marks-in-a-wide-fan.sacm.xmi", "en");
+    let mut wide = marked.clone();
+    for acp in &mut wide.acps {
+        acp.label = format!(
+            "{}[TheConfidenceArgumentOfTheWholeFleetOfVehicles]",
+            acp.label
+        );
+    }
+    let mut plain = marked.clone();
+    plain.acps.clear();
+    let mut engine = engine();
+    // Setup: with their own labels, room is made.
+    assert_ne!(engine.layout(&marked).nodes, engine.layout(&plain).nodes);
+    assert_eq!(engine.layout(&wide).nodes, engine.layout(&plain).nodes);
 }

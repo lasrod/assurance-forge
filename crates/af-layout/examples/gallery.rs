@@ -160,7 +160,7 @@ fn picture(
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 17] = [
+const FIXTURES: [(&str, &str, &str); 18] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -205,6 +205,11 @@ const FIXTURES: [(&str, &str, &str); 17] = [
         "marks-on-shared-lines.sacm.xmi",
         "en",
         "marks where lines run together: an assurance claim point on a line that shares a long stem, a ball's label beside a sibling line",
+    ),
+    (
+        "marks-in-a-wide-fan.sacm.xmi",
+        "en",
+        "marks in a wide fan: an assurance claim point on each of twelve lines, with room made for their labels",
     ),
     (
         "pattern.sacm.xmi",
