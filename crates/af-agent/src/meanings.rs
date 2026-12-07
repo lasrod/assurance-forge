@@ -659,7 +659,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A delete refused because XMI metadata names what it deletes (#799).
     (
         "AF-EDIT-089",
-        "XMI metadata in the file (an xmi:Add's addition, an xmi:Difference's container or an xmi:Replace's replacement) names an element the change would delete, or something it holds, and would then name nothing, so it is not made: the metadata is the file's, and is not changed.",
+        "XMI metadata in the file (an xmi:Add's addition, an xmi:Difference's container or an xmi:Replace's replacement) names an element the change would delete, or something it holds, or a value a text set would drop, and would then name nothing, so it is not made: the metadata is the file's, and is not changed.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.
@@ -689,7 +689,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EVID-007",
-        "Something in the case refers to the resource, or to something it holds, so it is not removed. Remove what refers to it first.",
+        "Something in the case refers to the resource, or to something it holds, or XMI metadata in the file names one of them, so it is not removed. Remove what refers to it first; the metadata is the file's, and is not changed.",
     ),
     (
         "AF-EVID-008",

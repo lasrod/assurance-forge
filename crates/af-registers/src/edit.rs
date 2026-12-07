@@ -18,6 +18,7 @@
 
 use std::fmt;
 
+use af_gsn::commands::Named;
 use af_gsn::view::{NodeKind, View};
 use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
 use sacm::edit::{
@@ -50,7 +51,8 @@ pub enum Refusal {
     /// The id is of no `Resource` (W52).
     NotResource,
     /// Something in the file refers to the `Resource`, or to something it
-    /// holds, so removing it would change what that says (W52).
+    /// holds, so removing it would change what that says; or XMI metadata
+    /// names one of them, which would then name nothing (W52).
     ResourceCited,
     /// The `Artifact` named is not one the evidence cites directly (W53).
     ArtifactNotCited,
@@ -363,14 +365,18 @@ fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, Batch
 /// Why the `Resource` `resource` cannot be removed (W52), or `None` when it
 /// can: AF-EVID-006 when it is no `Resource`; AF-EVID-007 when anything
 /// outside it refers to it or to what it holds, by its id or by the id of a
-/// name, content, key or location or of one of their values.
+/// name, content, key or location or of one of their values, or when XMI
+/// metadata outside it names one of those ids (#802), as the removal
+/// itself refuses ([`remove_resource`]).
 ///
-/// It reads only libSACM's index of references (`Document::referrers`, as
-/// W43 asks of a term), for the `Resource` and what it holds, so it costs
-/// what the `Resource` holds, not what the file does: the problems list asks
-/// it of every `Resource` nothing cites, each time it is rebuilt. XMI
-/// metadata naming one of those ids is not read here; the removal itself
-/// refuses it, with the same code ([`remove_resource`]).
+/// It reads libSACM's index of references (`Document::referrers`, as W43
+/// asks of a term), for the `Resource` and what it holds, and then asks
+/// libSACM whether XMI metadata names any of them, as af-gsn asks of what
+/// a command deletes ([`af_gsn::commands::named`]): libSACM reads only the
+/// metadata of the elements that hold some, so it costs what the
+/// `Resource` holds and the file's metadata, not what the file holds. The
+/// problems list asks it of every `Resource` nothing cites, each time it
+/// is rebuilt.
 pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> {
     let Some(element) = document
         .get(resource)
@@ -393,7 +399,10 @@ pub fn resource_removal(document: &Document, resource: &str) -> Option<Refusal> 
                 .iter()
                 .any(|referrer| !inside(referrer.holder()))
         });
-    cited.then_some(Refusal::ResourceCited)
+    // #802: what nothing refers to may still be named by XMI metadata,
+    // which refuses the delete too. Asked only of what the index leaves.
+    let named = || af_gsn::commands::named(document, element.id()) != Named::Not;
+    (cited || named()).then_some(Refusal::ResourceCited)
 }
 
 /// The ids an element holds that a reference can name: its own, and its
@@ -427,8 +436,8 @@ fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
 ///
 /// # Errors
 ///
-/// As [`resource_removal`] says; and AF-EVID-007 too when libSACM refuses
-/// the delete because XMI metadata outside it names an id it holds.
+/// As [`resource_removal`] says, XMI metadata naming an id it holds
+/// included (AF-EVID-007).
 pub fn remove_resource(
     document: &mut Document,
     resource: &str,

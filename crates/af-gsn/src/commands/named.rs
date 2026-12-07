@@ -1,14 +1,16 @@
 //! Whether something the diagram never shows names what a command would
-//! delete, so that libSACM would refuse the delete (issue #799).
+//! delete, so that libSACM would refuse the delete (issues #799, #802).
 //!
 //! libSACM refuses to delete an element while XMI metadata outside it names
 //! an id it holds (an `xmi:Add`'s `addition`, an `xmi:Difference`'s
 //! `container`, an `xmi:Replace`'s `replacement`), or while a reference
 //! names its name or a text of it (LIB-EDIT-026, SACM-REF-001): either would
-//! be left naming nothing. A command that deletes asks here first, with
-//! the elements its batch deletes, so that what its menu offers is what it
-//! makes; the metadata is never scrubbed, which would change the file
-//! unseen.
+//! be left naming nothing. It refuses a text set that drops values on the
+//! same ground: a `SetContent` keeps the values' ids by position, so the
+//! ids of the values beyond its new length go. A command that deletes, or
+//! shortens a text, asks here first, with what its batch deletes or sets,
+//! so that what its menu offers is what it makes; the metadata is never
+//! scrubbed, which would change the file unseen.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -24,7 +26,7 @@ use super::Refusal;
 /// What names an element, or what it holds, from outside it, that libSACM
 /// refuses its delete for whatever the references to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Named {
+pub enum Named {
     /// Nothing does: only references, which the command deals with.
     Not,
     /// XMI metadata does (`EditError::MetadataReference`).
@@ -39,7 +41,10 @@ pub(crate) enum Named {
 /// document, with every reference to them scrubbed, so that only XMI
 /// metadata or a reference to a part refuses it. An element not in the
 /// document is named by nothing.
-pub(crate) fn named(document: &Document, id: &ElementId) -> Named {
+///
+/// Public for af-registers, whose removal of a `Resource` asks it (W52,
+/// #802).
+pub fn named(document: &Document, id: &ElementId) -> Named {
     if !document.contains(id.as_str()) {
         return Named::Not;
     }
@@ -47,10 +52,16 @@ pub(crate) fn named(document: &Document, id: &ElementId) -> Named {
         .with_package_policy(PackageDeletePolicy::DeleteRecursively)
         .with_reference_policy(ReferenceDeletePolicy::ScrubReferences)
         .with_cross_package_policy(CrossPackageReferencePolicy::ApplyReferencePolicy);
-    match edit::check(document, &delete.into()) {
+    asked(document, &delete.into())
+}
+
+/// What libSACM says names an id `operation` frees: the operation asked of
+/// it, without changing the document. Only XMI metadata and a reference to
+/// a part are answered here; any other refusal is the command's to say.
+fn asked(document: &Document, operation: &Operation) -> Named {
+    match edit::check(document, operation) {
         Err(EditError::MetadataReference { .. }) => Named::ByMetadata,
         Err(EditError::PartReference { .. }) => Named::ByPart,
-        // Any other refusal is the command's to say.
         _ => Named::Not,
     }
 }
@@ -79,7 +90,32 @@ pub(crate) fn unnamed<'a>(
         .try_for_each(|id| refusal(named(document, id)))
 }
 
-/// What a command whose batch deletes an element `named` says.
+/// Refuses a change whose batch makes `operations`, each asked of the
+/// document as it is, when something the diagram never shows names an id
+/// one of them frees: the element of a `DeleteElement`, with what it
+/// holds, as [`unnamed`] asks it, and the values a `SetContent` drops
+/// (#802). A text set that drops no value frees nothing, and the other
+/// operations free nothing asked of here.
+///
+/// # Errors
+///
+/// [`Refusal::NamedByMetadata`] or [`Refusal::Entangled`], for the first
+/// operation of `operations` refused.
+pub(crate) fn unfreed<'o>(
+    document: &Document,
+    operations: impl IntoIterator<Item = &'o Operation>,
+) -> Result<(), Refusal> {
+    operations
+        .into_iter()
+        .try_for_each(|operation| match operation {
+            Operation::DeleteElement(delete) => refusal(named(document, delete.element())),
+            Operation::SetContent(_) => refusal(asked(document, operation)),
+            _ => Ok(()),
+        })
+}
+
+/// What a command whose batch deletes an element `named`, or drops a value
+/// it names, says.
 fn refusal(named: Named) -> Result<(), Refusal> {
     match named {
         Named::Not => Ok(()),

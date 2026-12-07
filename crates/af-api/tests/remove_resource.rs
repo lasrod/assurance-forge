@@ -21,6 +21,29 @@ fn opened() -> Core {
     core
 }
 
+/// The sample, with `metadata` at the top of the file, under `xmi:XMI`.
+fn opened_with(metadata: &str) -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/problems-registers.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text =
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let body = text
+        .find("?>")
+        .map_or(text.as_str(), |at| &text[at + 2..])
+        .trim_start();
+    let wrapped = format!(
+        r#"<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001">{metadata}{body}</xmi:XMI>"#
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(wrapped.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
 fn uncited(core: &mut Core) -> Vec<Problem> {
     core.problems()
         .unwrap_or_else(|| panic!("problems"))
@@ -188,4 +211,37 @@ fn w52_a_proposal_removing_a_cited_resource_is_refused_with_the_rules_code() {
         said.contains("AF-EVID-007: Something in the case refers to the resource"),
         "{said}"
     );
+}
+
+#[test]
+fn w52_a_resource_xmi_metadata_names_is_offered_refused_as_its_removal_is() {
+    // #802: the repair the problem list offers says what the removal says.
+    let mut core = opened_with(r#"<xmi:Add addition="RES_old"/>"#);
+    let offered: Vec<ProblemRepair> = uncited(&mut core)
+        .into_iter()
+        .flat_map(|problem| problem.repairs)
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ProblemRepair::RemoveResource {
+                resource: "RES_old".to_owned(),
+                refusal: Some("AF-EVID-007".to_owned()),
+            },
+            ProblemRepair::RemoveResource {
+                resource: "RES_unnamed".to_owned(),
+                refusal: None,
+            },
+        ]
+    );
+    let revision = core.revision();
+    assert!(matches!(
+        core.remove_resource("RES_old", revision),
+        EditResult::Refused { code } if code == "AF-EVID-007"
+    ));
+    assert_eq!(core.revision(), revision);
+    assert!(matches!(
+        core.remove_resource("RES_unnamed", revision),
+        EditResult::Applied { .. }
+    ));
 }
