@@ -153,7 +153,7 @@ record on its local agent bridge and MCP companion, and its live tests):
 **Status: decided by the user on 7 December 2026**, with the
 recommendations below accepted as proposed (AD1 to AD6). The build's
 steps 1 to 3 are built (7 December 2026); step 4 is done, the issue filed
-as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) once the user approved its text; step 5 waits on a live run. "Before the build"
+as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) once the user approved its text; step 5, the live run, is done (8 December 2026), with two adjustments put to the user. "Before the build"
 says what the build replaced. The user's condition: "later on we need to do proper testing to
 see if anything needs further adjustments": the build's last step is a
 live review that checks it.
@@ -334,7 +334,17 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
    was run. It checks that the agent reads a description with `element`,
    follows the `description` mark, and stops at AF-REVIEW-040 without filing
    on the description, or on its line's ends in its place. Where it does
-   not, AD1 to AD4 are adjusted.
+   not, AD1 to AD4 are adjusted. Done on 8 December 2026
+   ([its record](../testing/live-review.md#an-acps-description-8-december-2026-847)),
+   three sessions on `acps.sacm.xmi`, one with the description selected in
+   a stand-in for the application. The agent followed the mark and read
+   the description with `element` where a mark led it, and filed nothing on
+   it or in its place. It did not read the text after AF-REVIEW-040, and one
+   pass reviewer of the goal above took the text as support and found
+   nothing where another node's reviewer, not reading it, filed the same
+   doubt. AD1 to AD4 are unchanged; the record proposes two adjustments, to
+   the skill and to what a reviewer is told a description is, for the user
+   to decide.
 
 ## The steps
 
