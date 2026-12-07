@@ -53,10 +53,15 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   // rendering, so the fit below never sees the old view.
   const file = diagram ? `${opened} ${diagram.package ?? ''}${diagram.architecture ? ' architecture' : ''}` : null;
   const [viewFor, setViewFor] = useState<string | null>(file);
+  // An element selected and to be shown before its diagram's view is made
+  // (a module opened with an element selected in it, #811): brought into
+  // view once the fit is made, if the fit does not show it whole.
+  const [toShow, setToShow] = useState<string | null>(null);
   if (viewFor !== file) {
     setViewFor(file);
     setViewport(null);
     setSelected(null);
+    setToShow(null);
   }
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -76,6 +81,7 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   const moveView = useCallback((next: Viewport | ((view: Viewport | null) => Viewport | null)) => {
     fitted.current = false;
     shown.current = null;
+    setToShow(null);
     setViewport(next);
   }, []);
 
@@ -113,10 +119,28 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
     }
   }, [viewport, diagram, centreSize]);
 
+  // Then an element selected before the fit was made is brought into view,
+  // no further than it must be, as selectAndShow does on a view that exists;
+  // the view stays the fit when that shows it whole. Not if another is
+  // selected since.
+  useLayoutEffect(() => {
+    if (toShow === null || !viewport || !diagram || centreSize.width <= 0 || centreSize.height <= 0) return;
+    setToShow(null);
+    const bounds = toShow === selected ? boundsOf(diagram.diagram, toShow) : null;
+    if (!bounds) return;
+    const shownView = reveal(viewport, bounds, centreSize.width, centreSize.height);
+    if (shownView !== viewport) {
+      fitted.current = false;
+      setViewport(shownView);
+    }
+    shown.current = toShow;
+  }, [toShow, viewport, diagram, centreSize, selected]);
+
   const fitAll = () => {
     if (!diagram) return;
     fitted.current = true;
     shown.current = null;
+    setToShow(null);
     setViewport(fit(diagram.diagram.bounds, centreSize.width, centreSize.height));
   };
   const zoomBy = (factor: number) => moveView((view) => view && zoomAbout(view, factor, centreSize.width / 2, centreSize.height / 2));
@@ -124,11 +148,17 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   // Moved no further than brings it in, as an edit's node is: a node
   // centred pushed the rest of a small diagram off the canvas (decided
   // 7 December 2026). A view that shows it already stays as it is, and is
-  // still a fit if it was one. The move is made on the latest view.
+  // still a fit if it was one. The move is made on the latest view. With no
+  // view yet (a diagram just shown, its fit not made), once the fit is made.
   const selectAndShow = (id: string) => {
     setSelected(id);
     const bounds = diagram ? boundsOf(diagram.diagram, id) : null;
-    if (!bounds || !viewport || centreSize.width <= 0 || centreSize.height <= 0) return;
+    if (!bounds) return;
+    if (!viewport || centreSize.width <= 0 || centreSize.height <= 0) {
+      setToShow(id);
+      return;
+    }
+    setToShow(null);
     const { width, height } = centreSize;
     if (reveal(viewport, bounds, width, height) !== viewport) moveView((view) => view && reveal(view, bounds, width, height));
     shown.current = id;

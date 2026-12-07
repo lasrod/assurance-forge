@@ -1,0 +1,560 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_modular_large">
+  <name content="ModularLarge" />
+  <!-- Written by make_large_module.py. The sensing module is too wide to fit whole on the canvas at the 10% least zoom. -->
+  <argumentPackage xmi:id="pkg_sensing">
+    <name content="Sensing" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G0">
+      <name content="SensingSafe" />
+      <taggedValue xmi:id="tv_s_G0"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G0" /></content></taggedValue>
+      <description xmi:id="d_s_G0"><content><value lang="en" content="Every sensing channel is adequate for braking." /><value lang="ja" content="すべての検知チャネルは制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s_S1">
+      <name content="ByChannel" />
+      <taggedValue xmi:id="tv_s_S1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="S1" /></content></taggedValue>
+      <description xmi:id="d_s_S1"><content><value lang="en" content="Argument over each sensing channel." /><value lang="ja" content="各検知チャネルについての論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G1">
+      <name content="WheelSpeedSensed" />
+      <taggedValue xmi:id="tv_s_G1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G1" /></content></taggedValue>
+      <description xmi:id="d_s_G1"><content><value lang="en" content="Wheel speed is sensed accurately enough for braking." /><value lang="ja" content="車輪速度は、制動に十分な精度で検知される。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="s_Sn1">
+      <name content="SensorTests" />
+      <taggedValue xmi:id="tv_s_Sn1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn1" /></content></taggedValue>
+      <description xmi:id="d_s_Sn1"><content><value lang="en" content="Wheel speed sensor test report." /><value lang="ja" content="車輪速センサーの試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G101" assertionDeclaration="needsSupport">
+      <name content="Channel1Adequate" />
+      <taggedValue xmi:id="tv_s_G101"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G101" /></content></taggedValue>
+      <description xmi:id="d_s_G101"><content><value lang="en" content="Sensing channel 1 is adequate for braking." /><value lang="ja" content="検知チャネル 1 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G102" assertionDeclaration="needsSupport">
+      <name content="Channel2Adequate" />
+      <taggedValue xmi:id="tv_s_G102"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G102" /></content></taggedValue>
+      <description xmi:id="d_s_G102"><content><value lang="en" content="Sensing channel 2 is adequate for braking." /><value lang="ja" content="検知チャネル 2 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G103" assertionDeclaration="needsSupport">
+      <name content="Channel3Adequate" />
+      <taggedValue xmi:id="tv_s_G103"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G103" /></content></taggedValue>
+      <description xmi:id="d_s_G103"><content><value lang="en" content="Sensing channel 3 is adequate for braking." /><value lang="ja" content="検知チャネル 3 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G104" assertionDeclaration="needsSupport">
+      <name content="Channel4Adequate" />
+      <taggedValue xmi:id="tv_s_G104"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G104" /></content></taggedValue>
+      <description xmi:id="d_s_G104"><content><value lang="en" content="Sensing channel 4 is adequate for braking." /><value lang="ja" content="検知チャネル 4 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G105" assertionDeclaration="needsSupport">
+      <name content="Channel5Adequate" />
+      <taggedValue xmi:id="tv_s_G105"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G105" /></content></taggedValue>
+      <description xmi:id="d_s_G105"><content><value lang="en" content="Sensing channel 5 is adequate for braking." /><value lang="ja" content="検知チャネル 5 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G106" assertionDeclaration="needsSupport">
+      <name content="Channel6Adequate" />
+      <taggedValue xmi:id="tv_s_G106"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G106" /></content></taggedValue>
+      <description xmi:id="d_s_G106"><content><value lang="en" content="Sensing channel 6 is adequate for braking." /><value lang="ja" content="検知チャネル 6 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G107" assertionDeclaration="needsSupport">
+      <name content="Channel7Adequate" />
+      <taggedValue xmi:id="tv_s_G107"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G107" /></content></taggedValue>
+      <description xmi:id="d_s_G107"><content><value lang="en" content="Sensing channel 7 is adequate for braking." /><value lang="ja" content="検知チャネル 7 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G108" assertionDeclaration="needsSupport">
+      <name content="Channel8Adequate" />
+      <taggedValue xmi:id="tv_s_G108"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G108" /></content></taggedValue>
+      <description xmi:id="d_s_G108"><content><value lang="en" content="Sensing channel 8 is adequate for braking." /><value lang="ja" content="検知チャネル 8 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G109" assertionDeclaration="needsSupport">
+      <name content="Channel9Adequate" />
+      <taggedValue xmi:id="tv_s_G109"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G109" /></content></taggedValue>
+      <description xmi:id="d_s_G109"><content><value lang="en" content="Sensing channel 9 is adequate for braking." /><value lang="ja" content="検知チャネル 9 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G110" assertionDeclaration="needsSupport">
+      <name content="Channel10Adequate" />
+      <taggedValue xmi:id="tv_s_G110"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G110" /></content></taggedValue>
+      <description xmi:id="d_s_G110"><content><value lang="en" content="Sensing channel 10 is adequate for braking." /><value lang="ja" content="検知チャネル 10 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G111" assertionDeclaration="needsSupport">
+      <name content="Channel11Adequate" />
+      <taggedValue xmi:id="tv_s_G111"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G111" /></content></taggedValue>
+      <description xmi:id="d_s_G111"><content><value lang="en" content="Sensing channel 11 is adequate for braking." /><value lang="ja" content="検知チャネル 11 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G112" assertionDeclaration="needsSupport">
+      <name content="Channel12Adequate" />
+      <taggedValue xmi:id="tv_s_G112"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G112" /></content></taggedValue>
+      <description xmi:id="d_s_G112"><content><value lang="en" content="Sensing channel 12 is adequate for braking." /><value lang="ja" content="検知チャネル 12 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G113" assertionDeclaration="needsSupport">
+      <name content="Channel13Adequate" />
+      <taggedValue xmi:id="tv_s_G113"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G113" /></content></taggedValue>
+      <description xmi:id="d_s_G113"><content><value lang="en" content="Sensing channel 13 is adequate for braking." /><value lang="ja" content="検知チャネル 13 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G114" assertionDeclaration="needsSupport">
+      <name content="Channel14Adequate" />
+      <taggedValue xmi:id="tv_s_G114"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G114" /></content></taggedValue>
+      <description xmi:id="d_s_G114"><content><value lang="en" content="Sensing channel 14 is adequate for braking." /><value lang="ja" content="検知チャネル 14 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G115" assertionDeclaration="needsSupport">
+      <name content="Channel15Adequate" />
+      <taggedValue xmi:id="tv_s_G115"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G115" /></content></taggedValue>
+      <description xmi:id="d_s_G115"><content><value lang="en" content="Sensing channel 15 is adequate for braking." /><value lang="ja" content="検知チャネル 15 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G116" assertionDeclaration="needsSupport">
+      <name content="Channel16Adequate" />
+      <taggedValue xmi:id="tv_s_G116"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G116" /></content></taggedValue>
+      <description xmi:id="d_s_G116"><content><value lang="en" content="Sensing channel 16 is adequate for braking." /><value lang="ja" content="検知チャネル 16 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G117" assertionDeclaration="needsSupport">
+      <name content="Channel17Adequate" />
+      <taggedValue xmi:id="tv_s_G117"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G117" /></content></taggedValue>
+      <description xmi:id="d_s_G117"><content><value lang="en" content="Sensing channel 17 is adequate for braking." /><value lang="ja" content="検知チャネル 17 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G118" assertionDeclaration="needsSupport">
+      <name content="Channel18Adequate" />
+      <taggedValue xmi:id="tv_s_G118"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G118" /></content></taggedValue>
+      <description xmi:id="d_s_G118"><content><value lang="en" content="Sensing channel 18 is adequate for braking." /><value lang="ja" content="検知チャネル 18 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G119" assertionDeclaration="needsSupport">
+      <name content="Channel19Adequate" />
+      <taggedValue xmi:id="tv_s_G119"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G119" /></content></taggedValue>
+      <description xmi:id="d_s_G119"><content><value lang="en" content="Sensing channel 19 is adequate for braking." /><value lang="ja" content="検知チャネル 19 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G120" assertionDeclaration="needsSupport">
+      <name content="Channel20Adequate" />
+      <taggedValue xmi:id="tv_s_G120"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G120" /></content></taggedValue>
+      <description xmi:id="d_s_G120"><content><value lang="en" content="Sensing channel 20 is adequate for braking." /><value lang="ja" content="検知チャネル 20 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G121" assertionDeclaration="needsSupport">
+      <name content="Channel21Adequate" />
+      <taggedValue xmi:id="tv_s_G121"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G121" /></content></taggedValue>
+      <description xmi:id="d_s_G121"><content><value lang="en" content="Sensing channel 21 is adequate for braking." /><value lang="ja" content="検知チャネル 21 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G122" assertionDeclaration="needsSupport">
+      <name content="Channel22Adequate" />
+      <taggedValue xmi:id="tv_s_G122"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G122" /></content></taggedValue>
+      <description xmi:id="d_s_G122"><content><value lang="en" content="Sensing channel 22 is adequate for braking." /><value lang="ja" content="検知チャネル 22 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G123" assertionDeclaration="needsSupport">
+      <name content="Channel23Adequate" />
+      <taggedValue xmi:id="tv_s_G123"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G123" /></content></taggedValue>
+      <description xmi:id="d_s_G123"><content><value lang="en" content="Sensing channel 23 is adequate for braking." /><value lang="ja" content="検知チャネル 23 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G124" assertionDeclaration="needsSupport">
+      <name content="Channel24Adequate" />
+      <taggedValue xmi:id="tv_s_G124"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G124" /></content></taggedValue>
+      <description xmi:id="d_s_G124"><content><value lang="en" content="Sensing channel 24 is adequate for braking." /><value lang="ja" content="検知チャネル 24 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G125" assertionDeclaration="needsSupport">
+      <name content="Channel25Adequate" />
+      <taggedValue xmi:id="tv_s_G125"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G125" /></content></taggedValue>
+      <description xmi:id="d_s_G125"><content><value lang="en" content="Sensing channel 25 is adequate for braking." /><value lang="ja" content="検知チャネル 25 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G126" assertionDeclaration="needsSupport">
+      <name content="Channel26Adequate" />
+      <taggedValue xmi:id="tv_s_G126"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G126" /></content></taggedValue>
+      <description xmi:id="d_s_G126"><content><value lang="en" content="Sensing channel 26 is adequate for braking." /><value lang="ja" content="検知チャネル 26 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G127" assertionDeclaration="needsSupport">
+      <name content="Channel27Adequate" />
+      <taggedValue xmi:id="tv_s_G127"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G127" /></content></taggedValue>
+      <description xmi:id="d_s_G127"><content><value lang="en" content="Sensing channel 27 is adequate for braking." /><value lang="ja" content="検知チャネル 27 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G128" assertionDeclaration="needsSupport">
+      <name content="Channel28Adequate" />
+      <taggedValue xmi:id="tv_s_G128"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G128" /></content></taggedValue>
+      <description xmi:id="d_s_G128"><content><value lang="en" content="Sensing channel 28 is adequate for braking." /><value lang="ja" content="検知チャネル 28 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G129" assertionDeclaration="needsSupport">
+      <name content="Channel29Adequate" />
+      <taggedValue xmi:id="tv_s_G129"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G129" /></content></taggedValue>
+      <description xmi:id="d_s_G129"><content><value lang="en" content="Sensing channel 29 is adequate for braking." /><value lang="ja" content="検知チャネル 29 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G130" assertionDeclaration="needsSupport">
+      <name content="Channel30Adequate" />
+      <taggedValue xmi:id="tv_s_G130"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G130" /></content></taggedValue>
+      <description xmi:id="d_s_G130"><content><value lang="en" content="Sensing channel 30 is adequate for braking." /><value lang="ja" content="検知チャネル 30 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G131" assertionDeclaration="needsSupport">
+      <name content="Channel31Adequate" />
+      <taggedValue xmi:id="tv_s_G131"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G131" /></content></taggedValue>
+      <description xmi:id="d_s_G131"><content><value lang="en" content="Sensing channel 31 is adequate for braking." /><value lang="ja" content="検知チャネル 31 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G132" assertionDeclaration="needsSupport">
+      <name content="Channel32Adequate" />
+      <taggedValue xmi:id="tv_s_G132"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G132" /></content></taggedValue>
+      <description xmi:id="d_s_G132"><content><value lang="en" content="Sensing channel 32 is adequate for braking." /><value lang="ja" content="検知チャネル 32 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G133" assertionDeclaration="needsSupport">
+      <name content="Channel33Adequate" />
+      <taggedValue xmi:id="tv_s_G133"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G133" /></content></taggedValue>
+      <description xmi:id="d_s_G133"><content><value lang="en" content="Sensing channel 33 is adequate for braking." /><value lang="ja" content="検知チャネル 33 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G134" assertionDeclaration="needsSupport">
+      <name content="Channel34Adequate" />
+      <taggedValue xmi:id="tv_s_G134"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G134" /></content></taggedValue>
+      <description xmi:id="d_s_G134"><content><value lang="en" content="Sensing channel 34 is adequate for braking." /><value lang="ja" content="検知チャネル 34 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G135" assertionDeclaration="needsSupport">
+      <name content="Channel35Adequate" />
+      <taggedValue xmi:id="tv_s_G135"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G135" /></content></taggedValue>
+      <description xmi:id="d_s_G135"><content><value lang="en" content="Sensing channel 35 is adequate for braking." /><value lang="ja" content="検知チャネル 35 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G136" assertionDeclaration="needsSupport">
+      <name content="Channel36Adequate" />
+      <taggedValue xmi:id="tv_s_G136"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G136" /></content></taggedValue>
+      <description xmi:id="d_s_G136"><content><value lang="en" content="Sensing channel 36 is adequate for braking." /><value lang="ja" content="検知チャネル 36 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G137" assertionDeclaration="needsSupport">
+      <name content="Channel37Adequate" />
+      <taggedValue xmi:id="tv_s_G137"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G137" /></content></taggedValue>
+      <description xmi:id="d_s_G137"><content><value lang="en" content="Sensing channel 37 is adequate for braking." /><value lang="ja" content="検知チャネル 37 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G138" assertionDeclaration="needsSupport">
+      <name content="Channel38Adequate" />
+      <taggedValue xmi:id="tv_s_G138"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G138" /></content></taggedValue>
+      <description xmi:id="d_s_G138"><content><value lang="en" content="Sensing channel 38 is adequate for braking." /><value lang="ja" content="検知チャネル 38 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G139" assertionDeclaration="needsSupport">
+      <name content="Channel39Adequate" />
+      <taggedValue xmi:id="tv_s_G139"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G139" /></content></taggedValue>
+      <description xmi:id="d_s_G139"><content><value lang="en" content="Sensing channel 39 is adequate for braking." /><value lang="ja" content="検知チャネル 39 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G140" assertionDeclaration="needsSupport">
+      <name content="Channel40Adequate" />
+      <taggedValue xmi:id="tv_s_G140"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G140" /></content></taggedValue>
+      <description xmi:id="d_s_G140"><content><value lang="en" content="Sensing channel 40 is adequate for braking." /><value lang="ja" content="検知チャネル 40 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G141" assertionDeclaration="needsSupport">
+      <name content="Channel41Adequate" />
+      <taggedValue xmi:id="tv_s_G141"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G141" /></content></taggedValue>
+      <description xmi:id="d_s_G141"><content><value lang="en" content="Sensing channel 41 is adequate for braking." /><value lang="ja" content="検知チャネル 41 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G142" assertionDeclaration="needsSupport">
+      <name content="Channel42Adequate" />
+      <taggedValue xmi:id="tv_s_G142"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G142" /></content></taggedValue>
+      <description xmi:id="d_s_G142"><content><value lang="en" content="Sensing channel 42 is adequate for braking." /><value lang="ja" content="検知チャネル 42 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G143" assertionDeclaration="needsSupport">
+      <name content="Channel43Adequate" />
+      <taggedValue xmi:id="tv_s_G143"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G143" /></content></taggedValue>
+      <description xmi:id="d_s_G143"><content><value lang="en" content="Sensing channel 43 is adequate for braking." /><value lang="ja" content="検知チャネル 43 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G144" assertionDeclaration="needsSupport">
+      <name content="Channel44Adequate" />
+      <taggedValue xmi:id="tv_s_G144"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G144" /></content></taggedValue>
+      <description xmi:id="d_s_G144"><content><value lang="en" content="Sensing channel 44 is adequate for braking." /><value lang="ja" content="検知チャネル 44 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G145" assertionDeclaration="needsSupport">
+      <name content="Channel45Adequate" />
+      <taggedValue xmi:id="tv_s_G145"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G145" /></content></taggedValue>
+      <description xmi:id="d_s_G145"><content><value lang="en" content="Sensing channel 45 is adequate for braking." /><value lang="ja" content="検知チャネル 45 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G146" assertionDeclaration="needsSupport">
+      <name content="Channel46Adequate" />
+      <taggedValue xmi:id="tv_s_G146"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G146" /></content></taggedValue>
+      <description xmi:id="d_s_G146"><content><value lang="en" content="Sensing channel 46 is adequate for braking." /><value lang="ja" content="検知チャネル 46 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G147" assertionDeclaration="needsSupport">
+      <name content="Channel47Adequate" />
+      <taggedValue xmi:id="tv_s_G147"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G147" /></content></taggedValue>
+      <description xmi:id="d_s_G147"><content><value lang="en" content="Sensing channel 47 is adequate for braking." /><value lang="ja" content="検知チャネル 47 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G148" assertionDeclaration="needsSupport">
+      <name content="Channel48Adequate" />
+      <taggedValue xmi:id="tv_s_G148"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G148" /></content></taggedValue>
+      <description xmi:id="d_s_G148"><content><value lang="en" content="Sensing channel 48 is adequate for braking." /><value lang="ja" content="検知チャネル 48 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G149" assertionDeclaration="needsSupport">
+      <name content="Channel49Adequate" />
+      <taggedValue xmi:id="tv_s_G149"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G149" /></content></taggedValue>
+      <description xmi:id="d_s_G149"><content><value lang="en" content="Sensing channel 49 is adequate for braking." /><value lang="ja" content="検知チャネル 49 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G150" assertionDeclaration="needsSupport">
+      <name content="Channel50Adequate" />
+      <taggedValue xmi:id="tv_s_G150"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G150" /></content></taggedValue>
+      <description xmi:id="d_s_G150"><content><value lang="en" content="Sensing channel 50 is adequate for braking." /><value lang="ja" content="検知チャネル 50 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G151" assertionDeclaration="needsSupport">
+      <name content="Channel51Adequate" />
+      <taggedValue xmi:id="tv_s_G151"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G151" /></content></taggedValue>
+      <description xmi:id="d_s_G151"><content><value lang="en" content="Sensing channel 51 is adequate for braking." /><value lang="ja" content="検知チャネル 51 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G152" assertionDeclaration="needsSupport">
+      <name content="Channel52Adequate" />
+      <taggedValue xmi:id="tv_s_G152"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G152" /></content></taggedValue>
+      <description xmi:id="d_s_G152"><content><value lang="en" content="Sensing channel 52 is adequate for braking." /><value lang="ja" content="検知チャネル 52 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G153" assertionDeclaration="needsSupport">
+      <name content="Channel53Adequate" />
+      <taggedValue xmi:id="tv_s_G153"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G153" /></content></taggedValue>
+      <description xmi:id="d_s_G153"><content><value lang="en" content="Sensing channel 53 is adequate for braking." /><value lang="ja" content="検知チャネル 53 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G154" assertionDeclaration="needsSupport">
+      <name content="Channel54Adequate" />
+      <taggedValue xmi:id="tv_s_G154"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G154" /></content></taggedValue>
+      <description xmi:id="d_s_G154"><content><value lang="en" content="Sensing channel 54 is adequate for braking." /><value lang="ja" content="検知チャネル 54 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G155" assertionDeclaration="needsSupport">
+      <name content="Channel55Adequate" />
+      <taggedValue xmi:id="tv_s_G155"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G155" /></content></taggedValue>
+      <description xmi:id="d_s_G155"><content><value lang="en" content="Sensing channel 55 is adequate for braking." /><value lang="ja" content="検知チャネル 55 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G156" assertionDeclaration="needsSupport">
+      <name content="Channel56Adequate" />
+      <taggedValue xmi:id="tv_s_G156"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G156" /></content></taggedValue>
+      <description xmi:id="d_s_G156"><content><value lang="en" content="Sensing channel 56 is adequate for braking." /><value lang="ja" content="検知チャネル 56 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G157" assertionDeclaration="needsSupport">
+      <name content="Channel57Adequate" />
+      <taggedValue xmi:id="tv_s_G157"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G157" /></content></taggedValue>
+      <description xmi:id="d_s_G157"><content><value lang="en" content="Sensing channel 57 is adequate for braking." /><value lang="ja" content="検知チャネル 57 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G158" assertionDeclaration="needsSupport">
+      <name content="Channel58Adequate" />
+      <taggedValue xmi:id="tv_s_G158"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G158" /></content></taggedValue>
+      <description xmi:id="d_s_G158"><content><value lang="en" content="Sensing channel 58 is adequate for braking." /><value lang="ja" content="検知チャネル 58 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G159" assertionDeclaration="needsSupport">
+      <name content="Channel59Adequate" />
+      <taggedValue xmi:id="tv_s_G159"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G159" /></content></taggedValue>
+      <description xmi:id="d_s_G159"><content><value lang="en" content="Sensing channel 59 is adequate for braking." /><value lang="ja" content="検知チャネル 59 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G160" assertionDeclaration="needsSupport">
+      <name content="Channel60Adequate" />
+      <taggedValue xmi:id="tv_s_G160"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G160" /></content></taggedValue>
+      <description xmi:id="d_s_G160"><content><value lang="en" content="Sensing channel 60 is adequate for braking." /><value lang="ja" content="検知チャネル 60 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G161" assertionDeclaration="needsSupport">
+      <name content="Channel61Adequate" />
+      <taggedValue xmi:id="tv_s_G161"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G161" /></content></taggedValue>
+      <description xmi:id="d_s_G161"><content><value lang="en" content="Sensing channel 61 is adequate for braking." /><value lang="ja" content="検知チャネル 61 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G162" assertionDeclaration="needsSupport">
+      <name content="Channel62Adequate" />
+      <taggedValue xmi:id="tv_s_G162"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G162" /></content></taggedValue>
+      <description xmi:id="d_s_G162"><content><value lang="en" content="Sensing channel 62 is adequate for braking." /><value lang="ja" content="検知チャネル 62 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G163" assertionDeclaration="needsSupport">
+      <name content="Channel63Adequate" />
+      <taggedValue xmi:id="tv_s_G163"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G163" /></content></taggedValue>
+      <description xmi:id="d_s_G163"><content><value lang="en" content="Sensing channel 63 is adequate for braking." /><value lang="ja" content="検知チャネル 63 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G164" assertionDeclaration="needsSupport">
+      <name content="Channel64Adequate" />
+      <taggedValue xmi:id="tv_s_G164"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G164" /></content></taggedValue>
+      <description xmi:id="d_s_G164"><content><value lang="en" content="Sensing channel 64 is adequate for braking." /><value lang="ja" content="検知チャネル 64 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G165" assertionDeclaration="needsSupport">
+      <name content="Channel65Adequate" />
+      <taggedValue xmi:id="tv_s_G165"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G165" /></content></taggedValue>
+      <description xmi:id="d_s_G165"><content><value lang="en" content="Sensing channel 65 is adequate for braking." /><value lang="ja" content="検知チャネル 65 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G166" assertionDeclaration="needsSupport">
+      <name content="Channel66Adequate" />
+      <taggedValue xmi:id="tv_s_G166"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G166" /></content></taggedValue>
+      <description xmi:id="d_s_G166"><content><value lang="en" content="Sensing channel 66 is adequate for braking." /><value lang="ja" content="検知チャネル 66 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G167" assertionDeclaration="needsSupport">
+      <name content="Channel67Adequate" />
+      <taggedValue xmi:id="tv_s_G167"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G167" /></content></taggedValue>
+      <description xmi:id="d_s_G167"><content><value lang="en" content="Sensing channel 67 is adequate for braking." /><value lang="ja" content="検知チャネル 67 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G168" assertionDeclaration="needsSupport">
+      <name content="Channel68Adequate" />
+      <taggedValue xmi:id="tv_s_G168"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G168" /></content></taggedValue>
+      <description xmi:id="d_s_G168"><content><value lang="en" content="Sensing channel 68 is adequate for braking." /><value lang="ja" content="検知チャネル 68 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G169" assertionDeclaration="needsSupport">
+      <name content="Channel69Adequate" />
+      <taggedValue xmi:id="tv_s_G169"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G169" /></content></taggedValue>
+      <description xmi:id="d_s_G169"><content><value lang="en" content="Sensing channel 69 is adequate for braking." /><value lang="ja" content="検知チャネル 69 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G170" assertionDeclaration="needsSupport">
+      <name content="Channel70Adequate" />
+      <taggedValue xmi:id="tv_s_G170"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G170" /></content></taggedValue>
+      <description xmi:id="d_s_G170"><content><value lang="en" content="Sensing channel 70 is adequate for braking." /><value lang="ja" content="検知チャネル 70 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G171" assertionDeclaration="needsSupport">
+      <name content="Channel71Adequate" />
+      <taggedValue xmi:id="tv_s_G171"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G171" /></content></taggedValue>
+      <description xmi:id="d_s_G171"><content><value lang="en" content="Sensing channel 71 is adequate for braking." /><value lang="ja" content="検知チャネル 71 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G172" assertionDeclaration="needsSupport">
+      <name content="Channel72Adequate" />
+      <taggedValue xmi:id="tv_s_G172"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G172" /></content></taggedValue>
+      <description xmi:id="d_s_G172"><content><value lang="en" content="Sensing channel 72 is adequate for braking." /><value lang="ja" content="検知チャネル 72 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G173" assertionDeclaration="needsSupport">
+      <name content="Channel73Adequate" />
+      <taggedValue xmi:id="tv_s_G173"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G173" /></content></taggedValue>
+      <description xmi:id="d_s_G173"><content><value lang="en" content="Sensing channel 73 is adequate for braking." /><value lang="ja" content="検知チャネル 73 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G174" assertionDeclaration="needsSupport">
+      <name content="Channel74Adequate" />
+      <taggedValue xmi:id="tv_s_G174"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G174" /></content></taggedValue>
+      <description xmi:id="d_s_G174"><content><value lang="en" content="Sensing channel 74 is adequate for braking." /><value lang="ja" content="検知チャネル 74 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G175" assertionDeclaration="needsSupport">
+      <name content="Channel75Adequate" />
+      <taggedValue xmi:id="tv_s_G175"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G175" /></content></taggedValue>
+      <description xmi:id="d_s_G175"><content><value lang="en" content="Sensing channel 75 is adequate for braking." /><value lang="ja" content="検知チャネル 75 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G176" assertionDeclaration="needsSupport">
+      <name content="Channel76Adequate" />
+      <taggedValue xmi:id="tv_s_G176"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G176" /></content></taggedValue>
+      <description xmi:id="d_s_G176"><content><value lang="en" content="Sensing channel 76 is adequate for braking." /><value lang="ja" content="検知チャネル 76 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G177" assertionDeclaration="needsSupport">
+      <name content="Channel77Adequate" />
+      <taggedValue xmi:id="tv_s_G177"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G177" /></content></taggedValue>
+      <description xmi:id="d_s_G177"><content><value lang="en" content="Sensing channel 77 is adequate for braking." /><value lang="ja" content="検知チャネル 77 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G178" assertionDeclaration="needsSupport">
+      <name content="Channel78Adequate" />
+      <taggedValue xmi:id="tv_s_G178"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G178" /></content></taggedValue>
+      <description xmi:id="d_s_G178"><content><value lang="en" content="Sensing channel 78 is adequate for braking." /><value lang="ja" content="検知チャネル 78 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G179" assertionDeclaration="needsSupport">
+      <name content="Channel79Adequate" />
+      <taggedValue xmi:id="tv_s_G179"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G179" /></content></taggedValue>
+      <description xmi:id="d_s_G179"><content><value lang="en" content="Sensing channel 79 is adequate for braking." /><value lang="ja" content="検知チャネル 79 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G180" assertionDeclaration="needsSupport">
+      <name content="Channel80Adequate" />
+      <taggedValue xmi:id="tv_s_G180"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G180" /></content></taggedValue>
+      <description xmi:id="d_s_G180"><content><value lang="en" content="Sensing channel 80 is adequate for braking." /><value lang="ja" content="検知チャネル 80 は制動に十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="s_Sn101">
+      <name content="Channel1Tests" />
+      <taggedValue xmi:id="tv_s_Sn101"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn101" /></content></taggedValue>
+      <description xmi:id="d_s_Sn101"><content><value lang="en" content="Channel 1 test report." /><value lang="ja" content="チャネル 1 の試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_G2">
+      <name content="SensorLoadsSafe" />
+      <taggedValue xmi:id="tv_s_G2"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G2" /></content></taggedValue>
+      <description xmi:id="d_s_G2"><content><value lang="en" content="The sensors withstand the braking loads." /><value lang="ja" content="センサーは制動時の荷重に耐える。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="s_away_braking" isCitation="true" citedElement="api_b_G1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="s_away_market" isCitation="true" citedElement="api_v_C1">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="s_inf_channels" source="s_G1 s_G101 s_G102 s_G103 s_G104 s_G105 s_G106 s_G107 s_G108 s_G109 s_G110 s_G111 s_G112 s_G113 s_G114 s_G115 s_G116 s_G117 s_G118 s_G119 s_G120 s_G121 s_G122 s_G123 s_G124 s_G125 s_G126 s_G127 s_G128 s_G129 s_G130 s_G131 s_G132 s_G133 s_G134 s_G135 s_G136 s_G137 s_G138 s_G139 s_G140 s_G141 s_G142 s_G143 s_G144 s_G145 s_G146 s_G147 s_G148 s_G149 s_G150 s_G151 s_G152 s_G153 s_G154 s_G155 s_G156 s_G157 s_G158 s_G159 s_G160 s_G161 s_G162 s_G163 s_G164 s_G165 s_G166 s_G167 s_G168 s_G169 s_G170 s_G171 s_G172 s_G173 s_G174 s_G175 s_G176 s_G177 s_G178 s_G179 s_G180" target="s_G0" reasoning="s_S1">
+      <name content="s_inf_channels" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="s_ev_tests" source="s_Sn1" target="s_G1">
+      <name content="s_ev_tests" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="s_ev_first" source="s_Sn101" target="s_G101">
+      <name content="s_ev_first" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="s_inf_loads" source="s_away_braking" target="s_G2">
+      <name content="s_inf_loads" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="s_ctx_last" source="s_away_market" target="s_G180">
+      <name content="s_ctx_last" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_sensing" implements="pkg_sensing">
+      <name content="SensingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_s_G1" isCitation="true" citedElement="s_G1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_s_last" isCitation="true" citedElement="s_G180" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G1">
+      <name content="VehicleSafe" />
+      <taggedValue xmi:id="tv_v_G1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G1" /></content></taggedValue>
+      <description xmi:id="d_v_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="v_S1">
+      <name content="ByFunction" />
+      <taggedValue xmi:id="tv_v_S1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="S1" /></content></taggedValue>
+      <description xmi:id="d_v_S1"><content><value lang="en" content="Argument over each vehicle function." /><value lang="ja" content="車両の各機能についての論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G2">
+      <name content="BrakingSafe" />
+      <taggedValue xmi:id="tv_v_G2"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G2" /></content></taggedValue>
+      <description xmi:id="d_v_G2"><content><value lang="en" content="Braking is acceptably safe." /><value lang="ja" content="制動は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_G4">
+      <name content="SensingChannelSafe" />
+      <taggedValue xmi:id="tv_v_G4"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G4" /></content></taggedValue>
+      <description xmi:id="d_v_G4"><content><value lang="en" content="The last sensing channel is acceptably safe." /><value lang="ja" content="最後の検知チャネルは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="v_C1">
+      <name content="Market" />
+      <taggedValue xmi:id="tv_v_C1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="C1" /></content></taggedValue>
+      <description xmi:id="d_v_C1"><content><value lang="en" content="Passenger cars sold in Europe." /><value lang="ja" content="欧州で販売される乗用車。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="v_away_last" isCitation="true" citedElement="api_s_last" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="v_ref_contract" referencedArtifactElement="contract_vehicle">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="v_inf_functions" source="v_G2 v_G4" target="v_G1" reasoning="v_S1">
+      <name content="v_inf_functions" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="v_ev_contract" source="v_ref_contract" target="v_G2">
+      <name content="v_ev_contract" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="v_inf_last" source="v_away_last" target="v_G4">
+      <name content="v_inf_last" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="v_ctx_G1" source="v_C1" target="v_G1">
+      <name content="v_ctx_G1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_vehicle" implements="pkg_vehicle">
+      <name content="VehicleInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_v_G2" isCitation="true" citedElement="v_G2" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_v_C1" isCitation="true" citedElement="v_C1">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="b_G1">
+      <name content="BrakingSystemSafe" />
+      <taggedValue xmi:id="tv_b_G1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="G1" /></content></taggedValue>
+      <description xmi:id="d_b_G1"><content><value lang="en" content="The braking system stops the vehicle within the required distance." /><value lang="ja" content="制動システムは、要求される距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="b_Sn1">
+      <name content="BrakeTestReport" />
+      <taggedValue xmi:id="tv_b_Sn1"><key><value content="assuranceForge.gsn.identifier" /></key><content><value content="Sn1" /></content></taggedValue>
+      <description xmi:id="d_b_Sn1"><content><value lang="en" content="Brake test report." /><value lang="ja" content="ブレーキ試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="b_ev_test" source="b_Sn1" target="b_G1">
+      <name content="b_ev_test" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_b_G1" isCitation="true" citedElement="b_G1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" participantPackage="api_vehicle api_braking api_sensing" xmi:id="contract_vehicle">
+    <name content="VehicleContract" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_v_G2" isCitation="true" citedElement="api_v_G2" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_b_G1" isCitation="true" citedElement="api_b_G1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_s_G1" isCitation="true" citedElement="api_s_G1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_contract" source="away_b_G1 away_s_G1" target="away_v_G2">
+      <name content="inf_contract" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
