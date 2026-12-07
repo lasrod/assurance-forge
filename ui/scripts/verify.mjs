@@ -233,10 +233,10 @@ for (const entry of checks) md.push(`| ${entry.name} | ${entry.ok ? 'passed' : '
 md.push('');
 if (gallery.length) {
   md.push('## Layout gallery', '', "Measured by `af_layout::check` on the layout made with DATUM's measured faces. A line through a node, an overlap or text outside its shape is a defect; edge crossings are counted, not refused.", '');
-  md.push('| Fixture | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | ACP labels over lines or nodes | Crossings | Unplaced edges | Size (px) | Layout (ms) |', '|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|');
+  md.push('| Fixture | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | Ball labels over lines | ACP labels over lines or nodes | ACP squares over other lines | Crossings | Unplaced edges | Size (px) | Layout (ms) |', '|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|');
   for (const entry of gallery) {
     const name = entry.fixture.replace(/\.sacm\.xmi$/, '');
-    md.push(`| [${name}](gallery/${name}.png) | ${entry.nodes} | ${entry.edges} | ${entry.nodeOverlaps} | ${entry.edgeNodeIntersections.length} | ${entry.textEscapes} | ${entry.ballOverlaps ?? 0} | ${entry.acpLabelOverlaps ?? 0} | ${entry.edgeCrossings} | ${entry.unplacedEdges} | ${entry.width} × ${entry.height} | ${entry.layoutColdMs} |`);
+    md.push(`| [${name}](gallery/${name}.png) | ${entry.nodes} | ${entry.edges} | ${entry.nodeOverlaps} | ${entry.edgeNodeIntersections.length} | ${entry.textEscapes} | ${entry.ballOverlaps ?? 0} | ${entry.ballLabelCrossings ?? 0} | ${entry.acpLabelOverlaps ?? 0} | ${entry.acpSquareOverlaps ?? 0} | ${entry.edgeCrossings} | ${entry.unplacedEdges} | ${entry.width} × ${entry.height} | ${entry.layoutColdMs} |`);
   }
   md.push('');
 }

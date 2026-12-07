@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Marks where lines from one node run together (#809): an assurance claim point on a line that shares a long stem with its sibling, and a ball whose label reaches across a sibling line. Written by hand on 7 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_marks">
+  <name content="MarksOnSharedLines" />
+  <argumentPackage xmi:id="argpkg_main">
+    <name content="MainArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking system is acceptably safe." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="ControllerSafe" />
+      <description xmi:id="d_G2"><content><value lang="en" content="The brake controller is acceptably safe." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1">
+      <name content="BrakeTests" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name content="TestsTrusted" />
+      <taggedValue xmi:id="tv_ACP1_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP1"><content><value lang="en" content="The brake tests ran on the released build." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="OperatingConditions" />
+      <description xmi:id="d_C1"><content><value lang="en" content="The operating conditions: wet and dry roads, gradients up to twelve percent, loads from empty to the gross vehicle weight, ambient temperatures from minus thirty to plus fifty degrees, and speeds up to the vehicle's maximum, as the vehicle specification, revision four, lists them in its second chapter, with the limits of each and the combinations the hazard analysis found to matter most for stopping distance, brake fade and the wear of the friction material over the service life." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1">
+      <name content="X1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1" metaClaim="ACP1">
+      <name content="E1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="BrakingVerified" />
+      <description xmi:id="d_G3"><content><value lang="en" content="The braking functions are verified." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2">
+      <name content="ValidationReport" />
+      <description xmi:id="d_Sn2"><content><value lang="en" content="Validation report VR-04, section 6.3, table 12." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3">
+      <name content="Inspection" />
+      <description xmi:id="d_Sn3"><content><value lang="en" content="Inspection record." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" isAbstract="true">
+      <name content="FunctionTests" />
+      <description xmi:id="d_Sn4"><content><value lang="en" content="The test report of {function}, from the verification campaign of the released brake software, version 17." /></content></description>
+      <implementationConstraint xmi:id="ic_Sn4_label">
+        <content><value lang="en" content="one per function of the brake controller" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_Sn4_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Sn4_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_Sn4_label" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5">
+      <name content="Judgement" />
+      <description xmi:id="d_Sn5"><content><value lang="en" content="Engineering judgement" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2 Sn3 Sn4 Sn5" target="G3">
+      <name content="E2" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

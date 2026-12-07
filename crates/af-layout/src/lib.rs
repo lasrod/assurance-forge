@@ -30,8 +30,8 @@ mod text;
 use std::collections::HashMap;
 
 pub use check::{
-    AcpLabelOverlap, BallOverlap, ConnectorMisplaced, ContractMisplaced, OffDiagramOverlap,
-    PublicOverlap, Report, TabMisplaced, check,
+    AcpLabelOverlap, AcpSquareOverlap, BallLabelCrossing, BallOverlap, ConnectorMisplaced,
+    ContractMisplaced, OffDiagramOverlap, PublicOverlap, Report, TabMisplaced, check,
 };
 pub use layout::{OutlineRow, outline};
 pub use model::{

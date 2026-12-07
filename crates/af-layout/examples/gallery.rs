@@ -13,9 +13,9 @@
 //!
 //! Each `<name>.svg` is the SVG export's (`af-export`, X1 of the diagram
 //! export plan), with the faces subset and embedded, and with the lines the
-//! checks found passing through a node or across an assurance claim
-//! point's label drawn red, and the nodes they pass through, overlap or let
-//! text out of outlined red. It writes
+//! checks found passing through a node, across an assurance claim point's
+//! label or square or across a ball's label drawn red, and the nodes they
+//! pass through, overlap or let text out of outlined red. It writes
 //! `gallery.json` with each fixture's measurements, and `gallery.md`, the
 //! same as a table. It fails when a fixture's geometry is invalid
 //! (`af_layout::Report::is_valid`), or when a face's subset would draw a
@@ -81,6 +81,17 @@ fn picture(
                 .into_iter()
                 .flatten()
         }))
+        .chain(report.acp_square_overlaps.iter().flat_map(|o| {
+            [Some(o.relationship.as_str()), carrying(&o.claim)]
+                .into_iter()
+                .flatten()
+        }))
+        .chain(
+            report
+                .ball_label_crossings
+                .iter()
+                .flat_map(|o| [o.relationship.as_str(), o.other.as_str()]),
+        )
         .flat_map(|relationship| {
             diagram
                 .edges
@@ -149,7 +160,7 @@ fn picture(
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 16] = [
+const FIXTURES: [(&str, &str, &str); 17] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -189,6 +200,11 @@ const FIXTURES: [(&str, &str, &str); 16] = [
         "acps.sacm.xmi",
         "en",
         "assurance claim points: a description, a confidence argument elsewhere, a local confidence goal",
+    ),
+    (
+        "marks-on-shared-lines.sacm.xmi",
+        "en",
+        "marks where lines run together: an assurance claim point on a line that shares a long stem, a ball's label beside a sibling line",
     ),
     (
         "pattern.sacm.xmi",
@@ -306,7 +322,7 @@ fn run() -> Result<(), String> {
     let mut table = String::new();
     let _ = writeln!(
         table,
-        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | ACP labels over lines or nodes | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) | SVG (KB) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "Fonts: {}\n\n| Fixture | Shows | Nodes | Edges | Overlaps | Lines through nodes | Text outside | Balls over nodes | Ball labels over lines | ACP labels over lines or nodes | ACP squares over other lines | Edge crossings | Unplaced edges | Size (px) | Layout, cold (ms) | Layout, warm (ms) | SVG (KB) |\n|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|",
         if faces.is_some() {
             "DATUM's measured faces"
         } else {
@@ -426,14 +442,16 @@ fn run() -> Result<(), String> {
             .collect();
         let _ = writeln!(
             json,
-            "  {{\"fixture\":{file:?},\"language\":{language:?},\"nodes\":{},\"edges\":{},\"nodeOverlaps\":{},\"edgeNodeIntersections\":[{}],\"textEscapes\":{},\"ballOverlaps\":{},\"acpLabelOverlaps\":{},\"edgeCrossings\":{},\"unplacedEdges\":{},\"edgeLength\":{:.0},\"width\":{:.0},\"height\":{:.0},\"layoutColdMs\":{cold:.2},\"layoutWarmMs\":{warm:.2}}}{}\n",
+            "  {{\"fixture\":{file:?},\"language\":{language:?},\"nodes\":{},\"edges\":{},\"nodeOverlaps\":{},\"edgeNodeIntersections\":[{}],\"textEscapes\":{},\"ballOverlaps\":{},\"ballLabelCrossings\":{},\"acpLabelOverlaps\":{},\"acpSquareOverlaps\":{},\"edgeCrossings\":{},\"unplacedEdges\":{},\"edgeLength\":{:.0},\"width\":{:.0},\"height\":{:.0},\"layoutColdMs\":{cold:.2},\"layoutWarmMs\":{warm:.2}}}{}\n",
             report.nodes,
             report.edges,
             report.node_overlaps.len(),
             through.join(","),
             report.text_escapes.len(),
             report.ball_overlaps.len(),
+            report.ball_label_crossings.len(),
             report.acp_label_overlaps.len(),
+            report.acp_square_overlaps.len(),
             report.edge_crossings,
             report.unplaced_edges,
             report.edge_length,
@@ -443,14 +461,16 @@ fn run() -> Result<(), String> {
         );
         let _ = writeln!(
             table,
-            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} | {kilobytes:.0} |",
+            "| [{name}]({name}.svg) | {shows} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {:.0} × {:.0} | {cold:.1} | {warm:.1} | {kilobytes:.0} |",
             report.nodes,
             report.edges,
             report.node_overlaps.len(),
             report.edge_node_intersections.len(),
             report.text_escapes.len(),
             report.ball_overlaps.len(),
+            report.ball_label_crossings.len(),
             report.acp_label_overlaps.len(),
+            report.acp_square_overlaps.len(),
             report.edge_crossings,
             report.unplaced_edges,
             report.width,
