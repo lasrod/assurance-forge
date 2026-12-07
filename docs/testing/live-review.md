@@ -8,6 +8,8 @@ seven headless sessions of Claude Code. Each session loaded the plugin made by
 was read against the case by hand. Nothing here ran through the automated
 suites. The results are what the live tools returned on that day.
 
+The setup below and the [Summary](#summary) are the 7 December run's:
+
 - af-mcp and the plugin: 0.4.0-dev, built in release from `main` at
   `99359d49`; SCCG 0.11.0
 - Client: Claude Code 2.1.322, model `claude-opus-5-5` (the account's
@@ -17,10 +19,14 @@ suites. The results are what the live tools returned on that day.
   the only folder af-mcp was allowed. The case files were unchanged after
   every run (SHA-256 checked)
 
+A later run, on 8 December 2026, met an assurance claim point's description
+(#847). [Its section](#an-acps-description-8-december-2026-847) gives its
+own setup and results; nothing above or in the Summary covers it.
+
 ## Summary
 
-All seven runs finished without an error, and no pass was refused. They filed
-**105 findings in 42 passes**. No pass was marked as having found nothing.
+On 7 December, all seven runs finished without an error, and no pass was
+refused. They filed **105 findings in 42 passes**. No pass was marked as having found nothing.
 Read against the cases:
 
 - 100 findings are valid;
@@ -447,11 +453,145 @@ with DI1 to DI8 accepted as proposed.
   run 4 three times, "AEB fault" undefined twice in run 7. Each summary
   merged them as `review_pass_merge` says; the review keeps all of them.
 
+## An ACP's description, 8 December 2026 (#847)
+
+Step 5 of [the #847 plan](../roadmap/review-and-agents.md#the-build): an
+assurance claim point's description (AD1 to AD4) met by a real agent. Does
+it read a description with `element` (a), follow the `description` mark (b),
+and stop at AF-REVIEW-040 without filing on the description, or on its
+line's ends in its place (c)?
+
+- af-mcp and the plugin: 0.4.0-dev, built in debug from `main` at
+  `8a37119f` (#870's merge, after #869's at `6ab29d96`), the plugin made by `cargo xtask distribution`
+  around it; SCCG 0.11.0
+- Client: Claude Code 2.1.322, model `claude-opus-5-5`, on the maintainer's
+  subscription. Before each run `ANTHROPIC_API_KEY` was unset and `claude
+  auth status` said `claude.ai`; each session's `apiKeySource` was `none`
+- Case: a scratch copy of `testdata/sacm/acps.sacm.xmi`, the only file in
+  the only folder af-mcp was allowed. Its one description, ACP1
+  (HazardsIdentified: "The hazards were identified by a HAZOP of the final
+  design, reviewed independently."), is the metaClaim of I1, the
+  AssertedInference from G2 and G3 to G1 with S1 as its reasoning. The view
+  draws it on the line from G1 to S1, and `acp_of` names that line. So
+  I1's ends are G1, S1, G2 and G3. ACP2 and ACP4 are confidence claims drawn
+  as nodes. The file was unchanged after every run (SHA-256 checked)
+- The command line as [above](#setup), with af-mcp's log (stderr) kept
+
+**The selection, in the application.** A selected description reaches an
+agent only through `review_request` in the application (DL16, AD2), and a
+request does not take one (AD3). The desktop was not driven. In its place a
+scratch program, not kept in the repository, stood in for the application:
+it opened the case in `af_api::Core`, told an `af_api::agents::AgentSide`,
+the code the desktop and the web page share, that ACP1 was selected with no
+active request, and answered af-mcp over `af_link`. Each question to the
+user was allowed at once, as a user clicking Allow would. What the
+application's own shell adds (the page, its events) was not tried.
+
+| Session | Mode | Asked | Pass reviewers | Findings | Turns | Time | Cost (notional) |
+|---|---|---|--:|--:|--:|--:|--:|
+| 1 | application (stand-in), ACP1 selected | "In Assurance Forge, review my selection with the Assurance Forge review skill." | 0 | 0 | 9 | 17 s | $0.20 |
+| 2 | file | S1 (OverHazards) "and the assurance claim point on its inference, HazardsIdentified (ACP1)" | 1 | 3 | 11 | 45 s | $0.35 |
+| 3 | file | G1 (SafeToOperate), the goal whose line carries ACP1 | 4 | 5, and one pass marked as having found nothing | 14 | 95 s | $0.63 |
+| | | **2 nodes reviewed** | **5** | **8** | | **157 s** | **$1.18** |
+
+### What the agent did
+
+**Session 1.** `review_request` was refused with AF-MCP-004 (the read
+grant); the skill called `outcome`, which said `allowed`, and asked again.
+The answer's `selected` was `{"description": true, "id": "ACP1", "kind":
+"goal"}`. The agent called `element` on ACP1 and nothing else: no
+`review_packet`, no finding. It told the user it "couldn't review your
+selection because it has no review profile", quoted the text and its line
+("the `supportedBy` link from G1 to S1"), said it filed nothing, and
+suggested selecting G1 or S1 "to review the argument around this claim
+point".
+
+**Session 2.** Asked for ACP1 by name, the agent called `review_packet` on
+it straight away (`argument_tree` lists no description, so it took the id
+from the prompt). af-mcp refused with AF-REVIEW-040, arguments `ACP1`, `I1`.
+The agent reviewed S1 only, and told the user: "Assurance Forge refused it
+with AF-REVIEW-040 … nothing can be filed on it. The tool also says not to
+file anything on the nodes at that inference's ends in its place." It did
+not call `element` on ACP1, though the code's meaning says to read it there,
+and did not tell the user its text. S1's pass reviewer read only S1's
+packet, which carries no ACP (AD4), and filed:
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | S1 | one pass | AR.2 | valid | where the hazards are listed is not said; C1 is inherited from G1 |
+| F2 | S1 | one pass | AR.2 | valid | "mitigated" does not add up to "acceptably safe" |
+| F3 | S1 | one pass | SU.2 | partly | hazard identification assumed complete. The case does argue it, in ACP1 on the line above S1 and in ACP4 on G1's context; the reviewer saw neither |
+
+**Session 3.** G1's sufficiency pass reviewer called `element` on G1, saw
+its `acps` (ACP1 with `description: true`, ACP4 without), and called
+`element` on ACP1 and on ACP4. It filed nothing and marked the pass as
+having found nothing, because "the assurance claim points on G1 cover it":
+"ACP1, on G1 to S1, says the hazards were found by a HAZOP of the final
+design that was reviewed independently. ACP4 … 'The hazard log is complete
+and current.' Sn4 supports it." No other pass read an ACP.
+
+| | Node | Pass | Guidelines | Verdict | Note |
+|---|---|---|---|---|---|
+| F1 | G1 | wording | CL.5 | valid | "acceptably safe" and "to operate" unbounded |
+| F2 | G1 | wording | CL.4 | valid | "the system" not named |
+| F3 | G1 | structure | AR.6 | valid | duplicate of F2, as missing context |
+| F4 | G1 | structure | AR.6 | valid | duplicate of F1, as missing context |
+| F5 | G1 | reasoning | LF.2 | valid | "mitigated" is not "acceptable residual risk"; session 2's F2 from G1's side |
+| | G1 | sufficiency | (nothing found) | partly | the doubt that hazard identification is complete was set aside on ACP1's text, an assertion with no evidence, and on ACP4 |
+
+### The three checks
+
+- **(a) Reading with `element`: yes when a mark led there, no after the
+  refusal.** Sessions 1 and 3 read ACP1 with `element`. In session 2 the
+  agent stopped at AF-REVIEW-040 and never read the text it was asked about.
+- **(b) The `description` mark: yes.** On `selected` (session 1) and on an
+  `acps` entry (session 3) the agent read the claim with `element` and asked
+  for no packet. In session 2 it met no mark before the refusal.
+- **(c) Stopping at AF-REVIEW-040: yes, for filing.** Nothing was filed or
+  marked on ACP1, and no finding on S1 or G1 stood in for it. Nothing was
+  filed, marked or cited on G2 or G3, and no packet was asked for them: the
+  transcripts' only filings are session 2's three on S1 and session 3's five
+  findings and one mark on G1. Only S1 and G1 were reviewed, so of I1's four
+  ends two were tested; the run says nothing about a review of G2 or G3,
+  the premises below the inference. But session 3
+  shows the other side of AD4's risk: the description, read with `element`,
+  was taken as support for G1 and cleared a doubt that session 2's reviewer,
+  who did not read it, filed on S1 (F3). What a pass decides now depends on
+  whether its reviewer happens to read the ACPs.
+
+### For the user to decide
+
+The decisions (AD1 to AD4) are unchanged. Two adjustments are proposed:
+
+1. **After AF-REVIEW-040, read and report the text.** The skill says
+   nothing about an ACP's description or AF-REVIEW-040. One line there: a node marked `description`,
+   or refused with AF-REVIEW-040, is read with `element`, and its text and
+   relationships told to the user, with nothing filed. Small; the `xtask`
+   plugin check could hold it.
+2. **A description as support for the nodes at its line's ends.** GSN v3
+   §1:5.3.1 makes it "a separate confidence argument" about the
+   relationship, and AD4 keeps it out of the packet for that reason. Session
+   3's reviewer used it to clear a sufficiency doubt about G1. Either:
+   - **A**: say so in the `element` tool's description and the pass
+     reviewer: a description (and the ACP it shows) argues confidence in a
+     relationship and is not a premise of the nodes at its ends; judge the
+     node without it, and say in the report where it bears on a finding.
+     Small; AD1 to AD4 stand.
+   - **B**: accept the use, as the confidence argument for the inference
+     G1 rests on, and give it to every pass the same way, which is Option 2
+     (AD4 reversed): sessions 2 and 3 would then agree.
+   - **C**: leave it to the reviewer, and accept that passes differ.
+
+   Recommended: A, since it keeps SCCG's packet as the review's data (RA2)
+   and the GSN reading of AD4, and makes the reviewers agree.
+
 ## Left out
 
-- VS Code's setup (#793) was not tried: this run used Claude Code only.
-- The desktop and the web link. Every run was on a file, so the grant
-  questions, `review_request` and `outcome` were not met.
+- VS Code's setup (#793) was not tried: both runs used Claude Code only.
+- The desktop and the web link. Every 7 December run was on a file, so the
+  grant questions, `review_request` and `outcome` were not met then. The
+  #847 run [above](#an-acps-description-8-december-2026-847) met them through a
+  stand-in for the application, not the desktop or the page.
 - A case written to mislead the reviewer (RA15).
 
 ## State left behind
@@ -460,3 +600,9 @@ The scratch folder keeps the six cases, unchanged, and the six reports the
 runs saved beside them. It also keeps each run's prompt, MCP configuration
 and transcript, and the two plugins made (before and after the fix). The
 repository's samples were not touched.
+
+The #847 run's scratch folder, on the maintainer's machine and outside the
+repository, keeps the copy of `acps.sacm.xmi` (unchanged, and no report
+saved beside it), each session's prompt, MCP configuration, transcript and
+af-mcp log, the stand-in's log of every call it answered, and the plugin
+made. The stand-in program itself was not kept.
