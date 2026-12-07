@@ -18,6 +18,15 @@ export type QueueItem = { kind: 'finding'; finding: ReviewFinding; level: 1 } | 
 /** A finding waits on the user while open and its node is in the case. */
 export const findingWaits = (finding: ReviewFinding) => finding.status.status === 'open' && finding.state.state !== 'orphaned';
 
+/**
+ * Whether an agent's word that a finding still applies (MF18) is shown: on an
+ * open finding as it was filed. The Review tab and the Markdown export (RR10)
+ * both say it under this rule.
+ */
+export function stillAppliesShown(finding: ReviewFinding): boolean {
+  return finding.stillApplies !== null && finding.status.status === 'open' && finding.state.state === 'current';
+}
+
 /** A proposal waits on the user until accepted or rejected. */
 export const proposalWaits = (proposal: ReviewProposal) => proposal.status.status === 'open';
 

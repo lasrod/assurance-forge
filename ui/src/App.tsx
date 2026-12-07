@@ -2806,6 +2806,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         return change ? changeWords(change, t, termName) : '';
       },
       identifierOf: (id) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
+      time: (at) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
       t,
     });
     void saveReviewMarkdown(text);

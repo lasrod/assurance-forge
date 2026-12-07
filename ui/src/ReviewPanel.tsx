@@ -18,7 +18,7 @@ import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary
 import { RecordedAs } from './ReviewerDialog';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
-import { coverage, doneCount, findingWaits, marksByNode, proposalWaits, queue, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
+import { coverage, doneCount, findingWaits, marksByNode, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -153,11 +153,6 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
   const after = status === 'open' && proposal.after ? ` · ${t('proposalAfterTag', { id: proposal.after })}` : '';
   if (proposalChecking(proposal, checking) && proposal.id !== open) return `${word} · ${t('proposalCheckingTag')}${after}`;
   return (status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t('proposalStaleTag')}` : word) + after;
-}
-
-/** Whether an agent's word that a finding still applies (MF18) is shown: on an open finding as it was filed. */
-export function stillAppliesShown(finding: ReviewFinding): boolean {
-  return finding.stillApplies !== null && finding.status.status === 'open' && finding.state.state === 'current';
 }
 
 /**

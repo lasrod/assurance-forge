@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding } from './core/Core';
+import { translate } from './i18n/messages';
 import { reviewMarkdown } from './reviewMarkdown';
 
 const t = (key: string, values: Record<string, string | number> = {}) =>
@@ -50,6 +51,7 @@ describe('reviewMarkdown', () => {
       guidelineTitle: (id) => (id === 'CL.1' ? 'Atomic claim' : null),
       passName: (_, pass) => pass ?? 'all',
       changeWords: () => '',
+      time: (at) => `t${at}`,
       t: t as never,
     });
     expect(text.indexOf('## G1: The brake is safe')).toBeLessThan(text.indexOf('## G2'));
@@ -79,6 +81,7 @@ describe('reviewMarkdown', () => {
       guidelineTitle: () => null,
       passName: (_, pass) => pass ?? 'all',
       changeWords: () => 'a change',
+      time: (at) => `t${at}`,
       t: t as never,
     });
     expect(text).toContain('mdReviewers(names=Ana, Bo)  \nmdAgents(names=claude-code, codex)\n');
@@ -111,6 +114,7 @@ describe('reviewMarkdown', () => {
       guidelineTitle: () => null,
       passName: (profile, pass) => `${profile}:${pass}`,
       changeWords: () => '',
+      time: (at) => `t${at}`,
       t: t as never,
     });
     expect(text).toContain('mdNothingFound(pass=claim_review:wording) (mdStale)');
@@ -128,6 +132,7 @@ describe('reviewMarkdown', () => {
       guidelineTitle: () => null,
       passName: (_, pass) => pass ?? '',
       changeWords: () => '',
+      time: (at) => `t${at}`,
       t: t as never,
     });
     expect(text).toContain('**F\\*1**');
@@ -150,11 +155,59 @@ describe('reviewMarkdown', () => {
       passName: (_, pass) => pass ?? 'all',
       changeWords: () => '',
       identifierOf: (id) => id.toUpperCase(),
+      time: (at) => `t${at}`,
       t: t as never,
     });
     expect(text).toContain('## mdRequests');
     expect(text).toContain('- **R1** (mdRequestReplaced, mdRequestBranch, mdAskedBy(name=Cy)): G1, G2');
     expect(text).toContain('- **R2** (mdRequestActive, mdRequestElement): G2');
     expect(text).toContain('mdReviewers(names=Cy)');
+  });
+
+  it('says who cited an open finding as filed again, and when, and names the citers at the top (MF18)', () => {
+    const input = (more: { t: never; time: (at: number) => string }) =>
+      reviewMarkdown({
+        caseName: 'brake.sacm.xmi',
+        review: {
+          ...review,
+          findings: [
+            finding('F1', 'g1', { stillApplies: { at: 5, by: null, client: 'claude-code' } }),
+            finding('F2', 'g1', { stillApplies: { at: 6, by: 'Dee', client: 'codex' } }),
+            // Not said once resolved or changed since, as in the Review tab: a
+            // person judges it again. Its citers still reviewed.
+            finding('F3', 'g2', { stillApplies: { at: 7, by: 'Eve', client: 'gemini' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
+            finding('F4', 'g2', { stillApplies: { at: 9, by: null, client: 'cursor' }, state: { state: 'stale', changes: [{ change: 'statement' }] } }),
+          ],
+        },
+        order: ['g1', 'g2'],
+        nodeText: () => null,
+        guidelineTitle: () => null,
+        passName: (_, pass) => pass ?? 'all',
+        changeWords: () => '',
+        ...more,
+      });
+    const text = input({ t: t as never, time: (at) => `t${at}` });
+    // On the finding, under what it says, as the Review tab's detail has it.
+    expect(text).toContain(
+      ['- **F1** (mdOpen, mdCitedAgain, wording): CL.1', '  - mdProblem: Vague \\*claim\\*.', '  - mdStillAppliesByAgent(reviewer=,client=claude-code,time=t5)', ''].join('\n'),
+    );
+    expect(text).toContain('- **F2** (mdOpen, mdCitedAgain, wording): CL.1');
+    expect(text).toContain('  - mdStillAppliesByAgentFor(reviewer=Dee,client=codex,time=t6)');
+    expect(text).toContain('- **F3** (mdResolved, wording)');
+    expect(text).toContain('- **F4** (mdOpen mdStale, wording)');
+    expect(text).not.toContain('time=t7');
+    expect(text).not.toContain('time=t9');
+    expect(text).toContain('mdReviewers(names=Ana, Bo, Dee, Eve)  \nmdAgents(names=claude-code, codex, cursor, gemini)\n');
+
+    // In the interface's words, English and Japanese.
+    const en = input({ t: ((key: never, values?: Record<string, string | number>) => translate('en', key, values)) as never, time: () => '7 Dec 2026' });
+    expect(en).toContain('- **F1** (open, cited again, wording)');
+    expect(en).toContain('  - Still applies, said by the agent claude-code, 7 Dec 2026\n');
+    expect(en).toContain('  - Still applies, said by Dee through the agent codex, 7 Dec 2026\n');
+    expect(en).toContain('Agents: claude-code, codex, cursor, gemini');
+    const ja = input({ t: ((key: never, values?: Record<string, string | number>) => translate('ja', key, values)) as never, time: () => '2026/12/7' });
+    expect(ja).toContain('- **F1** (未解決, 再び指摘, wording)');
+    expect(ja).toContain('  - エージェント claude-code が 2026/12/7 に、まだ該当すると確認\n');
+    expect(ja).toContain('  - Dee がエージェント codex を通じて 2026/12/7 に、まだ該当すると確認\n');
   });
 });

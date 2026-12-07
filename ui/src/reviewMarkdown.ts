@@ -6,6 +6,7 @@
 
 import type { ProblemElement, Review, ReviewFinding, ReviewProposal } from './core/Core';
 import type { MessageKey } from './i18n/messages';
+import { stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -24,6 +25,8 @@ export interface MarkdownInput {
   changeWords: (proposal: ReviewProposal, index: number) => string;
   /** A node's identifier by its SACM id, for the review requests' nodes; the id when not given. */
   identifierOf?: (id: string) => string;
+  /** A time, milliseconds since 1970, in words as the Review tab gives it, with its zone: the file is read elsewhere. */
+  time: (at: number) => string;
   t: T;
 }
 
@@ -56,6 +59,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (finding.reviewer) reviewers.add(finding.reviewer);
     if (finding.client) agents.add(finding.client);
     if (finding.status.status === 'resolved' && finding.status.by) reviewers.add(finding.status.by);
+    // Who said it still applies (MF18) reviewed it, as the JSON report keeps.
+    if (finding.stillApplies?.by) reviewers.add(finding.stillApplies.by);
+    if (finding.stillApplies?.client) agents.add(finding.stillApplies.client);
   }
   for (const mark of review.marks) {
     if (mark.by) reviewers.add(mark.by);
@@ -80,16 +86,27 @@ export function reviewMarkdown(input: MarkdownInput): string {
   // named through it, so the two are read together (FI5).
   const byAgent = (alone: MessageKey, through: MessageKey, reviewer: string | null, client: string) =>
     reviewer ? t(through, { reviewer: plain(reviewer), client: plain(client) }) : t(alone, { client: plain(client) });
+  // Who said an open finding as filed still applies (MF18), and when, as the
+  // Review tab's detail says it.
+  const stillApplies = (said: NonNullable<ReviewFinding['stillApplies']>) => {
+    const values = { reviewer: plain(said.by ?? ''), client: plain(said.client ?? ''), time: plain(input.time(said.at)) };
+    if (said.client) return t(said.by ? 'mdStillAppliesByAgentFor' : 'mdStillAppliesByAgent', values);
+    return t(said.by ? 'mdStillAppliesBy' : 'mdStillAppliesAnonymous', values);
+  };
   const finding = (each: ReviewFinding) => {
+    const said = stillAppliesShown(each) ? each.stillApplies : null;
     const status = each.status.status === 'open' ? t('mdOpen') : t('mdResolved');
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
+    // Tagged as the Review tab's list tags it.
+    const again = said ? `, ${t('mdCitedAgain')}` : '';
     const cited = each.guidelines.map((id) => {
       const title = input.guidelineTitle(id);
       return title ? `${plain(id)} ${plain(title)}` : plain(id);
     });
-    const out = [`- **${plain(each.id)}** (${status}${state}, ${plain(input.passName(each.profile, each.pass))}): ${cited.join('; ')}`];
+    const out = [`- **${plain(each.id)}** (${status}${state}${again}, ${plain(input.passName(each.profile, each.pass))}): ${cited.join('; ')}`];
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
     if (each.client) out.push(`  - ${byAgent('mdFiledByAgent', 'mdFiledByAgentFor', each.reviewer, each.client)}`);
+    if (said) out.push(`  - ${stillApplies(said)}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
     return out;
