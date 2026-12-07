@@ -144,6 +144,152 @@ record on its local agent bridge and MCP companion, and its live tests):
   ([step 2's DL9](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md#agents-over-mcp-on-the-desktop)).
 - The hub and relay of Simulation Studio, if several clients at once prove
   needed (RA8).
+- How an agent reads and reviews an ACP's description (#847). Proposed in
+  [the section below](#an-acps-description-847), AD1 to AD6.
+
+## An ACP's description (#847)
+
+**Status: proposed on 7 December 2026, for the user to decide.** Nothing here
+is built.
+
+### What happens now
+
+Add ACP's first choice (W34, the ACP plan's A3) writes a *description*: a
+`Claim` tagged `assuranceForge.gsn.acp` = `description` that only `metaClaim`
+references name. The view does not draw it as a node (R17). It keeps it in
+`view.descriptions`, not `view.nodes`. So:
+
+- The details panel reads it (`Core::element` looks in both lists). The
+  editor sets its text as a node's (`set_text` in `af-gsn` looks in both).
+- af-mcp's `element` refuses it with AF-REVIEW-001 (unknown node): the agent
+  looks only in `view.nodes` (`agent_element` in `crates/af-api/src/agent.rs`).
+  An agent reading the line's ends sees the ACP in `acps`, with the claim's id
+  and label, and cannot read its text. Yet the editor's text command, which
+  `propose` sends, sets that text.
+- `review_packet` refuses it with AF-REVIEW-001 too (`af_review::packet`
+  finds no node). The person cannot review it either: Element Properties has
+  no Review section for it, and a finding names a node with a profile (RA4).
+- #846 gave `acp_of` (V33) to a confidence claim drawn as a node only.
+
+### What the standards say
+
+- GSN v3 §1:5.2.3: "The corresponding argument could be located in a
+  paragraph of accompanying text, a goal in the local argument, or a goal in
+  a separate module." A description is the first: text, not a goal (R17's
+  basis in the mapping record).
+- GSN v3 §1:5.3.1: an ACP shows that "a separate confidence argument
+  documenting the reasons for having confidence in the relationship" is
+  provided. §1:5.3.2: its identifier "may be a reference to a goal, a section
+  in a document, or other form of unique reference". So the text is an
+  argument about a relationship, or a pointer to one. It is not a premise of
+  the risk argument.
+- SACM 2.3 §11.10: `Assertion.metaClaim`, claims about an assertion. The
+  `Claim` is only the carrier the editor chose (A3).
+- SCCG 0.11.0 has no element for it. Its `selectable_elements` are Goal,
+  Strategy, Solution, Context, Assumption, Justification and Counter Claim
+  (and CAE's). Its seven profiles each apply to some of those. No profile,
+  package or field names an ACP or a confidence argument. V14 gives a role
+  only to what the view draws as a node of a known kind.
+
+What the view builds is a Goal's `Node`, so `af_sccg::role` would call it a
+`claim` if it were asked. Under `claim_review` its `PARENT`, `CHILDREN`,
+`STRATEGY`, both contexts and `EVIDENCE_PATH` would be empty, as R17 lets
+nothing else name it. `check-evidence-trace` (V16) would report it as a
+claim no Solution supports. `check-explicit-strategy` (V15) would be clear:
+it fires only on a sub-claim with no Strategy between.
+
+### The options
+
+**Option 1: read it; no packet.** `element` answers for a description as for
+a node. A packet is refused with a code that says what it is.
+
+- Core: `agent_element` looks in `view.descriptions` after `view.nodes`. The
+  answer has its identifier, name, statement, `acp_of` (V33, already worked
+  out from `view.acps` by the claim's id), its pattern tokens (R34), its
+  problems, and a mark that it is a description (`description: true`, as the
+  details panel's `acpDescription`). `above` and `below` are empty: R17 lets
+  no line reach it. Findings and marks are empty: it has no profile. Each
+  entry of `acps` on other nodes says whether its claim is a description.
+  `af_review::packet` refuses a description with a new code, AF-REVIEW-040,
+  with the description's id and each relationship it is the ACP of.
+- af-mcp: no new tool. The `element` tool's description, AF-REVIEW-040's
+  meaning in `af_agent::meanings`, and the MF10 test's entry for `element`.
+- SCCG passes: none.
+- Interface: none. The details panel already reads it and shows no Review
+  section.
+- Records: V14 adds an ACP's description (no role, no profile); V33 says
+  `element` reads one; AF-AI-020; PK1 and MF5 in `ARCHITECTURE.md`.
+- Cost: small, about half a day with tests (af-api's `agent.rs`, af-mcp's
+  stdio test).
+- What it leaves: the text is read, never reviewed against SCCG. A person
+  reads it, or reviews it when it is turned into a goal.
+
+**Option 2: Option 1, and the text travels with its line.** The packet of
+each node at the line's ends carries the ACPs of its lines with their texts,
+in the packet's `element`, beside `acp_of`.
+
+- Core: `af_review::packet` gains a field in `Selected`. PK1 changes.
+- af-mcp: the packet's schema.
+- SCCG passes: no package or field holds it. SCCG says "data under any other
+  name is not seen", so a reviewer following SCCG may ignore it. No
+  guideline asks for it.
+- Interface: the Review packet dialog (Development mode) shows it.
+- Cost: small to medium, about a day.
+- Risk: GSN keeps the confidence argument apart from the risk argument
+  (§1:5.1.1). A sufficiency pass of the goal above may take the confidence
+  text as support for the goal, and file on the goal what is wrong with the
+  text.
+
+**Option 3: review it as a claim, with `claim_review` whole.** Give a
+description the role `claim`.
+
+- Core: `af_sccg::role` and `af_review`'s `Case::node` look in
+  `view.descriptions`. The packet is built as for a top goal with no support.
+- af-mcp: nothing new beyond Option 1.
+- SCCG passes: all four of `claim_review`. The structure and sufficiency
+  passes judge a paragraph of argument as an unsupported claim. This is the
+  false orphan of #805 again, by construction. `check-evidence-trace` is a
+  candidate on every description.
+- Interface: a Review section and Ask an agent to review for a description;
+  RP2 counts it in a request; V16 adds an EV.1 candidate to the Problems
+  panel for every description in every case.
+- Records: V14's rule changes (a role for something not drawn as a node).
+- Cost: medium. It reads GSN's accompanying text as a goal, which §1:5.2.3
+  tells apart.
+
+**Option 4: review its wording only.** The role `claim`, and a packet of
+`claim_review`'s `wording` pass alone (MF19's mechanism).
+
+- Evidence for it: in the live review, the wording pass found three valid
+  defects in ACP2, a confidence goal (F3, F5, F11 in
+  [the live review](../testing/live-review.md)).
+- Against it: a profile cut to one pass is a profile SCCG does not publish
+  (RA2: everything from the catalogue, nothing kept by hand). RP2 would never
+  count the node as checked. The pass asks for "one falsifiable and
+  unambiguous proposition", and a description is a paragraph of argument.
+- Core, af-mcp and interface: as Option 3, with the pass fixed.
+- Cost: medium.
+
+### Recommendation
+
+**Option 1 now, and raise the rest with SCCG.** Reading is a question with
+no review semantics; it closes the gap where an agent can write a text it
+cannot read. Which profile reviews a confidence argument written as text is
+SCCG's question, as which package carries an ACP's relationship already is
+(V33). Options 3 and 4 decide it for SCCG, and Option 3 against GSN's text.
+Option 2 puts unnamed data into another node's review. When SCCG publishes
+an element or profile for it, the packet follows, as PK5 and V33 say.
+
+### Proposed, for the user to decide
+
+| | Decision | Why |
+|---|---|---|
+| AD1 | **`element` reads an ACP's description** (R17): as a node, with `acp_of`, its tokens and its problems, and `description: true`; no lines, findings or marks | Proposed. Issue question 1: reading has no review semantics. The details panel and the editor's commands already reach it |
+| AD2 | **An agent reading a line is told the claim is a description**: each `acps` entry carries `description: true`; the text is read with `element` | Proposed. One call more, and no case text in a new field (MF10) |
+| AD3 | **A description has no role and no packet** (V14): `review_packet` refuses it with AF-REVIEW-040, naming the description and its relationships; its meaning says to read it with `element` | Proposed. Issue question 2: GSN v3 §1:5.2.3 and §1:5.3.1 make it accompanying text, an argument about a relationship; SCCG names no element for it |
+| AD4 | **Not carried in another node's packet** (Option 2 rejected) | Proposed. SCCG names no field for it, and GSN keeps confidence apart from the risk argument (§1:5.1.1) |
+| AD5 | **Raised with SCCG**, as one issue: an element and profile for a confidence argument written as text, and a field for the assertion a confidence claim is about (V33). The packet follows what SCCG publishes | Proposed. A profile's semantics are SCCG's, and V33's open point is the same question |
+| AD6 | **The records follow the decision**: V14 and V33 in the mapping record, AF-AI-020 in `docs/capabilities.toml`, PK1 and MF5 in `ARCHITECTURE.md` | Proposed. As #847 asks |
 
 ## The steps
 
