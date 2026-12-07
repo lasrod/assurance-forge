@@ -225,14 +225,18 @@ a node. A packet is refused with a code that says what it is.
   meaning in `af_agent::meanings` (a test fails without one), and the MF10
   test's entry for `element`.
 - SCCG passes: none.
-- Interface: none. The details panel already reads it and shows no Review
-  section.
+- Interface: the details panel already reads it and shows no Review
+  section. AF-REVIEW-040 gets words, in English and Japanese, where the
+  interface words review refusals (`reviewRefusal`,
+  `ui/src/FindingDialog.tsx`): the core may send it on a path the interface
+  takes, so it is not left to a code's fallback.
 - Records: V14 adds an ACP's description (no role, no profile); V33 says
   `element` reads one; AF-AI-020 in `docs/capabilities.toml`, with
   `cargo xtask capabilities` run; PK1 and MF5 in `ARCHITECTURE.md`.
 - Cost: small, about a day with tests. It touches af-api (`agent.rs`),
   af-review (the refusals), af-agent (the answer's fields and the code's
-  meaning) and af-mcp's stdio test.
+  meaning), af-mcp's stdio and MF10 tests, and the interface's words for
+  the code.
 - What it leaves: the text is read, never reviewed against SCCG. A person
   reads it, or reviews it when it is turned into a goal.
 
@@ -298,7 +302,7 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
 | | Decision | Why |
 |---|---|---|
 | AD1 | **`element` reads an ACP's description** (R17): as a node, with its identifier, `acp_of`, its tokens and its problems, its kind `goal` as the view builds it, and `description: true`; no lines, findings or marks | Decided by the user on 7 December 2026. Issue question 1: reading has no review semantics. The details panel and the editor's commands already reach it |
-| AD2 | **An agent reading a line is told the claim is a description**: each `acps` entry carries `description: true`; the text is read with `element` | Decided by the user on 7 December 2026, with the kind kept `goal` (AD1). One call more, and no case text in a new field (MF10) |
+| AD2 | **An agent is told the claim is a description** wherever it meets one: each `acps` entry carries `description: true`, and so do `review_request`'s `selected` and each of its requested nodes, read on `view.descriptions` too (clicking an ACP selects its description, so "review the selection" can name one), with no profile; the text is read with `element` | Decided by the user on 7 December 2026, with the kind kept `goal` (AD1). One call more, and no case text in a new field (MF10) |
 | AD3 | **A description has no role and no packet** (V14): `review_packet`, `file_finding`, `mark_nothing_found`, `cite_finding` and a review request refuse it with AF-REVIEW-040, naming the description and its relationships, in place of AF-REVIEW-001; its meaning says to read it with `element` | Decided by the user on 7 December 2026. Issue question 2: GSN v3 §1:5.2.3 and §1:5.3.1 make it accompanying text, an argument about a relationship; SCCG names no element for it |
 | AD4 | **Not carried in another node's packet** (Option 2 rejected) | Decided by the user on 7 December 2026. SCCG names no field for it, and GSN v3 §1:5.3.1 calls it "a separate confidence argument", about the relationship |
 | AD5 | **Raised with SCCG**, as one issue: an element and profile for a confidence argument written as text, and a field for the assertion a confidence claim is about (V33). The packet follows what SCCG publishes | Decided by the user on 7 December 2026; the issue's text is put to the user before it is filed. A profile's semantics are SCCG's, and V33's open point is the same question |
@@ -307,11 +311,18 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
 ### The build
 
 1. **Reading** (AD1, AD2): `element` and `node_ref` look in
-   `view.descriptions`; the `description` mark on the answer and on each
-   `acps` entry. Tests in af-api's `agent.rs`.
+   `view.descriptions`, and so does `agent_review_request`'s `by_id`, which
+   reads each requested node; the `description` mark on the answer, on each
+   `acps` entry, and on `review_request`'s `selected` and requested nodes.
+   Tests in af-api's `agent.rs`, one with a description selected.
 2. **Refusing** (AD3): AF-REVIEW-040 from `review_packet`, `file_finding`,
    `mark_nothing_found`, `cite_finding` and a review request, with its
-   meaning in `af_agent::meanings`; af-mcp's stdio test and MF10's entry.
+   meaning in `af_agent::meanings`; its words in English and Japanese in
+   `reviewRefusal` and the interface's messages. af-mcp's stdio test, and
+   MF10's probe (`a_cases_text_comes_back_only_in_the_fields_that_carry_it`)
+   also calls `element`, `review_packet` and `file_finding` on each `acps`
+   entry's claim, so a description's text is held to the fields that carry
+   it.
 3. **Records** (AD6): V14 and V33, AF-AI-020 with `cargo xtask
    capabilities`, PK1 and MF5.
 4. **SCCG** (AD5): the issue filed once the user has read its text.
