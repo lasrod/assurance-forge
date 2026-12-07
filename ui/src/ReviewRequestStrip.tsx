@@ -3,11 +3,16 @@
 // is checked. Assurance Forge calls no AI itself (RA1): the user asks their
 // own agent in its chat, and Copy the request for your agent puts the words
 // for it on the clipboard (R9 of docs/roadmap/ui-text.md). While Agents
-// (MCP) is off, Turn on agents turns it on (R10). Withdraw ends it; once
-// every node is checked, Dismiss. Its nodes are marked on the diagram, and
-// the strip says how. No sentence stands in it.
+// (MCP) is off, Turn on agents turns it on (R10). Cancel review ends it,
+// from waiting to disconnected, a proposal open or not; once every node is
+// checked, Dismiss (RP4 of docs/roadmap/review-progress.md). Once anything
+// was picked up, Cancel review asks first, at the button, focus on Keep
+// reviewing (RP5). Its nodes are marked on the diagram, and the strip says
+// how. No sentence stands in it.
 
-import { Button, Check } from './design';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import { Button, Check, Consequence } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -23,33 +28,84 @@ export interface ReviewRequestShown {
   reach: boolean;
   /** Its nodes are marked on the diagram now: no proposal is previewed. */
   marked: boolean;
-  /** It can be withdrawn or dismissed now: not while a proposal is open (PP8). */
-  canEnd: boolean;
+  /** It can be dismissed now: not while a proposal is open (PP8). Cancel review can always. */
+  canDismiss: boolean;
+  /** What Cancel review asks first, once something was picked up (RP5); null when it acts at once. */
+  confirmCancel: string | null;
 }
 
 export function ReviewRequestStrip({
   request,
   t,
-  onWithdraw,
+  onCancel,
+  onDismiss,
   onCopy,
   onTurnOn,
 }: {
   request: ReviewRequestShown;
   t: T;
-  /** Ends the request: Withdraw, or Dismiss once it is done. */
-  onWithdraw: () => void;
+  /** Cancels the request: answered, when it asks first. */
+  onCancel: () => void;
+  /** Dismisses it once it is done. */
+  onDismiss: () => void;
   /** Copies what to ask the agent, for the user to paste in its chat. */
   onCopy: (text: string) => void;
   /** Turns Agents (MCP) on, when agents cannot reach the case; null where there is no such setting. */
   onTurnOn: (() => void) | null;
 }) {
   // Not while a proposal is previewed: unavailable, saying why when tried (RQ5).
-  const held = request.canEnd ? undefined : t('previewingReason');
-  const end = () => {
-    if (request.canEnd) onWithdraw();
+  const held = request.canDismiss ? undefined : t('previewingReason');
+  const dismiss = () => {
+    if (request.canDismiss) onDismiss();
+  };
+  const section = useRef<HTMLElement | null>(null);
+  const cancelButton = useRef<HTMLButtonElement | null>(null);
+  const dismissButton = useRef<HTMLButtonElement | null>(null);
+  const [asking, setAsking] = useState(false);
+  // Focus never falls to the page (DATUM's keyboard contract). The strip
+  // goes with its request, cancelled or dismissed: focus moves to the
+  // Review list that stands in its place, or with no list, its filter.
+  useLayoutEffect(() => {
+    const at = section.current;
+    return () => {
+      // WebKit leaves a button pressed with the mouse unfocused: the page then.
+      const active = document.activeElement;
+      if (!at || (active !== document.body && !at.contains(active))) return;
+      const panel = at.closest('[data-testid="review-panel"]');
+      requestAnimationFrame(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const option = panel?.querySelector<HTMLElement>('[role="listbox"] [role="option"]');
+        (option ?? panel?.querySelector<HTMLElement>('input:checked, button:not([disabled])'))?.focus();
+      });
+    };
+  }, []);
+  // A run that finishes while Cancel review asks: the question goes, and
+  // focus moves to Dismiss, where Cancel review was. Only as it finishes,
+  // never for a strip shown already finished.
+  const wasDone = useRef(request.done);
+  const wasAsking = useRef(false);
+  wasAsking.current = asking;
+  useEffect(() => {
+    const finishing = request.done && !wasDone.current;
+    wasDone.current = request.done;
+    if (!finishing || !wasAsking.current) return;
+    setAsking(false);
+    requestAnimationFrame(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      if (section.current?.isConnected) dismissButton.current?.focus({ preventScroll: true });
+    });
+  }, [request.done]);
+  const cancel = () => {
+    if (request.confirmCancel === null) onCancel();
+    else {
+      // The popup gives focus back to what had it, and WebKit does not
+      // focus a button pressed with the mouse: the button takes it first.
+      cancelButton.current?.focus({ preventScroll: true });
+      setAsking(true);
+    }
   };
   return (
-    <section className="af-review-request" aria-label={t('reviewRequestTitle', { id: request.id })} data-testid="review-request" data-done={request.done}>
+    <section ref={section} className="af-review-request" aria-label={t('reviewRequestTitle', { id: request.id })} data-testid="review-request" data-done={request.done}>
       <div className="af-review-request-row">
         <p>
           <strong>{t('reviewRequestTitle', { id: request.id })}</strong>
@@ -59,14 +115,22 @@ export function ReviewRequestStrip({
           <span data-testid="review-request-progress">{t('reviewRequestProgress', { checked: request.checked, total: request.total })}</span>
         </p>
         {request.done ? (
-          <Button data-testid="review-request-dismiss" unavailable={!request.canEnd} reason={held} onClick={end}>
+          <Button ref={dismissButton} data-testid="review-request-dismiss" unavailable={!request.canDismiss} reason={held} onClick={dismiss}>
             {t('reviewRequestDismiss')}
           </Button>
         ) : (
-          <Button data-testid="review-request-withdraw" unavailable={!request.canEnd} reason={held} onClick={end}>
-            {t('reviewRequestWithdraw')}
+          <Button ref={cancelButton} data-testid="review-request-cancel" onClick={cancel}>
+            {t('reviewRequestCancel')}
           </Button>
         )}
+        <Consequence
+          open={asking && !request.done && request.confirmCancel !== null}
+          anchor={cancelButton}
+          confirm={{ label: t('reviewRequestCancel'), keepLabel: t('reviewRequestKeep'), onConfirm: onCancel, risky: true }}
+          onDismiss={() => setAsking(false)}
+        >
+          {request.confirmCancel}
+        </Consequence>
       </div>
       {(!request.done || request.marked) && (
         <div className="af-review-request-row">

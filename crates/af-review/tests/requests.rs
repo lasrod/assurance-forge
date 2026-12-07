@@ -161,8 +161,11 @@ fn a_request_names_nodes_of_the_case() {
     assert_eq!(review.next_request(), "R1");
 }
 
+/// Asking and dismissing wait while a proposal is open (PP8); cancelling
+/// does not, as an agent still files then (AU5; RP4 of the review progress
+/// plan).
 #[test]
-fn not_while_a_proposal_is_open() {
+fn not_while_a_proposal_is_open_but_a_cancel() {
     let document = parse();
     let mut review = Review::new();
     let _ = ask(&mut review, &document, &["G1"], 1.0);
@@ -176,10 +179,17 @@ fn not_while_a_proposal_is_open() {
     );
     assert_eq!(
         review
-            .withdraw_request("R1", 3.0)
+            .dismiss_request("R1", 3.0)
             .map(|_| ())
             .map_err(|refusal| refusal.code),
         Err(PROPOSING)
+    );
+    assert_eq!(
+        review
+            .withdraw_request("R1", 3.0)
+            .map(|request| request.status.clone())
+            .map_err(|refusal| refusal.code),
+        Ok(RequestStatus::Withdrawn { at: 3.0 })
     );
 }
 

@@ -1748,6 +1748,13 @@ marks: Array<ReviewMark>,
  */
 requests: Array<ReviewRequestKept>, 
 /**
+ * The active request's nodes, in its order, each with the review
+ * profile of its role and that profile's passes, as the case is now
+ * (RP2 of `docs/roadmap/review-progress.md`): a node is checked once
+ * every pass has filed. Empty when no request is active.
+ */
+requestNodes: Array<ReviewRequestNode>, 
+/**
  * The id the next request will be given: `R1`, `R2`, ….
  */
 nextRequest: string, };
@@ -2161,6 +2168,22 @@ at: number, };
 export type ReviewScope = "element" | "branch" | "case";
 
 export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, };
+
+export type ReviewRequestNode = { 
+/**
+ * Its SACM id.
+ */
+id: string, 
+/**
+ * The SCCG review profile of its role; null when it has none, as a
+ * neutral node, or is gone: it is not reviewed.
+ */
+profile: string | null, 
+/**
+ * The ids of the profile's passes, in its order; empty for a profile
+ * with none, which is checked at its first finding or mark.
+ */
+passes: Array<string>, };
 
 export type ReviewRequestStatus = { "status": "active" } | { "status": "withdrawn", at: number, } | { "status": "dismissed", at: number, } | { "status": "replaced", at: number, };
 

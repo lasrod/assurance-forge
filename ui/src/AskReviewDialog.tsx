@@ -4,12 +4,14 @@
 // reads with `review_request` when the user asks it to in its chat.
 // Assurance Forge calls no AI itself (RA1), as Agents (MCP) says; what to do
 // next is said in the status line once the request is recorded (DAR1, DAR2
-// of docs/roadmap/ui-text.md).
+// of docs/roadmap/ui-text.md). Its (?) says what a review takes: about 2–3
+// minutes a claim, on the user's own subscription (RP13 of
+// docs/roadmap/review-progress.md).
 
 import { useState } from 'react';
 
 import type { ReviewScope } from './core/Core';
-import { Button, Dialog, SegmentedControl } from './design';
+import { Button, Dialog, HelpTip, SegmentedControl } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -42,6 +44,7 @@ export function AskReviewDialog({
   return (
     <Dialog
       title={t('askReviewTitle', { node: about.name })}
+      titleTip={<HelpTip label={t('askReviewAbout')} text={t('askReviewTip')} data-testid="ask-review-tip" />}
       open
       onOpenChange={(open) => {
         if (!open) onClose();

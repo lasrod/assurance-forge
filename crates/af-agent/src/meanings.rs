@@ -112,6 +112,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-023",
         "The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited: only a prior finding of the packet is.",
     ),
+    (
+        "AF-MCP-024",
+        "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

@@ -232,14 +232,25 @@ fn sample(name: &str) -> Document {
     }
 }
 
-/// The role of each node, by id.
+/// The role of each node, by id; `af_sccg::roles`, the whole view's at
+/// once, says the same.
 fn roles(name: &str) -> Vec<(String, Option<Role>)> {
     let document = sample(name);
     let drawn = view(&document, "en");
+    let all = af_sccg::roles(&drawn);
     drawn
         .nodes
         .iter()
-        .map(|node| (node.id.clone(), role(&drawn, node)))
+        .map(|node| {
+            let one = role(&drawn, node);
+            assert_eq!(
+                all.get(node.id.as_str()).copied(),
+                one,
+                "{name}: {}",
+                node.id
+            );
+            (node.id.clone(), one)
+        })
         .collect()
 }
 

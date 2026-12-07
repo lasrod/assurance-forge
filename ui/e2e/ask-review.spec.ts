@@ -4,7 +4,7 @@
 // Agents (MCP) is on, records a review request with the nodes it covers,
 // hands it and the selection to the shell for `review_request`, and shows
 // it in the Review tab, with how far it has come, and on the diagram, until
-// it is withdrawn. The review keeps it: a report saved and opened again
+// it is cancelled. The review keeps it: a report saved and opened again
 // brings it back. Asking copies nothing: Copy the request for your agent
 // puts what to ask on the clipboard when the user chooses it (R9), and Turn
 // on agents turns Agents (MCP) on from the strip (R10). A build for the
@@ -167,8 +167,9 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await expect(strip(page).getByTestId('review-request-copy')).toHaveText('Copy the request for your agent');
   await expect(strip(page).getByTestId('review-request-legend')).toContainText('To check');
   await expect(strip(page).getByTestId('review-request-turn-on')).toHaveCount(0);
-  // Withdraw says what it is, with no tooltip (RQ4).
-  await expect(strip(page).getByTestId('review-request-withdraw')).not.toHaveAttribute('title');
+  // Cancel review says what it is, with no tooltip (RQ4, RP4).
+  await expect(strip(page).getByTestId('review-request-cancel')).toHaveText('Cancel review');
+  await expect(strip(page).getByTestId('review-request-cancel')).not.toHaveAttribute('title');
   // The tab's name counts what waits on the user: the request is not that.
   await expect(page.getByRole('tab', { name: 'Review', exact: true }).or(page.getByRole('button', { name: 'Review', exact: true })).first()).toBeAttached();
   // Its nodes marked on the diagram, none checked yet.
@@ -199,7 +200,7 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   expect(await page.evaluate(() => window.__copied)).toEqual([]);
 });
 
-test('a node is checked by a finding or a mark made since the request; once all are, Dismiss ends it', async ({ page }) => {
+test('a node is checked once every pass of its profile has filed since the request; once all are, Dismiss ends it', async ({ page }) => {
   await withAgents(page, 'en', true);
   await select(page, /\bG3$/, 'G3');
   // A finding filed before the request is not its progress.
@@ -208,14 +209,29 @@ test('a node is checked by a finding or a mark made since the request; once all 
   await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G3');
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
   await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [] });
-  // A finding filed since, by anyone: checked, and the request done.
+  // A finding filed since, by anyone, files its pass: a claim has more, so
+  // it is not checked yet, and Dismiss is not offered (RP2).
   await fileFinding(page);
+  await expect(page.getByTestId('review-status')).toContainText('Review R1');
+  await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
+  await expect(strip(page).getByTestId('review-request-cancel')).toBeVisible();
+  await expect(strip(page).getByTestId('review-request-dismiss')).toHaveCount(0);
+  // Each other pass marked as having found nothing: checked, and the request done.
+  await page.getByTestId('element-review-packet').click();
+  const marks = page.getByTestId('packet-dialog').getByTestId('packet-mark');
+  await expect(marks).not.toHaveCount(0);
+  while ((await marks.count()) > 0) {
+    const left = await marks.count();
+    await marks.first().click();
+    await expect(marks).toHaveCount(left - 1);
+  }
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('1 of 1 checked');
   await expect(strip(page)).toHaveAttribute('data-done', 'true');
   // The count says it is done: no sentence, and nothing to copy (RQ2).
   await expect(strip(page).locator('p')).toHaveText([/^Review request R1/, /^On the diagram/]);
   await expect(strip(page).getByTestId('review-request-copy')).toHaveCount(0);
-  await expect(strip(page).getByTestId('review-request-withdraw')).toHaveCount(0);
+  await expect(strip(page).getByTestId('review-request-cancel')).toHaveCount(0);
   await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: ['G3'] });
   await expect(strip(page).getByTestId('review-request-legend')).toContainText('Checked');
   await strip(page).getByTestId('review-request-dismiss').click();
@@ -223,7 +239,7 @@ test('a node is checked by a finding or a mark made since the request; once all 
   await expect.poll(() => told(page)).toEqual({ asked: null, selected: 'G3' });
   expect(await requested(page)).toBeNull();
 
-  // A pass marked as having found nothing checks a node too.
+  // A node of a profile with no passes is checked at its first mark.
   await select(page, /\bSn1$/, 'Sn1');
   await askForSelected(page);
   await expect(strip(page)).toContainText('Review request R2');
@@ -236,7 +252,7 @@ test('a node is checked by a finding or a mark made since the request; once all 
   await expect.poll(async () => (await requested(page))?.checked).toEqual(['Sn1']);
 });
 
-test('Withdraw ends the request: the shell is told none, and the marks go', async ({ page }) => {
+test('Cancel review ends the request at once while nothing is picked up: the shell is told none, and the marks go', async ({ page }) => {
   await withAgents(page);
   await select(page, /\bG2$/, 'G2');
   await page.getByTestId('element-review-ask').click();
@@ -244,9 +260,11 @@ test('Withdraw ends the request: the shell is told none, and the marks go', asyn
   await page.getByTestId('ask-review-ask').click();
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
   await expect.poll(async () => (await requested(page))?.nodes.length).toBe(8);
-  await strip(page).getByTestId('review-request-withdraw').click();
+  await strip(page).getByTestId('review-request-cancel').click();
+  // Nothing was picked up: no question first (RP5).
+  await expect(page.getByRole('dialog', { name: /^Cancel review R1/ })).toHaveCount(0);
   await expect(strip(page)).toHaveCount(0);
-  await expect(page.getByTestId('status')).toHaveText('Review request R1 withdrawn.');
+  await expect(page.getByTestId('status')).toHaveText('Review R1 cancelled. 0 findings kept.');
   await expect.poll(() => told(page)).toEqual({ asked: null, selected: 'G2' });
   await expect.poll(() => requested(page)).toBeNull();
   // The next is R2: an id is never given twice while the case is open.
@@ -296,7 +314,7 @@ test('with Agents (MCP) turned off, the strip offers to turn it on', async ({ pa
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R1');
 });
 
-test('the marks are not drawn while a proposal is open, nor the legend shown', async ({ page }) => {
+test('the marks are not drawn while a proposal is open, nor the legend shown; Cancel review still is', async ({ page }) => {
   await withAgents(page);
   await select(page, /\bG3$/, 'G3');
   await askForSelected(page);
@@ -306,14 +324,15 @@ test('the marks are not drawn while a proposal is open, nor the legend shown', a
   await expect.poll(() => requested(page)).toBeNull();
   await expect(strip(page)).toBeVisible();
   await expect(strip(page).getByTestId('review-request-legend')).toHaveCount(0);
-  // The review changes nothing while a proposal is open (PP8): Withdraw is
-  // there, unavailable, and says why when tried (RQ5).
-  const withdraw = strip(page).getByTestId('review-request-withdraw');
-  await expect(withdraw).toHaveAttribute('aria-disabled', 'true');
-  await expect(withdraw).toHaveAccessibleDescription('Not while a proposal is previewed.');
-  await withdraw.click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
+  // An agent still files while a proposal is open (AU5), so Cancel review
+  // stays available (RP4), and ends the request with the proposal open.
+  const cancel = strip(page).getByTestId('review-request-cancel');
+  await expect(cancel).not.toHaveAttribute('aria-disabled', 'true');
   await expect(strip(page)).toContainText('Review request R1');
+  await cancel.click();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Review R1 cancelled. 0 findings kept.');
+  await expect(page.getByTestId('proposal-banner')).toBeVisible();
 });
 
 test('not offered while a proposal is open, whose elements an agent does not read', async ({ page }) => {

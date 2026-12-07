@@ -2527,8 +2527,29 @@ pub struct Review {
     /// The user's review requests, in the order asked; one active at most
     /// (DL16).
     pub requests: Vec<ReviewRequestKept>,
+    /// The active request's nodes, in its order, each with the review
+    /// profile of its role and that profile's passes, as the case is now
+    /// (RP2 of `docs/roadmap/review-progress.md`): a node is checked once
+    /// every pass has filed. Empty when no request is active.
+    pub request_nodes: Vec<ReviewRequestNode>,
     /// The id the next request will be given: `R1`, `R2`, ….
     pub next_request: String,
+}
+
+/// A node of the active review request, with what checking it takes
+/// (RP2): its profile's passes.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewRequestNode {
+    /// Its SACM id.
+    pub id: String,
+    /// The SCCG review profile of its role; null when it has none, as a
+    /// neutral node, or is gone: it is not reviewed.
+    pub profile: Option<String>,
+    /// The ids of the profile's passes, in its order; empty for a profile
+    /// with none, which is checked at its first finding or mark.
+    pub passes: Vec<String>,
 }
 
 /// A review request as the review keeps it (DL16): its nodes by SACM id,
@@ -3524,6 +3545,7 @@ pub fn typescript() -> String {
         ReviewAsk::decl(&cfg),
         ReviewScope::decl(&cfg),
         ReviewRequestKept::decl(&cfg),
+        ReviewRequestNode::decl(&cfg),
         ReviewRequestStatus::decl(&cfg),
         SvgExport::decl(&cfg),
         ExportScope::decl(&cfg),

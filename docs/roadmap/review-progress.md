@@ -1,7 +1,8 @@
 # A review in progress: seeing it, and cancelling it
 
 Status: **decided by the user on 7 December 2026**, with the
-recommendations below accepted as proposed. Nothing is built yet.
+recommendations below accepted as proposed. Step 1 was built the same
+day; step 2 is not built yet.
 Tracking issue: #826.
 
 The product owner's request: "Make it more obvious to the user that a review
@@ -179,7 +180,15 @@ The canvas, at the corner of a requested node (step 2):
 
 ## The goals
 
-- [ ] **Step 1: seeing it, and cancelling it.**
+- [x] **Step 1: seeing it, and cancelling it.** Built on 7 December 2026:
+  the status-bar item in each state, opening the Review tab; Cancel review,
+  asking first once picked up and taken while a proposal is open; AF-MCP-024
+  from af-api on a cancelled request's nodes and to a replaced request's
+  session, with its meaning and a line in the server instructions, the pass
+  reviewer and the review skill; the review ended at a cancel; RP2's count
+  from `requestNodes` in `review`; the notices held while a run waits or is
+  worked on, and one Notice when it finishes; the Ask dialog's (?). Besides
+  the four tools named in RP6, `cite_finding` is refused too, as it files.
   - RP1 to RP13, built in desktop and web.
   - Waiting and quiet are inferred from the calls the page already hears.
   - Tests:

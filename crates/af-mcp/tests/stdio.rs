@@ -961,6 +961,101 @@ fn in_the_application_a_new_request_or_a_persons_resolve_makes_findings_prior() 
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// The user stops a review in the application (RP6, RP8 of the review
+/// progress plan), over af-mcp on a pipe: a session that took R1 is refused
+/// once the user asks again, until it takes R2; once R2 is cancelled, a
+/// packet of its nodes and a filing on them are refused with AF-MCP-024 and
+/// its meaning, and `review_request` does not lift it; a new request does.
+#[test]
+fn in_the_application_a_cancelled_or_replaced_request_stops_the_agent() {
+    let dir = instances("review-stopped");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("review-stopped-application", &[]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let core = || {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let ask = |core: &mut af_api::Core, node: &str| match core.ask_review(
+        af_api::contract::ReviewScope::Element,
+        vec![node.to_owned()],
+        None,
+        1.0,
+    ) {
+        af_api::contract::ReviewResult::Done {
+            finding: Some(id), ..
+        } => id,
+        other => panic!("{other:?}"),
+    };
+    let r1 = ask(&mut core(), "G3");
+    let asked = client.answered("review_request", json!({}));
+    assert_eq!(asked["request"]["id"], r1.as_str(), "{asked}");
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    // The user asks again: the session on R1 is stopped, R2 named.
+    let r2 = ask(&mut core(), "G3");
+    assert_eq!(
+        client.refused("review_packet", json!({ "node": "G3" })),
+        ("AF-MCP-024".to_owned(), vec![r1.clone(), r2.clone()])
+    );
+    let pass = &packet["packet"]["passes"][0];
+    assert_eq!(
+        client
+            .refused(
+                "file_finding",
+                json!({
+                    "packet": packet["packet_ref"], "pass": pass["id"],
+                    "guidelines": [pass["guideline_ids"][0]], "problem": "For R1."
+                }),
+            )
+            .0,
+        "AF-MCP-024"
+    );
+    // Taking R2 lifts it.
+    let asked = client.answered("review_request", json!({}));
+    assert_eq!(asked["request"]["id"], r2.as_str(), "{asked}");
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(file_in_pass(&mut client, &packet, 0, "For R2."), "F1");
+    // The user cancels R2: its node is refused, the meaning saying to stop.
+    assert!(matches!(
+        core().withdraw_review_request(&r2, 2.0),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let (refused, said) = client.tool("review_packet", json!({ "node": "G3" }));
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-MCP-024", "{said}");
+    assert_eq!(said["arguments"], json!([r2]), "{said}");
+    assert!(
+        said["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.contains("Stop now")),
+        "{said}"
+    );
+    let pass = &packet["packet"]["passes"][1];
+    assert_eq!(
+        client.refused(
+            "mark_nothing_found",
+            json!({ "packet": packet["packet_ref"], "pass": pass["id"] }),
+        ),
+        ("AF-MCP-024".to_owned(), vec![r2.clone()])
+    );
+    let asked = client.answered("review_request", json!({}));
+    assert!(asked["request"].is_null(), "{asked}");
+    assert_eq!(
+        client.refused("review_packet", json!({ "node": "G3" })).0,
+        "AF-MCP-024"
+    );
+    // A plain read is answered; F1 is kept.
+    let element = client.answered("element", json!({ "id": "G3" }));
+    assert_eq!(element["findings"][0]["id"], "F1", "{element}");
+    // A new request lifts it.
+    ask(&mut core(), "G2");
+    client.answered("review_packet", json!({ "node": "G3" }));
+    drop((client, app));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn a_cases_report_is_beside_the_name_it_was_opened_by() {
     let folder = scratch("linked", &["prechecks.sacm.xmi"]);
@@ -1828,24 +1923,45 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                 .answer(Request::Propose(asked), context)
                 .map(|answer| answer.to_value()),
             // As the desktop holds them: the user asked for the nodes held
-            // (G3 in most tests), and the first is selected (DL16).
-            Ok(Call::ReviewRequest(which)) => core
-                .answer(
+            // (G3 in most tests), and the first is selected (DL16). Once the
+            // core holds requests, the one active there, or none.
+            Ok(Call::ReviewRequest(which)) => {
+                let requests = core
+                    .review()
+                    .map(|review| review.requests)
+                    .unwrap_or_default();
+                let asked = if requests.is_empty() {
+                    Some(af_agent::AskedReview {
+                        id: "R1".to_owned(),
+                        scope: "element".to_owned(),
+                        nodes: nodes.clone(),
+                        at: 1_764_000_000_000,
+                    })
+                } else {
+                    requests
+                        .into_iter()
+                        .find(|request| {
+                            request.status == af_api::contract::ReviewRequestStatus::Active
+                        })
+                        .map(|request| af_agent::AskedReview {
+                            id: request.id,
+                            scope: "element".to_owned(),
+                            nodes: request.nodes,
+                            at: 1_764_000_000_000,
+                        })
+                };
+                core.answer(
                     Request::ReviewRequest(
                         af_agent::InApplication {
-                            asked: Some(af_agent::AskedReview {
-                                id: "R1".to_owned(),
-                                scope: "element".to_owned(),
-                                nodes: nodes.clone(),
-                                at: 1_764_000_000_000,
-                            }),
+                            asked,
                             selected: selected.clone(),
                         },
                         which,
                     ),
                     context,
                 )
-                .map(|answer| answer.to_value()),
+                .map(|answer| answer.to_value())
+            }
             Ok(Call::Ask(request)) => core
                 .answer(request, context)
                 .map(|answer| answer.to_value()),

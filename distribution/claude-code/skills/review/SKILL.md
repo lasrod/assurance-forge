@@ -26,6 +26,8 @@ the node's review profile, each pass judged by a reviewer of its own.
    with the request id until it says `allowed` or `refused`. Refused, or
    AF-MCP-005: stop, and tell the user. Never try to reach the case another
    way, and never ask the user to allow more than the review needs.
+   AF-MCP-024: the user stopped the review; stop, start no more reviewers,
+   and tell the user what was filed.
 4. **Nothing you file changes the case.** Findings and marks wait in the
    review for the user. Do not propose changes during a review unless the
    user asks for them.

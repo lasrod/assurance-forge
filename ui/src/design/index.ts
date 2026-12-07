@@ -65,7 +65,7 @@ export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 // docs/roadmap/ui-text.md): DATUM's Toggletip and ConsequencePopover, under
 // the names the interface has used since they were stand-ins here.
 export { HelpTip, type HelpTipProps } from './HelpTip';
-export { Consequence, type ConsequenceAction, type ConsequenceProps } from './Consequence';
+export { Consequence, type ConsequenceAction, type ConsequenceConfirm, type ConsequenceProps } from './Consequence';
 // Until DATUM has a multi-line field with a toggletip: its label line, as DATUM's Field draws it.
 export { FieldLabelRow } from './FieldLabelRow';
 // Until DATUM has an action beside a status message, and a reason on an
