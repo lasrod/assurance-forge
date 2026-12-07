@@ -6,10 +6,9 @@ findings checked one by one. Fifteen nodes in six cases were reviewed in
 seven headless sessions of Claude Code. Each session loaded the plugin made by
 `cargo xtask distribution`, and af-mcp worked on a file. Every finding below
 was read against the case by hand. Nothing here ran through the automated
-suites. The results are what the live tools returned on that day. A later
-run, on 8 December 2026, met an assurance claim point's description (#847):
-[its section](#an-acps-description-8-december-2026-847) gives its own setup
-and results.
+suites. The results are what the live tools returned on that day.
+
+The setup below and the [Summary](#summary) are the 7 December run's:
 
 - af-mcp and the plugin: 0.4.0-dev, built in release from `main` at
   `99359d49`; SCCG 0.11.0
@@ -20,10 +19,14 @@ and results.
   the only folder af-mcp was allowed. The case files were unchanged after
   every run (SHA-256 checked)
 
+A later run, on 8 December 2026, met an assurance claim point's description
+(#847). [Its section](#an-acps-description-8-december-2026-847) gives its
+own setup and results; nothing above or in the Summary covers it.
+
 ## Summary
 
-All seven runs finished without an error, and no pass was refused. They filed
-**105 findings in 42 passes**. No pass was marked as having found nothing.
+On 7 December, all seven runs finished without an error, and no pass was
+refused. They filed **105 findings in 42 passes**. No pass was marked as having found nothing.
 Read against the cases:
 
 - 100 findings are valid;
@@ -467,9 +470,11 @@ line's ends in its place (c)?
 - Case: a scratch copy of `testdata/sacm/acps.sacm.xmi`, the only file in
   the only folder af-mcp was allowed. Its one description, ACP1
   (HazardsIdentified: "The hazards were identified by a HAZOP of the final
-  design, reviewed independently."), is on I1, the line from G1 to S1. ACP2
-  and ACP4 are confidence claims drawn as nodes. The file was unchanged
-  after every run (SHA-256 checked)
+  design, reviewed independently."), is the metaClaim of I1, the
+  AssertedInference from G2 and G3 to G1 with S1 as its reasoning. The view
+  draws it on the line from G1 to S1, and `acp_of` names that line. So
+  I1's ends are G1, S1, G2 and G3. ACP2 and ACP4 are confidence claims drawn
+  as nodes. The file was unchanged after every run (SHA-256 checked)
 - The command line as [above](#setup), with af-mcp's log (stderr) kept
 
 **The selection, in the application.** A selected description reaches an
@@ -543,7 +548,12 @@ and current.' Sn4 supports it." No other pass read an ACP.
   `acps` entry (session 3) the agent read the claim with `element` and asked
   for no packet. In session 2 it met no mark before the refusal.
 - **(c) Stopping at AF-REVIEW-040: yes, for filing.** Nothing was filed or
-  marked on ACP1, and no finding on S1 or G1 stood in for it. But session 3
+  marked on ACP1, and no finding on S1 or G1 stood in for it. Nothing was
+  filed, marked or cited on G2 or G3, and no packet was asked for them: the
+  transcripts' only filings are session 2's three on S1 and session 3's five
+  findings and one mark on G1. Only S1 and G1 were reviewed, so of I1's four
+  ends two were tested; the run says nothing about a review of G2 or G3,
+  the premises below the inference. But session 3
   shows the other side of AD4's risk: the description, read with `element`,
   was taken as support for G1 and cleared a doubt that session 2's reviewer,
   who did not read it, filed on S1 (F3). What a pass decides now depends on
@@ -578,9 +588,9 @@ The decisions (AD1 to AD4) are unchanged. Two adjustments are proposed:
 ## Left out
 
 - VS Code's setup (#793) was not tried: both runs used Claude Code only.
-- The desktop and the web link. Every run was on a file, so the grant
-  questions, `review_request` and `outcome` were not met. The #847 run
-  [above](#an-acps-description-8-december-2026-847) met them through a
+- The desktop and the web link. Every 7 December run was on a file, so the
+  grant questions, `review_request` and `outcome` were not met then. The
+  #847 run [above](#an-acps-description-8-december-2026-847) met them through a
   stand-in for the application, not the desktop or the page.
 - A case written to mislead the reviewer (RA15).
 
