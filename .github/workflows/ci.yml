@@ -262,11 +262,14 @@ jobs:
   # in it or makes it: the Tauri bundler over a placeholder page, then
   # installed for the user in a scratch folder, af-mcp, the bundle and the
   # plugin looked for there, af-mcp asked to initialize, and uninstalled.
+  # Before that, the `.sacm` association through three install and uninstall
+  # cycles (#824), on a runner with no `.sacm` key. Also run by hand
+  # (workflow_dispatch) on a branch.
   # Kept three days as the run's artifact; nothing is signed or published.
   desktop-package:
     name: Desktop package (Windows)
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.packages == 'true'
+    if: (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.packages == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -293,6 +296,11 @@ jobs:
           mkdir -p ui/dist
           printf '<!doctype html><meta charset="utf-8"><title>Assurance Forge</title>' > ui/dist/index.html
       - run: pnpm --dir ui package
+      - name: The .sacm association through install and uninstall
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem 'target/release/bundle/nsis/*-setup.exe' | Select-Object -First 1
+          ./crates/af-desktop/packaging/association-cycle.ps1 -Installer $installer.FullName
       - name: Installed, checked and uninstalled
         shell: pwsh
         run: |
@@ -310,8 +318,11 @@ jobs:
           $answer = $init | & (Join-Path $dir 'af-mcp.exe') --allow (Join-Path $env:GITHUB_WORKSPACE 'testdata/sacm')
           $answer | Select-Object -First 1
           if (-not ($answer -match '"serverInfo":\{"name":"af-mcp"')) { throw 'af-mcp did not answer initialize' }
-          $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+          # In place (`_?=`): the wait covers the uninstall, not a copy of it.
+          $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S', "_?=$dir" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstaller exited with $($p.ExitCode)" }
+          if (Test-Path (Join-Path $dir 'af-desktop.exe')) { throw 'the uninstaller left af-desktop.exe' }
+          Remove-Item -Recurse -Force $dir
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-package-windows
