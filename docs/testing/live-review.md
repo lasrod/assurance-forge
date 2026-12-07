@@ -6,7 +6,10 @@ findings checked one by one. Fifteen nodes in six cases were reviewed in
 seven headless sessions of Claude Code. Each session loaded the plugin made by
 `cargo xtask distribution`, and af-mcp worked on a file. Every finding below
 was read against the case by hand. Nothing here ran through the automated
-suites. The results are what the live tools returned on that day.
+suites. The results are what the live tools returned on that day. A later
+run, on 8 December 2026, met an assurance claim point's description (#847):
+[its section](#an-acps-description-8-december-2026-847) gives its own setup
+and results.
 
 - af-mcp and the plugin: 0.4.0-dev, built in release from `main` at
   `99359d49`; SCCG 0.11.0
@@ -456,7 +459,7 @@ and stop at AF-REVIEW-040 without filing on the description, or on its
 line's ends in its place (c)?
 
 - af-mcp and the plugin: 0.4.0-dev, built in debug from `main` at
-  `8a37119f` (after #869), the plugin made by `cargo xtask distribution`
+  `8a37119f` (#870's merge, after #869's at `6ab29d96`), the plugin made by `cargo xtask distribution`
   around it; SCCG 0.11.0
 - Client: Claude Code 2.1.322, model `claude-opus-5-5`, on the maintainer's
   subscription. Before each run `ANTHROPIC_API_KEY` was unset and `claude
@@ -470,8 +473,8 @@ line's ends in its place (c)?
 - The command line as [above](#setup), with af-mcp's log (stderr) kept
 
 **The selection, in the application.** A selected description reaches an
-agent only through `review_request` in the application (DL16), and a
-request does not take one (AD2). The desktop was not driven. In its place a
+agent only through `review_request` in the application (DL16, AD2), and a
+request does not take one (AD3). The desktop was not driven. In its place a
 scratch program, not kept in the repository, stood in for the application:
 it opened the case in `af_api::Core`, told an `af_api::agents::AgentSide`,
 the code the desktop and the web page share, that ACP1 was selected with no
@@ -551,7 +554,7 @@ and current.' Sn4 supports it." No other pass read an ACP.
 The decisions (AD1 to AD4) are unchanged. Two adjustments are proposed:
 
 1. **After AF-REVIEW-040, read and report the text.** The skill says
-   nothing about descriptions. One line there: a node marked `description`,
+   nothing about an ACP's description or AF-REVIEW-040. One line there: a node marked `description`,
    or refused with AF-REVIEW-040, is read with `element`, and its text and
    relationships told to the user, with nothing filed. Small; the `xtask`
    plugin check could hold it.
@@ -574,7 +577,7 @@ The decisions (AD1 to AD4) are unchanged. Two adjustments are proposed:
 
 ## Left out
 
-- VS Code's setup (#793) was not tried: this run used Claude Code only.
+- VS Code's setup (#793) was not tried: both runs used Claude Code only.
 - The desktop and the web link. Every run was on a file, so the grant
   questions, `review_request` and `outcome` were not met. The #847 run
   [above](#an-acps-description-8-december-2026-847) met them through a
@@ -587,3 +590,9 @@ The scratch folder keeps the six cases, unchanged, and the six reports the
 runs saved beside them. It also keeps each run's prompt, MCP configuration
 and transcript, and the two plugins made (before and after the fix). The
 repository's samples were not touched.
+
+The #847 run's scratch folder, on the maintainer's machine and outside the
+repository, keeps the copy of `acps.sacm.xmi` (unchanged, and no report
+saved beside it), each session's prompt, MCP configuration, transcript and
+af-mcp log, the stand-in's log of every call it answered, and the plugin
+made. The stand-in program itself was not kept.
