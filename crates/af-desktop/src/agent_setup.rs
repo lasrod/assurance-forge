@@ -120,6 +120,30 @@ pub fn temporary(exe: &Path, appimage: Option<(&Path, &Path)>) -> Option<Tempora
         .then_some(Temporary::Translocated)
 }
 
+/// The line a smoke run writes about `server` (`af-desktop --smoke`), for
+/// CI's package jobs to check that the installed application finds af-mcp
+/// beside it, the bundle and the plugin in its resources, and whether its
+/// place lasts (#793): `found`, `bundle` and `plugin` as `true` or `false`,
+/// `temporary` as `none`, `appImage` or `translocated`, and af-mcp's path
+/// last, as it may hold spaces.
+pub fn smoke_line(server: Option<&AgentServer>) -> String {
+    let Some(server) = server else {
+        return "af-desktop smoke agents none".to_owned();
+    };
+    let temporary = match server.temporary {
+        None => "none",
+        Some(Temporary::AppImage) => "appImage",
+        Some(Temporary::Translocated) => "translocated",
+    };
+    format!(
+        "af-desktop smoke agents found={} bundle={} plugin={} temporary={temporary} path={}",
+        server.found,
+        server.bundle.is_some(),
+        server.plugin.is_some(),
+        server.path
+    )
+}
+
 /// The file the page asked for, as this application has it, or why not.
 pub fn agent_file(server: &AgentServer, which: AgentFile) -> Result<&str, &'static str> {
     let path = match which {
@@ -234,6 +258,35 @@ mod tests {
             );
             let _ = std::fs::remove_dir_all(&root);
         }
+    }
+
+    #[test]
+    fn a_smoke_run_says_what_the_setup_would_offer() {
+        let server = AgentServer {
+            path: "/tmp/.mount_Assura1/usr/bin/af-mcp".to_owned(),
+            os: "linux",
+            found: true,
+            bundle: None,
+            plugin: Some(
+                "/tmp/.mount_Assura1/usr/lib/Assurance Forge/agents/claude-code".to_owned(),
+            ),
+            temporary: Some(Temporary::AppImage),
+        };
+        assert_eq!(
+            smoke_line(Some(&server)),
+            "af-desktop smoke agents found=true bundle=false plugin=true temporary=appImage path=/tmp/.mount_Assura1/usr/bin/af-mcp"
+        );
+        let installed = AgentServer {
+            path: "/usr/bin/af-mcp".to_owned(),
+            bundle: Some("/usr/lib/Assurance Forge/agents/a.mcpb".to_owned()),
+            temporary: None,
+            ..server
+        };
+        assert_eq!(
+            smoke_line(Some(&installed)),
+            "af-desktop smoke agents found=true bundle=true plugin=true temporary=none path=/usr/bin/af-mcp"
+        );
+        assert_eq!(smoke_line(None), "af-desktop smoke agents none");
     }
 
     #[test]

@@ -1,7 +1,8 @@
-//! The Windows package's installer hooks (#824): wired into the packages'
-//! configuration, and naming the association tauri.conf.json declares, so
-//! a renamed association does not leave the hooks working on a value that
-//! is no longer written.
+//! The packages' file associations: the Windows installer hooks (#824),
+//! wired into the packages' configuration and naming the association
+//! tauri.conf.json declares, so a renamed association does not leave the
+//! hooks working on a value that is no longer written; and the Linux
+//! desktop entry and MIME type (#793), naming the same association.
 
 use std::path::Path;
 
@@ -58,4 +59,57 @@ fn the_nsis_hooks_are_wired_and_name_the_sacm_association() {
         "the hooks do not name the backup value {name:?}_backup"
     );
     assert!(hooks.contains("!define AF_SACM_KEY \"Software\\Classes\\.sacm\""));
+}
+
+/// The .deb's and the rpm's association (#793): the desktop entry passes
+/// the file on and names the types the bundler gives it, and the MIME type
+/// they install is tauri.conf.json's, for its extension alone.
+#[test]
+fn the_linux_desktop_entry_and_mime_type_name_the_sacm_association() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let packages = read_json(&dir.join("packaging/packages.conf.json"));
+    let deb = &packages["bundle"]["linux"]["deb"];
+    // An rpm (`--bundles rpm`) gets the same entry and type.
+    let rpm = &packages["bundle"]["linux"]["rpm"];
+    assert_eq!(rpm["desktopTemplate"], deb["desktopTemplate"]);
+    assert_eq!(rpm["files"], deb["files"]);
+    let template = deb["desktopTemplate"]
+        .as_str()
+        .expect("packages.conf.json names no desktop template for the .deb");
+    let template = std::fs::read_to_string(dir.join(template))
+        .unwrap_or_else(|error| panic!("{template}: {error}"));
+    let lines: Vec<&str> = template.lines().collect();
+    // One file at a time, as `af-desktop FILE` opens one.
+    assert!(lines.contains(&"Exec={{exec}} %f"), "{template}");
+    // The types come from tauri.conf.json, not written here.
+    assert!(lines.contains(&"MimeType={{mime_type}};"), "{template}");
+
+    let files = deb["files"]
+        .as_object()
+        .expect("packages.conf.json installs no files with the .deb");
+    let mime = files
+        .get("/usr/share/mime/packages/assurance-forge.xml")
+        .and_then(serde_json::Value::as_str)
+        .expect("the .deb installs no MIME type for .sacm");
+    let mime =
+        std::fs::read_to_string(dir.join(mime)).unwrap_or_else(|error| panic!("{mime}: {error}"));
+
+    let tauri = read_json(&dir.join("tauri.conf.json"));
+    let association = &tauri["bundle"]["fileAssociations"][0];
+    let mime_type = association["mimeType"]
+        .as_str()
+        .expect("the association names no MIME type");
+    assert_eq!(association["ext"], serde_json::json!(["sacm"]));
+    // One type, with one glob: the association's.
+    assert_eq!(mime.matches("<mime-type ").count(), 1, "{mime}");
+    assert!(
+        mime.contains(&format!("<mime-type type=\"{mime_type}\">")),
+        "{mime}"
+    );
+    assert_eq!(mime.matches("<glob ").count(), 1, "{mime}");
+    assert!(mime.contains("<glob pattern=\"*.sacm\"/>"), "{mime}");
+    assert!(
+        mime.contains("<sub-class-of type=\"application/xml\"/>"),
+        "{mime}"
+    );
 }

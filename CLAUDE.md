@@ -96,9 +96,10 @@ pnpm --dir ui build && cargo build -p af-desktop --release --features custom-pro
 ```
 
 The packages come from the Tauri bundler, unsigned: NSIS on Windows, `.app`
-and `.dmg` on macOS, AppImage and `.deb` on Linux, each with af-mcp beside
-the application and the Claude Desktop bundle and the Claude Code plugin in
-its resources (ARCHITECTURE.md, "Distribution", DI11). They are written to
+and `.dmg` on macOS, `.deb` on Linux (the AppImage with `--bundles appimage`,
+once the icon is square, #563), each with af-mcp beside the application and
+the Claude Desktop bundle and the Claude Code plugin in its resources
+(ARCHITECTURE.md, "Distribution", DI11, DI13). They are written to
 `<target>/release/bundle/`:
 
 ```bash
@@ -122,7 +123,8 @@ claude --plugin-dir target/distribution/claude-code/plugins/assurance-forge   # 
 ```
 
 On Linux, `af-desktop` needs WebKitGTK to build (Tauri's prerequisites); CI
-checks it on Windows and leaves it out of the Linux job.
+leaves it out of the Linux job, checks it on Windows, and builds it on Linux
+only in the Linux package job.
 
 Test only what you changed while working (`cargo test -p <crate>`); run the
 workspace before pushing.

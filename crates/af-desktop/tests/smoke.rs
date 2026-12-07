@@ -21,6 +21,14 @@ fn the_application_starts_with_the_sample_and_logs_what_it_read() {
         "{log}"
     );
     assert!(log.contains("af-desktop smoke window=true"), "{log}");
+    // Where the setup would find af-mcp: a debug build is no package, so
+    // neither the bundle nor the plugin is there.
+    assert!(
+        log.lines()
+            .any(|line| line.starts_with("af-desktop smoke agents found=")
+                && line.contains(" bundle=false plugin=false temporary=none path=")),
+        "{log}"
+    );
     assert_eq!(output.status.code(), Some(0), "{log}");
 }
 

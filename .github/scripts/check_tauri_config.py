@@ -23,7 +23,18 @@ crates/af-desktop/capabilities, and fails, naming each problem, when:
 - the packages' configuration (crates/af-desktop/packaging/packages.conf.json,
   merged over tauri.conf.json by `pnpm --dir ui package`, #793) sets
   anything but `bundle`, so a package cannot loosen what is checked above,
-  or claims files the application does not, or turns on an updater.
+  or claims files the application does not, or turns on an updater;
+- a Linux package's MIME types (a file it installs under share/mime) or
+  its desktop entry's template claim a type or an extension the
+  application does not, alias another type or make it a kind of anything
+  but XML, or claim files by their content; or the package installs a
+  desktop entry of its own beside the bundler's, or a file that sets
+  default applications (mimeapps.list and the like) anywhere (#793). A
+  folder installed whole is checked file by file, at each file's installed
+  path, and both configurations are checked, as the packages' is merged
+  over tauri.conf.json's.
+
+Its tests: `python -m unittest discover -s .github/scripts`.
 
 See docs/security/owasp.md (ASVS V3, V13 and V15).
 """
@@ -31,7 +42,10 @@ See docs/security/owasp.md (ASVS V3, V13 and V15).
 from __future__ import annotations
 
 import json
+import posixpath
+import re
 import sys
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -151,6 +165,9 @@ def check_config(config: dict, problems: list[str]) -> None:
         problems.append(f"build.devUrl is {dev_url}; it must be the local development server, {DEV_URL}")
     for association in table(config.get("bundle")).get("fileAssociations") or []:
         check_association(table(association), problems)
+    # The packages' configuration is merged over this one: what this sets for
+    # Linux is in the packages too unless they set it again.
+    check_linux(CONFIG, table(config.get("bundle")), DESKTOP, problems)
     if config.get("plugins"):
         problems.append("plugins has configuration; a plugin's scope is a capability's to give, checked here first")
 
@@ -165,6 +182,99 @@ def check_packages(packages: dict, problems: list[str]) -> None:
         check_association(table(association), problems)
     if bundle.get("createUpdaterArtifacts"):
         problems.append(f"{where} makes updater artifacts; the application has no updater")
+    check_linux(where, bundle, DESKTOP, problems)
+
+
+# Files that set which application opens a type, wherever they lie: a
+# package must not choose for the user (mimeapps.list and its
+# desktop-specific forms, the older defaults.list, GIO's cache).
+DEFAULTS_FILES = re.compile(r"(.*-)?mimeapps\.list|defaults\.list|mimeinfo\.cache", re.IGNORECASE)
+
+
+def installed_files(destination: str, source: Path) -> list[tuple[str, Path]]:
+    """Each file a `files` entry installs, at the path the system reads it
+    from: a folder is installed whole, each file at the destination joined
+    with its path in the folder."""
+
+    def absolute(path: str) -> str:
+        # `./usr//share/mime` and `//usr/share/mime` are `/usr/share/mime`
+        # (normpath keeps a leading `//`, which POSIX leaves to the system).
+        return "/" + posixpath.normpath("/" + path.replace("\\", "/")).lstrip("/")
+
+    root = absolute(destination)
+    if not source.is_dir():
+        return [(root, source)]
+    return [
+        (absolute(f"{root}/{path.relative_to(source).as_posix()}"), path)
+        for path in sorted(source.rglob("*"))
+        if path.is_file()
+    ]
+
+
+def check_linux(where: str, bundle: dict, base: Path, problems: list[str]) -> None:
+    """A Linux package's own files and desktop entry claim the application's
+    type alone, and choose no default application (#793). `base` is the
+    folder the bundler reads the sources from."""
+    linux = table(bundle.get("linux"))
+    for format_name in ("deb", "rpm", "appimage"):
+        settings = table(linux.get(format_name))
+        for destination, source in table(settings.get("files")).items():
+            for installed, path in installed_files(str(destination), base / str(source)):
+                named = f"{where} ({format_name}: {installed})"
+                name = posixpath.basename(installed)
+                if DEFAULTS_FILES.fullmatch(name):
+                    problems.append(f"{named} sets default applications; the user and the system choose them, never a package")
+                elif "/share/mime/" in installed + "/":
+                    check_mime_package(named, path, problems)
+                elif "/share/applications/" in installed or name.endswith(".desktop"):
+                    problems.append(f"{named} installs a desktop entry of its own; the bundler's, from desktopTemplate, is the one that names the types")
+        template = settings.get("desktopTemplate")
+        if template is not None:
+            check_desktop_template(f"{where} ({format_name}: {template})", base / str(template), problems)
+
+
+MIME_NS = "{http://www.freedesktop.org/standards/shared-mime-info}"
+
+
+def check_mime_package(where: str, path: Path, problems: list[str]) -> None:
+    """A shared-mime-info file a package installs defines the application's own type alone, by its extension alone."""
+    try:
+        root = ElementTree.parse(path).getroot()
+    except (OSError, ElementTree.ParseError) as error:
+        problems.append(f"{where}: {error}")
+        return
+    types = root.findall(f"{MIME_NS}mime-type")
+    if not types or len(types) != len(list(root)):
+        problems.append(f"{where} must hold mime-type elements alone, at least one")
+    for mime_type in types:
+        name = mime_type.get("type", "")
+        # An alias makes another type ours; a parent other than XML claims more than a case is.
+        for alias in mime_type.iter(f"{MIME_NS}alias"):
+            problems.append(f"{where} makes {alias.get('type')} an alias of {name}; the application claims {sorted(ASSOCIATED_MIME)} alone")
+        for parent in mime_type.iter(f"{MIME_NS}sub-class-of"):
+            if parent.get("type") != "application/xml":
+                problems.append(f"{where} makes {name} a kind of {parent.get('type')}; a case's file is XML")
+        if name.lower() not in ASSOCIATED_MIME:
+            problems.append(f"{where} defines the MIME type {name}; the application claims {sorted(ASSOCIATED_MIME)} alone")
+        for glob in mime_type.iter(f"{MIME_NS}glob"):
+            pattern = glob.get("pattern", "")
+            if pattern.lower() not in {f"*.{extension}" for extension in ASSOCIATED}:
+                problems.append(f"{where} claims files named {pattern}; the application claims {sorted(ASSOCIATED)} alone")
+        for element in mime_type.iter():
+            if element.tag in (f"{MIME_NS}magic", f"{MIME_NS}root-XML", f"{MIME_NS}treemagic"):
+                problems.append(f"{where} claims files by their content ({element.tag[len(MIME_NS):]}); the application claims its extension alone")
+
+
+def check_desktop_template(where: str, path: Path, problems: list[str]) -> None:
+    """A desktop entry's MIME types are the bundler's, from the file associations checked above."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        problems.append(f"{where}: {error}")
+        return
+    for line in lines:
+        if re.search(r"MimeType\s*=", line) and not re.fullmatch(r"MimeType=\{\{mime_type\}\};?", line.strip()):
+            problems.append(f"{where} writes its own MimeType ({line.strip()}); it takes {{{{mime_type}}}}, the file associations', alone")
 
 
 def names(value: object) -> list[str]:

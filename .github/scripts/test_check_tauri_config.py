@@ -1,0 +1,121 @@
+"""The Linux package rules of check_tauri_config.py fire (#793).
+
+    python -m unittest discover -s .github/scripts
+
+Each test hands the checker a Linux bundle that claims more than the
+application's own `.sacm` files, in a scratch folder, and expects it
+refused; the repository's own configuration is expected to pass.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import check_tauri_config as gate  # noqa: E402
+
+MIME = "application/vnd.assurance-forge.sacm+xml"
+
+
+def mime_file(inner: str, glob: str = "*.sacm") -> str:
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">\n'
+        f'  <mime-type type="{MIME}">\n'
+        '    <sub-class-of type="application/xml"/>\n'
+        f'    <glob pattern="{glob}"/>\n'
+        f"    {inner}\n"
+        "  </mime-type>\n"
+        "</mime-info>\n"
+    )
+
+
+GOOD_TEMPLATE = "[Desktop Entry]\nExec={{exec}} %f\nMimeType={{mime_type}};\n"
+
+
+class LinuxPackages(unittest.TestCase):
+    def setUp(self) -> None:
+        self.scratch = tempfile.TemporaryDirectory()
+        self.base = Path(self.scratch.name)
+
+    def tearDown(self) -> None:
+        self.scratch.cleanup()
+
+    def write(self, relative: str, text: str) -> str:
+        path = self.base / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return relative
+
+    def problems(self, deb: dict) -> list[str]:
+        problems: list[str] = []
+        gate.check_linux("test", {"linux": {"deb": deb}}, self.base, problems)
+        return problems
+
+    def refused(self, deb: dict, words: str) -> None:
+        problems = self.problems(deb)
+        self.assertTrue(any(words in problem for problem in problems), f"not refused ({words}): {problems}")
+
+    def test_a_good_mime_file_and_template_pass(self) -> None:
+        deb = {
+            "files": {"/usr/share/mime/packages/af.xml": self.write("af.xml", mime_file(""))},
+            "desktopTemplate": self.write("af.desktop", GOOD_TEMPLATE),
+        }
+        self.assertEqual(self.problems(deb), [])
+
+    def test_an_alias_is_refused(self) -> None:
+        source = self.write("af.xml", mime_file('<alias type="application/xml"/>'))
+        self.refused({"files": {"/usr/share/mime/packages/af.xml": source}}, "an alias of")
+
+    def test_a_magic_rule_is_refused(self) -> None:
+        source = self.write("af.xml", mime_file('<magic><match type="string" value="&lt;?xml" offset="0"/></magic>'))
+        self.refused({"files": {"/usr/share/mime/packages/af.xml": source}}, "by their content (magic)")
+
+    def test_another_glob_is_refused(self) -> None:
+        source = self.write("af.xml", mime_file("", glob="*.xml"))
+        self.refused({"files": {"/usr/share/mime/packages/af.xml": source}}, "claims files named *.xml")
+
+    def test_a_folder_installed_higher_up_is_checked_file_by_file(self) -> None:
+        self.write("share/mime/packages/x.xml", mime_file("", glob="*.xml"))
+        self.write("share/applications/x.desktop", "[Desktop Entry]\nMimeType=application/xml;\n")
+        deb = {"files": {"/usr/share": "share"}}
+        self.refused(deb, "(deb: /usr/share/mime/packages/x.xml) claims files named *.xml")
+        self.refused(deb, "(deb: /usr/share/applications/x.desktop) installs a desktop entry of its own")
+
+    def test_an_unnormalised_path_is_checked_where_it_lands(self) -> None:
+        source = self.write("af.xml", mime_file("", glob="*.xml"))
+        self.refused({"files": {"./usr//share/mime/packages/af.xml": source}}, "claims files named *.xml")
+
+    def test_default_applications_are_refused_anywhere(self) -> None:
+        for destination in ("/etc/xdg/mimeapps.list", "/usr/share/applications/defaults.list", "/etc/xdg/gnome-mimeapps.list"):
+            source = self.write("defaults", "[Default Applications]\napplication/xml=x.desktop\n")
+            self.refused({"files": {destination: source}}, "sets default applications")
+
+    def test_a_template_with_its_own_mime_type_is_refused(self) -> None:
+        for line in ("MimeType=text/xml;", "{{#if name}}MimeType=text/xml;{{/if}}"):
+            template = self.write("af.desktop", f"[Desktop Entry]\n{line}\n")
+            self.refused({"desktopTemplate": template}, "writes its own MimeType")
+
+    def test_tauri_conf_json_is_checked_too(self) -> None:
+        source = self.write("af.xml", mime_file('<alias type="application/xml"/>'))
+        problems: list[str] = []
+        gate.check_config({"bundle": {"linux": {"rpm": {"files": {"/usr/share/mime/packages/af.xml": str(self.base / source)}}}}}, problems)
+        # check_config reads sources from the desktop crate: the scratch path is
+        # absolute, so the join keeps it.
+        self.assertTrue(any(gate.CONFIG in p and "an alias of" in p for p in problems), problems)
+
+    def test_the_repository_configuration_passes(self) -> None:
+        for name in (gate.CONFIG, gate.PACKAGES):
+            config = json.loads((gate.DESKTOP / name).read_text(encoding="utf-8"))
+            problems: list[str] = []
+            gate.check_linux(str(name), gate.table(config.get("bundle")), gate.DESKTOP, problems)
+            self.assertEqual(problems, [], name)
+
+
+if __name__ == "__main__":
+    unittest.main()
