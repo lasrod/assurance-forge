@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
-import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalOffers, proposalTag, stillAppliesKey, stillAppliesShown } from './ReviewPanel';
-import { queue } from './reviewQueue';
+import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
+import { queue, stillAppliesShown } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id,
