@@ -20,7 +20,8 @@
 //!   (TP11): concrete, its `abstractForm` the copy's element when the
 //!   pattern's is uninstantiated, each token in its name and statement
 //!   replaced by its value, numbered by W10 (TP13), with no implementation
-//!   constraint, ball, label, participant text or `gid`. The pattern's
+//!   constraint, ball, label, participant text, or `gid` on it or on
+//!   anything it holds. The pattern's
 //!   lines are made between the instances, as an add makes a line (W1 to
 //!   W7): an inference whose premise is below a solid ball takes every
 //!   instance as a premise.
@@ -28,7 +29,10 @@
 //! What T4 does not build is refused with a code: a ball under a solid ball
 //! (AF-EDIT-099, until T7 asks it per outer instance), and anything but
 //! Goals, Strategies, Solutions, Contexts, Assumptions and Justifications
-//! joined by support and context lines under one top Goal (AF-EDIT-100).
+//! joined by support and context lines under one top Goal (AF-EDIT-100):
+//! a ball the view does not draw, a node that names anything by reference
+//! (an expression in its description among them), and a line into a
+//! ball's branch from outside it besides the ball's own.
 
 use std::collections::{HashMap, HashSet};
 
@@ -46,7 +50,7 @@ use super::{AddError, Identifiers, Refusal, Target, plan};
 use crate::ElementKind;
 use crate::pattern::{PATTERN_PARTICIPANT_KEY, PatternTopic, is_pattern, pattern_text};
 use crate::view::{
-    EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind,
+    Code, EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind,
     NodeKind, View,
 };
 use af_terms::scope::pattern_packages;
@@ -188,6 +192,31 @@ impl Shape {
     }
 }
 
+/// Whether `element`, or anything it holds (its descriptions, notes,
+/// constraints and tags), names an element by reference, an expression's
+/// included, or names one outside the file by an `href`.
+fn names_by_reference(element: SacmElement<'_>) -> bool {
+    let href = |text: Option<&MultiLangString>| {
+        text.is_some_and(|text| {
+            text.values()
+                .iter()
+                .any(|value| value.expression_href().is_some())
+        })
+    };
+    std::iter::once(element)
+        .chain(element.descendants().map(|(part, _)| part))
+        .any(|part| {
+            ReferenceEnd::ALL
+                .iter()
+                .any(|end| !part.references(*end).is_empty())
+                || part
+                    .name()
+                    .is_some_and(|name| name.expression_href().is_some())
+                || href(part.content())
+                || href(part.key())
+        })
+}
+
 /// Reads the shape of `pattern` (TP10, TP11), or why a use cannot be built
 /// from it.
 fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
@@ -215,20 +244,31 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         _ => return Err(Refusal::PatternTopNotOneGoal),
     };
     // Only what T4 builds: the six core kinds, joined by support and
-    // context lines, no ACP, and nothing the view leaves out.
+    // context lines, no ACP, and nothing the view leaves out: no ball it
+    // does not draw (AF-VIEW-016 to AF-VIEW-018), which a use would drop.
+    // A node, and what it holds, names nothing by reference: an expression
+    // in a description names a term of the pattern by its pattern id, which
+    // an instance in the case would name across TP5's scopes, or name
+    // nothing.
     let unbuilt = !view.unplaced.is_empty()
         || !view.acps.is_empty()
         || !view.descriptions.is_empty()
+        || view.findings.iter().any(|finding| {
+            matches!(
+                finding.code,
+                Code::MultiplicityNotDrawn
+                    | Code::MultiplicityAmbiguous
+                    | Code::MultiplicityLabelNotDrawn
+            )
+        })
         || view.nodes.iter().any(|node| {
             node.kind.element_kind().is_none()
                 || node.away.is_some()
                 || node.reference.is_some()
                 || node.term.is_some()
-                || pattern.get(&node.id).is_none_or(|element| {
-                    ReferenceEnd::ALL
-                        .iter()
-                        .any(|end| !element.references(*end).is_empty())
-                })
+                || pattern
+                    .get(&node.id)
+                    .is_none_or(|element| names_by_reference(element))
         })
         || view.edges.iter().any(|edge| {
             edge.to_relationship
@@ -290,6 +330,23 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
     };
     let branches: Vec<HashSet<String>> =
         balls.iter().map(|(element, ..)| branch(element)).collect();
+    // A ball's branch is built per instance, or left out, as a whole: no
+    // line comes into it from outside but the ball's own. A node there with
+    // a second parent outside it (§1:2.2.2) would be copied per instance
+    // under one parent, or dropped while the other still needs it.
+    for ((element, ..), held) in balls.iter().zip(&branches) {
+        for node in held {
+            let outside = view
+                .edges
+                .iter()
+                .filter(|edge| !edge.to_relationship && edge.to == *node)
+                .filter(|edge| node == element || !held.contains(&edge.from))
+                .count();
+            if outside > usize::from(node == element) {
+                return Err(Refusal::PatternNotBuilt);
+            }
+        }
+    }
     // T4 asks one level: no ball in a solid ball's branch (T7 asks it per
     // outer instance).
     for (index, (_, kind, _)) in balls.iter().enumerate() {
@@ -605,7 +662,9 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
 ///
 /// As [`pattern_form`]; AF-EDIT-102 in a pattern file; AF-EDIT-011 for a
 /// Goal the view does not draw, AF-EDIT-021 for a node that is no Goal,
-/// AF-EDIT-097 for a Goal with a support line below it (TP10); AF-EDIT-005,
+/// AF-EDIT-097 for a Goal with a support line below it (TP10); AF-EDIT-105
+/// for a Goal that is already an instance, when the pattern's top is
+/// uninstantiated (TP12); AF-EDIT-005,
 /// AF-EDIT-006 as an add from the empty canvas refuses; AF-EDIT-101 for
 /// answers that are not those the form asks; AF-EDIT-104 for a case with
 /// no root `AssuranceCasePackage` to hold the copy; AF-EDIT-096 for a case
@@ -637,6 +696,19 @@ pub fn use_pattern(
                 .any(|edge| edge.from == goal && edge.kind == EdgeKind::SupportedBy)
             {
                 return refused(Refusal::PatternGoalSupported);
+            }
+            // TP12: an instance already, linked to a pattern element, is not
+            // linked again: SACM holds one abstractForm.
+            let linked = document
+                .get(goal)
+                .is_some_and(|goal| !goal.references(ReferenceEnd::AbstractForm).is_empty());
+            if linked
+                && request
+                    .pattern
+                    .get(&shape.top)
+                    .is_some_and(|top| top.is_abstract())
+            {
+                return refused(Refusal::PatternGoalInstance);
             }
             // As an add under the Goal is refused: by contract (W70), in a
             // contract module (CA4), in a package that holds modules (MX21).
@@ -1076,6 +1148,7 @@ fn instance(
 ) -> Result<ElementId, BatchError> {
     let made = tx.apply(copy)?;
     let id = made.created_ids()[0].clone();
+    let created: Vec<ElementId> = made.created_ids().to_vec();
     let Some(element) = tx.document().get(id.as_str()) else {
         return Ok(id);
     };
@@ -1121,10 +1194,20 @@ fn instance(
             ))
         })
         .collect();
-    let has_gid = element.gid().is_some();
     for part in deleted {
         tx.apply(DeleteElement::new(part))?;
     }
+    // No gid of the pattern's is repeated: the node's, and those of what it
+    // holds that is still there (descriptions, notes, tags).
+    let gidded: Vec<ElementId> = created
+        .iter()
+        .filter(|part| {
+            tx.document()
+                .get(part.as_str())
+                .is_some_and(|part| part.gid().is_some())
+        })
+        .cloned()
+        .collect();
     if source.is_abstract() {
         tx.apply(SetFlag::new(id.clone(), Flag::IsAbstract, false))?;
         if let Some(form) = map.get(source.id().as_str()) {
@@ -1135,8 +1218,8 @@ fn instance(
             ))?;
         }
     }
-    if has_gid {
-        tx.apply(SetGid::remove(id.clone()))?;
+    for part in gidded {
+        tx.apply(SetGid::remove(part))?;
     }
     if let Some(name) = name {
         tx.apply(SetName::new(id.clone(), name))?;

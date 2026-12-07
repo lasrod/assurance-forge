@@ -754,7 +754,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-100",
-        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions and Justifications joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge or a second root.",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions and Justifications joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's branch from outside it.",
     ),
     (
         "AF-EDIT-101",
@@ -771,6 +771,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-104",
         "The case has no root AssuranceCasePackage that is not abstract, to hold the pattern's copy.",
+    ),
+    (
+        "AF-EDIT-105",
+        "The Goal is already an instance of a pattern element (it has an abstractForm), and the pattern's top is uninstantiated: SACM holds one abstractForm, so use the pattern on another Goal or with goal null.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

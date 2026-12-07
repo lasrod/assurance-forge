@@ -792,3 +792,252 @@ fn a_use_is_refused_where_an_add_under_the_goal_is() {
         Err(AddError::Refused(Refusal::InPatternPackage))
     ));
 }
+
+/// The fixture's text, changed by `edit`, read strictly. `edit` must change
+/// it.
+fn variant(edit: impl Fn(&str) -> String) -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).expect("the fixture");
+    let changed = edit(&text);
+    assert_ne!(changed, text, "setup: the variant changes the fixture");
+    strict(changed.as_bytes())
+}
+
+/// A line of the pattern, added before the argument package closes.
+fn with_line(text: &str, line: &str) -> String {
+    text.replace(
+        "  </argumentPackage>",
+        &format!("    {line}\n  </argumentPackage>"),
+    )
+}
+
+#[test]
+fn a_ball_the_view_does_not_draw_is_refused_rather_than_dropped() {
+    // AF-VIEW-016: a multiplicity tag whose value is no ball.
+    let unknown = variant(|text| {
+        text.replace(
+            r#"<value content="optional" />"#,
+            r#"<value content="sometimes" />"#,
+        )
+    });
+    // AF-VIEW-018: a label tag on an element with no ball.
+    let label = variant(|text| {
+        text.replace(
+            r#"<name content="ArgumentsChecked" />"#,
+            r#"<name content="ArgumentsChecked" /><implementationConstraint xmi:id="ic_G3_label"><content><value lang="en" content="one per argument" /></content></implementationConstraint><taggedValue xmi:id="tv_G3_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_G3_label" /></content></taggedValue>"#,
+        )
+    });
+    for pattern in [unknown, label] {
+        assert_eq!(
+            pattern_form(&pattern, "en")
+                .map(|_| ())
+                .map_err(|refusal| refusal.code()),
+            Err("AF-EDIT-100")
+        );
+        let (mut document, goal) = case();
+        let before = document.clone();
+        let values = values();
+        let balls = [commands(&["open_case"])];
+        assert_eq!(
+            refusal(used(
+                &mut document,
+                &request(&pattern, Some(&goal), &values, &balls)
+            ))
+            .code(),
+            "AF-EDIT-100"
+        );
+        assert_eq!(document, before);
+    }
+}
+
+#[test]
+fn a_use_on_a_goal_that_is_already_an_instance_does_not_overwrite_its_link() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case();
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case"])];
+    used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    // The instance of G4, uninstantiated in the pattern: a Goal with no
+    // support below it, linked to the copy's G4.
+    let shown = view(&document, "en");
+    let instance = node(
+        &shown,
+        "open_case reads and writes files only in the folder of the opened case.",
+    )
+    .id
+    .clone();
+    let link = |document: &Document| {
+        document
+            .get(&instance)
+            .map(|goal| {
+                goal.references(sacm::model::ReferenceEnd::AbstractForm)
+                    .to_vec()
+            })
+            .unwrap_or_default()
+    };
+    let linked = link(&document);
+    assert_eq!(linked.len(), 1);
+
+    // A pattern whose top is uninstantiated would link it again: refused.
+    let abstract_top = variant(|text| {
+        text.replace(r#"xmi:id="G1">"#, r#"xmi:id="G1" isAbstract="true">"#)
+            .replace(r#"<value content="1.1" />"#, r#"<value content="1.2" />"#)
+    });
+    let before = document.clone();
+    assert_eq!(
+        refusal(used(
+            &mut document,
+            &request(&abstract_top, Some(&instance), &values, &balls)
+        ))
+        .code(),
+        "AF-EDIT-105"
+    );
+    assert_eq!(document, before);
+
+    // One whose top is concrete links nothing: the use is made, and the
+    // Goal keeps its link.
+    used(
+        &mut document,
+        &request(&pattern, Some(&instance), &values, &balls),
+    )
+    .expect("built");
+    assert_eq!(link(&document), linked);
+    round_trip(&document);
+}
+
+#[test]
+fn no_instance_repeats_a_gid_of_the_pattern_or_of_what_its_nodes_hold() {
+    let pattern = variant(|text| {
+        text.replace(
+            r#"<description xmi:id="d_G2">"#,
+            r#"<description xmi:id="d_G2" gid="urn:pattern:d_G2">"#,
+        )
+        .replace(
+            r#"<taggedValue xmi:id="tv_G2_participant">"#,
+            r#"<taggedValue xmi:id="tv_G2_participant" gid="urn:pattern:tv_G2_participant">"#,
+        )
+        .replace(
+            r#"xmi:id="G3" isAbstract="true">"#,
+            r#"xmi:id="G3" isAbstract="true" gid="urn:pattern:G3">"#,
+        )
+    });
+    let (mut document, goal) = case();
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case", "save_case"])];
+    used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let gids: Vec<&str> = document
+        .elements()
+        .filter_map(|element| element.gid())
+        .collect();
+    // The copy keeps each, as the pattern has it; no instance has one.
+    for gid in ["urn:pattern:d_G2", "urn:pattern:G3"] {
+        assert_eq!(gids.iter().filter(|each| **each == gid).count(), 1, "{gid}");
+    }
+    let mut unique = gids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), gids.len(), "{gids:?}");
+    round_trip(&document);
+}
+
+#[test]
+fn a_node_whose_description_holds_an_expression_is_not_built() {
+    let pattern = variant(|text| {
+        text.replace(
+            r#"<value lang="en" content="{command} refuses an argument outside what it accepts." />"#,
+            r#"<value xmi:type="sacm:ExpressionLangString" lang="en" content="{command} refuses an argument outside what it accepts." expression="term_command" />"#,
+        )
+    });
+    assert_eq!(
+        pattern_form(&pattern, "en")
+            .map(|_| ())
+            .map_err(|refusal| refusal.code()),
+        Err("AF-EDIT-100")
+    );
+}
+
+#[test]
+fn a_node_in_a_balls_branch_with_a_parent_outside_it_is_not_built() {
+    // Solid: C2, in G2's branch, is also a context of S1.
+    let solid = variant(|text| {
+        with_line(
+            text,
+            r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="C2" target="S1"><name content="X3" /></argumentElement>"#,
+        )
+    });
+    // Hollow: the hollow ball on S1, whose context C1 is also G1's.
+    let hollow = variant(|text| {
+        let moved = text.replace(
+            r#"<name content="OverCommands" />"#,
+            r#"<name content="OverCommands" /><taggedValue xmi:id="tv_S1_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>"#,
+        );
+        with_line(
+            &moved,
+            r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="C1" target="G1"><name content="X3" /></argumentElement>"#,
+        )
+    });
+    for pattern in [solid, hollow] {
+        assert!(
+            view(&pattern, "en").findings.is_empty(),
+            "setup: the view draws every ball"
+        );
+        assert_eq!(
+            pattern_form(&pattern, "en")
+                .map(|_| ())
+                .map_err(|refusal| refusal.code()),
+            Err("AF-EDIT-100")
+        );
+    }
+}
+
+#[test]
+fn a_term_of_the_copy_is_not_added_as_a_context_in_the_case() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case();
+    let values = values();
+    let balls = [assumption(true), commands(&["open_case"])];
+    let made = used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let term = document
+        .elements()
+        .find(|element| {
+            element.kind() == SacmKind::Term
+                && pattern_package_id(&document, element.id().as_str()).as_deref()
+                    == Some(made.copy.as_str())
+        })
+        .map(|term| term.id().as_str().to_owned())
+        .expect("the copy's term");
+    let shown = view(&document, "en");
+    let before = document.clone();
+    assert_eq!(
+        refusal_of(af_gsn::commands::add_term_context(
+            &mut document,
+            &shown,
+            &goal,
+            &term
+        )),
+        "AF-EDIT-103"
+    );
+    assert_eq!(document, before);
+}
+
+fn refusal_of<T: std::fmt::Debug>(result: Result<T, AddError>) -> &'static str {
+    match result {
+        Err(AddError::Refused(refusal)) => refusal.code(),
+        other => panic!("not refused: {other:?}"),
+    }
+}

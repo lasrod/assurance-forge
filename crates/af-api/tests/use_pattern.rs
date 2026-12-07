@@ -281,6 +281,23 @@ fn a_problem_inside_the_copy_offers_no_repair() {
         ),
     )
     .expect("tagged");
+    // A Resource in the copy that nothing cites (AF-REG-003).
+    let artifacts = sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateArtifactPackage::new(
+            used.copy.as_str(),
+            sacm::model::LangString::new("Artifacts"),
+        ),
+    )
+    .expect("an artifact package")
+    .created_ids()[0]
+        .clone();
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateResource::new(artifacts, sacm::model::LangString::new("Unused"))
+            .with_location(sacm::model::LangString::new("docs/unused.md")),
+    )
+    .expect("a resource");
     let written =
         sacm::xmi::write(&document, &sacm::xmi::WriteOptions::default()).expect("written");
     let mut core = Core::without_fonts(Style::default(), "en");
@@ -294,4 +311,10 @@ fn a_problem_inside_the_copy_offers_no_repair() {
         .find(|problem| problem.code == "AF-GSN-009")
         .expect("the copy's clash");
     assert!(clash.repairs.is_empty(), "{:?}", clash.repairs);
+    // Nor does a register's problem there: the Resource is not removed.
+    let uncited = problems
+        .iter()
+        .find(|problem| problem.code == "AF-REG-003")
+        .expect("the copy's uncited resource");
+    assert!(uncited.repairs.is_empty(), "{:?}", uncited.repairs);
 }

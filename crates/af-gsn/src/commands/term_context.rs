@@ -48,7 +48,9 @@ pub fn term_contexts<'v>(view: &'v View, node: &str) -> Vec<&'v Node> {
 ///
 /// [`AddError::Refused`] as an add of a Context is refused there
 /// (AF-EDIT-001, AF-EDIT-002, AF-EDIT-005); with AF-EDIT-046 when `term` is
-/// no `Term` or `Expression` of the document with a `value`; with AF-EDIT-047 when a term
+/// no `Term` or `Expression` of the document with a `value`; with AF-EDIT-103
+/// when it is a term of a pattern package of the case (TP5, TP14); with
+/// AF-EDIT-047 when a term
 /// context of that term is already joined to the node. [`AddError::Edit`]
 /// when libSACM refuses an operation. The document is then unchanged.
 pub fn add_term_context(
@@ -74,6 +76,11 @@ pub fn add_term_context(
         .is_some();
     if !is_term {
         return Err(AddError::Refused(Refusal::NotATerm));
+    }
+    // TP5, TP14: a pattern package's terms are its own, and the case does
+    // not cite them.
+    if af_terms::scope::pattern_package_id(document, term).is_some() {
+        return Err(AddError::Refused(Refusal::InPatternPackage));
     }
     let already = term_contexts(view, node)
         .iter()

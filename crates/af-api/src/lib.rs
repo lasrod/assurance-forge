@@ -4985,7 +4985,8 @@ pub(crate) fn problem_list(
                 }
             };
             // TP14: a problem inside a pattern package is the pattern's,
-            // which no edit changes, so it offers no repair.
+            // which no edit changes, so it offers no repair: none of the
+            // GSN rules', the pattern checks' or the registers'.
             let read_only = problem
                 .elements
                 .iter()
@@ -5004,7 +5005,7 @@ pub(crate) fn problem_list(
                     relationship: problem.relationship.clone(),
                 });
             // T3 (TP8): a pattern check, whose repairs its rule says.
-            let checked = (problem.source == af_problems::Source::Gsn)
+            let checked = (problem.source == af_problems::Source::Gsn && !read_only)
                 .then(|| {
                     af_gsn::parameters::PatternRule::ALL
                         .into_iter()
@@ -5026,9 +5027,10 @@ pub(crate) fn problem_list(
                 });
             // W52: a Resource nothing cites is removed.
             let uncited = (problem.source == af_problems::Source::Evidence
-                && problem.code == af_registers::problems::Rule::ResourceUncited.code())
-            .then(|| problem.elements.first().cloned())
-            .flatten();
+                && problem.code == af_registers::problems::Rule::ResourceUncited.code()
+                && !read_only)
+                .then(|| problem.elements.first().cloned())
+                .flatten();
             let mut problem = convert::problem(problem, severity, view);
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)

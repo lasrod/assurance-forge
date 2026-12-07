@@ -489,6 +489,11 @@ pub enum Refusal {
     /// AF-EDIT-104: the case has no root `AssuranceCasePackage` to hold the
     /// pattern's copy as a package of its own (TP14).
     NoCaseForPattern,
+    /// AF-EDIT-105: the Goal a use is made on is already an instance, its
+    /// `abstractForm` naming a pattern element, and the pattern's top is
+    /// uninstantiated: SACM holds one `abstractForm` (§8.2, `[0..1]`), which
+    /// a use does not overwrite (TP12).
+    PatternGoalInstance,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the node's module has the
@@ -597,6 +602,7 @@ impl Refusal {
             Refusal::PatternInPattern => "AF-EDIT-102",
             Refusal::InPatternPackage => "AF-EDIT-103",
             Refusal::NoCaseForPattern => "AF-EDIT-104",
+            Refusal::PatternGoalInstance => "AF-EDIT-105",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
