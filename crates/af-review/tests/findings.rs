@@ -739,7 +739,10 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
     );
     assert_eq!(
         code(review.still_applies_by("F2", "G2", Some(&f1_pass), None, None, 1.0)),
-        ("AF-REVIEW-039".to_owned(), vec!["F2".to_owned(), f2_pass])
+        (
+            "AF-REVIEW-039".to_owned(),
+            vec!["F2".to_owned(), f2_pass.clone()]
+        )
     );
     review
         .resolve("F3", Some("Ana"), None, 1500.0)
