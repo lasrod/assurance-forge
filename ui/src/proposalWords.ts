@@ -69,7 +69,8 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'setText':
       return t(SET_TEXT[change.field ?? 'statement'], { node: node(a) });
     case 'setPatternText':
-      return t('proposalChangeSetPatternText', { topic: t(PATTERN_TOPICS[change.patternTopic ?? 'intent'].label) });
+      // A record with no topic says only that it changes the pattern.
+      return change.patternTopic ? t('proposalChangeSetPatternText', { topic: t(PATTERN_TOPICS[change.patternTopic].label) }) : t('proposalChangeOther');
     case 'remove':
       return t('proposalChangeRemove', { node: node(a) });
     case 'move':
@@ -170,6 +171,15 @@ export interface ProposalLine {
 const MARK = String.fromCharCode(1);
 
 /**
+ * The texts an add's line quotes, and so takes into it: a node's other
+ * texts, a participant description or a multiplicity label, are lines of
+ * their own, so nothing is accepted unseen.
+ */
+function isFolded(field: TextField | null): field is 'identifier' | 'name' | 'statement' {
+  return field === 'identifier' || field === 'name' || field === 'statement';
+}
+
+/**
  * A proposal's changes as its detail shows them (PP10 as amended): a node it
  * adds and the texts it then sets on it are one line ("Adds a new goal under
  * G2", quoting what it says); every other change is a line of its own,
@@ -191,7 +201,7 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
   for (const change of proposal.changes) {
     const [target] = change.elements;
     const [text] = change.texts;
-    if (change.command === 'setText' && change.field && target && madeBy.has(target.id) && text !== undefined) {
+    if (change.command === 'setText' && isFolded(change.field) && target && madeBy.has(target.id) && text !== undefined) {
       setOn.set(target.id, { ...setOn.get(target.id), [change.field]: text });
     }
   }
@@ -200,7 +210,7 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
   const lines: ProposalLine[] = [];
   for (const change of proposal.changes) {
     const [target] = change.elements;
-    const folded = change.command === 'setText' && target !== undefined && setOn.has(target.id);
+    const folded = change.command === 'setText' && isFolded(change.field) && target !== undefined && setOn.has(target.id);
     if (!folded) {
       const links: Array<{ node: string; label: string }> = [];
       const node: NodeWords = (element) => {

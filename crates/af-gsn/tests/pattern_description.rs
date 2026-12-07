@@ -531,3 +531,79 @@ fn a_pattern_file_offers_its_description() {
     assert_eq!(description_refusal(&new()), None);
     assert_eq!(description_refusal(&sample("pattern-file.sacm.xmi")), None);
 }
+
+/// Two abstract roots: the first holds an empty motivation and a blank
+/// identifier, the second the texts shown.
+const TWO_ROOTS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001">
+  <sacm:AssuranceCasePackage xmi:id="a" isAbstract="true">
+    <name content="First"/>
+    <taggedValue xmi:id="a_mot"><key><value content="assuranceForge.pattern.motivation"/></key><content><value lang="en" content=""/></content></taggedValue>
+    <taggedValue xmi:id="a_id"><key><value content="assuranceForge.pattern.identifier"/></key><content><value content=" "/></content></taggedValue>
+    <argumentPackage xmi:id="pa"><name content="A"/></argumentPackage>
+  </sacm:AssuranceCasePackage>
+  <sacm:AssuranceCasePackage xmi:id="b" isAbstract="true">
+    <name content="Second"/>
+    <taggedValue xmi:id="b_mot"><key><value content="assuranceForge.pattern.motivation"/></key><content><value lang="en" content="Shown from the second."/></content></taggedValue>
+    <taggedValue xmi:id="b_id"><key><value content="assuranceForge.pattern.identifier"/></key><content><value content="second-id"/></content></taggedValue>
+    <argumentPackage xmi:id="pb"><name content="B"/></argumentPackage>
+  </sacm:AssuranceCasePackage>
+</xmi:XMI>"#;
+
+#[test]
+fn with_two_roots_a_topic_is_set_on_the_root_it_is_read_from() {
+    let mut document = strict(TWO_ROOTS.as_bytes());
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Motivation, "en").as_deref(),
+        Some("Shown from the second.")
+    );
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Identifier, "en").as_deref(),
+        Some("second-id")
+    );
+    // Emptied, the topic shown goes: not the first root's empty one.
+    changed(set_pattern_text(
+        &mut document,
+        PatternTopic::Motivation,
+        "",
+        "en",
+    ));
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Motivation, "en"),
+        None
+    );
+    assert!(document.get("b_mot").is_none());
+    assert!(
+        document.get("a_mot").is_some(),
+        "the first root's is not the one shown"
+    );
+    // Set, the identifier shown changes, on the second root.
+    changed(set_pattern_text(
+        &mut document,
+        PatternTopic::Identifier,
+        "third-id",
+        "en",
+    ));
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Identifier, "en").as_deref(),
+        Some("third-id")
+    );
+    assert!(document.get("a_id").is_some());
+    // A name is the first root's, without the space around it.
+    changed(set_pattern_text(
+        &mut document,
+        PatternTopic::Name,
+        "  Renamed  ",
+        "en",
+    ));
+    assert_eq!(
+        pattern_text(&document, PatternTopic::Name, "en").as_deref(),
+        Some("Renamed")
+    );
+    assert!(written(&document).contains(r#"<name content="Renamed""#));
+    assert!(matches!(
+        set_pattern_text(&mut document, PatternTopic::Name, "Renamed", "en"),
+        Ok(TextSet::Unchanged)
+    ));
+    round_trip(&document);
+}

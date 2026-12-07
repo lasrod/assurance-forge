@@ -11,6 +11,10 @@
 //! `sacm::edit::batch` and one undo step, made in Pattern Properties, in
 //! Element Properties, and by `propose` (TP18).
 //!
+//! An emptied topic leaves nothing behind but the intent, whose
+//! `description` keeps an empty value as a statement's does (W17); the
+//! same text changes nothing.
+//!
 //! The description is a pattern's: in a case, which is not a pattern file
 //! (R24), every one of these is refused with AF-EDIT-090 and nothing
 //! changes (TP19).
@@ -19,7 +23,7 @@ use sacm::edit::{self, BatchError, CreateTaggedValue, DeleteElement, Operation, 
 use sacm::model::{Document, LangString, MultiLangString, SacmElement};
 
 use super::{AddError, Refusal, TextSet};
-use crate::pattern::{Carrier, PATTERN_PARTICIPANT_KEY, PatternTopic, is_pattern};
+use crate::pattern::{Carrier, PATTERN_PARTICIPANT_KEY, PatternTopic, is_pattern, root_text};
 use crate::view::View;
 
 /// Why the description of the pattern `document` cannot be set (W77, W78):
@@ -113,10 +117,11 @@ fn topic_operations(
     language: &str,
 ) -> Result<Vec<Operation>, AddError> {
     let carrier = topic.carrier();
-    let root = holder(document, carrier).ok_or(AddError::Refused(Refusal::NoPackage))?;
+    let root = holder(document, topic, language).ok_or(AddError::Refused(Refusal::NoPackage))?;
     let operation = match carrier {
-        // W16: one text, its language kept.
-        Carrier::Name => super::name_operation(root, text)?,
+        // W16: one text, its language kept, without the space around it as
+        // R33 reads it.
+        Carrier::Name => super::name_operation(root, text.trim())?,
         // W17: the description's value in the language shown.
         Carrier::Description => super::statement_operation(document, root, text, language)?,
         Carrier::Text(key) => return text_operations(root, key, text).map_err(AddError::Refused),
@@ -128,10 +133,19 @@ fn topic_operations(
     Ok(operation.into_iter().collect())
 }
 
-/// The root package a topic held by `carrier` is set on: the first that
-/// holds it, as R33 reads the first that has it; else the first root. The
-/// name is the first root's.
-fn holder(document: &Document, carrier: Carrier) -> Option<SacmElement<'_>> {
+/// The root package `topic` is set on: the one R33 reads it from, the
+/// first whose text for it reads as something, so what is set is what is
+/// shown; else the first that holds its carrier, even empty, so no second
+/// is made; else the first root. The name is the first root's.
+fn holder<'d>(
+    document: &'d Document,
+    topic: PatternTopic,
+    language: &str,
+) -> Option<SacmElement<'d>> {
+    let carrier = topic.carrier();
+    if matches!(carrier, Carrier::Name) {
+        return document.roots().next();
+    }
     let holds = |root: &SacmElement<'_>| match carrier {
         Carrier::Name => true,
         Carrier::Description => root.descriptions().next().is_some(),
@@ -139,7 +153,8 @@ fn holder(document: &Document, carrier: Carrier) -> Option<SacmElement<'_>> {
     };
     document
         .roots()
-        .find(holds)
+        .find(|root| root_text(document, *root, topic, language).is_some())
+        .or_else(|| document.roots().find(holds))
         .or_else(|| document.roots().next())
 }
 

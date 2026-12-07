@@ -231,7 +231,6 @@ pub fn pattern(document: &Document, language: &str) -> Option<PatternFile> {
 /// does. One text (the name, the identifier, the version) is read without
 /// the space around it; prose as it is written.
 pub fn pattern_text(document: &Document, topic: PatternTopic, language: &str) -> Option<String> {
-    let some = |text: &str| (!text.trim().is_empty()).then(|| text.to_owned());
     match topic.carrier() {
         Carrier::Name => document
             .roots()
@@ -239,22 +238,40 @@ pub fn pattern_text(document: &Document, topic: PatternTopic, language: &str) ->
             .and_then(|root| root.name())
             .and_then(|name| name.content())
             .map(str::trim)
-            .and_then(some),
-        Carrier::Text(key) => document.roots().find_map(|root| {
-            crate::view::tagged_value(root, key)
-                .map(str::trim)
-                .and_then(some)
-        }),
-        Carrier::Description => document.roots().find_map(|root| {
-            root.descriptions()
-                .next()
-                .and_then(|description| description.content())
-                .and_then(|content| in_language(document, content.values(), language))
-                .and_then(some)
-        }),
-        Carrier::Translated(key) => document
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned),
+        _ => document
             .roots()
-            .find_map(|root| translated(document, root, key, language)),
+            .find_map(|root| root_text(document, root, topic, language)),
+    }
+}
+
+/// The text the root package `root` holds for `topic` in `language`, read
+/// as [`pattern_text`] reads it, when it reads as something. The name is
+/// the first root's alone, and is read there.
+pub(crate) fn root_text(
+    document: &Document,
+    root: SacmElement<'_>,
+    topic: PatternTopic,
+    language: &str,
+) -> Option<String> {
+    let some = |text: &str| (!text.trim().is_empty()).then(|| text.to_owned());
+    match topic.carrier() {
+        Carrier::Name => root
+            .name()
+            .and_then(|name| name.content())
+            .map(str::trim)
+            .and_then(some),
+        Carrier::Text(key) => crate::view::tagged_value(root, key)
+            .map(str::trim)
+            .and_then(some),
+        Carrier::Description => root
+            .descriptions()
+            .next()
+            .and_then(|description| description.content())
+            .and_then(|content| in_language(document, content.values(), language))
+            .and_then(some),
+        Carrier::Translated(key) => translated(document, root, key, language),
     }
 }
 

@@ -556,8 +556,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           showRelayout(next);
           // The tree's names follow the language, as the nodes' do.
           if (rows && rows.revision === shown.current) setOutline(rows.rows);
-          // So does a pattern's description, read with the history (R33).
-          if (past.revision === shown.current) setHistory(past);
+          // So does a pattern's description, read with the history (R33):
+          // only over the history of the same revision, so an edit's newer
+          // history, set while this was read, is never put back.
+          if (past.revision === shown.current) setHistory((now) => (now === null || now.revision === past.revision ? past : now));
         },
         () => {
           if (current) setState({ kind: 'relayoutFailed' });

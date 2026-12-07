@@ -74,6 +74,7 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('setText', [node('G2')], { field: 'participant' }), en, noTerms)).toBe('Sets the participant description of G2');
     expect(changeWords(change('setPatternText', [], { patternTopic: 'knownUses' }), en, noTerms)).toBe('Sets the pattern’s Known uses');
     expect(changeWords(change('setPatternText', [], { patternTopic: 'intent' }), ja, noTerms)).toBe('パターンの意図を設定');
+    expect(changeWords(change('setPatternText', []), en, noTerms)).toBe('Changes the case');
   });
 
   it('says a node the view does not draw is not in the case', () => {
@@ -161,6 +162,24 @@ describe('a proposal’s lines in its detail (PP10 as amended)', () => {
       { words: 'Adds a new Goal under [G3] (G6)', quotes: ['The brake applies only on demand.'] },
       { words: 'Sets the statement of [G1]', quotes: ['The braking function is acceptably safe.'] },
       { words: 'Adds a new Solution under G6 (new)', quotes: [] },
+    ]);
+  });
+
+  it('keeps a participant description or a label set on a node it adds as a line of its own, quoted', () => {
+    const lines = proposalLines(
+      proposal('P1', [
+        change('add', [node('G1')], { kind: 'goal', created: ['claim_2'] }),
+        change('setText', [node('claim_2', null)], { field: 'identifier', texts: ['G6'] }),
+        change('setText', [node('claim_2', null)], { field: 'participant', texts: ['One claim per command.'] }),
+        change('setText', [node('claim_2', null)], { field: 'multiplicityLabel', texts: ['one per command'] }),
+      ]),
+      en,
+      noTerms,
+    );
+    expect(said(lines)).toEqual([
+      { words: 'Adds a new Goal under [G1] (G6)', quotes: [] },
+      { words: 'Sets the participant description of G6 (new)', quotes: ['One claim per command.'] },
+      { words: 'Sets the multiplicity label of G6 (new)', quotes: ['one per command'] },
     ]);
   });
 
