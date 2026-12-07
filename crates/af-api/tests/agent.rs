@@ -1,8 +1,8 @@
 //! An agent's requests answered on the open case (milestone 5, step 1;
 //! MF1 to MF17): each tool's answer on a sample, paging and its caps, a
 //! finding filed from its packet and stamped with its client, a session's
-//! own review not read back by its pass reviewers, and every refusal made
-//! to fire.
+//! own review not read back by its pass reviewers until it ends, and every
+//! refusal made to fire.
 
 use af_agent::{
     Answer, FileFinding, GuidelinesRequest, MarkRequest, PacketRequest, ProblemsRequest, Refusal,
@@ -613,6 +613,246 @@ fn a_restored_review_is_not_the_sessions_own() {
         .map(|finding| finding.problem.as_str())
         .collect();
     assert_eq!(problems, ["From before."]);
+}
+
+/// The ids of `CHANGE_HISTORY.prior_findings` in an agent's packet.
+fn prior_of(packet: &af_agent::Packet) -> Vec<String> {
+    packet.packet["data_packages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|package| package["id"] == "CHANGE_HISTORY")
+        .flat_map(|package| package["data"]["prior_findings"].as_array().cloned())
+        .flatten()
+        .map(|finding| {
+            finding["finding_id"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+/// G3's packet as the session `session` reads it.
+fn g3_packet(core: &mut Core, session: &'static str) -> af_agent::Packet {
+    let asked = Request::ReviewPacket(PacketRequest {
+        node: "G3".to_owned(),
+        intent: None,
+    });
+    match core.answer(
+        asked,
+        AgentContext {
+            session,
+            ..context()
+        },
+    ) {
+        Ok(Answer::Packet(packet)) => packet,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The prior findings of G3's packet as the session `session` reads it.
+fn g3_prior(core: &mut Core, session: &'static str) -> Vec<String> {
+    prior_of(&g3_packet(core, session))
+}
+
+/// Files a finding on G3 in the session `session`, in the pass of
+/// `claim_review` at `pass`, from a packet read just before: its id.
+fn file_on_g3(core: &mut Core, session: &'static str, pass: usize, problem: &str) -> String {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let pass = &catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"))
+        .review_passes[pass];
+    let packet = g3_packet(core, session).packet_ref;
+    let filed = core.answer(
+        Request::FileFinding(FileFinding {
+            packet,
+            pass: Some(pass.id.clone()),
+            guidelines: pass.guideline_ids[..1].to_vec(),
+            problem: problem.to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+        AgentContext {
+            session,
+            ..context()
+        },
+    );
+    match filed {
+        Ok(Answer::Filed(filed)) => filed.finding.unwrap_or_default(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A review ends when af-mcp saves it on a file (MF17, decided by the user
+/// on 7 December 2026): a review after it in the same session reads what it
+/// filed as prior findings, while its own passes still do not read each
+/// other's.
+#[test]
+fn after_save_review_the_same_session_reads_the_saved_reviews_findings_as_prior() {
+    let mut core = opened();
+    // The first review: its first pass files F1; its next pass reads none.
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Found first."), "F1");
+    assert_eq!(g3_prior(&mut core, "s1"), Vec::<String>::new());
+    // Saved (af-mcp's `save_review`): the review ends.
+    core.review_saved_by_agent();
+    // The second review, in the same session: F1 is an earlier review's.
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Found again."), "F2");
+    // Its next pass reads F1, not its sibling's F2.
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G3".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    let findings: Vec<&str> = element.findings.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(findings, ["F1"]);
+}
+
+/// A review ends when a new review request starts in the application (MF17,
+/// decided by the user on 7 December 2026): what the session filed for R1,
+/// findings and marks, is an earlier review's to the review of R2, in the
+/// same session; R2's passes still do not read each other's.
+#[test]
+fn a_new_review_request_makes_the_last_reviews_findings_prior_in_the_same_session() {
+    let mut core = opened();
+    let ask = |core: &mut Core| {
+        core.ask_review(
+            af_api::contract::ReviewScope::Element,
+            vec!["G3".to_owned()],
+            None,
+            AT,
+        )
+    };
+    assert!(matches!(
+        ask(&mut core),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    // R1: the first pass files F1, the second marks G3 as having found
+    // nothing; the third pass reads neither.
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Found for R1."), "F1");
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let second = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"))
+        .review_passes[1]
+        .id
+        .clone();
+    let packet = g3_packet(&mut core, "s1").packet_ref;
+    assert!(matches!(
+        answer(
+            &mut core,
+            Request::MarkNothingFound(MarkRequest {
+                packet,
+                pass: Some(second),
+                reviewer: None,
+            })
+        ),
+        Answer::Filed(_)
+    ));
+    assert_eq!(g3_prior(&mut core, "s1"), Vec::<String>::new());
+    let element = |core: &mut Core| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G3".to_owned(),
+        }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    assert!(element(&mut core).marks.is_empty());
+    // The user asks again: R2 replaces R1, and R1's review ended.
+    assert!(matches!(
+        ask(&mut core),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
+    let g3 = element(&mut core);
+    assert_eq!(g3.findings.len(), 1);
+    assert_eq!(g3.marks.len(), 1);
+    // R2's first pass files F2; its next pass reads F1, not F2.
+    assert_eq!(file_on_g3(&mut core, "s1", 0, "Found for R2."), "F2");
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
+}
+
+/// A finding a person resolved or edited is a prior finding at once (MF17,
+/// decided by the user on 7 December 2026), in the session that filed it,
+/// while the review is under way; and stays one when opened again. One
+/// resolved by accepting a proposal that answers it is too.
+#[test]
+fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
+    let mut core = opened();
+    for (pass, problem) in [(0, "First."), (1, "Second."), (2, "Third.")] {
+        file_on_g3(&mut core, "s1", pass, problem);
+    }
+    assert_eq!(g3_prior(&mut core, "s1"), Vec::<String>::new());
+    // Resolved by a person: prior at once, and still when opened again.
+    assert!(matches!(
+        core.resolve_finding("F1", Some("Ada"), Some("Fixed."), AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
+    assert!(matches!(
+        core.reopen_finding("F1"),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
+    // Edited by a person: its words.
+    let cited = core
+        .review()
+        .and_then(|review| {
+            review
+                .findings
+                .iter()
+                .find(|finding| finding.id == "F2")
+                .map(|finding| finding.guidelines.clone())
+        })
+        .unwrap_or_else(|| panic!("F2"));
+    assert!(matches!(
+        core.edit_finding("F2", &cited, "Second, reworded.", None, AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2"]);
+    // Resolved by accepting the proposal that answers it.
+    let state = state(&mut core);
+    let commands = vec![af_agent::ProposedCommand(
+        serde_json::json!({
+            "command": "setText", "element": "G3", "field": "Statement",
+            "text": "The brake stops the car within 40 m.", "language": "en"
+        })
+        .as_object()
+        .cloned()
+        .unwrap_or_default(),
+    )];
+    let Ok(Answer::Proposed(proposed)) = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands,
+            answers: Some("F3".to_owned()),
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+        }),
+        context(),
+    ) else {
+        panic!("proposed");
+    };
+    let proposal = proposed.proposal.unwrap_or_default();
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2"]);
+    assert!(matches!(
+        core.accept_proposal(&proposal, Some("Done."), Some("Ada"), AT),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2", "F3"]);
 }
 
 #[test]

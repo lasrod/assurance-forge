@@ -152,8 +152,8 @@ struct Open {
     /// for the case as the proposal leaves it; only saving, the recovery
     /// copy and whether the case is saved reach the case.
     proposed: Option<Proposed>,
-    /// What each af-mcp session filed in the review since the case was
-    /// opened, by its session: the review it is doing (MF17).
+    /// What each af-mcp session filed in the review it is doing, by its
+    /// session (MF17).
     sessions: agent::Sessions,
 }
 
@@ -3493,11 +3493,17 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
-        self.reviewed(|review, case| {
+        let result = self.reviewed(|review, case| {
             review
                 .ask(case, scope.into(), nodes, by, at)
                 .map(|request| Some(request.id.clone()))
-        })
+        });
+        // A new review starts: what agents filed in the one before is an
+        // earlier review's from now on, in the same session too (MF17).
+        if let (contract::ReviewResult::Done { .. }, Some(open)) = (&result, self.open.as_mut()) {
+            open.sessions.end();
+        }
+        result
     }
 
     /// Withdraws the active review request `id` at `at` (DL16).
@@ -3616,7 +3622,11 @@ impl Core {
             .review
             .accept(id, &mut open.session, &self.language, resolve, by, at)
         {
-            Ok(record) => self.changed(&record, None),
+            Ok(record) => {
+                // The finding it answers, resolved by a person (MF17).
+                open.sessions.as_filed(&open.review);
+                self.changed(&record, None)
+            }
             Err(refusal) => refused(refusal.code),
         }
     }
@@ -3659,7 +3669,11 @@ impl Core {
             .review
             .accept_chain(ids, &mut open.session, &self.language, resolve, by, at)
         {
-            Ok(record) => self.changed(&record, None),
+            Ok(record) => {
+                // The findings they answer, resolved by a person (MF17).
+                open.sessions.as_filed(&open.review);
+                self.changed(&record, None)
+            }
             Err(refusal) => refused(refusal.code),
         }
     }
@@ -3836,6 +3850,9 @@ impl Core {
             Ok(finding) => {
                 if open.review.revision() != before {
                     open.problems = None;
+                    // A finding a person resolved, edited, confirmed or
+                    // removed is an earlier review's at once (MF17).
+                    open.sessions.as_filed(&open.review);
                 }
                 let unmarked = marked
                     .into_iter()

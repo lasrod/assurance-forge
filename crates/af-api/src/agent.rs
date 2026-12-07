@@ -9,7 +9,7 @@ use af_agent::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::{Core, contract, convert};
 
@@ -23,8 +23,8 @@ pub struct Context<'a> {
     pub case: &'a str,
     /// The MCP client that asks, as it names itself (MF8).
     pub client: Option<&'a str>,
-    /// The af-mcp session that asks (DL14): what it filed since the case
-    /// was opened is the review it is doing, not an earlier one (MF17).
+    /// The af-mcp session that asks (DL14): what it filed in the review it
+    /// is doing is not an earlier review's (MF17).
     pub session: &'a str,
     /// Now, by the shell's clock, in milliseconds since 1970.
     pub at: f64,
@@ -32,20 +32,42 @@ pub struct Context<'a> {
     pub mode: &'a str,
 }
 
-/// What one af-mcp session filed in the review since the case was opened:
-/// the review it is doing (MF17). Its reviewer of one pass is not shown
-/// what the other passes found (DI5): `review_packet` and `element` leave
-/// it out, and `review` lists it with the rest.
+/// What one af-mcp session filed in the review it is doing (MF17). Its
+/// reviewer of one pass is not shown what the other passes found (DI5):
+/// `review_packet` and `element` leave it out, and `review` lists it with
+/// the rest. The review ends when it is saved or a new review request
+/// starts ([`Sessions::end`]); a finding a person resolved or edited is an
+/// earlier review's at once ([`Sessions::as_filed`]).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Filings {
-    /// The findings' ids.
-    findings: BTreeSet<String>,
+    /// The findings, by id, each as it was filed.
+    findings: BTreeMap<String, af_review::Finding>,
     /// The marks, by node, pass and when (its bits): one marked again since,
     /// by a person or another session, is another.
     marks: BTreeSet<(String, Option<String>, u64)>,
 }
 
 impl Filings {
+    /// What a read leaves out: the ids and the marks, not the findings as
+    /// they were filed, which only [`Sessions::as_filed`] compares.
+    fn current(&self) -> Current {
+        Current {
+            findings: self.findings.keys().cloned().collect(),
+            marks: self.marks.clone(),
+        }
+    }
+}
+
+/// The review a session is doing, as a read leaves it out (MF17).
+#[derive(Debug, Default)]
+pub(crate) struct Current {
+    /// The findings' ids.
+    findings: BTreeSet<String>,
+    /// The marks, by node, pass and when (its bits).
+    marks: BTreeSet<(String, Option<String>, u64)>,
+}
+
+impl Current {
     fn has_mark(&self, mark: &af_review::Mark) -> bool {
         self.marks
             .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
@@ -65,6 +87,26 @@ impl Filings {
 /// What each af-mcp session filed, by its session (DL14).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions(HashMap<String, Filings>);
+
+impl Sessions {
+    /// The reviews the sessions are doing end (MF17): saved by af-mcp on a
+    /// file, or a new review request started in the application. What they
+    /// filed is an earlier review's from now on, in the same session too.
+    pub(crate) fn end(&mut self) {
+        self.0.clear();
+    }
+
+    /// Keeps of each session's findings those still as they were filed in
+    /// `review` (MF17): one a person resolved, edited, confirmed or removed
+    /// since is an earlier review's from now on, even if opened again.
+    pub(crate) fn as_filed(&mut self, review: &af_review::Review) {
+        for filings in self.0.values_mut() {
+            filings
+                .findings
+                .retain(|id, filed| review.finding(id) == Some(&*filed));
+        }
+    }
+}
 
 /// A packet reference: what a finding or mark filed from a packet gives
 /// back, to be checked against the packet built again (PK9, MF7).
@@ -759,14 +801,22 @@ impl Core {
         })
     }
 
-    /// What the session asking filed in the review: the review it is doing
-    /// (MF17).
-    fn filings(&self, context: &Context<'_>) -> Filings {
+    /// What the session asking filed in the review it is doing (MF17).
+    fn filings(&self, context: &Context<'_>) -> Current {
         self.open
             .as_ref()
             .and_then(|open| open.sessions.0.get(context.session))
-            .cloned()
+            .map(Filings::current)
             .unwrap_or_default()
+    }
+
+    /// The review af-mcp saved on a file (`save_review`) ends (MF17): what
+    /// it filed is an earlier review's from now on, a prior finding in the
+    /// packets of the same session.
+    pub fn review_saved_by_agent(&mut self) {
+        if let Some(open) = self.open.as_mut() {
+            open.sessions.end();
+        }
     }
 
     /// Records what the session filed, once it is filed.
@@ -882,7 +932,7 @@ impl Core {
 
     /// The review's findings and marks, of `node` or all, but for those of
     /// `current`, the review the session is doing (MF17).
-    fn agent_findings(&self, node: Option<&str>, current: &Filings) -> (Vec<Finding>, Vec<Mark>) {
+    fn agent_findings(&self, node: Option<&str>, current: &Current) -> (Vec<Finding>, Vec<Mark>) {
         let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
             return (Vec::new(), Vec::new());
         };
@@ -937,7 +987,7 @@ impl Core {
 
     /// The problem list as an agent reads it, but for the findings of
     /// `current` (MF17).
-    fn agent_problem_rows(&mut self, current: &Filings) -> Vec<Problem> {
+    fn agent_problem_rows(&mut self, current: &Current) -> Vec<Problem> {
         self.problems()
             .map(|problems| problems.problems)
             .unwrap_or_default()
@@ -968,7 +1018,7 @@ impl Core {
 
     /// A node as an agent reads it: its findings, marks and problems but
     /// for what the session filed (MF17).
-    fn agent_element(&mut self, of: Of, id: &str, current: &Filings) -> Result<Answer, Refusal> {
+    fn agent_element(&mut self, of: Of, id: &str, current: &Current) -> Result<Answer, Refusal> {
         let problems: Vec<Problem> = self
             .agent_problem_rows(current)
             .into_iter()
@@ -1204,7 +1254,7 @@ impl Core {
         asked: af_agent::ProblemsRequest,
     ) -> Result<Problems, Refusal> {
         let rows: Vec<Problem> = self
-            .agent_problem_rows(&Filings::default())
+            .agent_problem_rows(&Current::default())
             .into_iter()
             .filter(|problem| {
                 asked
@@ -1230,7 +1280,7 @@ impl Core {
     /// The whole review, what the session filed with the rest: the
     /// reviewing agent's, not its pass reviewers' (DI6).
     fn agent_review(&self, of: Of, asked: af_agent::ReviewRequest) -> Result<Review, Refusal> {
-        let (findings, marks) = self.agent_findings(None, &Filings::default());
+        let (findings, marks) = self.agent_findings(None, &Current::default());
         let open = self
             .open
             .as_ref()
@@ -1347,7 +1397,7 @@ impl Core {
         of: Of,
         node: &str,
         intent: Option<&str>,
-        current: &Filings,
+        current: &Current,
     ) -> Result<Answer, Refusal> {
         match self.packet_for(node, intent, &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
@@ -1459,8 +1509,13 @@ impl Core {
             finding: Some(id), ..
         } = &result
         {
+            let finding = self
+                .open
+                .as_ref()
+                .and_then(|open| open.review.finding(id))
+                .cloned();
             self.filed_by(&context, |filings| {
-                filings.findings.insert(id.clone());
+                filings.findings.extend(finding.map(|f| (f.id.clone(), f)));
             });
         }
         filed(of, result)

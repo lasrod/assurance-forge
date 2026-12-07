@@ -366,19 +366,31 @@ fn case_overview_carries_the_architecture_views_and_the_contract_tables() {
     }
 }
 
-/// A session's own review is not read back by its pass reviewers (MF17,
-/// #804): `element` and `review_packet` say they leave it out, and that
-/// `review` lists it, so an agent that reviews each pass itself knows where
-/// its findings are.
+/// The review a session is doing is not read back by its pass reviewers
+/// (MF17, #804): `element` and `review_packet` say they leave it out, and
+/// that `review` lists it, so an agent that reviews each pass itself knows
+/// where its findings are; and the packet says when that review ends, so
+/// an agent knows a later review reads them as prior findings.
 #[test]
 fn element_and_the_packet_say_they_leave_out_what_this_session_filed() {
     for name in ["element", "review_packet"] {
         let tool = af_agent::tool(name).unwrap_or_else(|| panic!("{name}"));
         assert!(
             tool.description
-                .contains("this session filed, which review lists"),
+                .contains("this session filed in the review under way, which review lists"),
             "{name}: {}",
             tool.description
+        );
+    }
+    let packet = af_agent::tool("review_packet").unwrap_or_else(|| panic!("review_packet"));
+    for said in [
+        "ends when save_review saves it or a new review request starts",
+        "a finding a person resolved or edited is a prior finding at once",
+    ] {
+        assert!(
+            packet.description.contains(said),
+            "{said}: {}",
+            packet.description
         );
     }
     let review = af_agent::tool("review").unwrap_or_else(|| panic!("review"));

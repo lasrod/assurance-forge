@@ -627,6 +627,9 @@ impl Server {
         af_files::replace_whole(&beside, json.as_bytes())
             .map_err(|_| Refusal::new(NOT_WRITABLE, vec![name.clone()]))?;
         self.core.mark_review_saved(revision);
+        // Saved, the review ends: a review after it, in this session too,
+        // reads what it filed as prior findings (MF17).
+        self.core.review_saved_by_agent();
         if let Some(open) = self.open.as_mut() {
             open.seen = Some(json.into_bytes());
         }

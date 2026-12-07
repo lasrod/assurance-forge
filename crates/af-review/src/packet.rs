@@ -151,7 +151,8 @@ pub struct Sources<'a> {
     pub review: &'a Review,
     /// The ids of the findings filed in the review the packet is read for:
     /// not an earlier review's, so not `prior_findings` (V29). For an
-    /// agent, what its session filed (MF17); none for a person's packet.
+    /// agent, what its session filed in the review it is doing (MF17); none
+    /// for a person's packet.
     pub current: &'a BTreeSet<String>,
 }
 

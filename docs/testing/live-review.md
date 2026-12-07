@@ -40,8 +40,10 @@ Four things need a fix or a decision. The first is fixed here; the others are is
    skill, with a check in `xtask`, and re-run once (below).
 2. **A pass reviewer sees what the other passes filed** (#804). The packet's
    `CHANGE_HISTORY` lists the same review's findings as `prior_findings`.
-   Since fixed: what an af-mcp session filed is left out of what it reads
-   (MF17 in `ARCHITECTURE.md`), and re-run once ([below](#isolation)).
+   Since fixed: what an af-mcp session filed in the review it is doing is
+   left out of what it reads, until that review is saved or a new request
+   starts (MF17 in `ARCHITECTURE.md`, #815), and re-run
+   ([below](#isolation)).
 3. **A confidence claim's packet does not say what it qualifies** (#805). An
    ACP's goal was reviewed as if it had no parent.
 4. **af-mcp on a file reads every case in English** (#806). A Japanese user
@@ -336,6 +338,25 @@ F1 to F8, not the wording pass's F18 to F20. The session took 14 turns and
 113 s ($1.12 notional), and saved nothing. Its summary noted that the new
 findings largely repeat run 1's F1 to F8, and suggested merging them before
 saving.
+
+**Where a review ends** (7 December 2026, #815). Two runs on `cl_sub_1`, in
+a fresh copy of the case, showed the session too wide a boundary. In one
+conversation, a second review after the first was saved read none of the
+first's F1 to F8 and filed eight repeats; in a new conversation, it read
+them as prior findings. The user decided that a review ends when it is
+saved (`save_review`) or when a new review request starts in the
+application, and that a finding a person resolved or edited is a prior
+finding at once (MF17). Run again in one conversation, review and save,
+then review again, with the plugin made around the changed af-mcp: the
+first review's four pass reviewers read no prior findings and filed F1 to
+F8, and the review was saved. Every pass of the second review read F1 to F8
+as prior findings, and none read F9 to F15, filed a moment before by its
+earlier passes; the structure pass's `element` on `cl_sub_1` carried F1 to
+F8. The session took 21 turns and 203 s ($1.85 notional). Reading them did
+not stop repeats: of the second review's seven findings, six repeat F1 to
+F5 and F8, and one is new; the sufficiency pass did not file F6 and F7
+again. Citing an open prior finding instead of repeating it is #815's
+second part.
 
 ## Packet repetition
 
