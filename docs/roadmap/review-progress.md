@@ -121,7 +121,7 @@ Rejected, with reasons:
 | Checking {node} | {node} を確認中 |
 | Being checked | 確認中 |
 | Cancel review | レビューを中止 |
-| Keep reviewing | 続ける |
+| Keep reviewing | レビューを続ける |
 | Cancel review {id}? Nothing more is filed. {count} findings stay. Stop your agent in its own chat. | レビュー {id} を中止しますか？以後は何も記録されません。指摘 {count} 件は残ります。エージェントはチャット側で止めてください。 |
 | Cancel review {id}? Nothing has been filed. Stop your agent in its own chat. | レビュー {id} を中止しますか？まだ何も記録されていません。エージェントはチャット側で止めてください。 |
 | Review {id} cancelled. {count} findings kept. | レビュー {id} を中止しました。指摘 {count} 件は残ります。 |

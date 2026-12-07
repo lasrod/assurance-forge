@@ -1869,7 +1869,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   reviewRequestCaseInPattern: 'パターン全体',
   reviewRequestProgress: '{total} 件中 {checked} 件を確認済み',
   reviewRequestCancel: 'レビューを中止',
-  reviewRequestKeep: '続ける',
+  reviewRequestKeep: 'レビューを続ける',
   reviewCancelConfirm: 'レビュー {id} を中止しますか？以後は何も記録されません。指摘 {count} 件は残ります。エージェントはチャット側で止めてください。',
   reviewCancelConfirmNothing: 'レビュー {id} を中止しますか？まだ何も記録されていません。エージェントはチャット側で止めてください。',
   reviewRequestCopy: 'エージェント用に依頼をコピー',
