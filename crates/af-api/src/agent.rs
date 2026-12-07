@@ -48,11 +48,26 @@ pub(crate) struct Filings {
 }
 
 impl Filings {
-    /// The findings' ids.
-    fn ids(&self) -> BTreeSet<String> {
-        self.findings.keys().cloned().collect()
+    /// What a read leaves out: the ids and the marks, not the findings as
+    /// they were filed, which only [`Sessions::as_filed`] compares.
+    fn current(&self) -> Current {
+        Current {
+            findings: self.findings.keys().cloned().collect(),
+            marks: self.marks.clone(),
+        }
     }
+}
 
+/// The review a session is doing, as a read leaves it out (MF17).
+#[derive(Debug, Default)]
+pub(crate) struct Current {
+    /// The findings' ids.
+    findings: BTreeSet<String>,
+    /// The marks, by node, pass and when (its bits).
+    marks: BTreeSet<(String, Option<String>, u64)>,
+}
+
+impl Current {
     fn has_mark(&self, mark: &af_review::Mark) -> bool {
         self.marks
             .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
@@ -64,7 +79,7 @@ impl Filings {
         problem.source == contract::ProblemSource::Review
             && problem.arguments.iter().any(|argument| {
                 argument.name == "finding"
-                    && self.findings.contains_key(&argument_value(&argument.value))
+                    && self.findings.contains(&argument_value(&argument.value))
             })
     }
 }
@@ -787,11 +802,11 @@ impl Core {
     }
 
     /// What the session asking filed in the review it is doing (MF17).
-    fn filings(&self, context: &Context<'_>) -> Filings {
+    fn filings(&self, context: &Context<'_>) -> Current {
         self.open
             .as_ref()
             .and_then(|open| open.sessions.0.get(context.session))
-            .cloned()
+            .map(Filings::current)
             .unwrap_or_default()
     }
 
@@ -917,7 +932,7 @@ impl Core {
 
     /// The review's findings and marks, of `node` or all, but for those of
     /// `current`, the review the session is doing (MF17).
-    fn agent_findings(&self, node: Option<&str>, current: &Filings) -> (Vec<Finding>, Vec<Mark>) {
+    fn agent_findings(&self, node: Option<&str>, current: &Current) -> (Vec<Finding>, Vec<Mark>) {
         let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
             return (Vec::new(), Vec::new());
         };
@@ -936,7 +951,7 @@ impl Core {
             .findings()
             .iter()
             .filter(|finding| node.is_none_or(|node| finding.node == node))
-            .filter(|finding| !current.findings.contains_key(&finding.id))
+            .filter(|finding| !current.findings.contains(&finding.id))
             .map(|finding| Finding {
                 id: finding.id.clone(),
                 node: self.node_ref(&finding.node),
@@ -972,7 +987,7 @@ impl Core {
 
     /// The problem list as an agent reads it, but for the findings of
     /// `current` (MF17).
-    fn agent_problem_rows(&mut self, current: &Filings) -> Vec<Problem> {
+    fn agent_problem_rows(&mut self, current: &Current) -> Vec<Problem> {
         self.problems()
             .map(|problems| problems.problems)
             .unwrap_or_default()
@@ -1003,7 +1018,7 @@ impl Core {
 
     /// A node as an agent reads it: its findings, marks and problems but
     /// for what the session filed (MF17).
-    fn agent_element(&mut self, of: Of, id: &str, current: &Filings) -> Result<Answer, Refusal> {
+    fn agent_element(&mut self, of: Of, id: &str, current: &Current) -> Result<Answer, Refusal> {
         let problems: Vec<Problem> = self
             .agent_problem_rows(current)
             .into_iter()
@@ -1239,7 +1254,7 @@ impl Core {
         asked: af_agent::ProblemsRequest,
     ) -> Result<Problems, Refusal> {
         let rows: Vec<Problem> = self
-            .agent_problem_rows(&Filings::default())
+            .agent_problem_rows(&Current::default())
             .into_iter()
             .filter(|problem| {
                 asked
@@ -1265,7 +1280,7 @@ impl Core {
     /// The whole review, what the session filed with the rest: the
     /// reviewing agent's, not its pass reviewers' (DI6).
     fn agent_review(&self, of: Of, asked: af_agent::ReviewRequest) -> Result<Review, Refusal> {
-        let (findings, marks) = self.agent_findings(None, &Filings::default());
+        let (findings, marks) = self.agent_findings(None, &Current::default());
         let open = self
             .open
             .as_ref()
@@ -1382,9 +1397,9 @@ impl Core {
         of: Of,
         node: &str,
         intent: Option<&str>,
-        current: &Filings,
+        current: &Current,
     ) -> Result<Answer, Refusal> {
-        match self.packet_for(node, intent, &current.ids()) {
+        match self.packet_for(node, intent, &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
                 let reference = PacketRef {
                     node: node.to_owned(),
