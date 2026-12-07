@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Marks in a wide fan (#818): a goal supported by 12 goals, each by a relationship of its own that an assurance claim point marks, so that the lines into the row bend in one band too crowded for the points' labels. Written for the layout gallery on 7 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_fan">
+  <name content="MarksInAWideFan" />
+  <argumentPackage xmi:id="argpkg_main">
+    <name content="MainArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G0">
+      <name content="HazardsMitigated" />
+      <description xmi:id="d_G0"><content><value lang="en" content="Every identified hazard of the brake system is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="Hazard1Mitigated" />
+      <description xmi:id="d_G1"><content><value lang="en" content="Hazard H1, brake fade on a long descent, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name content="Analysis1Trusted" />
+      <taggedValue xmi:id="tv_ACP1_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP1"><content><value lang="en" content="The analysis of hazard H1 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G1" target="G0" metaClaim="ACP1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="Hazard2Mitigated" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Hazard H2, loss of pressure in one circuit, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP2">
+      <name content="Analysis2Trusted" />
+      <taggedValue xmi:id="tv_ACP2_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP2"><content><value lang="en" content="The analysis of hazard H2 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G2" target="G0" metaClaim="ACP2">
+      <name content="I2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="Hazard3Mitigated" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Hazard H3, a stuck caliper, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP3">
+      <name content="Analysis3Trusted" />
+      <taggedValue xmi:id="tv_ACP3_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP3"><content><value lang="en" content="The analysis of hazard H3 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G3" target="G0" metaClaim="ACP3">
+      <name content="I3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name content="Hazard4Mitigated" />
+      <description xmi:id="d_G4"><content><value lang="en" content="Hazard H4, a worn friction lining, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP4">
+      <name content="Analysis4Trusted" />
+      <taggedValue xmi:id="tv_ACP4_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP4"><content><value lang="en" content="The analysis of hazard H4 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I4" source="G4" target="G0" metaClaim="ACP4">
+      <name content="I4" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name content="Hazard5Mitigated" />
+      <description xmi:id="d_G5"><content><value lang="en" content="Hazard H5, a cracked disc, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP5">
+      <name content="Analysis5Trusted" />
+      <taggedValue xmi:id="tv_ACP5_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP5"><content><value lang="en" content="The analysis of hazard H5 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I5" source="G5" target="G0" metaClaim="ACP5">
+      <name content="I5" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name content="Hazard6Mitigated" />
+      <description xmi:id="d_G6"><content><value lang="en" content="Hazard H6, a leaking master cylinder, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP6">
+      <name content="Analysis6Trusted" />
+      <taggedValue xmi:id="tv_ACP6_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP6"><content><value lang="en" content="The analysis of hazard H6 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I6" source="G6" target="G0" metaClaim="ACP6">
+      <name content="I6" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
+      <name content="Hazard7Mitigated" />
+      <description xmi:id="d_G7"><content><value lang="en" content="Hazard H7, air in the hydraulic lines, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP7">
+      <name content="Analysis7Trusted" />
+      <taggedValue xmi:id="tv_ACP7_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP7"><content><value lang="en" content="The analysis of hazard H7 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I7" source="G7" target="G0" metaClaim="ACP7">
+      <name content="I7" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8">
+      <name content="Hazard8Mitigated" />
+      <description xmi:id="d_G8"><content><value lang="en" content="Hazard H8, a failed booster, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP8">
+      <name content="Analysis8Trusted" />
+      <taggedValue xmi:id="tv_ACP8_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP8"><content><value lang="en" content="The analysis of hazard H8 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I8" source="G8" target="G0" metaClaim="ACP8">
+      <name content="I8" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9">
+      <name content="Hazard9Mitigated" />
+      <description xmi:id="d_G9"><content><value lang="en" content="Hazard H9, a contaminated pad, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP9">
+      <name content="Analysis9Trusted" />
+      <taggedValue xmi:id="tv_ACP9_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP9"><content><value lang="en" content="The analysis of hazard H9 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="G9" target="G0" metaClaim="ACP9">
+      <name content="I9" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G10">
+      <name content="Hazard10Mitigated" />
+      <description xmi:id="d_G10"><content><value lang="en" content="Hazard H10, a seized parking brake, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP10">
+      <name content="Analysis10Trusted" />
+      <taggedValue xmi:id="tv_ACP10_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP10"><content><value lang="en" content="The analysis of hazard H10 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I10" source="G10" target="G0" metaClaim="ACP10">
+      <name content="I10" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G11">
+      <name content="Hazard11Mitigated" />
+      <description xmi:id="d_G11"><content><value lang="en" content="Hazard H11, a broken pedal return spring, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP11">
+      <name content="Analysis11Trusted" />
+      <taggedValue xmi:id="tv_ACP11_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP11"><content><value lang="en" content="The analysis of hazard H11 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I11" source="G11" target="G0" metaClaim="ACP11">
+      <name content="I11" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G12">
+      <name content="Hazard12Mitigated" />
+      <description xmi:id="d_G12"><content><value lang="en" content="Hazard H12, a blocked brake hose, is mitigated." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP12">
+      <name content="Analysis12Trusted" />
+      <taggedValue xmi:id="tv_ACP12_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP12"><content><value lang="en" content="The analysis of hazard H12 is complete." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I12" source="G12" target="G0" metaClaim="ACP12">
+      <name content="I12" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>
