@@ -1524,6 +1524,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (addMenu === null) setMenuSelected(null);
   }, [addMenu]);
+  // A menu that never opened, as one a drag or another menu overtook: the
+  // next node selected is not held for it.
+  useEffect(() => {
+    setMenuSelected((held) => (held === selected ? held : null));
+  }, [selected]);
   const noDiagram = diagram === null;
   useEffect(() => {
     setAddMenu(null);

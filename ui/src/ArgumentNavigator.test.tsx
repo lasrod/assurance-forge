@@ -137,6 +137,18 @@ describe('the Argument Navigator', () => {
     expect(scrolled.map((each) => each.value)).toEqual(['G3']);
   });
 
+  it('brings in a node selected before the outline that lists it comes, once it does', () => {
+    show('G1', ALL);
+    scrolled = [];
+    show('G4', ALL);
+    show('G4', ALL, structuredClone(NODES));
+    expect(scrolled).toEqual([]);
+    const grown = structuredClone(NODES);
+    grown[0].children = [...grown[0].children!, { value: 'G4', label: 'G4' }];
+    show('G4', ALL, grown);
+    expect(scrolled.map((each) => each.value)).toEqual(['G4']);
+  });
+
   it('brings in a row under a closed branch once the branch is opened for it', () => {
     show('G1', new Set(['G1']));
     scrolled = [];

@@ -60,15 +60,12 @@ export function ArgumentNavigator({ label, nodes, selected, onSelect, expanded, 
     chosen.current = null;
   }, [selected]);
   // After each render, but only while a row is wanted: once in view, it is
-  // not asked for again until the selection changes. A selection with no
-  // row, as a line, wants none.
+  // not asked for again until the selection changes. The tree is searched
+  // only for a node it has: a line has no row, and a node just added may
+  // have none until the outline that lists it comes.
   useEffect(() => {
     const id = wanted.current;
-    if (id === null || hold) return;
-    if (!values.has(id)) {
-      wanted.current = null;
-      return;
-    }
+    if (id === null || hold || !values.has(id)) return;
     const row = box.current?.querySelector(`[role="treeitem"][data-value="${CSS.escape(id)}"]`);
     if (!row || row.getClientRects().length === 0) return;
     wanted.current = null;
