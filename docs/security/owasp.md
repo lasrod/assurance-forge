@@ -166,6 +166,16 @@ its finding, why it does not reach what is shipped, and its issue. The
 osv-scanner ones lapse on a date, when the check fails again and the
 exception is looked at anew.
 
+One exception to the rule that dependencies are pinned in lockfiles: the
+**website kit's test sites** (`ui/kit-sites/`, the Website kit workflow)
+pin each tool's exact version (Playwright, Docusaurus, Antora, MkDocs,
+Sphinx, Jekyll) but lock nothing those tools depend on. They are fixtures
+for CI only and are never shipped. They are built on a throwaway runner
+with a `contents: read` token and no secrets. A lock would put about
+700 KB of packages that are never shipped into the dependency graph that
+Dependabot reads. Hugo's tarball and Antora's UI bundle are checked by
+SHA-256. Issue #865 keeps this exception open.
+
 ## The evidence pack for a customer
 
 | Evidence | Where | State |

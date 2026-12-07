@@ -757,6 +757,20 @@ As decided:
       high unless the page sets its height; `highlight` draws a frame in
       `--af-highlight`, the text colour unless set; the viewer's sizes are
       in px, since a rem in a shadow root is the host page's.
+      **Each snippet built** (issue #791), 7 December 2026: the Website kit
+      workflow builds a minimal site of each system with its own tool at a
+      pinned version (MkDocs with Material, Docusaurus, Sphinx, Hugo,
+      Antora with the default UI, Jekyll, and a plain page), with the
+      sample kit and the README's snippet as written, serves it under a
+      path prefix with the kit's policy and the hashes of the system's own
+      inline scripts, and opens it in Chromium: every node drawn, the faces
+      loaded, nothing refused, missing or logged as an error, and an inline
+      script the check adds refused (`ui/kit-sites/sites.mjs`). Every
+      snippet drew as written; Antora's named no file or code, and now
+      names the playbook's `supplemental_files`, the folder and the head
+      partial (`partials/head-meta.hbs`) with its script. The README's
+      snippets are data the README renders, and a unit test finds each in
+      the user guide.
 - [x] **X6. The website's files** (DX19): the command, run in CI on the
       example cases with IBM's Plex checked by hash.
       **Built on** 7 December 2026: `node ui/website/files.mjs` makes the

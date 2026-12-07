@@ -1,0 +1,140 @@
+name: Website kit
+
+# Each documentation system's snippet from the website kit's README
+# (ui/src/export/kitReadme.ts, docs/user-guide/website-kit.md), tried in a
+# real build (issue #791): a minimal site of each system, with the sample kit
+# (docs/af/) and the snippet as written, built with the system's own tool at
+# a pinned version, served under a path prefix with the kit's policy, and
+# opened in Chromium. The diagram must draw, its faces load, and nothing
+# break the policy, fail to load or log an error (ui/kit-sites/sites.mjs).
+# One job to a system, in parallel; each takes a minute or two. It runs on a
+# change to the snippets, the kit or this check, so a snippet cannot rot.
+
+on:
+  pull_request:
+    paths:
+      - ui/src/export/kitReadme.ts
+      - docs/user-guide/website-kit.md
+      - docs/af/**
+      - crates/af-export/kit/**
+      - ui/kit-sites/**
+      - .github/workflows/website-kit.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-kit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: ${{ matrix.system }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [plain, mkdocs, docusaurus, sphinx, hugo, antora, jekyll]
+    env:
+      SITE: ${{ github.workspace }}/test-results/site
+      HUGO_VERSION: 0.171.1
+      HUGO_SHA256: fafdf1a78bb49fcf477407e11cb5a4e746cb819aeb870e80253b9e3a6be3537f
+      # Antora's default UI tags no releases: one build of it (of 3 December
+      # 2026), checked by SHA-256. If GitLab expires
+      # the artifact, the download fails here and the pin is moved on.
+      ANTORA_UI_URL: https://gitlab.com/antora/antora-ui-default/-/jobs/18623053396/artifacts/raw/build/ui-bundle.zip
+      ANTORA_UI_SHA256: bde9b8701c2c67dacf0ccc12c74051c3ccc318d58864af96c3515bf3c2730354
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ui/kit-sites/**/package.json
+
+      - name: Make the site
+        run: node ui/kit-sites/sites.mjs make ${{ matrix.system }} "$SITE"
+
+      - name: Build with MkDocs
+        if: matrix.system == 'mkdocs'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: ui/kit-sites/mkdocs/requirements.txt
+      - if: matrix.system == 'mkdocs'
+        run: |
+          pip install -r ui/kit-sites/mkdocs/requirements.txt
+          mkdocs build --strict -f "$SITE/mkdocs.yml" -d "$SITE/build"
+
+      - name: Build with Sphinx
+        if: matrix.system == 'sphinx'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: ui/kit-sites/sphinx/requirements.txt
+      - if: matrix.system == 'sphinx'
+        run: |
+          pip install -r ui/kit-sites/sphinx/requirements.txt
+          sphinx-build -W -b html "$SITE" "$SITE/build"
+
+      - name: Build with Docusaurus
+        if: matrix.system == 'docusaurus'
+        working-directory: ${{ env.SITE }}
+        run: |
+          npm install --no-audit --no-fund
+          npx docusaurus build --out-dir build
+
+      - name: Build with Hugo
+        if: matrix.system == 'hugo'
+        run: |
+          curl -fsSL -o hugo.tar.gz "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_${HUGO_VERSION}_linux-amd64.tar.gz"
+          echo "${HUGO_SHA256}  hugo.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/hugo" && tar -xzf hugo.tar.gz -C "$RUNNER_TEMP/hugo" hugo && rm hugo.tar.gz
+          "$RUNNER_TEMP/hugo/hugo" version
+          "$RUNNER_TEMP/hugo/hugo" build --source "$SITE" --destination "$SITE/build" --panicOnWarning
+
+      - name: Build with Antora
+        if: matrix.system == 'antora'
+        working-directory: ${{ env.SITE }}
+        run: |
+          curl -fsSL -o ui-bundle.zip "$ANTORA_UI_URL"
+          echo "${ANTORA_UI_SHA256}  ui-bundle.zip" | sha256sum -c -
+          npm install --no-audit --no-fund
+          npx antora --stacktrace antora-playbook.yml
+
+      - name: Set up Ruby for Jekyll
+        if: matrix.system == 'jekyll'
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+          working-directory: ui/kit-sites/jekyll
+      - name: Build with Jekyll
+        if: matrix.system == 'jekyll'
+        env:
+          BUNDLE_GEMFILE: ${{ github.workspace }}/ui/kit-sites/jekyll/Gemfile
+        run: bundle exec jekyll build --source "$SITE" --destination "$SITE/build"
+
+      - name: Plain page
+        if: matrix.system == 'plain'
+        run: cp -r "$SITE" "$RUNNER_TEMP/plain" && mv "$RUNNER_TEMP/plain" "$SITE/build"
+
+      - name: Set up Chromium
+        run: |
+          npm install --prefix ui/kit-sites --no-audit --no-fund --no-save
+          npx --prefix ui/kit-sites playwright install --with-deps --only-shell chromium
+      - name: Open the page
+        run: node ui/kit-sites/sites.mjs check ${{ matrix.system }} "$SITE/build" "$SITE/${{ matrix.system }}.png"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: website-kit-${{ matrix.system }}
+          path: ${{ env.SITE }}/${{ matrix.system }}.png
+          if-no-files-found: ignore
+          retention-days: 7
