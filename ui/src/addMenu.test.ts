@@ -35,11 +35,11 @@ describe('the add menu', () => {
   it('words every code in both languages, and leaves an unknown one as it is', () => {
     // To the last code the core sends: AF-EDIT-047 (W44), AF-TERM-012 (#799), AF-EVID-009 (W53);
     // and AF-EDIT-089, what XMI metadata names (#799); AF-EDIT-094 to 105, a pattern's use (T4);
-    // AF-EDIT-106 and 107, its copy's removal (T5).
+    // AF-EDIT-106 to 108, its copy's removal (T5).
     const codes = [
       ...Array.from({ length: 47 }, (_, n) => `AF-EDIT-${String(n + 1).padStart(3, '0')}`),
       'AF-EDIT-089',
-      ...Array.from({ length: 14 }, (_, n) => `AF-EDIT-${String(n + 94).padStart(3, '0')}`),
+      ...Array.from({ length: 15 }, (_, n) => `AF-EDIT-${String(n + 94).padStart(3, '0')}`),
       ...Array.from({ length: 12 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
       ...Array.from({ length: 9 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
     ];
@@ -115,6 +115,8 @@ describe('the reason of an unavailable menu item or control (UT4, UT5)', () => {
     // A pattern's copy an instance names (W82).
     expect(reasonPhrase('AF-EDIT-106', null, en)).toBe('Instances use it');
     expect(reasonPhrase('AF-EDIT-106', null, ja)).toBe('インスタンスが使っています');
+    expect(reasonPhrase('AF-EDIT-108', null, en)).toBe('Holds what is not read');
+    expect(reasonPhrase('AF-EDIT-108', null, ja)).toBe('読み取らない内容を含みます');
   });
 
   it('is the code’s words where it has none, naming the away elements that cite it', () => {

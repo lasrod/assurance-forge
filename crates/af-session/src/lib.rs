@@ -2389,9 +2389,11 @@ impl Session {
             .into_iter()
             .filter(|id| after.get(id).is_some() && !held(id))
             .map(str::to_owned)
-            // A pattern package a use made is named by no later command
-            // (TP14): a use made again on a case that holds the copy
-            // already gives as many ids (AU2).
+            // A pattern package a use made is left out (TP14): a use made
+            // again on a case that holds the copy already gives as many ids
+            // (AU2). Only removePattern names one (W82), and one naming a
+            // copy an earlier command of the same proposal made keeps its
+            // literal id on replay (#881).
             .chain(
                 created
                     .iter()

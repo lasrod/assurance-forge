@@ -57,6 +57,7 @@ const MENU_REASONS: Partial<Record<string, MessageKey>> = {
   'AF-EDIT-063': 'menuReasonOnlyModule',
   'AF-EDIT-071': 'menuReasonInterfaces',
   'AF-EDIT-106': 'menuReasonPatternInUse',
+  'AF-EDIT-108': 'menuReasonUnread',
 };
 
 /**

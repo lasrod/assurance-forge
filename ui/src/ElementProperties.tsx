@@ -761,7 +761,6 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
   );
 }
 
-/** A text's first line that says something: what a list shows of a finding. */
 /**
  * The pattern an instance names (T5, R36): its name, else its identifier,
  * else its copy's SACM id, with its version when it has one.
@@ -771,6 +770,7 @@ export function instancePattern(instance: ElementInstance, t: T): string {
   return instance.version ? t('instanceOfVersion', { name, version: instance.version }) : name;
 }
 
+/** A text's first line that says something: what a list shows of a finding. */
 export function firstLine(text: string): string {
   return text.split('\n').find((line) => line.trim() !== '')?.trim() ?? '';
 }

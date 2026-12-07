@@ -14,8 +14,8 @@ use af_gsn::parameters::{PatternRule, check};
 use af_gsn::pattern::instance_of;
 use af_gsn::view::{View, view};
 use af_terms::scope::{pattern_package_id, pattern_packages};
-use sacm::edit::{self, SetReferences};
-use sacm::model::{Document, ReferenceEnd};
+use sacm::edit::{self, SetFlag, SetReferences};
+use sacm::model::{Document, Flag, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 fn strict(bytes: &[u8]) -> Document {
@@ -390,4 +390,112 @@ fn the_copy_another_reference_reaches_into_is_not_removed() {
         Refusal::ModuleReferredTo
     );
     assert_eq!(document, before);
+}
+
+#[test]
+fn an_abstract_element_naming_the_copys_is_another_reference_not_an_instance() {
+    let (mut document, copy) = used(&[], false, "the command table");
+    let top = view(&document, "en")
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G1")
+        .map(|node| node.id.clone())
+        .expect("G1");
+    let held = document
+        .get(&copy)
+        .and_then(|copy| {
+            copy.descendants()
+                .map(|(held, _)| held)
+                .find(|held| held.kind() == sacm::model::ElementKind::Claim)
+        })
+        .map(|claim| claim.id().as_str().to_owned())
+        .expect("a claim in the copy");
+    // As a file from another tool may: an uninstantiated element of the
+    // case naming the copy's by abstractForm, which shows as no instance.
+    edit::batch(&mut document, |tx| -> Result<(), edit::BatchError> {
+        tx.apply(SetFlag::new(top.as_str(), Flag::IsAbstract, true))?;
+        tx.apply(SetReferences::new(
+            top.as_str(),
+            ReferenceEnd::AbstractForm,
+            [held.as_str()],
+        ))?;
+        Ok(())
+    })
+    .expect("setup");
+    assert_eq!(instance_of(&document, &top, "en"), None);
+    assert_eq!(
+        pattern_removal(&document, &copy),
+        Err(Refusal::ModuleReferredTo)
+    );
+}
+
+/// `document` written, with `change` made to the text, and read again.
+fn rewritten(document: &Document, change: impl Fn(String) -> String) -> Document {
+    let written = xmi::write(document, &WriteOptions::default()).expect("written");
+    xmi::read(change(written).as_bytes(), &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document()
+}
+
+/// The text with `insert` placed right after the start tag of the element
+/// whose id is `id`, or in that tag when `attribute`.
+fn inserted(text: &str, id: &str, insert: &str, attribute: bool) -> String {
+    let at = text
+        .find(&format!("xmi:id=\"{id}\""))
+        .unwrap_or_else(|| panic!("setup: no {id}"));
+    let end = at + text[at..].find('>').expect("setup: a tag");
+    assert_ne!(&text[end - 1..end], "/", "setup: {id} holds something");
+    let at = if attribute { end } else { end + 1 };
+    format!("{}{insert}{}", &text[..at], &text[at..])
+}
+
+#[test]
+fn the_copy_holding_what_is_not_read_is_not_removed() {
+    let (document, copy) = used(&[], false, "the command table");
+    let inner = document
+        .get(&copy)
+        .and_then(|copy| {
+            copy.descendants()
+                .map(|(held, _)| held)
+                .find(|held| held.kind() == sacm::model::ElementKind::ArgumentPackage)
+        })
+        .map(|inner| inner.id().as_str().to_owned())
+        .expect("an argument package in the copy");
+    // A link to an element of another file, read as a proxy.
+    let mut linked = rewritten(&document, |text| {
+        inserted(
+            &text,
+            &inner,
+            r#"<argumentElement href="other.sacm.xmi#g" />"#,
+            false,
+        )
+    });
+    assert!(
+        linked
+            .get(&inner)
+            .is_some_and(|inner| !inner.proxies().is_empty()),
+        "setup: the link is read as a proxy"
+    );
+    let before = linked.clone();
+    assert_eq!(
+        refusal(remove_pattern(&mut linked, &copy)),
+        Refusal::PatternHoldsUnread
+    );
+    assert_eq!(linked, before);
+    // Content libSACM keeps without reading it.
+    let preserved = rewritten(&document, |text| {
+        let text = text.replacen("xmlns:xmi=", "xmlns:v=\"urn:vendor\" xmlns:xmi=", 1);
+        inserted(&text, &inner, r#" v:colour="red""#, true)
+    });
+    assert!(
+        preserved
+            .get(&inner)
+            .is_some_and(|inner| inner.has_preserved_content()),
+        "setup: the attribute is kept unread"
+    );
+    assert_eq!(
+        pattern_removal(&preserved, &copy),
+        Err(Refusal::PatternHoldsUnread)
+    );
+    assert_eq!(Refusal::PatternHoldsUnread.code(), "AF-EDIT-108");
 }

@@ -783,11 +783,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A pattern package removed, refused (W82; pattern templates plan, T5).
     (
         "AF-EDIT-106",
-        "An element of the case is an instance of an element of the pattern package (its abstractForm names it), so the package is not removed: the instance would name nothing. Remove the instances first.",
+        "A concrete element of the case is an instance of an element of the pattern package (its abstractForm names it), so the package is not removed: the instance would name nothing. Remove the instances first.",
     ),
     (
         "AF-EDIT-107",
         "The element is not a pattern package of the case, the copy of a pattern a use made, which is what removePattern removes.",
+    ),
+    (
+        "AF-EDIT-108",
+        "The pattern package holds a link to an element of another file, or content Assurance Forge does not read, so it is not removed: that would be lost unseen.",
     ),
     // A command of the evidence refused (W45, W46, W52, W53), as propose's
     // refusal names it.

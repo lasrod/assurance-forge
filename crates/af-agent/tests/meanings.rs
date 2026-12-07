@@ -170,6 +170,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         // is no pattern package (W82; T5).
         "AF-EDIT-106",
         "AF-EDIT-107",
+        // One holding what is not read (W82).
+        "AF-EDIT-108",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }
