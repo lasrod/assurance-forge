@@ -3093,6 +3093,17 @@ fn place_acps(
             ))
             .or_default() += 1;
     }
+    // The first edge of each relationship's line, by the line.
+    let mut first: HashMap<(String, String, String), usize> = HashMap::new();
+    for (index, edge) in edges.iter().enumerate() {
+        first
+            .entry((
+                edge.relationship.clone(),
+                edge.from.clone(),
+                edge.to.clone(),
+            ))
+            .or_insert(index);
+    }
     for acp in &view.acps {
         let count = carried
             .get(&(
@@ -3103,9 +3114,8 @@ fn place_acps(
             .copied()
             .unwrap_or(1) as f32;
         // On the relationship's first edge only (GSN v3 §1:5.3.3).
-        let Some(index) = edges.iter().position(|edge| {
-            edge.relationship == acp.relationship && edge.from == acp.from && edge.to == acp.to
-        }) else {
+        let Some(&index) = first.get(&(acp.relationship.clone(), acp.from.clone(), acp.to.clone()))
+        else {
             continue;
         };
         let edge = &edges[index];
@@ -3649,16 +3659,15 @@ fn place_balls(
             };
             // The first side clear and under no line; failing that, the
             // first clear, crossed or not; failing that, the first.
-            let rect = sides
-                .iter()
-                .find(|rect| clear(rect) && uncrossed(rect))
-                .or_else(|| sides.iter().find(|rect| clear(rect)))
-                .unwrap_or(&sides[0]);
-            // A line across it, or a node or point under it, asks for room
-            // above its row (#818).
-            if !uncrossed(rect) || !clear(rect) {
-                unplaced.push(index);
-            }
+            let rect = match sides.iter().find(|rect| clear(rect) && uncrossed(rect)) {
+                Some(rect) => rect,
+                None => {
+                    // A line across it, or a node or point under it, asks
+                    // for room above its row (#818).
+                    unplaced.push(index);
+                    sides.iter().find(|rect| clear(rect)).unwrap_or(&sides[0])
+                }
+            };
             edge.bounds = edge.bounds.union(rect);
             label_at(rect)
         });
