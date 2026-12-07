@@ -375,9 +375,9 @@ plugin. It started its four reviewers one per message and waited for each.
 One run cannot show that the old wording would have failed on that prompt:
 three runs of six started them one at a time.
 
-Whether to keep "one at a time" on a file, where starting the passes
-together is faster and isolates them better, is DI5's decision, which the
-user has not yet confirmed.
+On a file, starting the passes together would be faster and would isolate
+them better. The user decided DI5, "one at a time", on 7 December 2026,
+with DI1 to DI8 accepted as proposed.
 
 ## Smaller observations
 
