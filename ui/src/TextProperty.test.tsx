@@ -67,10 +67,10 @@ async function escape(field: HTMLElement) {
   return event;
 }
 
-async function undo(field: HTMLElement) {
+async function press(field: HTMLElement, key: string, shift = false) {
   let event!: KeyboardEvent;
   await act(async () => {
-    event = new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: !isMac(), metaKey: isMac(), bubbles: true, cancelable: true });
+    event = new KeyboardEvent('keydown', { key, shiftKey: shift, ctrlKey: !isMac(), metaKey: isMac(), bubbles: true, cancelable: true });
     field.dispatchEvent(event);
   });
   return event;
@@ -107,12 +107,44 @@ describe('Escape in a text field', () => {
     expect(document.activeElement).toBe(field);
   });
 
-  it('keeps the browser’s own undo from bringing back what Escape set aside, and leaves it to typing', async () => {
+  it('puts the text back as an edit of the field’s own, the old text selected and replaced', async () => {
     const field = show();
     await type(field, 'Not kept');
-    expect((await undo(field)).defaultPrevented).toBe(false);
+    const calls: [string, unknown][] = [];
+    const execCommand = vi.fn((command: string, _ui?: boolean, value?: string) => {
+      calls.push([command, field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)]);
+      return command === 'insertText' && value !== undefined;
+    });
+    const before = document.execCommand;
+    document.execCommand = execCommand as typeof document.execCommand;
+    try {
+      await escape(field);
+    } finally {
+      document.execCommand = before;
+    }
+    expect(execCommand).toHaveBeenCalledWith('insertText', false, 'Braking is safe');
+    // What was typed was selected, so the text replaces it.
+    expect(calls).toEqual([['insertText', 'Not kept']]);
+    expect(field.value).toBe('Braking is safe');
+  });
+
+  it('leaves undo and redo to the browser, after Escape and after typing undone', async () => {
+    const field = show();
+    await type(field, 'Not kept');
     await escape(field);
-    expect((await undo(field)).defaultPrevented).toBe(true);
+    expect((await press(field, 'z')).defaultPrevented).toBe(false);
+    expect((await press(field, 'y')).defaultPrevented).toBe(false);
+    expect((await press(field, 'z', true)).defaultPrevented).toBe(false);
+    // Typed, then deleted back to the element's text.
+    await type(field, 'Braking is safex');
+    await type(field, 'Braking is safe');
+    expect((await press(field, 'z')).defaultPrevented).toBe(false);
+    expect((await press(field, 'z', true)).defaultPrevented).toBe(false);
+    // Right after Enter applied it.
+    await type(field, 'Braking is always safe');
+    await press(field, 'Enter');
+    expect(commits).toEqual(['Braking is always safe']);
+    expect((await press(field, 'z')).defaultPrevented).toBe(false);
   });
 
   it('applies nothing when the field is left after Escape', async () => {

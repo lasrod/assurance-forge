@@ -7,7 +7,6 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { FieldLabelRow } from './design';
-import { editShortcut } from './shortcuts';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 
 export interface TextPropertyProps {
@@ -47,6 +46,24 @@ export interface TextPropertyProps {
   /** More that describes the field, by id: what its row says of it, beside the hint. */
   describedBy?: string;
   'data-testid'?: string;
+}
+
+/**
+ * Puts `text` in `field` as typing would, the old text selected and
+ * replaced, so the browser's own undo holds it as one more step: Ctrl+Z
+ * then takes back the Escape and nothing else. A value set by script is
+ * not in that history, and undo past it brought back text mixed with what
+ * was put back in Chromium and WebKit (#861). Where the browser cannot,
+ * the caller's draft sets it.
+ */
+function putBack(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  field.select();
+  try {
+    if (text === '') document.execCommand('delete');
+    else document.execCommand('insertText', false, text);
+  } catch {
+    // Not offered: the draft sets the text.
+  }
 }
 
 export function TextProperty({ label, value, of, onCommit, hint, multiline = false, rows = 3, help, mono, placeholder, readOnly = false, waiting = false, describedBy, 'data-testid': testId }: TextPropertyProps) {
@@ -101,22 +118,18 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     // While an input method is composing, Enter and Escape are its own.
     if (event.nativeEvent.isComposing) return;
-    // The text as it stands: one applied or on its way, not an older answer's.
-    const current = standing(pending.current, applied.current, value);
-    const typed = draft !== current || refused;
     if (event.key === 'Escape') {
+      // The text as it stands: one applied or on its way, not an older answer's.
+      const current = standing(pending.current, applied.current, value);
       // Nothing to put back: the key goes on, to the panel (#861).
-      if (!typed) return;
+      if (draft === current && !refused) return;
       event.preventDefault();
       event.stopPropagation();
-      // The focus stays in the field, so a screen reader still has it (#861).
+      // The focus stays in the field, so a screen reader still has it, and
+      // the text is put back as an edit of the field's own (#861).
+      putBack(event.currentTarget, current);
       setDraft(current);
       setRefused(false);
-    } else if (!typed && editShortcut(event.nativeEvent) !== null) {
-      // Nothing typed since the text was put back or applied: the browser's
-      // own undo has nothing of the user's to take back, and in Chromium and
-      // WebKit it would bring back text the field had set aside (#861).
-      event.preventDefault();
     } else if (event.key === 'Enter' && (!multiline || event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       commit();

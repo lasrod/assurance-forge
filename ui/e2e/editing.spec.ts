@@ -418,9 +418,17 @@ test('Element Properties changes an element’s ID, name and description; each i
   await name.press('Escape');
   await expect(name).toHaveValue('Braking is safe');
   await expect(name).toBeFocused();
-  // The browser's own undo does not bring back what Escape set aside
-  // (Chromium and WebKit made it 'Braking is safeBraking is safe').
+  // Escape is an edit of the field's own, so the browser's undo takes back
+  // what is typed after it, then the Escape, and never mixes the texts:
+  // Chromium and WebKit once made it 'Braking is safeBraking is safe'.
+  await page.keyboard.press('End');
+  await page.keyboard.type('x');
+  await expect(name).toHaveValue('Braking is safex');
   await page.keyboard.press('ControlOrMeta+z');
+  await expect(name).toHaveValue('Braking is safe');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(name).toHaveValue('Not kept');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(name).toHaveValue('Braking is safe');
   await name.press('Enter');
   // A second Escape has nothing to put back, and the focus stays. That the
