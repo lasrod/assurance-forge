@@ -6,6 +6,7 @@
 // the use made is listed under Patterns in the Case Explorer and opens as
 // the pattern's diagram, read only.
 
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -245,4 +246,72 @@ test('Use pattern… on the empty canvas makes a new top-level Goal', async ({ p
   await expect(page.getByTestId('use-pattern-picture')).toHaveAttribute('data-added', '14');
   await page.getByTestId('use-pattern-apply').click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 15, edges: 13 });
+});
+
+// An agent's proposed use (#878): the Review tab names the pattern, its
+// version and the Goal it is used on, not only that it changes the case.
+// The report holds two open proposals against the prechecks sample: one on
+// G3, one on a new top-level Goal.
+test('A use an agent proposes is named in Review by its pattern, version and Goal', async ({ page }) => {
+  const use = (goal: string | null, pkg: string | null) => ({
+    command: 'usePattern',
+    created: [],
+    pattern: readFileSync(PATTERN, 'utf-8'),
+    goal,
+    package: pkg,
+    values: [{ token: '{list}', value: 'the shell’s command table' }],
+    balls: [
+      { ball: 'optional', element: 'A1', included: false },
+      { ball: 'many', element: 'G2', instances: [[{ token: '{command}', value: 'open_case' }]] },
+    ],
+    takeStatement: false,
+    language: 'en',
+  });
+  const proposal = (id: string, command: object) => ({
+    id,
+    answers: null,
+    by: null,
+    madeAt: 1764000000000.0,
+    editedAt: null,
+    status: { state: 'open' },
+    against: 'sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0',
+    commands: [command],
+    client: 'Claude Code',
+  });
+  const report = {
+    format: 'assurance-forge-review',
+    version: 5,
+    sccgVersion: '0.11.0',
+    case: { file: 'prechecks.sacm.xmi', digest: 'sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0' },
+    savedAt: 1764000000000.0,
+    reviewers: [],
+    findings: [],
+    marks: [],
+    proposals: [proposal('P1', use('G3', null)), proposal('P2', use(null, 'pkg_prechecks'))],
+    requests: [],
+    next: { finding: 1, proposal: 3, request: 1 },
+  };
+  for (const [lang, words, top] of [
+    ['en', 'Uses the pattern “Argument over each command” (version 1.1) on G3', 'Uses the pattern “Argument over each command” (version 1.1) on a new top-level Goal'],
+    ['ja', 'G3 にパターン 「Argument over each command」（バージョン 1.1） を使用', '新しい最上位のゴールにパターン 「Argument over each command」（バージョン 1.1） を使用'],
+  ] as const) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/?sample=prechecks.sacm.xmi&lang=${lang}`);
+    await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+    await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(report)) });
+    const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
+    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+    const panel = page.getByTestId('review-panel');
+    const row = panel.getByRole('option', { name: /^P1 / });
+    await expect(row).toContainText(words);
+    await expect(panel.getByRole('option', { name: /^P2 / })).toContainText(top);
+    await row.click();
+    await expect(page.getByTestId('review-proposal')).toContainText(words);
+    // The words are the change's, the pattern named once: its file's texts are not quoted again.
+    await expect(page.getByTestId('review-proposal')).not.toContainText('argument-over-each-command');
+    // What it writes into the case is quoted: the value asked once and the instance's (#884 review).
+    await expect(page.getByTestId('review-proposal')).toContainText(lang === 'en' ? '{list}: the shell’s command table' : '{list}：the shell’s command table');
+    await expect(page.getByTestId('review-proposal')).toContainText(lang === 'en' ? '{command}: open_case' : '{command}：open_case');
+    await expect(page.getByTestId('status')).not.toContainText(/no longer applies|もう当てはまりません/);
+  }
 });

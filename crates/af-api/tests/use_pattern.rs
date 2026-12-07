@@ -222,6 +222,55 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             "1.1"
         ]
     );
+    // The Goal it is used on, alone, as an add names its parent (#878).
+    let named: Vec<(&str, Option<&str>)> = change
+        .elements
+        .iter()
+        .map(|element| (element.id.as_str(), element.identifier.as_deref()))
+        .collect();
+    assert_eq!(named, [(goal.as_str(), Some("G1"))]);
+    // What it writes into the case, for the detail to quote (#884 review):
+    // the value asked once, and the solid ball's one instance.
+    assert_eq!(
+        change.pattern_values,
+        [value("{list}", "the shell's command table")]
+    );
+    assert_eq!(
+        change.pattern_instances,
+        [vec![value("{command}", "open_case")]]
+    );
+    // On a new top-level Goal: none, not the package it goes into.
+    let package = core
+        .packages()
+        .into_iter()
+        .find(|package| package.kind == "ArgumentPackage")
+        .expect("the case's module")
+        .id;
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    let mut on_top = command.clone();
+    on_top["goal"] = serde_json::Value::Null;
+    on_top["package"] = serde_json::Value::String(package);
+    let proposed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(
+                on_top.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state: overview.of.state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+        }),
+        context(),
+    );
+    assert!(matches!(proposed, Ok(Answer::Proposed(_))), "{proposed:?}");
+    let review = core.review().expect("a review");
+    let top = &review.proposals[1].changes[0];
+    assert_eq!(top.command, "usePattern");
+    assert!(top.elements.is_empty(), "{:?}", top.elements);
+    assert_eq!(top.texts, change.texts);
     assert!(matches!(
         core.accept_proposal(&id, None, None, 1_764_000_000_001.0),
         EditResult::Applied { .. }

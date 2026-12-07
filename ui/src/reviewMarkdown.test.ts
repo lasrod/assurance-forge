@@ -226,6 +226,8 @@ describe('reviewMarkdown', () => {
       texts: [],
       elements,
       created: [],
+      patternValues: [],
+      patternInstances: [],
       ...extra,
     });
     const proposal: ReviewProposal = {

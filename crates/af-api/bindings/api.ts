@@ -2189,21 +2189,37 @@ asContext: boolean,
  * of the command's fields: a node's or a term's text set, a term's name
  * and text, a category's name, a location of evidence, the name of the
  * package a confidence argument goes into, a module's name. Empty for a
- * change that writes none.
+ * change that writes none. A `usePattern`'s are its pattern's name,
+ * identifier and version, a `removePattern`'s its copy's name and
+ * version, each empty where there is none: they name the pattern in
+ * the words and are not quoted.
  */
 texts: Array<string>, 
 /**
  * The nodes, lines, terms and other elements it names, in the order of
  * its fields: with an identifier and kind where the case, or the
  * proposal open, draws one as a node. An add names its parent alone
- * (none at the top level), not the package it goes into.
+ * (none at the top level), not the package it goes into; a
+ * `usePattern` the Goal it is used on alone, as an add does.
  */
 elements: Array<ProblemElement>, 
 /**
  * The elements it created, by SACM id: a later change that names one
  * names what the proposal adds, which the case does not draw.
  */
-created: Array<string>, };
+created: Array<string>, 
+/**
+ * What a `usePattern` writes into the case as its answers, for the
+ * change in words to quote: the value of each parameter asked once,
+ * as the command gives them. Empty for every other change.
+ */
+patternValues: Array<PatternValue>, 
+/**
+ * The instances of a `usePattern`'s solid balls, ball by ball, each
+ * the values of its parameters, as the command gives them. Empty for
+ * every other change.
+ */
+patternInstances: Array<Array<PatternValue>>, };
 
 export type ProposalStatus = { "status": "open" } | { "status": "accepted", at: number, by: string | null, revision: number | null, } | { "status": "rejected", at: number, by: string | null, note: string | null, };
 

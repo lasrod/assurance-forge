@@ -80,7 +80,7 @@ test('Element Properties of an instance names its pattern, version and element, 
   await expect(page.getByTestId('element-instance')).toHaveCount(0);
   await select(page, await drawn(page, 'G2'));
   await expect(page.getByTestId('element-instance')).toContainText('Pattern');
-  await expect(page.getByTestId('element-instance')).toContainText('Argument over each command, version 1.1');
+  await expect(page.getByTestId('element-instance')).toContainText('Argument over each command (version 1.1)');
   const open = page.getByTestId('element-instance-open');
   await expect(open).toHaveText('Show G2 in the pattern');
   await open.click();

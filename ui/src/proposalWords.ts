@@ -28,13 +28,29 @@ const SET_TEXT: Record<TextField, MessageKey> = {
 /** How a change names a node, in words. */
 type NodeWords = (element: ProblemElement | undefined) => string;
 
+/**
+ * Text a proposal brings from outside, as a file or an agent wrote it, made
+ * safe to set among the words: without control characters, among them the
+ * mark that stands for a link (`MARK`), and without the characters that
+ * reorder text around them (#884 review).
+ */
+export function clean(text: string): string {
+  return text.replace(/[\p{Cc}؜‎‏‪-‮⁦-⁩]/gu, '');
+}
+
+/** `clean`, and at most `most` characters, an ellipsis for the rest. */
+function capped(text: string, most: number): string {
+  const characters = [...clean(text)];
+  return characters.length > most ? `${characters.slice(0, most - 1).join('')}…` : characters.join('');
+}
+
 /** A node by its identifier as the view draws it, or as what the proposal added, or as lost. */
 function plainNode(t: T, added: ReadonlySet<string>, named: ReadonlyMap<string, string> = new Map()): NodeWords {
   return (element) => {
-    if (element?.identifier) return element.identifier;
+    if (element?.identifier) return clean(element.identifier);
     if (element && added.has(element.id)) {
       const identifier = named.get(element.id);
-      return identifier ? t('proposalNodeAddedNamed', { identifier }) : t('proposalNodeAdded');
+      return identifier ? t('proposalNodeAddedNamed', { identifier: clean(identifier) }) : t('proposalNodeAdded');
     }
     return t('proposalNodeNotInCase');
   };
@@ -51,7 +67,13 @@ export function changeWords(change: ProposalChange, t: T, termName: TermName, ad
 function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeWords): string {
   const [a, b, c, d] = change.elements;
   const kind = change.kind ? kindName(change.kind, t) : '';
-  const term = (element: ProblemElement | undefined) => (element ? termName(element.id) : null);
+  const term = (element: ProblemElement | undefined) => {
+    const name = element ? termName(element.id) : null;
+    return name === null ? null : clean(name);
+  };
+  // A module by its identifier, else its id; what a file says, made safe.
+  const module = (element: ProblemElement | undefined) => clean(element?.identifier ?? element?.id ?? '');
+  const texts = change.texts.map(clean);
   // A term or category the glossary does not have is said without a name.
   const named = (key: MessageKey, generic: MessageKey, element: ProblemElement | undefined) => {
     const name = term(element);
@@ -120,7 +142,7 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeAddTerm');
     case 'declareParameter':
       // Its token, then its definition, as the command gives them (W79).
-      return t('proposalChangeDeclareParameter', { token: change.texts[0] ?? '' });
+      return t('proposalChangeDeclareParameter', { token: texts[0] ?? '' });
     case 'setTermText':
       return named('proposalChangeSetTerm', 'proposalChangeTermGeneric', a);
     case 'setTermCategories':
@@ -137,21 +159,33 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeAddModule');
     case 'addModuleInside':
       // Inside the module it names, by its module identifier (MX5, MX21 a).
-      return t('proposalChangeAddModuleInside', { module: a ? (a.identifier ?? a.id) : '' });
+      return t('proposalChangeAddModuleInside', { module: module(a) });
     case 'addContractModule':
       // The modules it relates, by their module identifiers (W71).
-      return t('proposalChangeAddContractModule', { modules: change.elements.map((each) => each.identifier ?? each.id).join(', ') });
+      return t('proposalChangeAddContractModule', { modules: change.elements.map(module).join(', ') });
     case 'renameModule':
       // By its module identifier (MX5), which the core gives from the case
       // and the proposals it is built on; else by its id.
-      return t('proposalChangeRenameModule', { module: a?.identifier ?? a?.id ?? '' });
+      return t('proposalChangeRenameModule', { module: module(a) });
     case 'removeModule':
-      return t('proposalChangeRemoveModule', { module: a?.identifier ?? a?.id ?? '' });
+      return t('proposalChangeRemoveModule', { module: module(a) });
+    case 'usePattern': {
+      // The pattern by its name, else its identifier, and its version, as
+      // its file says them, quoted: they are the file's words, not these
+      // (#884 review); the Goal it is used on, or a new top-level one. A
+      // file that names neither: a pattern, unnamed.
+      const [name = '', identifier = '', version = ''] = change.texts;
+      const called = capped(name, PATTERN_NAME_MOST) || capped(identifier, PATTERN_NAME_MOST);
+      if (!called) return a ? t('proposalChangeUsePatternUnnamed', { node: node(a) }) : t('proposalChangeUsePatternUnnamedTop');
+      const pattern = patternNamed(called, capped(version, PATTERN_VERSION_MOST), t);
+      return a ? t('proposalChangeUsePattern', { pattern, node: node(a) }) : t('proposalChangeUsePatternTop', { pattern });
+    }
     case 'removePattern': {
-      // The copy by its pattern's name and version, as the core reads them (W82).
+      // The copy by its pattern's name and version, as the core reads them
+      // from the case (W82), quoted as a use's are.
       const [name = '', version = ''] = change.texts;
-      const pattern = name || a?.id || '';
-      return t('proposalChangeRemovePattern', { pattern: version ? t('instanceOfVersion', { name: pattern, version }) : pattern });
+      const pattern = patternNamed(capped(name, PATTERN_NAME_MOST) || clean(a?.id ?? ''), capped(version, PATTERN_VERSION_MOST), t);
+      return t('proposalChangeRemovePattern', { pattern });
     }
     case 'setEvidenceLocation':
       return t('proposalChangeLocation', { node: node(a) });
@@ -161,10 +195,36 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t(change.artifactField === 'date' ? 'proposalChangeDate' : 'proposalChangeVersion', { node: node(a) });
     case 'removeResource':
       // Nothing draws a resource: it is named by its id.
-      return t('proposalChangeRemoveResource', { resource: a?.id ?? '' });
+      return t('proposalChangeRemoveResource', { resource: clean(a?.id ?? '') });
     default:
       return t('proposalChangeOther');
   }
+}
+
+/** The most characters of a pattern's name or identifier, and of its version, said in a change's words. */
+const PATTERN_NAME_MOST = 80;
+const PATTERN_VERSION_MOST = 24;
+
+/** A pattern named in a change's words: its name quoted, and its version, if any. */
+function patternNamed(name: string, version: string, t: T): string {
+  const quoted = t('proposalQuoted', { text: name });
+  return version ? t('instanceOfVersion', { name: quoted, version }) : quoted;
+}
+
+/**
+ * What a change quotes in the detail. A use's texts name its pattern, which
+ * the words say; it writes its answers, each value asked once and each
+ * instance's values, which are quoted. A removal writes nothing. Every
+ * other change quotes the words it writes.
+ */
+function quotesOf(change: ProposalChange, t: T): string[] {
+  if (change.command === 'usePattern') {
+    return [...change.patternValues, ...change.patternInstances.flat()].map(({ token, value }) =>
+      t('proposalPatternAnswer', { token: clean(token), value: clean(value) }),
+    );
+  }
+  if (change.command === 'removePattern') return [];
+  return change.texts.map(clean).filter((text) => text !== '');
 }
 
 /** A piece of a change in words: text, or a node the case draws, which the detail makes a link. */
@@ -233,18 +293,18 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
       const links: Array<{ node: string; label: string }> = [];
       const node: NodeWords = (element) => {
         if (element?.identifier) {
-          links.push({ node: element.id, label: element.identifier });
+          links.push({ node: element.id, label: clean(element.identifier) });
           return `${MARK}${links.length - 1}${MARK}`;
         }
         return plainNode(t, added, named)(element);
       };
       let words = wordsWith(change, t, termName, node);
-      let quotes = change.texts.filter((text) => text !== '');
+      let quotes = quotesOf(change, t);
       const made = change.created[0];
       const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
       if (texts) {
-        if (texts.identifier) words = `${words} (${texts.identifier})`;
-        quotes = [texts.name, texts.statement].filter((text): text is string => typeof text === 'string' && text !== '');
+        if (texts.identifier) words = `${words} (${clean(texts.identifier)})`;
+        quotes = [texts.name, texts.statement].filter((text): text is string => typeof text === 'string' && text !== '').map(clean);
       }
       lines.push({ parts: cut(words, links), quotes });
     }
