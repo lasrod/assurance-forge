@@ -13,13 +13,11 @@ import type { Language } from '../i18n/messages';
 const ELEMENT = '<af-diagram src="../af/{data}"></af-diagram>';
 
 /**
- * A piece of a system's snippet: where it goes, then its code, line by line.
- * A piece without code is a step said in its `where` alone.
+ * A piece of a system's snippet: its code, line by line, or null for a step
+ * the words say alone. Where each piece goes is in the words of each
+ * language (`Words.steps`), one entry for each piece.
  */
-export interface SnippetPart {
-  where: string;
-  code?: readonly string[];
-}
+export type SnippetPart = readonly string[] | null;
 
 export type KitSystem = 'plain' | 'mkdocs' | 'docusaurus' | 'sphinx' | 'hugo' | 'antora' | 'jekyll';
 
@@ -30,42 +28,32 @@ export type KitSystem = 'plain' | 'mkdocs' | 'docusaurus' | 'sphinx' | 'hugo' | 
  * (ui/kit-sites/sites.mjs, issue #791).
  */
 export const SNIPPETS: Record<KitSystem, readonly SnippetPart[]> = {
-  plain: [{ where: '', code: ['<script type="module" src="../af/{script}"></script>', '<af-diagram id="case" src="../af/{data}"></af-diagram>'] }],
-  mkdocs: [
-    { where: 'mkdocs.yml', code: ['extra_javascript:', '  - path: af/{script}', '    type: module'] },
-    { where: 'docs/guide/case.md (served at guide/case/)', code: ['<af-diagram src="../../af/{data}"></af-diagram>'] },
-  ],
+  plain: [['<script type="module" src="../af/{script}"></script>', '<af-diagram id="case" src="../af/{data}"></af-diagram>']],
+  mkdocs: [['extra_javascript:', '  - path: af/{script}', '    type: module'], ['<af-diagram src="../../af/{data}"></af-diagram>']],
   docusaurus: [
-    {
-      where: "the kit in static/af/; in docusaurus.config.js, with the site's own baseUrl",
-      code: ["const baseUrl = '/';", '', 'export default {', '  baseUrl,', "  scripts: [{src: baseUrl + 'af/{script}', type: 'module'}],", '  // the rest of the configuration', '};'],
-    },
-    { where: 'a page (.mdx)', code: ["import useBaseUrl from '@docusaurus/useBaseUrl';", '', "<af-diagram src={useBaseUrl('/af/{data}')}></af-diagram>"] },
+    ["const baseUrl = '/';", '', 'export default {', '  baseUrl,', "  scripts: [{src: baseUrl + 'af/{script}', type: 'module'}],", '  // the rest of the configuration', '};'],
+    ["import useBaseUrl from '@docusaurus/useBaseUrl';", '', "<af-diagram src={useBaseUrl('/af/{data}')}></af-diagram>"],
   ],
   sphinx: [
-    { where: 'the kit in _static/af/; conf.py', code: ['html_static_path = ["_static"]', 'html_js_files = [("af/{script}", {"type": "module"})]'] },
-    { where: 'guide/case.rst', code: ['.. raw:: html', '', '   <af-diagram src="../_static/af/{data}"></af-diagram>'] },
+    ['html_static_path = ["_static"]', 'html_js_files = [("af/{script}", {"type": "module"})]'],
+    ['.. raw:: html', '', '   <af-diagram src="../_static/af/{data}"></af-diagram>'],
   ],
-  hugo: [
-    { where: "layouts/shortcodes/af-diagram.html: copy the kit's; the rest of the kit in static/af/" },
-    { where: 'a page', code: ['{{< af-diagram src="af/{data}" >}}'] },
-  ],
+  hugo: [null, ['{{< af-diagram src="af/{data}" >}}']],
   antora: [
-    { where: 'the playbook', code: ['ui:', '  supplemental_files: ./supplemental-ui'] },
-    { where: "supplemental-ui/af/: the kit's {script}, af-diagram-1.css and .woff2 files" },
-    { where: 'supplemental-ui/partials/head-meta.hbs', code: ['<script type="module" src="{{{uiRootPath}}}/af/{script}"></script>'] },
-    { where: "the data in the module's attachments/; a page in its pages/", code: ['++++', '<af-diagram src="_attachments/{data}"></af-diagram>', '++++'] },
+    ['ui:', '  supplemental_files: ./supplemental-ui'],
+    null,
+    ['<script type="module" src="{{{uiRootPath}}}/af/{script}"></script>'],
+    ['++++', '<af-diagram src="_attachments/{data}"></af-diagram>', '++++'],
   ],
-  jekyll: [
-    { where: 'a layout', code: ['<script type="module" src="{{ \'/af/{script}\' | relative_url }}"></script>'] },
-    { where: 'a page', code: ['<af-diagram src="{{ \'/af/{data}\' | relative_url }}"></af-diagram>'] },
-  ],
+  jekyll: [['<script type="module" src="{{ \'/af/{script}\' | relative_url }}"></script>'], ['<af-diagram src="{{ \'/af/{data}\' | relative_url }}"></af-diagram>']],
 };
 
-/** A system's snippet as README.txt shows it, under the system's name. */
-function shown(parts: readonly SnippetPart[]): string[] {
-  return parts.flatMap(({ where, code }) => {
-    if (code === undefined) return [`  ${where}`];
+/** A system's snippet as README.txt shows it, each piece under the words that say where it goes. */
+function shown(parts: readonly SnippetPart[], steps: readonly string[]): string[] {
+  if (steps.length !== parts.length) throw new Error(`${steps.length} steps for ${parts.length} pieces of a snippet`);
+  return parts.flatMap((code, n) => {
+    const where = steps[n];
+    if (code === null) return [`  ${where}`];
     const indent = where === '' ? '  ' : '    ';
     return [...(where === '' ? [] : [`  ${where}:`]), ...code.map((line) => (line ? `${indent}${line}` : ''))];
   });
@@ -102,6 +90,8 @@ interface Words {
   systems: string;
   plain: string;
   hugo: string;
+  /** Where each piece of each system's snippet goes, one entry for each piece of SNIPPETS; empty for code alone. */
+  steps: Record<KitSystem, readonly string[]>;
 }
 
 const en: Words = {
@@ -136,6 +126,20 @@ const en: Words = {
   systems: 'On a documentation site',
   plain: 'Any HTML page',
   hugo: 'Hugo (raw HTML is dropped, so use the shortcode; relURL adds the site\'s path)',
+  steps: {
+    plain: [''],
+    mkdocs: ['mkdocs.yml', 'docs/guide/case.md (served at guide/case/)'],
+    docusaurus: ["the kit in static/af/; in docusaurus.config.js, with the site's own baseUrl", 'a page (.mdx)'],
+    sphinx: ['the kit in _static/af/; conf.py', 'guide/case.rst'],
+    hugo: ["layouts/shortcodes/af-diagram.html: copy the kit's; the rest of the kit in static/af/", 'a page'],
+    antora: [
+      'the playbook',
+      "supplemental-ui/af/: the kit's {script}, af-diagram-1.css, .woff2 files and OFL.txt",
+      'supplemental-ui/partials/head-meta.hbs',
+      "the data in the module's attachments/; a page in its pages/",
+    ],
+    jekyll: ['a layout', 'a page'],
+  },
 };
 
 const ja: Words = {
@@ -170,6 +174,20 @@ const ja: Words = {
   systems: 'ドキュメントサイトでは',
   plain: '任意の HTML ページ',
   hugo: 'Hugo（生の HTML は削除されるのでショートコードを使います。relURL がサイトのパスを付けます）',
+  steps: {
+    plain: [''],
+    mkdocs: ['mkdocs.yml', 'docs/guide/case.md（guide/case/ で公開）'],
+    docusaurus: ['キットは static/af/ に。docusaurus.config.js で、サイトの baseUrl を使って', 'ページ（.mdx）'],
+    sphinx: ['キットは _static/af/ に。conf.py', 'guide/case.rst'],
+    hugo: ['layouts/shortcodes/af-diagram.html：キットのものをコピー。キットの残りは static/af/ に', 'ページ'],
+    antora: [
+      'プレイブック',
+      'supplemental-ui/af/：キットの {script}、af-diagram-1.css、.woff2 ファイル、OFL.txt',
+      'supplemental-ui/partials/head-meta.hbs',
+      'データはモジュールの attachments/ に。ページはその pages/ に',
+    ],
+    jekyll: ['レイアウト', 'ページ'],
+  },
 };
 
 /** README.txt in `language`, its names left for the core to fill. */
@@ -225,25 +243,25 @@ export function kitReadme(language: Language): string {
     '-'.repeat([...w.systems].length),
     '',
     w.plain,
-    ...shown(SNIPPETS.plain),
+    ...shown(SNIPPETS.plain, w.steps.plain),
     '',
     'MkDocs (Material)',
-    ...shown(SNIPPETS.mkdocs),
+    ...shown(SNIPPETS.mkdocs, w.steps.mkdocs),
     '',
     'Docusaurus',
-    ...shown(SNIPPETS.docusaurus),
+    ...shown(SNIPPETS.docusaurus, w.steps.docusaurus),
     '',
     'Sphinx, Read the Docs',
-    ...shown(SNIPPETS.sphinx),
+    ...shown(SNIPPETS.sphinx, w.steps.sphinx),
     '',
     w.hugo,
-    ...shown(SNIPPETS.hugo),
+    ...shown(SNIPPETS.hugo, w.steps.hugo),
     '',
     'Antora',
-    ...shown(SNIPPETS.antora),
+    ...shown(SNIPPETS.antora, w.steps.antora),
     '',
     'GitHub Pages (Jekyll)',
-    ...shown(SNIPPETS.jekyll),
+    ...shown(SNIPPETS.jekyll, w.steps.jekyll),
     '',
   ];
   return lines.join('\n');

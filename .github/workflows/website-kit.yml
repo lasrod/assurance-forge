@@ -41,6 +41,11 @@ jobs:
       SITE: ${{ github.workspace }}/test-results/site
       HUGO_VERSION: 0.171.1
       HUGO_SHA256: fafdf1a78bb49fcf477407e11cb5a4e746cb819aeb870e80253b9e3a6be3537f
+      # Antora's default UI tags no releases: one build of it (of 3 December
+      # 2026), checked by SHA-256. If GitLab expires
+      # the artifact, the download fails here and the pin is moved on.
+      ANTORA_UI_URL: https://gitlab.com/antora/antora-ui-default/-/jobs/18623053396/artifacts/raw/build/ui-bundle.zip
+      ANTORA_UI_SHA256: bde9b8701c2c67dacf0ccc12c74051c3ccc318d58864af96c3515bf3c2730354
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,6 +103,8 @@ jobs:
         if: matrix.system == 'antora'
         working-directory: ${{ env.SITE }}
         run: |
+          curl -fsSL -o ui-bundle.zip "$ANTORA_UI_URL"
+          echo "${ANTORA_UI_SHA256}  ui-bundle.zip" | sha256sum -c -
           npm install --no-audit --no-fund
           npx antora --stacktrace antora-playbook.yml
 

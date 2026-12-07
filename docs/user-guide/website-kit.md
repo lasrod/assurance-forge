@@ -120,8 +120,8 @@ element's attributes, and `kit`, the kit's folder (`af` unless given):
 ```
 
 **Antora**: the viewer as supplemental UI. Name a folder of it in the
-playbook; put `af-diagram-1.js`, `af-diagram-1.css` and the `.woff2` files
-in its `af/`, and load the script from a head partial,
+playbook; put `af-diagram-1.js`, `af-diagram-1.css`, the `.woff2` files
+and `OFL.txt`, the fonts' licence, in its `af/`, and load the script from a head partial,
 `partials/head-meta.hbs`, which the default UI leaves for a site's own
 lines. Put the data in the module's `attachments/`, and the element in a
 page of its `pages/` (not in a folder below it):

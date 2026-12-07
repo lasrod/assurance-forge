@@ -55,7 +55,7 @@ export const PAGES = {
 function snippet(system, count) {
   const parts = SNIPPETS[system];
   if (parts.length !== count) throw new Error(`${system}'s snippet has ${parts.length} parts, not ${count}: say in sites.mjs where each goes.`);
-  return parts.map(({ code }) => (code ?? []).join('\n').replaceAll('{script}', SCRIPT).replaceAll('{data}', DATA));
+  return parts.map((code) => (code ?? []).join('\n').replaceAll('{script}', SCRIPT).replaceAll('{data}', DATA));
 }
 
 function write(path, text) {
@@ -132,12 +132,10 @@ const MAKE = {
   antora(site) {
     const [playbook, , partial, page] = snippet('antora', 4);
     cpSync(join(HERE, 'antora'), site, { recursive: true });
-    // The default UI, as Antora's own documentation starts a site with it.
-    const bundle = [
-      '  bundle:',
-      '    url: https://gitlab.com/antora/antora-ui-default/-/jobs/artifacts/HEAD/raw/build/ui-bundle.zip?job=bundle-stable',
-      '    snapshot: true',
-    ].join('\n');
+    // The default UI, as Antora's own documentation starts a site with it: one
+    // build of it, which the workflow fetches beside the playbook and checks by
+    // SHA-256 (the project tags no releases of it).
+    const bundle = ['  bundle:', '    url: ./ui-bundle.zip'].join('\n');
     write(
       join(site, 'antora-playbook.yml'),
       `site:\n  title: Kit\n  url: https://example.org${PREFIX.slice(0, -1)}\ncontent:\n  sources:\n  - url: ./content\n    branches: HEAD\n${playbook}\n${bundle}\noutput:\n  dir: ./build\n`,
@@ -150,7 +148,7 @@ const MAKE = {
     write(join(content, 'modules', 'ROOT', 'pages', 'index.adoc'), '= Kit\n\nxref:case.adoc[The case]\n');
     write(join(content, 'modules', 'ROOT', 'pages', 'case.adoc'), `= Case\n\n${page}\n`);
     // Antora reads content from a git repository.
-    for (const args of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=kit', '-c', 'user.email=kit@example.org', 'commit', '-q', '-m', 'kit']]) {
+    for (const args of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=kit', '-c', 'user.email=kit@example.org', 'commit', '-q', '--allow-empty', '-m', 'kit']]) {
       const done = spawnSync('git', args, { cwd: content, stdio: 'inherit' });
       if (done.status !== 0) throw new Error(`git ${args.join(' ')} failed`);
     }
@@ -180,15 +178,27 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-/** The policy for an HTML page: the kit's, and the hash of each inline script the build wrote into it. */
-export function policy(page) {
-  const hashes = [];
+/** The text of each inline script in an HTML page. */
+export function inlineScripts(page) {
+  const bodies = [];
   for (const [, attributes, body] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)) {
-    if (/\bsrc\s*=/i.test(attributes)) continue;
-    hashes.push(`'sha256-${createHash('sha256').update(body, 'utf-8').digest('base64')}'`);
+    if (!/(?:^|\s)src\s*=/i.test(attributes)) bodies.push(body);
   }
+  return bodies;
+}
+
+/**
+ * The policy for an HTML page: the kit's, and the hash of each inline script
+ * the build wrote into it. `check` fails a page whose inline script names the
+ * kit, so a snippet cannot pass by an inline script the kit's own policy refuses.
+ */
+export function policy(page) {
+  const hashes = inlineScripts(page).map((body) => `'sha256-${createHash('sha256').update(body, 'utf-8').digest('base64')}'`);
   return POLICY.map((each, n) => (n === 0 ? [each, ...hashes].join(' ') : each)).join('; ');
 }
+
+/** Whether an inline script names the kit: the element, the viewer or its files. */
+export const namesKit = (body) => /af-diagram|\.diagram\.json|\.woff2/.test(body);
 
 /** The file a path under the prefix names, as a static host finds it: a folder's index.html, or the name with .html. */
 function found(site, path) {
@@ -202,7 +212,15 @@ function found(site, path) {
 /** `site` served under the prefix on a port the system gives. */
 async function served(site) {
   const server = createServer((request, response) => {
-    const file = found(site, decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname));
+    let path;
+    try {
+      path = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    } catch {
+      response.statusCode = 400;
+      response.end();
+      return;
+    }
+    const file = found(site, path);
     if (!file) {
       response.statusCode = 404;
       response.end();
@@ -247,6 +265,7 @@ async function check(system, site, picture) {
     const url = `${server.origin}${PREFIX}${PAGES[system]}`;
     const response = await fetch(url);
     console.log(`${system}: opening ${url} under ${response.headers.get('content-security-policy')}`);
+    for (const body of inlineScripts(await response.text())) if (namesKit(body)) problems.push(`an inline script names the kit, which script-src 'self' would refuse: ${body.trim().slice(0, 120)}`);
     await page.goto(url, { waitUntil: 'load' });
     let drawn = 0;
     try {
