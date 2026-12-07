@@ -2570,12 +2570,13 @@ const ENTRIES: &[Entry] = &[
         },
         // The packet's data packages are the case's data (PK2), each as
         // its package reads it; so are the ends of the lines whose ACPs
-        // show a confidence claim, as an element of a package is (V33).
+        // show a confidence claim, each whole as an element of a package
+        // is, an away element's module name among them (V33).
         case_text: &[
             "packet.element.identifier",
             "packet.data_packages.*.data.**",
-            "packet.element.acp_of.*.from.text",
-            "packet.element.acp_of.*.to.text",
+            "packet.element.acp_of.*.from.**",
+            "packet.element.acp_of.*.to.**",
         ],
     },
     Entry {

@@ -71,11 +71,12 @@ pub struct Selected {
     pub element_role: String,
     /// The `selectable_elements` name of its role.
     pub element_type: String,
-    /// For a confidence claim, each assurance claim point that shows it
-    /// (E11): the asserted relationship whose `metaClaim` names the claim,
-    /// GSN v3 §1:5's "assertion" the claim is about. Absent for any other
-    /// node. SCCG names no package or field for it (V33), so it is sent
-    /// here, beside the node, not as its `PARENT` or its context.
+    /// For a confidence claim drawn as a node, each assurance claim point
+    /// that shows it (E11): the asserted relationship whose `metaClaim`
+    /// names the claim, GSN v3 §1:5's "assertion" the claim is about.
+    /// Absent for any other node. SCCG names no package or field for it
+    /// (V33), so it is sent here, beside the node, not as its `PARENT` or
+    /// its context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acp_of: Vec<AcpOf>,
 }
@@ -215,8 +216,8 @@ pub fn packet(
         role: node_role,
         intent,
     };
-    let built = builder.packages(profile);
     let acp_of = builder.acp_of();
+    let built = builder.packages(profile, &acp_of);
     let candidates = prechecks(case.document, case.view, catalogue);
     let prechecks = precheck_results(catalogue, profile, &built, &candidates, at);
     Ok(Packet {
@@ -249,8 +250,8 @@ pub fn packet(
 
 impl Packet {
     /// The packet for one pass's reviewer (#807): only the pass `pass`, with
-    /// its instruction, and only its guidelines, in the profile's order. The
-    /// rest is the packet's, so a finding filed from it cites the same
+    /// its instruction, only its guidelines, in the profile's order, and only
+    /// the pre-checks related to one of them. The rest is the packet's, so a finding filed from it cites the same
     /// packet and is checked against the whole one (PK9).
     ///
     /// # Errors
@@ -268,6 +269,14 @@ impl Packet {
         let ids = kept.guideline_ids.clone();
         self.guidelines
             .retain(|guideline| ids.contains(&guideline.id));
+        // A pre-check points to guidelines; one of another pass only points
+        // to what this reviewer neither reads nor may cite (PK9).
+        self.prechecks.retain(|precheck| {
+            precheck
+                .related_guideline_ids
+                .iter()
+                .any(|id| ids.contains(id))
+        });
         Ok(self)
     }
 }
@@ -360,7 +369,7 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn packages(&self, profile: &Profile) -> Vec<PacketPackage> {
+    fn packages(&self, profile: &Profile, acp_of: &[AcpOf]) -> Vec<PacketPackage> {
         let mut out: Vec<PacketPackage> = Vec::new();
         let ids = profile
             .required_data
@@ -380,12 +389,14 @@ impl<'a> Builder<'a> {
             out.push(self.package(profile, id, required, built));
         }
         let mut named = named_elements(&self.node.id, &out);
-        // The ends of the lines whose ACPs show the node are the packet's
+        // The ends of the lines whose ACPs the packet names are its
         // elements too (V33): their terms and findings with the rest.
-        for acp in self.acps() {
-            for id in [&acp.from, &acp.to] {
-                if !named.contains(id) {
-                    named.push(id.clone());
+        for acp in acp_of {
+            for end in [&acp.from, &acp.to] {
+                if let Some(id) = end["element_id"].as_str()
+                    && !named.iter().any(|named| named == id)
+                {
+                    named.push(id.to_owned());
                 }
             }
         }

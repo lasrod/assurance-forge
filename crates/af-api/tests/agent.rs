@@ -1229,6 +1229,79 @@ fn a_confidence_claim_names_the_relationship_it_is_the_acp_of() {
         "{}",
         of_goal["element"]
     );
+
+    // The ends of the line are the packet's elements (V28, V29): a finding
+    // an earlier review filed on Sn1 is among ACP2's prior findings.
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let evidence = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "evidence_review")
+        .unwrap_or_else(|| panic!("evidence_review"));
+    let sn1 = packet_ref(&mut core, "Sn1");
+    let filed = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet: sn1,
+            pass: None,
+            guidelines: vec![evidence.guideline_ids[0].clone()],
+            problem: "A problem.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    );
+    let Answer::Filed(af_agent::Filed {
+        finding: Some(finding),
+        ..
+    }) = filed
+    else {
+        panic!("{filed:?}");
+    };
+    let Ok(Answer::Packet(later)) = core.answer(
+        Request::ReviewPacket(PacketRequest {
+            node: "ACP2".to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        }),
+        AgentContext {
+            session: "s2",
+            ..context()
+        },
+    ) else {
+        panic!("packet");
+    };
+    assert_eq!(prior_of(&later), [finding]);
+
+    // A confidence argument made in the editor (W34) is a goal of its own
+    // module, and names its ACP as ACP2 does.
+    let revision = core.revision();
+    let EditResult::Applied {
+        element: Some(goal),
+        ..
+    } = core.add_acp(
+        "E2",
+        "G2",
+        "Sn2",
+        af_api::contract::AcpKind::Argument,
+        "Confidence",
+        revision,
+    )
+    else {
+        panic!("not added");
+    };
+    let made = element(&mut core, &goal);
+    assert_eq!(made.acp_of.len(), 1, "{:?}", made.acp_of);
+    assert_eq!(
+        (
+            made.acp_of[0].relationship.as_str(),
+            made.acp_of[0].to.as_str()
+        ),
+        ("E2", "Sn2")
+    );
+    let of_made = packet(&mut core, &goal);
+    assert_eq!(of_made["element"]["acp_of"][0]["relationship"], "E2");
+    assert_eq!(of_made["element"]["acp_of"][0]["to"]["element_id"], "Sn2");
 }
 
 /// The size of an answer, as af-mcp sends it.
@@ -1273,6 +1346,9 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
     let whole_size = size(Answer::Packet(whole.clone()));
     eprintln!("#807 G3 of prechecks.sacm.xmi: whole packet {whole_size} bytes");
     let mut sizes = 0;
+    let mut prechecks_kept = 0;
+    let related_len =
+        |packet: &serde_json::Value| packet["prechecks"].as_array().map_or(0, Vec::len);
     for pass in &profile.review_passes {
         let Answer::Packet(one) = answer(&mut core, asked(Some(&pass.id), None)) else {
             panic!("packet");
@@ -1290,14 +1366,44 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
             .cloned()
             .collect();
         assert_eq!(ids(&one.packet), kept, "{}", pass.id);
-        for part in ["element", "profile", "data_packages", "prechecks"] {
+        for part in ["element", "profile", "data_packages"] {
             assert_eq!(one.packet[part], whole.packet[part], "{} {part}", pass.id);
         }
+        // Only the pre-checks that point to a guideline of the pass: one of
+        // another pass's could not be cited from it (AF-REVIEW-025).
+        let related: Vec<serde_json::Value> = whole.packet["prechecks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|precheck| {
+                precheck["related_guideline_ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|id| {
+                        id.as_str()
+                            .is_some_and(|id| pass.guideline_ids.iter().any(|own| own == id))
+                    })
+            })
+            .cloned()
+            .collect();
+        assert_eq!(
+            one.packet["prechecks"],
+            serde_json::Value::Array(related),
+            "{}",
+            pass.id
+        );
+        prechecks_kept += related_len(&one.packet);
         let one_size = size(Answer::Packet(one));
         eprintln!("#807   pass {}: {one_size} bytes", pass.id);
         assert!(one_size * 2 < whole_size, "{} {one_size}", pass.id);
         sizes += one_size;
     }
+    // Each pass drops the pre-checks of the others.
+    assert!(
+        prechecks_kept < profile.review_passes.len() * related_len(&whole.packet),
+        "{prechecks_kept}"
+    );
     // A finding filed from a pass's packet cites the same reference.
     let (pass, guidelines) = claim_pass();
     let filed = answer(

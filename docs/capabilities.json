@@ -973,7 +973,7 @@
     {
       "id": "AF-AI-020",
       "title": "Assurance claim points for an agent",
-      "description": "An agent reading an element is told the assurance claim points on its lines, and, reading a confidence claim or its review packet, the relationship it is the assurance claim point of.",
+      "description": "An agent reading an element is told the assurance claim points on its lines, and, reading a confidence claim drawn as a node or its review packet, the relationship it is the assurance claim point of.",
       "status": "available",
       "milestone": 5,
       "tests": [

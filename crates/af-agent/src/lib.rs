@@ -936,11 +936,12 @@ pub struct Element {
     pub below: Vec<Line>,
     /// The assurance claim points on the lines that reach or leave it.
     pub acps: Vec<Acp>,
-    /// For a confidence claim (GSN v3 §1:5): each assurance claim point
-    /// that shows it, on the relationship whose `metaClaim` names it, with
-    /// that relationship's kind and the two ends of its line. The claim is
-    /// about that relationship; it has no line to it. Absent for any other
-    /// node.
+    /// For a confidence claim drawn as a node (GSN v3 §1:5): each
+    /// assurance claim point that shows it, on the relationship whose
+    /// `metaClaim` names it, with that relationship's kind and the two ends
+    /// of its line. The claim is about that relationship; it has no line to
+    /// it. Absent for any other node. An ACP's description (R17) is no
+    /// node, and `element` does not read it yet (#847).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_of: Vec<Acp>,
     pub problems: Vec<Problem>,

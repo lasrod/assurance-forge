@@ -934,16 +934,17 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
             ));
         }
         // Each reader asks for only what it needs (#807): a skill that
-        // starts pass reviewers learns the passes with `passes_only`, and
-        // the pass reviewer asks for its own pass. Step 5's live review read
-        // every packet whole, once in the main session for the pass ids and
-        // once in each pass, half of it other passes' guidelines.
-        if skill.is_some() && body.contains("pass-reviewer") && !body.contains("`passes_only`") {
+        // starts pass reviewers learns the passes with `passes_only` set to
+        // true, and the pass reviewer asks for its own pass. Step 5's live
+        // review read every packet whole, once in the main session for the
+        // pass ids and once in each pass, half of it other passes'
+        // guidelines. The call itself is read, with its lines joined.
+        if skill.is_some() && body.contains("pass-reviewer") && !words.contains(PASSES_ALONE) {
             problems.push(format!(
                 "{path}: does not ask for the passes alone with passes_only"
             ));
         }
-        if agent == Some("pass-reviewer") && !body.contains("as `pass`") {
+        if agent == Some("pass-reviewer") && !words.contains(ITS_OWN_PASS) {
             problems.push(format!(
                 "{path}: does not ask review_packet for its own pass"
             ));
@@ -965,6 +966,12 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
     }
     problems
 }
+
+/// How the review skill asks for a node's passes alone (#807), as read
+/// lowercased with its lines joined.
+const PASSES_ALONE: &str = "call `review_packet` for the node with `passes_only` set to true";
+/// How the pass reviewer asks for its own pass's packet (#807).
+const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's id as `pass`";
 
 /// The `${…}` variables in `text`.
 fn variables(text: &str) -> Vec<&str> {
@@ -1290,15 +1297,39 @@ mod tests {
                 );
             }
         }
+        for (said, instead) in [
+            ("`passes_only` set to true", "`passes_only` set to false"),
+            (
+                "Call `review_packet` for the node with",
+                "Call `element` for the node with",
+            ),
+        ] {
+            assert_eq!(
+                broken("skills/review/SKILL.md", &|t| t.replace(said, instead)),
+                vec!["skills/review/SKILL.md: does not ask for the passes alone with passes_only"],
+                "{said}"
+            );
+        }
+        for (said, instead) in [
+            ("your pass's id as `pass`", "your pass's id as `id`"),
+            (
+                "Call `review_packet` with the node and",
+                "Call `element` with the node and",
+            ),
+        ] {
+            assert_eq!(
+                broken("agents/pass-reviewer.md", &|t| t.replace(said, instead)),
+                vec!["agents/pass-reviewer.md: does not ask review_packet for its own pass"],
+                "{said}"
+            );
+        }
         assert_eq!(
-            broken("skills/review/SKILL.md", &|t| t
-                .replace("`passes_only`", "`review_packet`")),
-            vec!["skills/review/SKILL.md: does not ask for the passes alone with passes_only"]
-        );
-        assert_eq!(
-            broken("agents/pass-reviewer.md", &|t| t
-                .replace("as `pass`", "as `id`")),
-            vec!["agents/pass-reviewer.md: does not ask review_packet for its own pass"]
+            broken("skills/review/SKILL.md", &|t| t.replace(
+                "with `passes_only` set to true",
+                "with `passes_only`\n   set to true"
+            )),
+            Vec::<String>::new(),
+            "a rewrapped call still says it"
         );
         assert_eq!(
             broken("agents/pass-reviewer.md", &|t| t
