@@ -141,13 +141,17 @@ export interface Recovery {
   keep(name: string, revision: number): Promise<KeepResult>;
 }
 
-/** A file of the user's pattern library (TP9): its name and its text. */
+/**
+ * A file of the user's pattern library (TP9) as it is listed: its name, and
+ * a stamp that changes when its content does. Its text is asked for only
+ * when it has not been read at that stamp (`PatternLibrary.text`).
+ */
 export interface LibraryFile {
-  /** What names it to `PatternLibrary.open`. */
+  /** What names it to `PatternLibrary.text` and `PatternLibrary.open`. */
   id: string;
   /** Its file name. */
   name: string;
-  text: string;
+  stamp: string;
 }
 
 /**
@@ -174,8 +178,13 @@ export interface LibrarySource {
  * the user empties.
  */
 export interface PatternLibrary {
-  /** Its sources, in the order they were added. */
+  /** Its sources, in the order they were added, each file with its stamp: no file's content is read. */
   list(): Promise<LibrarySource[]>;
+  /**
+   * The text of the file `id`: null when it is gone or cannot be read, and
+   * empty, which is no pattern, when it is not UTF-8 or too large.
+   */
+  text(id: string): Promise<string | null>;
   /** The desktop's folder dialog: the folder chosen kept, or null when cancelled. Null in the browser. */
   readonly addFolder: (() => Promise<string | null>) | null;
   /** The browser's: files the page read, each a pattern, kept as copies. Null in the desktop. */

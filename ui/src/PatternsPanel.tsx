@@ -71,6 +71,23 @@ function clashText(key: string, groups: readonly LibraryGroup[], t: T): string {
   return key;
 }
 
+/**
+ * The bar's Remove: a folder, the folder of the pattern selected, or a copy
+ * picked; or why there is nothing to remove.
+ */
+export function removal(
+  adds: Adds,
+  group: LibraryGroup | null,
+  entry: LibraryEntry | null,
+): { removing: { id: string; label: MessageKey } | null; reason: MessageKey | undefined } {
+  if (adds === 'folders' && group?.kind === 'folder' && group.source) return { removing: { id: group.source, label: 'patternsRemoveFolder' }, reason: undefined };
+  if (adds === 'files' && entry?.kind === 'picked') return { removing: { id: entry.file.id, label: 'patternsRemoveFile' }, reason: undefined };
+  if (group?.kind === 'shipped') return { removing: null, reason: 'patternsShippedStays' };
+  // The files added in the browser are removed one by one.
+  if (group?.kind === 'picked') return { removing: null, reason: 'patternsChooseFile' };
+  return { removing: null, reason: 'patternsNothingChosen' };
+}
+
 export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, onUse, onOpen, onAddFolder, onAddFiles, onRemove }: PatternsPanelProps) {
   const [selected, setSelected] = useState<Row | null>(null);
   const [pane, setPane] = useState<'list' | 'detail'>('list');
@@ -117,16 +134,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   );
   const expanded = useMemo(() => new Set(nodes.map((node) => node.value).filter((value) => !closed.has(value))), [nodes, closed]);
 
-  // The bar's Remove: a folder, the folder of the pattern selected, or a copy picked.
-  const removing: { id: string; label: MessageKey } | null =
-    adds === 'folders'
-      ? group?.kind === 'folder' && group.source
-        ? { id: group.source, label: 'patternsRemoveFolder' }
-        : null
-      : entry?.kind === 'picked'
-        ? { id: entry.file.id, label: 'patternsRemoveFile' }
-        : null;
-  const removeReason = removing ? undefined : group?.kind === 'shipped' ? t('patternsShippedStays') : t('patternsNothingChosen');
+  const { removing, reason: removeReason } = removal(adds, group, entry);
 
   const add = () => {
     setRefused({ refused: [], unkept: [] });
@@ -144,7 +152,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
           <Button
             icon={<Trash2 />}
             unavailable={removing === null}
-            reason={removeReason}
+            reason={removeReason && t(removeReason)}
             onClick={() => removing && onRemove(removing.id)}
             data-testid="patterns-remove"
           >

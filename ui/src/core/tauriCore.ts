@@ -303,11 +303,13 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       remember: async () => undefined,
       keepsCopies: false,
     },
-    // The pattern library's folders (TP9): the shell keeps their paths and
-    // reads the files in them; it opens only a file of a folder it keeps.
+    // The pattern library's folders (TP9): the shell keeps their paths, lists
+    // the files in them with their stamps, and reads or opens only a file of
+    // a folder it keeps.
     library: {
       list: async () =>
         (await invoke<Omit<LibrarySource, 'kind'>[]>('pattern_library')).map((folder): LibrarySource => ({ ...folder, kind: 'folder' })),
+      text: (id) => invoke<string | null>('library_text', { id }),
       addFolder: () => invoke<string | null>('add_pattern_folder'),
       addFiles: null,
       remove: (id) => invoke('remove_pattern_folder', { id }),

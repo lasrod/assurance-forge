@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryFile, LibrarySource, PatternSummary, PatternSummaryResult } from './core/Core';
-import { entryKey, libraryGroups, marked } from './patternLibrary';
+import { entryKey, libraryGroups, marked, unread, type Read } from './patternLibrary';
 
 function summary(identifier: string | null, version: string | null, content: string, counts = { errors: 0, warnings: 0, infos: 0 }): PatternSummary {
   return { name: identifier, identifier, version, intent: null, problems: [], counts, unusable: null, content };
 }
 
-const file = (id: string): LibraryFile => ({ id, name: id, text: id });
+const file = (id: string): LibraryFile => ({ id, name: id, stamp: id });
 const picked = (...files: LibraryFile[]): LibrarySource => ({ id: 'picked', kind: 'picked', location: null, found: true, files });
 
 describe('libraryGroups', () => {
@@ -66,5 +66,22 @@ describe('marked', () => {
     expect(marked(entry({ errors: 0, warnings: 1, infos: 0 }))).toBe(true);
     expect(marked(entry({ errors: 0, warnings: 0, infos: 0 }, ['other']))).toBe(true);
     expect(marked(entry({ errors: 0, warnings: 0, infos: 3 }))).toBe(false);
+  });
+});
+
+describe('unread', () => {
+  const read = (result: PatternSummaryResult | null, listing = 1): Read => ({ stamp: '10-1', language: 'en', listing, result });
+  const refused: PatternSummaryResult = { kind: 'refused', code: 'AF-EDIT-094' };
+
+  it('reads a file again only when its stamp or the language changed', () => {
+    expect(unread(undefined, '10-1', 'en', 1)).toBe(true);
+    expect(unread(read(refused), '10-1', 'en', 2)).toBe(false);
+    expect(unread(read(refused), '11-2', 'en', 2)).toBe(true);
+    expect(unread(read(refused), '10-1', 'ja', 2)).toBe(true);
+  });
+
+  it('tries a failed reading again in the next listing, not in its own', () => {
+    expect(unread(read(null, 1), '10-1', 'en', 1)).toBe(false);
+    expect(unread(read(null, 1), '10-1', 'en', 2)).toBe(true);
   });
 });

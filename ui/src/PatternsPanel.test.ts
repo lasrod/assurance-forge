@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PatternSummary } from './core/Core';
 import { translate, type MessageKey } from './i18n/messages';
 import type { LibraryEntry, LibraryGroup } from './patternLibrary';
-import { folderName, groupName, markLabel } from './PatternsPanel';
+import { folderName, groupName, markLabel, removal } from './PatternsPanel';
 
 const en = (key: MessageKey) => translate('en', key);
 const ja = (key: MessageKey) => translate('ja', key);
@@ -18,7 +18,7 @@ function entry(errors: number, warnings: number, clashes: string[]): LibraryEntr
     unusable: null,
     content: 'c',
   };
-  return { key: 'k', group: 'g', kind: 'picked', file: { id: 'f', name: 'f', text: '' }, summary, clashes };
+  return { key: 'k', group: 'g', kind: 'picked', file: { id: 'f', name: 'f', stamp: 'f' }, summary, clashes };
 }
 
 const folder = (location: string): LibraryGroup => ({ key: `folder:${location}`, kind: 'folder', source: location, location, found: true, entries: [] });
@@ -40,5 +40,25 @@ describe('groupName', () => {
     expect(groupName(c, en, [a, b, c])).toBe('library');
     expect(groupName(a, en, [a, b, c])).toBe(String.raw`C:\a\patterns`);
     expect(groupName(b, en, [a, b, c])).toBe(String.raw`D:\b\patterns`);
+  });
+});
+
+describe('removal', () => {
+  const picked: LibraryGroup = { key: 'picked:picked', kind: 'picked', source: 'picked', location: null, found: true, entries: [] };
+  const shipped: LibraryGroup = { key: 'shipped', kind: 'shipped', source: null, location: null, found: true, entries: [] };
+
+  it('removes a folder, or a file added in the browser, and says why not for a group or nothing', () => {
+    expect(removal('folders', folder('C:/p'), null)).toEqual({ removing: { id: 'C:/p', label: 'patternsRemoveFolder' }, reason: undefined });
+    expect(removal('files', picked, entry(0, 0, []))).toEqual({ removing: { id: 'f', label: 'patternsRemoveFile' }, reason: undefined });
+    expect(removal('files', picked, null)).toEqual({ removing: null, reason: 'patternsChooseFile' });
+    expect(removal('files', shipped, null)).toEqual({ removing: null, reason: 'patternsShippedStays' });
+    expect(removal('folders', shipped, null)).toEqual({ removing: null, reason: 'patternsShippedStays' });
+    expect(removal('files', null, null)).toEqual({ removing: null, reason: 'patternsNothingChosen' });
+  });
+});
+
+describe('the clash in Japanese', () => {
+  it('names the other pattern with its group in brackets, with no space', () => {
+    expect(translate('ja', 'patternsClashWhere', { name: 'Argument over each item', group: 'このブラウザーで追加' })).toBe('Argument over each item（このブラウザーで追加）');
   });
 });

@@ -7,13 +7,18 @@ import type { LibraryFile } from '../core/Core';
 
 const FILES = import.meta.glob<string>('./*.sacm', { query: '?raw', import: 'default' });
 
-/** The shipped patterns, by file name. */
-export async function shippedPatterns(): Promise<LibraryFile[]> {
+/** A shipped pattern: a file of the build, with its text. */
+export interface ShippedPattern extends LibraryFile {
+  text: string;
+}
+
+/** The shipped patterns, by file name. A build's file never changes: its name is its stamp. */
+export async function shippedPatterns(): Promise<ShippedPattern[]> {
   const files = Object.entries(FILES).sort(([a], [b]) => a.localeCompare(b));
   return Promise.all(
     files.map(async ([path, load]) => {
       const name = path.replace(/^\.\//, '');
-      return { id: name, name, text: await load() };
+      return { id: name, name, stamp: name, text: await load() };
     }),
   );
 }

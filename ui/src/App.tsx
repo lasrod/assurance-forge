@@ -2370,10 +2370,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const useFromLibrary = (entry: LibraryEntry) => {
     if (whyNotUse(entry) !== null) return;
     patternGoal.current = editPatternGoal;
-    void readPattern(entry.file.name, entry.file.text);
+    // The file as it is now: a file of a folder may have changed since it was listed.
+    void library.text(entry).then((text) => {
+      if (text !== null) {
+        void readPattern(entry.file.name, text);
+        return;
+      }
+      patternUnreadable(entry.file.name);
+      void refreshLibrary();
+    });
   };
   const openFromLibrary = (entry: LibraryEntry) =>
-    guard(() => (entry.kind === 'shipped' ? doc.openShipped(entry.file.name, entry.file.text) : doc.openLibrary(entry.file.id, entry.file.name)));
+    guard(() => {
+      if (entry.kind !== 'shipped') return doc.openLibrary(entry.file.id, entry.file.name);
+      void library.text(entry).then((text) => {
+        if (text !== null) doc.openShipped(entry.file.name, text);
+      });
+    });
 
   /** A choice of the menu: a kind to add, Remove, or a step of a move. */
   const chooseMenu = (id: string) => {

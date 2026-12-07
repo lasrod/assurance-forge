@@ -92,6 +92,7 @@ export function createWebPatterns(
   open: (bytes: Uint8Array, name: string) => Promise<OpenResult>,
   opened: (name: string, bytes: Uint8Array, result: OpenResult) => void,
 ): PatternLibrary {
+  // Each copy whole, bytes and all: the store keeps no list of names apart.
   const all = async (): Promise<KeptPattern[]> => {
     try {
       const files = await store('readonly', (files) => request(files.getAll() as IDBRequest<KeptPattern[]>));
@@ -104,7 +105,16 @@ export function createWebPatterns(
     list: async (): Promise<LibrarySource[]> => {
       const files = await all();
       if (files.length === 0) return [];
-      return [{ id: PICKED, kind: 'picked', location: null, found: true, files: files.map((file) => ({ id: file.id, name: file.name, text: fileText(file.bytes) })) }];
+      // A copy is never changed: its id is its stamp.
+      return [{ id: PICKED, kind: 'picked', location: null, found: true, files: files.map((file) => ({ id: file.id, name: file.name, stamp: file.id })) }];
+    },
+    text: async (id) => {
+      try {
+        const kept = await store('readonly', (files) => request(files.get(id) as IDBRequest<KeptPattern | undefined>));
+        return kept ? fileText(kept.bytes) : null;
+      } catch {
+        return null;
+      }
     },
     addFolder: null,
     addFiles: async (picked) => {

@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Core, LibraryFile, LibrarySource, PatternSummary, PatternSummaryResult } from './core/Core';
 import { fileText } from './core/webPatterns';
 import type { Language } from './i18n/messages';
-import { shippedPatterns } from './patterns/shipped';
+import { shippedPatterns, type ShippedPattern } from './patterns/shipped';
 
 export type GroupKind = 'shipped' | 'folder' | 'picked';
 
@@ -100,37 +100,66 @@ export interface AddedFiles {
   unkept: string[];
 }
 
-/** A summary read for a file's text in a language. */
-interface Read {
-  text: string;
+/**
+ * A file read: the summary the core gave for it at a stamp, in a language,
+ * or null when the reading failed, which the next listing tries again. No
+ * text is kept: a file is read again only when its stamp changes.
+ */
+export interface Read {
+  stamp: string;
   language: Language;
-  result: PatternSummaryResult;
+  /** The listing it was read in. */
+  listing: number;
+  result: PatternSummaryResult | null;
+}
+
+/**
+ * Whether a file listed with `stamp` in listing `listing` is to be read:
+ * never read, read at another stamp or in another language, or its reading
+ * failed in an earlier listing.
+ */
+export function unread(read: Read | undefined, stamp: string, language: Language, listing: number): boolean {
+  if (!read || read.stamp !== stamp || read.language !== language) return true;
+  return read.result === null && read.listing !== listing;
+}
+
+/** A file to read: its key, its group's kind and the file as listed. */
+interface Listed {
+  key: string;
+  kind: GroupKind;
+  file: LibraryFile;
 }
 
 /**
  * The library, read while `active` (the panel shown): its sources listed
- * again each time it becomes active and on `refresh`, and each file read by
- * the core once for its text and the language. Use after `useDocument`, whose
- * language is then set in the core before a file is read here.
+ * again each time it becomes active, when the window comes back and on
+ * `refresh`, and each file's text asked for and read by the core only when
+ * it has not been read at its stamp in the language. Use after
+ * `useDocument`, whose language is then set in the core before a file is
+ * read here.
  */
 export function usePatternLibrary(core: Core | null, active: boolean, language: Language) {
-  const [shipped, setShipped] = useState<LibraryFile[]>([]);
+  const [shipped, setShipped] = useState<ShippedPattern[]>([]);
   const [sources, setSources] = useState<LibrarySource[]>([]);
   const [reads, setReads] = useState<ReadonlyMap<string, Read>>(new Map());
   const [listing, setListing] = useState(false);
   const listed = useRef(0);
+  // The listing whose files are shown: a failed read is tried again in the next.
+  const shown = useRef(0);
   // Listed only while the tab shows; it is listed again as it is shown.
   const activeNow = useRef(active);
   activeNow.current = active;
 
+  /** Lists the library again. Never rejects: what cannot be listed lists nothing. */
   const refresh = useCallback(async () => {
     if (!core || !activeNow.current) return;
     listed.current += 1;
     const mine = listed.current;
     setListing(true);
     try {
-      const [ships, found] = await Promise.all([shippedPatterns(), core.library.list().catch(() => [])]);
+      const [ships, found] = await Promise.all([shippedPatterns().catch(() => []), core.library.list().catch(() => [])]);
       if (mine !== listed.current) return;
+      shown.current = mine;
       setShipped(ships);
       setSources(found);
     } finally {
@@ -142,7 +171,8 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     if (active) void refresh();
   }, [active, refresh]);
   // A file of a folder may have changed while the application was away: listed
-  // again when the window comes back, while the tab shows.
+  // again when the window comes back, while the tab shows. Only the stamps
+  // cross: a file is read again only when its stamp changed.
   useEffect(() => {
     if (!active) return;
     const again = () => void refresh();
@@ -150,10 +180,10 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     return () => window.removeEventListener('focus', again);
   }, [active, refresh]);
 
-  const files = useMemo(
+  const files = useMemo<Listed[]>(
     () => [
-      ...shipped.map((file) => ({ key: entryKey('shipped', file), text: file.text })),
-      ...sources.flatMap((source) => source.files.map((file) => ({ key: entryKey(`${source.kind}:${source.id}`, file), text: file.text }))),
+      ...shipped.map((file) => ({ key: entryKey('shipped', file), kind: 'shipped' as const, file })),
+      ...sources.flatMap((source) => source.files.map((file) => ({ key: entryKey(`${source.kind}:${source.id}`, file), kind: source.kind, file }))),
     ],
     [shipped, sources],
   );
@@ -161,27 +191,38 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
   // read answered does not start the reading again.
   const readsNow = useRef(reads);
   readsNow.current = reads;
-  const isUnread = (key: string, text: string) => {
-    const read = readsNow.current.get(key);
-    return !read || read.text !== text || read.language !== language;
-  };
-  const reading = files.some(({ key, text }) => isUnread(key, text));
+  const isUnread = ({ key, file }: Listed) => unread(readsNow.current.get(key), file.stamp, language, shown.current);
+  const reading = files.some(isUnread);
+
+  /** The text of a file of the library now: a shipped pattern's from the build, another's asked for. Null when it cannot be read. */
+  const textOf = useCallback(
+    async (kind: GroupKind, file: LibraryFile): Promise<string | null> => {
+      if (kind === 'shipped') return shipped.find((each) => each.id === file.id)?.text ?? null;
+      if (!core) return null;
+      return core.library.text(file.id).catch(() => null);
+    },
+    [core, shipped],
+  );
 
   useEffect(() => {
     if (!core || !active) return;
     let live = true;
+    // What is no longer listed is forgotten.
+    const keys = new Set(files.map((each) => each.key));
+    if ([...readsNow.current.keys()].some((key) => !keys.has(key))) {
+      setReads((now) => new Map([...now].filter(([key]) => keys.has(key))));
+    }
     void (async () => {
-      for (const { key, text } of files) {
+      for (const each of files) {
         if (!live) return;
-        if (!isUnread(key, text)) continue;
-        let result: PatternSummaryResult;
-        try {
-          result = await core.patternSummary(text);
-        } catch {
-          result = { kind: 'refused', code: 'AF-EDIT-094' };
-        }
+        if (!isUnread(each)) continue;
+        const listing = shown.current;
+        const text = await textOf(each.kind, each.file);
+        // One summary a call, in the core's second lane: derived reads and the
+        // user's commands go between them.
+        const result = text === null ? null : await core.patternSummary(text).catch(() => null);
         if (!live) return;
-        setReads((now) => new Map(now).set(key, { text, language, result }));
+        setReads((now) => new Map(now).set(each.key, { stamp: each.file.stamp, language, listing, result }));
       }
     })();
     return () => {
@@ -189,9 +230,12 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     };
     // `isUnread` reads the language and what is read so far, through the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [core, active, files, language]);
+  }, [core, active, files, language, textOf]);
 
-  const groups = useMemo(() => libraryGroups(shipped, sources, (key) => reads.get(key)?.result), [shipped, sources, reads]);
+  const groups = useMemo(() => libraryGroups(shipped, sources, (key) => reads.get(key)?.result ?? undefined), [shipped, sources, reads]);
+
+  /** The text of a pattern of the library as its file is now, for Use pattern… and Open: null when it cannot be read. */
+  const text = useCallback((entry: LibraryEntry) => textOf(entry.kind, entry.file), [textOf]);
 
   /**
    * The browser's Add Files…: each file read, and those the core reads as a
@@ -251,5 +295,5 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     [core, refresh],
   );
 
-  return { groups, reading: listing || reading, refresh, addFiles, addFolder, remove };
+  return { groups, reading: listing || reading, refresh, text, addFiles, addFolder, remove };
 }

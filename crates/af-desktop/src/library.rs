@@ -2,11 +2,13 @@
 //!
 //! The desktop keeps the folders the user adds to the Patterns panel as it
 //! keeps the recent files: their paths, as JSON in the application's own
-//! configuration directory, on this machine only. Each folder is read when
-//! the panel lists it: the files directly in it whose extension is a case's
-//! (`.sacm`, `.xmi`, `.xml`), read as text and handed to the page, which
-//! asks the core what each is. Only a file of a folder kept here is opened
-//! from the panel. Adding a folder never moves, copies or writes a file in it,
+//! configuration directory, on this machine only. Each folder is listed when
+//! the panel shows: the files directly in it whose extension is a case's
+//! (`.sacm`, `.xmi`, `.xml`), each with a stamp of its size and when it was
+//! last written. The page asks for a file's text only when it has not read
+//! it at that stamp, and hands it to the core, which says what it is. Only
+//! a file of a folder kept here is read for its text or opened from the
+//! panel. Adding a folder never moves, copies or writes a file in it,
 //! and removing one only takes it off the list.
 
 use std::path::{Path, PathBuf};
@@ -39,11 +41,12 @@ pub struct LibraryFolder {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryFile {
-    /// What names it to `open_library_file`: its path.
+    /// What names it to `library_text` and `open_library_file`: its path.
     pub id: String,
     /// Its file name.
     pub name: String,
-    pub text: String,
+    /// Its size and when it was last written: another stamp, other content.
+    pub stamp: String,
 }
 
 /// The folders, in the order they were added, and the file they are kept in.
@@ -94,15 +97,7 @@ impl PatternFolders {
     /// Whether `file` is one the panel lists: a file with a case's extension
     /// directly in one of the folders.
     pub fn holds(&self, file: &Path) -> bool {
-        if !listed_extension(file) {
-            return false;
-        }
-        let file = known_path(file);
-        file.parent().is_some_and(|parent| {
-            self.folders
-                .iter()
-                .any(|folder| known_path(Path::new(folder)) == parent)
-        })
+        held(&self.folders, file)
     }
 
     fn save(&self) {
@@ -118,6 +113,46 @@ impl PatternFolders {
     }
 }
 
+/// Whether `file` is a file with a case's extension directly in one of
+/// `folders`.
+pub fn held(folders: &[String], file: &Path) -> bool {
+    if !listed_extension(file) {
+        return false;
+    }
+    let file = known_path(file);
+    file.parent().is_some_and(|parent| {
+        folders
+            .iter()
+            .any(|folder| known_path(Path::new(folder)) == parent)
+    })
+}
+
+/// The text of the file `id` of one of `folders`: `None` when it is held by
+/// none of them, is gone or cannot be read, and empty text, which is no
+/// pattern, when it is larger than [`MAX_BYTES`] or not UTF-8.
+pub fn text(folders: &[String], id: &str) -> Option<String> {
+    let path = Path::new(id);
+    if !held(folders, path) {
+        return None;
+    }
+    let size = std::fs::metadata(path).ok()?.len();
+    if size > MAX_BYTES {
+        return Some(String::new());
+    }
+    let bytes = std::fs::read(path).ok()?;
+    Some(String::from_utf8(bytes).unwrap_or_default())
+}
+
+/// A file's stamp: its size and when it was last written, in nanoseconds.
+fn stamp(meta: &std::fs::Metadata) -> String {
+    let written = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_nanos());
+    format!("{}-{written}", meta.len())
+}
+
 /// Whether `file`'s extension is one the open dialog offers for a case.
 fn listed_extension(file: &Path) -> bool {
     file.extension()
@@ -130,8 +165,8 @@ fn listed_extension(file: &Path) -> bool {
 }
 
 /// The folder `id` as the panel lists it: each file directly in it with a
-/// case's extension, by name, that can be read as UTF-8 and is not larger
-/// than [`MAX_BYTES`]. Nothing else of it is read.
+/// case's extension, by name, not larger than [`MAX_BYTES`], with its stamp.
+/// No file's content is read.
 pub fn read_folder(id: &str) -> LibraryFolder {
     let Ok(entries) = std::fs::read_dir(id) else {
         return LibraryFolder {
@@ -146,13 +181,14 @@ pub fn read_folder(id: &str) -> LibraryFolder {
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
         .map(|entry| entry.path())
         .filter(|path| listed_extension(path))
-        .filter(|path| std::fs::metadata(path).is_ok_and(|meta| meta.len() <= MAX_BYTES))
         .filter_map(|path| {
-            let text = String::from_utf8(std::fs::read(&path).ok()?).ok()?;
-            Some(LibraryFile {
+            let meta = std::fs::metadata(&path).ok()?;
+            (meta.len() <= MAX_BYTES).then(|| LibraryFile {
                 id: path.display().to_string(),
-                name: path.file_name()?.to_string_lossy().into_owned(),
-                text,
+                name: path
+                    .file_name()
+                    .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
+                stamp: stamp(&meta),
             })
         })
         .collect();
@@ -231,16 +267,69 @@ mod tests {
         let id = folder.display().to_string();
         let read = read_folder(&id);
         assert!(read.found);
-        let names: Vec<(&str, &str)> = read
-            .files
-            .iter()
-            .map(|file| (file.name.as_str(), file.text.as_str()))
-            .collect();
-        assert_eq!(names, [("A.xmi", "a"), ("b.sacm", "b"), ("c.XML", "c")]);
+        let names: Vec<&str> = read.files.iter().map(|file| file.name.as_str()).collect();
+        assert_eq!(names, ["A.xmi", "b.sacm", "binary.sacm", "c.XML"]);
         assert_eq!(
             read.files[1].id,
             folder.join("b.sacm").display().to_string()
         );
+        assert!(
+            read.files[1].stamp.starts_with("1-"),
+            "{}",
+            read.files[1].stamp
+        );
+
+        // Its stamp changes with its content.
+        assert!(std::fs::write(folder.join("b.sacm"), "bb").is_ok());
+        let again = read_folder(&id);
+        assert!(
+            again.files[1].stamp.starts_with("2-"),
+            "{}",
+            again.files[1].stamp
+        );
+        assert_ne!(again.files[1].stamp, read.files[1].stamp);
+        // And with when it was written, at the same size.
+        let written = std::fs::OpenOptions::new()
+            .write(true)
+            .open(folder.join("b.sacm"))
+            .and_then(|file| {
+                file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000))
+            });
+        assert!(written.is_ok());
+        let later = read_folder(&id);
+        assert!(later.files[1].stamp.starts_with("2-"));
+        assert_ne!(later.files[1].stamp, again.files[1].stamp);
+        clean(&folder);
+    }
+
+    #[test]
+    fn a_files_text_is_read_only_from_a_folder_kept() {
+        let (folder, _) = scratch("text");
+        assert!(std::fs::write(folder.join("a.sacm"), "pattern").is_ok());
+        assert!(std::fs::write(folder.join("binary.sacm"), [0xff, 0xfe]).is_ok());
+        assert!(std::fs::write(folder.join("notes.txt"), "notes").is_ok());
+        assert!(std::fs::write(folder.join("inner").join("deep.sacm"), "deep").is_ok());
+        let large = vec![b' '; usize::try_from(MAX_BYTES + 1).unwrap_or(usize::MAX)];
+        assert!(std::fs::write(folder.join("large.sacm"), large).is_ok());
+        let kept = [known_path(&folder).display().to_string()];
+        let at = |name: &str| folder.join(name).display().to_string();
+
+        assert_eq!(text(&kept, &at("a.sacm")).as_deref(), Some("pattern"));
+        // Not UTF-8, or too large: no pattern, not read again until it changes.
+        assert_eq!(text(&kept, &at("binary.sacm")).as_deref(), Some(""));
+        assert_eq!(text(&kept, &at("large.sacm")).as_deref(), Some(""));
+        // Not a case's extension, not directly in the folder, or no folder kept: nothing.
+        assert_eq!(text(&kept, &at("notes.txt")), None);
+        assert_eq!(
+            text(
+                &kept,
+                &folder.join("inner").join("deep.sacm").display().to_string()
+            ),
+            None
+        );
+        assert_eq!(text(&[], &at("a.sacm")), None);
+        // Gone.
+        assert_eq!(text(&kept, &at("gone.sacm")), None);
         clean(&folder);
     }
 

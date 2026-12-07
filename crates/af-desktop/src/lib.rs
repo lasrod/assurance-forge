@@ -1048,6 +1048,19 @@ async fn pattern_library(state: Shared<'_>) -> Result<Vec<LibraryFolder>, String
     .map_err(|_| "core-poisoned".to_owned())
 }
 
+/// The text of a file of a library folder (TP9), which the page asks for
+/// only when it has not read the file at its stamp: `None` when it is in no
+/// folder kept or is gone, empty when it is too large or not UTF-8. Read as
+/// `pattern_library` reads, off the commands' thread and with the lock let
+/// go.
+#[tauri::command]
+async fn library_text(id: String, state: Shared<'_>) -> Result<Option<String>, String> {
+    let folders = lock(&state)?.pattern_folders().folders().to_vec();
+    tauri::async_runtime::spawn_blocking(move || library::text(&folders, &id))
+        .await
+        .map_err(|_| "core-poisoned".to_owned())
+}
+
 /// Patterns ▸ Add Folder… (TP9): the folder chosen in the system's folder
 /// dialog kept in the library, or `None` when the dialog is cancelled. Not on
 /// the main thread: the dialog blocks.
@@ -2765,6 +2778,7 @@ pub fn run(args: Args) -> i32 {
             open_recent,
             forget_recent,
             pattern_library,
+            library_text,
             add_pattern_folder,
             remove_pattern_folder,
             open_library_file,
