@@ -6,6 +6,7 @@
 // architecture view; and the words in Japanese.
 
 import { expect, test, type Page } from '@playwright/test';
+import { middleOf } from './canvasPoint';
 
 const ARCHITECTURE = 'architecture.sacm.xmi';
 const NESTED = 'nested-modules.sacm.xmi';
@@ -147,14 +148,13 @@ test('a module reference naming a module of modules opens its architecture view'
   await relaid(page, layout);
   layout = (await hook(page)).diagram!.layout;
   // Its tab, at the top left of the reference.
-  const box = (await canvas(page).boundingBox())!;
   const state = await hook(page);
   const reference = state.diagram!.diagram.nodes.find((node) => node.id === 'ref_system')!;
   expect(reference.opensModule).toBe('pkg_system');
   const shape = reference.shape;
   if (shape.type !== 'moduleReference') throw new Error('a module reference');
-  const view = state.viewport!;
-  await page.mouse.click(box.x + (shape.tab.x + shape.tab.width / 2) * view.scale + view.offsetX, box.y + (shape.tab.y + shape.tab.height / 2) * view.scale + view.offsetY);
+  const tab = await middleOf(page, shape.tab, 'the reference tab');
+  await page.mouse.click(tab.x, tab.y);
   await relaid(page, layout);
   expect(await shown(page)).toEqual({ package: 'pkg_system', architecture: true });
 });

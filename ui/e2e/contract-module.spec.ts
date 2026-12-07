@@ -5,12 +5,12 @@
 // hold is said in the Problems panel (AF-GSN-021 to 024).
 
 import { expect, test, type Page } from '@playwright/test';
+import { middleOf, toPage } from './canvasPoint';
 
 const SAMPLE = 'contract.sacm.xmi';
 const CHECKS = 'contract-checks.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' });
 const row = (page: Page, name: string | RegExp) => explorer(page).getByRole('treeitem', { name });
 const shown = async (page: Page) => (await hook(page)).diagram?.package ?? null;
@@ -27,16 +27,18 @@ async function opened(page: Page, sample: string, query = '&lang=en') {
 
 /** A diagram point of the node `id` on the canvas: `at` picks it from the node as drawn. */
 async function pointOf(page: Page, id: string, at: (node: { shape: { tab?: Rect; bottomTab?: Rect }; bounds: Rect }) => { x: number; y: number }) {
-  const box = (await canvas(page).boundingBox())!;
   const state = await hook(page);
   const node = state.diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
-  const point = at(node as never);
-  const view = state.viewport!;
-  return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
+  return toPage(page, at(node as never));
+}
+
+/** The middle of a tab of the reference `id` on the page, checked big enough to click first. */
+async function tabOf(page: Page, id: string, which: 'tab' | 'bottomTab' = 'tab') {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+  return middleOf(page, (node.shape as { tab?: Rect; bottomTab?: Rect })[which]!, `${id}'s ${which}`);
 }
 
 const centre = (node: { bounds: Rect }) => ({ x: node.bounds.x + node.bounds.width / 2, y: node.bounds.y + node.bounds.height * 0.75 });
-const middle = (rect: Rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 
 /** The away elements drawn: each one's id and the module it names. */
 async function awayModules(page: Page) {
@@ -107,14 +109,14 @@ test('a contract reference opens its contract module from either tab and from El
   // Its top tab, from the whole case.
   await row(page, /contract\.sacm\.xmi/).click();
   await expect.poll(() => shown(page)).toBeNull();
-  point = await pointOf(page, 'ref_contract', (node) => middle(node.shape.tab!));
+  point = await tabOf(page, 'ref_contract');
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => shown(page)).toBe('contract_braking');
 
   // Its bottom tab, from the vehicle module.
   await row(page, 'Vehicle Argument').click();
   await expect.poll(() => shown(page)).toBe('pkg_vehicle');
-  point = await pointOf(page, 'ref_contract', (node) => middle(node.shape.bottomTab!));
+  point = await tabOf(page, 'ref_contract', 'bottomTab');
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => shown(page)).toBe('contract_braking');
 });
