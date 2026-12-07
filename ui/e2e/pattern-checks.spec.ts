@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { openAsPattern } from './patternFile';
+import { middle, toPage } from './canvasPoint';
 
 const PATTERN = 'pattern.sacm.xmi';
 const OTHER_TOOL = 'multiplicity.sacm.xmi';
@@ -35,23 +36,15 @@ async function problemsPanel(page: Page) {
 /** A third of the way along the last segment of the line `relationship` draws into `to`, in page coordinates. */
 async function onLine(page: Page, relationship: string, to: string) {
   const state = await hook(page);
-  const box = (await canvas(page).boundingBox())!;
-  const view = state.viewport!;
   const edge = state.diagram!.diagram.edges.find((candidate) => candidate.relationship === relationship && candidate.to === to)!;
   const [a, b] = edge.points.slice(-2);
   const point = { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 };
-  return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
+  return toPage(page, point);
 }
 
 async function nodeCentre(page: Page, id: string) {
-  const box = (await canvas(page).boundingBox())!;
   const state = await hook(page);
-  const rect = state.diagram!.diagram.nodes.find((node) => node.id === id)!.shape.rect;
-  const view = state.viewport!;
-  return {
-    x: box.x + (rect.x + rect.width / 2) * view.scale + view.offsetX,
-    y: box.y + (rect.y + rect.height / 2) * view.scale + view.offsetY,
-  };
+  return toPage(page, middle(state.diagram!.diagram.nodes.find((node) => node.id === id)!.shape.rect));
 }
 
 /** The ball the line into `to` carries, as drawn. */

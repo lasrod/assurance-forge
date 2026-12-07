@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
+import { toPage } from './canvasPoint';
 
 const CORE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -28,14 +29,12 @@ async function opened(page: Page, sample: string, query = '') {
  */
 async function onLine(page: Page, relationship: string, to: string, segment: 'first' | 'last' = 'last') {
   const state = await hook(page);
-  const box = (await canvas(page).boundingBox())!;
-  const view = state.viewport!;
   const edge = state.diagram!.diagram.edges.find((candidate) => candidate.relationship === relationship && candidate.to === to)!;
   const [a, b] = segment === 'last' ? edge.points.slice(-2) : edge.points.slice(0, 2);
   // The first a third of the way along, clear of an ACP's square at its middle.
   const along = segment === 'last' ? 1 / 2 : 1 / 3;
   const point = { x: a.x + (b.x - a.x) * along, y: a.y + (b.y - a.y) * along };
-  return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
+  return toPage(page, point);
 }
 
 const drawn = async (page: Page, relationship: string, to: string) =>

@@ -7,11 +7,11 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
+import { middleOf, toPage } from './canvasPoint';
 
 const SAMPLE = 'modular-references.sacm.xmi';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
-const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const status = (page: Page) => page.getByTestId('status');
 const dialog = (page: Page) => page.getByRole('dialog');
 const explorer = (page: Page) => page.getByRole('tree', { name: 'Case Explorer' });
@@ -30,17 +30,19 @@ async function opened(page: Page, query = '') {
 
 /** A diagram point of the node `id` on the canvas: `at` picks it from the node as drawn. */
 async function pointOf(page: Page, id: string, at: (node: { shape: { rect: Rect; tab?: Rect }; bounds: Rect }) => { x: number; y: number }) {
-  const box = (await canvas(page).boundingBox())!;
   const state = await hook(page);
   const node = state.diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
-  const point = at(node as never);
-  const view = state.viewport!;
-  return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
+  return toPage(page, at(node as never));
 }
 type Rect = { x: number; y: number; width: number; height: number };
 
+/** The middle of a tab of the reference `id` on the page, checked big enough to click first. */
+async function tabOf(page: Page, id: string, which: 'tab' | 'bottomTab' = 'tab') {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+  return middleOf(page, (node.shape as { tab?: Rect; bottomTab?: Rect })[which]!, `${id}'s ${which}`);
+}
+
 const centre = (node: { bounds: Rect }) => ({ x: node.bounds.x + node.bounds.width / 2, y: node.bounds.y + node.bounds.height * 0.75 });
-const tabCentre = (node: { shape: { tab?: Rect } }) => ({ x: node.shape.tab!.x + node.shape.tab!.width / 2, y: node.shape.tab!.y + node.shape.tab!.height / 2 });
 
 /** Opens a node's menu by a right-click inside it. */
 async function menuOf(page: Page, id: string) {
@@ -78,7 +80,7 @@ test('references are drawn with their tabs; a module reference opens its module,
   await expect(page.getByTestId('element-reference-module')).toHaveText('BrakingContract');
   await expect(page.getByTestId('element-reference-open')).toHaveText('Open contract module');
   // Its tab opens its contract module (R30); the file's row shows the whole case again.
-  point = await pointOf(page, 'ref_contract', tabCentre);
+  point = await tabOf(page, 'ref_contract');
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => shown(page)).toBe('contract_brakes');
   await explorer(page).getByRole('treeitem', { name: /modular-references/ }).click();
@@ -101,7 +103,7 @@ test('references are drawn with their tabs; a module reference opens its module,
   await explorer(page).getByRole('treeitem', { name: /modular-references/ }).click();
   await expect.poll(() => shown(page)).toBeNull();
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
-  point = await pointOf(page, 'ref_steering', tabCentre);
+  point = await tabOf(page, 'ref_steering');
   await page.mouse.click(point.x, point.y);
   await expect.poll(() => shown(page)).toBe('pkg_steering');
 });

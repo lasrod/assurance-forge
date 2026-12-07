@@ -7,6 +7,7 @@
 // elements said in the Problems panel in English and Japanese.
 
 import { expect, test, type Page } from '@playwright/test';
+import { middleOf, toPage, zoomInOn } from './canvasPoint';
 
 const SAMPLE = 'modular.sacm.xmi';
 
@@ -19,20 +20,6 @@ async function opened(page: Page, query = '') {
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
-}
-
-/**
- * The diagram point on the page, at the nearest whole CSS pixel: Firefox and
- * WebKit give a click's position in whole pixels, cutting the fraction off,
- * and Chromium keeps it. Fitted, the sample is drawn at about a quarter of
- * its size, so a module symbol is under 2 px high: cut off, the point at its
- * middle can fall above it (#852). Rounded, every browser clicks the pixel
- * nearest the point, inside any target at least a pixel high.
- */
-async function toPage(page: Page, point: { x: number; y: number }) {
-  const box = (await canvas(page).boundingBox())!;
-  const view = (await hook(page)).viewport!;
-  return { x: Math.round(box.x + point.x * view.scale + view.offsetX), y: Math.round(box.y + point.y * view.scale + view.offsetY) };
 }
 
 /** Each away element as the core lays it out: id, kind, identifier and module. */
@@ -94,7 +81,9 @@ test('a click on the module opens the package that holds the cited element, with
   const { diagram } = await hook(page);
   const through = diagram!.diagram.nodes.find((node) => node.id === 'away_goal_interface')!.away!;
   // The symbol: the interface names the module, the package holds the goal.
-  const at = await toPage(page, { x: through.symbol.x + through.symbol.width / 2, y: through.symbol.y + through.symbol.height / 2 });
+  // Fitted, it is under 2 px high: zoomed in on it first, and checked big enough to click.
+  await zoomInOn(page, through.symbol);
+  const at = await middleOf(page, through.symbol, 'the module symbol');
   await page.mouse.click(at.x, at.y);
   await expect.poll(() => shown(page)).toBe('pkg_braking');
   await expect.poll(async () => (await hook(page)).selected).toBe('BG2');
@@ -143,12 +132,13 @@ test('a click on an away solution or context selects it, and its module opens th
     ['away_context', 'BC1'],
   ] as const) {
     const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
-    // Inside the arch or the rounded top, at its middle.
-    const inside = await toPage(page, { x: node.shape.rect.x + node.shape.rect.width / 2, y: node.shape.rect.y + 6 });
+    // Inside the arch or the rounded top, a quarter of the way down: well inside on screen.
+    const inside = await toPage(page, { x: node.shape.rect.x + node.shape.rect.width / 2, y: node.shape.rect.y + node.shape.rect.height / 4 });
     await page.mouse.click(inside.x, inside.y);
     await expect.poll(async () => (await hook(page)).selected).toBe(id);
     const symbol = node.away!.symbol;
-    const at = await toPage(page, { x: symbol.x + symbol.width / 2, y: symbol.y + symbol.height / 2 });
+    await zoomInOn(page, symbol);
+    const at = await middleOf(page, symbol, 'the module symbol');
     await page.mouse.click(at.x, at.y);
     await expect.poll(() => shown(page)).toBe('pkg_braking');
     await expect.poll(async () => (await hook(page)).selected).toBe(cited);
