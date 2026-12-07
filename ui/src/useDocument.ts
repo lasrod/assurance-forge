@@ -2475,19 +2475,25 @@ export function useGuidelines(core: Core | null) {
  * when the review does (`reviewRevision`, from the problem list), and once
  * every open proposal is made again after a change (`rebased`, RS6).
  */
-export function useReview(core: Laned | null, diagram: DiagramAt | null, reviewRevision: number | null, of = 0, rebased = 0): Derived<Review> {
+export function useReview(
+  core: Laned | null,
+  diagram: DiagramAt | null,
+  reviewRevision: number | null,
+  of = 0,
+  rebased = 0,
+): Derived<Review> & { /** The case's revision the review shown was read at (the browser tests read it). */ at: number | null } {
   // Held with the file it was read for (`of`, the count of files opened):
   // an earlier file's review is none, from the render that shows the new
   // file, so what it holds (the active review request, DL16) is never taken
   // for the new file's while the new one is read.
-  const [review, setReview] = useState<{ found: Review | null; of: number }>({ found: null, of });
+  const [review, setReview] = useState<{ found: Review | null; of: number; at: number | null }>({ found: null, of, at: null });
   const [checking, setChecking] = useState(false);
   const asked = useRef(0);
   useEffect(() => {
     asked.current += 1;
     const request = asked.current;
     if (!core || !diagram) {
-      setReview({ found: null, of });
+      setReview({ found: null, of, at: null });
       setChecking(false);
       return;
     }
@@ -2496,17 +2502,17 @@ export function useReview(core: Laned | null, diagram: DiagramAt | null, reviewR
     core.derived('review', diagram.revision, () => request === asked.current).then(
       (found) => {
         if (request !== asked.current) return;
-        if (found !== DROPPED) setReview({ found, of });
+        if (found !== DROPPED) setReview({ found, of, at: diagram.revision });
         setChecking(false);
       },
       () => {
         if (request !== asked.current) return;
-        setReview({ found: null, of });
+        setReview({ found: null, of, at: null });
         setChecking(false);
       },
     );
   }, [core, diagram, reviewRevision, of, rebased]);
-  return { value: review.of === of ? review.found : null, checking: review.of === of && checking };
+  return { value: review.of === of ? review.found : null, checking: review.of === of && checking, at: review.of === of ? review.at : null };
 }
 
 /** The case's glossary. */

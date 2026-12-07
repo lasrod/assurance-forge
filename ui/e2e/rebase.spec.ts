@@ -37,12 +37,17 @@ const rows = (page: Page) => panel(page).getByRole('listbox', { name: 'Review' }
 const row = (page: Page, id: string) => rows(page).and(page.getByRole('option', { name: new RegExp(`^${id} ·`) }));
 const banner = (page: Page) => page.getByTestId('proposal-banner');
 const accept = (page: Page) => page.getByTestId('review-proposal-accept');
+/** The case's revision the review shown was read at. */
+const reviewRead = (page: Page) => page.evaluate(() => window.__assuranceForgeReads?.review ?? null);
 /** The calls sent to the core since the log was last emptied, in order: `lane:method`. */
 const sent = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ?? []).map((call) => `${call.lane}:${call.method}`));
 
 /** The sample, slowed, with the report's four proposals in the Review tab, each current, and G3 selected. */
 async function opened(page: Page, recent = false) {
-  test.setTimeout(60 * SLOW);
+  // Longer than the waits of any test here put together after the opening
+  // (the first: two of SAID, then 30, 20 and 10 SLOW), so a slow runner
+  // fails at the wait that was late, not with the test's own timeout.
+  test.setTimeout(150 * SLOW);
   await page.setViewportSize({ width: 1280, height: 1100 });
   // A dock tall enough to show the list beside the detail.
   await page.addInitScript(() =>
@@ -87,8 +92,10 @@ test('an edit is answered before the proposals are made again, each says it is b
   // Answered at once, the edit waiting at most for a read already sent: no
   // proposal is made again inside it.
   await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(2);
-  // Until the review of the edit is read, the review says it is being checked.
-  await expect(panel(page).getByTestId('checking-note')).toBeVisible();
+  // Until the review of the edit is read, the review says it is being
+  // checked: from 300 ms after the edit until that read, behind at least two
+  // others, so the wait is short (2 SLOW) and not for long.
+  await expect(panel(page).getByTestId('checking-note')).toBeVisible({ timeout: 2 * SLOW });
   // Each waits to be made again, shown as last judged, and says so.
   for (const id of ['P1', 'P2', 'P3', 'P4']) await expect(row(page, id)).toContainText('checking against the case', { timeout: SAID });
   await expect(row(page, 'P1')).not.toContainText('case edited since');
@@ -97,7 +104,9 @@ test('an edit is answered before the proposals are made again, each says it is b
   // dropped, and each is made again on revision 3.
   await rename(page, 'Braking again');
   await expect.poll(() => revision(page), { timeout: 2 * SLOW }).toBe(3);
-  await expect(row(page, 'P2')).toContainText('checking against the case', { timeout: SAID });
+  // Revision 2's review said so too: the tag is of revision 3 only once its review is read.
+  await expect.poll(() => reviewRead(page), { timeout: SAID }).toBe(3);
+  await expect(row(page, 'P2')).toContainText('checking against the case');
   // Chosen, one is not previewed, and nothing that needs it made again is offered.
   await row(page, 'P2').click();
   await expect(page.getByTestId('review-proposal-checking')).toHaveText('Checking against the case…');

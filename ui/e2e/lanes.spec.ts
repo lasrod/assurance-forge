@@ -26,7 +26,7 @@ const sent = (page: Page) => page.evaluate(() => (window.__assuranceForgeSent ??
 async function settled(page: Page, at: number) {
   await expect
     .poll(() => page.evaluate(() => window.__assuranceForgeReads ?? null), { timeout: 20 * SLOW })
-    .toEqual({ problems: at, evidence: null, glossary: at, termUses: at });
+    .toMatchObject({ problems: at, evidence: null, glossary: at, termUses: at });
   await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/);
 }
 
