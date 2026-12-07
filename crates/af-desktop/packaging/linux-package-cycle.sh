@@ -40,7 +40,9 @@ fail() {
 # for them: af-mcp beside the executable, `agents/` and the notices in the
 # resource folder (`usr/lib/<product>`, Tauri's on Linux).
 check_layout() {
-  local root=$1 resources="$1/usr/lib/$product"
+  # Local, as bash's locals are seen by the functions called: the caller's
+  # own names are left alone.
+  local root=$1 resources="$1/usr/lib/$product" program file
   for program in "$root/usr/bin/af-desktop" "$root/usr/bin/af-mcp" \
     "$resources/agents/claude-code/plugins/assurance-forge/server/af-mcp"; do
     [ -f "$program" ] || fail "$program is not there"
@@ -91,7 +93,7 @@ smoke() {
 
 # Nothing of ours is installed, so what is found was put there by the package.
 nothing_installed() {
-  local when=$1
+  local when=$1 path
   if dpkg -s "$package" > /dev/null 2>&1; then fail "$when: $package is installed"; fi
   for path in /usr/bin/af-desktop /usr/bin/af-mcp "/usr/lib/$product" \
     "/usr/share/applications/$product.desktop" "/usr/share/mime/packages/$package.xml"; do
