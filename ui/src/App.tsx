@@ -589,7 +589,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // and the words that name the file open say "the pattern" (#838).
   const isPattern = doc.pattern !== null;
   const t: T = useCallback((key, values) => translate(language, key, values, isPattern), [language, isPattern]);
-  const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened, showPackage, showArchitecture } = doc;
+  const { core, state, diagram, outline, packages, fileName, recent, reading, asked, history, opened } = doc;
+  // A link of Element Properties asks that the canvas take the focus once the
+  // package it shows is shown (`focusWhenShown`, #877). Any other diagram
+  // asked for since, or another file, takes that back: the diagram arriving
+  // later must not take the focus from where the user went (#883 review).
+  const focusOnShow = useRef<{ package: string | null } | null>(null);
+  const showPackage = (id: string | null) => {
+    focusOnShow.current = null;
+    return doc.showPackage(id);
+  };
+  const showArchitecture = (id: string | null) => {
+    focusOnShow.current = null;
+    return doc.showArchitecture(id);
+  };
+  useEffect(() => {
+    focusOnShow.current = null;
+  }, [opened]);
   const view = useViewport(diagram, opened);
   const { viewport, selected, setSelected, centreSize, moveView, onCentreSize, fitAll, zoomBy, selectAndShow, refitIfFitted, followEdit } =
     view;
@@ -2691,8 +2707,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // canvas takes it, where the element shown is selected. Once the package's
   // diagram is shown, not before, when keys would act on the one it
   // replaces; at once when it was shown already; not when it is not shown,
-  // nor while the contract table covers the canvas.
-  const focusOnShow = useRef<{ package: string | null } | null>(null);
+  // nor while the contract table covers the canvas. `showing` is started
+  // first, so its own request to show does not take this one back.
   const focusWhenShown = (pkg: string | null, showing: Promise<boolean>) => {
     const asked = { package: pkg };
     const already = pkg === shownPackage && !shownArchitecture;
@@ -3866,7 +3882,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onOpenPackage={(id) => void showPackage(id)}
               // A symbol opens its module, or a module of modules' architecture view (CA13).
               onOpenSymbol={shownArchitecture ? openSymbol : undefined}
-              onOpenAway={(cites, pkg) => showIn(cites, pkg)}
+              onOpenAway={(cites, pkg) => {
+                void showIn(cites, pkg);
+              }}
               onAcp={openAcp}
               onMoveCancel={() => setMoving(null)}
               onDragStart={readOnlyView ? undefined : (id) => startMove(id, true)}

@@ -173,3 +173,34 @@ test('the dialog and the menu are in Japanese', async ({ page }) => {
   await expect(dialog(page)).toHaveAccessibleName('G2 の下にモジュール参照を追加');
   await expect(dialog(page).getByTestId('reference-join').getByRole('radio', { name: '支持として' })).toBeChecked();
 });
+
+// #883 review: Open module asks the canvas to take the focus once its module
+// is shown. Another module opened from the Case Explorer before then takes
+// that back: neither that one's arrival nor the first module's, opened later
+// from the Explorer, takes the focus from the tree.
+test('Open module then another module from the Case Explorer: the focus stays in the tree', async ({ page }) => {
+  await opened(page, '&theme=light&lang=en');
+  const point = await pointOf(page, 'ref_braking', centre);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId('element-reference-open')).toBeVisible();
+  const canvas = page.locator('canvas.af-canvas');
+  const row = (name: string) => explorer(page).getByRole('treeitem', { name: `${name} Argument`, exact: true });
+  await expect(row('Steering')).toBeVisible();
+  // Open module (Braking), and at once Steering from the Explorer: both asked
+  // before either diagram comes.
+  await page.evaluate(() => {
+    const steering = [...document.querySelectorAll<HTMLElement>('[role="tree"] [role="treeitem"]')].find((item) => item.getAttribute('aria-label')?.startsWith('Steering') || item.textContent?.startsWith('SteeringArgument'))!;
+    document.querySelector<HTMLElement>('[data-testid="element-reference-open"]')!.click();
+    steering.focus();
+    steering.click();
+  });
+  await expect.poll(() => shown(page)).toBe('pkg_steering');
+  await page.waitForTimeout(300);
+  await expect(canvas).not.toBeFocused();
+  // Braking from the Explorer: its arrival does not answer the link's request.
+  await row('Braking').focus();
+  await row('Braking').click();
+  await expect.poll(() => shown(page)).toBe('pkg_braking');
+  await page.waitForTimeout(300);
+  await expect(canvas).not.toBeFocused();
+});
