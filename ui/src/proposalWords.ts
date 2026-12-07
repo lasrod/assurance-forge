@@ -147,6 +147,15 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeRenameModule', { module: a?.identifier ?? a?.id ?? '' });
     case 'removeModule':
       return t('proposalChangeRemoveModule', { module: a?.identifier ?? a?.id ?? '' });
+    case 'usePattern': {
+      // The pattern by its name, else its identifier, and its version, as
+      // its file says them; the Goal it is used on, or a new top-level one.
+      const [name = '', identifier = '', version = ''] = change.texts;
+      const called = name || identifier;
+      if (!called) return t('proposalChangeOther');
+      const pattern = version ? t('instanceOfVersion', { name: called, version }) : called;
+      return a ? t('proposalChangeUsePattern', { pattern, node: node(a) }) : t('proposalChangeUsePatternTop', { pattern });
+    }
     case 'removePattern': {
       // The copy by its pattern's name and version, as the core reads them (W82).
       const [name = '', version = ''] = change.texts;
@@ -166,6 +175,9 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       return t('proposalChangeOther');
   }
 }
+
+/** The commands whose texts are their pattern's name, identifier and version, not words they write. */
+const NAMES_PATTERN: ReadonlySet<string> = new Set(['usePattern', 'removePattern']);
 
 /** A piece of a change in words: text, or a node the case draws, which the detail makes a link. */
 export type WordPart = string | { node: string; label: string };
@@ -239,7 +251,8 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
         return plainNode(t, added, named)(element);
       };
       let words = wordsWith(change, t, termName, node);
-      let quotes = change.texts.filter((text) => text !== '');
+      // A pattern's use or removal writes none of its texts, which name the pattern in the words.
+      let quotes = NAMES_PATTERN.has(change.command) ? [] : change.texts.filter((text) => text !== '');
       const made = change.created[0];
       const texts = made !== undefined && madeBy.get(made) === change ? setOn.get(made) : undefined;
       if (texts) {

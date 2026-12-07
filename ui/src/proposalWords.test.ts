@@ -311,6 +311,25 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
       'パターン Argument over each command（バージョン 1.1） をケースから削除',
     );
     expect(changeWords(change('removePattern', copy, { texts: ['', ''] }), en, noTerms)).toBe('Removes the pattern pattern_commands from the case');
+    // A pattern used (W80, #878): its name, else its identifier, and its
+    // version, as its file says them, on the Goal or a new top-level one.
+    const texts = ['Argument over each command', 'argument-over-each-command', '1.1'];
+    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts }), en, noTerms)).toBe('Uses the pattern Argument over each command, version 1.1 on G1');
+    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts }), ja, noTerms)).toBe('G1 にパターン Argument over each command（バージョン 1.1） を使用');
+    expect(changeWords(change('usePattern', [], { texts }), en, noTerms)).toBe('Uses the pattern Argument over each command, version 1.1 on a new top-level Goal');
+    expect(changeWords(change('usePattern', [], { texts }), ja, noTerms)).toBe('新しい最上位のゴールにパターン Argument over each command（バージョン 1.1） を使用');
+    expect(changeWords(change('usePattern', [node('goal_1', 'G1')], { texts: ['', 'argument-over-each-command', ''] }), en, noTerms)).toBe(
+      'Uses the pattern argument-over-each-command on G1',
+    );
+    // In the detail, the Goal a link, and the pattern's texts not quoted again.
+    expect(proposalLines(proposal('P1', [change('usePattern', [node('goal_1', 'G1')], { texts })]), en, noTerms)).toEqual([
+      { parts: ['Uses the pattern Argument over each command, version 1.1 on ', { node: 'goal_1', label: 'G1' }], quotes: [] },
+    ]);
+    expect(proposalLines(proposal('P2', [change('removePattern', copy, { texts: ['Argument over each command', '1.1'] })]), en, noTerms)[0]?.quotes).toEqual([]);
+    // A Goal an earlier change of the proposal added.
+    expect(changeWords(change('usePattern', [node('g_new', null)], { texts }), en, noTerms, new Set(['g_new']))).toBe(
+      'Uses the pattern Argument over each command, version 1.1 on a node this proposal adds',
+    );
     // MX21 (a): inside the module it names.
     expect(changeWords(change('addModuleInside', [pkg('pkg_s', 'System')], { texts: ['Steering'] }), en, noTerms)).toBe('Adds a module inside System');
     expect(changeWords(change('addModuleInside', [pkg('pkg_s')], { texts: ['Steering'] }), ja, noTerms)).toBe('pkg_s の中にモジュールを追加');

@@ -898,8 +898,11 @@ pub(crate) fn proposal(
                 texts,
                 // An add names its parent alone, not the package a top-level
                 // Goal goes into: the change in words needs only the node.
+                // So does a pattern's use, the Goal it is used on (none for
+                // a new top-level Goal).
                 elements: match &step.command {
                     Command::Add { parent, .. } => parent.iter().cloned().map(element).collect(),
+                    Command::UsePattern { goal, .. } => goal.iter().cloned().map(element).collect(),
                     command => command.ids().into_iter().map(element).collect(),
                 },
                 created: step.created.clone(),
