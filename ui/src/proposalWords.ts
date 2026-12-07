@@ -180,23 +180,20 @@ function isFolded(field: TextField | null): field is 'identifier' | 'name' | 'st
 }
 
 /**
- * A proposal's changes as its detail shows them (PP10 as amended): a node it
- * adds and the texts it then sets on it are one line ("Adds a new goal under
- * G2", quoting what it says); every other change is a line of its own,
- * quoting the words it writes; each node the case draws is a link.
+ * What a proposal's adds made, and the texts it sets on them: the node each
+ * add or challenge made, its first id created, with the change that made it;
+ * the texts later changes set on it, the last of each kind; and the
+ * identifier each is given. The Goal added first under a new Strategy is
+ * given by its own add, which takes the Strategy's placeholder (W3), not by
+ * the Strategy's. A text set on what else a change created, as what an ACP or
+ * a term made, is not among them.
  */
-export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
-  // The node each add or challenge made, its first id created: the change
-  // that shows the texts later changes set on it. The Goal added first under
-  // a new Strategy is given by its own add, which takes the Strategy's
-  // placeholder (W3), not by the Strategy's. A text set on what else a
-  // change created, as what an ACP or a term made, is a line of its own.
+function addedTexts(proposal: ReviewProposal) {
   const madeBy = new Map<string, ProposalChange>();
   for (const change of proposal.changes) {
     const [made] = change.created;
     if ((change.command === 'add' || change.command === 'challenge') && made !== undefined) madeBy.set(made, change);
   }
-  // The texts set on each node an add or challenge made, the last of each kind.
   const setOn = new Map<string, Partial<Record<'identifier' | 'name' | 'statement', string>>>();
   for (const change of proposal.changes) {
     const [target] = change.elements;
@@ -206,7 +203,19 @@ export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName
     }
   }
   const named = new Map([...setOn].flatMap(([id, texts]) => (texts.identifier ? [[id, texts.identifier] as const] : [])));
+  return { madeBy, setOn, named };
+}
+
+/**
+ * A proposal's changes as its detail shows them (PP10 as amended): a node it
+ * adds and the texts it then sets on it are one line ("Adds a new goal under
+ * G2", quoting what it says); every other change is a line of its own,
+ * quoting the words it writes; each node the case draws is a link.
+ */
+export function proposalLines(proposal: ReviewProposal, t: T, termName: TermName): ProposalLine[] {
+  const { madeBy, setOn, named } = addedTexts(proposal);
   const added = new Set<string>();
+  // A text set on what else a change created, as what an ACP or a term made, is a line of its own.
   const lines: ProposalLine[] = [];
   for (const change of proposal.changes) {
     const [target] = change.elements;
@@ -245,9 +254,11 @@ function cut(words: string, links: ReadonlyArray<{ node: string; label: string }
 
 /** Every change of a proposal in words, in order, each knowing what the ones before it created. */
 export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName): string[] {
+  // A node an earlier change added is named by the identifier the proposal gives it, as in its detail.
+  const { named } = addedTexts(proposal);
   const added = new Set<string>();
   return proposal.changes.map((change) => {
-    const words = changeWords(change, t, termName, added);
+    const words = wordsWith(change, t, termName, plainNode(t, added, named));
     change.created.forEach((id) => added.add(id));
     return words;
   });

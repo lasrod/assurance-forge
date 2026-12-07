@@ -70,7 +70,7 @@ describe('reviewMarkdown', () => {
         findings: [finding('F1', 'g1', { client: 'claude-code' }), finding('F2', 'g2', { reviewer: null, client: 'codex' }), finding('F3', 'g2', { reviewer: 'Bo' })],
         marks: [{ node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'structure', by: null, client: 'claude-code', at: 0, sccgVersion: '0.11.0', state: { state: 'current' }, profile: 'claim_review' }],
         proposals: [
-          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
+          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
           // Started and unchanged: dropped, so its agent is not counted.
           { id: 'P2', answers: null, changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
         ],
@@ -235,6 +235,12 @@ describe('reviewMarkdown', () => {
         change('setText', [added], { field: 'statement', texts: ['The brake holds.'] }),
         // Neither the case nor an earlier change has it.
         change('remove', [{ id: 'lost', identifier: null, kind: null }]),
+        // Two Goals added with identifiers: named by them, as the Review tab's detail names them.
+        change('add', [goal], { kind: 'goal', created: ['g9'] }),
+        change('setText', [{ id: 'g9', identifier: null, kind: null }], { field: 'identifier', texts: ['G9'] }),
+        change('add', [{ id: 'g9', identifier: null, kind: null }], { kind: 'goal', created: ['g10'] }),
+        change('setText', [{ id: 'g10', identifier: null, kind: null }], { field: 'identifier', texts: ['G10'] }),
+        change('setText', [{ id: 'g10', identifier: null, kind: null }], { field: 'statement', texts: ['The pedal is read.'] }),
       ],
       by: 'Ana',
       client: null,
@@ -263,6 +269,16 @@ describe('reviewMarkdown', () => {
       });
     expect(markdown(false)).toContain(
       ['- **P1** (open)', '  - Adds a new Goal under G1', '  - Sets the statement of a node this proposal adds', '  - Removes a node the case does not have and what is under it', ''].join('\n'),
+    );
+    expect(markdown(false)).toContain(
+      [
+        '  - Adds a new Goal under G1',
+        '  - Sets the identifier of G9 (new)',
+        '  - Adds a new Goal under G9 (new)',
+        '  - Sets the identifier of G10 (new)',
+        '  - Sets the statement of G10 (new)',
+        '',
+      ].join('\n'),
     );
     expect(markdown(true)).toContain('  - Removes a node the pattern does not have and what is under it\n');
   });

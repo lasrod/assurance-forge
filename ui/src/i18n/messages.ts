@@ -1395,7 +1395,9 @@ export type SingularKey = Extract<Key, `${string}One`>;
 
 /**
  * A message as a pattern file says it (R24): `<key>InPattern`, said in place
- * of `<key>` where that names the file open as "the case" (#838). `translate`
+ * of `<key>`, which names the file open as "the case" (#838). The proposals',
+ * the Review tab's and the review report's messages have one; the Agents
+ * dialog's, `besideTitle` and some refusals do not yet (#848). `translate`
  * chooses it when told the file is a pattern, so no message asks for it by
  * name; both languages have each.
  */
