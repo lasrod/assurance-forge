@@ -283,6 +283,16 @@ pub struct GuidelinesRequest {
 pub struct PacketRequest {
     pub node: String,
     pub intent: Option<String>,
+    /// One pass of the node's profile (#807): the packet then holds only
+    /// that pass, with its instruction, and only its guidelines. Its
+    /// `packet_ref` is the same, so a finding filed from it cites it as
+    /// from the whole packet. A pass the profile does not have is refused
+    /// (AF-REVIEW-027).
+    pub pass: Option<String>,
+    /// When true, the packet holds only the node, its profile, its passes
+    /// and `review_pass_merge`: no guidelines, data packages or pre-checks.
+    /// What a review needs to start one reviewer per pass (#807).
+    pub passes_only: Option<bool>,
 }
 
 /// `file_finding`: a finding, from the packet it was found in (PK9).
@@ -926,6 +936,14 @@ pub struct Element {
     pub below: Vec<Line>,
     /// The assurance claim points on the lines that reach or leave it.
     pub acps: Vec<Acp>,
+    /// For a confidence claim drawn as a node (GSN v3 §1:5): each
+    /// assurance claim point that shows it, on the relationship whose
+    /// `metaClaim` names it, with that relationship's kind and the two ends
+    /// of its line. The claim is about that relationship; it has no line to
+    /// it. Absent for any other node. An ACP's description (R17) is no
+    /// node, and `element` does not read it yet (#847).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acp_of: Vec<Acp>,
     pub problems: Vec<Problem>,
     pub findings: Vec<Finding>,
     pub marks: Vec<Mark>,
@@ -1016,6 +1034,9 @@ pub struct CitedArtifact {
 pub struct Acp {
     /// The SACM id of the relationship it is on, and the line's two ends.
     pub relationship: String,
+    /// The relationship's kind as its line is drawn: `supportedBy` or
+    /// `inContextOf` (E11 draws an ACP on no other).
+    pub kind: String,
     pub from: String,
     pub to: String,
     /// The SACM id of its confidence Claim, and its label as drawn.
@@ -1345,7 +1366,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats."
+        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp_of). Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats."
     ),
     tool!(
         "file_finding",

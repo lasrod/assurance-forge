@@ -68,6 +68,8 @@ fn packet_ref(core: &mut Core, node: &str) -> String {
         Request::ReviewPacket(PacketRequest {
             node: node.to_owned(),
             intent: None,
+            pass: None,
+            passes_only: None,
         }),
     ) {
         Answer::Packet(packet) => {
@@ -436,6 +438,8 @@ fn a_sessions_own_review_is_not_shown_back_to_its_pass_reviewers() {
         Request::ReviewPacket(PacketRequest {
             node: node.to_owned(),
             intent: None,
+            pass: None,
+            passes_only: None,
         }),
     ) {
         Answer::Packet(packet) => packet,
@@ -638,6 +642,8 @@ fn g3_packet(core: &mut Core, session: &'static str) -> af_agent::Packet {
     let asked = Request::ReviewPacket(PacketRequest {
         node: "G3".to_owned(),
         intent: None,
+        pass: None,
+        passes_only: None,
     });
     match core.answer(
         asked,
@@ -1130,6 +1136,334 @@ fn an_element_says_the_acps_on_its_lines() {
     assert_eq!(acp.label, "ACP1");
 }
 
+/// #805: a confidence claim's `element` and packet name the relationship it
+/// is the ACP of (GSN v3 §1:5; E11, V33), with its kind and the ends of its
+/// line. ACP2 of `assurance-forge-example.sacm.xmi`, in its own module
+/// FmeaConfidence, is the `metaClaim` of E1, from Sn1 to G2: drawn as the
+/// `SupportedBy` line from G2 to Sn1.
+#[test]
+fn a_confidence_claim_names_the_relationship_it_is_the_acp_of() {
+    let mut core = opened_sample("assurance-forge-example.sacm.xmi");
+    let element = |core: &mut Core, id: &str| {
+        let Answer::Element(element) = answer(
+            core,
+            Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+        ) else {
+            panic!("element");
+        };
+        element
+    };
+    let claim = element(&mut core, "ACP2");
+    assert_eq!(claim.acp_of.len(), 1, "{:?}", claim.acp_of);
+    let acp = &claim.acp_of[0];
+    assert_eq!(
+        (
+            acp.relationship.as_str(),
+            acp.kind.as_str(),
+            acp.from.as_str(),
+            acp.to.as_str(),
+            acp.claim.as_str(),
+        ),
+        ("E1", "supportedBy", "G2", "Sn1", "ACP2")
+    );
+    // The goal's own ACP list is as it was, with the kind now.
+    let goal = element(&mut core, "G2");
+    assert!(goal.acp_of.is_empty(), "{:?}", goal.acp_of);
+    assert!(
+        goal.acps
+            .iter()
+            .any(|acp| acp.relationship == "E1" && acp.kind == "supportedBy"),
+        "{:?}",
+        goal.acps
+    );
+    let Answer::Element(json) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G2".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    assert!(
+        Answer::Element(json).to_value().get("acp_of").is_none(),
+        "absent for a node no ACP shows"
+    );
+
+    let packet = |core: &mut Core, node: &str| {
+        let Answer::Packet(packet) = answer(
+            core,
+            Request::ReviewPacket(PacketRequest {
+                node: node.to_owned(),
+                intent: None,
+                pass: None,
+                passes_only: None,
+            }),
+        ) else {
+            panic!("packet");
+        };
+        packet.packet
+    };
+    let of_claim = packet(&mut core, "ACP2");
+    let acps = of_claim["element"]["acp_of"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{}", of_claim["element"]));
+    assert_eq!(acps.len(), 1, "{acps:?}");
+    assert_eq!(acps[0]["relationship"], "E1");
+    assert_eq!(acps[0]["relationship_type"], "SupportedBy");
+    assert_eq!(acps[0]["from"]["element_id"], "G2");
+    assert_eq!(acps[0]["from"]["element_type"], "GSN Goal");
+    assert_eq!(acps[0]["to"]["element_id"], "Sn1");
+    assert_eq!(acps[0]["to"]["element_type"], "GSN Solution");
+    let sn1 = acps[0]["to"]["text"].as_str().unwrap_or_default();
+    assert!(sn1.contains("FMEA"), "{sn1}");
+    // Not its parent: SCCG's PARENT is an element, and GSN v3 gives the
+    // claim no line to the relationship (V33).
+    let parent = of_claim["data_packages"]
+        .as_array()
+        .and_then(|packages| packages.iter().find(|each| each["id"] == "PARENT"))
+        .unwrap_or_else(|| panic!("PARENT"));
+    assert_eq!(parent["state"], "empty", "{parent}");
+    let of_goal = packet(&mut core, "G2");
+    assert!(
+        of_goal["element"].get("acp_of").is_none(),
+        "{}",
+        of_goal["element"]
+    );
+
+    // The ends of the line are the packet's elements (V28, V29): a finding
+    // an earlier review filed on Sn1 is among ACP2's prior findings.
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let evidence = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "evidence_review")
+        .unwrap_or_else(|| panic!("evidence_review"));
+    let sn1 = packet_ref(&mut core, "Sn1");
+    let filed = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet: sn1,
+            pass: None,
+            guidelines: vec![evidence.guideline_ids[0].clone()],
+            problem: "A problem.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    );
+    let Answer::Filed(af_agent::Filed {
+        finding: Some(finding),
+        ..
+    }) = filed
+    else {
+        panic!("{filed:?}");
+    };
+    let Ok(Answer::Packet(later)) = core.answer(
+        Request::ReviewPacket(PacketRequest {
+            node: "ACP2".to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        }),
+        AgentContext {
+            session: "s2",
+            ..context()
+        },
+    ) else {
+        panic!("packet");
+    };
+    assert_eq!(prior_of(&later), [finding]);
+
+    // A confidence argument made in the editor (W34) is a goal of its own
+    // module, and names its ACP as ACP2 does.
+    let revision = core.revision();
+    let EditResult::Applied {
+        element: Some(goal),
+        ..
+    } = core.add_acp(
+        "E2",
+        "G2",
+        "Sn2",
+        af_api::contract::AcpKind::Argument,
+        "Confidence",
+        revision,
+    )
+    else {
+        panic!("not added");
+    };
+    let made = element(&mut core, &goal);
+    assert_eq!(made.acp_of.len(), 1, "{:?}", made.acp_of);
+    assert_eq!(
+        (
+            made.acp_of[0].relationship.as_str(),
+            made.acp_of[0].to.as_str()
+        ),
+        ("E2", "Sn2")
+    );
+    let of_made = packet(&mut core, &goal);
+    assert_eq!(of_made["element"]["acp_of"][0]["relationship"], "E2");
+    assert_eq!(of_made["element"]["acp_of"][0]["to"]["element_id"], "Sn2");
+}
+
+/// The size of an answer, as af-mcp sends it.
+fn size(answer: Answer) -> usize {
+    answer.to_value().to_string().len()
+}
+
+/// #807: a packet for one pass holds only that pass, with its instruction,
+/// and only its guidelines; its reference is the whole packet's, so a
+/// finding filed from it is checked as before. `passes_only` gives the
+/// passes without the guidelines, and a pass the profile does not have is
+/// refused.
+#[test]
+fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
+    let mut core = opened();
+    let asked = |pass: Option<&str>, passes_only: Option<bool>| {
+        Request::ReviewPacket(PacketRequest {
+            node: "G3".to_owned(),
+            intent: None,
+            pass: pass.map(str::to_owned),
+            passes_only,
+        })
+    };
+    let Answer::Packet(whole) = answer(&mut core, asked(None, None)) else {
+        panic!("packet");
+    };
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let profile = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"));
+    assert_eq!(profile.review_passes.len(), 4, "setup: a four-pass goal");
+    let ids = |packet: &serde_json::Value| -> Vec<String> {
+        packet["guidelines"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|guideline| guideline["id"].as_str().map(str::to_owned))
+            .collect()
+    };
+    let whole_size = size(Answer::Packet(whole.clone()));
+    eprintln!("#807 G3 of prechecks.sacm.xmi: whole packet {whole_size} bytes");
+    let mut sizes = 0;
+    let mut prechecks_kept = 0;
+    let related_len =
+        |packet: &serde_json::Value| packet["prechecks"].as_array().map_or(0, Vec::len);
+    for pass in &profile.review_passes {
+        let Answer::Packet(one) = answer(&mut core, asked(Some(&pass.id), None)) else {
+            panic!("packet");
+        };
+        assert_eq!(one.packet_ref, whole.packet_ref, "{}", pass.id);
+        let passes = one.packet["passes"].as_array().cloned().unwrap_or_default();
+        assert_eq!(passes.len(), 1, "{}", pass.id);
+        assert_eq!(passes[0]["id"], pass.id.as_str());
+        assert!(passes[0]["instruction"].is_string(), "{}", pass.id);
+        // Its guidelines, in the profile's order, and no other pass's.
+        let kept: Vec<String> = profile
+            .guideline_ids
+            .iter()
+            .filter(|id| pass.guideline_ids.contains(id))
+            .cloned()
+            .collect();
+        assert_eq!(ids(&one.packet), kept, "{}", pass.id);
+        for part in ["element", "profile", "data_packages"] {
+            assert_eq!(one.packet[part], whole.packet[part], "{} {part}", pass.id);
+        }
+        // Only the pre-checks that point to a guideline of the pass: one of
+        // another pass's could not be cited from it (AF-REVIEW-025).
+        let related: Vec<serde_json::Value> = whole.packet["prechecks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|precheck| {
+                precheck["related_guideline_ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|id| {
+                        id.as_str()
+                            .is_some_and(|id| pass.guideline_ids.iter().any(|own| own == id))
+                    })
+            })
+            .cloned()
+            .collect();
+        assert_eq!(
+            one.packet["prechecks"],
+            serde_json::Value::Array(related),
+            "{}",
+            pass.id
+        );
+        prechecks_kept += related_len(&one.packet);
+        let one_size = size(Answer::Packet(one));
+        eprintln!("#807   pass {}: {one_size} bytes", pass.id);
+        assert!(one_size * 2 < whole_size, "{} {one_size}", pass.id);
+        sizes += one_size;
+    }
+    // Each pass drops the pre-checks of the others.
+    assert!(
+        prechecks_kept < profile.review_passes.len() * related_len(&whole.packet),
+        "{prechecks_kept}"
+    );
+    // A finding filed from a pass's packet cites the same reference.
+    let (pass, guidelines) = claim_pass();
+    let filed = answer(
+        &mut core,
+        Request::FileFinding(FileFinding {
+            packet: whole.packet_ref.clone(),
+            pass: Some(pass),
+            guidelines: vec![guidelines[0].clone()],
+            problem: "A problem.".to_owned(),
+            repair: None,
+            reviewer: None,
+        }),
+    );
+    assert!(matches!(filed, Answer::Filed(_)), "{filed:?}");
+
+    let Answer::Packet(passes) = answer(&mut core, asked(None, Some(true))) else {
+        panic!("packet");
+    };
+    let mut kept: Vec<&String> = passes
+        .packet
+        .as_object()
+        .map(|fields| fields.keys().collect())
+        .unwrap_or_default();
+    kept.sort();
+    assert_eq!(
+        kept,
+        [
+            "element",
+            "passes",
+            "profile",
+            "review_pass_merge",
+            "sccg_version",
+            "schema_version"
+        ]
+    );
+    assert_eq!(passes.packet["passes"], whole.packet["passes"]);
+    let passes_size = size(Answer::Packet(passes));
+    eprintln!(
+        "#807   passes_only: {passes_size} bytes; four passes and passes_only: {} bytes, was {} (five whole packets)",
+        sizes + passes_size,
+        5 * whole_size
+    );
+    assert!(passes_size * 5 < whole_size, "{passes_size}");
+
+    let unknown = refusal(&mut core, asked(Some("nonsense"), None));
+    assert_eq!(unknown.code, "AF-REVIEW-027");
+    assert_eq!(unknown.arguments, ["nonsense", "claim_review"]);
+    // A profile without passes has none to name.
+    let evidence = refusal(
+        &mut core,
+        Request::ReviewPacket(PacketRequest {
+            node: "Sn1".to_owned(),
+            intent: None,
+            pass: Some(profile.review_passes[0].id.clone()),
+            passes_only: None,
+        }),
+    );
+    assert_eq!(evidence.code, "AF-REVIEW-027");
+}
+
 // ===== Found trying af-mcp with Claude Code (MF14 to MF16) =====
 
 /// Every sample case, opened, with its file name.
@@ -1180,6 +1514,8 @@ fn every_packet_of_every_sample_fits_an_agents_answer() {
             let asked = Request::ReviewPacket(PacketRequest {
                 node: node.clone(),
                 intent: None,
+                pass: None,
+                passes_only: None,
             });
             let Ok(Answer::Packet(packet)) = core.answer(asked, context()) else {
                 continue;
@@ -2532,6 +2868,8 @@ fn review_packet_on_an_away_element_names_the_element_to_review() {
         Request::ReviewPacket(PacketRequest {
             node: "away_goal_interface".to_owned(),
             intent: None,
+            pass: None,
+            passes_only: None,
         }),
     );
     assert_eq!(
@@ -2552,6 +2890,8 @@ fn review_packet_on_an_away_element_names_the_element_to_review() {
         Request::ReviewPacket(PacketRequest {
             node: "BG1".to_owned(),
             intent: None,
+            pass: None,
+            passes_only: None,
         }),
     ) else {
         panic!("packet");
@@ -2562,6 +2902,8 @@ fn review_packet_on_an_away_element_names_the_element_to_review() {
         Request::ReviewPacket(PacketRequest {
             node: "S1".to_owned(),
             intent: None,
+            pass: None,
+            passes_only: None,
         }),
     ) else {
         panic!("packet");

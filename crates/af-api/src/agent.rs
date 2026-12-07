@@ -553,7 +553,7 @@ impl Core {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
-                self.agent_packet(of, &asked.node, asked.intent.as_deref(), &current)
+                self.agent_packet(of, &asked, &current)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
@@ -1207,18 +1207,38 @@ impl Core {
             .filter(|edge| edge.from == id && !edge.to_relationship)
             .map(|edge| line(edge, &edge.to))
             .collect();
+        let acp = |acp: &af_gsn::view::Acp| Acp {
+            relationship: acp.relationship.clone(),
+            kind: open
+                .view
+                .edges
+                .iter()
+                .find(|edge| {
+                    edge.relationship == acp.relationship
+                        && edge.from == acp.from
+                        && edge.to == acp.to
+                })
+                .map(|edge| word(&convert::edge_kind(edge.kind)))
+                .unwrap_or_default(),
+            from: acp.from.clone(),
+            to: acp.to.clone(),
+            claim: acp.claim.clone(),
+            label: acp.label.clone(),
+        };
         let acps = open
             .view
             .acps
             .iter()
-            .filter(|acp| acp.from == id || acp.to == id)
-            .map(|acp| Acp {
-                relationship: acp.relationship.clone(),
-                from: acp.from.clone(),
-                to: acp.to.clone(),
-                claim: acp.claim.clone(),
-                label: acp.label.clone(),
-            })
+            .filter(|each| each.from == id || each.to == id)
+            .map(acp)
+            .collect();
+        // A confidence claim: the ACPs that show it (GSN v3 §1:5, E11).
+        let acp_of = open
+            .view
+            .acps
+            .iter()
+            .filter(|each| each.claim == id)
+            .map(acp)
             .collect();
         // What a Solution cites, as the evidence register reads it.
         let evidence = (node.kind == af_gsn::view::NodeKind::Solution)
@@ -1263,6 +1283,7 @@ impl Core {
             above,
             below,
             acps,
+            acp_of,
             problems,
             findings,
             marks,
@@ -1543,15 +1564,16 @@ impl Core {
     }
 
     /// The packet of `node`, its history but for what the session filed
-    /// (V29, MF17).
+    /// (V29, MF17); of one pass, or its passes alone, when asked (#807).
     fn agent_packet(
         &self,
         of: Of,
-        node: &str,
-        intent: Option<&str>,
+        asked: &af_agent::PacketRequest,
         current: &Current,
     ) -> Result<Answer, Refusal> {
-        match self.packet_for(node, intent, &current.findings) {
+        let node = asked.node.as_str();
+        let intent = asked.intent.as_deref();
+        match self.packet_for(node, intent, asked.pass.as_deref(), &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
                 let reference = PacketRef {
                     node: node.to_owned(),
@@ -1560,6 +1582,11 @@ impl Core {
                 };
                 let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
                 abridge_guidelines(&mut whole);
+                if asked.passes_only == Some(true)
+                    && let Value::Object(fields) = &mut whole
+                {
+                    fields.retain(|name, _| PASSES_ONLY.contains(&name.as_str()));
+                }
                 Ok(Answer::Packet(Packet {
                     packet_ref: serde_json::to_string(&reference).unwrap_or_default(),
                     packet: whole,
@@ -1791,6 +1818,17 @@ pub fn resource(uri: &str) -> Result<String, Refusal> {
         .map(serde_json::Value::to_string)
         .ok_or_else(|| refused(unknown, vec![id.to_owned()]))
 }
+
+/// What a packet asked for with `passes_only` keeps (#807): enough to start
+/// one reviewer per pass and to merge what they found.
+const PASSES_ONLY: &[&str] = &[
+    "sccg_version",
+    "schema_version",
+    "element",
+    "profile",
+    "review_pass_merge",
+    "passes",
+];
 
 /// Keeps of each guideline in `packet` only the fields an agent's packet
 /// carries (MF14). The packet's other parts are as the core built them.

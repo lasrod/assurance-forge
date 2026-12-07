@@ -2465,6 +2465,8 @@ const ENTRIES: &[Entry] = &[
             "above.*.multiplicity.label",
             "below.*.multiplicity.label",
             "acps.*.label",
+            // A confidence claim's ACPs (#805), as `acps` gives them.
+            "acp_of.*.label",
             "problems.*.arguments.*.value",
             "findings.*.node.identifier",
             "findings.*.problem",
@@ -2558,13 +2560,23 @@ const ENTRIES: &[Entry] = &[
                 .map(|node| json!({ "node": node }))
                 .collect();
             calls.push(json!({ "node": "NOPE" }));
+            // One pass's packet, the passes alone, and a pass refused (#807).
+            calls.push(json!({ "node": probe.goal, "passes_only": true }));
+            calls.push(json!({ "node": probe.goal, "pass": "NOPE" }));
+            if let Some((_, pass, _)) = &probe.packet {
+                calls.push(json!({ "node": probe.goal, "pass": pass }));
+            }
             calls
         },
         // The packet's data packages are the case's data (PK2), each as
-        // its package reads it.
+        // its package reads it; so are the ends of the lines whose ACPs
+        // show a confidence claim, each whole as an element of a package
+        // is, an away element's module name among them (V33).
         case_text: &[
             "packet.element.identifier",
             "packet.data_packages.*.data.**",
+            "packet.element.acp_of.*.from.**",
+            "packet.element.acp_of.*.to.**",
         ],
     },
     Entry {
@@ -2745,6 +2757,8 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
             Request::ReviewPacket(PacketRequest {
                 node: goal.clone(),
                 intent: None,
+                pass: None,
+                passes_only: None,
             }),
             context,
         )

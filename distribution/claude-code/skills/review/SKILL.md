@@ -53,8 +53,11 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 ## Each node
 
 1. Skip a node with no review profile (a neutral node).
-2. Call `review_packet` for the node to learn its `passes`: each pass's
-   `id` and `display_name`. A profile with no passes has one pass, with no id.
+2. Call `review_packet` for the node with `passes_only` set to true to
+   learn its `passes`: each pass's `id` and `display_name`. That packet has
+   no guidelines or data packages: the reviewers read those, each for its
+   own pass. A profile with no passes has one pass, with no id. Keep the
+   `review_pass_merge` for the end.
 3. For each pass, start a **pass-reviewer** agent
    (`assurance-forge:pass-reviewer`) and wait for its report before you
    start the next. Start one at a time: never several in one message and
@@ -70,14 +73,16 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
    it cited as still applying, the pass marked as having found nothing, or
    a refusal.
 
-Where no agents can be started, review each pass yourself in turn, from the
-packet, citing only that pass's guidelines. An open prior finding of the
+Where no agents can be started, review each pass yourself in turn: call
+`review_packet` with the node and the pass's id as `pass` (without `pass`
+for the one pass with no id), and judge from that packet, citing only that
+pass's guidelines. An open prior finding of the
 node in that pass that already states a problem is cited with
 `cite_finding`, not filed again.
 
 ## After the review
 
-- Call `review` to list what was filed, and apply the packet's
+- Call `review` to list what was filed, and apply the node's
   `review_pass_merge` when you sum up.
 - On a file (`status` says `file`), ask the user before `save_review`: it
   writes the review beside the case. In the application, the user saves it.

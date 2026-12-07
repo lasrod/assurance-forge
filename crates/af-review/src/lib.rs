@@ -30,9 +30,9 @@ pub mod proposal;
 pub mod report;
 pub mod request;
 pub use packet::{
-    ANOTHER_VERSION, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS, NOT_THE_PACKETS_NODE,
-    Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult, SEVERAL, Sources,
-    check_from_packet, packet,
+    ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
+    NOT_THE_PACKETS_NODE, Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult,
+    SEVERAL, Sources, check_from_packet, packet,
 };
 pub use proposal::{
     COMMAND_REFUSED, CaseNow, ELEMENT_UNKNOWN, Held, JudgedNow, NotSince, PROPOSAL_CONFLICT,
