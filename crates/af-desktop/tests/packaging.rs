@@ -61,14 +61,18 @@ fn the_nsis_hooks_are_wired_and_name_the_sacm_association() {
     assert!(hooks.contains("!define AF_SACM_KEY \"Software\\Classes\\.sacm\""));
 }
 
-/// The .deb's association (#793): the desktop entry passes the file on and
-/// names the types the bundler gives it, and the MIME type the .deb
-/// installs is tauri.conf.json's, for its extension alone.
+/// The .deb's and the rpm's association (#793): the desktop entry passes
+/// the file on and names the types the bundler gives it, and the MIME type
+/// they install is tauri.conf.json's, for its extension alone.
 #[test]
 fn the_linux_desktop_entry_and_mime_type_name_the_sacm_association() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     let packages = read_json(&dir.join("packaging/packages.conf.json"));
     let deb = &packages["bundle"]["linux"]["deb"];
+    // An rpm (`--bundles rpm`) gets the same entry and type.
+    let rpm = &packages["bundle"]["linux"]["rpm"];
+    assert_eq!(rpm["desktopTemplate"], deb["desktopTemplate"]);
+    assert_eq!(rpm["files"], deb["files"]);
     let template = deb["desktopTemplate"]
         .as_str()
         .expect("packages.conf.json names no desktop template for the .deb");

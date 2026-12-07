@@ -79,9 +79,11 @@ answers() {
 
 # The application $1 started headless with the sample (--smoke): it opens
 # it, has a window, and says where it finds af-mcp; that line must be $2,
-# or start with it when $3 is `prefix` (a mount's name is new each time).
+# or, when $3 is `mount`, start with it and name af-mcp in an AppImage's
+# mount: `<folder>/.mount_<new each time>/usr/bin/af-mcp`, where the folder
+# is the runtime's ($TMPDIR, or /tmp).
 smoke() {
-  local program=$1 agents=$2 match=${3:-exact} log="$scratch/smoke.log" code=0 line found=""
+  local program=$1 agents=$2 match=${3:-whole} log="$scratch/smoke.log" code=0 line found=""
   # Both streams: some xvfb-run send the command's stderr to stdout.
   xvfb-run -a "$program" --smoke "$sample" > "$log" 2>&1 || code=$?
   echo "-- $program --smoke"
@@ -90,7 +92,7 @@ smoke() {
   grep -qE '^af-desktop opened .* revision=1 nodes=8 edges=7 ' "$log" || fail "$program did not open the sample"
   grep -qxF 'af-desktop smoke window=true' "$log" || fail "$program had no window"
   while IFS= read -r line; do
-    if [ "$line" = "$agents" ] || { [ "$match" = prefix ] && [[ $line == "$agents"* ]]; }; then found=1; fi
+    if [ "$line" = "$agents" ] || { [ "$match" = mount ] && [[ $line == "$agents"/*/.mount_*/usr/bin/af-mcp ]]; }; then found=1; fi
   done < "$log"
   [ -n "$found" ] || fail "$program does not find what it should: not '$agents'"
 }
@@ -165,9 +167,9 @@ appimage() {
   check_layout "$root"
   check_entry "$root/$product.desktop"
   answers "$root/usr/bin/af-mcp"
-  # Through the runtime, as a user starts it: mounted under /tmp/.mount_*,
-  # a place that does not last.
-  smoke "$file" 'af-desktop smoke agents found=true bundle=true plugin=true temporary=appImage path=/tmp/.mount_' prefix
+  # Through the runtime, as a user starts it: mounted in .mount_* under its
+  # temporary folder, a place that does not last.
+  smoke "$file" 'af-desktop smoke agents found=true bundle=true plugin=true temporary=appImage path=' mount
   echo "the AppImage holds what it should and runs from its mount"
 }
 

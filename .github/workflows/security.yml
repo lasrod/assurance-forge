@@ -140,6 +140,10 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 .github/scripts/check_tauri_config.py
+      # The check's own rules fire (#793): bad packages fed to it are refused.
+      # Run when the check above fails too, so both are reported.
+      - if: success() || failure()
+        run: python3 -m unittest discover -s .github/scripts -v
 
   sbom:
     name: SBOM (CycloneDX)
