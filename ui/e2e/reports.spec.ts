@@ -198,7 +198,7 @@ for (const theme of ['light', 'dark']) {
     const name = /^Review( \(\d+\))?$/;
     await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
     const row = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first();
-    await expect(row).toContainText('still applies');
+    await expect(row).toContainText('cited again');
     await row.click();
     await expect(page.getByTestId('review-finding-still-applies')).toContainText('Still applies, said by the agent claude-code, ');
     await page.getByTestId('review-panel').screenshot({ path: info.outputPath(`still-applies-${theme}.png`) });

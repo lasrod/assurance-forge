@@ -3032,7 +3032,7 @@ pub struct AgentRequest {
 pub struct AgentFiled {
     /// The client as people are shown it: its title, else its name.
     pub client: String,
-    /// `finding`, `mark` or `proposal`.
+    /// `finding`, `citation` (MF18), `mark` or `proposal`.
     pub kind: String,
     /// The finding's or proposal's id; null for a mark.
     pub id: Option<String>,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
-import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
+import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalOffers, proposalTag, stillAppliesKey, stillAppliesShown } from './ReviewPanel';
 import { queue } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
@@ -75,6 +75,14 @@ describe('a finding a later review said still applies (MF18)', () => {
     expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, status: resolved }), t as never)).toBe('reviewResolvedTag');
     const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
     expect(findingTag(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }), t as never)).toBe('reviewStaleTag');
+  });
+  it('is said in the detail under the same rule', () => {
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1'))).toBe(false);
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said }))).toBe(true);
+    const resolved = { status: 'resolved', at: 2, by: null, note: null } as const;
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said, status: resolved }))).toBe(false);
+    const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
+    expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }))).toBe(false);
   });
 });
 

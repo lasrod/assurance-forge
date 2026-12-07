@@ -513,7 +513,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
             ? t('agentFiledMark', { client: state.client, node: state.node })
             : state.what === 'proposal'
               ? t('agentFiledProposal', { client: state.client, id: state.id })
-              : t('agentFiledFinding', { client: state.client, id: state.id, node: state.node }),
+              : state.what === 'citation'
+                ? t('agentCitedFinding', { client: state.client, id: state.id, node: state.node })
+                : t('agentFiledFinding', { client: state.client, id: state.id, node: state.node }),
       };
     case 'reviewAsked':
       return { text: t('reviewAskedStatus', { id: state.id }) };

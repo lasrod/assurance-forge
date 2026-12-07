@@ -749,6 +749,44 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
         ("AF-REVIEW-038".to_owned(), vec!["F3".to_owned()])
     );
 
+    // A person's judgement takes the word away: resolved, and opened
+    // again, it was not said after the fix; said to still apply to its
+    // node as it is now, it was said of the node before.
+    let word = |review: &Review, id: &str| {
+        review
+            .finding(id)
+            .map(|finding| finding.still_applies.is_some())
+    };
+    let cite_f2 = |review: &mut Review| {
+        review
+            .still_applies_by("F2", "G2", Some(&f2_pass), None, None, 5000.0)
+            .map(|_| ())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    };
+    cite_f2(&mut review);
+    review
+        .resolve("F2", Some("Ana"), None, 5100.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+    review
+        .reopen("F2")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+    cite_f2(&mut review);
+    // Confirmed against the node as it is, unchanged: nothing changes.
+    review
+        .confirm(held.case(), "F2")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(true));
+    let changed = Held::new(parse(&CASE.replace(
+        "Loss of braking is mitigated.",
+        "Loss of braking is detected.",
+    )));
+    review
+        .confirm(changed.case(), "F2")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+
     // An edit of what it says takes the word away: it was said of the
     // words before.
     review

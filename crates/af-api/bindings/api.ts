@@ -2112,7 +2112,7 @@ export type AgentFiled = {
  */
 client: string, 
 /**
- * `finding`, `mark` or `proposal`.
+ * `finding`, `citation` (MF18), `mark` or `proposal`.
  */
 kind: string, 
 /**

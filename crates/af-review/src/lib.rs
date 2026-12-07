@@ -681,7 +681,8 @@ impl Review {
     }
 
     /// Resolves finding `id`, by `by`, with an optional note of how. A
-    /// resolved finding is resolved again with the new note.
+    /// resolved finding is resolved again with the new note. An agent's
+    /// word that it still applies (MF18) goes: it was given before.
     pub fn resolve(
         &mut self,
         id: &str,
@@ -697,6 +698,7 @@ impl Review {
         if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, .. } if *was_by == by && *was_note == note)
         {
             finding.status = Status::Resolved { at, by, note };
+            finding.still_applies = None;
             self.revision += 1;
         }
         Ok(&self.findings[index])
@@ -718,7 +720,8 @@ impl Review {
     /// now (FI4): it is filed against the node's present text and role. Its
     /// guidelines are checked against that role's profile, so a finding
     /// whose node now has another profile is refused, and must be edited or
-    /// resolved instead.
+    /// resolved instead. An agent's word that it still applies (MF18), of
+    /// the node as it was, goes.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
@@ -740,6 +743,7 @@ impl Review {
             finding.guidelines = guidelines;
             finding.pass = pass;
             finding.sccg_version = version.clone();
+            finding.still_applies = None;
             self.revision += 1;
             self.unmark(index);
         }

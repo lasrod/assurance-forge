@@ -155,6 +155,11 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
   return (status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t('proposalStaleTag')}` : word) + after;
 }
 
+/** Whether an agent's word that a finding still applies (MF18) is shown: on an open finding as it was filed. */
+export function stillAppliesShown(finding: ReviewFinding): boolean {
+  return finding.stillApplies !== null && finding.status.status === 'open' && finding.state.state === 'current';
+}
+
 /**
  * A finding's status in a word, when it is not simply open. An open finding
  * as it was filed that a later review's agent said still applies (MF18)
@@ -162,7 +167,7 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
  */
 export function findingTag(finding: ReviewFinding, t: T): string | null {
   if (finding.state.state === 'orphaned') return t('reviewOrphanedTag');
-  const said = finding.stillApplies !== null && finding.status.status === 'open' && finding.state.state === 'current';
+  const said = stillAppliesShown(finding);
   const parts = [
     finding.status.status === 'resolved' ? t('reviewResolvedTag') : null,
     finding.state.state === 'stale' ? t('reviewStaleTag') : null,
@@ -915,7 +920,7 @@ function FindingDetail({
           version: finding.sccgVersion,
         })}
       </p>
-      {finding.stillApplies && (
+      {finding.stillApplies && stillAppliesShown(finding) && (
         <p className="datum-meta" data-testid="review-finding-still-applies">
           {t(stillAppliesKey(finding.stillApplies.by, finding.stillApplies.client), {
             reviewer: finding.stillApplies.by ?? '',

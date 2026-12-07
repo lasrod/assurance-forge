@@ -245,7 +245,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-039",
-        "The finding (the first argument) is of another pass, the second argument: cite it only from that pass, and file what this pass finds.",
+        "The finding (the first argument) is of another pass, the second argument, or of none when it is empty: cite it only from that pass, or without a pass, and file what this pass finds.",
     ),
     (
         "AF-REVIEW-101",
