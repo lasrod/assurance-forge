@@ -1,0 +1,435 @@
+# The security architecture and the threat model
+
+**Authority: the maintainer's own assessment, checked against the code.**
+This page is item 1 of [Security for 1.0](../roadmap/security-1-0.md)
+(step SR3, issue #712), in the form SD5 decided: the security architecture
+first (the components, the data flows, the trust boundaries and the
+inventories ASVS asks to be documented), then the threats of each trust
+boundary by STRIDE, then #712's ten threats, each pointing to the rows that
+answer it. It is also #712's "Security Whitepaper": one page, not two.
+
+Written on 8 December 2026 against `main` at `93e4ef2c`. It is not an
+independent assessment. The decisions it names (MF, DL, WL, DI, RA, SD and
+the others) are recorded where they were made, chiefly in
+[`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
+and [Milestones 4 and 5](../roadmap/review-and-agents.md); they are cited
+here, not copied. Where the standing assessment is, by standard and chapter,
+is [OWASP: the plan and the self-assessment](owasp.md).
+
+**How to read a threat row.** Each row names the threat, the decisions that
+answer it, and the test or check that holds them: a test by its name (a Rust
+`fn`, or a test file of the interface), or a CI job. A row whose threat no
+existing test or check holds says so in bold and names its gap
+([Gaps](#gaps)). STRIDE is marked by its letters: **S**poofing,
+**T**ampering, **R**epudiation, **I**nformation disclosure, **D**enial of
+service, **E**levation of privilege. A row's id names its boundary: FL the
+user's files, PG the page and the core, NB the native boundary, MC af-mcp on
+stdio, LK af-link, WB the web link, BS browser storage, HO the hosting, EX
+exports, DE dependencies, RL the build and release path; GP a gap, TM a
+decision this page proposes. They are this page's own, apart from the
+decisions it cites (R4 is the recovery plan's, RL4 a row here).
+
+## What is protected, and what is assumed
+
+**The assets.** The user's safety cases and what is said of them: the case
+files, their recovery copies, review reports, exports, and the copies a
+browser keeps. A safety case is sensitive engineering data, and one that
+silently changed is a safety problem (SECURITY.md). Then the two secrets
+(af-link's token and the web link's pairing code), the user's consent (the
+settings and the grants), and the integrity of what is shipped.
+
+**The assumptions.**
+
+- The user's account and computer are not compromised. A process running
+  as the user can already read and write the user's files; SECURITY.md puts
+  that out of scope, and this model does not try to defend against it.
+- The user's agent, and the model it reaches, are outside Assurance Forge.
+  The application calls no provider and holds no key (RA1). What an agent
+  reads it sends to the model its user set up (RA11): reading a case is
+  granted by the user for that reason (DL6), and on a file the folders the
+  user allowed are the consent (RA8, MF3).
+- A case file, a review report and a pattern file may come from someone
+  else, and are untrusted input. So is every argument an agent sends.
+- The browser and the system WebView enforce their own rules (the same-origin
+  policy, the CSP the page is given) and are kept up to date by their
+  vendors or the operating system.
+
+**Out of the model.** The C++ application on the `cpp` branch (nothing of it
+ships in 1.0); the maintainer's nightly run (`scripts/nightly/`), which runs
+on the maintainer's machine and ships nothing; the documentation site.
+
+## The components
+
+| Component | What it is | Runs as | Reaches the outside world |
+|---|---|---|---|
+| The interface (`ui/`) | React and DATUM; draws the render model on a canvas | Inside the system WebView (desktop) or the browser's page (web) | Only through its shell: Tauri commands, or the worker and the browser's storage |
+| The core (`sacm` to `af-api`, with `af-agent`, `af-review`, `af-layout`, `af-export` and the rest) | Reading, checking, editing and writing SACM; the review; what an agent may ask and is answered | Inside the shell's process: native in `af-desktop` and `af-mcp`, WebAssembly in a Web Worker (`af-wasm`) | Never: it builds for `wasm32-unknown-unknown` and does no I/O (ARCHITECTURE's first rule) |
+| `af-desktop` | The Tauri shell: files, dialogs, recent files, the recovery copy, the link's server | The user, on the desktop | The file system, the system WebView, af-link |
+| `af-wasm`, `af-export-wasm` | The core and the export packer as WebAssembly, in a worker | The page's origin, in the browser | Nothing but the page |
+| `af-mcp` | The MCP server the user's agent launches, over stdio | The user, a child of the agent's client | The allowed folders (MF3), af-link, a loopback WebSocket once `pair` is called (WL4) |
+| `af-link` | The link between af-mcp and the desktop: a named pipe or Unix socket, an instance record with a token | Inside `af-desktop` (server) and `af-mcp` (client) | The record's folder and the pipe or socket |
+| `af-files` | A file written whole or not at all; read or written at a path, never through a link | Inside `af-desktop` and `af-mcp` | The file system |
+| The desktop packages, the plugin and the bundle | NSIS, `.app`/`.dmg`, `.deb`/AppImage from the Tauri bundler; a Claude Code plugin and a Claude Desktop bundle carrying af-mcp (DI1 to DI15) | Installed by the user, for the user alone | Not published yet; unsigned |
+| The web application's hosting | `app.assurance-forge.com` (releases) and `daily.assurance-forge.com` (`main`), static, built and deployed from this repository (SD20; decided by the user on 8 December 2026, #562) | A static host | **Not built yet** |
+
+## The data flows and the trust boundaries
+
+```mermaid
+flowchart LR
+    subgraph machine["The user's computer, the user's account"]
+        files[("Case files, review reports,<br/>recovery copies, patterns")]
+        subgraph desktopapp["af-desktop"]
+            webview["Interface in the<br/>system WebView"] -- "B2: Tauri IPC" --> dcore["Core (native)"]
+        end
+        subgraph browser["The browser"]
+            page["Interface on<br/>app. / daily. origin"] -- "B2: postMessage" --> worker["Core in a<br/>Web Worker"]
+            store[("B7: IndexedDB,<br/>localStorage,<br/>sessionStorage")]
+            page --- store
+        end
+        dcore -- "B1" --- files
+        mcp["af-mcp"] -- "B1: allowed folders (MF3)" --- files
+        mcp -- "B5: pipe or socket, token" --> dcore
+        page -- "B6: ws://127.0.0.1, Origin, pairing code" --> mcp
+        agent(["The user's agent<br/>(its client)"]) -- "B4: MCP over stdio" --> mcp
+        native["B3: system WebView,<br/>Tauri's native code"] --- webview
+    end
+    agent -. "outside: its user's own account" .-> model(["The agent's model"])
+    host["B8: the static host"] -- "HTTPS" --> page
+    exports[/"B9: exports and reports<br/>the user gives away"/]
+    dcore --> exports
+    worker --> exports
+    supply["B10, B11: dependencies, CI,<br/>release artifacts"] -.-> desktopapp
+    supply -.-> host
+```
+
+| | Boundary | What crosses it | Trusted on each side |
+|---|---|---|---|
+| B1 | **The user's files** | Case files read whole into libSACM; saves; the recovery copy; review reports; pattern files; paths the native dialogs give | The application trusts no file's content; the user's file system permissions guard the files |
+| B2 | **The page and the core**: Tauri IPC on the desktop, the worker's messages in the browser | Every query and command; bytes the page hands the shell (a dropped file, a report, the fonts) | The core trusts nothing the page sends but its own command vocabulary; the page trusts the core's answers |
+| B3 | **The system WebView and the native boundary** | The page's rendering and script; Tauri's FFI into WebView2 (Windows), WebKitGTK through GTK 3 (Linux), WKWebView (macOS); dependencies' `unsafe` code | The operating system's WebView and its updates |
+| B4 | **The agent and af-mcp on stdio, and the folders allowed to it** | MCP requests and answers; a case's text, to the agent; findings, marks and proposals, from it | af-mcp trusts nothing an agent sends; the agent is the user's, but may be misled by a case's text |
+| B5 | **af-mcp and the desktop over af-link** | One JSON line per call and per reply; the token in the first | Only a process of the same user that holds the token (DL1, DL2) |
+| B6 | **af-mcp and the page over the web link** | The pairing proofs, then af-mcp's calls and the page's replies over a loopback WebSocket | Only a page of an allowed origin (WL3) that proves the pairing code (WL5) |
+| B7 | **Browser storage** on the two hosting origins | Copies of case files, recovery copies, pattern copies, settings, the pairing code | The page's origin alone (the browser's same-origin policy) |
+| B8 | **The hosting and its deploy** | The built interface, from CI to the host, then to the user's browser over HTTPS | Planned: CI's build job holds no secret; a deploy job in GitHub Environments holds the host's token |
+| B9 | **Exports and copies the user gives away** | A case's text in SVG, an interactive page, a website kit, Markdown, a review report | The reader of an export is someone else, on their own browser or site |
+| B10 | **Dependencies, DATUM and the catalogue** | Crates from crates.io, packages from npm (DATUM's `@assurance-forge/datum-*` among them), GitHub Actions, the SCCG submodule | Each is checked and pinned; none is trusted beyond what the checks show |
+| B11 | **The build and release path** | Source to CI to packages, the plugin, the bundle and the web build | The repository's ruleset and CI; release builds in CI from the tag with attestations (SD18) are not built yet (SR12) |
+
+## The inventories
+
+The inventories ASVS asks to be documented (item 1 of the plan). SR13's
+installation and security guide builds on the data inventory.
+
+### Data (V14.1.1, V14.1.2)
+
+Three levels: **case** (a case's content and what is said of it: confidential
+to the user, who decides who sees it), **secret** (lets a process act as an
+agent of the user), **setting** (the user's choices, and names of people and
+clients). Nothing is encrypted at rest by the application: each item is as
+safe as the place it is kept.
+
+| What | Level | Where | Kept for | Removed by |
+|---|---|---|---|---|
+| The case file | case | Where the user keeps it | The user's | The user |
+| The recovery copy, desktop: the case's XMI and the review, in an envelope (R1) | case | `<file name>.af/recovery.json` beside the case, plain (R4) | While the case or the review has changes not saved (R3, RR8) | A save, a close the user chose, undo to the saved state |
+| A recovery copy that could not be read, desktop | case | `<file name>.af/recovery.unreadable-<time>.json` (R7) | Never deleted by the application (R7) | The user, by hand |
+| The recovery copy, browser | case | IndexedDB `assurance-forge-recovery`, by the file's name (R4) | As the desktop's; one that could not be read is set aside under another key, never deleted (R7) | Clearing the site's data |
+| The review report and its Markdown (RR1, RR10) | case; names reviewers and agents' clients (RA3, MF8) | `<case>.review.json`, `.review.md` beside the case, or where the user chooses; af-mcp writes the report beside the case only (MF7) | The user's | The user |
+| Recent files, desktop | setting (paths) | `recent.json` in the application's configuration folder (Tauri's `app_config_dir`) | The latest 10 | Forget in the list |
+| Recent files, browser: each file's bytes as opened, up to 32 MiB | case | IndexedDB `assurance-forge` (`webRecent.ts`) | The latest 10 | Forget in the list; clearing the site's data |
+| The pattern library, desktop: the folders kept | setting (paths) | `pattern-folders.json` in the configuration folder (TP9) | Until removed | Remove in the Patterns tab |
+| The pattern library, browser: each file's bytes | case | IndexedDB `assurance-forge-patterns` (`webPatterns.ts`) | Until removed | Remove in the Patterns tab; clearing the site's data |
+| Settings: the layout, panels, development mode (DL18), problem filters, the export's choices and splits by case file name and package id, the reviewer's name (RT10), Agents (MCP) on or off and the clients always allowed to file (DL14) | setting | localStorage: on the desktop the WebView's data folder for the application's identifier; in the browser the page's origin | Until changed | The application's menus; clearing the site's or WebView's data |
+| The pairing code (WL5) | secret | sessionStorage, for its tab | While Agents (MCP) is on in that tab | Turning Agents (MCP) off; closing the tab |
+| The instance record: endpoint, 256-bit token, version (DL1) | secret | `%LOCALAPPDATA%\AssuranceForge\instances` (Windows, the folder's inherited ACL: the user, SYSTEM, administrators, DL13); `$XDG_RUNTIME_DIR/assurance-forge` or `~/.local/state/assurance-forge` (Linux), `~/Library/Caches/AssuranceForge/instances` (macOS), mode 700 | While Agents (MCP) is on | Turning it off; the application ending; af-mcp's `find` for a record nothing answers at |
+| The session: the document, undo, the review, the grants (DL14), each client's last 20 requests (DL10) | case | Memory of `af-desktop`, the browser's worker or `af-mcp` | The run, or the open case | Closing |
+| Exports: SVG, the interactive page, the website kit, `.zip` | case; carry no reviewer's or agent's name (DX16) | Where the user chooses, or a download | The user's | The user |
+| What the user copies: the pairing code, a review request's sentence (R9), a packet as JSON (development mode) | secret or case | The clipboard | The system's | The system |
+
+### Communication (V13.1.1)
+
+| From | To | How | Authenticated by |
+|---|---|---|---|
+| The page | The core | Tauri IPC (desktop), `postMessage` to a same-origin worker (browser) | The process or the origin |
+| The user's agent | af-mcp | MCP over stdio (MF2) | Being its parent process |
+| af-mcp | af-desktop | A named pipe for its owner and SYSTEM, or a Unix socket in a folder of mode 700 (DL2, DL13) | The token (DL1) |
+| The page | af-mcp | `ws://127.0.0.1:47613/` (WL2, WL4) | The `Origin` and `Host` (WL3), then the pairing code proved both ways (WL5) |
+| The host | The page | HTTPS (planned, SD16, SD20) | The host's certificate |
+
+The application makes no other connection: no HTTP client in the project's
+crates, no telemetry, no update check (RA1; owasp.md V12).
+
+### Cryptography (V11.1.2)
+
+| What | Used for | Made by | Protects a secret |
+|---|---|---|---|
+| A 256-bit token from the operating system's generator (`getrandom` 0.4) | af-link's authentication (DL1) | `af-link` | Yes; compared by a XOR fold over every byte (`af_link::same`), to become `subtle`'s `ConstantTimeEq` (SD11, SR5) |
+| An 80-bit pairing code from `crypto.getRandomValues` | The web link's authentication (WL5) | The page | Yes; never sent |
+| HMAC-SHA-256 over 256-bit nonces (`hmac` 0.13, `sha2` 0.11, `getrandom` 0.4; WebCrypto in the page) | Each side proving the pairing code, checked in constant time (`Mac::verify_slice`) (WL5, WL12) | `af-mcp`, the page | Yes |
+| SHA-256 (`sha2`) | A case's digest: the recovery copy's base, a proposal's case (RR4); the hashes of the interactive page's one script and one style in its policy (DX14) | The core | No |
+| A 64-bit non-cryptographic hash (`DefaultHasher`) | Whether a file changed on disk since it was read, within one run (S5) | `af-desktop` | No: it guards against another program's change, not an adversary |
+| SHA-1 inside the WebSocket handshake | The protocol's own (`tungstenite`) | `af-mcp` | No |
+
+No cryptography of the project's own. TLS is the host's (planned).
+
+### Logs (V16.1.1)
+
+| Log | Holds | Never holds | Kept |
+|---|---|---|---|
+| af-mcp's standard error (MF12, RA16) | Tool names, codes, timings; the web link's connections refused and codes dropped | A case's text | By whatever the agent's client does with a server's stderr |
+| af-desktop's standard error | For a file named on the command line: its path, revision, counts, or the refusal's code and place (`log_line`) | A case's text | Not kept by the application |
+| The MCP dialog's list (DL10) | Each client, its grants, its last 20 requests: the tool, when, the outcome's code | A case's text | In memory, for the run |
+
+There is no record of security events the user can audit later: SD13's log
+is SR5's ([Gaps](#gaps), GP6).
+
+### Inputs and their validation rules (V2.1.1 to V2.1.3)
+
+| Input | From | Rule | Refused with |
+|---|---|---|---|
+| A case file | The user's files, a drop, a dialog | A strict read (D8): no DOCTYPE, so no entity (SACM-SEC-001); at most 32 MiB, 256 deep, a million nodes (`sacm` `xmi::limits`); then validated | A code with its arguments and a line and column |
+| A save | The core | Written by a strict save and read back as the document before it is given out (S1) | AF-SAVE-* |
+| A recovery copy | The working folder, IndexedDB | Its envelope's format and version, then the XMI strictly (R1, R7) | Set aside, never offered |
+| A review report | The user's files; beside the case for af-mcp | Strict: any unknown field, type, version, duplicate or command refused (RR3) | AF-REPORT-001 to 007 |
+| A pattern file in the desktop's library | A folder the user keeps | Only a file directly in a folder kept, at most 4 MiB, UTF-8 (TP9) | Not listed |
+| An agent's arguments | MCP, af-link, the web link | A closed schema per tool (MF9); limits and depths capped, refused above (MF6, MF14); a `state` of this answerer, opening and revision (MF13); a packet reference for filing (MF7) | AF-MCP-011, 012, 006 |
+| An agent's proposal | `propose` | Each command read as a report's (RR2), run on a copy (DL9); an element named must be in the case or an earlier command's `created` | AF-REVIEW-028, 029 |
+| A link line | af-link | One JSON line, at most 16 MiB (`LINE_MAX`); the first carries the token (DL2) | The connection is closed |
+| A web link message | The page | The opening request's `Origin`, `Host` and path (WL3); the pairing (WL5); messages at most 16 MiB (WL12) | 403; AF-MCP-020 to 022 |
+
+### Authorization (V8.1.1, V8.1.2)
+
+| Who | May | Only when | Decided by |
+|---|---|---|---|
+| The user | Everything in the application, on the files the user opens | Always | — |
+| An agent on a file | List, open (read-only) and read cases; file findings and marks; save the review beside the case | Inside a folder the user allowed when setting af-mcp up (MF3); never write the case (MF7); never propose (AF-MCP-008) | RA8, MF3 to MF7 |
+| An agent in the application (desktop or browser) | Read the case the user has open; file findings, marks and proposals into the review | Agents (MCP) is on (DL5); the user granted this client reading of this case (DL6) and filing (DL7); never open, close or save (DL11); never accept, reject or apply (DL9, RA10) | DL5 to DL11, WL1 |
+| A process that is not the user's agent | Nothing | — | DL2, WL3, WL5 |
+
+### Resource-demanding functions (V15.1.3)
+
+| Function | Bounded by |
+|---|---|
+| Opening a large or deep case | libSACM's limits (above); the open in phases, cancellable (P7); the core off the page's main thread (RS3, RS4, P4, P5) |
+| Laying out and routing the diagram | The responsiveness budgets on cases of 2,000 and 5,000 nodes (P1, P2), measured locally and each night |
+| An agent's reads | Pages of at most 200, trees at most 6 deep, at most 10 guidelines whole (MF6, MF14) |
+| The link and the web link | Lines and messages of at most 16 MiB; the web link's 4 handshakes at once, 5 s each, a page silent for 45 s dropped (WL8, WL12); af-link's server has no such limits yet (GP3) |
+| Exports | Packed once the core is let go (desktop) or in a module of its own (browser, DX3) |
+
+## Threats by boundary
+
+### B1. The user's files
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| FL1 | T, D | A case file declares an entity, to read another file (XXE) or expand without end | libSACM's strict read refuses any DOCTYPE (D8; SACM-SEC-001) | libSACM's own tests. **No test in this repository: GP1** |
+| FL2 | D | A case file nested deep, with very many nodes, or very large, exhausts memory | libSACM's limits (D8; SACM-SEC-003 and the size and node limits); the size cap read as a bound (SD14) | `a_file_past_the_read_limits_is_refused` (depth). **The file is read whole before its size is checked, and no test holds the size or node limit here: GP2** |
+| FL3 | T | A file is read or written with its meaning changed, without the user knowing | Strict read (D8); a save written by a strict save and read back first (S1); a change that cannot be made is refused | `every_sample_written_reads_back_as_itself_before_and_after_edits`, `bytes_that_read_back_as_another_document_are_not_given_out` |
+| FL4 | T | A save leaves half a file, or overwrites a file another program changed | Written whole or not at all, a read-only file not written (S4); never over a file changed on disk (S5) | `a_file_is_written_whole_and_nothing_is_left_beside_it`, `a_read_only_file_is_not_written`, `a_file_changed_on_disk_since_it_was_opened_is_not_overwritten`, `a_change_on_disk_of_the_same_length_is_seen_and_a_file_touched_is_not_changed`, `a_save_the_system_refuses_leaves_the_file_as_it_was` |
+| FL5 | T, R | A crash loses work, or a recovery copy of other content is restored over the case | A copy about a second behind (R2); restored as one undoable change; one whose base is not the file's is flagged (R5, R6); one that cannot be read set aside (R7) | `a_copy_of_every_sample_edited_restores_to_the_document_copied`, `a_copy_of_other_content_is_flagged_and_save_asks_where`, `an_envelope_reads_back_and_another_version_or_format_does_not`; `ui/e2e/recovery.spec.ts`, `ui/src/core/webRecovery.test.ts` |
+| FL6 | T, D | A review report from someone else carries fields that are taken for something else, or is huge | Read strictly, nothing in part (RR3); a proposal in it current only on the case of its digest (RR4) | `rr3_each_refusal_fires_and_the_report_reads_without_it`, `requests_are_read_strictly`, `rr4_what_comes_back_is_checked_against_the_case_as_it_is`. **No size cap on a report or a recovery copy: GP2** |
+| FL7 | I, E | The page has the desktop read or write a path of its choosing | The desktop's commands take no path from the page: paths come from the native dialogs, the command line, the open file, and the library's folders by id (TM2, PROPOSED; TP9) | For the library: `a_files_text_is_read_only_from_a_folder_kept`, `only_a_file_directly_in_a_folder_kept_is_held`. For the other commands, review only; the CSP (PG1) is what keeps a script out of the page |
+
+Residual risk: the recovery copy and the review report lie beside the case,
+in plain form, as safe as its folder; a copy that could not be read is kept
+until the user removes it (R7).
+
+### B2. The page and the core
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| PG1 | E, I, T | A case's text, or a dependency, gets script to run in the page, with its commands and its storage | No HTML from data: the diagram on a canvas, React's escaping, no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or `new Function` in `ui/src`; on the desktop a CSP of `default-src 'self'`, no `unsafe-eval`, no remote source (SD15; owasp.md V1, V3) | The **Desktop configuration** job (`.github/scripts/check_tauri_config.py`, with its own tests); **CodeQL** (`security-extended`) on TypeScript. **No check forbids an HTML or eval sink in `ui/src`: GP15. The web build has no CSP yet: GP8** |
+| PG2 | E | The page reaches more of the shell than the interface needs | Capabilities `core:default` alone, for the main window, no remote URL, no global Tauri object, no asset protocol (SD15) | The **Desktop configuration** job |
+| PG3 | D | A command that panics or runs long freezes the window, or a core that trapped answers wrongly | The page's commands on a thread of their own, in order; a panic refused and the thread goes on (RS4, P4); in the browser, a core that trapped refuses every call after with `core-poisoned` (P4) | `an_unknown_command_and_a_panic_are_refused_and_the_thread_goes_on`, `a_long_call_holds_neither_the_thread_it_came_on_nor_close_heard`, `commands_are_answered_in_the_order_they_arrived`; `ui/src/core/lanes.test.ts` |
+| PG4 | E, T | A release build loads the development URL, or opens devtools; the CSP lacks `form-action`, `base-uri`, `frame-ancestors` | A release without `custom-protocol` fails to compile; devtools off checked once; the three directives added (SD15) | **Not built: GP7** (SR6) |
+| PG5 | T | A test-only switch (`?agents=fake`, `?agentsPort=`) acts in the released page | Read only when the build's mode is `e2e` (owasp.md V13) | Review only. **No check of `ui/dist`: GP15** |
+
+### B3. The system WebView and the native boundary
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| NB1 | E, T | A vulnerability in the system WebView or in Tauri's native code reached by the page | The WebView is the platform's, updated by it (WebView2 is evergreen; WebKitGTK and WKWebView come with the system); Tauri and its crates pinned in `Cargo.lock` and checked (SD6, SD22) | **cargo-deny** and **osv-scanner** jobs |
+| NB2 | E, T | Memory unsafety in first-party code | `unsafe_code = "forbid"` in every crate (workspace lints) | The compiler, in the **Rust** job |
+| NB3 | E, T | Memory unsafety in a dependency's `unsafe` code that reads untrusted input (libSACM's reader, the shaper) | Fuzzing under AddressSanitizer (SD12) | **Not built: GP9** (SR9) |
+| NB4 | T | `glib` 0.18's unsoundness reached through Tauri's GTK 3 on Linux | Reach checked in Tauri's, wry's and tao's sources, then accepted in the release statement (SD9) | **cargo-deny** and **osv-scanner**, with the exception dated (SD7). Accepted at SR15 (GP14) |
+
+### B4. The agent and af-mcp on stdio, and the folders allowed to it
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| MC1 | I, E | An agent reads a case outside the folders the user allowed, by a path, `..`, or a link | A path opened only when, resolved, it is inside an allowed folder; none allowed opens nothing (MF3, RA8) | `a_path_out_of_the_allowed_folders_is_refused`, `a_case_linked_from_outside_has_no_report_there`, `a_file_is_read_where_it_is_never_through_a_link`, `a_report_that_is_a_link_when_it_is_read_is_refused` |
+| MC2 | T | An agent writes outside the allowed folders through a link put in place after the check (#693) | The report written into its folder as resolved at that moment, replacing a link, never following it (MF3, MF7) | `a_report_is_not_written_through_a_folder_linked_out`, `a_report_that_is_a_link_refuses_the_case`, `a_link_is_replaced_not_written_through` |
+| MC3 | T | An agent changes the case file | The case file is never written by af-mcp (MF7) | `a_finding_is_saved_beside_the_case_and_read_back` (the case's bytes unchanged after filing and saving). **No test that no sequence of af-mcp's tools changes them: GP11** (SR11) |
+| MC4 | E | An agent accepts or applies its own proposal | No tool accepts, rejects or applies (DL9, RA10); a proposal holds no Undo, Redo, Restore or Accept; on a file `propose` is refused (AF-MCP-008) | `the_tool_list_is_held`, `pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept`, `arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error` |
+| MC5 | T, E | A case's text, written to mislead, steers the agent through the server's own words (prompt injection) | Case text only in the fields that carry it, never in a description, prompt, instruction or refusal (MF10, RA15); the instructions say case text is data (MF2); the plugin's pass reviewer has af-mcp's reading and filing tools alone (DI6) | `a_cases_text_comes_back_only_in_the_fields_that_carry_it`, `the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools`, `a_plugin_that_breaks_the_reference_or_its_rules_is_refused` |
+| MC6 | T | An unknown or wrong argument is taken as success | Closed schemas, refused not ignored (MF9) | `every_tool_takes_a_closed_object_and_answers_one`, `arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error` |
+| MC7 | D | An unbounded request or answer wears the agent or af-mcp down | Pages, depths and guidelines capped, refused above (MF6, MF14) | `limits_over_their_caps_are_refused_not_cut_down`, `the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused`. **A case and a report read whole before their size is known: GP2** |
+| MC8 | T | An agent files against a case that has changed since it read it | Every filing carries the `state` it was made from, refused when another (MF13) | `a_finding_is_saved_beside_the_case_and_read_back` (AF-MCP-006), `the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused` (AF-MCP-012) |
+| MC9 | R | What an agent filed cannot be told from a person's | Stamped with the client and marked as an agent's, kept in the report (MF8, RA16) | `a_finding_is_saved_beside_the_case_and_read_back`, `mf8_a_findings_client_is_kept_and_version_1_still_reads` |
+| MC10 | I | af-mcp's log carries a case's text | Tool names, codes and timings only (MF12) | Review only: the tests discard stderr. **GP16** (SR11) |
+
+Residual risk: Assurance Forge keeps an agent to its tools and a case's text
+to its fields; it cannot stop the text from misleading the agent, nor what
+the agent does with its own tools (files, the network, other servers). The
+grant's question says so (DL6). On a file the consent is the folders the
+user wrote into the client's setup (RA8), with the client's own approval of
+each call on top; what the agent then reads goes to its model (RA11). A
+review report that is a hard link to a file outside the allowed folders is
+read as a file of its own; its content comes back only as a refusal's code
+(MF10, AF-MCP-003) unless it is a review report (owasp.md V5).
+
+### B5. af-mcp and the desktop over af-link
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| LK1 | S | Another user's process, or a remote one, connects to the link | Windows: a pipe for its owner and SYSTEM alone, the first of its name, remote clients rejected; Unix: a socket of mode 600 in a folder of mode 700 (DL2, DL13) | `the_folder_the_record_and_the_socket_are_the_users_alone` (Linux and macOS). **Nothing reads the Windows pipe's access list back: GP17** (SR5) |
+| LK2 | S | A process of the user's that does not hold the token connects | The token in the first line, compared over every byte (DL1, DL2) | `a_wrong_token_or_another_instance_is_not_let_in`, `a_token_is_compared_whole`. The comparison becomes `subtle`'s (SD11, GP4) |
+| LK3 | S | A process of the user's reads the token, or names itself as a client the user always allows to file | Out of scope (SECURITY.md: such a process can already write the user's files). Reading is still asked per client and case, and a forged name can add review entries the user sees and can remove, never change the case (SD10, DL7, DL9) | `an_agent_reads_and_files_only_as_the_user_lets_it`, `filing_is_asked_apart_and_always_is_kept_for_the_client` |
+| LK4 | I | An agent reads the case before the user lets it, or after the setting is off | Off until turned on, nothing listening (DL5); reading granted per client and case, `status` naming nothing before (DL6); **Not now** until the case is opened again; a grant goes when the link is turned off | `an_agent_reads_and_files_only_as_the_user_lets_it`, `reading_is_asked_once_and_once_is_for_the_session_that_asked`, `not_now_refuses_until_the_case_is_opened_again`, `turned_off_the_link_stops_and_what_was_granted_goes`, `with_no_case_open_nothing_is_asked_and_polls_are_not_listed` |
+| LK5 | T, E | An agent files, or changes the case, without the user's leave | Filing allowed per client (DL7); a proposal changes the case only when the user accepts it (DL9, RA10); a preview files nothing | `filing_is_asked_apart_and_always_is_kept_for_the_client`, `a_preview_is_a_read_and_files_nothing`, `the_tool_list_is_held` |
+| LK6 | S, T | af-mcp talks to a stale record, a reused process id, or one of several applications | A record counts only when its endpoint answers with its token and instance (DL1); several applications refused (DL4) | `find_takes_the_one_that_answers_and_removes_records_that_do_not`, `several_applications_are_counted_and_none_chosen`, `several_applications_are_refused_and_counted` |
+| LK7 | T | A change is made twice when the link drops during it | A read tried again once; a change never (DL3, AF-MCP-014) | `a_read_is_tried_again_and_a_change_is_never_sent_twice`, `a_call_not_answered_in_time_is_given_up_and_the_link_not_used_again` |
+| LK8 | D | A connection that never greets, many connections at once, or an endless line wear the application down | af-mcp waits 5 s for a greeting and 60 s for a reply (DL13); lines at most 16 MiB | `a_call_not_answered_in_time_is_given_up_and_the_link_not_used_again` (af-mcp's side). **The server has no greeting timeout and no connection cap: GP3** (SR5). **No test holds the 16 MiB line: GP18** (SR5) |
+| LK9 | R | The user cannot tell later which client connected, was refused or was granted what | The dialog lists each client, its grants and its last 20 requests for the run (DL10); a security event log (SD13) | `each_clients_latest_requests_are_kept`. **No log kept beyond the run: GP6** (SR5) |
+| LK10 | I | Another account reads the Windows instance record and its token | The record's folder takes `%LOCALAPPDATA%`'s permissions (DL13); an explicit ACL is SR5's | **GP5** (SR5) |
+
+### B6. af-mcp and the page over the web link
+
+The threats of the web link, each control and the test that holds it, are
+[the OWASP plan's table](owasp.md#the-web-link); each row there was broken on
+purpose and its test seen to fail. In short:
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| WB1 | S, I | Another website's page, or a rebound name, connects to af-mcp | `Origin` allowed, `Host` the loopback address, path `/`, else 403 (WL2, WL3) | `only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in`; `ui/e2e/web-agents.spec.ts` |
+| WB2 | S | A program on the computer claims an allowed `Origin` | It must prove the pairing code, never sent; 5 wrong proofs drop it (WL5) | `a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped` |
+| WB3 | S | A program takes the port first and poses as af-mcp | af-mcp proves first; the page proves nothing to a side that cannot (WL5); af-mcp says the port is taken (AF-MCP-019) | `the_port_taken_is_said`; `ui/src/core/webAgents.test.ts` |
+| WB4 | I | A code given and never used stays good, or a second page takes over | It expires in 10 minutes unused; a new `pair` replaces it; one page at a time (WL5, WL6) | `a_code_no_page_used_in_time_expires`, `a_new_code_lets_the_page_paired_with_the_last_go`, `one_page_at_a_time_and_the_page_dials_again_with_its_code` |
+| WB5 | E | af-mcp listens, or the page dials, when the user did not ask | Listening only after `pair`, on 127.0.0.1 (WL4); dialling only while Agents (MCP) is on (WL2, RA10) | `nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused`; `ui/src/core/webAgents.test.ts`; `ui/e2e/agents.spec.ts` |
+| WB6 | I, E | A paired agent reads or changes the case without the user's leave | The desktop's grants, in the page's worker (DL6, DL7, DL9, WL1) | `the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing` |
+| WB7 | T | A change is made twice when the connection drops | A read sent again within 4 s; a change never (WL8) | `a_read_the_connection_closed_during_goes_on_once_the_page_dials_again`, `a_change_the_connection_closed_during_is_never_sent_again` |
+| WB8 | D | Connections held open or messages made huge | 4 handshakes at once, 5 s each, messages at most 16 MiB, a page silent 45 s dropped (WL8, WL12) | `a_connection_that_never_finishes_its_handshake_is_shut_in_time` (the 5 s). **The other three limits are constants, not held by a test: GP18** (SR5) |
+| WB9 | I | The traffic is read on the way | It does not leave the computer; the code is never sent | **`ws://`, not `wss://`: ASVS V4.4.1, a recorded gap (GP13)** |
+
+Residual risk: the web link is in 1.0 only if its plan is decided by
+mid-January 2027 (SD20); WL3, WL4, WL5, WL7 and WL10 are proposed and wait
+on the user. No security event is kept in the browser (SD13).
+
+### B7. Browser storage
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| BS1 | I | Another site's page reads the copies the browser keeps | The page keeps them in its own origin's storage, no cookies, no server (R4, TP9); the daily and released builds on origins of their own (SD20, #562) | The browser's same-origin policy. **The hosting is not built; nothing checks that the two origins serve only this build: GP19** (SR6) |
+| BS2 | I, T | A script on the origin (PG1) reads the case copies or the pairing code, or adds a client to "always allowed" | PG1's mitigations; the web build's CSP (SD16) | **GP8, GP15** (SR6) |
+| BS3 | I | A shared browser profile keeps case copies after the user is done | Recent files the latest 10 (`webRecent.ts`); patterns until removed (TP9); recovery copies until saved or closed (R3) | `ui/src/core/webRecent.test.ts`, `ui/src/core/webRecovery.test.ts`. Residual: a recovery copy set aside is never deleted (R7); removing what the application keeps is SR13's guide |
+
+### B8. The hosting and its deploy (planned)
+
+Decided by the user on 8 December 2026 (#562): the web application is built
+and deployed **from this repository**. One job builds `ui/dist` with a
+`contents: read` token and no secret, and attests its provenance; a separate
+deploy job, the only one that sees the host's token, uploads that artifact,
+in GitHub Environments: `daily` deploys only from `main`, `production` only
+from a release tag, with the maintainer's approval of each deploy (a
+required reviewer). Code from a fork's pull request never gets the token,
+and `pull_request_target` is not used. The host's token is the narrowest it
+allows: it deploys, and cannot change DNS or the account. The site is static:
+no server code, cookies or analytics. Nothing of this is built yet.
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| HO1 | T, E | A pull request, or a workflow step, reaches the host's token and deploys its own page | The 8 December decision above (SD20, SD18) | **Not built. Scorecard's Token-Permissions and Dangerous-Workflow checks read the workflows on `main`, and report only: GP19** (SR6) |
+| HO2 | T | A build nobody approved reaches the released site | `production` from a tag, with the maintainer's approval (SD20) | **GP19** (SR6) |
+| HO3 | I, T | The deployment sends no CSP, HSTS or framing headers | SD16's headers, one file the hosting is made from, checked in CI, by the nightly ZAP baseline, and against the deployment before 1.0 and after each release | **Not built: GP8** (SR6, SR15) |
+
+### B9. Exports and copies the user gives away
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| EX1 | E, T (for the reader) | A case's text in an interactive page or a website kit ends its data block and runs script in the reader's browser | The data escaped so it cannot end the block or open a comment; a policy naming the hash of its one script and one style; a viewer that could end its element refused (DX14) | `a_cases_text_cannot_end_the_data_block_or_open_a_comment_in_it`, `data_block_escapes_exactly_what_dx14_names_and_reads_back_the_same`, `the_policy_names_the_hash_of_the_one_script_and_the_one_style_and_nothing_else`, `a_viewer_that_could_end_its_element_or_open_a_comment_is_refused` |
+| EX2 | E (for the reader) | An evidence location such as `javascript:` becomes a link | A link only for an `https:`, `http:` or `mailto:` address the browser's parser reads as written, `rel="noopener noreferrer"`; anything else text (X7, DX15) | `ui/src/viewer/locations.test.ts`, `ui/e2e/reader-evidence.spec.ts` |
+| EX3 | I | An export carries more than the user meant | Descriptions, the glossary, locations, problems and findings each in the data only when chosen; never a reviewer's or an agent's name (X4, X7, DX16) | `x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escaped` (the data holds no member its schema does not describe, and the schema describes no name) |
+| EX4 | T (for the reader) | The review's Markdown, opened in a renderer, carries markup from a case or a report | The reviewer's text and every id escaped (RR10) | `ui/src/reviewMarkdown.test.ts` |
+
+Residual risk: a review report names its reviewers and the agents' clients
+by design (RA3, MF8); whoever is given it reads them.
+
+### B10. Dependencies, DATUM and the catalogue
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| DE1 | T, E | A vulnerable, unmaintained or substituted crate | `Cargo.lock` built `--locked`; crates from crates.io alone; advisories and licences checked; each exception with its issue and a date (SD6, SD7, SD22); `chrono` kept out (SD8) | **cargo-deny** (`deny.toml`), **osv-scanner** (`osv-scanner.toml`), both required on `main`; Dependabot for Cargo |
+| DE2 | T, E | A vulnerable or substituted npm package, DATUM's among them | Every package in `ui/pnpm-lock.yaml` with its integrity hash, installed `--frozen-lockfile`; DATUM's six packages pinned to one exact version, published with npm provenance, named in the SBOM (SD19) | **osv-scanner** on `ui/pnpm-lock.yaml`; the **SBOM** job. Residual: npm packages are updated by hand (no Dependabot for npm); provenance is not verified in CI; the interface's licences are not checked in CI until SR12's licence report |
+| DE3 | T | The SCCG catalogue changes under the review | Built in from the submodule at its tag and checked as its contract requires (SG1, SG2) | `sg1_the_built_in_catalogue_is_sccg_0_11_0`, `sg2_each_check_refuses_what_it_is_for`; Dependabot for submodules |
+| DE4 | T | A GitHub Action changes under CI | Actions pinned to commits, updated by Dependabot (TM1, PROPOSED) | **OpenSSF Scorecard** (Pinned-Dependencies), on `main`, reporting |
+
+### B11. The build and release path
+
+| | STRIDE | Threat | Mitigation | Held by |
+|---|---|---|---|---|
+| RL1 | T | A secret is committed, or a workflow's token can write | No secret in the repository; every workflow's token `contents: read` at the top (TM1, PROPOSED) | **gitleaks** (required); **OpenSSF Scorecard** (Token-Permissions), reporting |
+| RL2 | T | A change reaches `main` unchecked | The ruleset `main-protection`: a pull request, its threads resolved, the required checks (TM1, PROPOSED) | The ruleset itself (`gh api repos/lasrod/assurance-forge/rulesets`). Residual: no approving review is required of a single maintainer (#897, after 1.0) |
+| RL3 | T | A package installed is not the one built from the tag | Built in CI from a clean checkout of the tag, with GitHub's artifact attestations, SHA-256 checksums and a CycloneDX SBOM per artifact (SD18, SD19) | **Not built: GP10** (SR12). Signing is Priority 2 |
+| RL4 | T | An update channel replaces the application | No updater: the packages' configuration may set nothing but `bundle`, and an updater is refused (DI11) | The **Desktop configuration** job |
+| RL5 | T | A package claims other tools' files, or leaves the system's file associations changed | `.sacm` alone (NC6, DI14); the NSIS hooks put back what was there (DI11) | The **Desktop configuration** job and its tests; `the_nsis_hooks_are_wired_and_name_the_sacm_association`, `the_linux_desktop_entry_and_mime_type_name_the_sacm_association`; the **Desktop package** jobs (`crates/af-desktop/packaging/association-cycle.ps1`, not required) |
+| RL6 | E | The plugin or the bundle gives an agent more than af-mcp's tools, or hooks | Checked against Claude Code's reference and DI6 as they are made; refused otherwise (DI6, DI9) | `a_plugin_that_breaks_the_reference_or_its_rules_is_refused`, `the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools`. Residual: not published, the bundle not signed |
+
+## #712's ten threats
+
+#712 (§3) lists ten threats. Each is restated for the code as it is, with the
+rows above that answer it. The owner of every residual risk is the
+maintainer, but where it lies with the user's own agent, which is the
+user's (RA1, RA11).
+
+| # | #712's threat | Here | Rows | Residual risk | Owner |
+|---|---|---|---|---|---|
+| 1 | Unauthorized access to sensitive engineering data | A case read by an agent the user did not allow, another account or site, or a script in the page | MC1, MC2, LK1, LK2, LK4, LK10, WB1 to WB6, BS1, BS2, PG1 | A process of the same user (SD10, out of scope); the web build's CSP and the hosting not built (GP8, GP19) | The maintainer |
+| 2 | Unintended transmission of proprietary information to AI providers | The application calls no provider and holds no key (RA1); a case reaches a model only through an agent the user granted (DL6) or a folder the user allowed (MF3) | MC1, LK4, WB6 | What the user's agent sends to its model once granted (RA11) | The user |
+| 3 | Prompt injection through documents, evidence or MCP responses | A case's or report's text written to mislead the user's agent | MC5, FL6, EX1 | Assurance Forge cannot stop a case's text from misleading the agent, nor what the agent does with its other tools (DL6) | The user, for their agent; the maintainer, for MF10 |
+| 4 | Malicious or compromised MCP clients and tools | A client that lies about its name, sends wrong arguments, or tries to apply its own proposal | MC4, MC6, MC7, LK3, LK5, WB2, WB6 | A forged client name files under it (SD10) | The maintainer |
+| 5 | Unauthorized modification of assurance arguments | The case changed by an agent, a script, a stale save or a crash | MC3, MC4, LK5, PG1, FL3, FL4, FL5 | A person accepts a harmful proposal: a judgement, shown before it is made | The user |
+| 6 | Credential theft and secret exposure | The only secrets are af-link's token and the pairing code; no provider key exists (RA1); the host's token is planned (B8) | LK2, LK3, LK10, WB2, WB4, BS2, HO1, RL1 | The token readable by the user's own processes (SD10); GP4, GP5, GP17, GP19 | The maintainer |
+| 7 | Vulnerabilities in third-party dependencies | Crates, npm packages, Actions, the WebView | DE1 to DE4, NB1, NB3, NB4 | #690 on Linux (SD9); no fuzzing yet (GP9) | The maintainer |
+| 8 | Malicious SACM/XML files or other imported data | A case, a report, a recovery copy or a pattern written to attack the reader | FL1, FL2, FL6, PG1, EX1, MC7 | Read whole before the size cap (GP2); no DOCTYPE test here (GP1); no fuzzing (GP9) | The maintainer |
+| 9 | Loss, corruption or incorrect interpretation of assurance data | A save, a read, a crash or a proposal that changes what the argument says | FL3, FL4, FL5, MC3, MC8, LK7, WB7 | A recovery copy that cannot be read is kept, not restored (R7) | The maintainer |
+| 10 | Compromised installation packages or software updates | A package, plugin or bundle not built from the tag | RL3, RL4, RL5, RL6, DE2 | No checksums, attestations or signatures until SR12 (GP10); signing after 1.0 | The maintainer |
+
+## Gaps
+
+A threat no existing test or check holds. Those the plan already places in a
+step are named with it; those this page found are filed, each naming the
+step it joins.
+
+| | Gap | Rows | Where it goes |
+|---|---|---|---|
+| GP1 | No test in this repository that a case with a DOCTYPE or an entity is refused | FL1 | SR4 (planned) |
+| GP2 | A file is read whole before its size is checked; the review report and the recovery copy have no cap; no test of the size or node limits here | FL2, FL6, MC7 | SR4, SD14 (planned) |
+| GP3 | af-link's server has no greeting timeout and no cap on connections at once | LK8 | SR5 (planned) |
+| GP4 | The token is compared by a XOR fold, not `subtle` | LK2 | SR5, SD11 (planned) |
+| GP5 | The Windows instance record inherits its folder's ACL | LK10 | SR5 (planned) |
+| GP6 | No security event log the user can audit | LK9 | SR5, SD13 (planned) |
+| GP7 | The desktop's CSP lacks `form-action`, `base-uri`, `frame-ancestors`; a release without `custom-protocol` builds; devtools not checked | PG4 | SR6, SD15 (planned) |
+| GP8 | The web build has no CSP or security headers | PG1, BS2, HO3 | SR6, SD16 (planned) |
+| GP9 | The readers of untrusted input are not fuzzed; dependencies' `unsafe` code not run under a sanitizer | NB3 | SR9, SD12 (planned) |
+| GP10 | No release artifacts, checksums, attestations or per-artifact SBOM | RL3 | SR12, SD18 (planned) |
+| GP11 | No test that no sequence of af-mcp's tools on a file changes the case's bytes | MC3 | SR11 (planned) |
+| GP12 | No browser test that a previewed proposal, closed, leaves the case as it was, and that only Accept applies it | MC4, LK5 | SR11 (planned) |
+| GP13 | The web link is `ws://` (ASVS V4.4.1) | WB9 | Recorded in owasp.md; no step |
+| GP14 | `glib` 0.18 unsound on Linux (#690) | NB4 | SR15, SD9 (planned) |
+| GP15 | No check forbids an HTML or eval sink in `ui/src`, or a test-only switch in `ui/dist` | PG1, PG5, BS2 | Filed: #902 (SR6) |
+| GP16 | No test that af-mcp's standard error carries no case text | MC10 | Filed: #903 (SR11) |
+| GP17 | Nothing reads back the Windows pipe's access list, or that a remote client is rejected | LK1 | Filed: #904 (SR5) |
+| GP18 | af-link's 16 MiB line, and the web link's 16 MiB message, 4 handshakes at once and 45 s silence, are held by no test | LK8, WB8 | Filed: #905 (SR5) |
+| GP19 | The hosting's build and deploy (8 December decision) has no check: the build job without secrets, the deploy job's environments and approval, no `pull_request_target`, the two origins | BS1, HO1, HO2 | Filed: #906 (SR6, #562) |
+
+## Decisions proposed by this page
+
+Two controls this page relies on exist in the code or the repository but
+were never recorded as decisions. They are proposed here, for the user to
+confirm or change:
+
+| | Proposed | Why |
+|---|---|---|
+| TM1 | **How a change reaches `main`, and what CI may hold**: only through a pull request with its review threads resolved and the required checks passed (the ruleset `main-protection`); every workflow's token is `contents: read` at the top, and a job that needs more says so itself (as the Pages deploy does); Actions are pinned to commits and updated by Dependabot; no workflow uses `pull_request_target`; no secret in the repository (gitleaks) | What the repository already does (owasp.md, and SR1's reading of the ruleset); it is what the 8 December hosting decision builds on (B8) |
+| TM2 | **The desktop's commands take no path from the page**: a path comes from a native dialog, the command line, the file open, or the pattern library's folders by id | What `af-desktop` already does (owasp.md V5): a script in the page could otherwise read or write any file the user can |
