@@ -15,7 +15,8 @@ scope, hosted well before the release
 each below is marked **settled** (by a standard, an earlier decision or the
 code) or **decided** (by the user, on the date given). SR2, SR7 and SR8
 are built, and SR1 but for its first full nightly run, which waits on the
-user.
+user. SR3's page is written and was read by a fresh reviewer; its box is
+ticked once its proposed decisions are confirmed.
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
 `2bdab3d8`. It builds on [OWASP: the plan and the self-assessment](../security/owasp.md)
@@ -209,6 +210,15 @@ step ends with `owasp.md` brought up to date.
       finds joins them. *Checked:* `mkdocs build --strict`; every
       mitigation row names a decision id and a test or check that exists,
       read once by a reviewer who has not seen the code changes.
+      **Written** on 8 December 2026:
+      [the security architecture and the threat model](../security/threat-model.md),
+      eleven trust boundaries by STRIDE, the inventories, and #712's ten
+      threats. Of the gaps it found, those not already in a step were filed
+      to join one: #902 (SR6), #903 and #908 (SR11), #904 and #905 (SR5),
+      #906 (SR6, with #562). It proposes TM1 to TM3, controls the
+      repository already has that no decision recorded. Read once, against
+      the code, by a reviewer that had not seen the work (a fresh agent);
+      what it found was corrected in the same pull request.
 - [ ] **SR4. Files** (item 5, SD14): a file read whole, wherever `af-desktop`,
       `af-mcp` or af-link reads one, read at most to its cap plus one byte
       and refused beyond it, with a length check first (SD14); caps on the review report
@@ -392,6 +402,19 @@ Its threats, controls and tests are [the OWASP plan's](../security/owasp.md#the-
 V4.4.2 and V4.4.3 are held by tests; V4.4.1 is a recorded gap (`ws://` on
 the loopback address); V16.3.1 is met only as far as af-mcp's log on stderr
 goes. Whether it is in 1.0 still waits on that decision.
+
+How the web application is built and deployed was decided by the user on
+8 December 2026 (#562): **from this repository**, the deploy being the exact
+commit that passed its checks. One job builds `ui/dist` with a
+`contents: read` token and no secret, and attests its provenance; a separate
+deploy job, the only one that sees the host's token, uploads that artifact,
+in GitHub Environments: `daily` from `main` only, `production` from a
+release tag only, each deploy approved by the maintainer as a required
+reviewer. A fork's pull request never gets the token, and
+`pull_request_target` is not used. The host's token can deploy and cannot
+change DNS or the account. The site is static, with no server code, cookies
+or analytics, on two origins apart. The threat model takes it as its
+boundary B8; nothing yet checks it (#906).
 
 ### SD21. The security assurance case
 
