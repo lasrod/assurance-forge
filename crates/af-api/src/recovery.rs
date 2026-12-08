@@ -20,9 +20,8 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// user's review requests (DL16), version 8 a finding an agent said still
 /// applies, with its `stillApplies` (MF18), version 9 a new pattern
 /// proposed, with its `pattern` (TP18 b; pattern templates plan, T8); a
-/// copy is written
-/// as the earliest version that holds it, so a build before what it holds
-/// reads it, and one that would lose it sets it aside.
+/// copy is written as the earliest version that holds it, so a build before
+/// what it holds reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
 const VERSION_REVIEW: u32 = 2;
 const VERSION_PROPOSALS: u32 = 3;
