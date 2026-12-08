@@ -228,6 +228,44 @@ test('The copy is listed under Patterns and opens as the pattern’s diagram, re
   await expect(page.getByTestId('pattern-copy-shown')).toHaveCount(0);
 });
 
+// #876: a node of the copy, selected, reads in Element Properties as the
+// pattern has it, read only: values, no field, no mark to set, no review.
+test('A node of the copy reads in Element Properties as values, nothing editable and no review', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal);
+  await answer(page);
+  await expect(page.getByTestId('use-pattern-picture')).toHaveAttribute('data-nodes', '14');
+  await page.getByTestId('use-pattern-apply').click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 14, edges: 13 });
+  const panel = page.getByTestId('element-properties');
+  // The case's own G1: edited in fields.
+  await expect(page.getByTestId('element-identifier')).toBeEditable();
+
+  const explorer = page.getByRole('region', { name: 'Case Explorer' });
+  await explorer.getByRole('treeitem', { name: /^Argument over each command/ }).click();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
+  const { diagram } = await hook(page);
+  const g2 = diagram!.diagram.nodes.find((node) => node.text.some((line) => line.role === 'identifier' && line.text === 'G2'))!;
+  const point = await nodeCentre(page, g2.id);
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe(g2.id);
+  // Its texts and marks as the pattern has them, as values.
+  await expect(panel).toBeVisible();
+  await expect(page.getByTestId('element-type')).toContainText('Goal');
+  await expect(page.getByTestId('element-identifier')).toHaveText('G2');
+  await expect(page.getByTestId('element-statement')).toHaveText('{command} checks its arguments and acts only on the open case.');
+  await expect(page.getByTestId('element-multiplicity-label-read')).toContainText('one per command (99)');
+  await expect(page.getByTestId('element-participant-case')).toContainText('The claim made once for each command C1 lists.');
+  // Nothing there edits, files, proposes or asks for a review.
+  await expect(panel.getByRole('textbox')).toHaveCount(0);
+  await expect(panel.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByTestId('element-support')).toHaveCount(0);
+  await expect(page.getByTestId('element-public')).toHaveCount(0);
+  await expect(page.getByTestId('element-multiplicity-label-remove')).toHaveCount(0);
+  await expect(page.getByTestId('element-review')).toHaveCount(0);
+  await expect(page.getByTestId('term-add-context')).toHaveCount(0);
+});
+
 test('Use pattern… on the empty canvas makes a new top-level Goal', async ({ page }) => {
   await newCase(page);
   // A point of the canvas away from G1.

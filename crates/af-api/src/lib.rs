@@ -699,10 +699,24 @@ impl Core {
         true
     }
 
-    /// What the details panel shows for the node with SACM id `id`.
+    /// What the details panel shows for the node with SACM id `id`: a node
+    /// of the case's view, or of a pattern's copy, read from the pattern's
+    /// view and read only (TP14), every edit of it refused with
+    /// `AF-EDIT-103` and no review offered.
     pub fn element(&self, id: &str) -> Option<ElementDetails> {
         let open = self.open.as_ref()?;
-        let view = &open.view;
+        let copy_view = copy_view(open.session.document(), id, &self.language);
+        let read_only = copy_view.is_some();
+        let view = copy_view.as_ref().unwrap_or(&open.view);
+        // What refuses each edit: for a node of the copy, that it is the
+        // copy's (AF-EDIT-103), whatever else would.
+        let refused = |refusal: Option<commands::Refusal>| {
+            if read_only {
+                Some(commands::Refusal::InPatternPackage)
+            } else {
+                refusal
+            }
+        };
         // A node, or a confidence Claim an ACP shows (R17).
         let described = view.descriptions.iter().find(|node| node.id == id);
         let node = view.nodes.iter().find(|node| node.id == id).or(described)?;
@@ -713,27 +727,24 @@ impl Core {
             .find_map(|edge| edge.multiplicity.as_ref().filter(|_| edge.to == id));
         // W67: why its public mark cannot be changed. An ACP's description
         // is no node, so not published.
-        let public_refusal = if described.is_some() {
+        let public_refusal = refused(if described.is_some() {
             Some(commands::Refusal::NotANode)
         } else {
             commands::public_change(open.session.document(), view, id, !node.public).err()
-        };
+        });
         Some(ElementDetails {
             package: view::argument_package_of(open.session.document(), id),
             acp_description: described.is_some(),
             id: node.id.clone(),
             kind: convert::node_kind(node.kind),
             undeveloped: node.undeveloped,
-            undeveloped_refusal: commands::undeveloped_change(
-                self.open.as_ref()?.session.document(),
-                view,
-                id,
-                !node.undeveloped,
+            undeveloped_refusal: refused(
+                commands::undeveloped_change(open.session.document(), view, id, !node.undeveloped)
+                    .err(),
             )
-            .err()
             .map(|refusal| refusal.code().to_owned()),
             supported_by_contract: node.supported_by_contract,
-            supported_by_contract_refusal: if described.is_some() {
+            supported_by_contract_refusal: refused(if described.is_some() {
                 Some(commands::Refusal::NotANode)
             } else {
                 commands::supported_by_contract_change(
@@ -743,22 +754,25 @@ impl Core {
                     !node.supported_by_contract,
                 )
                 .err()
-            }
+            })
             .map(|refusal| refusal.code().to_owned()),
             uninstantiated: node.uninstantiated,
-            uninstantiated_refusal: commands::uninstantiated_change(
-                open.session.document(),
-                view,
-                id,
-                !node.uninstantiated,
+            uninstantiated_refusal: refused(
+                commands::uninstantiated_change(
+                    open.session.document(),
+                    view,
+                    id,
+                    !node.uninstantiated,
+                )
+                .err(),
             )
-            .err()
             .map(|refusal| refusal.code().to_owned()),
             multiplicity: ball.map(|ball| convert::multiplicity_kind(ball.kind)),
             multiplicity_label: ball.and_then(|ball| ball.label.clone()),
-            multiplicity_label_refusal: commands::label_settable(open.session.document(), view, id)
-                .err()
-                .map(|refusal| refusal.code().to_owned()),
+            multiplicity_label_refusal: refused(
+                commands::label_settable(open.session.document(), view, id).err(),
+            )
+            .map(|refusal| refusal.code().to_owned()),
             participant: af_gsn::pattern::participant(open.session.document(), id, &self.language),
             instance: af_gsn::pattern::instance_of(open.session.document(), id, &self.language)
                 .map(|instance| contract::ElementInstance {
@@ -769,12 +783,13 @@ impl Core {
                     element: instance.element,
                     element_identifier: instance.element_identifier,
                 }),
-            participant_refusal: if described.is_some() {
+            participant_refusal: refused(if described.is_some() {
                 Some(commands::Refusal::NotANode)
             } else {
                 commands::description_refusal(open.session.document())
-            }
+            })
             .map(|refusal| refusal.code().to_owned()),
+            edit_refusal: refused(None).map(|refusal| refusal.code().to_owned()),
             supported: view
                 .edges
                 .iter()
@@ -798,8 +813,12 @@ impl Core {
                     definition: term.definition,
                 })
             }),
-            term_context_refusal: commands::term_context_refusal(open.session.document(), view, id)
-                .map(|refusal| refusal.code().to_owned()),
+            term_context_refusal: refused(commands::term_context_refusal(
+                open.session.document(),
+                view,
+                id,
+            ))
+            .map(|refusal| refusal.code().to_owned()),
             term_contexts: commands::term_contexts(view, id)
                 .into_iter()
                 .filter_map(|context| {
@@ -811,10 +830,12 @@ impl Core {
                 })
                 .collect(),
             // A node of the view (not an ACP's description): its role, and
-            // the profile the catalogue gives it (SG3, SG5).
+            // the profile the catalogue gives it (SG3, SG5). A node of a
+            // pattern's copy is not reviewed: the copy is read only (TP14).
             sccg: view
                 .nodes
                 .iter()
+                .filter(|_| !read_only)
                 .find(|drawn| drawn.id == id)
                 .and_then(|drawn| af_sccg::role(view, drawn))
                 .map(|role| contract::ElementSccg {
@@ -890,7 +911,9 @@ impl Core {
     /// or `None` when the diagram draws no edge for it.
     pub fn relationship(&self, id: &str) -> Option<RelationshipDetails> {
         let open = self.open.as_ref()?;
-        let view = &open.view;
+        // A line of a pattern's copy is drawn in the pattern's view (TP14).
+        let copy_view = copy_view(open.session.document(), id, &self.language);
+        let view = copy_view.as_ref().unwrap_or(&open.view);
         let edge = view.edges.iter().find(|edge| edge.relationship == id)?;
         let element = open
             .session
@@ -5285,6 +5308,14 @@ fn write_refused(code: &str) -> WriteResult {
     WriteResult::Refused {
         code: code.to_owned(),
     }
+}
+
+/// The pattern's view of the copy that holds the element `id` (TP14), or
+/// `None` for an element of no pattern package of the case: what the
+/// pattern's diagram draws it in, where the case's view leaves it out.
+fn copy_view(document: &sacm::model::Document, id: &str, language: &str) -> Option<view::View> {
+    let copy = af_terms::scope::pattern_package_id(document, id)?;
+    view::pattern_view(document, &copy, language)
 }
 
 /// The view of the package `package` as the canvas shows it: a pattern
