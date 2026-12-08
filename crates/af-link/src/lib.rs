@@ -29,18 +29,20 @@ pub const INSTANCES_VARIABLE: &str = "ASSURANCE_FORGE_INSTANCES";
 
 /// A variable kept for the tests, such as [`INSTANCES_VARIABLE`]: its value,
 /// when set and not empty, in a build for the tests (a debug build, as
-/// `cargo test` makes and as the tests start af-mcp and af-desktop). A
-/// release build reads no such variable: a test-only switch acts only in the
-/// build for the tests (TM3, #920). `the_release_build_reads_no_test_variable`
-/// holds that no other read of a variable is added to the shells.
-#[cfg(debug_assertions)]
-pub fn test_variable(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
+/// `cargo test` makes and as the tests start af-mcp and af-desktop, or one
+/// with the `test-variables` feature, for the local scripts that drive a
+/// release af-desktop). A shipped build reads no such variable: a test-only
+/// switch acts only in the build for the tests (TM3, #920).
+/// `the_release_build_reads_no_test_variable` holds that no other read of a
+/// variable is added to the shells.
+#[cfg(any(debug_assertions, feature = "test-variables"))]
+pub fn test_variable(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name).filter(|value| !value.is_empty())
 }
 
-/// A release build reads no variable kept for the tests (TM3).
-#[cfg(not(debug_assertions))]
-pub fn test_variable(_name: &str) -> Option<String> {
+/// A shipped build reads no variable kept for the tests (TM3).
+#[cfg(not(any(debug_assertions, feature = "test-variables")))]
+pub fn test_variable(_name: &str) -> Option<std::ffi::OsString> {
     None
 }
 

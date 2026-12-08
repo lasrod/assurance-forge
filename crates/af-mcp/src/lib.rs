@@ -917,15 +917,24 @@ fn refusal_value(refusal: &Refusal) -> Value {
     value
 }
 
-/// How many characters of a client's text a log line keeps.
+/// How many characters of a client's text a log line keeps: a tool's name.
 const LOGGED_CHARACTERS: usize = 64;
+
+/// How many characters of the protocol's error a log line keeps: it may
+/// quote what the client sent.
+pub const LOGGED_ERROR_CHARACTERS: usize = 1024;
 
 /// `text`, taken from a client, as af-mcp's log may hold it (ASVS
 /// V16.4.1): quoted, with every control character, quote and backslash
 /// escaped, so that it cannot start a line of its own or end the quote;
 /// and cut to [`LOGGED_CHARACTERS`], so that it cannot fill the log.
 pub fn logged(text: &str) -> String {
-    let mut kept: String = text.chars().take(LOGGED_CHARACTERS).collect();
+    logged_within(text, LOGGED_CHARACTERS)
+}
+
+/// [`logged`], cut to `characters`.
+pub fn logged_within(text: &str, characters: usize) -> String {
+    let mut kept: String = text.chars().take(characters).collect();
     let cut = kept.len() < text.len();
     kept = format!("{kept:?}");
     if cut {
@@ -1162,7 +1171,22 @@ impl From<rmcp::model::Implementation> for Client {
 
 #[cfg(test)]
 mod tests {
-    use super::read_report;
+    use super::{LOGGED_ERROR_CHARACTERS, logged, logged_within, read_report};
+
+    #[test]
+    fn a_clients_text_is_logged_quoted_escaped_and_cut() {
+        // #921: one line, whatever the client sent.
+        assert_eq!(logged("a\nb\r\u{1b}\"\\"), r#""a\nb\r\u{1b}\"\\""#);
+        assert_eq!(logged(&"x".repeat(64)), format!("\"{}\"", "x".repeat(64)));
+        assert_eq!(
+            logged(&"x".repeat(65)),
+            format!("\"{}\"...", "x".repeat(64))
+        );
+        let error = "\n".repeat(10_000);
+        let line = logged_within(&error, LOGGED_ERROR_CHARACTERS);
+        assert!(!line.contains('\n') && line.ends_with("..."));
+        assert_eq!(line.len(), 2 * LOGGED_ERROR_CHARACTERS + 2 + 3);
+    }
 
     #[test]
     fn a_report_that_is_a_link_when_it_is_read_is_refused() {

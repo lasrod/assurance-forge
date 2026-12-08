@@ -8,6 +8,13 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# Reads the variables kept for the tests (`test_variable`) in a release
+# build too, for the local scripts that drive a release af-desktop
+# (ui/scripts/desktop-agents.mjs, desktop-trial.mjs). A build for the tests,
+# never shipped: a debug build reads them without it (TM3).
+test-variables = []
+
 [dependencies]
 # The messages, shared with the web link (step 3).
 af-agent = { path = "../af-agent" }

@@ -1,7 +1,9 @@
 // Drives the real desktop application and a real af-mcp together
 // (milestone 5, step 2; DL6 to DL8, DL15): Agents (MCP) turned on in the window, the
 // user's questions answered there, and an agent's finding arriving live.
-// The application's records go to a folder of the run's own; the setting
+// The application's records go to a folder of the run's own (the
+// `test-variables` feature reads ASSURANCE_FORGE_INSTANCES in a release
+// build; TM3); the setting
 // is turned off and cleared at the end, as the window shares the user's
 // storage.
 //
@@ -9,12 +11,12 @@
 // application and af-mcp built first:
 //
 //   pnpm --dir ui build
-//   cargo build -p af-desktop --release --features custom-protocol
+//   cargo build -p af-desktop --release --features custom-protocol,test-variables
 //   cargo build -p af-mcp
 //   node ui/scripts/desktop-agents.mjs <screenshots folder>
 
 import { spawn } from 'node:child_process';
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -88,6 +90,13 @@ await dialog.getByRole('checkbox', { checked: true }).waitFor({ timeout: 10000 }
   await shot('0-not-on');
   throw error;
 });
+// The record in the run's folder: a release built without `test-variables`
+// reads no ASSURANCE_FORGE_INSTANCES (TM3) and would list itself with the
+// user's own applications.
+for (let tries = 0; tries < 20 && !readdirSync(instances).some((name) => name.endsWith('.json')); tries += 1) await wait(250);
+if (!readdirSync(instances).some((name) => name.endsWith('.json'))) {
+  throw new Error('no instance record in the run folder: build af-desktop with --features custom-protocol,test-variables');
+}
 if ((await dialog.getByTestId('agents-state').textContent()).trim() !== '') {
   await shot('0-not-on');
   throw new Error(`state: ${await dialog.getByTestId('agents-state').textContent()}`);

@@ -323,7 +323,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const [recovery, setRecovery] = useState<OfferedRecovery | null>(null);
 
   // A file given before the core is ready waits for it.
-  const [pending, setPending] = useState<{ name: string; bytes: Uint8Array; request: number } | null>(null);
+  // A file read, or one refused by its size (`bytes` null), before the core started.
+  const [pending, setPending] = useState<{ name: string; bytes: Uint8Array | null; size: number; request: number } | null>(null);
   // Each open is numbered, so a slower earlier read cannot replace the file
   // chosen last.
   const latest = useRef(0);
@@ -487,7 +488,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // holds one document, nor wait for it.
       if (request !== latest.current) return;
       if (!core) {
-        setPending({ name, bytes, request });
+        setPending({ name, bytes, size: bytes.length, request });
         return;
       }
       await show(
@@ -520,12 +521,39 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     }
     return latest.current;
   };
+  /**
+   * A file larger than a case is read (SD14): refused by its size, unread,
+   * with SACM-SEC-003 as the core refuses it, and nothing open after it, in
+   * the core too (#910). Before the core has started, it waits for it, as a
+   * file read does.
+   */
+  const tooLarge = useCallback(
+    (name: string, size: number, request: number) => {
+      if (request !== latest.current) return;
+      if (!core) {
+        setPending({ name, bytes: null, size, request });
+        return;
+      }
+      void show(
+        core,
+        async () => {
+          sentFor.current = request;
+          // Nothing open after it; a close that fails does not hide why.
+          await core.close().catch(() => undefined);
+          return { name, result: caseTooLarge(size) };
+        },
+        request,
+      );
+    },
+    [core, show],
+  );
   useEffect(() => {
     if (core && pending) {
       setPending(null);
-      void open(pending.name, pending.bytes, pending.request);
+      if (pending.bytes) void open(pending.name, pending.bytes, pending.request);
+      else tooLarge(pending.name, pending.size, pending.request);
     }
-  }, [core, pending, open]);
+  }, [core, pending, open, tooLarge]);
 
   // The core starts once, in the language the page opened in. A start that
   // is no longer wanted (StrictMode runs effects twice in development) frees
@@ -651,30 +679,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       .then((buffer) => open(sample, new Uint8Array(buffer), request))
       .catch(() => unreadable(request));
   }, [core, open, unreadable]);
-
-  /**
-   * A file larger than a case is read (SD14): refused by its size, unread,
-   * with SACM-SEC-003 as the core refuses it, and nothing open after it, in
-   * the core too (#910).
-   */
-  const tooLarge = (name: string, size: number, request: number) => {
-    if (request !== latest.current) return;
-    const result = caseTooLarge(size);
-    if (!core) {
-      clear();
-      setState({ kind: 'result', result });
-      return;
-    }
-    void show(
-      core,
-      async () => {
-        sentFor.current = request;
-        await core.close();
-        return { name, result };
-      },
-      request,
-    );
-  };
 
   const openFile = (file: File | undefined) => {
     if (!file) return;

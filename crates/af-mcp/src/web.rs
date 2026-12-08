@@ -283,7 +283,7 @@ impl Web {
     /// The web link on `port`, letting in `origins` beside [`ORIGINS`];
     /// nothing listens until [`Web::pair`].
     pub fn new(port: u16, origins: &[String], session: &str) -> Self {
-        let lifetime = shortened(af_link::test_variable(LIFETIME_VARIABLE), CODE_LIFETIME);
+        let lifetime = shortened(test_seconds(LIFETIME_VARIABLE), CODE_LIFETIME);
         let mut allowed: Vec<String> = ORIGINS.iter().map(|origin| (*origin).to_owned()).collect();
         allowed.extend(
             origins
@@ -432,6 +432,11 @@ impl Web {
             }
         }
     }
+}
+
+/// The variable `name` kept for the tests, as text (`af_link::test_variable`).
+fn test_seconds(name: &str) -> Option<String> {
+    af_link::test_variable(name).and_then(|value| value.into_string().ok())
 }
 
 /// `longest`, or the seconds `given` names when they are fewer: what a
@@ -704,7 +709,7 @@ fn serve(mut socket: WebSocket<TcpStream>, jobs: &mpsc::Receiver<Job>, gone: &dy
     {
         return;
     }
-    let silent_max = shortened(af_link::test_variable(SILENCE_VARIABLE), SILENT_MAX);
+    let silent_max = shortened(test_seconds(SILENCE_VARIABLE), SILENT_MAX);
     let mut heard = Instant::now();
     let mut pinged = Instant::now();
     loop {

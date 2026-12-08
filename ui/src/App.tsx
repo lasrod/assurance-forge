@@ -3499,12 +3499,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           event.target.value = '';
           if (!file) return;
           // A report over its cap is refused by its size, unread, as the
-          // core refuses it (AF-REPORT-012; SD14, #910).
-          void readCapped(file, REPORT_BYTES_MAX).then((read) =>
-            openReviewWith(
-              (on) => (read.kind === 'bytes' ? on.openReviewBytes(read.bytes, Date.now()) : Promise.resolve(reportTooLarge(read.size))),
-              followEdit,
-            ),
+          // core refuses it (AF-REPORT-012; SD14, #910); one that cannot be
+          // read is refused as a shell's read is (AF-REPORT-011).
+          void openReviewWith(
+            (on) =>
+              readCapped(file, REPORT_BYTES_MAX).then((read) =>
+                read.kind === 'bytes' ? on.openReviewBytes(read.bytes, Date.now()) : reportTooLarge(read.size),
+              ),
+            followEdit,
           );
         }}
       />

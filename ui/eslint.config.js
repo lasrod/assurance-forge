@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 // canvas or put in by React as text. In the browser, which has no CSP yet
 // (SD16), these rules are the line that holds it. An exception is named in
 // place, with an `eslint-disable-next-line` and its reason.
-const htmlSinks = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment', 'setHTMLUnsafe', 'parseHTMLUnsafe'];
+const htmlSinks = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment', 'setHTMLUnsafe', 'parseHTMLUnsafe', 'srcdoc'];
 const noHtmlOrEval = {
   'no-eval': 'error',
   // A string given to setTimeout or setInterval, or execScript, is code.
