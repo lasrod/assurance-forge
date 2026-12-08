@@ -1,10 +1,10 @@
 // Removing a premise of a relationship that says more than "these support
 // that" (W18 of the mapping record, #929): a described inference keeps its
 // description and the removal says so; a declared one refuses the removal,
-// and the menu says why.
+// and the status says why.
 
 import { expect, test, type Page } from '@playwright/test';
-import { consequence, menuReason } from './patterns';
+import { consequence } from './patterns';
 
 const SAMPLE = 'removal-described.sacm.xmi';
 
@@ -46,13 +46,10 @@ test('removing a premise of a described inference keeps its description and says
   await expect.poll(() => drawn(page, 'G3')).toBe(true);
 });
 
-test('a premise of a declared inference is not removed, and the menu says why', async ({ page }) => {
+test('a premise of a declared inference is not removed, and the status says why', async ({ page }) => {
   await opened(page);
-  const item = (await menuOf(page, 'G6')).getByRole('menuitem', { name: 'Remove' });
-  await expect(item).toHaveAttribute('aria-disabled', 'true');
-  await item.click({ force: true });
-  await expect((await menuReason(item)).shown).toContainText('a declaration of the line');
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await (await menuOf(page, 'G6')).getByRole('menuitem', { name: 'Remove' }).click();
+  await expect(status(page)).toContainText('a declaration');
   expect(await revision(page)).toBe(1);
+  expect(await drawn(page, 'G6')).toBe(true);
 });
