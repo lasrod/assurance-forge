@@ -1512,15 +1512,21 @@ pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Re
 pub(crate) fn deletable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     retargetable(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
-    let plain = element
-        .assertion_declaration()
-        .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
-        && !element.is_abstract()
-        && !element.is_citation();
-    if !plain {
+    if !plain(element) {
         return Err(Refusal::Entangled);
     }
     Ok(())
+}
+
+/// W25: the relationship `element` says nothing but that its sources
+/// support its target: declared `asserted` (or not declared), not abstract
+/// and not a citation.
+pub(crate) fn plain(element: SacmElement<'_>) -> bool {
+    element
+        .assertion_declaration()
+        .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
+        && !element.is_abstract()
+        && !element.is_citation()
 }
 
 /// The nodes of a view by their SACM id, made once for the many places a

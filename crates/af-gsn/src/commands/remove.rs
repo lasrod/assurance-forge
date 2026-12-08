@@ -16,10 +16,12 @@ use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CrossPackageReferencePolicy, DeleteElement,
     ReferenceDeletePolicy, RemoveReference,
 };
-use sacm::model::{AbstractClass, AssertionDeclaration, Document, ElementId, ReferenceEnd};
+use sacm::model::{
+    AbstractClass, AssertionDeclaration, Document, ElementId, ReferenceEnd, SacmElement,
+};
 
 use super::named::unnamed;
-use super::{AddError, Refusal, package_of, placeholder};
+use super::{AddError, Refusal, package_of, placeholder, plain};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -437,6 +439,17 @@ impl Plan {
         // source; anything else, which the diagram does not draw, refuses.
         let mut scrubbed: Vec<(ElementId, ReferenceEnd, ElementId)> = Vec::new();
         let mut held_within: HashSet<String> = HashSet::new();
+        // Whether `element` goes: it, or what holds it, is deleted.
+        let goes = |element: SacmElement<'_>| {
+            let mut within = Some(element);
+            while let Some(ancestor) = within {
+                if all.contains(ancestor.id().as_str()) {
+                    return true;
+                }
+                within = ancestor.parent();
+            }
+            false
+        };
         for element_id in &deleted {
             let Some(element) = document.get(element_id.as_str()) else {
                 continue;
@@ -456,16 +469,7 @@ impl Plan {
             }
             for referrer in document.referrers(element_id.as_str()) {
                 let holder = referrer.holder();
-                let mut within = Some(holder);
-                let mut goes = false;
-                while let Some(ancestor) = within {
-                    if all.contains(ancestor.id().as_str()) {
-                        goes = true;
-                        break;
-                    }
-                    within = ancestor.parent();
-                }
-                if goes {
+                if goes(holder) {
                     continue;
                 }
                 // A relationship that stays loses the source, or the ACP
@@ -499,6 +503,16 @@ impl Plan {
                     && holder.assertion_declaration() == Some(AssertionDeclaration::Defeated)
                 {
                     return Err(Refusal::Defeated);
+                }
+                // #929: a source is taken out of a relationship that stays
+                // only as W37 takes one out, when W25 would delete it: a
+                // challenge of "A and B support C", a claim about it, a
+                // description of it or a declaration other than asserted is
+                // not carried to "B supports C" unseen.
+                if end == ReferenceEnd::Source
+                    && holder.kind().is_a(AbstractClass::AssertedRelationship)
+                {
+                    keeps_its_meaning(document, holder, &goes)?;
                 }
                 if holder.kind().is_a(AbstractClass::AssertedRelationship)
                     && (end == ReferenceEnd::Source || drawn_acp)
@@ -557,6 +571,43 @@ impl Plan {
             parent,
         })
     }
+}
+
+/// W37's question of `relationship`, which stays and loses a source (#929):
+/// whether what is left says what it said, as W25 asks before deleting a
+/// relationship. What refers to it and `goes` with the removal does not
+/// count.
+///
+/// # Errors
+///
+/// [`Refusal::LineChallenged`] when a challenge that stays targets it, as
+/// W37 says (AF-EDIT-038); [`Refusal::Entangled`] when anything else that
+/// stays refers to it, it has a `metaClaim`, it holds more than its name or
+/// it is declared other than asserted, abstract or cited (AF-EDIT-015).
+fn keeps_its_meaning(
+    document: &Document,
+    relationship: SacmElement<'_>,
+    goes: &dyn Fn(SacmElement<'_>) -> bool,
+) -> Result<(), Refusal> {
+    let referrers: Vec<_> = document
+        .referrers(relationship.id().as_str())
+        .into_iter()
+        .filter(|referrer| !goes(referrer.holder()))
+        .collect();
+    if referrers
+        .iter()
+        .any(|referrer| referrer.end() == ReferenceEnd::Target && referrer.holder().is_counter())
+    {
+        return Err(Refusal::LineChallenged);
+    }
+    if !referrers.is_empty()
+        || !relationship.meta_claims().is_empty()
+        || relationship.children().next().is_some()
+        || !plain(relationship)
+    {
+        return Err(Refusal::Entangled);
+    }
+    Ok(())
 }
 
 /// `nodes`, the nodes a removal of `id` takes, listed from the node chosen

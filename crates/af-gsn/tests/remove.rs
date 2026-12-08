@@ -411,3 +411,135 @@ fn w18_a_premise_whose_line_goes_is_listed_and_goes() {
     );
     assert_eq!(listed(&document, "g"), ["g", "s", "k"]);
 }
+
+/// `g2` and `g3` support `g1` through one inference `i`, with `attributes`
+/// and holding `inner`; `extra` is added to the package.
+fn two_premises(attributes: &str, inner: &str, extra: &str) -> Document {
+    case(&format!(
+        r#"{}{}{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="g2 g3" target="g1"{attributes}><name content="i"/>{inner}</argumentElement>{extra}"#,
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+        element("Claim", "g3", ""),
+    ))
+}
+
+#[test]
+fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
+    // #929: removing `g3` would leave "g2 supports g1" saying what
+    // "g2 and g3 support g1" said. W37 refuses that change; so does W18.
+    let described = r#"<description xmi:id="d"><content><value lang="en" content="Both together"/></content></description>"#;
+    let challenge = [
+        element("Claim", "k", ""),
+        element(
+            "AssertedInference",
+            "ch",
+            r#" source="k" target="i" isCounter="true""#,
+        ),
+    ]
+    .concat();
+    let cases: [(&str, Document, Refusal); 7] = [
+        (
+            "the issue's: assumed, with a description",
+            two_premises(r#" assertionDeclaration="assumed""#, described, ""),
+            Refusal::Entangled,
+        ),
+        (
+            "axiomatic",
+            two_premises(r#" assertionDeclaration="axiomatic""#, "", ""),
+            Refusal::Entangled,
+        ),
+        (
+            "needsSupport",
+            two_premises(r#" assertionDeclaration="needsSupport""#, "", ""),
+            Refusal::Entangled,
+        ),
+        (
+            "a description",
+            two_premises("", described, ""),
+            Refusal::Entangled,
+        ),
+        (
+            "abstract",
+            two_premises(r#" isAbstract="true""#, "", ""),
+            Refusal::Entangled,
+        ),
+        (
+            "challenged",
+            two_premises("", "", &challenge),
+            Refusal::LineChallenged,
+        ),
+        // Refused before #929 too; kept so the two paths stay together.
+        (
+            "a metaClaim the diagram does not draw as an ACP",
+            two_premises(r#" metaClaim="m""#, "", &element("Claim", "m", "")),
+            Refusal::Entangled,
+        ),
+    ];
+    // Every case is asked, so a break check sees each one fail.
+    let mut wrong: Vec<String> = Vec::new();
+    for (name, document, refusal) in cases {
+        let shown = view(&document, "en");
+        let listed = removal(&document, &shown, "g3");
+        if listed != Err(refusal) {
+            wrong.push(format!("{name}: removal {listed:?}"));
+        }
+        let mut changed = document.clone();
+        match remove(&mut changed, &shown, "g3") {
+            Err(AddError::Refused(r)) if r == refusal => {}
+            other => wrong.push(format!("{name}: remove {:?}", other.err())),
+        }
+        let sources: Vec<String> = changed
+            .get("i")
+            .map(|inference| {
+                inference
+                    .sources()
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        if sources != ["g2", "g3"] || !changed.contains("g3") {
+            wrong.push(format!("{name}: changed to {sources:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    // A plain inference loses the premise, as before.
+    let mut document = two_premises("", "", "");
+    assert_eq!(listed(&document, "g3"), ["g3"]);
+    removed(&mut document, "g3");
+    let sources: Vec<String> = document
+        .get("i")
+        .map(|inference| {
+            inference
+                .sources()
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(sources, ["g2"]);
+}
+
+#[test]
+fn w20_a_described_inference_does_not_hold_a_place_unseen() {
+    // #929: as W37 refuses removing the line to a Strategy's last Goal when
+    // its inference is described, W18 refuses removing the Goal: the
+    // description of "g2 supports g1" would describe the placeholder's.
+    let document = case(
+        &[
+            element("Claim", "g1", ""),
+            element("Claim", "g2", ""),
+            element("ArgumentReasoning", "s", ""),
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="g2" target="g1" reasoning="s"><name content="i"/><description xmi:id="d"><content><value lang="en" content="Why"/></content></description></argumentElement>"#.to_owned(),
+        ]
+        .concat(),
+    );
+    let shown = view(&document, "en");
+    assert_eq!(removal(&document, &shown, "g2"), Err(Refusal::Entangled));
+    let mut changed = document.clone();
+    assert!(matches!(
+        remove(&mut changed, &shown, "g2"),
+        Err(AddError::Refused(Refusal::Entangled))
+    ));
+    assert!(changed.contains("g2"));
+}
