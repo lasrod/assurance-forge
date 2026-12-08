@@ -283,6 +283,57 @@ fn an_href_fragment_or_one_precise_location_of_two_is_not_precise_for_ev4() {
 }
 
 #[test]
+fn a_marker_inside_a_locations_path_is_no_word_of_it() {
+    // Issue #925 (V17): Sn1's test is named after a page, and Sn2's file is
+    // page.rs; neither cites a live page, so no EV.8. Sn3's file is named
+    // after a table, and says nowhere where in it: EV.4. Sn4 cites a wiki
+    // by its host, which is read: EV.8. None of their statements holds a
+    // marker.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1">
+      <name content="Sn1"/>
+      <description xmi:id="d1"><content><value lang="en" content="The test that reads every Tauri command and the types of its parameters, and refuses a path among them."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R2">
+      <name content="Sn2"/>
+      <description xmi:id="d2"><content><value lang="en" content="The export tests."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3" referencedArtifactElement="R3">
+      <name content="Sn3"/>
+      <description xmi:id="d3"><content><value lang="en" content="The contract tests."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4" referencedArtifactElement="R4">
+      <name content="Sn4"/>
+      <description xmi:id="d4"><content><value lang="en" content="The braking verification, section 2."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Test"/><location xmi:id="l1"><value lang="en" content="crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Tests"/><location xmi:id="l2"><value lang="en" content="crates/af-export/tests/page.rs#L12"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R3"><name content="Tests"/><location xmi:id="l3"><value lang="en" content="crates/x/tests/contract_table.rs"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R4"><name content="Plan"/><location xmi:id="l4"><value lang="en" content="https://wiki.example.org/braking"/></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    assert_eq!(
+        candidates(&document),
+        [
+            (
+                "check-evidence-citation-precision".to_owned(),
+                "Sn3".to_owned()
+            ),
+            ("check-evidence-state-fixed".to_owned(), "Sn4".to_owned()),
+        ]
+    );
+}
+
+#[test]
 fn mx20_no_pre_check_runs_at_an_away_element_but_the_cited_module_is_checked() {
     // An away element has no role (MX20), so no pre-check: what it cites is
     // checked where it is.

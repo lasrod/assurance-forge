@@ -4,13 +4,11 @@
 // declares it; a token no term declares offers Declare, a parameter no text
 // uses offers Remove, and the Problems panel says both with the same
 // repairs. The Glossary marks a parameter as one. Screenshots of each, in
-// English and Japanese, go to the worktree's test-results/t3-screens.
+// English and Japanese, go to each test's folder under ui/test-results/.
 
-import { mkdirSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const PATTERN_FILE = 'pattern-file.sacm.xmi';
-const SCREENS = '../test-results/t3-screens';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -52,8 +50,7 @@ async function statement(page: Page, text: string, tab = 'Element Properties') {
 
 async function screenshot(page: Page, name: string, browserName: string) {
   if (browserName !== 'chromium') return;
-  mkdirSync(SCREENS, { recursive: true });
-  await page.screenshot({ path: `${SCREENS}/${name}.png` });
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
 
 test('Pattern Properties lists the parameters, declares a token, sets its definition and removes it when unused', async ({ page, browserName }) => {

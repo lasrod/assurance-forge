@@ -94,7 +94,7 @@ test('a contract module is made between two modules, given away elements, emptie
   const made = await shown(page);
   expect(made).not.toBeNull();
   expect((await hook(page)).diagram!.diagram.nodes).toHaveLength(0);
-  await page.screenshot({ path: 'test-results/contract-module-made.png' });
+  await page.screenshot({ path: test.info().outputPath('contract-module-made.png') });
   // No Goal is built there: Edit ▸ Use pattern… is unavailable, and says why.
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   const usePattern = page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Use pattern…' });
@@ -148,7 +148,7 @@ test('a contract module is made between two modules, given away elements, emptie
   ]);
   const edges = (await hook(page)).diagram!.diagram.edges.map((edge) => edge.kind).sort();
   expect(edges).toEqual(['inContextOf', 'supportedBy']);
-  await page.screenshot({ path: 'test-results/contract-module-away.png' });
+  await page.screenshot({ path: test.info().outputPath('contract-module-away.png') });
 
   // While it holds them, it cannot be removed, and says why.
   await contract.click({ button: 'right' });
@@ -195,7 +195,7 @@ test('a module without an interface is unavailable in the dialog and says why', 
   const why = 'This module has no interface: make one of its elements public first.';
   await expect(page.getByRole('tooltip').filter({ hasText: why })).toBeVisible();
   await expect(steering).toHaveAccessibleDescription(why);
-  await page.screenshot({ path: 'test-results/contract-module-unavailable.png' });
+  await page.screenshot({ path: test.info().outputPath('contract-module-unavailable.png') });
 });
 
 test('a contract module is made in Japanese', async ({ page }) => {

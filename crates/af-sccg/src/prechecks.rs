@@ -303,7 +303,7 @@ impl EvidenceItem {
                 }
             }
         }
-        texts.extend(locations.iter().cloned());
+        texts.extend(locations.iter().map(|location| location_prose(location)));
         Self {
             text: texts.join("\n"),
             cites,
@@ -367,8 +367,52 @@ fn points_within(location: &str) -> bool {
     path && !fragment.is_empty() && !fragment.contains(char::is_whitespace) && !viewing
 }
 
+/// What of a location is read for the markers, as prose (V17, issue #925):
+/// each of its parts between spaces, but a path or a URL, which names a
+/// file or a page and says nothing in words. A path's segments, a file's
+/// name and a fragment are not read: `tests/page.rs` names no live page,
+/// nor `commands.rs#no_command_takes_a_path_from_the_page`, and
+/// `contract_table.rs` cites no table. Only a URL's host is read, a name
+/// its owner gave the server (`wiki.example.org`). A part left out keeps
+/// the words on either side of it apart.
+fn location_prose(location: &str) -> String {
+    location
+        .split_whitespace()
+        .map(|part| {
+            if names_a_path(part) {
+                format!("\n{}\n", host(part).unwrap_or_default())
+            } else {
+                part.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Whether a part of a location with no space in it is a path or a URL: it
+/// holds a separator or a fragment, or is a file's name with an extension.
+fn names_a_path(part: &str) -> bool {
+    part.contains(['/', '\\', '#'])
+        || part.rsplit_once('.').is_some_and(|(name, extension)| {
+            !name.is_empty()
+                && !extension.is_empty()
+                && extension.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
+/// A URL's host: after `scheme://`, before the path, query or fragment,
+/// without user information or port.
+fn host(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    Some(host.split(':').next().unwrap_or_default())
+}
+
 /// Whether `text` (lower case) holds any of `terms` as a word or words: not
-/// inside a longer word.
+/// inside a longer word, nor an identifier's part (`_` joins its words).
 fn any(text: &str, terms: &[String]) -> bool {
     terms.iter().any(|term| contains_word(text, term))
 }
@@ -377,16 +421,17 @@ fn contains_word(text: &str, term: &str) -> bool {
     if term.is_empty() {
         return false;
     }
+    let joins = |c: char| c.is_alphanumeric() || c == '_';
     text.match_indices(term).any(|(at, _)| {
         let before = text[..at].chars().next_back();
         let after = text[at + term.len()..].chars().next();
-        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
+        !before.is_some_and(joins) && !after.is_some_and(joins)
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{contains_word, points_within};
+    use super::{contains_word, location_prose, points_within};
 
     #[test]
     fn a_marker_is_found_as_a_word_not_inside_one() {
@@ -396,6 +441,52 @@ mod tests {
         assert!(!contains_word("the review record", "rev"));
         assert!(!contains_word("currently", "current"));
         assert!(contains_word("section 6.3", "section"));
+        assert!(contains_word("the team-wiki", "wiki"));
+        assert!(!contains_word("from_the_page", "page"));
+        assert!(!contains_word("contract_table", "table"));
+        assert!(!contains_word("page_count", "page"));
+    }
+
+    #[test]
+    fn a_location_is_read_as_prose_but_its_paths() {
+        let words = |location: &str| {
+            let prose = location_prose(location);
+            [
+                "page",
+                "table",
+                "wiki",
+                "confluence",
+                "section",
+                "main branch",
+            ]
+            .into_iter()
+            .filter(|term| contains_word(&prose, term))
+            .collect::<Vec<_>>()
+        };
+        let none: [&str; 0] = [];
+        // Issue #925: a path's segments, a file's name and a fragment.
+        assert_eq!(
+            words("crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"),
+            none
+        );
+        assert_eq!(words("crates/af-export/tests/page.rs"), none);
+        assert_eq!(words("crates/x/tests/contract-table.rs"), none);
+        assert_eq!(words(r"C:\reports\page\table.pdf"), none);
+        assert_eq!(words("table.pdf"), none);
+        assert_eq!(words("https://example.org/wiki/page#section-2"), none);
+        // A URL's host, and prose beside a path.
+        assert_eq!(
+            words("https://user@wiki.example.org:8443/confluence/braking"),
+            ["wiki"]
+        );
+        assert_eq!(
+            words("Validation report VR-04, section 6.3, table 12"),
+            ["table", "section"]
+        );
+        assert_eq!(words("My reports/vr-04.pdf page 3"), ["page"]);
+        // A path left out does not join the words on either side of it.
+        assert_eq!(words("main reports/x.pdf branch"), none);
+        assert_eq!(words("main https://branch.example.org/ head"), none);
     }
 
     #[test]

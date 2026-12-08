@@ -68,7 +68,7 @@ test('references are drawn with their tabs; a module reference opens its module,
   expect(drawn('ref_contract').shape.type).toBe('contractReference');
   expect(drawn('ref_braking').opensModule).toBe('pkg_braking');
   expect(drawn('ref_contract').opensModule).toBe('contract_brakes');
-  await page.screenshot({ path: 'test-results/references-drawn.png' });
+  await page.screenshot({ path: test.info().outputPath('references-drawn.png') });
 
   // Selected: its module, its identifier the module's and read-only.
   let point = await pointOf(page, 'ref_contract', centre);
@@ -133,7 +133,7 @@ test('a module reference is added under a goal in support, its module chosen, an
   const join = dialog(page).getByTestId('reference-join');
   await expect(join.getByRole('radio', { name: 'In support' })).toBeChecked();
   await expect(join.getByRole('radio', { name: 'As context' })).toBeEnabled();
-  await page.screenshot({ path: 'test-results/references-dialog.png' });
+  await page.screenshot({ path: test.info().outputPath('references-dialog.png') });
   await dialog(page).getByTestId('reference-confirm').click();
   await expect(dialog(page)).toBeHidden();
   await expect(status(page)).toHaveText('Module Reference Steering added.');

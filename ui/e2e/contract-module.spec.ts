@@ -69,7 +69,7 @@ test('a contract module opens from its Case Explorer row, drawn as away elements
     'away_required>away_assumption:inContextOf',
     'away_required>away_provided:supportedBy',
   ]);
-  await page.screenshot({ path: 'test-results/contract-module.png' });
+  await page.screenshot({ path: test.info().outputPath('contract-module.png') });
 
   // New Module from its row goes beside an argument package, not into it.
   await contract.click({ button: 'right' });
