@@ -182,13 +182,15 @@ step ends with `owasp.md` brought up to date.
       twelve open alerts triaged in `owasp.md` (CodeQL alert 9 fixed; the
       Scorecard alerts to SR9, #897 and #865; none dismissed); #896 opened
       and the cargo-deny job's step "chrono is in no build (SD8)" added,
+      SD8's command with `--all-features` (as `deny.toml`'s graph), so
+      that no feature of the workspace's crates brings it in unseen,
       seen failing with rmcp's `chrono` feature turned on in af-mcp (and
       `Cargo.lock` updated to match), where `cargo deny check` alone
       passes, and passing without it; `owasp.md` and #694 say which checks
       the ruleset requires; SECURITY.md states SD22's time frames.
       **Left, for the user:** the first full nightly run with the agent and
       ZAP steps, recorded with the summary's agent and zap rows.
-- [x] **SR2. #693.** Being fixed now. *Checked:* its test in
+- [x] **SR2. #693.** *Checked:* its test in
       `crates/af-mcp/tests/stdio.rs`, seen failing with the fix removed;
       `cargo test -p af-mcp`.
       **Built in #728** (`141714ab`, 5 December 2026): beside
@@ -248,7 +250,7 @@ step ends with `owasp.md` brought up to date.
       (CI cannot: DATUM); osv-scanner with the four ignores gone; Scorecard's
       Vulnerabilities alert closed on the next run on `main`.
       *Built in #823:* vitest 4.1.12, 546 unit tests before and after, the
-      four ignores gone; Scorecard's alert still to close.
+      four ignores gone.
       **Checked on `main`** on 8 December 2026 (`927efc60`): `ui/package.json`
       pins vitest `^4.1.12` and `ui/pnpm-lock.yaml` holds no tinypool;
       `osv-scanner.toml` names none of the four; the Security workflow,

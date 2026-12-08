@@ -11,7 +11,7 @@
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0543"
 ignoreUntil = 2027-03-31
-reason = "chrono unmaintained: in Cargo.lock as an optional dependency no crate enables; af-mcp leaves rmcp's chrono out on purpose. Held by the cargo-deny job's step 'chrono is in no build (SD8)', which fails if cargo tree -i chrono --target all -e all prints anything. #896"
+reason = "chrono unmaintained: in Cargo.lock as an optional dependency no crate enables; af-mcp leaves rmcp's chrono out on purpose. Held by the cargo-deny job's step 'chrono is in no build (SD8)', which fails if cargo tree -i chrono --target all -e all --all-features prints anything. #896"
 
 # Also RUSTSEC-2024-0429: osv-scanner matches an advisory's aliases.
 [[IgnoredVulns]]

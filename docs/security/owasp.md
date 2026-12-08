@@ -150,7 +150,7 @@ the rules in `CLAUDE.md`.
 
 | Check | What it finds | Where |
 |---|---|---|
-| **cargo-deny** (`deny.toml`) | RustSec advisories (vulnerable, unsound, yanked, unmaintained direct dependencies); licences not allowed; crates from anywhere but crates.io. A step of the same job fails if `chrono`, unmaintained and kept out on purpose, enters any build of the workspace (`cargo tree -i chrono --target all -e all`; SD8, #896) | CI, every change and weekly |
+| **cargo-deny** (`deny.toml`) | RustSec advisories (vulnerable, unsound, yanked, unmaintained direct dependencies); licences not allowed; crates from anywhere but crates.io. A step of the same job fails if `chrono`, unmaintained and kept out on purpose, enters any build of the workspace (`cargo tree -i chrono --target all -e all --all-features`; SD8, #896) | CI, every change and weekly |
 | **osv-scanner** (`osv-scanner.toml`) | Known vulnerabilities in `Cargo.lock`, `ui/pnpm-lock.yaml` and `ui/website/pnpm-lock.yaml` (the website's files' build, X6), from osv.dev; results in code scanning | CI, every change and weekly |
 | **gitleaks** (`.gitleaksignore`) | Secrets anywhere in the history of every branch | CI, every change and weekly |
 | **CodeQL** (`security-extended`) | Rust and TypeScript, without a build | CI, every change and weekly; results in code scanning |

@@ -49,6 +49,8 @@ jobs:
       # chrono, unmaintained (RUSTSEC-2026-0543, #896), is in Cargo.lock only
       # as rmcp's optional dependency, which af-mcp leaves out: no build of
       # the workspace may enable it (SD8 of docs/roadmap/security-1-0.md).
+      # SD8's command, with every feature on, as deny.toml's graph is: so a
+      # feature such as af-desktop's custom-protocol cannot bring it in unseen.
       # cargo tree prints the crates that bring it in, and nothing (a warning
       # on stderr) when none does; chrono gone from Cargo.lock passes too.
       - name: chrono is in no build (SD8)
@@ -57,7 +59,7 @@ jobs:
         run: |
           err=$(mktemp)
           code=0
-          tree=$(cargo tree --locked -i chrono --target all -e all 2> "$err") || code=$?
+          tree=$(cargo tree --locked -i chrono --target all -e all --all-features 2> "$err") || code=$?
           if [ "$code" -ne 0 ]; then
             if grep -q 'did not match any packages' "$err"; then
               echo "chrono is not in Cargo.lock"
