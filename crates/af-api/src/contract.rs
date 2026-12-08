@@ -1536,6 +1536,8 @@ pub struct Removal {
     /// `ACP2[Confidence]`, other than descriptions, which `nodes` lists.
     pub acps: Vec<String>,
     /// Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`,
+    /// `AF-EDIT-038` when a line that would lose it as a premise is
+    /// challenged, `AF-EDIT-116` when that line is defeated,
     /// `AF-EDIT-068` when away elements cite what it would delete, or
     /// `AF-EDIT-005` when a Strategy kept has no package to hold the place
     /// of its next Goal), or null when it can. The frontend words it.
@@ -1550,6 +1552,10 @@ pub struct Removal {
     /// nothing by those citations, goes too, so they share everything
     /// again (MX16), by their module identifiers.
     pub shared_again: Vec<String>,
+    /// The lines that stay, losing a premise, and keep their description,
+    /// which may still speak of what went (W18, #929): by the identifier of
+    /// the node each supports, in document order.
+    pub described: Vec<String>,
 }
 
 /// A citation in an interface that a removal takes with the node it

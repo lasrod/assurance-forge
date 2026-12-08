@@ -139,7 +139,7 @@ type Said =
    * that went with it, and the modules whose interface went too, which share
    * all their elements again (MX16).
    */
-  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[] }
+  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null }
   /** A node given another parent: the identifiers of both. */
@@ -1314,6 +1314,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           // identifiers of what they published.
           publications: shownRemoval.publications.map((publication) => publication.identifier),
           sharedAgain: shownRemoval.sharedAgain,
+          // The lines that lost it as a premise and keep their description
+          // (W18, #929), by the node each supports.
+          described: shownRemoval.described,
         },
       );
     },

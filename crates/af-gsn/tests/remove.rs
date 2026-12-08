@@ -437,7 +437,7 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         ),
     ]
     .concat();
-    let cases: [(&str, Document, Refusal); 7] = [
+    let cases: [(&str, Document, Refusal); 6] = [
         (
             "the issue's: assumed, with a description",
             two_premises(r#" assertionDeclaration="assumed""#, described, ""),
@@ -451,11 +451,6 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         (
             "needsSupport",
             two_premises(r#" assertionDeclaration="needsSupport""#, "", ""),
-            Refusal::Entangled,
-        ),
-        (
-            "a description",
-            two_premises("", described, ""),
             Refusal::Entangled,
         ),
         (
@@ -503,12 +498,68 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    // A plain inference loses the premise, as before.
-    let mut document = two_premises("", "", "");
-    assert_eq!(listed(&document, "g3"), ["g3"]);
-    removed(&mut document, "g3");
+    // A plain inference loses the premise, as before; so does a described
+    // one, which keeps its description (W25), and the removal says so.
+    // A challenge that goes with the removal, here one whose only source is
+    // the premise removed, does not refuse it.
+    let going_challenge = element(
+        "AssertedInference",
+        "ch",
+        r#" source="g3" target="i" isCounter="true""#,
+    );
+    for (name, mut document, described) in [
+        ("plain", two_premises("", "", ""), Vec::<String>::new()),
+        (
+            "described",
+            two_premises("", described, ""),
+            vec!["i".to_owned()],
+        ),
+        (
+            "its challenge goes too",
+            two_premises("", "", &going_challenge),
+            Vec::new(),
+        ),
+    ] {
+        let shown = view(&document, "en");
+        let listed = removal(&document, &shown, "g3")
+            .unwrap_or_else(|refusal| panic!("{name}: refused {refusal:?}"));
+        assert_eq!(listed.described, described, "{name}");
+        removed(&mut document, "g3");
+        let sources: Vec<String> = document
+            .get("i")
+            .map(|inference| {
+                inference
+                    .sources()
+                    .iter()
+                    .map(|id| id.as_str().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert_eq!(sources, ["g2"], "{name}");
+        assert_eq!(
+            document
+                .get("i")
+                .is_some_and(|inference| inference.descriptions().next().is_some()),
+            !described.is_empty(),
+            "{name}: the description stays"
+        );
+        assert!(!document.contains("ch"), "{name}");
+    }
+}
+
+#[test]
+fn w18_a_goal_under_a_described_inference_of_a_real_file_is_removed() {
+    // #929's review: every inference of the Open Autonomy Safety Case holds
+    // a description naming its premises. Removing one premise keeps it and
+    // lists it, rather than refusing the removal.
+    let mut document = sample("open-autonomy-safety-case.updated.v2.sacm.xmi");
+    let shown = view(&document, "en");
+    let listed =
+        removal(&document, &shown, "G5").unwrap_or_else(|refusal| panic!("refused {refusal:?}"));
+    assert_eq!(listed.described, ["AI_TopLevel"]);
+    remove(&mut document, &shown, "G5").unwrap_or_else(|error| panic!("{error:?}"));
     let sources: Vec<String> = document
-        .get("i")
+        .get("AI_TopLevel")
         .map(|inference| {
             inference
                 .sources()
@@ -517,14 +568,14 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
                 .collect()
         })
         .unwrap_or_default();
-    assert_eq!(sources, ["g2"]);
+    assert_eq!(sources, ["G3", "G4"]);
 }
 
 #[test]
-fn w20_a_described_inference_does_not_hold_a_place_unseen() {
-    // #929: as W37 refuses removing the line to a Strategy's last Goal when
-    // its inference is described, W18 refuses removing the Goal: the
-    // description of "g2 supports g1" would describe the placeholder's.
+fn w20_a_described_inference_holds_a_place_and_says_so() {
+    // #929: the description of "g2 supports g1 through s" stays with the
+    // inference that holds the place of the next Goal, and the removal
+    // lists it.
     let document = case(
         &[
             element("Claim", "g1", ""),
@@ -535,11 +586,10 @@ fn w20_a_described_inference_does_not_hold_a_place_unseen() {
         .concat(),
     );
     let shown = view(&document, "en");
-    assert_eq!(removal(&document, &shown, "g2"), Err(Refusal::Entangled));
+    let listed =
+        removal(&document, &shown, "g2").unwrap_or_else(|refusal| panic!("refused {refusal:?}"));
+    assert_eq!(listed.described, ["i"]);
     let mut changed = document.clone();
-    assert!(matches!(
-        remove(&mut changed, &shown, "g2"),
-        Err(AddError::Refused(Refusal::Entangled))
-    ));
-    assert!(changed.contains("g2"));
+    remove(&mut changed, &shown, "g2").unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(!changed.contains("g2") && changed.contains("i"));
 }

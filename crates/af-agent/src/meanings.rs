@@ -558,7 +558,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-015",
-        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed.",
+        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal is also refused when a line it would take a premise out of is declared other than asserted (assumed, axiomatic, needsSupport), abstract or cited: that declaration is not carried to fewer premises unseen.",
+    ),
+    (
+        "AF-EDIT-038",
+        "The line is challenged: it is not removed on its own, nor is a node that is one of its several premises, since a challenge of \"A and B support C\" is not one of \"B supports C\". Remove or move the challenge first.",
     ),
     (
         "AF-EDIT-016",
