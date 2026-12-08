@@ -27,10 +27,38 @@ rather than contractual:
 |---|---|
 | Acknowledgement of your report | within 7 days |
 | Initial assessment | within 14 days |
-| Fix or documented mitigation for an accepted issue | depends on severity and complexity |
+| Fix or documented mitigation for an accepted issue | by its severity, below |
 
 You will be credited in the advisory and the release notes unless you ask not to
 be. If a report is declined, you will be told why.
+
+## Remediation time frames
+
+How soon a vulnerability is fixed, counted from when it is known: reported
+here, published in an advisory, or found by the project's own checks. These
+apply to what ships (the desktop application, the web application and
+`af-mcp`), whether the vulnerability is in Assurance Forge's own code or in a
+dependency it ships.
+
+| Severity | Fixed within |
+|---|---|
+| Critical | 14 days |
+| High | 30 days |
+| Medium | 90 days |
+| Low | the next release |
+| An unmaintained dependency, with no known vulnerability | replaced within 6 months, or accepted in writing |
+
+Severity is the advisory's own (GHSA or CVSS), or CodeQL's
+`security-severity` for a finding in the code; an unmaintained dependency with
+no known vulnerability is not high. What cannot be fixed in its time, such as
+a vulnerability waiting on an upstream release, is accepted in writing in the
+release's security statement, with its reach, its issue and when it is looked
+at again. Dependencies used only to develop and test Assurance Forge, which do
+not ship, are updated on a best-effort basis.
+
+These are the project's own targets, decided on 5 December 2026 (SD22 of
+[Security for 1.0](docs/roadmap/security-1-0.md#sd22-remediation-time-frames)),
+and like the response times above they are best-effort, not contractual.
 
 ## Supported versions
 

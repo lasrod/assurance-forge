@@ -13,8 +13,9 @@ so SD18 and SD19 take their "once DATUM is public" answers. The user also decide
 scope, hosted well before the release
 ([decided by the user](#decided-by-the-user)). Every decision is now made:
 each below is marked **settled** (by a standard, an earlier decision or the
-code) or **decided** (by the user, on the date given). None of the steps
-is built.
+code) or **decided** (by the user, on the date given). SR2, SR7 and SR8
+are built, and SR1 but for its first full nightly run, which waits on the
+user.
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
 `2bdab3d8`. It builds on [OWASP: the plan and the self-assessment](../security/owasp.md)
@@ -105,13 +106,13 @@ the repository's code scanning alerts.
 
 | Finding | Reach | For 1.0 | Step |
 |---|---|---|---|
-| #693: af-mcp can write a review report outside the allowed folders through a link | af-mcp on a file; hardening of MF3, not an exploitable vulnerability under SECURITY.md | Being fixed now: merged, with its test beside `a_path_out_of_the_allowed_folders_is_refused` | SR2 |
+| #693: af-mcp can write a review report outside the allowed folders through a link | af-mcp on a file; hardening of MF3, not an exploitable vulnerability under SECURITY.md | Done in #728 (SR2), with its tests beside `a_path_out_of_the_allowed_folders_is_refused` | SR2 |
 | #687: `rustybuzz` (RUSTSEC-2026-0206) and `ttf-parser` (RUSTSEC-2026-0192) unmaintained | `af-layout`, every diagram; fonts the application ships, no known vulnerability | Done in #833 (SR7): moved to `harfrust`; the ignore removed from `deny.toml` and both from `osv-scanner.toml` | SR7 |
-| #688: vitest 3, `@vitest/mocker`, tinypool (four GHSA advisories) | Development only: none is in `ui/dist` | vitest 4; the four ignores removed. Also Scorecard's one Vulnerabilities alert. Done in #823 (vitest 4.1.12, no tinypool); the Scorecard alert closes on its next run on `main` | SR8 |
+| #688: vitest 3, `@vitest/mocker`, tinypool (four GHSA advisories) | Development only: none is in `ui/dist` | vitest 4; the four ignores removed. Also Scorecard's one Vulnerabilities alert. Done in #823 (vitest 4.1.12, no tinypool); the Scorecard alert (5) closed on 7 December 2026 | SR8 |
 | #690: `glib` 0.18 unsound (RUSTSEC-2024-0429), `proc-macro-error` unmaintained (RUSTSEC-2024-0370) | The Linux desktop only, through Tauri's GTK 3; upstream | Cannot be fixed here. Whether Tauri, wry or tao reach `VariantStrIter` is checked in their sources; then accepted for 1.0 in the release statement ([SD9](#decisions)) | SR15 |
-| RUSTSEC-2026-0543: `chrono` unmaintained, ignored in `osv-scanner.toml` **without an issue** | None: in `Cargo.lock` as an optional dependency no crate enables (`cargo tree -i chrono --target all -e all` prints nothing) | An issue opened, as every other exception has, and a check that fails if `chrono` enters the build ([SD8](#decisions)) | SR1 |
-| CodeQL alert 9, `js/incomplete-sanitization` (high), `ui/scripts/verify.mjs` line 46, open since 3 December 2026, no issue | A development script; not in what ships | Fixed (it escapes no backslash), or dismissed with its reason | SR1 |
-| Scorecard alerts: Branch-Protection, Code-Review, CII-Best-Practices, Fuzzing, Pinned-Dependencies (`pip install` in `ci.yml` and `docs-pages.yml`) | How the repository is run | Fuzzing is cleared by SR9 and Vulnerabilities by SR8; the rest are Priority 2 ("OpenSSF Scorecard improvements"), each recorded with why in SR1 | SR1 |
+| RUSTSEC-2026-0543: `chrono` unmaintained, ignored in `osv-scanner.toml` **without an issue** | None: in `Cargo.lock` as an optional dependency no crate enables (`cargo tree -i chrono --target all -e all` prints nothing) | An issue opened, as every other exception has, and a check that fails if `chrono` enters the build ([SD8](#decisions)). Done in SR1: #896, and the cargo-deny job's step "chrono is in no build (SD8)", which the exception's reason names | SR1 |
+| CodeQL alert 9, `js/incomplete-sanitization` (high), `ui/scripts/verify.mjs` line 46, open since 3 December 2026, no issue | A development script; not in what ships | Fixed (it escapes no backslash), or dismissed with its reason. Fixed in SR1: the backslashes before a quote, and before the closing quote, are doubled | SR1 |
+| Scorecard alerts: Branch-Protection, Code-Review, CII-Best-Practices, Fuzzing, Pinned-Dependencies (`pip install` in `ci.yml` and `docs-pages.yml`) | How the repository is run | Fuzzing is cleared by SR9 and Vulnerabilities by SR8; the rest are Priority 2 ("OpenSSF Scorecard improvements"), each recorded with why in SR1. Done in SR1, in `owasp.md`'s triage: Branch-Protection, Code-Review, CII-Best-Practices and the two `pip install` alerts in #897 (after 1.0); Pinned-Dependencies in `website-kit.yml` (alerts 31 to 35, since 7 December 2026) in #865 | SR1 |
 
 **Every exception lapses on 2027-03-31.** The three entries left in
 `osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`;
@@ -126,7 +127,7 @@ release statement (SD7).
 |---|---|---|
 | RUSTSEC-2026-0206 `rustybuzz` | `deny.toml`, `osv-scanner.toml` | #687, SR7: removed in #833 |
 | RUSTSEC-2026-0192 `ttf-parser` | `osv-scanner.toml` | #687, SR7: removed in #833 |
-| RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1 |
+| RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1: #896 and the check; the exception stays, its reason naming them |
 | GHSA-wrw7-89jp-8q8g (RUSTSEC-2024-0429) `glib` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
 | RUSTSEC-2024-0370 `proc-macro-error` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
 | GHSA-82fw-gwwq-j7x9, GHSA-qxg6-89mg-rqv8 `vitest`, `@vitest/mocker` | `osv-scanner.toml` | #688, SR8: removed in #823 |
@@ -177,9 +178,30 @@ step ends with `owasp.md` brought up to date.
       *Checked:* code scanning lists no alert without an issue or a reason;
       the cargo-deny job fails on a branch that enables `chrono` and passes
       without it; the nightly summary's agent and zap rows.
-- [ ] **SR2. #693.** Being fixed now. *Checked:* its test in
+      **Built** on 8 December 2026 but for the nightly run: code scanning's
+      twelve open alerts triaged in `owasp.md` (CodeQL alert 9 fixed; the
+      Scorecard alerts to SR9, #897 and #865; none dismissed); #896 opened
+      and the cargo-deny job's step "chrono is in no build (SD8)" added,
+      seen failing with rmcp's `chrono` feature turned on in af-mcp (and
+      `Cargo.lock` updated to match), where `cargo deny check` alone
+      passes, and passing without it; `owasp.md` and #694 say which checks
+      the ruleset requires; SECURITY.md states SD22's time frames.
+      **Left, for the user:** the first full nightly run with the agent and
+      ZAP steps, recorded with the summary's agent and zap rows.
+- [x] **SR2. #693.** Being fixed now. *Checked:* its test in
       `crates/af-mcp/tests/stdio.rs`, seen failing with the fix removed;
       `cargo test -p af-mcp`.
+      **Built in #728** (`141714ab`, 5 December 2026): beside
+      `a_path_out_of_the_allowed_folders_is_refused`, the tests
+      `a_case_linked_from_outside_has_no_report_there`,
+      `a_report_is_not_written_through_a_folder_linked_out` and
+      `a_report_that_is_a_link_refuses_the_case`, all three seen failing
+      with the fix to `crates/af-mcp/src/lib.rs` taken back (the pull
+      request records the break check), and in af-files
+      `a_link_is_replaced_not_written_through`. **Checked on `main`** on
+      8 December 2026 (`927efc60`): `cargo test -p af-mcp` passed on
+      Windows, those four among them, none skipped for want of the right
+      to make a link.
 - [ ] **SR3. The security architecture and the threat model** (item 1,
       SD5). Written before the remaining code steps, so that anything it
       finds joins them. *Checked:* `mkdocs build --strict`; every
@@ -222,11 +244,17 @@ step ends with `owasp.md` brought up to date.
       widths; the gallery's SVGs are byte for byte the same with either set
       of faces. A layout's shaping is faster (the faces are read once, not
       at every layout). Built in #833.
-- [ ] **SR8. #688, vitest 4.** *Checked:* `pnpm --dir ui check` locally
+- [x] **SR8. #688, vitest 4.** *Checked:* `pnpm --dir ui check` locally
       (CI cannot: DATUM); osv-scanner with the four ignores gone; Scorecard's
       Vulnerabilities alert closed on the next run on `main`.
       *Built in #823:* vitest 4.1.12, 546 unit tests before and after, the
       four ignores gone; Scorecard's alert still to close.
+      **Checked on `main`** on 8 December 2026 (`927efc60`): `ui/package.json`
+      pins vitest `^4.1.12` and `ui/pnpm-lock.yaml` holds no tinypool;
+      `osv-scanner.toml` names none of the four; the Security workflow,
+      osv-scanner among its jobs, passed on `main` at that commit; Scorecard's
+      Vulnerabilities alert (5) is fixed, since 7 December 2026;
+      `pnpm --dir ui check` passed locally (633 unit tests).
 - [ ] **SR9. Fuzzing** (SD12). *Checked:* the weekly job run once by
       `workflow_dispatch` on the branch; each target finds nothing in its
       time or what it finds becomes a test and a fix; Scorecard's Fuzzing
