@@ -106,6 +106,7 @@ const en: Words = {
   'SACM-REF-001': 'A reference names no element of the file.',
   'SACM-REF-002': 'A reference names an element of the wrong kind.',
   'SACM-REF-003': 'A reference names content the file keeps but this version does not read, so it is not checked.',
+  'SACM-SEC-004': 'The file has more findings than are listed: libSACM’s check stopped at its limit on what it lists.',
   'SACM-XMI-004': 'An element has no id: it is given one, which a save writes.',
 };
 
@@ -202,6 +203,7 @@ const ja: Words = {
   'SACM-REF-001': '参照がファイル内のどの要素も指していません。',
   'SACM-REF-002': '参照が種類の異なる要素を指しています。',
   'SACM-REF-003': '参照が、ファイルには残っているがこのバージョンでは読めない内容を指しているため、確認していません。',
+  'SACM-SEC-004': 'ファイルには一覧にない指摘もあります。libSACM の確認が一覧の上限で止まりました。',
   'SACM-XMI-004': 'ID のない要素があります。ID を付けて読み込み、保存時に書き出します。',
 };
 

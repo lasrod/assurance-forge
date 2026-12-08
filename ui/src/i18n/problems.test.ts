@@ -112,6 +112,21 @@ describe('problem words', () => {
     expect(wordProblem(unknown, 'ja')).toBe('libSACM がファイルについて指摘しました。');
   });
 
+  it('says that libSACM’s check stopped at its limit, with the limit, not that it found something', () => {
+    // sacm 0.6.0 (LIB-SEC-012): validation stops at 64 MiB of findings and ends with one SACM-SEC-004 Error.
+    const cut = problem({
+      code: 'SACM-SEC-004',
+      source: 'sacm',
+      severity: 'error',
+      template: 'SACM-SEC-004/findings-left-out',
+      arguments: [{ name: 'max', value: { type: 'count', value: 67108864 } }],
+    });
+    expect(wordProblem(cut, 'en')).toBe(
+      'The file has more findings than are listed: libSACM’s check stopped at its limit on what it lists. (max: 67108864)',
+    );
+    expect(wordProblem(cut, 'ja')).toBe('ファイルには一覧にない指摘もあります。libSACM の確認が一覧の上限で止まりました。 (max: 67108864)');
+  });
+
   it('names the end that cannot be placed, and words several Strategies in the plural', () => {
     const end = problem({
       code: 'AF-VIEW-009',

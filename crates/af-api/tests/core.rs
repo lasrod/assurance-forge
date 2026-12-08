@@ -309,6 +309,54 @@ fn a_case_over_the_node_limit_is_refused() {
         panic!("a file of a million and one nodes was read");
     };
     assert_eq!(refusal.code, "SACM-SEC-003", "{refusal:?}");
+    assert_eq!(refusal.template, "SACM-SEC-003/nodes", "{refusal:?}");
+}
+
+#[test]
+fn a_case_whose_read_keeps_too_many_diagnostics_is_refused() {
+    // GP2, sacm 0.6.0 (LIB-SEC-022): a read counts 160 bytes and its text
+    // for each diagnostic it keeps, against the same 32 MiB as the file, so
+    // it keeps at most 209,715. A file far under the size cap whose read
+    // would keep more is refused, and nothing is open after it. Each
+    // preserved `<x/>` keeps one diagnostic (SACM-XMI-003, read strictly).
+    let open = |count: usize| {
+        let mut text = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{CASE_OPEN}");
+        text.push_str(&"<x/>".repeat(count));
+        text.push_str("</sacm:AssuranceCasePackage>");
+        assert!(text.len() < 1024 * 1024, "far under the size cap");
+        let mut core = core("en");
+        let read = core.open(text.as_bytes());
+        (read, core.counts().is_some())
+    };
+    let (read, open_after) = open(1_000);
+    assert!(matches!(read, OpenResult::Opened { .. }), "{read:?}");
+    assert!(open_after);
+    let (read, open_after) = open(220_000);
+    let OpenResult::Refused(refusal) = &read else {
+        panic!("a file whose read keeps 220,000 diagnostics was read");
+    };
+    assert_eq!(refusal.code, "SACM-SEC-003", "{refusal:?}");
+    assert_eq!(refusal.template, "SACM-SEC-003/kept-text", "{refusal:?}");
+    assert!(!open_after, "nothing open after it");
+}
+
+#[test]
+fn a_file_rooted_in_emfs_xmi_namespace_is_refused_as_holding_no_package() {
+    // sacm 0.6.0 (SACM23-XMI-033): a document element in EMF's XMI
+    // namespace other than `XMI` holds no SACM package, which libSACM now
+    // says in a template of its own. The code is the same, so the
+    // interface and an agent word it as before.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<xmi:Documentation xmlns:xmi="http://www.omg.org/XMI" xmlns:sacm="http://www.omg.org/spec/SACM/20220301"/>"#;
+    let OpenResult::Refused(refusal) = core("en").open(text.as_bytes()) else {
+        panic!("a file rooted in EMF's XMI namespace was read");
+    };
+    assert_eq!(refusal.code, "SACM-XMI-001", "{refusal:?}");
+    assert_eq!(
+        refusal.template, "SACM-XMI-001/emf-xmi-namespace-root",
+        "{refusal:?}"
+    );
+    assert!(af_agent::meanings::meaning(&refusal.code).is_some());
 }
 
 #[test]
