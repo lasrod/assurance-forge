@@ -77,5 +77,17 @@ export default defineConfig({
   // The browser's core runs in a module worker (src/core/wasm.worker.ts):
   // bundled as a module too, so it loads af-wasm as the page did.
   worker: { format: 'es' },
-  test: { include: ['src/**/*.test.{ts,tsx}'] },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}'],
+    // Measured only when asked (`vitest run --coverage`): the Coverage
+    // workflow does, on main (docs/testing/coverage.md). The interface's own
+    // sources, not the tests, nor the core's WebAssembly glue wasm-pack writes.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/wasm/**', 'src/wasm-export/**', 'src/**/*.d.ts'],
+      reporter: ['text-summary', 'json-summary', 'lcov'],
+      reportsDirectory: 'coverage',
+    },
+  },
 });
