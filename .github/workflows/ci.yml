@@ -123,7 +123,7 @@ jobs:
       - run: cargo xtask capabilities --check
 
   # The interface: types, lint and unit tests (once), then the browser tests
-  # against the production build, one browser to a runner: Chromium on a pull
+  # against the production build, each browser on runners of its own: Chromium on a pull
   # request, and Firefox and WebKit too on main, as the other operating systems
   # are tested (a failure there is a failure of main and must be fixed). DATUM
   # comes from npm at the version ui/package.json pins. On Windows, where the
