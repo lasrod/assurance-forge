@@ -14,13 +14,14 @@
 use std::collections::HashSet;
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, DeleteElement, EditError, PackageDeletePolicy,
-    ReferenceDeletePolicy, SetReferences,
+    self, BatchError, BatchMutation, CrossPackageReferencePolicy, DeleteElement, EditError,
+    PackageDeletePolicy, ReferenceDeletePolicy, SetReferences,
 };
-use sacm::model::{Document, ElementId, ElementKind as SacmKind, ReferenceEnd, SacmElement};
+use sacm::model::{
+    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, ReferenceEnd, SacmElement,
+};
 
 use super::{AddError, Refusal};
-use crate::view::NodeKind;
 
 /// W82: whether the pattern package `package` of a case can be removed: it
 /// is one (R35), no element outside it names one of its elements as its
@@ -59,7 +60,6 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
     // `abstractForm` is an instance (R36), which Element Properties shows as
     // one; any other reference is refused as a module's is. A Goal standing
     // for the top is unlinked, not counted (#880).
-    let mut top: Option<Option<String>> = None;
     let mut unlinked: Vec<ElementId> = Vec::new();
     let (mut instance, mut other) = (false, false);
     for each in &held {
@@ -72,8 +72,7 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
                 other = true;
                 continue;
             }
-            let top = top.get_or_insert_with(|| top_of(document, package));
-            if top.as_deref() == Some(each.id().as_str()) && stands_for_top(document, holder) {
+            if stands_for_top(document, holder) && is_top(document, *each) {
                 unlinked.push(holder.id().clone());
             } else {
                 instance = true;
@@ -95,11 +94,16 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
     unlinked.sort();
     unlinked.dedup();
     // The Goals' `abstractForm` goes in the same batch: planned alone, the
-    // delete takes it off their end, as clearing it first would.
+    // delete takes it off their end, as clearing it first would, so that
+    // the checks after it (AF-EDIT-062, AF-EDIT-089) are reached. It
+    // crosses from the case's package into the copy's, which the default
+    // policy would refuse before them.
     let planned = if unlinked.is_empty() {
         removal(package)
     } else {
-        removal(package).with_reference_policy(ReferenceDeletePolicy::ScrubReferences)
+        removal(package)
+            .with_reference_policy(ReferenceDeletePolicy::ScrubReferences)
+            .with_cross_package_policy(CrossPackageReferencePolicy::ApplyReferencePolicy)
     };
     match edit::check(document, &planned.into()) {
         Err(EditError::PartReference { .. }) => Err(Refusal::ModuleReferredTo),
@@ -109,32 +113,35 @@ fn unlinked(document: &Document, package: &str) -> Result<Vec<ElementId>, Refusa
     }
 }
 
-/// The SACM id of the top of the pattern package `package`, as a use reads
-/// a pattern's (W81): the one node no support or context line reaches, a
-/// Goal, and uninstantiated. `None` for any other shape.
-fn top_of(document: &Document, package: &str) -> Option<String> {
-    let view = crate::view::pattern_view(document, package, af_terms::text::DEFAULT_LANGUAGE)?;
-    match crate::parameters::tops(&view).as_slice() {
-        [top]
-            if view
-                .nodes
-                .iter()
-                .any(|node| node.id == *top && node.kind == NodeKind::Goal)
-                && document.get(top).is_some_and(SacmElement::is_abstract) =>
-        {
-            Some(top.clone())
-        }
-        _ => None,
-    }
+/// Whether `element`, of a pattern package, is its top as a use reads a
+/// pattern's (W81): an uninstantiated `Claim` that no support or context
+/// line reaches, so that no relationship names it as its `source`, a
+/// premise's or a context's end. A use refuses a pattern whose top is not
+/// one Goal (AF-EDIT-098), so its copy has one.
+fn is_top(document: &Document, element: SacmElement<'_>) -> bool {
+    element.kind() == SacmKind::Claim
+        && element.is_abstract()
+        && document
+            .referrers(element.id())
+            .iter()
+            .all(|referrer| referrer.end() != ReferenceEnd::Source)
 }
 
-/// Whether `holder`, which names the top of a pattern package by
-/// `abstractForm`, is a Goal of the case standing for it (TP10, W81): a
-/// concrete `Claim`, no citation, in no pattern package.
+/// Whether `holder`, which names an element of a pattern package by
+/// `abstractForm`, is a Goal of the case that can stand for its top (TP10,
+/// W81): concrete, in no pattern package, and drawn as a Goal (R2, R3): a
+/// `Claim`, no citation, declared asserted, `needsSupport` or not at all,
+/// and no ACP's description (R17). An Assumption or a Justification is
+/// not one.
 fn stands_for_top(document: &Document, holder: SacmElement<'_>) -> bool {
     holder.kind() == SacmKind::Claim
         && !holder.is_abstract()
         && !holder.is_citation()
+        && matches!(
+            holder.assertion_declaration(),
+            None | Some(AssertionDeclaration::Asserted | AssertionDeclaration::NeedsSupport)
+        )
+        && !crate::view::is_acp_description(document, holder)
         && af_terms::scope::pattern_package_of(document, holder).is_none()
 }
 

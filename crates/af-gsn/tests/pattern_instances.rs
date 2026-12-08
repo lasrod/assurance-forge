@@ -477,40 +477,98 @@ fn another_instance_keeps_the_copy_whose_top_a_goal_stands_for() {
     assert_eq!(document, before);
 }
 
-/// #880 (b) is about a Goal: another kind of element naming the copy's top
-/// by `abstractForm`, as a file from another tool may, still keeps it.
+/// #880 (b) is about a Goal: an element of another kind naming the copy's
+/// top by `abstractForm`, as a file from another tool may, still keeps it:
+/// a Solution, an Assumption and a Justification.
 #[test]
-fn a_solution_naming_the_copys_top_keeps_it() {
-    let (mut document, copy) = used_of(&uninstantiated_top(), &[], false, "the table");
+fn another_kind_naming_the_copys_top_keeps_it() {
+    use sacm::edit::{CreateArtifactReference, CreateClaim, SetAssertionDeclaration};
+    use sacm::model::AssertionDeclaration;
+    for kind in ["solution", "assumption", "justification"] {
+        let (mut document, copy) = used_of(&uninstantiated_top(), &[], false, "the table");
+        let [g1] = linked(&document).try_into().expect("setup: G1 alone");
+        let top = document
+            .get(&g1)
+            .and_then(|g1| g1.abstract_form())
+            .map(|top| top.as_str().to_owned())
+            .expect("setup: G1's form");
+        // Beside G1, in its package.
+        let package = document
+            .get(&g1)
+            .and_then(|g1| g1.parent())
+            .map(|package| package.id().as_str().to_owned())
+            .expect("setup: G1's package");
+        let holder = "other";
+        edit::batch(&mut document, |tx| -> Result<(), edit::BatchError> {
+            if kind == "solution" {
+                tx.apply(CreateArtifactReference::new(package.as_str(), "Sn").with_id(holder))?;
+            } else {
+                tx.apply(CreateClaim::new(package.as_str(), "A or J").with_id(holder))?;
+                let declaration = if kind == "assumption" {
+                    AssertionDeclaration::Assumed
+                } else {
+                    AssertionDeclaration::Axiomatic
+                };
+                tx.apply(SetAssertionDeclaration::new(holder, declaration))?;
+            }
+            tx.apply(SetReferences::new(
+                holder,
+                ReferenceEnd::AbstractForm,
+                [top.as_str()],
+            ))?;
+            Ok(())
+        })
+        .expect("setup");
+        let before = document.clone();
+        assert_eq!(
+            pattern_removal(&document, &copy),
+            Err(Refusal::PatternInUse),
+            "{kind}"
+        );
+        assert_eq!(
+            refusal(remove_pattern(&mut document, &copy)),
+            Refusal::PatternInUse,
+            "{kind}"
+        );
+        assert_eq!(document, before, "{kind}");
+    }
+}
+
+/// #880 (b): with a Goal standing for the top, what refuses the removal
+/// after the instances is still found before it is offered: XMI metadata
+/// naming what the copy holds is AF-EDIT-089, not a removal that then fails.
+#[test]
+fn metadata_naming_the_copy_refuses_with_a_goal_standing_for_its_top() {
+    let (document, copy) = used_of(&uninstantiated_top(), &[], false, "the table");
     let [g1] = linked(&document).try_into().expect("setup: G1 alone");
-    let top = document
+    let held = document
         .get(&g1)
         .and_then(|g1| g1.abstract_form())
         .map(|top| top.as_str().to_owned())
         .expect("setup: G1's form");
-    // A Solution beside G1, as another tool may write it.
-    let package = document
-        .get(&g1)
-        .and_then(|g1| g1.parent())
-        .map(|package| package.id().as_str().to_owned())
-        .expect("setup: G1's package");
-    let holder = "sn_other";
-    edit::apply(
-        &mut document,
-        sacm::edit::CreateArtifactReference::new(package.as_str(), "Sn").with_id(holder),
-    )
-    .expect("setup");
-    edit::apply(
-        &mut document,
-        SetReferences::new(holder, ReferenceEnd::AbstractForm, [top.as_str()]),
-    )
-    .expect("setup");
-    let before = document.clone();
+    let mut named = rewritten(&document, |text| {
+        inserted(
+            &text,
+            &g1,
+            &format!(r#"<xmi:Extension><xmi:Add addition="{held}"/></xmi:Extension>"#),
+            false,
+        )
+    });
     assert_eq!(
-        refusal(remove_pattern(&mut document, &copy)),
-        Refusal::PatternInUse
+        linked(&named),
+        std::slice::from_ref(&g1),
+        "setup: G1 still linked"
     );
-    assert_eq!(document, before);
+    let before = named.clone();
+    assert_eq!(
+        pattern_removal(&named, &copy),
+        Err(Refusal::NamedByMetadata)
+    );
+    assert_eq!(
+        refusal(remove_pattern(&mut named, &copy)),
+        Refusal::NamedByMetadata
+    );
+    assert_eq!(named, before);
 }
 
 #[test]
