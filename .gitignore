@@ -4,6 +4,7 @@
 # Frontend
 node_modules/
 dist/
+/ui/coverage/
 
 # Documentation site
 /site/

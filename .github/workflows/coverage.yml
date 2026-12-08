@@ -1,0 +1,112 @@
+name: Coverage
+
+# Line coverage of the Rust workspace (cargo-llvm-cov) and of the interface's
+# unit tests (vitest, V8), on a push to main and by hand. Not on a pull
+# request, so a change waits for nothing more, and no required check: it
+# gates nothing. Each job writes its table to the run's summary and keeps its
+# lcov file as the run's artifact; nothing is sent anywhere else, and no
+# token or secret is used. docs/testing/coverage.md says what is measured.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  # The workspace's tests as CI's Rust job runs them, af-desktop left out as
+  # there (WebKitGTK on Linux), under LLVM's source-based coverage.
+  rust:
+    name: Rust coverage (cargo-llvm-cov)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-llvm-cov@0.9.3
+      # The cache may hold an earlier run's instrumented builds: the report
+      # is of this run's only.
+      - run: cargo llvm-cov clean --workspace
+      - run: cargo llvm-cov --no-report --workspace --exclude af-desktop
+      - name: Reports
+        run: |
+          mkdir -p coverage
+          cargo llvm-cov report --lcov --output-path coverage/rust.lcov
+          cargo llvm-cov report --json --summary-only --output-path coverage/rust-summary.json
+          cargo llvm-cov report --summary-only
+      - name: Summary
+        if: success() || failure()
+        run: python3 .github/scripts/coverage_summary.py --rust coverage/rust-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || failure()
+        with:
+          name: coverage-rust-${{ github.sha }}
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  # The interface's unit tests (`vitest run`, as `pnpm check` runs them),
+  # over ui/src but the tests and the WebAssembly glue. The browser tests
+  # (Playwright) are not measured.
+  ui:
+    name: Interface coverage (vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm --dir ui install --frozen-lockfile
+      # The worker's tests import the core's glue, which wasm-pack writes.
+      - run: pnpm --dir ui wasm
+      - run: pnpm --dir ui exec vitest run --coverage
+      - name: Summary
+        if: success() || failure()
+        run: python3 .github/scripts/coverage_summary.py --ui ui/coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success() || failure()
+        with:
+          name: coverage-ui-${{ github.sha }}
+          path: |
+            ui/coverage/lcov.info
+            ui/coverage/coverage-summary.json
+          if-no-files-found: ignore
+          retention-days: 90
