@@ -2585,6 +2585,24 @@ fn remove_pattern(
 }
 
 #[tauri::command]
+fn add_choice(
+    id: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.add_choice(&id, revision))
+}
+
+#[tauri::command]
+fn remove_choice(
+    id: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.remove_choice(&id, revision))
+}
+
+#[tauri::command]
 fn fold_strategy(
     id: String,
     revision: u32,
@@ -2950,6 +2968,8 @@ pub fn run(args: Args) -> i32 {
             remove_line,
             renumber,
             fold_strategy,
+            add_choice,
+            remove_choice,
             glossary,
             evidence,
             set_evidence_location,

@@ -1,0 +1,668 @@
+//! GSN's choice (GSN v3 Table 1:3-1, Figure 1:3-1), against the reading rule
+//! R37 and the writing rules W83 to W85 of
+//! `docs/standards/sacm-gsn-mapping.md` (G5 of
+//! `docs/roadmap/pattern-multiplicity.md`; PT10 b).
+
+use af_gsn::commands::{
+    AddError, Line, Refusal, Target, TextField, TextSet, add, add_choice, balls, choice_addable,
+    choice_removable, remove_choice, set_ball, set_text, set_uninstantiated,
+};
+use af_gsn::view::{Code, EdgeKind, MultiplicityKind, NodeKind, View, view};
+use af_gsn::{ElementKind, wellformed};
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+
+fn read(bytes: &[u8]) -> Document {
+    match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => {
+            assert!(
+                output.diagnostics().is_empty(),
+                "the strict read reported {:?}",
+                output.diagnostics()
+            );
+            output.document().clone()
+        }
+        Err(error) => panic!("a strict read refused the file: {error:?}"),
+    }
+}
+
+/// A file with `body` in its argument package: a pattern file (TP2) when
+/// `pattern`, else a case.
+fn file(pattern: bool, body: &str) -> Document {
+    let root = if pattern { r#" isAbstract="true""# } else { "" };
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"{root}>
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    {body}
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    read(text.as_bytes())
+}
+
+fn element(kind: &str, id: &str, attributes: &str, body: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{attributes}><name content="{id}"/>{body}</argumentElement>"#
+    )
+}
+
+fn tag(id: &str, key: &str, value: &str) -> String {
+    format!(
+        r#"<taggedValue xmi:id="{id}"><key><value content="{key}"/></key><content><value content="{value}"/></content></taggedValue>"#
+    )
+}
+
+fn description(text: &str) -> String {
+    format!(
+        r#"<description xmi:id="label"><content><value lang="en" content="{text}"/></content></description>"#
+    )
+}
+
+/// `g` supported by `g2`, `g3` and `g4`, one inference each, as W1 adds
+/// them, and in the context of `c`.
+fn three_goals(pattern: bool) -> Document {
+    file(
+        pattern,
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("Claim", "g3", "", ""),
+            element("Claim", "g4", "", ""),
+            element("ArtifactReference", "c", "", ""),
+            element("AssertedInference", "i2", r#" source="g2" target="g""#, ""),
+            element("AssertedInference", "i3", r#" source="g3" target="g""#, ""),
+            element("AssertedInference", "i4", r#" source="g4" target="g""#, ""),
+            element("AssertedContext", "ic", r#" source="c" target="g""#, ""),
+        ]
+        .concat(),
+    )
+}
+
+/// Figure 1:3-1 as PT10 (b) writes it: `g` supported through the choice
+/// `ch`, labelled `label` with the tags `extra`, by `g2` to `g4`.
+fn figure(pattern: bool, label: &str, extra: &str) -> Document {
+    let body = if label.is_empty() {
+        String::new()
+    } else {
+        description(label)
+    };
+    file(
+        pattern,
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("Claim", "g3", "", ""),
+            element("Claim", "g4", "", ""),
+            element(
+                "ArgumentReasoning",
+                "ch",
+                "",
+                &format!(
+                    "{body}{}{extra}",
+                    tag("role", "assuranceForge.gsn.role", "Choice")
+                ),
+            ),
+            element(
+                "AssertedInference",
+                "i",
+                r#" source="g2 g3 g4" target="g" reasoning="ch""#,
+                "",
+            ),
+        ]
+        .concat(),
+    )
+}
+
+fn written(document: &Document) -> Document {
+    let bytes = xmi::write(document, &WriteOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    read(bytes.as_bytes())
+}
+
+fn kind_of(view: &View, id: &str) -> Option<NodeKind> {
+    view.nodes
+        .iter()
+        .find(|node| node.id == id)
+        .map(|node| node.kind)
+}
+
+/// The lines as (from, to, kind), in the view's order.
+fn lines(view: &View) -> Vec<(String, String, EdgeKind)> {
+    view.edges
+        .iter()
+        .map(|edge| (edge.from.clone(), edge.to.clone(), edge.kind))
+        .collect()
+}
+
+fn codes(view: &View) -> Vec<(Code, String)> {
+    view.findings
+        .iter()
+        .map(|finding| (finding.code, finding.element.clone()))
+        .collect()
+}
+
+fn tags(document: &Document, id: &str, key: &str) -> Vec<String> {
+    document
+        .get(id)
+        .expect("the element")
+        .tagged_values()
+        .filter(|tag| {
+            tag.key()
+                .and_then(|key| key.values().first())
+                .and_then(|value| value.content())
+                == Some(key)
+        })
+        .filter_map(|tag| {
+            tag.content()
+                .and_then(|content| content.values().first())
+                .and_then(|value| value.content())
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
+fn refused(result: Result<TextSet, AddError>) -> Option<Refusal> {
+    match result {
+        Err(AddError::Refused(refusal)) => Some(refusal),
+        _ => None,
+    }
+}
+
+fn the_choice(view: &View) -> String {
+    view.nodes
+        .iter()
+        .find(|node| node.kind == NodeKind::Choice)
+        .map(|node| node.id.clone())
+        .expect("a choice drawn")
+}
+
+fn xml(document: &Document) -> String {
+    xmi::write(document, &WriteOptions::default()).expect("written")
+}
+
+#[test]
+fn a_choice_reads_as_the_diamond_between_the_goal_and_its_alternatives() {
+    let document = figure(false, "1 of 3", &tag("u", "upperBound", "1"));
+    let view = view(&document, "en");
+    assert_eq!(kind_of(&view, "ch"), Some(NodeKind::Choice));
+    assert_eq!(
+        lines(&view),
+        [
+            ("g".into(), "ch".into(), EdgeKind::SupportedBy),
+            ("ch".into(), "g2".into(), EdgeKind::SupportedBy),
+            ("ch".into(), "g3".into(), EdgeKind::SupportedBy),
+            ("ch".into(), "g4".into(), EdgeKind::SupportedBy),
+        ]
+    );
+    let choice = view.nodes.iter().find(|node| node.id == "ch").unwrap();
+    assert_eq!(choice.statement.as_deref(), Some("1 of 3"));
+    assert_eq!(codes(&view), []);
+}
+
+#[test]
+fn a_choice_with_no_label_reads_with_none_and_no_code() {
+    let document = figure(false, "", "");
+    let view = view(&document, "en");
+    assert_eq!(kind_of(&view, "ch"), Some(NodeKind::Choice));
+    assert_eq!(codes(&view), []);
+}
+
+#[test]
+fn bounds_the_label_does_not_say_are_a_view_code_and_the_label_is_drawn() {
+    for (label, extra) in [
+        ("1 of 3", tag("u", "upperBound", "2")),
+        (
+            "1 of 3",
+            tag("l", "lowerBound", "0") + &tag("u", "upperBound", "1"),
+        ),
+        ("{m} of 3", tag("u", "upperBound", "1")),
+        ("1 of 3", String::new()),
+    ] {
+        let document = figure(false, label, &extra);
+        let view = view(&document, "en");
+        assert_eq!(
+            kind_of(&view, "ch"),
+            Some(NodeKind::Choice),
+            "{label} {extra}"
+        );
+        assert_eq!(
+            codes(&view),
+            [(Code::ChoiceBoundsDiffer, "ch".to_owned())],
+            "{label} {extra}"
+        );
+    }
+    // Exactly m, as both bounds, agrees with an upper bound alone.
+    let both = tag("l", "lowerBound", "2") + &tag("u", "upperBound", "2");
+    let document = figure(false, "2 out of 3", &both);
+    assert_eq!(codes(&view(&document, "en")), []);
+}
+
+#[test]
+fn a_choice_role_on_anything_but_a_strategy_is_a_view_code() {
+    let document = file(
+        false,
+        &[
+            element(
+                "Claim",
+                "g",
+                "",
+                &tag("role", "assuranceForge.gsn.role", "Choice"),
+            ),
+            element("Claim", "g2", "", ""),
+            element("AssertedInference", "i", r#" source="g2" target="g""#, ""),
+        ]
+        .concat(),
+    );
+    let view = view(&document, "en");
+    assert_eq!(kind_of(&view, "g"), Some(NodeKind::Goal));
+    assert_eq!(codes(&view), [(Code::ChoiceNotDrawn, "g".to_owned())]);
+}
+
+#[test]
+fn a_choice_added_over_three_goals_is_one_inference_through_it_and_reads_back() {
+    let mut document = three_goals(true);
+    let before = view(&document, "en");
+    let plan = choice_addable(&document, &before, "g").expect("offered");
+    assert_eq!(plan.alternatives, ["g2", "g3", "g4"]);
+    let added = add_choice(&mut document, &before, "g").expect("added");
+    let after = view(&document, "en");
+    let choice = the_choice(&after);
+    assert_eq!(added.element, choice);
+    assert_eq!(
+        lines(&after),
+        [
+            ("g".into(), choice.clone(), EdgeKind::SupportedBy),
+            (choice.clone(), "g2".into(), EdgeKind::SupportedBy),
+            (choice.clone(), "g3".into(), EdgeKind::SupportedBy),
+            (choice.clone(), "g4".into(), EdgeKind::SupportedBy),
+            ("g".into(), "c".into(), EdgeKind::InContextOf),
+        ]
+    );
+    // The first inference keeps its id; the others are gone.
+    let inference = document.get("i2").expect("kept");
+    assert_eq!(
+        inference.reasoning().map(|id| id.as_str()),
+        Some(choice.as_str())
+    );
+    assert!(document.get("i3").is_none() && document.get("i4").is_none());
+    assert_eq!(
+        tags(&document, &choice, "assuranceForge.gsn.role"),
+        ["Choice"]
+    );
+    assert_eq!(codes(&after), []);
+
+    // The label "1 of 3" is the statement, and upperBound = 1 (PT10 b).
+    let result = set_text(
+        &mut document,
+        &after,
+        &choice,
+        TextField::Statement,
+        "  1 of 3 ",
+        "en",
+    );
+    assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+    assert_eq!(tags(&document, &choice, "upperBound"), ["1"]);
+    assert!(tags(&document, &choice, "lowerBound").is_empty());
+    let labelled = view(&document, "en");
+    assert_eq!(
+        labelled
+            .nodes
+            .iter()
+            .find(|node| node.id == choice)
+            .and_then(|node| node.statement.as_deref()),
+        Some("1 of 3")
+    );
+
+    // Written strictly and read back: the same diagram, no code.
+    let reread = written(&document);
+    let again = view(&reread, "en");
+    assert_eq!(lines(&again), lines(&labelled));
+    assert_eq!(kind_of(&again, &choice), Some(NodeKind::Choice));
+    assert_eq!(codes(&again), []);
+    assert_eq!(tags(&reread, &choice, "upperBound"), ["1"]);
+    assert_eq!(
+        again
+            .nodes
+            .iter()
+            .find(|node| node.id == choice)
+            .and_then(|node| node.statement.as_deref()),
+        Some("1 of 3")
+    );
+}
+
+#[test]
+fn a_label_that_is_a_parameter_stays_text_with_no_bound() {
+    let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    let result = set_text(
+        &mut document,
+        &current,
+        "ch",
+        TextField::Statement,
+        "{m} of 3",
+        "en",
+    );
+    assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+    assert!(tags(&document, "ch", "upperBound").is_empty());
+    let after = view(&document, "en");
+    assert_eq!(codes(&after), []);
+    // An empty label removes it, and the bounds with it.
+    let mut document = figure(true, "2 of 3", &tag("u", "upperBound", "2"));
+    let current = view(&document, "en");
+    let result = set_text(
+        &mut document,
+        &current,
+        "ch",
+        TextField::Statement,
+        "",
+        "en",
+    );
+    assert!(matches!(result, Ok(TextSet::Changed(_))), "{result:?}");
+    assert!(tags(&document, "ch", "upperBound").is_empty());
+    assert!(document.get("ch").unwrap().descriptions().next().is_none());
+    assert_eq!(codes(&view(&document, "en")), []);
+}
+
+#[test]
+fn removing_the_choice_leaves_the_goal_supported_by_each_alternative() {
+    let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    remove_choice(&mut document, &current, "ch").expect("removed");
+    assert!(document.get("ch").is_none());
+    assert!(document.get("i").unwrap().reasoning().is_none());
+    let after = view(&document, "en");
+    assert_eq!(
+        lines(&after),
+        [
+            ("g".into(), "g2".into(), EdgeKind::SupportedBy),
+            ("g".into(), "g3".into(), EdgeKind::SupportedBy),
+            ("g".into(), "g4".into(), EdgeKind::SupportedBy),
+        ]
+    );
+    assert_eq!(codes(&after), []);
+    // A choice added then removed reads as the three lines it began with.
+    let mut document = three_goals(true);
+    let before = lines(&view(&document, "en"));
+    let current = view(&document, "en");
+    add_choice(&mut document, &current, "g").expect("added");
+    let current = view(&document, "en");
+    let choice = the_choice(&current);
+    remove_choice(&mut document, &current, &choice).expect("removed");
+    assert_eq!(lines(&view(&document, "en")), before);
+}
+
+#[test]
+fn a_case_refuses_adding_a_choice_and_its_label_and_offers_only_removal() {
+    let mut document = three_goals(false);
+    let current = view(&document, "en");
+    let before = xml(&document);
+    assert_eq!(
+        choice_addable(&document, &current, "g"),
+        Err(Refusal::PatternOnly)
+    );
+    assert!(matches!(
+        add_choice(&mut document, &current, "g"),
+        Err(AddError::Refused(Refusal::PatternOnly))
+    ));
+    assert_eq!(xml(&document), before);
+    assert_eq!(Refusal::PatternOnly.code(), "AF-EDIT-069");
+
+    // A choice a case holds: its label is not given, but removed; the
+    // choice is removed.
+    let mut document = figure(false, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    let before = xml(&document);
+    assert_eq!(
+        refused(set_text(
+            &mut document,
+            &current,
+            "ch",
+            TextField::Statement,
+            "2 of 3",
+            "en"
+        )),
+        Some(Refusal::PatternOnly)
+    );
+    assert_eq!(xml(&document), before);
+    assert!(matches!(
+        set_text(
+            &mut document,
+            &current,
+            "ch",
+            TextField::Statement,
+            "",
+            "en"
+        ),
+        Ok(TextSet::Changed(_))
+    ));
+    let current = view(&document, "en");
+    assert_eq!(
+        choice_removable(&document, &current, "ch"),
+        Ok(vec!["i".to_owned()])
+    );
+    remove_choice(&mut document, &current, "ch").expect("removed in a case");
+}
+
+#[test]
+fn a_choice_in_a_case_is_pattern_notation_and_not_in_a_pattern() {
+    let document = figure(false, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    let found: Vec<_> = wellformed::check(&document, &current)
+        .into_iter()
+        .filter(|finding| finding.rule.code() == "AF-GSN-011")
+        .map(|finding| finding.nodes)
+        .collect();
+    assert_eq!(found, [vec!["ch".to_owned()]]);
+    let document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    assert!(
+        !wellformed::check(&document, &current)
+            .iter()
+            .any(|finding| finding.rule.code() == "AF-GSN-011")
+    );
+}
+
+/// G5-Q2: a choice and a Strategy on one line wait for the user.
+#[test]
+fn a_choice_with_a_strategy_above_or_below_it_is_refused() {
+    let mut document = file(
+        true,
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("Claim", "g3", "", ""),
+            element("Claim", "h", "", ""),
+            element("Claim", "h2", "", ""),
+            element("ArgumentReasoning", "s", "", ""),
+            element(
+                "AssertedInference",
+                "is",
+                r#" source="g2 g3" target="g" reasoning="s""#,
+                "",
+            ),
+            element("AssertedInference", "ih", r#" source="h2" target="h""#, ""),
+        ]
+        .concat(),
+    );
+    let current = view(&document, "en");
+    let before = xml(&document);
+    // Under a Strategy.
+    assert_eq!(
+        choice_addable(&document, &current, "s"),
+        Err(Refusal::ChoiceWithStrategy)
+    );
+    // Over a line into a Strategy.
+    assert_eq!(
+        choice_addable(&document, &current, "g"),
+        Err(Refusal::ChoiceWithStrategy)
+    );
+    assert!(matches!(
+        add_choice(&mut document, &current, "s"),
+        Err(AddError::Refused(Refusal::ChoiceWithStrategy))
+    ));
+    assert_eq!(xml(&document), before);
+    assert_eq!(Refusal::ChoiceWithStrategy.code(), "AF-EDIT-112");
+    // One line is no choice.
+    assert_eq!(
+        choice_addable(&document, &current, "h"),
+        Err(Refusal::ChoiceTooFew)
+    );
+    // A Strategy under a choice.
+    let document = figure(true, "", "");
+    let current = view(&document, "en");
+    let offered = af_gsn::commands::choices(&document, &current, Target::Node("ch"));
+    let refusal = |kind: ElementKind| {
+        offered
+            .iter()
+            .find(|choice| choice.kind == kind)
+            .and_then(|choice| choice.refusal)
+    };
+    assert_eq!(
+        refusal(ElementKind::Strategy),
+        Some(Refusal::ChoiceWithStrategy)
+    );
+    assert_eq!(
+        refusal(ElementKind::Solution),
+        Some(Refusal::ChoiceOverNonGoal)
+    );
+    assert_eq!(refusal(ElementKind::Goal), None);
+}
+
+#[test]
+fn a_new_goal_under_a_choice_is_one_more_alternative() {
+    let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    let added = add(
+        &mut document,
+        &current,
+        Target::Node("ch"),
+        ElementKind::Goal,
+    )
+    .expect("added");
+    let after = view(&document, "en");
+    assert!(lines(&after).contains(&("ch".into(), added.element.clone(), EdgeKind::SupportedBy)));
+    assert_eq!(document.get("i").unwrap().sources().len(), 4);
+}
+
+#[test]
+fn a_choice_over_evidence_or_a_cited_line_is_refused() {
+    let document = file(
+        true,
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("ArtifactReference", "e", "", ""),
+            element("AssertedInference", "i2", r#" source="g2" target="g""#, ""),
+            element("AssertedEvidence", "ie", r#" source="e" target="g""#, ""),
+        ]
+        .concat(),
+    );
+    let current = view(&document, "en");
+    assert_eq!(
+        choice_addable(&document, &current, "g"),
+        Err(Refusal::ChoiceOverNonGoal)
+    );
+    // An ACP on one of the lines is about that line, not the choice.
+    let document = file(
+        true,
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("Claim", "g3", "", ""),
+            element("Claim", "acp", "", ""),
+            element(
+                "AssertedInference",
+                "i2",
+                r#" source="g2" target="g" metaClaim="acp""#,
+                "",
+            ),
+            element("AssertedInference", "i3", r#" source="g3" target="g""#, ""),
+        ]
+        .concat(),
+    );
+    let current = view(&document, "en");
+    assert_eq!(
+        choice_addable(&document, &current, "g"),
+        Err(Refusal::Entangled)
+    );
+}
+
+/// G5-Q1: a ball on the line into a choice waits for the user.
+#[test]
+fn a_ball_before_a_choice_is_refused() {
+    let mut document = figure(true, "1 of 3", &tag("u", "upperBound", "1"));
+    let current = view(&document, "en");
+    let line = Line {
+        relationship: "i",
+        from: "g",
+        to: "ch",
+    };
+    assert_eq!(
+        balls(&document, &current, line),
+        Err(Refusal::BallBeforeChoice)
+    );
+    let before = xml(&document);
+    assert_eq!(
+        refused(set_ball(
+            &mut document,
+            &current,
+            line,
+            Some(MultiplicityKind::Many)
+        )),
+        Some(Refusal::BallBeforeChoice)
+    );
+    assert_eq!(xml(&document), before);
+    assert_eq!(Refusal::BallBeforeChoice.code(), "AF-EDIT-113");
+    // A ball on an alternative's line, "just prior to the sink" (§2:8.1.6),
+    // is a ball as any other.
+    let alternative = Line {
+        relationship: "i",
+        from: "ch",
+        to: "g2",
+    };
+    assert!(matches!(
+        set_ball(
+            &mut document,
+            &current,
+            alternative,
+            Some(MultiplicityKind::Many)
+        ),
+        Ok(TextSet::Changed(_))
+    ));
+    // Nor is a choice marked uninstantiated.
+    let current = view(&document, "en");
+    assert!(matches!(
+        set_uninstantiated(&mut document, &current, "ch", true),
+        Err(AddError::Refused(Refusal::AtChoice))
+    ));
+}
+
+/// The gallery's fixture: Figure 1:3-1 in a pattern file, read strictly
+/// with no diagnostic, its choice drawn with its bound, and no view code.
+#[test]
+fn the_choice_fixture_reads_as_figure_1_3_1() {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-choice.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let document = read(&bytes);
+    let current = view(&document, "en");
+    assert_eq!(kind_of(&current, "Ch1"), Some(NodeKind::Choice));
+    assert_eq!(codes(&current), []);
+    let choice = current
+        .nodes
+        .iter()
+        .find(|node| node.id == "Ch1")
+        .expect("Ch1");
+    assert_eq!(choice.statement.as_deref(), Some("1 of 3"));
+    let values = af_gsn::view::choice_label_values(document.get("Ch1").expect("Ch1"));
+    assert_eq!(
+        af_gsn::view::choice_label_bound(values.iter().map(String::as_str)),
+        Some(1)
+    );
+    // G2 is over three Goals with no choice, for Add choice to take.
+    assert!(choice_addable(&document, &current, "G2").is_ok());
+}

@@ -567,7 +567,10 @@ checked in the running application, and adds its mapping rows and codes.
       is not read over the desktop or web link yet: the interface would
       tell the core the library in both shells, split off as #900.
 - [ ] **T9. Choice in the dialog**, once the pattern plan's G5 has built
-      choice.
+      choice. Unblocked: G5 was built on 9 December 2026 (R37, E14, W83 to
+      W85). Until T9, Use pattern… refuses a pattern that holds a choice
+      (AF-EDIT-100), and G5-Q1 and G5-Q2 of the pattern plan wait for the
+      user.
 - [ ] **T10. A pattern drawn inside a case** instantiated through a pattern
       package (TP17): the security case's 99 commands.
 

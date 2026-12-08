@@ -939,6 +939,8 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
   // second chevron, and the heads of a relationship running back.
   for (const { arrowhead, points } of [{ arrowhead: edge.arrowhead, points: edge.head }, ...edge.heads]) {
     const [tip, left, right] = points;
+    // The line into a choice's diamond has none (Figure 1:3-1; E14).
+    if (arrowhead === 'none') continue;
     if (arrowhead === 'open') {
       polyline(context, [left, tip, right]);
       context.stroke();
@@ -1008,6 +1010,14 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
       // Its top corners rounded, its bottom square: an away context.
       context.roundRect(x, y, width, height, [shape.radius, shape.radius, 0, 0]);
       break;
+    case 'diamond':
+      // A choice (GSN v3 Table 1:3-1; E14): a diamond, filled solid below.
+      context.moveTo(x + width / 2, y);
+      context.lineTo(x + width, y + height / 2);
+      context.lineTo(x + width / 2, y + height);
+      context.lineTo(x, y + height / 2);
+      context.closePath();
+      break;
     case 'dome':
       // A semi-ellipse on a rectangle: an away assumption or justification;
       // a semi-circle, an away solution.
@@ -1071,10 +1081,13 @@ function drawNode(
   const selected = marks.move ? marks.move.source === node.id : marks.selected === node.id;
   const hovered = marks.hovered === node.id && (!marks.move || target);
   shapePath(context, node);
-  context.fillStyle = selected ? palette.selectedFill : hovered ? palette.hover : palette.fill;
+  // A choice's diamond is solid, in its outline's colour: selected, the
+  // selection's, and the heavier outline says hovered.
+  const solid = node.shape.type === 'diamond';
+  context.fillStyle = solid ? (selected ? palette.selectedLine : palette.line) : selected ? palette.selectedFill : hovered ? palette.hover : palette.fill;
   context.fill();
   context.strokeStyle = selected || target ? palette.selectedLine : palette.line;
-  context.lineWidth = (target ? (hovered ? 3 : 2) : selected && palette.forced ? 2 : 1) / scale;
+  context.lineWidth = (target ? (hovered ? 3 : 2) : (selected && palette.forced) || (solid && hovered) ? 2 : 1) / scale;
   context.setLineDash(node.shape.type === 'neutral' ? [4 / scale, 3 / scale] : []);
   context.stroke();
   context.setLineDash([]);
@@ -1143,6 +1156,15 @@ function drawNode(
       context.fillStyle = palette.ground;
       context.fill();
       context.stroke();
+      if (!far) {
+        context.fillStyle = palette.secondary;
+        context.font = `${label.weight} ${label.size}px ${families.identifier}`;
+        context.fillText(label.text, label.x, label.baseline);
+      }
+    } else if (decorator.type === 'choiceLabel') {
+      // A choice's label, "1 of 3", beside its diamond (Table 1:3-1; E14),
+      // as a ball's label is drawn.
+      const { label } = decorator;
       if (!far) {
         context.fillStyle = palette.secondary;
         context.font = `${label.weight} ${label.size}px ${families.identifier}`;

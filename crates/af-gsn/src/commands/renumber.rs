@@ -314,6 +314,7 @@ fn prefix(identifier: &str, kind: NodeKind) -> String {
         // A reference is never renumbered: its identifier is its module's
         // (R27, R28), which AF-GSN-009 does not count.
         NodeKind::Goal
+        | NodeKind::Choice
         | NodeKind::Neutral
         | NodeKind::ModuleReference
         | NodeKind::ContractReference

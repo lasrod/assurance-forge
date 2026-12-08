@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 24] = [
+const SAMPLES: [&str; 25] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -30,6 +30,8 @@ const SAMPLES: [&str; 24] = [
     // tool's file.
     "pattern.sacm.xmi",
     "multiplicity.sacm.xmi",
+    // A choice (the pattern plan's G5, E14).
+    "pattern-choice.sacm.xmi",
     // Modules: away elements (the modular plan's M1), the public
     // decorator (M7), module and contract references (M8), and goals to be
     // supported by contract (M9).
@@ -1890,6 +1892,73 @@ fn an_uninstantiated_node_has_the_triangle_and_an_undeveloped_one_the_combined_m
     }
     let report = check(&diagram);
     assert!(report.is_valid(), "{report:?}");
+}
+
+// ===== A choice (E14) =====
+
+#[test]
+fn e14_a_choice_is_a_solid_diamond_its_label_beside_it_and_no_arrowhead_into_it() {
+    let diagram = engine().layout(&sample_view("pattern-choice.sacm.xmi", "en"));
+    let choice = node(&diagram, "Ch1");
+    assert_eq!(choice.kind, NodeKind::Choice);
+    assert!(matches!(choice.shape.kind, af_layout::ShapeKind::Diamond));
+    // Wider than high, as Figure 1:3-1 draws it, and no text inside.
+    assert!(choice.shape.rect.width > choice.shape.rect.height);
+    assert!(choice.text.is_empty(), "{:?}", choice.text);
+    // The label "1 of 3" to its right, vertically centred, in its bounds,
+    // and over no other node.
+    let labels: Vec<&af_layout::TextLine> = choice
+        .decorators
+        .iter()
+        .filter_map(|decorator| match decorator {
+            af_layout::Decorator::ChoiceLabel { label } => Some(label),
+            _ => None,
+        })
+        .collect();
+    let [label] = labels.as_slice() else {
+        panic!("one label: {:?}", choice.decorators);
+    };
+    assert_eq!(label.text, "1 of 3");
+    assert_eq!(label.role, TextRole::Choice);
+    let shape = choice.shape.rect;
+    assert!(label.x >= shape.right());
+    let middle = label_box(label).y + label_box(label).height / 2.0;
+    assert!(
+        (middle - (shape.y + shape.height / 2.0)).abs() < label.size,
+        "{middle}"
+    );
+    let b = choice.bounds;
+    assert!(label.x + label.width <= b.right() + 0.01);
+    for other in diagram.nodes.iter().filter(|other| other.id != "Ch1") {
+        assert!(!label_box(label).overlaps(&other.bounds), "{}", other.id);
+    }
+    // The line from G1 ends on the diamond's top corner, with no arrowhead;
+    // each line to an alternative has the filled one.
+    let into = diagram
+        .edges
+        .iter()
+        .find(|edge| edge.from == "G1" && edge.to == "Ch1")
+        .unwrap_or_else(|| panic!("no line into the choice"));
+    assert_eq!(into.arrowhead, Arrowhead::None);
+    let tip = into.points[into.points.len() - 1];
+    assert!(
+        (tip.x - (shape.x + shape.width / 2.0)).abs() < 0.5,
+        "{tip:?}"
+    );
+    assert!((tip.y - shape.y).abs() < 0.5, "{tip:?}");
+    assert!(into.head.iter().all(|point| *point == tip));
+    for to in ["G2", "G3", "G4"] {
+        let edge = diagram
+            .edges
+            .iter()
+            .find(|edge| edge.from == "Ch1" && edge.to == to)
+            .unwrap_or_else(|| panic!("no line to {to}"));
+        assert_eq!(edge.arrowhead, Arrowhead::Filled, "{to}");
+    }
+    // The geometry check finds nothing.
+    let report = af_layout::check(&diagram);
+    assert!(report.is_valid(), "{report:?}");
+    assert!(report.choice_label_overlaps.is_empty());
 }
 
 // ===== Multiplicity and optionality (E13) =====

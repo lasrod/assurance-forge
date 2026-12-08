@@ -45,6 +45,11 @@ pub fn uninstantiated_change(
     if node.kind == NodeKind::Neutral {
         return Err(Refusal::KindUnknown);
     }
+    // W83: a choice is the diamond on its lines (Table 1:3-1), no element
+    // a pattern leaves to instantiate (Table 1:3-2).
+    if node.kind == NodeKind::Choice {
+        return Err(Refusal::AtChoice);
+    }
     // W74: not in a contract module, where the editor does not set it.
     if node.contract.is_some() {
         return Err(Refusal::InContractModule);

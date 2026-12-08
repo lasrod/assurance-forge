@@ -48,6 +48,15 @@ describe('outlineTree', () => {
     expect(nodes[0].textValue).toBe('[Vehicle]G1 The vehicle is safe');
   });
 
+  it('shows a choice by its label, else its diamond, and no identifier (R37)', () => {
+    const [labelled, bare] = outlineTree([
+      row('c1', 1, { kind: 'choice', identifier: 'argument_reasoning_1', name: null, statement: '1 of 3' }),
+      row('c2', 1, { kind: 'choice', identifier: 'argument_reasoning_2', name: null, statement: null }),
+    ]).nodes;
+    expect(labelled).toMatchObject({ textValue: '1 of 3', meta: '' });
+    expect(bare).toMatchObject({ textValue: '◆', meta: '' });
+  });
+
   it('calls a node by its name, else its statement, else nothing', () => {
     expect(outlineLabel({ name: 'Top', statement: 'The system is safe' })).toBe('Top');
     expect(outlineLabel({ name: null, statement: 'The system is safe' })).toBe('The system is safe');

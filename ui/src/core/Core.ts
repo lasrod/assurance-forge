@@ -641,6 +641,14 @@ export interface Core {
    */
   foldStrategy(id: string, revision: number): Promise<EditResult>;
   /**
+   * Adds a choice below the Goal `id`, over its support lines, which become
+   * its alternatives (W83; pattern plan G5): only in a pattern file
+   * (AF-EDIT-069). The choice is the element answered.
+   */
+  addChoice(id: string, revision: number): Promise<EditResult>;
+  /** Removes the choice `id`, its alternatives kept under the Goal (W85). */
+  removeChoice(id: string, revision: number): Promise<EditResult>;
+  /**
    * Where the node with this SACM id may be moved: for every node of the
    * diagram, and for the top level, the code of why not, or null; or the
    * code of why it cannot be moved at all. Null when nothing is open.

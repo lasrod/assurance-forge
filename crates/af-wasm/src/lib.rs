@@ -447,6 +447,20 @@ impl WasmCore {
         json(&self.core.fold_strategy(id, revision))
     }
 
+    /// Adds a choice below the Goal `id` over its support lines (W83), as
+    /// asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = addChoice)]
+    pub fn add_choice(&mut self, id: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.add_choice(id, revision))
+    }
+
+    /// Removes the choice `id` (W85), as asked at `revision`. `EditResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = removeChoice)]
+    pub fn remove_choice(&mut self, id: &str, revision: u32) -> Result<String, JsError> {
+        json(&self.core.remove_choice(id, revision))
+    }
+
     /// `CseRegister` as JSON: the case's claim and evidence pairings; `None`
     /// when nothing is open.
     pub fn cse(&self) -> Result<Option<String>, JsError> {

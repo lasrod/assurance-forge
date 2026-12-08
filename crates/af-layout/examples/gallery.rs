@@ -160,7 +160,7 @@ fn picture(
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 18] = [
+const FIXTURES: [(&str, &str, &str); 19] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -215,6 +215,11 @@ const FIXTURES: [(&str, &str, &str); 18] = [
         "pattern.sacm.xmi",
         "en",
         "a pattern: the 99-command example, with multiplicity, optionality and the uninstantiated mark",
+    ),
+    (
+        "pattern-choice.sacm.xmi",
+        "en",
+        "a pattern with a choice: the solid diamond labelled 1 of 3 (GSN Figure 1:3-1)",
     ),
     (
         "modular.sacm.xmi",

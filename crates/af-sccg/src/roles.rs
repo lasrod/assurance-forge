@@ -89,6 +89,7 @@ fn role_by(node: &Node, challenges: impl Fn(&str) -> bool) -> Option<Role> {
         NodeKind::Justification => Role::Justification,
         NodeKind::ModuleReference
         | NodeKind::ContractReference
+        | NodeKind::Choice
         | NodeKind::Neutral
         | NodeKind::Module
         | NodeKind::Contract => {

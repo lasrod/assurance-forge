@@ -388,5 +388,19 @@
       "new40"
     ],
     "element": "PP1"
+  },
+  {
+    "command": "addChoice",
+    "created": [
+      "new41"
+    ],
+    "element": "G1"
+  },
+  {
+    "command": "removeChoice",
+    "created": [
+      "new42"
+    ],
+    "element": "C1"
   }
 ]

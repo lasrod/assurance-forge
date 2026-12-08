@@ -182,9 +182,9 @@ impl Plan {
             .filter(|element| element.kind().is_a(AbstractClass::AssertedRelationship))
             .ok_or(Refusal::NotARemovableLine)?;
         let is_strategy = |id: &str| {
-            view.nodes
-                .iter()
-                .any(|node| node.id == id && node.kind == NodeKind::Strategy)
+            view.nodes.iter().any(|node| {
+                node.id == id && matches!(node.kind, NodeKind::Strategy | NodeKind::Choice)
+            })
         };
         let reasoning = relationship
             .reasoning()

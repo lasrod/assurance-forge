@@ -18,6 +18,11 @@
 //! (W47 to W50). [`new_case`] makes the document of a new case (W51).
 //! [`new_pattern`] makes the document of a new pattern (W64).
 //! [`set_uninstantiated`] sets or clears a node's uninstantiated mark (W54).
+//! [`choice_addable`] and [`add_choice`] add a choice below a Goal over its
+//! support lines (W83), [`set_text`] with [`TextField::Statement`] on a
+//! choice sets its label and bound (W84), and [`choice_removable`] and
+//! [`remove_choice`] remove it (W85); a choice is added only in a pattern
+//! file (W65).
 //! [`balls`] and [`set_ball`] set a line's ball of multiplicity or
 //! optionality (W55); [`set_text`] with [`TextField::MultiplicityLabel`] sets
 //! a solid ball's label (W56). In a case, which is not a pattern file, each
@@ -72,6 +77,7 @@ use crate::view::{Code, EdgeKind, NodeKind, PLACEHOLDER_KEY, PLACEHOLDER_VALUE, 
 mod acp;
 mod away;
 mod challenge;
+mod choice;
 mod connect;
 mod contract;
 mod contract_module;
@@ -108,6 +114,7 @@ pub use away::{AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, away_c
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };
+pub use choice::{ChoicePlan, add_choice, choice_addable, choice_removable, remove_choice};
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use contract_module::{Participant, add_contract_module, contract_participants};
@@ -521,6 +528,24 @@ pub enum Refusal {
     /// AF-EDIT-014: the text is the value of a terminology expression, which
     /// is not edited as text.
     TextIsExpression,
+    /// W83: a choice ranges over two lines or more, and the Goal has fewer
+    /// support lines (GSN v3 Table 1:3-1: "alternatives").
+    ChoiceTooFew,
+    /// W83: a choice ranges over Goals: a line it would take is not a
+    /// support line by inference to a Goal, or a kind other than a Goal
+    /// would go under a choice.
+    ChoiceOverNonGoal,
+    /// W83, G5-Q2 of the pattern plan: a choice and a Strategy on one line,
+    /// either above the other, need a second inference with an element
+    /// between them, which PT10 (b) does not give.
+    ChoiceWithStrategy,
+    /// W55, G5-Q1 of the pattern plan: a ball on the line into a choice,
+    /// ranging over all its alternatives (§2:8.1.6), is not decided.
+    BallBeforeChoice,
+    /// W83: a choice takes a new Goal under it and is removed by its own
+    /// command; it is not moved, connected, challenged or given context,
+    /// and nothing is moved or connected under it.
+    AtChoice,
 }
 
 impl Refusal {
@@ -628,6 +653,11 @@ impl Refusal {
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",
+            Refusal::ChoiceTooFew => "AF-EDIT-110",
+            Refusal::ChoiceOverNonGoal => "AF-EDIT-111",
+            Refusal::ChoiceWithStrategy => "AF-EDIT-112",
+            Refusal::BallBeforeChoice => "AF-EDIT-113",
+            Refusal::AtChoice => "AF-EDIT-114",
         }
     }
 }
@@ -741,6 +771,18 @@ pub fn set_text(
         .any(|node| node.id == id)
     {
         return Err(AddError::Refused(Refusal::NotANode));
+    }
+    // W84: a choice's one text is its label, the statement, with the bound
+    // it says; the diamond draws no identifier or name (Table 1:3-1).
+    if view
+        .nodes
+        .iter()
+        .any(|node| node.id == id && node.kind == NodeKind::Choice)
+    {
+        if field != TextField::Statement {
+            return Err(AddError::Refused(Refusal::AtChoice));
+        }
+        return choice::set_label(document, id, text, language);
     }
     if field == TextField::MultiplicityLabel {
         return multiplicity::set_label(document, view, id, text, language);
@@ -1270,6 +1312,31 @@ fn plan(
             Parent::Goal(element.id().clone()),
             supports && node.undeveloped,
         ),
+        // W83: a new Goal under a choice is one more alternative, a source
+        // of the inference whose reasoning the choice is, as W3 adds one
+        // under a Strategy. Nothing else goes under it.
+        NodeKind::Choice => match kind {
+            ElementKind::Goal => {
+                let inference = one_inference(document, view, id).ok_or(Refusal::NoOneInference)?;
+                let carries = view
+                    .acps
+                    .iter()
+                    .any(|acp| acp.relationship == inference.as_str());
+                if carries {
+                    return Err(Refusal::Entangled);
+                }
+                (
+                    Parent::Strategy {
+                        node: element.id().clone(),
+                        placeholder: None,
+                        inference: Some(inference),
+                    },
+                    false,
+                )
+            }
+            ElementKind::Strategy => return Err(Refusal::ChoiceWithStrategy),
+            _ => return Err(Refusal::ChoiceOverNonGoal),
+        },
         NodeKind::Strategy => match kind {
             // GSN: a Strategy is supported only by Goals.
             ElementKind::Strategy | ElementKind::Solution => {

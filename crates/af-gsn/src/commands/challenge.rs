@@ -184,6 +184,8 @@ fn plan(
                 NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
                     return Err(Refusal::KindUnknown);
                 }
+                // W83: a choice is no claim to challenge.
+                NodeKind::Choice => return Err(Refusal::AtChoice),
                 // GSN v3 joins nothing to a module or contract reference but
                 // the line it is used by (Table 1:4-2).
                 NodeKind::ModuleReference | NodeKind::ContractReference => {

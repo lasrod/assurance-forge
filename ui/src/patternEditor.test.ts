@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MultiplicityChoices } from './core/Core';
 import { patternFileName, patternIdentifier } from './PatternDialog';
-import { ballsOffered, labelShown, markOffered } from './patternEditor';
+import { ballsOffered, choiceLabelShown, choiceOffered, choiceRemovalOffered, labelShown, markOffered } from './patternEditor';
 
 const choices = (refusal: string | null, removable: boolean, current: MultiplicityChoices['current'] = null): MultiplicityChoices => ({
   revision: 3,
@@ -50,6 +50,36 @@ describe('the pattern editor and the case editor (TP19, TP20, W65)', () => {
     expect(labelShown({ multiplicity: 'many', multiplicityLabel: null, multiplicityLabelRefusal: 'AF-EDIT-069' })).toBeNull();
     expect(labelShown({ multiplicity: 'optional', multiplicityLabel: null, multiplicityLabelRefusal: null })).toBeNull();
     expect(labelShown({ multiplicity: null, multiplicityLabel: null, multiplicityLabelRefusal: null })).toBeNull();
+  });
+});
+
+describe('a choice in the pattern editor (W83 to W85)', () => {
+  it('offers Add choice on a Goal in a pattern, refused with why, and nothing in a case', () => {
+    expect(choiceOffered({ kind: 'goal', choiceRefusal: null })).toEqual({ refusal: null });
+    // Too few lines, or a line to a Strategy (G5-Q2): shown, unavailable.
+    expect(choiceOffered({ kind: 'goal', choiceRefusal: 'AF-EDIT-110' })).toEqual({ refusal: 'AF-EDIT-110' });
+    expect(choiceOffered({ kind: 'goal', choiceRefusal: 'AF-EDIT-112' })).toEqual({ refusal: 'AF-EDIT-112' });
+    expect(choiceOffered({ kind: 'goal', choiceRefusal: 'AF-EDIT-069' })).toBeNull();
+    expect(choiceOffered({ kind: 'goal', choiceRefusal: 'AF-EDIT-066' })).toBeNull();
+    expect(choiceOffered({ kind: 'strategy', choiceRefusal: 'AF-EDIT-112' })).toBeNull();
+    expect(choiceOffered(null)).toBeNull();
+  });
+
+  it('offers no uninstantiated mark on a choice', () => {
+    expect(markOffered({ uninstantiated: false, uninstantiatedRefusal: 'AF-EDIT-114', identifier: '' })).toBeNull();
+  });
+
+  it('offers Remove choice on a choice alone, in a case too', () => {
+    expect(choiceRemovalOffered({ kind: 'choice', choiceRemovalRefusal: null })).toEqual({ refusal: null });
+    expect(choiceRemovalOffered({ kind: 'choice', choiceRemovalRefusal: 'AF-EDIT-015' })).toEqual({ refusal: 'AF-EDIT-015' });
+    expect(choiceRemovalOffered({ kind: 'goal', choiceRemovalRefusal: null })).toBeNull();
+  });
+
+  it('types a choice label in a pattern, and in a case only removes one', () => {
+    expect(choiceLabelShown({ kind: 'choice', statement: null, choiceLabelRefusal: null })).toBe('edit');
+    expect(choiceLabelShown({ kind: 'choice', statement: '1 of 3', choiceLabelRefusal: 'AF-EDIT-069' })).toBe('remove');
+    expect(choiceLabelShown({ kind: 'choice', statement: null, choiceLabelRefusal: 'AF-EDIT-069' })).toBeNull();
+    expect(choiceLabelShown({ kind: 'goal', statement: 'x', choiceLabelRefusal: null })).toBeNull();
   });
 });
 

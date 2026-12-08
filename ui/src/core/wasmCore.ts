@@ -109,6 +109,8 @@ const FORWARDED: Record<Forwarded, true> = {
   removeLine: true,
   renumber: true,
   foldStrategy: true,
+  addChoice: true,
+  removeChoice: true,
   setEvidenceArtifact: true,
   removeResource: true,
   moveTargets: true,

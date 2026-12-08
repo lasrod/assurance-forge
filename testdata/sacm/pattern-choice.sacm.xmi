@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A pattern file with GSN's choice (pattern plan G5; R37, E14 and W83 to W85 of docs/standards/sacm-gsn-mapping.md): GSN v3 Figure 1:3-1, G1 supported through a solid diamond labelled "1 of 3" by G2, G3 and G4, carried as PT10 (b) gives it, an ArgumentReasoning tagged assuranceForge.gsn.role = Choice with upperBound = 1, the reasoning of the one inference to G1. G2 is supported by G5, G6 and G7 with no choice, one inference each, as W1 adds them, for Add choice to take. Written by hand on 9 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pattern_choice" isAbstract="true">
+  <name content="Choice of evidence" />
+  <description xmi:id="d_pattern_intent"><content><value lang="en" content="Argue that a system is safe by one line of argument of several." /><value lang="ja" content="システムが安全であることを、いくつかの論証の筋のうちの 1 つで論証する。" /></content></description>
+  <taggedValue xmi:id="tv_pattern_identifier"><key><value content="assuranceForge.pattern.identifier" /></key><content><value content="choice-of-evidence" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_version"><key><value content="assuranceForge.pattern.version" /></key><content><value content="1.0" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_applicability"><key><value content="assuranceForge.pattern.applicability" /></key><content><value lang="en" content="A system for which testing, analysis or field experience can each show safety." /><value lang="ja" content="試験、解析、運用実績のいずれでも安全性を示せるシステム。" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_consequences"><key><value content="assuranceForge.pattern.consequences" /></key><content><value lang="en" content="The line of argument chosen is to be developed." /><value lang="ja" content="選んだ論証の筋を展開する必要がある。" /></content></taggedValue>
+  <argumentPackage xmi:id="argpkg_choice">
+    <name content="ChoiceArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The system is acceptably safe to operate." /><value lang="ja" content="システムは運用するのに十分に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="Ch1">
+      <name content="Ch1" />
+      <description xmi:id="d_Ch1"><content><value lang="en" content="1 of 3" /></content></description>
+      <taggedValue xmi:id="tv_Ch1_role"><key><value content="assuranceForge.gsn.role" /></key><content><value content="Choice" /></content></taggedValue>
+      <taggedValue xmi:id="tv_Ch1_upper"><key><value content="upperBound" /></key><content><value content="1" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="G2" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Testing shows the system is acceptably safe." /><value lang="ja" content="試験がシステムの十分な安全性を示す。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="G3" />
+      <description xmi:id="d_G3"><content><value lang="en" content="Analysis shows the system is acceptably safe." /><value lang="ja" content="解析がシステムの十分な安全性を示す。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name content="G4" />
+      <description xmi:id="d_G4"><content><value lang="en" content="Field experience shows the system is acceptably safe." /><value lang="ja" content="運用実績がシステムの十分な安全性を示す。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5">
+      <name content="G5" />
+      <description xmi:id="d_G5"><content><value lang="en" content="Bench tests pass." /><value lang="ja" content="台上試験に合格する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name content="G6" />
+      <description xmi:id="d_G6"><content><value lang="en" content="Vehicle tests pass." /><value lang="ja" content="車両試験に合格する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7">
+      <name content="G7" />
+      <description xmi:id="d_G7"><content><value lang="en" content="Simulation tests pass." /><value lang="ja" content="シミュレーション試験に合格する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1">
+      <name content="Sn1" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Fault tree analysis." /><value lang="ja" content="故障の木解析。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 G4" target="G1" reasoning="Ch1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I5" source="G5" target="G2">
+      <name content="I5" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I6" source="G6" target="G2">
+      <name content="I6" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I7" source="G7" target="G2">
+      <name content="I7" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G3">
+      <name content="E1" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

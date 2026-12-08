@@ -1704,6 +1704,65 @@ fn a_module_added_renamed_or_removed_reaches_propose() {
 }
 
 #[test]
+fn a_choice_reaches_propose_and_its_refusals_say_what_they_mean() {
+    // A choice (W83 to W85; pattern plan G5): added, labelled and removed
+    // by propose in a pattern file, as the pattern editor does; what it
+    // refuses, with what each code means.
+    let folder = scratch("choice", &["pattern-choice.sacm.xmi"]);
+    let dir = instances("choice");
+    let _app = application(&dir, "pattern-choice.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let choice = client.answered("element", json!({ "id": "Ch1" }));
+    assert_eq!(choice["node"]["kind"], "choice", "{choice}");
+    assert_eq!(choice["statement"], "1 of 3", "{choice}");
+    for commands in [
+        json!([{ "command": "addChoice", "element": "G2" }]),
+        json!([{ "command": "setText", "element": "Ch1", "field": "Statement",
+                 "text": "2 of 3", "language": "en" }]),
+        json!([{ "command": "removeChoice", "element": "Ch1" }]),
+    ] {
+        let filed = client.answered("propose", json!({ "commands": commands, "state": state }));
+        assert!(filed["proposal"].is_string(), "{commands}: {filed}");
+    }
+    for (commands, code, meaning) in [
+        // G3's one line goes to evidence.
+        (
+            json!([{ "command": "addChoice", "element": "G3" }]),
+            "AF-EDIT-111",
+            "ranges over Goals",
+        ),
+        // A ball on the line into the choice (G5-Q1).
+        (
+            json!([{ "command": "setMultiplicity", "relationship": "I1", "from": "G1",
+                     "to": "Ch1", "multiplicity": "many" }]),
+            "AF-EDIT-113",
+            "G5-Q1",
+        ),
+        // A Strategy under the choice (G5-Q2).
+        (
+            json!([{ "command": "add", "parent": "Ch1", "kind": "Strategy", "package": null }]),
+            "AF-EDIT-112",
+            "G5-Q2",
+        ),
+        // Its removal is removeChoice.
+        (
+            json!([{ "command": "remove", "element": "Ch1" }]),
+            "AF-EDIT-114",
+            "removeChoice",
+        ),
+    ] {
+        let (refused, said) =
+            client.tool("propose", json!({ "commands": commands, "state": state }));
+        assert!(refused, "{commands}: {said}");
+        assert!(said.to_string().contains(code), "{said}");
+        assert!(said.to_string().contains(meaning), "{said}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_module_reference_reaches_propose_and_the_element_says_what_it_names() {
     // A module reference (W68, M8) is proposed as the add menu makes it,
     // which needs the application; element says what one names (MX17).

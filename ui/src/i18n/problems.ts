@@ -26,7 +26,7 @@ const en: Words = {
   'AF-GSN-008': '{a} supports nothing: a Strategy needs a Goal under it.',
   'AF-GSN-009': '{all} share the ID {identifier}: in GSN each element of a module has its own.',
   'AF-GSN-010': '{a} is marked undeveloped but is supported: the mark or the support is out of date.',
-  'AF-GSN-011': '{a} is pattern notation: it is uninstantiated, or has a multiplicity ball. A delivered argument instantiates or removes it.',
+  'AF-GSN-011': '{a} is pattern notation: it is uninstantiated, has a multiplicity ball, or is a choice. A delivered argument instantiates or removes it.',
   'AF-GSN-012': 'The line from {a} to {b} has a multiplicity ball, but {b} is not uninstantiated: what is below a ball stands for many instances.',
   'AF-GSN-013': 'The line from {a} to {b} has a hollow ball (optional) with a label, but only a solid ball takes a label.',
   'AF-GSN-014': '{a} is an away element with a line from it to {b}, but an away element is not developed where it is repeated.',
@@ -92,6 +92,8 @@ const en: Words = {
   'AF-VIEW-021': '{a} cites an element of another module but is declared neither as cited nor as the kind of that element: it is drawn neutral.',
   'AF-VIEW-022': '{a} is a contract reference whose contract module is in an interface or an assurance case package’s binding, not drawn, so it does not open.',
   'AF-VIEW-023': '{a}’s to-be-supported-by-contract tag is not drawn: {a} is not a goal declared as needing support, is a counter goal, or the tag is not true.',
+  'AF-VIEW-024': '{a} is tagged as a choice, but no choice is drawn: it is not reasoning drawn as a Strategy, or another role tag differs.',
+  'AF-VIEW-025': '{a}’s bounds are not what its label says.',
   'SACM-ABS-001': 'An element is abstract where SACM 2.3 does not allow it, or the other way round.',
   'SACM-CITE-001': 'An element cites another but is not marked as a citation.',
   'SACM-CITE-002': 'An assertion is declared as cited but does not cite an assertion.',
@@ -121,7 +123,7 @@ const ja: Words = {
   'AF-GSN-008': '{a} は何も支持していません。戦略の下にはゴールが必要です。',
   'AF-GSN-009': '{all} が ID {identifier} を共有しています。GSN ではモジュール内の要素ごとに固有の ID を持ちます。',
   'AF-GSN-010': '{a} は未展開の印が付いていますが、支持されています。印か支持のどちらかが古くなっています。',
-  'AF-GSN-011': '{a} はパターンの記法です（未具体化、または多重度の丸が付いています）。提出する論証では具体化するか削除します。',
+  'AF-GSN-011': '{a} はパターンの記法です（未具体化、多重度の丸が付いている、または選択です）。提出する論証では具体化するか削除します。',
   'AF-GSN-012': '{a} から {b} への線に多重度の丸がありますが、{b} は未具体化ではありません。丸の下の要素は多数のインスタンスを表します。',
   'AF-GSN-013': '{a} から {b} への線の白丸（任意）にラベルがありますが、ラベルを付けられるのは黒丸だけです。',
   'AF-GSN-014': '{a} は外部要素ですが、{b} への線が出ています。外部要素は繰り返した場所では展開しません。',
@@ -187,6 +189,8 @@ const ja: Words = {
   'AF-VIEW-021': '{a} は別のモジュールの要素を引用していますが、引用としても、その要素の種類としても宣言されていないため、中立の形で描いています。',
   'AF-VIEW-022': '{a} は契約参照ですが、その契約モジュールは描かないインターフェースか保証ケースパッケージのバインディングの中にあるため、開きません。',
   'AF-VIEW-023': '{a} の契約による支持予定のタグは描いていません。{a} が支持を要すると宣言されたゴールでないか、反論ゴールであるか、タグの値が true ではありません。',
+  'AF-VIEW-024': '{a} には選択のタグがありますが、選択として描いていません。戦略として描く推論でないか、別の役割のタグがあります。',
+  'AF-VIEW-025': '{a} の上限・下限がラベルの示す数と合いません。',
   'SACM-ABS-001': 'SACM 2.3 が認めない箇所で要素が抽象になっている、またはその逆です。',
   'SACM-CITE-001': '要素が別の要素を引用していますが、引用として示されていません。',
   'SACM-CITE-002': '主張が引用として宣言されていますが、主張を引用していません。',
@@ -227,6 +231,8 @@ const enTips: Words = {
   'AF-GSN-024': 'GSN 1:4.7.3',
   'AF-VIEW-019': 'It cites nothing, an undrawn element, another module’s away element, a kind no away element repeats, or interface citations not ending in the publishing module.',
   'AF-VIEW-023': 'The tag is kept as the file has it.',
+  'AF-VIEW-024': 'The tag is kept as the file has it.',
+  'AF-VIEW-025': 'A label "m of n" is an upper bound of m. The tags are kept as the file has them.',
 };
 
 const jaTips: Words = {
@@ -248,6 +254,8 @@ const jaTips: Words = {
   'AF-GSN-024': 'GSN 1:4.7.3',
   'AF-VIEW-019': '何も引用していないか、描かない要素、別のモジュールの外部要素、外部要素が繰り返せない種類の要素、または公開するモジュールで終わらないインターフェースの引用を引用しています。',
   'AF-VIEW-023': 'タグはファイルのとおりに残しています。',
+  'AF-VIEW-024': 'タグはファイルのとおりに残しています。',
+  'AF-VIEW-025': 'ラベル「m of n」は上限 m です。タグはファイルのとおりに残しています。',
 };
 
 /** Every problem's words and every row's toggletip, by language: for the test of their length (UT11). */
@@ -274,6 +282,7 @@ const KINDS: Record<Language, Record<NodeKind, string>> = {
     justification: 'Justification',
     moduleReference: 'Module Reference',
     contractReference: 'Contract Reference',
+    choice: 'Choice',
     neutral: 'element',
     module: 'Module',
     contract: 'Contract Module',
@@ -287,6 +296,7 @@ const KINDS: Record<Language, Record<NodeKind, string>> = {
     justification: '正当化',
     moduleReference: 'モジュール参照',
     contractReference: '契約参照',
+    choice: '選択',
     neutral: '要素',
     module: 'モジュール',
     contract: '契約モジュール',

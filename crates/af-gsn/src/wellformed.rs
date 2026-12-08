@@ -81,8 +81,8 @@ pub enum Rule {
     /// whose mark is the cited one's (AF-GSN-014).
     UndevelopedSupported,
     /// AF-GSN-011: a node is pattern notation: it is uninstantiated, or the
-    /// line into it carries a ball of multiplicity or optionality (GSN v3
-    /// §1:3.1.3). Information.
+    /// line into it carries a ball of multiplicity or optionality, or it is
+    /// a choice (GSN v3 §1:3.1.3; pattern plan PT12). Information.
     PatternNotation,
     /// AF-GSN-012: a ball on a line to an element that is not
     /// uninstantiated (pattern plan PT6): the element below a ball stands
@@ -591,8 +591,11 @@ fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
     // reference, which carries its module's (R27, R28).
     let mut by_identifier: HashMap<(Option<&str>, &str), Vec<&str>> = HashMap::new();
     let mut identifiers: Vec<(Option<&str>, &str)> = Vec::new();
+    // Nor is a choice, whose diamond shows none (Table 1:3-1).
     for node in view.nodes.iter().filter(|node| {
-        node.kind != NodeKind::Neutral && node.away.is_none() && node.reference.is_none()
+        !matches!(node.kind, NodeKind::Neutral | NodeKind::Choice)
+            && node.away.is_none()
+            && node.reference.is_none()
     }) {
         let key = (node.module.as_deref(), node.identifier.as_str());
         let holders = by_identifier.entry(key).or_default();
@@ -1158,12 +1161,14 @@ fn patterns(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
         .filter(|edge| edge.multiplicity.is_some() && !edge.to_relationship)
         .map(|edge| edge.to.as_str())
         .collect();
-    // AF-GSN-011: once per node, mark or ball or both (§1:3.1.3). An
-    // abstract relationship is no GSN element (R13, AF-VIEW-005).
+    // AF-GSN-011: once per node, mark or ball or both, or a choice (§1:3.1.3;
+    // PT12). An abstract relationship is no GSN element (R13, AF-VIEW-005).
     for node in &view.nodes {
         if notation
             && node.kind != NodeKind::Neutral
-            && (node.uninstantiated || balled.contains(node.id.as_str()))
+            && (node.uninstantiated
+                || balled.contains(node.id.as_str())
+                || node.kind == NodeKind::Choice)
         {
             findings.push(Finding {
                 rule: Rule::PatternNotation,

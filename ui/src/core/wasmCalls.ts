@@ -332,6 +332,8 @@ export function createWasmCalls(
       answered<EditResult>(core.removeLine(relationship, line.from, line.to, revision)),
     renumber: async (elements, revision) => answered<EditResult>(core.renumber(elements, revision)),
     foldStrategy: async (id, revision) => answered<EditResult>(core.foldStrategy(id, revision)),
+    addChoice: async (id, revision) => answered<EditResult>(core.addChoice(id, revision)),
+    removeChoice: async (id, revision) => answered<EditResult>(core.removeChoice(id, revision)),
     setEvidenceArtifact: async (evidence, artifact, newPackageName, field, text) =>
       answered<EditResult>(core.setEvidenceArtifact(evidence, artifact ?? undefined, newPackageName, field, text)),
     removeResource: async (resource, revision) => answered<EditResult>(core.removeResource(resource, revision)),

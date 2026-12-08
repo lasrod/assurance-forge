@@ -1208,6 +1208,24 @@
       ]
     },
     {
+      "id": "AF-PAT-008",
+      "title": "Choice",
+      "description": "In a pattern, GSN's solid diamond chooses between a goal's supporting goals, labelled with how many, such as 1 of 3: drawn, added from the goal's menu, labelled and removed.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-gsn/tests/choice.rs::a_choice_reads_as_the_diamond_between_the_goal_and_its_alternatives",
+        "crates/af-gsn/tests/choice.rs::a_choice_added_over_three_goals_is_one_inference_through_it_and_reads_back",
+        "crates/af-gsn/tests/choice.rs::a_case_refuses_adding_a_choice_and_its_label_and_offers_only_removal",
+        "crates/af-layout/tests/layout.rs::e14_a_choice_is_a_solid_diamond_its_label_beside_it_and_no_arrowhead_into_it",
+        "ui/e2e/choice.spec.ts::a choice is added below a goal, labelled 1 of 3, drawn as a diamond, and each step undone"
+      ],
+      "docs": [
+        "docs/roadmap/pattern-multiplicity.md",
+        "docs/standards/sacm-gsn-mapping.md#choice--no-sacm-equivalent"
+      ]
+    },
+    {
       "id": "AF-PAT-101",
       "title": "Pattern notation checked",
       "description": "Pattern notation in a case, and a ball or label out of place, are reported as problems with their repairs.",
@@ -1383,17 +1401,6 @@
       ],
       "docs": [
         "docs/roadmap/pattern-templates.md"
-      ]
-    },
-    {
-      "id": "AF-PAT-008",
-      "title": "Choice",
-      "description": "GSN's choice, with its \"m of n\", is drawn and made in patterns.",
-      "status": "planned",
-      "milestone": "later",
-      "tests": [],
-      "docs": [
-        "docs/roadmap/pattern-multiplicity.md"
       ]
     },
     {

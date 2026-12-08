@@ -457,6 +457,24 @@ pub struct ElementDetails {
     /// `AF-EDIT-069` in a case, which only removes one (W65; pattern
     /// templates plan, TP20), `AF-EDIT-057` with no solid ball.
     pub multiplicity_label_refusal: Option<String>,
+    /// Why no choice can be added below it over its support lines, or null
+    /// when one can (W83; pattern plan G5): `AF-EDIT-069` in a case,
+    /// `AF-EDIT-110` with fewer than two, `AF-EDIT-111` over a line that
+    /// is not support by inference to a Goal, `AF-EDIT-112` with a Strategy
+    /// on the line (G5-Q2), `AF-EDIT-114` for a choice, `AF-EDIT-021` for
+    /// a node that is not a Goal.
+    pub choice_refusal: Option<String>,
+    /// For a choice (R37): why it cannot be removed, or null when it can
+    /// (W85). Null for any other node.
+    pub choice_removal_refusal: Option<String>,
+    /// For a choice: the `upperBound` its label says, "m of n" being m
+    /// (W84; PT10 b), or null for a label that says none. Null for any
+    /// other node.
+    pub choice_bound: Option<u32>,
+    /// For a choice: why its label cannot be given, or null when it can:
+    /// `AF-EDIT-069` in a case, which only removes one (W65). Null for any
+    /// other node.
+    pub choice_label_refusal: Option<String>,
     /// Its participant text in a pattern (GSN v3 §1:3.4.6; R33), in the
     /// interface language, or null: what `Participant` sets (W78).
     pub participant: Option<String>,
@@ -466,7 +484,8 @@ pub struct ElementDetails {
     pub instance: Option<ElementInstance>,
     /// Why its participant text cannot be set, or null when it can (W78):
     /// `AF-EDIT-090` in a case, which is not a pattern file; `AF-EDIT-011`
-    /// for an ACP's description, which is no node.
+    /// for an ACP's description, which is no node; `AF-EDIT-114` for a
+    /// choice, which takes its label alone (W84).
     pub participant_refusal: Option<String>,
     /// Why nothing of it is edited: `AF-EDIT-103`, a node of a pattern's
     /// copy in the case (TP14), shown read only, whose every other refusal
@@ -724,6 +743,9 @@ pub enum NodeKind {
     ModuleReference,
     /// A contract reference (R28).
     ContractReference,
+    /// GSN's choice (R37; GSN v3 Table 1:3-1): a solid diamond between a
+    /// Goal and its alternatives, its statement the label "m of n".
+    Choice,
     Neutral,
     /// A module symbol of the architecture view (GSN v3 Table 1:4-3;
     /// contracts plan CA9).
@@ -902,6 +924,11 @@ pub enum Shape {
     Neutral {
         rect: Rect,
     },
+    /// A choice (E14): a solid diamond, its corners at the middle of each
+    /// side of `rect`.
+    Diamond {
+        rect: Rect,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -918,6 +945,8 @@ pub enum TextRole {
     Acp,
     /// A solid ball's label: multiplicity (E13).
     Multiplicity,
+    /// A choice's label beside its diamond, "m of n" (E14).
+    Choice,
     /// The module identifier in an away element's compartment.
     Module,
     /// The name an off-diagram decorator gives, in a split export only
@@ -970,6 +999,8 @@ pub enum Decorator {
     /// A hollow triangle, apex up: the upper half of the diamond about the
     /// same centre. Drawn after a diamond, the two are the combined mark.
     Uninstantiated { centre: Point, half: f32 },
+    /// A choice's label, to the right of its diamond (E14).
+    ChoiceLabel { label: TextLine },
     /// The `A` or `J` of an Assumption or Justification.
     Letter {
         text: String,
@@ -1084,6 +1115,9 @@ pub enum Arrowhead {
     Hollow,
     /// Two strokes.
     Open,
+    /// None: the line into a choice's diamond (E14). `head` is the tip
+    /// three times.
+    None,
 }
 
 /// A further arrowhead of an architecture view's line (GSN v3 Table 1:4-4).

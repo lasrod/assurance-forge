@@ -43,7 +43,7 @@ export interface Sacm {
 }
 
 /** A node's kind, a code the viewer words (DX23). */
-export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'moduleReference' | 'contractReference' | 'neutral' | 'module' | 'contract';
+export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'moduleReference' | 'contractReference' | 'choice' | 'neutral' | 'module' | 'contract';
 
 export interface DiagramNode {
   /** The SACM id. */
@@ -245,7 +245,7 @@ export function glossaryOf(data: DiagramData): Term[] {
   return Array.isArray(data.glossary) ? data.glossary.filter((term) => isObject(term) && typeof term.value === 'string') : [];
 }
 
-const KINDS: ReadonlySet<string> = new Set<Kind>(['goal', 'strategy', 'solution', 'context', 'assumption', 'justification', 'moduleReference', 'contractReference', 'neutral', 'module', 'contract']);
+const KINDS: ReadonlySet<string> = new Set<Kind>(['goal', 'strategy', 'solution', 'context', 'assumption', 'justification', 'moduleReference', 'contractReference', 'choice', 'neutral', 'module', 'contract']);
 
 /** An argument of a problem as the viewer can word it, or null. */
 function problemArgument(argument: unknown): Problem['arguments'][number] | null {

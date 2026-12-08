@@ -336,6 +336,32 @@ multiplicityLabel: string | null,
  */
 multiplicityLabelRefusal: string | null, 
 /**
+ * Why no choice can be added below it over its support lines, or null
+ * when one can (W83; pattern plan G5): `AF-EDIT-069` in a case,
+ * `AF-EDIT-110` with fewer than two, `AF-EDIT-111` over a line that
+ * is not support by inference to a Goal, `AF-EDIT-112` with a Strategy
+ * on the line (G5-Q2), `AF-EDIT-114` for a choice, `AF-EDIT-021` for
+ * a node that is not a Goal.
+ */
+choiceRefusal: string | null, 
+/**
+ * For a choice (R37): why it cannot be removed, or null when it can
+ * (W85). Null for any other node.
+ */
+choiceRemovalRefusal: string | null, 
+/**
+ * For a choice: the `upperBound` its label says, "m of n" being m
+ * (W84; PT10 b), or null for a label that says none. Null for any
+ * other node.
+ */
+choiceBound: number | null, 
+/**
+ * For a choice: why its label cannot be given, or null when it can:
+ * `AF-EDIT-069` in a case, which only removes one (W65). Null for any
+ * other node.
+ */
+choiceLabelRefusal: string | null, 
+/**
  * Its participant text in a pattern (GSN v3 §1:3.4.6; R33), in the
  * interface language, or null: what `Participant` sets (W78).
  */
@@ -349,7 +375,8 @@ instance: ElementInstance | null,
 /**
  * Why its participant text cannot be set, or null when it can (W78):
  * `AF-EDIT-090` in a case, which is not a pattern file; `AF-EDIT-011`
- * for an ACP's description, which is no node.
+ * for an ACP's description, which is no node; `AF-EDIT-114` for a
+ * choice, which takes its label alone (W84).
  */
 participantRefusal: string | null, 
 /**
@@ -564,7 +591,7 @@ code: string,
  */
 end: string | null, };
 
-export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "neutral" | "module" | "contract";
+export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "choice" | "neutral" | "module" | "contract";
 
 export type Outline = { 
 /**
@@ -676,9 +703,9 @@ export type Point = { x: number, y: number, };
 
 export type Rect = { x: number, y: number, width: number, height: number, };
 
-export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "moduleReference", rect: Rect, tab: Rect, } | { "type": "contractReference", rect: Rect, tab: Rect, bottomTab: Rect, } | { "type": "neutral", rect: Rect, };
+export type Shape = { "type": "rectangle", rect: Rect, } | { "type": "parallelogram", rect: Rect, skew: number, } | { "type": "roundedRectangle", rect: Rect, radius: number, } | { "type": "ellipse", rect: Rect, } | { "type": "circle", rect: Rect, } | { "type": "dome", rect: Rect, dome: number, } | { "type": "roundedTop", rect: Rect, radius: number, } | { "type": "moduleReference", rect: Rect, tab: Rect, } | { "type": "contractReference", rect: Rect, tab: Rect, bottomTab: Rect, } | { "type": "neutral", rect: Rect, } | { "type": "diamond", rect: Rect, };
 
-export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "module" | "offDiagram" | "interface";
+export type TextRole = "identifier" | "name" | "statement" | "package" | "acp" | "multiplicity" | "choice" | "module" | "offDiagram" | "interface";
 
 export type AcpMark = { 
 /**
@@ -808,7 +835,7 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
-export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], } | { "type": "connector", square: Rect, label: TextLine, 
+export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "choiceLabel", label: TextLine, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], } | { "type": "connector", square: Rect, label: TextLine, 
 /**
  * The SACM ids of the interfaces, in the order the label names
  * them.
@@ -880,7 +907,7 @@ export type EdgeKind = "supportedBy" | "inContextOf" | "challenge" | "neutral";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 
-export type Arrowhead = "filled" | "hollow" | "open";
+export type Arrowhead = "filled" | "hollow" | "open" | "none";
 
 export type Head = { arrowhead: Arrowhead, 
 /**

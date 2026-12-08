@@ -215,6 +215,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       invoke<EditResult>('remove_line', { relationship, from: line.from, to: line.to, revision }),
     renumber: (elements, revision) => invoke<EditResult>('renumber', { elements, revision }),
     foldStrategy: (id, revision) => invoke<EditResult>('fold_strategy', { id, revision }),
+    addChoice: (id, revision) => invoke<EditResult>('add_choice', { id, revision }),
+    removeChoice: (id, revision) => invoke<EditResult>('remove_choice', { id, revision }),
     setEvidenceArtifact: (evidence, artifact, newPackageName, field, text) =>
       invoke<EditResult>('set_evidence_artifact', { evidence, artifact, newPackageName, field, text }),
     removeResource: (resource, revision) => invoke<EditResult>('remove_resource', { resource, revision }),
