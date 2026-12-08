@@ -138,7 +138,7 @@ the rules in `CLAUDE.md`.
 | | Security architecture | 1 | A pure core with no I/O, no `unsafe`, consent before anything leaves, allowed folders |
 | Implementation | Secure build | 1 | CI on every change, pinned actions, dependency gates, an SBOM per run. Not reproducible, not signed |
 | | Secure deployment | 0 | The Rust application has not been released. No signing, checksums or provenance |
-| | Defect management | 1 | An issue per finding; code scanning alerts; Dependabot. No targets for fixing by severity |
+| | Defect management | 1 | An issue per finding; code scanning alerts, each with an issue or a reason; Dependabot. Time frames for fixing by severity ([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames), SD22); no metrics yet |
 | Verification | Architecture assessment | 1 | This self-assessment. No independent review |
 | | Requirements-driven testing | 1 | Tests hold MF3, MF10, the grants and the link's token |
 | | Security testing | 1 | CodeQL, cargo-deny, osv-scanner and gitleaks in CI. No fuzzing. ZAP and a real-agent run scripted in the [nightly run](../testing/nightly.md), first run pending |
@@ -150,7 +150,7 @@ the rules in `CLAUDE.md`.
 
 | Check | What it finds | Where |
 |---|---|---|
-| **cargo-deny** (`deny.toml`) | RustSec advisories (vulnerable, unsound, yanked, unmaintained direct dependencies); licences not allowed; crates from anywhere but crates.io | CI, every change and weekly |
+| **cargo-deny** (`deny.toml`) | RustSec advisories (vulnerable, unsound, yanked, unmaintained direct dependencies); licences not allowed; crates from anywhere but crates.io. A step of the same job fails if `chrono`, unmaintained and kept out on purpose, enters any build of the workspace (`cargo tree -i chrono --target all -e all --all-features`; SD8, #896) | CI, every change and weekly |
 | **osv-scanner** (`osv-scanner.toml`) | Known vulnerabilities in `Cargo.lock`, `ui/pnpm-lock.yaml` and `ui/website/pnpm-lock.yaml` (the website's files' build, X6), from osv.dev; results in code scanning | CI, every change and weekly |
 | **gitleaks** (`.gitleaksignore`) | Secrets anywhere in the history of every branch | CI, every change and weekly |
 | **CodeQL** (`security-extended`) | Rust and TypeScript, without a build | CI, every change and weekly; results in code scanning |
@@ -160,6 +160,43 @@ the rules in `CLAUDE.md`.
 | Rust tests | MF3, MF10, the grants, the link's token, everything else | CI (`ci.yml`) |
 | **OWASP ZAP baseline** | The web build's headers and passive findings | The local [nightly run](../testing/nightly.md), until the web application is deployed from CI (#562) |
 | **A real-agent MCP run** | af-mcp driven by a real agent (Claude Code, headless) reviewing one node of a sample case, checked by a scripted client | The local [nightly run](../testing/nightly.md) |
+
+**What is required on `main`.** The repository ruleset `main-protection`
+(active, with no bypass actors; read with
+`gh api repos/lasrod/assurance-forge/rulesets`) is what applies: the branch
+protection API answers "Branch not protected". It forbids force pushes and
+deleting `main`, and requires a pull request with its review threads
+resolved and these checks to pass: Changed areas; Rust (fmt, clippy, test,
+wasm); Desktop (Windows build and smoke test); Docs (strict build);
+Capabilities (cited tests, JSON current); Interface (every shard of the
+browser tests, required since 8 December 2026 with #895); and the Security
+workflow's cargo-deny, osv-scanner, gitleaks, CodeQL (javascript-typescript),
+CodeQL (rust), Desktop configuration and SBOM: thirteen in all. Not
+required: OpenSSF Scorecard, which runs on `main` only and reports; the Rust
+tests on Windows and macOS (`rust-platforms`) and the Firefox and WebKit
+browser tests, which run on `main` only, and the desktop packages' jobs. No
+approving review is required (0), and a branch need not be up to
+date before it is merged. Read on 8 December 2026.
+
+**Code scanning, triaged.** Each open alert has an issue or a reason,
+triaged on 8 December 2026 (SR1 of [Security for 1.0](../roadmap/security-1-0.md)):
+
+| Alert | Tool and rule | Severity | What is done |
+|---|---|---|---|
+| 9 | CodeQL, `js/incomplete-sanitization`, `ui/scripts/verify.mjs` | high | Fixed in SR1: an argument quoted for Windows now has the backslashes before a quote, and before its closing quote, doubled. A development script; nothing of it ships |
+| 6 | Scorecard, Fuzzing | medium | SR9, for 1.0 (SD12) |
+| 1 | Scorecard, Branch-Protection | high | After 1.0 (#897): no approving review can be required of a single maintainer |
+| 7 | Scorecard, Code-Review | high | After 1.0 (#897): the same |
+| 8 | Scorecard, CII-Best-Practices | low | After 1.0 (#897): the Best Practices badge is Priority 2 |
+| 2, 3 | Scorecard, Pinned-Dependencies, `pip install` in `ci.yml` and `docs-pages.yml` | medium | After 1.0 (#897): the documentation build ships nothing; the requirements pin versions, not hashes |
+| 31 to 35 | Scorecard, Pinned-Dependencies, `website-kit.yml` | medium | The website kit's test sites' exception, #865 (below) |
+
+Scorecard's Vulnerabilities alert (5) was fixed on 7 December 2026 by the
+move to vitest 4 (#823), and its SAST alert (4) on 4 December 2026. The
+CodeQL alerts dismissed before (16 to 27, `rust/hard-coded-cryptographic-value`
+in `crates/af-mcp`) are the web link's test vectors (RFC 4231 and the shared
+pairing code's), dismissed as used in tests with the user's approval on
+6 December 2026.
 
 An exception in `deny.toml`, `osv-scanner.toml` or `.gitleaksignore` names
 its finding, why it does not reach what is shipped, and its issue. The

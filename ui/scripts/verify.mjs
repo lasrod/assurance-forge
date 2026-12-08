@@ -42,8 +42,16 @@ function run(command, commandArgs, { cwd = ui, env = {}, log } = {}) {
   const started = Date.now();
   // On Windows the commands run in a shell (pnpm and cargo are .cmd and
   // .exe shims there), which joins arguments unquoted: quote those that
-  // need it, so a path with a space stays one argument.
-  const quoted = windows ? commandArgs.map((arg) => (/[\s"&|<>^]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg)) : commandArgs;
+  // need it, so a path with a space stays one argument. The programs read
+  // their command line by the C runtime's rules: a quote inside is escaped
+  // with a backslash, and the backslashes before it, or before the closing
+  // quote (`C:\dir with space\`), are doubled so that they stay backslashes.
+  // An empty argument is quoted too, or the shell drops it. cmd.exe itself
+  // still expands `%NAME%` and ends its quoting at a quote inside an
+  // argument: such an argument is not passed safely. verify's own are its
+  // flags and paths under the checkout.
+  const quote = (arg) => `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+  const quoted = windows ? commandArgs.map((arg) => (arg === '' || /[\s"&|<>^]/.test(arg) ? quote(arg) : arg)) : commandArgs;
   const result = spawnSync(command, quoted, {
     cwd,
     encoding: 'utf8',

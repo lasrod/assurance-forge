@@ -46,6 +46,34 @@ jobs:
           tool: cargo-deny@0.22.2
       # Advisories (RustSec), licences, bans and sources, by deny.toml.
       - run: cargo deny --locked check
+      # chrono, unmaintained (RUSTSEC-2026-0543, #896), is in Cargo.lock only
+      # as rmcp's optional dependency, which af-mcp leaves out: no build of
+      # the workspace may enable it (SD8 of docs/roadmap/security-1-0.md).
+      # SD8's command, with every feature on, as deny.toml's graph is: so a
+      # feature such as af-desktop's custom-protocol cannot bring it in unseen.
+      # cargo tree prints the crates that bring it in, and nothing (a warning
+      # on stderr) when none does; chrono gone from Cargo.lock passes too.
+      - name: chrono is in no build (SD8)
+        if: success() || failure()
+        shell: bash
+        run: |
+          err=$(mktemp)
+          code=0
+          tree=$(cargo tree --locked -i chrono --target all -e all --all-features 2> "$err") || code=$?
+          if [ "$code" -ne 0 ]; then
+            if grep -q 'did not match any packages' "$err"; then
+              echo "chrono is not in Cargo.lock"
+              exit 0
+            fi
+            cat "$err"
+            exit "$code"
+          fi
+          if [ -n "$tree" ]; then
+            echo "::error::chrono is in the build (RUSTSEC-2026-0543, #896): it must stay out (SD8)"
+            echo "$tree"
+            exit 1
+          fi
+          echo "chrono is in no build of the workspace"
 
   osv-scanner:
     name: Known vulnerabilities (osv-scanner)
