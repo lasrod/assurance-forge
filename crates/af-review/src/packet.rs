@@ -87,6 +87,12 @@ pub struct Selected {
     /// it is not defeated.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub defeated: bool,
+    /// The node has one parent, as `PARENT` names it (V21), and every line
+    /// that puts it under that parent is defeated (DF4): a support or
+    /// context line from it, or the node's own challenge of it. `PARENT`'s
+    /// own fields carry no mark (PK2), so it is sent here. Absent when not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub line_defeated: bool,
 }
 
 /// An assurance claim point that shows the packet's node (V33): the
@@ -236,6 +242,7 @@ pub fn packet(
             element_type: element_type(case, node_role).unwrap_or_default(),
             acp_of,
             defeated: at.defeated,
+            line_defeated: line_to_parent_defeated(case.view, &at.id),
         },
         profile: PacketProfile {
             id: profile.id.clone(),
@@ -1168,6 +1175,33 @@ fn parents(view: &View, node: &str) -> Vec<(String, &'static str)> {
         }
     }
     found
+}
+
+/// Whether `node` has one parent (V21) and every line that puts it under
+/// that parent is defeated, as `parents` reads the lines.
+fn line_to_parent_defeated(view: &View, node: &str) -> bool {
+    let found = parents(view, node);
+    let [(parent, _)] = found.as_slice() else {
+        return false;
+    };
+    let lines: Vec<&Edge> = view
+        .edges
+        .iter()
+        .filter(|edge| match edge.kind {
+            EdgeKind::SupportedBy | EdgeKind::InContextOf => {
+                edge.to == node && edge.from == *parent && !edge.to_relationship
+            }
+            EdgeKind::Challenge if edge.from == node => {
+                if edge.to_relationship {
+                    first_edge(view, &edge.to).is_some_and(|line| line.from == *parent)
+                } else {
+                    edge.to == *parent
+                }
+            }
+            _ => false,
+        })
+        .collect();
+    !lines.is_empty() && lines.iter().all(|edge| edge.defeated)
 }
 
 fn first_edge<'v>(view: &'v View, relationship: &str) -> Option<&'v Edge> {

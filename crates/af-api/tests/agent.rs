@@ -3934,6 +3934,21 @@ fn df10_an_agent_reads_the_defeat_the_diagram_draws() {
         );
     }
 
+    // From a node, its row has none above it in the answer: no line.
+    let Answer::Tree(from) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            from: Some("G4".to_owned()),
+            depth: Some(2),
+            limit: None,
+            cursor: None,
+        }),
+    ) else {
+        panic!("tree");
+    };
+    assert_eq!(from.rows[0].node.id, "G4");
+    assert!(from.rows[0].node.defeated && !from.rows[0].line_defeated);
+
     // review_request marks a requested node that is defeated.
     let asked = af_agent::AskedReview {
         id: "R1".to_owned(),
@@ -3955,4 +3970,66 @@ fn df10_an_agent_reads_the_defeat_the_diagram_draws() {
     // A defeated node is still reviewed: it has its profile.
     assert_eq!(request.nodes[1].profile.as_deref(), Some("claim_review"));
     assert!(read.selected.is_some_and(|selected| selected.defeated));
+}
+
+/// The tree of `text`, opened, as (node, line_defeated) for each own row.
+fn tree_lines(text: &str) -> Vec<(String, bool)> {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(text.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let Answer::Tree(tree) = answer(
+        &mut core,
+        Request::ArgumentTree(TreeRequest {
+            from: None,
+            depth: Some(6),
+            limit: Some(100),
+            cursor: None,
+        }),
+    ) else {
+        panic!("tree");
+    };
+    tree.rows
+        .iter()
+        .filter(|row| !row.reference)
+        .map(|row| (row.node.id.clone(), row.line_defeated))
+        .collect()
+}
+
+#[test]
+fn df10_a_rows_line_is_the_one_that_places_it() {
+    let path = format!(
+        "{}/../../testdata/sacm/defeat.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    let line = |rows: &[(String, bool)], id: &str| {
+        rows.iter()
+            .find(|(node, _)| node == id)
+            .map(|(_, defeated)| *defeated)
+            .unwrap_or_else(|| panic!("no row {id}"))
+    };
+    // A challenge of a line, defeated: the counter evidence's row says so.
+    let base = tree_lines(&text);
+    assert!(!line(&base, "CSn1"));
+    let challenge = text.replacen(
+        r#"xmi:id="CH2" source="CSn1" target="I2" isCounter="true""#,
+        r#"xmi:id="CH2" source="CSn1" target="I2" isCounter="true" assertionDeclaration="defeated""#,
+        1,
+    );
+    assert_ne!(challenge, text, "setup");
+    assert!(line(&tree_lines(&challenge), "CSn1"));
+    // A second, live inference from G4 to G1, before the defeated one: the
+    // row is placed by the live line, so it is not marked, though another
+    // line between the same two nodes is defeated.
+    let live = text.replacen(
+        r#"    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2""#,
+        r#"    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I5" source="G4" target="G1"><name content="I5" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2""#,
+        1,
+    );
+    assert_ne!(live, text, "setup");
+    assert!(line(&base, "G4"));
+    assert!(!line(&tree_lines(&live), "G4"));
 }

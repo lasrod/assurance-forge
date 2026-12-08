@@ -1184,9 +1184,10 @@ pub struct TreeRow {
     pub statement: Option<String>,
     /// The node again under another parent (SP8).
     pub reference: bool,
-    /// The line between this row and the row it is under is defeated: the
-    /// support or context line from that node, or the challenge from this
-    /// one (DF4, DF10).
+    /// The line that puts this row under the row above it is defeated: the
+    /// support or context line the outline places it by, or its own
+    /// challenge of that node or of a line from it (DF4, DF10). Never on the
+    /// first row of a tree from a node, which has no row above it here.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub line_defeated: bool,
     /// The uninstantiated mark: the node is part of a pattern (R13).
@@ -1591,7 +1592,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         TreeRequest,
         Tree,
-        "The argument as a tree, from a node or the top, to a depth of at most 6, paged. A row's node says defeated when GSN's cross is on it; its line_defeated, when the cross is on the line between it and the row it is under. A module or contract reference's row says, in names, what it names; a row of a contract module's node says which, in contract_module."
+        "The argument as a tree, from a node or the top, to a depth of at most 6, paged. A row's node says defeated when GSN's cross is on it; its line_defeated, when the cross is on the line that puts it under the row above it (the support or context line it is placed by, or its own challenge, a challenge of a line too); a tree from a node says none on its first row. A module or contract reference's row says, in names, what it names; a row of a contract module's node says which, in contract_module."
     ),
     tool!(
         "problems",
@@ -1640,7 +1641,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp_of). A defeated node is reviewed too: its element says defeated, and in a package's lists an element says defeated when its node is, and line_defeated when the line that puts it in that list is. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats. An ACP's description has none either (AF-REVIEW-040): read it with element."
+        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp_of). A defeated node is reviewed too: its element says defeated, and line_defeated when every line under its one parent is; in a package's lists an element says defeated when its node is, and line_defeated when the line that puts it in that list is. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats. An ACP's description has none either (AF-REVIEW-040): read it with element."
     ),
     tool!(
         "file_finding",

@@ -1389,6 +1389,15 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     let assumptions = field(&g1, "DIRECT_CONTEXT", "assumptions");
     assert_eq!(entry(assumptions, "A1")["defeated"], true);
     assert!(entry(assumptions, "A1").get("line_defeated").is_none());
+    // A node under its one parent by a defeated line only: G4, under G1 by
+    // I2; the counter goal CG3, whose challenge CH4 of G6 is defeated. Its
+    // packet says so beside the node; PARENT's fields carry no mark (PK2).
+    let g4 = held.built("G4");
+    assert!(g4.element.line_defeated);
+    assert_eq!(field(&g4, "PARENT", "element_id"), "G1");
+    assert!(held.built("CG3").element.line_defeated);
+    assert!(!g2.element.line_defeated && !g1.element.line_defeated);
+    assert!(!held.built("CG1").element.line_defeated);
     // G6: its evidence's line E1 is defeated, and so is the challenge CH4.
     let g6 = held.built("G6");
     let children = field(&g6, "CHILDREN", "child_elements");
