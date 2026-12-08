@@ -26,7 +26,17 @@ fn run() -> Result<PathBuf, String> {
         if arg == "--pin" {
             let commit = args.next().ok_or("--pin takes a commit and a date")?;
             let date = args.next().ok_or("--pin takes a commit and a date")?;
-            pin = Some((commit, date));
+            if !(commit.len() >= 7 && commit.chars().all(|c| c.is_ascii_hexdigit())) {
+                return Err(format!("--pin: {commit} is not a commit"));
+            }
+            if !is_date(&date) {
+                return Err(format!("--pin: {date} is not a date, YYYY-MM-DD"));
+            }
+            if pin.replace((commit, date)).is_some() {
+                return Err("--pin is given twice".to_owned());
+            }
+        } else if arg.starts_with('-') {
+            return Err(format!("unknown option: {arg}"));
         } else if out.is_none() {
             out = Some(PathBuf::from(arg));
         } else {
@@ -44,6 +54,23 @@ fn run() -> Result<PathBuf, String> {
     )?;
     std::fs::write(&out, xmi).map_err(|error| format!("{}: {error}", out.display()))?;
     Ok(out)
+}
+
+/// Whether `text` is a date as `YYYY-MM-DD`, its month and day in range.
+fn is_date(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    let [year, month, day] = parts.as_slice() else {
+        return false;
+    };
+    let number = |part: &str, digits: usize| {
+        (part.len() == digits && part.chars().all(|c| c.is_ascii_digit()))
+            .then(|| part.parse::<u32>().ok())
+            .flatten()
+    };
+    matches!(
+        (number(year, 4), number(month, 2), number(day, 2)),
+        (Some(_), Some(1..=12), Some(1..=31))
+    )
 }
 
 fn main() -> ExitCode {

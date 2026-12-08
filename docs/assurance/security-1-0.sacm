@@ -272,7 +272,7 @@
       </taggedValue>
       <description xmi:id="description_15">
         <content>
-          <value lang="en" content="CI's Rust job, which builds the core's crates for wasm32-unknown-unknown on every change." />
+          <value lang="en" content="CI's Rust job, which builds the core's crates for wasm32-unknown-unknown on every change to the Rust code." />
         </content>
       </description>
     </argumentElement>
@@ -3416,7 +3416,7 @@
       </taggedValue>
       <description xmi:id="description_189">
         <content>
-          <value lang="en" content="This case is one the application writes: it reads strictly, with no problem but those it reports on purpose, and SCCG's pre-checks find nothing in it." />
+          <value lang="en" content="This case is one the application writes: it reads strictly and is written again unchanged, and its problem list holds nothing but SCCG's pre-check that its evidence is not fixed to a version (EV.8), which pinning it to the release removes." />
         </content>
       </description>
     </argumentElement>

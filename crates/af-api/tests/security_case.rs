@@ -139,7 +139,8 @@ fn names_what_is_there(location: &str) -> Result<(), String> {
         Some("md") => headings(&text).any(|heading| anchor(heading) == name),
         Some("ts" | "js" | "mjs") => {
             text.contains(&format!("function {name}("))
-                || literals(&text).any(|literal| anchor(literal) == name)
+                || literals(&text)
+                    .any(|(line, literal)| anchor(literal) == name && in_force(path, line))
         }
         _ => return Err("a name in a file of this kind cannot be checked".to_owned()),
     };
@@ -150,25 +151,37 @@ fn names_what_is_there(location: &str) -> Result<(), String> {
     }
 }
 
-/// Whether `text`, Rust, has a function `name` marked as a test: the
-/// attributes just above it hold `#[test]`.
+/// Whether the line of a script holding a name keeps what it names in
+/// force: in a browser test, a test's title given to `test(`, not skipped
+/// or marked to fix; in a lint configuration, a rule not turned off.
+fn in_force(path: &str, line: &str) -> bool {
+    let off = ["'off'", "\"off\"", ": 0", ".skip(", ".fixme(", ".fail("];
+    let test = !path.contains(".spec.") || line.trim_start().starts_with("test(");
+    test && !off.iter().any(|marker| line.contains(marker))
+}
+
+/// Whether `text`, Rust, has a function `name` marked as a test, and not
+/// ignored: the attributes just above it hold `#[test]` and no `#[ignore]`.
 fn is_test(text: &str, name: &str) -> bool {
     let lines: Vec<&str> = text.lines().collect();
     let signature = format!("fn {name}(");
     lines.iter().enumerate().any(|(at, line)| {
-        line.trim_start().starts_with(&signature)
-            && lines[..at]
+        let attributes = || {
+            lines[..at]
                 .iter()
                 .rev()
                 .map(|line| line.trim())
                 .take_while(|line| line.starts_with("#[") || line.starts_with("///"))
-                .any(|line| line == "#[test]")
+        };
+        line.trim_start().starts_with(&signature)
+            && attributes().any(|line| line == "#[test]")
+            && !attributes().any(|line| line.starts_with("#[ignore"))
     })
 }
 
-/// The string literals of a script, each on one line: what is between a
-/// quote and the next of the same kind not escaped.
-fn literals(text: &str) -> impl Iterator<Item = &str> {
+/// The string literals of a script, each on one line, with its line: what
+/// is between a quote and the next of the same kind not escaped.
+fn literals(text: &str) -> impl Iterator<Item = (&str, &str)> {
     text.lines().flat_map(|line| {
         let mut found = Vec::new();
         let mut open: Option<(char, usize)> = None;
@@ -181,7 +194,7 @@ fn literals(text: &str) -> impl Iterator<Item = &str> {
                     } else if c == '\\' {
                         escaped = true;
                     } else if c == quote {
-                        found.push(&line[from..at]);
+                        found.push((line, &line[from..at]));
                         open = None;
                     }
                 }
@@ -210,7 +223,8 @@ fn job_ids(text: &str) -> impl Iterator<Item = &str> {
 fn headings(text: &str) -> impl Iterator<Item = &str> {
     let mut fenced = false;
     text.lines().filter_map(move |line| {
-        if line.starts_with("```") {
+        let start = line.trim_start();
+        if start.starts_with("```") || start.starts_with("~~~") {
             fenced = !fenced;
             return None;
         }
@@ -222,10 +236,17 @@ fn headings(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// The anchor MkDocs gives a heading (Python-Markdown's `slugify`): word
-/// characters, spaces and hyphens kept, lower case, each run of spaces and
-/// hyphens one hyphen.
+/// The anchor MkDocs gives a heading of ASCII text (Python-Markdown's
+/// `slugify`): word characters, spaces and hyphens kept, lower case, each
+/// run of spaces and hyphens one hyphen. GitHub gives a heading of words
+/// and spaces the same (SECURITY.md). Python-Markdown folds other letters
+/// to ASCII, which this does not, so a name with any other is refused; and
+/// MkDocs numbers a repeated heading's anchor, so only its first is
+/// matched. A heading with a link or an attribute list is not cited.
 fn anchor(heading: &str) -> String {
+    if !heading.is_ascii() {
+        return String::new();
+    }
     let kept: String = heading
         .chars()
         .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-' || c.is_whitespace())
@@ -261,6 +282,7 @@ fn pinned_each_solution_cites_the_release() {
     let made = security_case::make(Some(pin)).unwrap_or_else(|error| panic!("{error}"));
     let core = opened(&made);
     let evidence = core.evidence().expect("open");
+    assert_eq!(evidence.rows.len(), security_case::counts().solutions);
     for row in &evidence.rows {
         let [artifact] = row.artifacts.as_slice() else {
             panic!("{:?}: {} artifacts", row.identifier, row.artifacts.len());

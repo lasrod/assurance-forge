@@ -11,10 +11,12 @@
 //! `tests/security_case.rs` fails while the two differ.
 //!
 //! Each Solution's location names an artifact of this repository, by its
-//! path from the repository's root: `path` alone, or `path#name`, where
-//! the name is a test's function in a Rust file, a job's id in a workflow,
-//! or a heading's anchor in a Markdown page. The test checks that each one
-//! is there. At the release checkpoint (SR15) the case is made again with
+//! path from the repository's root and a part of it, `path#name`, so it
+//! says where in the file the support is (SCCG EV.4): a test's function in
+//! a Rust file, a function in a Python script, a job's id in a workflow, a
+//! table in a TOML file, a heading's anchor in a Markdown page, or in a
+//! script of the interface a test's title or a lint rule's name as its
+//! anchor. The test checks that each one is there. At the release checkpoint (SR15) the case is made again with
 //! [`Pin`], which gives each Solution an artifact whose version is the
 //! release commit and whose date is the release's (SD17).
 //!
@@ -131,7 +133,7 @@ fn architecture() -> Node {
                     "G1.1.1",
                     "The core does no I/O: everything down to af-api builds for wasm32-unknown-unknown, so the file system, the network, threads and the clock reach it only through its shells.",
                     vec![Solution(
-                        "CI's Rust job, which builds the core's crates for wasm32-unknown-unknown on every change.",
+                        "CI's Rust job, which builds the core's crates for wasm32-unknown-unknown on every change to the Rust code.",
                         ".github/workflows/ci.yml#rust",
                     )],
                 ),
@@ -916,7 +918,7 @@ fn this_case() -> Node {
                 ),
                 Goal(
                     "G1.8.2",
-                    "This case is one the application writes: it reads strictly, with no problem but those it reports on purpose, and SCCG's pre-checks find nothing in it.",
+                    "This case is one the application writes: it reads strictly and is written again unchanged, and its problem list holds nothing but SCCG's pre-check that its evidence is not fixed to a version (EV.8), which pinning it to the release removes.",
                     vec![Solution(
                         "The test that the security case opens with no problem but those it reports on purpose.",
                         "crates/af-api/tests/security_case.rs#the_security_case_opens_with_no_problem_but_those_it_reports_on_purpose",
@@ -967,6 +969,7 @@ pub fn make(pin: Option<Pin<'_>>) -> Result<String, String> {
         core,
         pin,
         counts: Counts::default(),
+        strategies: std::collections::HashSet::new(),
     };
     let Goal(identifier, statement, under) = argument() else {
         return Err("the argument is not a Goal".to_owned());
@@ -1046,6 +1049,8 @@ struct Made<'a> {
     pin: Option<Pin<'a>>,
     /// The numbers given so far, for the identifiers numbered in order.
     counts: Counts,
+    /// The Strategies' identifiers given so far.
+    strategies: std::collections::HashSet<String>,
 }
 
 impl Made<'_> {
@@ -1066,6 +1071,11 @@ impl Made<'_> {
                 self.under(&id, identifier, under)
             }
             Undeveloped(identifier, statement, under) => {
+                if !under.iter().all(|node| matches!(node, Context(_))) {
+                    return Err(format!(
+                        "{identifier} is undeveloped: only context is under it"
+                    ));
+                }
                 let id = self.add(parent, ElementKind::Goal)?;
                 self.texts(&id, identifier, statement)?;
                 let revision = self.core.revision();
@@ -1076,8 +1086,15 @@ impl Made<'_> {
                 self.under(&id, identifier, under)
             }
             Strategy(statement, under) => {
+                // One Strategy to a Goal, numbered as its Goal is.
+                let identifier = match parent_identifier.strip_prefix('G') {
+                    Some(number) => format!("S{number}"),
+                    None => return Err(format!("a Strategy under {parent_identifier}")),
+                };
+                if !self.strategies.insert(identifier.clone()) {
+                    return Err(format!("a second Strategy {identifier}"));
+                }
                 let id = self.add(parent, ElementKind::Strategy)?;
-                let identifier = parent_identifier.replacen('G', "S", 1);
                 self.texts(&id, &identifier, statement)?;
                 self.under(&id, parent_identifier, under)
             }

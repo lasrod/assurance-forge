@@ -416,7 +416,7 @@ step ends with `owasp.md` brought up to date.
       *Checked:* `mkdocs build --strict`; followed once on a Windows
       account that has never run the application, from download to
       checksum to an agent's grant to removing what it kept.
-- [x] **SR14. The security assurance case** (item 9, SD21), at
+- [ ] **SR14. The security assurance case** (item 9, SD21), at
       `docs/assurance/security-1-0.sacm`. *Checked:*
       opened in Assurance Forge with no problem but those it reports on
       purpose (undeveloped claims, challenges); every evidence node
@@ -445,7 +445,10 @@ step ends with `owasp.md` brought up to date.
       again unchanged after a strict read; that its problem list holds
       nothing but SCCG's EV.8 (the evidence's state not fixed), and once
       pinned nothing at all; and that every location names a file that
-      exists and the name in it, a Rust function marked `#[test]`. Seen
+      exists and the name in it: a Rust function marked `#[test]` and not
+      ignored, a browser test not skipped, a lint rule not turned off. CI
+      runs it in the Rust job, or in the **Security case** job when only
+      what it cites changed. Seen
       failing with a Solution pointed at a missing file, at a function
       that is not in its file, at one that is not a test, at a browser
       test's title and a heading that are not there, and with the
