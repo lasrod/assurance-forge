@@ -113,8 +113,14 @@ test('a node no challenge targets, or that SACM 2.3 cannot declare defeated, say
   await expect(page.getByRole('menu')).toBeHidden();
   expect(await revision(page)).toBe(1);
 
-  // DF5: a Strategy (gap row 3).
+  // DF5: a Strategy, whose inference is marked on the line into it, and a
+  // Solution (gap row 3).
   menu = await nodeMenu(page, 'S1');
+  item = menu.getByRole('menuitem', { name: 'Mark Defeated' });
+  await expect(item).toHaveAttribute('aria-disabled', 'true');
+  await expect(item).toHaveAccessibleDescription('On the line into the Strategy');
+  await page.keyboard.press('Escape');
+  menu = await nodeMenu(page, 'Sn1');
   item = menu.getByRole('menuitem', { name: 'Mark Defeated' });
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   await expect(item).toHaveAccessibleDescription('SACM 2.3 cannot hold its defeat');

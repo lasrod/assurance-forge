@@ -602,6 +602,53 @@ fn df6_a_node_is_marked_once_a_challenge_targets_it() {
 }
 
 #[test]
+fn df6_df7_a_challenge_of_an_away_goal_lets_the_goal_it_repeats_be_marked() {
+    // G1 is challenged nowhere; an away goal of it in the module Vehicle is.
+    let path = format!(
+        "{}/../../testdata/sacm/defeat.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let (head, tail) = text.rsplit_once("  </argumentPackage>").expect("setup");
+    let text = format!(
+        r#"{head}    <argumentElement xmi:type="sacm:Claim" xmi:id="AG1" isCitation="true" citedElement="G1" assertionDeclaration="asCited"><name content="" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="VI2" source="AG1" target="V1"><name content="VI2" /></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CGV"><name content="CGV" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CHV" source="CGV" target="AG1" isCounter="true"><name content="CHV" /></argumentElement>
+  </argumentPackage>{tail}"#
+    );
+    let mut document = strict(text.as_bytes());
+    let original = bytes(&document);
+    let shown = view(&document, "en");
+    assert_eq!(
+        node(&shown, "AG1")
+            .away
+            .as_ref()
+            .map(|away| away.cites.as_str()),
+        Some("G1"),
+        "setup: AG1 is an away goal of G1"
+    );
+    // DF7: the away goal is not marked on its own; the goal it repeats is.
+    refused(
+        &document,
+        Challenged::Node("AG1"),
+        true,
+        Refusal::AwayRepeats,
+    );
+    assert_eq!(
+        defeat_change(&document, &shown, Challenged::Node("G1"), true),
+        Ok(true)
+    );
+    set(&mut document, Challenged::Node("G1"), true).expect("marked");
+    let marked = reads_back(&document);
+    let shown = view(&marked, "en");
+    assert!(node(&shown, "G1").defeated);
+    assert!(node(&shown, "AG1").defeated, "DF7: the away goal shows it");
+    set(&mut document, Challenged::Node("G1"), false).expect("cleared");
+    assert_eq!(bytes(&document), original);
+}
+
+#[test]
 fn w88_a_defeat_with_no_record_of_what_it_replaced_is_not_cleared() {
     let document = fixture();
     // G4: a recorded GSN type, no tag; G5: neither, drawn neutral.
@@ -617,6 +664,17 @@ fn w88_a_defeat_with_no_record_of_what_it_replaced_is_not_cleared() {
         false,
         Refusal::DefeatUnrecorded,
     );
+    // Marked, it is as asked already.
+    let shown = view(&document, "en");
+    assert_eq!(
+        defeat_change(&document, &shown, Challenged::Node("G5"), true),
+        Ok(false)
+    );
+    let mut unchanged = document.clone();
+    assert!(matches!(
+        set_defeated(&mut unchanged, &shown, Challenged::Node("G5"), true),
+        Ok(TextSet::Unchanged)
+    ));
     // A relationship defeated by another tool, with no tag; and one whose
     // tag's values disagree.
     let document = case(&format!(

@@ -1219,11 +1219,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
-   * Challenges the node `at`, or with `line` that line of the relationship
-   * `at`, with a new element of `kind`, from the menu of `revision`: a
-   * counter goal or counter evidence, which the status names.
-   */
-  /**
    * Marks the node or line `at` defeated, or clears its defeat (W87, W88),
    * as asked at `revision`; the view keeps the node, or the line's upper
    * end, in place. `said` names them for the status.
@@ -1248,6 +1243,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       ),
     [edit, followingEdits],
   );
+  /**
+   * Challenges the node `at`, or with `line` that line of the relationship
+   * `at`, with a new element of `kind`, from the menu of `revision`: a
+   * counter goal or counter evidence, which the status names.
+   */
   const challenge = useCallback(
     (at: string, line: LineEnds | null, kind: ElementKind, revision: number, about: NodeKind | null, onShown: EditShown) =>
       // The view keeps what is challenged in place: the node, or the line's upper end.
@@ -1984,10 +1984,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     }
   }, []);
   /**
-   * The challenge items of a node's or a line's menu, with the revision they
-   * are of; null if the document changed before they came.
-   */
-  /**
    * Mark Defeated or Clear Defeat for the node or line `at` (W87, W88), with
    * the revision it is of; null if the document changed before it came.
    */
@@ -2003,6 +1999,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       return null;
     }
   }, []);
+  /**
+   * The challenge items of a node's or a line's menu, with the revision they
+   * are of; null if the document changed before they came.
+   */
   const challengeChoices = useCallback(async (at: string, line: LineEnds | null): Promise<{ revision: number; choices: AddChoice[] } | null> => {
     const on = coreRef.current;
     const revision = shown.current;

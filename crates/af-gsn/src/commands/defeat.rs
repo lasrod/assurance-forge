@@ -54,7 +54,7 @@ pub fn defeat_change(
     at: Challenged<'_>,
     defeated: bool,
 ) -> Result<bool, Refusal> {
-    let element = defeatable(document, view, at)?;
+    let element = defeatable(document, view, at, defeated)?;
     let declared = element.assertion_declaration();
     let is_defeated = declared == Some(AssertionDeclaration::Defeated);
     if is_defeated == defeated {
@@ -100,7 +100,7 @@ pub fn set_defeated(
     if !defeat_change(document, view, at, defeated).map_err(AddError::Refused)? {
         return Ok(TextSet::Unchanged);
     }
-    let element = defeatable(document, view, at).map_err(AddError::Refused)?;
+    let element = defeatable(document, view, at, defeated).map_err(AddError::Refused)?;
     let id = element.id().clone();
     let tags = declaration_tags(element);
     let declaration = if defeated {
@@ -144,11 +144,13 @@ pub fn set_defeated(
 /// DF5: the element `at` names, when it is one a defeat may be marked on or
 /// cleared from: a node drawn as a Goal, an Assumption or a Justification
 /// (a counter goal too), or the first line of a relationship drawn as
-/// `SupportedBy`, `InContextOf` or a challenge.
+/// `SupportedBy`, `InContextOf` or a challenge. `defeated` is what is
+/// asked for: a defeated Claim drawn neutral is already marked.
 fn defeatable<'d>(
     document: &'d Document,
     view: &View,
     at: Challenged<'_>,
+    defeated: bool,
 ) -> Result<SacmElement<'d>, Refusal> {
     match at {
         Challenged::Node(id) => {
@@ -173,14 +175,18 @@ fn defeatable<'d>(
                 }
                 // W88: a defeated Claim drawn neutral has no record of what
                 // it replaced (DF3, AF-VIEW-002); that is why it is not
-                // cleared.
+                // cleared. Marked, it is as asked already.
                 NodeKind::Neutral
                     if element.kind() == SacmKind::Claim
                         && !element.is_citation()
                         && element.assertion_declaration()
                             == Some(AssertionDeclaration::Defeated) =>
                 {
-                    Err(Refusal::DefeatUnrecorded)
+                    if defeated {
+                        Ok(element)
+                    } else {
+                        Err(Refusal::DefeatUnrecorded)
+                    }
                 }
                 NodeKind::Neutral => Err(Refusal::KindUnknown),
                 NodeKind::Choice => Err(Refusal::AtChoice),
@@ -238,6 +244,8 @@ fn recorded(
         | AssertionDeclaration::Assumed
         | AssertionDeclaration::Axiomatic) => Ok(declaration),
         AssertionDeclaration::AsCited if relationship => Ok(AssertionDeclaration::AsCited),
+        // Not met for what `defeatable` takes: a Claim declared `asCited`
+        // that is not a citation is drawn neutral (R7).
         _ => Err(Refusal::NotDefeatable),
     }
 }
@@ -254,8 +262,15 @@ fn replaced(element: SacmElement<'_>) -> Option<AssertionDeclaration> {
 
 /// DF6: whether a challenge the view draws targets the element `id`: a
 /// counter relationship whose `target` it is, wherever E5 draws it (at a
-/// Strategy for the inference it is the reasoning of).
+/// Strategy for the inference it is the reasoning of), or whose `target` is
+/// an away element repeating it, as that shows its defeat (DF7) and is not
+/// marked on its own.
 fn challenged(document: &Document, view: &View, id: &str) -> bool {
+    let repeats = |target: &str| {
+        view.nodes.iter().any(|node| {
+            node.id == target && node.away.as_ref().is_some_and(|away| away.cites == id)
+        })
+    };
     view.edges
         .iter()
         .filter(|edge| edge.kind == EdgeKind::Challenge)
@@ -263,7 +278,7 @@ fn challenged(document: &Document, view: &View, id: &str) -> bool {
             document
                 .get(&edge.relationship)
                 .and_then(|relationship| relationship.target())
-                .is_some_and(|target| target.as_str() == id)
+                .is_some_and(|target| target.as_str() == id || repeats(target.as_str()))
         })
 }
 
