@@ -15,9 +15,11 @@ on:
 permissions:
   contents: read
 
+# Every commit on main keeps its figures; a branch run by hand gives way to
+# the next one.
 concurrency:
   group: coverage-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -47,8 +49,11 @@ jobs:
       # The cache may hold an earlier run's instrumented builds: the report
       # is of this run's only.
       - run: cargo llvm-cov clean --workspace
-      - run: cargo llvm-cov --no-report --workspace --exclude af-desktop
+      # Every test runs even when one fails, so the figures of the rest are
+      # still reported (and the job still fails).
+      - run: cargo llvm-cov --no-report --no-fail-fast --workspace --exclude af-desktop
       - name: Reports
+        if: success() || failure()
         run: |
           mkdir -p coverage
           cargo llvm-cov report --lcov --output-path coverage/rust.lcov

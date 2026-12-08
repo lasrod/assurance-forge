@@ -62,6 +62,12 @@ class CoverageSummary(unittest.TestCase):
         self.assertNotIn("ui/src", text)
         self.assertIn("Rust, all crates", text)
 
+    def test_the_crate_is_the_last_crates_folder_in_the_path(self) -> None:
+        self.assertEqual(
+            summary.crate_of("/home/me/crates/assurance-forge/crates/af-gsn/src/lib.rs"),
+            "af-gsn",
+        )
+
     def test_no_lines_is_a_dash_not_a_division_by_zero(self) -> None:
         self.assertEqual(summary.percent(0, 0), "-")
 

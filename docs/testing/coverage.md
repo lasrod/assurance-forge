@@ -9,7 +9,7 @@ figure. Added on 8 December 2026 (part of #712).
 
 | Part | Tool | Tests | Left out |
 |---|---|---|---|
-| The Rust workspace | [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) 0.9.3, LLVM's source-based coverage | `cargo test --workspace --exclude af-desktop`, as CI's Rust job runs them | `af-desktop`, which needs WebKitGTK on Linux (as in the Rust job); the tests themselves, examples and dependencies |
+| The Rust workspace | [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) 0.9.3, LLVM's source-based coverage | `cargo test --workspace --exclude af-desktop`, as CI's Rust job runs them | `af-desktop`, which needs WebKitGTK on Linux (as in the Rust job); the files under `tests/`, `examples/` and `benches/`, and dependencies. A crate's unit tests in its source files (`#[cfg(test)]` modules) are counted, and nearly always run whole, so they lift its figure a little |
 | The interface | vitest's V8 coverage (`@vitest/coverage-v8`, the same version as vitest) | `vitest run`, the unit tests `pnpm check` runs | The browser tests (Playwright); the test files; the core's WebAssembly glue that wasm-pack writes (`ui/src/wasm`, `ui/src/wasm-export`) |
 
 The figure is **line coverage**: of the lines that hold code, the share
@@ -19,7 +19,7 @@ branches; the lcov files carry those.
 ## Where it runs, and where to read it
 
 The **Coverage** workflow (`.github/workflows/coverage.yml`) runs on every
-push to `main` and by hand (Actions, Coverage, Run workflow, on any
+push to `main`, each to the end (a later push does not cancel it), and by hand (Actions, Coverage, Run workflow, on any
 branch). It is not a required check, and it does not run on a pull
 request, so a change waits for nothing more. Its two jobs run side by side
 on Linux, in about six and four minutes.
@@ -32,12 +32,16 @@ on Linux, in about six and four minutes.
   (`lcov.info` and `coverage-summary.json`). An editor's coverage gutter
   or `genhtml` reads the lcov files.
 
+A failing test fails the Rust job, but every other test still runs and
+the figures are still reported (`--no-fail-fast`).
+
 Nothing is sent outside GitHub: no coverage service, and no token.
 
 Locally, one crate or a few, never the whole workspace on a machine in use:
 
 ```bash
-rustup component add llvm-tools-preview   # once
+rustup component add llvm-tools-preview                # once
+cargo install cargo-llvm-cov --version 0.9.3 --locked  # once
 cargo llvm-cov -p af-terms -p af-sccg --summary-only
 pnpm --dir ui exec vitest run --coverage  # writes ui/coverage/, after pnpm --dir ui wasm
 ```

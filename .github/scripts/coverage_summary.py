@@ -19,13 +19,17 @@ import re
 import sys
 from pathlib import Path
 
-CRATE = re.compile(r"(?:^|/)crates/([^/]+)/")
+CRATE = re.compile(r"(?:^|(?<=/))crates/([^/]+)/")
 
 
 def crate_of(filename: str) -> str:
-    """The workspace crate a source file belongs to, or "other"."""
-    match = CRATE.search(filename.replace("\\", "/"))
-    return match.group(1) if match else "other"
+    """The workspace crate a source file belongs to, or "other".
+
+    The last `crates/<name>/` in the path, so that a checkout which is
+    itself under a folder named `crates` is read right.
+    """
+    found = CRATE.findall(filename.replace("\\", "/"))
+    return found[-1] if found else "other"
 
 
 def rust_rows(export: dict) -> tuple[list[tuple[str, int, int]], tuple[int, int]]:
