@@ -11,7 +11,7 @@ publish = false
 [dependencies]
 af-gsn = { path = "../af-gsn" }
 af-terms = { path = "../af-terms" }
-sacm = "0.5.3"
+sacm = "0.6.0"
 # The commands' schema, which an agent proposes in (milestone 5, DL9).
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
