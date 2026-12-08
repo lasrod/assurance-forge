@@ -347,12 +347,28 @@ step ends with `owasp.md` brought up to date.
       change job now catches.
       **Left, after merge:** Scorecard's Fuzzing alert (6) closing on its
       first run on `main`.
-- [ ] **SR10. The assessment** (items 2 and 7, SD3, SD4): ASVS 5.0 L2 row
+- [x] **SR10. The assessment** (items 2 and 7, SD3, SD4): ASVS 5.0 L2 row
       by row; SSDF; the MCP Top 10; the applicability statements; the AI
       risks and limitations in `owasp.md`'s LLM section. *Checked:*
       `mkdocs build --strict`; the page holds one row for each Level 1 and
       2 requirement of ASVS 5.0.0, counted against the standard's own
       tables; each "met" names its evidence.
+      **Written** on 9 December 2026:
+      [ASVS 5.0, Level 2, requirement by requirement](../security/asvs-5-l2.md),
+      253 rows (70 at Level 1, 183 at Level 2), the count of ASVS's own
+      chapter tables at its tag `v5.0.0_release`, which its CSV and JSON
+      exports match; a script compared the page's ids with the standard's,
+      none missing or extra. 63 met, 27 partly, 15 not yet, 148 not
+      applicable; each met names a test, a CI job, a decision or a section,
+      every name found in the repository. In `owasp.md`: each chapter
+      linked to its rows, SSDF 1.1 by practice, the OWASP MCP Top 10
+      (v0.1, 2025) by risk, the applicability statements for the agentic
+      Top 10, NIST AI RMF and AI 600-1, and the AI risks and known
+      limitations. The gaps no step closed are #920; one defect, af-mcp's
+      log written unescaped, #921. It proposes AS1 to AS5 and SS1, SS2.
+      Read once by a reviewer that had not seen the work (a fresh agent),
+      75 rows checked; what it found was corrected in the same pull
+      request.
 - [x] **SR11. Permissions, approval boundaries and preservation indexed**
       (items 3, 4, 5): each boundary and each preservation rule with the
       test that holds it, in the verification report's draft; a test added
