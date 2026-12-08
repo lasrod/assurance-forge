@@ -55,7 +55,16 @@ fn round_trip(document: &Document) -> Document {
 /// instances of G2's solid ball, A1 included or not, `{list}` given as
 /// `list`. The case, and the SACM id of the copy.
 fn used(commands: &[&str], assumption: bool, list: &str) -> (Document, String) {
-    let pattern = sample("pattern-use.sacm.xmi");
+    used_of(&sample("pattern-use.sacm.xmi"), commands, assumption, list)
+}
+
+/// As [`used`], with `pattern` in place of `pattern-use.sacm.xmi`.
+fn used_of(
+    pattern: &Document,
+    commands: &[&str],
+    assumption: bool,
+    list: &str,
+) -> (Document, String) {
     let made = new_case("Shell case", "Main argument").expect("made");
     let mut document = made.document;
     let values = vec![("{list}".to_owned(), list.to_owned())];
@@ -73,7 +82,7 @@ fn used(commands: &[&str], assumption: bool, list: &str) -> (Document, String) {
         },
     ];
     let request = PatternUse {
-        pattern: &pattern,
+        pattern,
         goal: Some(&made.goal),
         package: None,
         values: &values,
@@ -357,6 +366,151 @@ fn what_is_no_pattern_package_is_not_removed_as_one() {
     }
     assert_eq!(document, before);
     assert_eq!(Refusal::NotAPatternPackage.code(), "AF-EDIT-107");
+}
+
+/// `pattern-use.sacm.xmi` with its top, G1, uninstantiated: a use links
+/// the Goal it is made on to the copy's top by `abstractForm` (TP12).
+fn uninstantiated_top() -> Document {
+    let mut pattern = sample("pattern-use.sacm.xmi");
+    edit::apply(&mut pattern, SetFlag::new("G1", Flag::IsAbstract, true)).expect("setup");
+    pattern
+}
+
+/// The SACM ids of the elements outside a pattern package that name an
+/// element by `abstractForm`.
+fn linked(document: &Document) -> Vec<String> {
+    document
+        .elements()
+        .filter(|element| {
+            element.abstract_form().is_some()
+                && pattern_package_id(document, element.id().as_str()).is_none()
+        })
+        .map(|element| element.id().as_str().to_owned())
+        .collect()
+}
+
+/// #880 (b): a Goal standing for the copy's uninstantiated top does not
+/// keep the copy; the removal clears its `abstractForm` in the same batch.
+/// Each Goal a use of the same copy linked is unlinked: the one the use was
+/// made on and the one a use from the empty canvas added.
+#[test]
+fn the_goals_standing_for_an_uninstantiated_top_are_unlinked_with_the_copy() {
+    let pattern = uninstantiated_top();
+    let (mut document, copy) = used_of(&pattern, &[], false, "the command table");
+    let shown = view(&document, "en");
+    let g1 = shown
+        .nodes
+        .iter()
+        .find(|node| node.identifier == "G1")
+        .map(|node| node.id.clone())
+        .expect("G1");
+    // A second use, with no Goal: a new top-level Goal, the same copy.
+    let request = PatternUse {
+        pattern: &pattern,
+        goal: None,
+        package: None,
+        values: &[("{list}".to_owned(), "the command table".to_owned())],
+        balls: &[
+            BallAnswer::Optional {
+                element: "A1".to_owned(),
+                included: false,
+            },
+            BallAnswer::Many {
+                element: "G2".to_owned(),
+                instances: Vec::new(),
+            },
+        ],
+        take_statement: true,
+        language: "en",
+    };
+    let added = use_pattern(&mut document, &shown, &request)
+        .expect("used again")
+        .top;
+    assert_eq!(pattern_packages(&document).len(), 1, "setup: one copy");
+    let mut goals = vec![g1.clone(), added.clone()];
+    goals.sort();
+    let mut standing = linked(&document);
+    standing.sort();
+    assert_eq!(standing, goals, "setup: both stand for the top");
+    let shown = view(&document, "en");
+
+    assert_eq!(pattern_removal(&document, &copy), Ok(()));
+    let mutation = remove_pattern(&mut document, &copy).expect("removed");
+    for goal in &goals {
+        assert!(
+            mutation
+                .changed_ids()
+                .iter()
+                .any(|id| id.as_str() == goal.as_str()),
+            "{goal} changed"
+        );
+        assert_eq!(
+            document
+                .get(goal)
+                .map(|goal| goal.abstract_form().is_none()),
+            Some(true),
+            "{goal} unlinked"
+        );
+    }
+    assert!(pattern_packages(&document).is_empty());
+    let document = round_trip(&document);
+    assert!(linked(&document).is_empty());
+    // The case is as it was: the same nodes, the same texts.
+    assert_eq!(view(&document, "en").nodes, shown.nodes);
+}
+
+/// #880 (b) unlinks the Goal standing for the top alone: another instance
+/// still keeps the copy, and nothing is unlinked.
+#[test]
+fn another_instance_keeps_the_copy_whose_top_a_goal_stands_for() {
+    let (mut document, copy) = used_of(&uninstantiated_top(), &["open_case"], true, "the table");
+    assert!(linked(&document).len() > 1, "setup: instances besides G1");
+    let before = document.clone();
+    assert_eq!(
+        pattern_removal(&document, &copy),
+        Err(Refusal::PatternInUse)
+    );
+    assert_eq!(
+        refusal(remove_pattern(&mut document, &copy)),
+        Refusal::PatternInUse
+    );
+    assert_eq!(document, before);
+}
+
+/// #880 (b) is about a Goal: another kind of element naming the copy's top
+/// by `abstractForm`, as a file from another tool may, still keeps it.
+#[test]
+fn a_solution_naming_the_copys_top_keeps_it() {
+    let (mut document, copy) = used_of(&uninstantiated_top(), &[], false, "the table");
+    let [g1] = linked(&document).try_into().expect("setup: G1 alone");
+    let top = document
+        .get(&g1)
+        .and_then(|g1| g1.abstract_form())
+        .map(|top| top.as_str().to_owned())
+        .expect("setup: G1's form");
+    // A Solution beside G1, as another tool may write it.
+    let package = document
+        .get(&g1)
+        .and_then(|g1| g1.parent())
+        .map(|package| package.id().as_str().to_owned())
+        .expect("setup: G1's package");
+    let holder = "sn_other";
+    edit::apply(
+        &mut document,
+        sacm::edit::CreateArtifactReference::new(package.as_str(), "Sn").with_id(holder),
+    )
+    .expect("setup");
+    edit::apply(
+        &mut document,
+        SetReferences::new(holder, ReferenceEnd::AbstractForm, [top.as_str()]),
+    )
+    .expect("setup");
+    let before = document.clone();
+    assert_eq!(
+        refusal(remove_pattern(&mut document, &copy)),
+        Refusal::PatternInUse
+    );
+    assert_eq!(document, before);
 }
 
 #[test]
