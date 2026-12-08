@@ -67,9 +67,9 @@ Counted from the rows below.
 | [V13 Configuration](#v13-configuration) | 13 | 7 | 4 | 2 | 0 |
 | [V14 Data Protection](#v14-data-protection) | 9 | 4 | 1 | 1 | 3 |
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
-| [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 7 | 8 | 0 | 1 |
+| [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **62** | **28** | **15** | **148** |
+| **All** | **253** | **63** | **27** | **15** | **148** |
 
 ## Where the gaps go
 
@@ -80,7 +80,6 @@ Counted from the rows below.
 | #906, the hosting's build and deploy (SR6, #562) | V3.5.4, V13.3.1, V13.4.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
 | #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V5.2.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.2, V13.4.3, V13.4.4, V14.1.2, V15.2.3, V16.3.1 (the once-a-minute line), V16.3.4 |
-| #921, af-mcp's log written unescaped | V16.4.1 |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
@@ -440,7 +439,7 @@ as SD13 decided; the web application keeps none until it has a link (SD13).
 | V16.3.2 | 2 | Failed authorization logged | partly | A grant refused and a filing refused (AF-SEC-008, 010): `a_grant_refused_is_logged`, `grants_and_filings_are_logged_without_the_cases_text`. Missing: on a file, a path out of the allowed folders only on af-mcp's stderr; in the browser, none (SD13) |
 | V16.3.3 | 2 | Documented security events and bypass attempts logged | partly | SD13's events are logged ([LK9][tm-b5]). Missing: an agent's refused arguments or stale `state` only on af-mcp's stderr, by code; the browser none (SD13) |
 | V16.3.4 | 2 | Unexpected errors and control failures logged | partly | A panic is refused with a code and the thread goes on; a trapped core refuses every call after ([PG3][tm-b2]). Missing: neither is written to a log the user keeps: #920 |
-| V16.4.1 | 2 | Log data encoded against log injection | partly | The security event log is written by `serde_json`, so a client's name cannot start a line (`af_desktop::security_log`). Missing: af-mcp writes an unknown tool's name to stderr as the agent sent it: #921 |
+| V16.4.1 | 2 | Log data encoded against log injection | met | The security event log is written by `serde_json`, so a client's name cannot start a line (`af_desktop::security_log`). af-mcp's standard error writes a client's text only escaped (#921): an unknown tool's name quoted and cut to 64 characters (`af_mcp::logged`), and the protocol's error, which may quote what the client sent; its other lines hold a known tool's name, a code or a number. af-link writes no log. `a_tool_name_cannot_forge_a_line_of_the_log` |
 | V16.4.2 | 2 | Logs protected from access and change | partly | The security event log is in the user's data folder, kept from other accounts by the operating system ([logs][tm-logs]). Missing: the user's own processes can change it, and nothing shows that they did; such a process is out of scope (SECURITY.md); proposed to stay so (AS5) |
 | V16.4.3 | 2 | Logs sent to a separate system | not applicable | A desktop application with no service; nothing leaves the machine without the user's consent (RA1). An organization collects the log file itself if it wants |
 | V16.5.1 | 2 | Generic messages; no stack traces or internals | met | Refusals are codes with arguments, never a stack or a case's text (MF10, MF15): `an_unknown_command_and_a_panic_are_refused_and_the_thread_goes_on`, `a_cases_text_comes_back_only_in_the_fields_that_carry_it` |

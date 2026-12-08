@@ -83,8 +83,9 @@ fn main() -> ExitCode {
     });
     match served {
         Ok(()) => ExitCode::SUCCESS,
+        // The protocol's error can quote what the client sent: escaped.
         Err(error) => {
-            eprintln!("af-mcp: {error}");
+            eprintln!("af-mcp: {}", error.to_string().escape_debug());
             ExitCode::FAILURE
         }
     }

@@ -917,6 +917,23 @@ fn refusal_value(refusal: &Refusal) -> Value {
     value
 }
 
+/// How many characters of a client's text a log line keeps.
+const LOGGED_CHARACTERS: usize = 64;
+
+/// `text`, taken from a client, as af-mcp's log may hold it (ASVS
+/// V16.4.1): quoted, with every control character, quote and backslash
+/// escaped, so that it cannot start a line of its own or end the quote;
+/// and cut to [`LOGGED_CHARACTERS`], so that it cannot fill the log.
+pub fn logged(text: &str) -> String {
+    let mut kept: String = text.chars().take(LOGGED_CHARACTERS).collect();
+    let cut = kept.len() < text.len();
+    kept = format!("{kept:?}");
+    if cut {
+        kept.push_str("...");
+    }
+    kept
+}
+
 fn now() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -955,7 +972,8 @@ impl ServerHandler for Mcp {
         let answer = if af_agent::tool(&name).is_none() {
             // A tool there is not is the protocol's error, not the tool's.
             let refusal = Refusal::new(codes::ARGUMENT, vec!["name".to_owned()]);
-            eprintln!("af-mcp: {name}: {}", refusal.code);
+            // The name is the agent's text, not a tool's: escaped (#921).
+            eprintln!("af-mcp: {}: {}", logged(&name), refusal.code);
             return std::future::ready(Err(rmcp::ErrorData::invalid_params(
                 codes::ARGUMENT,
                 Some(refusal_value(&refusal)),

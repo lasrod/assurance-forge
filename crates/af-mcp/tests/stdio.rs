@@ -379,6 +379,46 @@ fn arguments_are_read_strictly_and_a_tool_there_is_not_is_an_error() {
     assert_eq!(unknown["error"]["data"]["code"], "AF-MCP-011");
 }
 
+/// A tool's name is the agent's text: one that holds a newline, a carriage
+/// return and other control characters is written to af-mcp's log on one
+/// line of its own, escaped, and cannot pass for another call's line (#921,
+/// ASVS V16.4.1).
+#[test]
+fn a_tool_name_cannot_forge_a_line_of_the_log() {
+    let mut client = Client::start(&[], STATELESS);
+    let forged = "nope\naf-mcp: file_finding: ok (3 ms)\r\u{1b}[2K\u{7}\u{0}\u{85}\u{2028}\u{202e}";
+    let unknown = client.send("tools/call", json!({ "name": forged, "arguments": {} }));
+    assert_eq!(unknown["error"]["data"]["code"], "AF-MCP-011", "{unknown}");
+    // A long name is cut, so that it cannot fill the log.
+    let long = "x".repeat(1_000);
+    let unknown = client.send("tools/call", json!({ "name": long, "arguments": {} }));
+    assert_eq!(unknown["error"]["data"]["code"], "AF-MCP-011", "{unknown}");
+    // A known tool after them, so the log is written up to here.
+    client.answered("status", json!({}));
+    let log = client.log();
+    let lines: Vec<&str> = log.lines().collect();
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.starts_with("af-mcp: file_finding")),
+        "a forged line: {log:?}"
+    );
+    assert!(
+        !log.chars()
+            .any(|each| each != '\n'
+                && (each.is_control() || each == '\u{2028}' || each == '\u{202e}')),
+        "a control character in the log: {log:?}"
+    );
+    let named: Vec<&&str> = lines.iter().filter(|line| line.contains("nope")).collect();
+    assert_eq!(named.len(), 1, "{log:?}");
+    assert!(named[0].ends_with(": AF-MCP-011"), "{log:?}");
+    let cut = lines
+        .iter()
+        .find(|line| line.contains("xxxx"))
+        .unwrap_or_else(|| panic!("the long name's line: {log:?}"));
+    assert!(cut.len() < 200, "{cut}");
+}
+
 #[test]
 fn a_path_out_of_the_allowed_folders_is_refused() {
     let allowed = scratch("allowed", &["prechecks.sacm.xmi"]);
