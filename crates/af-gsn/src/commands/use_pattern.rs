@@ -35,10 +35,12 @@
 //! A choice (T9; R37) is answered by the alternatives the instance keeps:
 //! exactly `m` for a label "m of n", one at least with any other label. The
 //! use builds the chosen alternatives' branches and no diamond, as a
-//! concrete argument holds no choice (GSN v3 §1:3.1.3), and asks nothing of
-//! a branch left out: an alternative acts as a hollow ball would on its
-//! line, included when chosen. A choice inside a solid ball's branch is
-//! answered per instance of it, `within` as for a ball.
+//! concrete argument holds no choice (GSN v3 §1:3.1.3), and asks no ball or
+//! choice of a branch left out: an alternative acts as a hollow ball would
+//! on its line, included when chosen. A parameter is asked as for a hollow
+//! ball, whatever is chosen (TP11). A choice inside a solid ball's branch is
+//! answered per instance of it, `within` as for a ball. A Goal has one
+//! choice below it at most, as the editor makes it (W83).
 //!
 //! What a use does not build is refused with a code: anything but
 //! Goals, Strategies, Solutions, Contexts, Assumptions and Justifications
@@ -711,6 +713,11 @@ fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<Choi
             }
             _ => return Err(Refusal::PatternNotBuilt),
         };
+        // A second choice below the same Goal: the editor makes one over all
+        // its support lines (W83), and the dialog names a choice by its Goal.
+        if found.iter().any(|choice: &ChoiceShape| choice.goal == goal) {
+            return Err(Refusal::PatternNotBuilt);
+        }
         let below: Vec<&crate::view::Edge> = view
             .edges
             .iter()

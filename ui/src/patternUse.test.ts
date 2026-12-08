@@ -344,6 +344,15 @@ describe('a choice (T9)', () => {
     expect(mended.chosen[answerKey('Ch1', ['1:overheating'])]).toEqual(['G4']);
     expect(mended.chosen[answerKey('Ch2', ['1:overheating'])]).toEqual(['G6']);
   });
+
+  it('carries it over onto a line where everything chosen was cleared', () => {
+    const answers = emptyAnswers(choices);
+    answers.lists.G2 = 'overheting';
+    answers.chosen[answerKey('Ch1', ['1:overheating'])] = [];
+    answers.chosen[answerKey('Ch1', ['1:overheting'])] = ['G4'];
+    const mended = carriedOver(choices, { ...answers, lists: { G2: 'overheating' } }, choices.balls[0]!, [], 'overheting', 'overheating');
+    expect(mended.chosen[answerKey('Ch1', ['1:overheating'])]).toEqual(['G4']);
+  });
 });
 
 describe('a statement filled in as the user types', () => {

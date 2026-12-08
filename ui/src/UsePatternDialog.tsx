@@ -475,7 +475,7 @@ function Choice({
             </>
           )}
         </p>
-        <HelpTip label={t('usePatternChoiceAbout', { identifier: choice.goal })} text={t('usePatternChoiceTip')} data-testid="use-pattern-choice-tip" />
+        <HelpTip label={t('usePatternChoiceAbout', { identifier: choice.goal })} text={t('usePatternChoiceTip')} data-testid={`use-pattern-choice-tip-${choice.goal}`} />
       </div>
       {choice.alternatives
         .filter((each) => chosen.includes(each.element) && holdsQuestions(form, choice.element, each.element))

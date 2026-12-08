@@ -634,6 +634,26 @@ fn a_choice_a_use_would_not_build_faithfully_is_refused() {
         pattern_form(&disagree, "en").map(|_| ()),
         Err(Refusal::PatternNotBuilt)
     );
+    // Two choices below one Goal: the editor makes one over all its lines.
+    let two_choices = variant("pattern-choice.sacm.xmi", |text| {
+        text.replace(
+            r#"source="G2 G3 G4" target="G1" reasoning="Ch1">"#,
+            r#"source="G2 G3" target="G1" reasoning="Ch1"><name content="I1" /></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="Ch9">
+      <name content="Ch9" />
+      <taggedValue xmi:id="tv_Ch9_role"><key><value content="assuranceForge.gsn.role" /></key><content><value content="Choice" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="G4" target="G1" reasoning="Ch9">"#,
+        )
+        .replace(
+            r#"<value lang="en" content="1 of 3" />"#,
+            r#"<value lang="en" content="1 of 2" />"#,
+        )
+    });
+    assert_eq!(
+        pattern_form(&two_choices, "en").map(|_| ()),
+        Err(Refusal::PatternNotBuilt)
+    );
     // "2 of 3" asks exactly two.
     let two = variant("pattern-choice.sacm.xmi", |text| {
         text.replace(

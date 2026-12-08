@@ -387,7 +387,9 @@ export function carriedOver(
       const next = renamed.get(line);
       if (next === undefined) continue;
       const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
-      if (out[target] !== undefined && out[target] !== '') continue;
+      // An answer already there is kept: an empty list or nothing chosen is none.
+      const there: unknown = out[target];
+      if (there !== undefined && there !== '' && !(Array.isArray(there) && there.length === 0)) continue;
       out[target] = value;
       delete out[key];
     }

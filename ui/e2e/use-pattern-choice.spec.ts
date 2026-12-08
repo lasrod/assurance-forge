@@ -57,7 +57,7 @@ test('A choice is asked by its alternatives, holds its label’s m, and builds o
   await expect(choice).toBeVisible();
   // The label, and what a choice means behind its (?).
   await expect(page.getByTestId('use-pattern-chosen-G1')).toHaveText('0 chosen · Choice: 1 of 3');
-  await expect(choice.getByTestId('use-pattern-choice-tip')).toBeVisible();
+  await expect(choice.getByTestId('use-pattern-choice-tip-G1')).toBeVisible();
   // Each alternative by identifier and statement, none chosen by default.
   const testing = choice.getByRole('checkbox', { name: 'G2 Testing shows the system is acceptably safe.' });
   const analysis = choice.getByRole('checkbox', { name: 'G3 Analysis shows the system is acceptably safe.' });

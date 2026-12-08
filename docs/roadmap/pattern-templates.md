@@ -586,8 +586,9 @@ checked in the running application, and adds its mapping rows and codes.
       recovery copy version 10, which an older version is not read with.
       Still refused (`AF-EDIT-100`): a ball on the line into a choice
       (G5-Q1), a Strategy above or below one (G5-Q2), a bound greater
-      than the alternatives, and a choice the view reports (AF-VIEW-024,
-      025). The count for a label other than "m of n", the line built with
+      than the alternatives, a second choice below one Goal, and a choice
+      the view reports (AF-VIEW-024, 025). A parameter is asked as for a
+      hollow ball, whatever is chosen. The count for a label other than "m of n", the line built with
       no reasoning, and the dialog's checkboxes are the builder's choice,
       proposed with T9. Tested in `af-gsn`, `af-session`, `af-api`,
       `af-mcp` and `ui/e2e/use-pattern-choice.spec.ts` (Chromium).
