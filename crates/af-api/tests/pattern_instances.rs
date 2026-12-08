@@ -70,10 +70,12 @@ fn used_of(pattern: &str, commands: &[&str], assumption: bool) -> (Core, String,
         balls: vec![
             PatternBall::Optional {
                 element: "A1".to_owned(),
+                within: Vec::new(),
                 included: assumption,
             },
             PatternBall::Many {
                 element: "G2".to_owned(),
+                within: Vec::new(),
                 instances: commands
                     .iter()
                     .map(|command| vec![value("{command}", command)])

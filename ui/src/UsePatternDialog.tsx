@@ -4,7 +4,11 @@
 // statement, a value for each parameter asked once, a list of instances for
 // each solid ball (one a line, tab-separated columns: TP11), and an
 // explicit answer for each hollow ball, none by default (GSN v3 §2:8.2.6).
-// The preview on the right is the core's, made on a copy of the case and
+// A ball inside a solid ball's branch is asked once per instance of it (T7,
+// §2:8.2.7): after the outer ball's list, a section for each line, headed by
+// the outer ball's identifier and that line's values, holds the inner balls'
+// questions for it; a ball inside a hollow ball follows it while it is
+// included. The preview on the right is the core's, made on a copy of the case and
 // redrawn as the answers complete. Nothing changes the case before Apply,
 // which is one command and one undo step.
 //
@@ -18,7 +22,19 @@ import { PreviewPicture } from './canvas/PreviewPicture';
 import type { FormBall, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
 import { Button, Checkbox, Dialog, Field, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
-import { askOf, emptyAnswers, filled, firstMissing, readList, type HollowAnswer, type Missing, type PatternAnswers } from './patternUse';
+import {
+  answerKey,
+  askOf,
+  ballsInside,
+  columnsOf,
+  emptyAnswers,
+  filled,
+  firstMissing,
+  readList,
+  type HollowAnswer,
+  type Missing,
+  type PatternAnswers,
+} from './patternUse';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -103,20 +119,26 @@ function UsePatternBody({
   return <Answering ask={ask as UsePatternAsk} form={form} t={t} refusal={refusal} preview={preview} onApply={onApply} onOpenChange={onOpenChange} />;
 }
 
-/** Why Apply cannot be chosen yet: the first answer missing. */
+/** The outer instances a ball is asked for, outermost first, as a phrase. */
+function instancePhrase(instance: readonly string[]): string {
+  return instance.join(' › ');
+}
+
+/** Why Apply cannot be chosen yet: the first answer missing, and for which outer instance. */
 function missingPhrase(missing: Missing, t: T): string {
+  if (missing.kind === 'value') return t('usePatternMissingValue', { token: missing.token });
+  const identifier = missing.identifier;
+  const inner = missing.instance.length > 0;
+  const instance = instancePhrase(missing.instance);
   switch (missing.kind) {
-    case 'value':
-      return t('usePatternMissingValue', { token: missing.token });
     case 'list':
-      return t('usePatternMissingList', { identifier: missing.identifier });
+      return inner ? t('usePatternMissingListFor', { identifier, instance }) : t('usePatternMissingList', { identifier });
     case 'line':
-      return t('usePatternBadLine', {
-        identifier: missing.identifier,
-        line: missing.line,
-      });
+      return inner
+        ? t('usePatternBadLineFor', { identifier, instance, line: missing.line })
+        : t('usePatternBadLine', { identifier, line: missing.line });
     case 'hollow':
-      return t('usePatternMissingHollow', { identifier: missing.identifier });
+      return inner ? t('usePatternMissingHollowFor', { identifier, instance }) : t('usePatternMissingHollow', { identifier });
   }
 }
 
@@ -298,8 +320,8 @@ function Answering({
             </fieldset>
           )}
 
-          {form.balls.map((ball) => (
-            <Ball key={ball.element} ball={ball} answers={answers} t={t} change={change} />
+          {ballsInside(form, null).map((ball) => (
+            <Ball key={ball.element} form={form} ball={ball} scope={[]} answers={answers} t={t} change={change} />
           ))}
         </div>
 
@@ -343,14 +365,23 @@ function Answering({
   );
 }
 
-/** One ball's question: a solid ball's list, or a hollow ball's answer. */
+/**
+ * One ball's question, for the outer instances `scope` names (the keys of
+ * their lines, outermost first; none for a ball no solid ball holds): a
+ * solid ball's list, then a section per line for the balls inside it; or a
+ * hollow ball's answer, then, while it is included, the balls inside it.
+ */
 function Ball({
+  form,
   ball,
+  scope,
   answers,
   t,
   change,
 }: {
+  form: PatternForm;
   ball: FormBall;
+  scope: readonly string[];
   answers: PatternAnswers;
   t: T;
   change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
@@ -358,7 +389,10 @@ function Ball({
   const listId = useId();
   const countId = useId();
   const statementId = useId();
+  const key = answerKey(ball.element, scope);
+  const inside = ballsInside(form, ball.element);
   if (ball.kind === 'optional') {
+    const answer = answers.hollow[key] ?? '';
     return (
       <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${ball.identifier}`}>
         <legend className="datum-field-label datum-mono">{ball.identifier}</legend>
@@ -370,19 +404,21 @@ function Ball({
             { value: 'leave', label: t('usePatternLeaveOut') },
           ]}
           // None chosen until the user answers (§2:8.2.6).
-          value={answers.hollow[ball.element] ?? ''}
+          value={answer}
           onChange={(value) =>
             change((now) => ({
               ...now,
-              hollow: { ...now.hollow, [ball.element]: value },
+              hollow: { ...now.hollow, [key]: value },
             }))
           }
         />
+        {answer === 'include' &&
+          inside.map((inner) => <Ball key={inner.element} form={form} ball={inner} scope={scope} answers={answers} t={t} change={change} />)}
       </fieldset>
     );
   }
-  const columns = ball.parameters.map((parameter) => parameter.token);
-  const text = answers.lists[ball.element] ?? '';
+  const columns = columnsOf(ball);
+  const text = answers.lists[key] ?? '';
   const read = readList(text, columns);
   const count = read.kind === 'rows' ? read.rows.length : null;
   return (
@@ -394,7 +430,9 @@ function Ball({
       <div className="af-text-property" data-multiline="">
         <FieldLabelRow>
           <label className="af-text-label" htmlFor={listId}>
-            {t('usePatternInstances', { identifier: ball.identifier, columns: columns.join(', ') })}
+            {columns.length > 0
+              ? t('usePatternInstances', { identifier: ball.identifier, columns: columns.join(', ') })
+              : t('usePatternInstancesNoColumns', { identifier: ball.identifier })}
           </label>
           {columns.length > 1 && <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" />}
         </FieldLabelRow>
@@ -410,7 +448,7 @@ function Ball({
             const value = event.target.value;
             change((now) => ({
               ...now,
-              lists: { ...now.lists, [ball.element]: value },
+              lists: { ...now.lists, [key]: value },
             }));
           }}
           data-testid={`use-pattern-list-${ball.identifier}`}
@@ -434,6 +472,22 @@ function Ball({
           )}
         </p>
       </div>
+      {/* T7: the balls inside, asked once per line of this list. */}
+      {inside.length > 0 &&
+        read.kind === 'rows' &&
+        read.rows.map((_, row) => {
+          const line = read.keys[row] ?? '';
+          return (
+            <fieldset key={line} className="af-use-pattern-group af-use-pattern-instance" data-testid="use-pattern-instance">
+              <legend className="datum-field-label">
+                <span className="datum-mono">{ball.identifier}</span> {read.labels[row]}
+              </legend>
+              {inside.map((inner) => (
+                <Ball key={inner.element} form={form} ball={inner} scope={[...scope, line]} answers={answers} t={t} change={change} />
+              ))}
+            </fieldset>
+          );
+        })}
     </fieldset>
   );
 }

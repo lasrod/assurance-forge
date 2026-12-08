@@ -305,10 +305,12 @@ fn a_pattern_package_is_checked_on_its_own() {
     let balls = vec![
         commands::BallAnswer::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: true,
         },
         commands::BallAnswer::Many {
             element: "G2".to_owned(),
+            within: Vec::new(),
             instances: vec![
                 vec![value("{command}", "open_case")],
                 vec![value("{command}", "save_case")],
@@ -399,10 +401,12 @@ fn the_terms_of_two_pattern_packages_are_each_their_own() {
     let balls = vec![
         commands::BallAnswer::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: false,
         },
         commands::BallAnswer::Many {
             element: "G2".to_owned(),
+            within: Vec::new(),
             instances: vec![vec![value("{command}", "open_case")]],
         },
     ];
@@ -451,10 +455,12 @@ fn a_pattern_packages_own_defect_is_found_in_it() {
     let balls = vec![
         commands::BallAnswer::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: true,
         },
         commands::BallAnswer::Many {
             element: "G2".to_owned(),
+            within: Vec::new(),
             instances: vec![vec![value("{command}", "open_case")]],
         },
     ];

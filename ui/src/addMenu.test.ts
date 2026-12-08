@@ -39,7 +39,8 @@ describe('the add menu', () => {
     const codes = [
       ...Array.from({ length: 47 }, (_, n) => `AF-EDIT-${String(n + 1).padStart(3, '0')}`),
       'AF-EDIT-089',
-      ...Array.from({ length: 15 }, (_, n) => `AF-EDIT-${String(n + 94).padStart(3, '0')}`),
+      // AF-EDIT-099, a ball under a solid ball, retired by T7.
+      ...Array.from({ length: 15 }, (_, n) => `AF-EDIT-${String(n + 94).padStart(3, '0')}`).filter((code) => code !== 'AF-EDIT-099'),
       ...Array.from({ length: 12 }, (_, n) => `AF-TERM-${String(n + 1).padStart(3, '0')}`),
       ...Array.from({ length: 9 }, (_, n) => `AF-EVID-${String(n + 1).padStart(3, '0')}`),
     ];

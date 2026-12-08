@@ -2,7 +2,8 @@
 //! TP15; W80, W81 and R35 of the mapping record): the form a pattern file
 //! asks, a use as one command and one undo step, the copy listed read only
 //! in the Case Explorer, and a use an agent proposes, named by its pattern
-//! and accepted as any proposal is.
+//! and accepted as any proposal is. A ball under a ball (T7) is asked, and
+//! answered, per instance of the outer one.
 
 use af_agent::{Answer, Request};
 use af_api::contract::{
@@ -52,10 +53,12 @@ fn ask(goal: Option<&str>) -> PatternUseAsk {
         balls: vec![
             PatternBall::Optional {
                 element: "A1".to_owned(),
+                within: Vec::new(),
                 included: true,
             },
             PatternBall::Many {
                 element: "G2".to_owned(),
+                within: Vec::new(),
                 instances: vec![
                     vec![value("{command}", "open_case")],
                     vec![value("{command}", "save_case")],
@@ -95,7 +98,6 @@ fn the_form_says_what_a_use_asks_or_why_none_can_be_made() {
         ]
     );
     for (text, code) in [
-        (testdata("pattern-file.sacm.xmi"), "AF-EDIT-099"),
         (
             testdata("sacm_example_core_argument.sacm.xmi"),
             "AF-EDIT-094",
@@ -297,10 +299,12 @@ fn a_problem_inside_the_copy_offers_no_repair() {
     let balls = vec![
         af_gsn::commands::BallAnswer::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: false,
         },
         af_gsn::commands::BallAnswer::Many {
             element: "G2".to_owned(),
+            within: Vec::new(),
             instances: vec![vec![("{command}".to_owned(), "open_case".to_owned())]],
         },
     ];
@@ -761,4 +765,187 @@ fn a_node_of_the_copy_reads_its_properties_read_only() {
         core.element(&g2.id).expect("G2 again").statement,
         g2.statement
     );
+}
+
+/// The 99-command pattern's answers (T7): open_case with two threats, its
+/// files claim and one test; save_case with one threat and three tests.
+fn nested_ask(goal: &str) -> PatternUseAsk {
+    let rows = |count: usize| vec![Vec::new(); count];
+    PatternUseAsk {
+        goal: Some(goal.to_owned()),
+        values: Vec::new(),
+        balls: vec![
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                within: Vec::new(),
+                instances: vec![
+                    vec![value("{command}", "open_case")],
+                    vec![value("{command}", "save_case")],
+                ],
+            },
+            PatternBall::Many {
+                element: "C2".to_owned(),
+                within: vec![0],
+                instances: rows(2),
+            },
+            PatternBall::Many {
+                element: "Sn1".to_owned(),
+                within: vec![0],
+                instances: rows(1),
+            },
+            PatternBall::Optional {
+                element: "G4".to_owned(),
+                within: vec![0],
+                included: true,
+            },
+            PatternBall::Many {
+                element: "C2".to_owned(),
+                within: vec![1],
+                instances: rows(1),
+            },
+            PatternBall::Many {
+                element: "Sn1".to_owned(),
+                within: vec![1],
+                instances: rows(3),
+            },
+            PatternBall::Optional {
+                element: "G4".to_owned(),
+                within: vec![1],
+                included: false,
+            },
+        ],
+        take_statement: true,
+    }
+}
+
+#[test]
+fn a_ball_under_a_ball_is_asked_previewed_and_used_per_outer_instance() {
+    let (mut core, goal) = drawn_case();
+    let text = testdata("pattern-file.sacm.xmi");
+    let PatternFormResult::Form { form } = core.pattern_form(&text) else {
+        panic!("a form: T7 lifts AF-EDIT-099");
+    };
+    let balls: Vec<(&str, Option<&str>)> = form
+        .balls
+        .iter()
+        .map(|ball| (ball.element.as_str(), ball.within.as_deref()))
+        .collect();
+    assert_eq!(
+        balls,
+        [
+            ("G2", None),
+            ("C2", Some("G2")),
+            ("Sn1", Some("G2")),
+            ("G4", Some("G2"))
+        ]
+    );
+    let revision = core.revision();
+    let PatternPreview::Preview { diagram, .. } = core.pattern_preview(&text, &nested_ask(&goal))
+    else {
+        panic!("a preview");
+    };
+    // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
+    // G3, 3 × Sn1.
+    assert_eq!(diagram.nodes.len(), 15);
+    assert_eq!(core.revision(), revision);
+    // An inner ball answered once for both commands, as T4 asked a ball:
+    // refused, the preview as the use.
+    let mut flat = nested_ask(&goal);
+    flat.balls.truncate(4);
+    for ball in &mut flat.balls {
+        match ball {
+            PatternBall::Many { within, .. } | PatternBall::Optional { within, .. } => {
+                within.clear();
+            }
+        }
+    }
+    assert_eq!(
+        core.pattern_preview(&text, &flat),
+        PatternPreview::Refused {
+            code: "AF-EDIT-101".to_owned()
+        }
+    );
+    assert_eq!(
+        core.use_pattern(&text, &flat, revision),
+        EditResult::Refused {
+            code: "AF-EDIT-101".to_owned()
+        }
+    );
+    let previewed = node_ids(&diagram);
+    assert!(matches!(
+        core.use_pattern(&text, &nested_ask(&goal), revision),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(node_ids(&core.diagram().expect("drawn").diagram), previewed);
+    // One undo step.
+    assert!(core.history().can_undo);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(core.outline().expect("open").rows.len(), 1);
+}
+
+#[test]
+fn an_agent_proposes_a_use_with_answers_per_outer_instance() {
+    let (mut core, goal) = case();
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("overview");
+    };
+    // The input `propose` takes: `within` names the outer instance, and is
+    // left out for a ball no solid ball holds, as before T7.
+    let command = serde_json::json!({
+        "command": "usePattern",
+        "pattern": testdata("pattern-hazards.sacm.xmi"),
+        "goal": goal,
+        "package": null,
+        "values": [
+            { "token": "{system}", "value": "the engine system" },
+            { "token": "{software}", "value": "the fuel control software" }
+        ],
+        "balls": [
+            { "ball": "many", "element": "G3", "instances": [
+                [{ "token": "{hazard}", "value": "fuel starvation" }],
+                [{ "token": "{hazard}", "value": "fuel exhaustion" }]
+            ] },
+            { "ball": "optional", "element": "C3", "within": [0], "included": true },
+            { "ball": "many", "element": "G4", "within": [0], "instances": [
+                [{ "token": "{contribution}", "value": "Fuel distribution management" }],
+                [{ "token": "{contribution}", "value": "Fuel pump management" }],
+                [{ "token": "{contribution}", "value": "Fuel cut-off valve management" }]
+            ] },
+            { "ball": "optional", "element": "C3", "within": [1], "included": false },
+            { "ball": "many", "element": "G4", "within": [1], "instances": [
+                [{ "token": "{contribution}", "value": "Fuel monitoring management" }],
+                [{ "token": "{contribution}", "value": "Fuel jettison management" }]
+            ] }
+        ],
+        "takeStatement": true,
+        "language": "en"
+    });
+    let proposed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(
+                command.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state: overview.of.state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+        }),
+        context(),
+    );
+    let Ok(Answer::Proposed(filed)) = proposed else {
+        panic!("{proposed:?}");
+    };
+    let id = filed.proposal.expect("filed");
+    // The detail quotes every instance: two hazards, then five
+    // contributions.
+    let review = core.review().expect("a review");
+    assert_eq!(review.proposals[0].changes[0].pattern_instances.len(), 7);
+    assert!(matches!(
+        core.accept_proposal(&id, None, None, 1_764_000_000_001.0),
+        EditResult::Applied { .. }
+    ));
+    // G1, C1, A1, G2, S1; per hazard G3 and S2; C3 once; 3 + 2
+    // contributions.
+    assert_eq!(core.outline().expect("open").rows.len(), 15);
 }

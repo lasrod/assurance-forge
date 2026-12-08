@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from './core/Core';
-import { askOf, emptyAnswers, filled, firstMissing, readList, tokensOf } from './patternUse';
+import { answerKey, askOf, askedBalls, emptyAnswers, filled, firstMissing, readList, tokensOf } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -21,6 +21,7 @@ const form: PatternForm = {
       statement: 'No other way.',
       label: null,
       parameters: [],
+      within: null,
     },
     {
       element: 'G2',
@@ -29,6 +30,7 @@ const form: PatternForm = {
       statement: '{command} checks its arguments.',
       label: 'one per command (99)',
       parameters: [{ token: '{command}', definition: null }],
+      within: null,
     },
   ],
 };
@@ -38,6 +40,8 @@ describe('a solid ball’s list (TP11)', () => {
     expect(readList('open_case\n\n  save_case \r\n', ['{command}'])).toEqual({
       kind: 'rows',
       rows: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]],
+      keys: ['open_case', 'save_case'],
+      labels: ['open_case', 'save_case'],
     });
   });
 
@@ -45,6 +49,8 @@ describe('a solid ball’s list (TP11)', () => {
     expect(readList('a\tb', ['{c}'])).toEqual({
       kind: 'rows',
       rows: [[{ token: '{c}', value: 'a\tb' }]],
+      keys: ['a\tb'],
+      labels: ['a\tb'],
     });
   });
 
@@ -61,6 +67,8 @@ describe('a solid ball’s list (TP11)', () => {
           { token: '{f}', value: 'write' },
         ],
       ],
+      keys: ['open\tread', 'save\twrite'],
+      labels: ['open, read', 'save, write'],
     });
     expect(readList('open\tread\n\nsave', ['{c}', '{f}'])).toEqual({
       kind: 'bad',
@@ -101,11 +109,13 @@ describe('what is still to be answered', () => {
     expect(firstMissing(form, answers)).toEqual({
       kind: 'hollow',
       identifier: 'A1',
+      instance: [],
     });
     answers.hollow.A1 = 'leave';
     expect(firstMissing(form, answers)).toEqual({
       kind: 'list',
       identifier: 'G2',
+      instance: [],
     });
     answers.lists.G2 = 'open_case';
     expect(firstMissing(form, answers)).toBeNull();
@@ -126,16 +136,97 @@ describe('the use asked', () => {
       goal: 'g1',
       values: [{ token: '{list}', value: 'the table' }],
       balls: [
-        { ball: 'optional', element: 'A1', included: true },
+        { ball: 'optional', element: 'A1', within: [], included: true },
         {
           ball: 'many',
           element: 'G2',
+          within: [],
           instances: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]],
         },
       ],
       takeStatement: false,
     });
     expect(askOf(form, answers, null)?.takeStatement).toBe(true);
+  });
+});
+
+// The form of testdata/sacm/pattern-file.sacm.xmi, the 99-command pattern
+// with balls under its solid ball (T7), as the core gives it.
+const nested: PatternForm = {
+  ...form,
+  version: '1.0',
+  parameters: [],
+  balls: [
+    { element: 'G2', identifier: 'G2', kind: 'many', statement: '{command} checks.', label: 'one per command (99)', parameters: [{ token: '{command}', definition: null }], within: null },
+    { element: 'C2', identifier: 'C2', kind: 'many', statement: 'Threats to {command}.', label: 'one per threat', parameters: [], within: 'G2' },
+    { element: 'Sn1', identifier: 'Sn1', kind: 'many', statement: 'Tests of {command}.', label: null, parameters: [], within: 'G2' },
+    { element: 'G4', identifier: 'G4', kind: 'optional', statement: '{command} keeps to its folder.', label: null, parameters: [], within: 'G2' },
+  ],
+};
+
+describe('a ball under a ball (T7)', () => {
+  it('is asked once per line of the outer list, after it, in the dialog’s order', () => {
+    const answers = emptyAnswers(nested);
+    expect(answers.lists).toEqual({ G2: '' });
+    expect(answers.hollow).toEqual({});
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'G2', instance: [] });
+    answers.lists.G2 = 'open_case\nsave_case';
+    expect(askedBalls(nested, answers).map((asked) => [asked.ball.element, asked.within, asked.instance])).toEqual([
+      ['G2', [], []],
+      ['C2', [0], ['open_case']],
+      ['Sn1', [0], ['open_case']],
+      ['G4', [0], ['open_case']],
+      ['C2', [1], ['save_case']],
+      ['Sn1', [1], ['save_case']],
+      ['G4', [1], ['save_case']],
+    ]);
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['open_case'] });
+    answers.lists[answerKey('C2', ['open_case'])] = 'path traversal\nforged id';
+    answers.lists[answerKey('Sn1', ['open_case'])] = 'refusal tests';
+    answers.hollow[answerKey('G4', ['open_case'])] = 'include';
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['save_case'] });
+    answers.lists[answerKey('C2', ['save_case'])] = 'overwrite';
+    answers.lists[answerKey('Sn1', ['save_case'])] = 'a\nb\nc';
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'hollow', identifier: 'G4', instance: ['save_case'] });
+    answers.hollow[answerKey('G4', ['save_case'])] = 'leave';
+    expect(firstMissing(nested, answers)).toBeNull();
+    expect(askOf(nested, answers, 'g1')?.balls).toEqual([
+      { ball: 'many', element: 'G2', within: [], instances: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]] },
+      { ball: 'many', element: 'C2', within: [0], instances: [[], []] },
+      { ball: 'many', element: 'Sn1', within: [0], instances: [[]] },
+      { ball: 'optional', element: 'G4', within: [0], included: true },
+      { ball: 'many', element: 'C2', within: [1], instances: [[]] },
+      { ball: 'many', element: 'Sn1', within: [1], instances: [[], [], []] },
+      { ball: 'optional', element: 'G4', within: [1], included: false },
+    ]);
+  });
+
+  it('keeps each instance’s answers with its line when lines move, and asks a new line afresh', () => {
+    const answers = emptyAnswers(nested);
+    answers.lists.G2 = 'open_case\nsave_case';
+    answers.lists[answerKey('C2', ['save_case'])] = 'overwrite';
+    // A line added above: save_case is now the third, and keeps its threat.
+    answers.lists.G2 = 'new_case\nopen_case\nsave_case';
+    const asked = askedBalls(nested, answers).filter((each) => each.ball.element === 'C2');
+    expect(asked.map((each) => [each.within, answers.lists[each.key] ?? ''])).toEqual([
+      [[0], ''],
+      [[1], ''],
+      [[2], 'overwrite'],
+    ]);
+  });
+
+  it('tells the same line twice apart, and asks nothing inside a list with a bad line', () => {
+    const answers = emptyAnswers(nested);
+    answers.lists.G2 = 'open_case\nopen_case';
+    const keys = askedBalls(nested, answers)
+      .filter((each) => each.ball.element === 'C2')
+      .map((each) => each.key);
+    expect(new Set(keys).size).toBe(2);
+    const twoColumns: PatternForm = { ...nested, balls: [{ ...nested.balls[0]!, parameters: [{ token: '{a}', definition: null }, { token: '{b}', definition: null }] }, ...nested.balls.slice(1)] };
+    const bad = emptyAnswers(twoColumns);
+    bad.lists.G2 = 'one';
+    expect(askedBalls(twoColumns, bad).map((each) => each.ball.element)).toEqual(['G2']);
+    expect(firstMissing(twoColumns, bad)).toEqual({ kind: 'line', identifier: 'G2', line: 1, instance: [] });
   });
 });
 

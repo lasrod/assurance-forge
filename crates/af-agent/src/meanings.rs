@@ -753,16 +753,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The pattern's top is not exactly one Goal, which a use builds from.",
     ),
     (
-        "AF-EDIT-099",
-        "The pattern has a ball (solid or hollow) inside a solid ball's branch, asked per instance of the outer one: such a pattern cannot be used yet.",
-    ),
-    (
         "AF-EDIT-100",
         "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions and Justifications joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's branch from outside it.",
     ),
     (
         "AF-EDIT-101",
-        "The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask.",
+        "The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask. A ball inside a solid ball's branch is answered once per instance of it, `within` giving the index of that instance's row in the answer of each solid ball around it, outermost first (left out for a ball no solid ball holds), and only where each hollow ball around it is included.",
     ),
     (
         "AF-EDIT-102",

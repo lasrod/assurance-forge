@@ -1215,6 +1215,12 @@
     margin-block-end: var(--datum-space-4);
   }
 
+  /* T7: the answers for one outer instance, set in under the outer list. */
+  .af-use-pattern-instance {
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
   /* An identifier or a statement may be one long word: it wraps rather than widen the column. */
   .af-use-pattern-answers dd,
   .af-use-pattern-node,

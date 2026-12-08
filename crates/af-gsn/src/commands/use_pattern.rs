@@ -26,8 +26,13 @@
 //!   W7): an inference whose premise is below a solid ball takes every
 //!   instance as a premise.
 //!
-//! What T4 does not build is refused with a code: a ball under a solid ball
-//! (AF-EDIT-099, until T7 asks it per outer instance), and anything but
+//! A ball under a solid ball (T7) is asked once per instance of the outer
+//! one, and its count may differ for each (GSN v3 §2:8.2.7): an answer names
+//! the instance it is given for by `within`, the row of each solid ball whose
+//! branch holds it, outermost first. A ball under a hollow ball is asked only
+//! where the hollow ball is included.
+//!
+//! What a use does not build is refused with a code: anything but
 //! Goals, Strategies, Solutions, Contexts, Assumptions and Justifications
 //! joined by support and context lines under one top Goal (AF-EDIT-100):
 //! a ball the view does not draw, a node that names anything by reference
@@ -81,8 +86,14 @@ pub struct FormBall {
     /// which the user reads and the tool does not check.
     pub label: Option<String>,
     /// A solid ball's columns: the parameters every use of which is in its
-    /// branch, which vary per instance. Empty for a hollow ball.
+    /// branch, and in no inner solid ball's, which vary per instance. Empty
+    /// for a hollow ball.
     pub parameters: Vec<FormParameter>,
+    /// The element of the innermost other ball whose branch holds this one,
+    /// solid or hollow (T7): the ball is asked once per instance of each
+    /// solid ball around it, and only where each hollow ball around it is
+    /// included. `None` for a ball no other ball holds.
+    pub within: Option<String>,
 }
 
 /// What a use of a pattern asks, in the pattern's order from its top
@@ -106,23 +117,40 @@ pub struct PatternForm {
     pub balls: Vec<FormBall>,
 }
 
-/// The answer for one ball (TP11).
+/// The answer for one ball (TP11), for one instance of the solid balls
+/// around it (T7).
+///
+/// `within` names that instance: for each solid ball whose branch holds the
+/// ball, outermost first, the index of its row in that ball's answer for the
+/// instance around it. Empty for a ball no solid ball holds. A hollow ball
+/// around it adds no index: the ball is answered only where it is included.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BallAnswer {
     /// A solid ball: one entry per instance, each the values of its
     /// columns, token and value.
     Many {
         element: String,
+        within: Vec<usize>,
         instances: Vec<Vec<(String, String)>>,
     },
     /// A hollow ball: whether its branch is built.
-    Optional { element: String, included: bool },
+    Optional {
+        element: String,
+        within: Vec<usize>,
+        included: bool,
+    },
 }
 
 impl BallAnswer {
     fn element(&self) -> &str {
         match self {
             BallAnswer::Many { element, .. } | BallAnswer::Optional { element, .. } => element,
+        }
+    }
+
+    fn within(&self) -> &[usize] {
+        match self {
+            BallAnswer::Many { within, .. } | BallAnswer::Optional { within, .. } => within,
         }
     }
 }
@@ -180,16 +208,90 @@ struct Shape {
     tokens: Vec<(String, Option<usize>)>,
 }
 
+/// An instance of a pattern node in a use: for each solid ball whose branch
+/// holds it, outermost first, the index of its row (T7).
+type Path = Vec<usize>;
+
 impl Shape {
-    /// The solid ball whose branch holds `node`, if any: with no ball under
-    /// a solid ball (AF-EDIT-099), the innermost of its chain.
-    fn solid(&self, node: &str) -> Option<usize> {
-        self.chains
-            .get(node)
-            .and_then(|chain| chain.last())
+    /// The balls whose branch holds `node`, outermost first.
+    fn chain(&self, node: &str) -> &[usize] {
+        self.chains.get(node).map_or(&[], Vec::as_slice)
+    }
+
+    /// The balls around ball `ball`: those whose branch holds its element,
+    /// it aside, outermost first.
+    fn around(&self, ball: usize) -> &[usize] {
+        let chain = self.chain(&self.balls[ball].0);
+        chain.strip_suffix(&[ball]).unwrap_or(chain)
+    }
+
+    /// The solid balls whose branch holds `node`, outermost first.
+    fn solids(&self, node: &str) -> Vec<usize> {
+        self.chain(node)
+            .iter()
             .copied()
             .filter(|ball| self.balls[*ball].1 == MultiplicityKind::Many)
+            .collect()
     }
+
+    /// The columns of solid ball `ball`: the tokens that vary per instance
+    /// of it.
+    fn columns(&self, ball: usize) -> Vec<&str> {
+        self.tokens
+            .iter()
+            .filter(|(_, column)| *column == Some(ball))
+            .map(|(token, _)| token.as_str())
+            .collect()
+    }
+}
+
+/// The answer `balls` give for ball `ball` of `shape` in the instance
+/// `within` of the solid balls around it.
+fn answer<'b>(
+    shape: &Shape,
+    balls: &'b [BallAnswer],
+    ball: usize,
+    within: &[usize],
+) -> Option<&'b BallAnswer> {
+    balls
+        .iter()
+        .find(|answer| answer.element() == shape.balls[ball].0 && answer.within() == within)
+}
+
+/// The instances that `balls` give for what the balls `chain` hold,
+/// outermost first (T7): one per row of each solid ball, in the instance
+/// around it, none where a hollow ball is not included. `None` when a ball
+/// of `chain` is not answered for an instance it is asked for.
+fn paths(shape: &Shape, balls: &[BallAnswer], chain: &[usize]) -> Option<Vec<Path>> {
+    let mut paths: Vec<Path> = vec![Vec::new()];
+    for ball in chain {
+        let mut next = Vec::new();
+        for path in paths {
+            match answer(shape, balls, *ball, &path)? {
+                BallAnswer::Many { instances, .. } => {
+                    for row in 0..instances.len() {
+                        let mut deeper = path.clone();
+                        deeper.push(row);
+                        next.push(deeper);
+                    }
+                }
+                BallAnswer::Optional { included, .. } => {
+                    if *included {
+                        next.push(path);
+                    }
+                }
+            }
+        }
+        paths = next;
+    }
+    Some(paths)
+}
+
+/// Whether one of two instances is the other or holds it: a node no solid
+/// ball holds has one instance for every row, a node in a solid ball's
+/// branch one per row of it.
+fn on_path(one: &[usize], other: &[usize]) -> bool {
+    one.iter().zip(other).all(|(a, b)| a == b)
 }
 
 /// Whether `element`, or anything it holds (its descriptions, notes,
@@ -347,18 +449,8 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
             }
         }
     }
-    // T4 asks one level: no ball in a solid ball's branch (T7 asks it per
-    // outer instance).
-    for (index, (_, kind, _)) in balls.iter().enumerate() {
-        if *kind == MultiplicityKind::Many
-            && balls
-                .iter()
-                .enumerate()
-                .any(|(other, (element, ..))| other != index && branches[index].contains(element))
-        {
-            return Err(Refusal::BallUnderBall);
-        }
-    }
+    // A ball in a solid ball's branch is asked per instance of the outer
+    // one (T7, §2:8.2.7).
     let mut chains: HashMap<String, Vec<usize>> = HashMap::new();
     for node in &order {
         let mut chain: Vec<usize> = (0..balls.len())
@@ -384,13 +476,18 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
             }
         }
     }
+    // A token is a column of the innermost solid ball whose branch holds
+    // every node that uses it (TP11): the balls that hold them all are
+    // nested, so the smallest branch is the innermost.
     let tokens = users
         .into_iter()
         .map(|(token, nodes)| {
-            let column = (0..balls.len()).find(|ball| {
-                balls[*ball].1 == MultiplicityKind::Many
-                    && nodes.iter().all(|node| branches[*ball].contains(node))
-            });
+            let column = (0..balls.len())
+                .filter(|ball| {
+                    balls[*ball].1 == MultiplicityKind::Many
+                        && nodes.iter().all(|node| branches[*ball].contains(node))
+                })
+                .min_by_key(|ball| branches[*ball].len());
             (token, column)
         })
         .collect();
@@ -411,8 +508,7 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
 ///
 /// AF-EDIT-094 for a file that is not a pattern; AF-EDIT-095 for one with
 /// no identifier or no version (TP14); AF-EDIT-098 when its top is not one
-/// Goal; AF-EDIT-099 for a ball under a solid ball; AF-EDIT-100 for what a
-/// use does not build.
+/// Goal; AF-EDIT-100 for what a use does not build.
 pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, Refusal> {
     let shape = shape(pattern, language)?;
     let declared = crate::parameters::parameters(pattern, language);
@@ -452,12 +548,11 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
                 kind: *kind,
                 statement: node(element).and_then(|node| node.statement.clone()),
                 label: label.clone(),
-                parameters: shape
-                    .tokens
-                    .iter()
-                    .filter(|(_, column)| *column == Some(index))
-                    .map(|(token, _)| parameter(token))
-                    .collect(),
+                parameters: shape.columns(index).into_iter().map(parameter).collect(),
+                within: shape
+                    .around(index)
+                    .last()
+                    .map(|ball| shape.balls[*ball].0.clone()),
             })
             .collect(),
     })
@@ -683,7 +778,9 @@ fn replaced_all(text: &MultiLangString, values: &HashMap<&str, &str>) -> Option<
 }
 
 /// Why `request` cannot be built from `shape`: the answers it gives must be
-/// exactly those the form asks, each value given (AF-EDIT-101).
+/// exactly those the form asks, each value given (AF-EDIT-101). A ball is
+/// asked once per instance of the solid balls around it, and only where the
+/// hollow balls around it are included (T7).
 fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
     let given = |value: &str| !value.trim().is_empty();
     let once: Vec<&str> = shape
@@ -701,41 +798,48 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
                 .count()
                 == 1
         });
-    let balls_fit = request.balls.len() == shape.balls.len()
-        && shape
-            .balls
-            .iter()
-            .enumerate()
-            .all(|(index, (element, kind, _))| {
-                let columns: Vec<&str> = shape
-                    .tokens
-                    .iter()
-                    .filter(|(_, column)| *column == Some(index))
-                    .map(|(token, _)| token.as_str())
-                    .collect();
-                let answers: Vec<&BallAnswer> = request
-                    .balls
-                    .iter()
-                    .filter(|answer| answer.element() == element)
-                    .collect();
-                match (kind, answers.as_slice()) {
-                    (MultiplicityKind::Optional, [BallAnswer::Optional { .. }]) => true,
-                    (MultiplicityKind::Many, [BallAnswer::Many { instances, .. }]) => {
-                        instances.iter().all(|instance| {
-                            instance.len() == columns.len()
-                                && columns.iter().all(|token| {
-                                    instance
-                                        .iter()
-                                        .filter(|(each, value)| each == token && given(value))
-                                        .count()
-                                        == 1
-                                })
-                        })
-                    }
-                    _ => false,
+    if !values_fit {
+        return Some(Refusal::PatternAnswers);
+    }
+    // The balls in the pattern's order from its top, so a ball's answers
+    // are checked before those of the balls inside it are asked.
+    let mut asked = 0;
+    for (index, (element, kind, _)) in shape.balls.iter().enumerate() {
+        let columns = shape.columns(index);
+        let Some(within) = paths(shape, request.balls, shape.around(index)) else {
+            return Some(Refusal::PatternAnswers);
+        };
+        for path in within {
+            asked += 1;
+            let answers: Vec<&BallAnswer> = request
+                .balls
+                .iter()
+                .filter(|answer| answer.element() == element && answer.within() == path)
+                .collect();
+            let fits = match (kind, answers.as_slice()) {
+                (MultiplicityKind::Optional, [BallAnswer::Optional { .. }]) => true,
+                (MultiplicityKind::Many, [BallAnswer::Many { instances, .. }]) => {
+                    instances.iter().all(|instance| {
+                        instance.len() == columns.len()
+                            && columns.iter().all(|token| {
+                                instance
+                                    .iter()
+                                    .filter(|(each, value)| each == token && given(value))
+                                    .count()
+                                    == 1
+                            })
+                    })
                 }
-            });
-    (!values_fit || !balls_fit).then_some(Refusal::PatternAnswers)
+                _ => false,
+            };
+            if !fits {
+                return Some(Refusal::PatternAnswers);
+            }
+        }
+    }
+    // Nothing the pattern does not ask: an answer for a ball it does not
+    // have, or for an instance it does not ask about.
+    (request.balls.len() != asked).then_some(Refusal::PatternAnswers)
 }
 
 /// Builds the use `request` of a pattern in the case `document`, whose view
@@ -842,76 +946,77 @@ pub fn use_pattern(
         .collect();
     let mut numbers = Identifiers::of(document, view);
 
-    // The instances to build: per node, per instance of its solid ball (a
-    // row), whether a hollow ball above it leaves it out.
-    let included = |node: &str| -> bool {
-        shape.chains.get(node).into_iter().flatten().all(|ball| {
-            let element = &shape.balls[*ball].0;
-            request.balls.iter().all(|answer| match answer {
-                BallAnswer::Optional {
-                    element: each,
-                    included,
-                } if each == element => *included,
-                _ => true,
-            })
-        })
-    };
-    let rows = |ball: usize| -> &[Vec<(String, String)>] {
-        request
-            .balls
-            .iter()
-            .find_map(|answer| match answer {
-                BallAnswer::Many { element, instances } if *element == shape.balls[ball].0 => {
-                    Some(instances.as_slice())
-                }
-                _ => None,
-            })
-            .unwrap_or(&[])
-    };
-    // A Strategy is built only while a Goal below it is: alive nodes, from
-    // the top, pruned until no Strategy is left with no support below it.
-    let mut alive: HashSet<String> = shape
+    // The instances to build (T7): per node, one per row of each solid ball
+    // whose branch holds it, in the row around it, and none where a hollow
+    // ball around it is not included. The answers fit (AF-EDIT-101), so
+    // every ball around a node is answered for each instance asked.
+    let candidates: HashMap<&str, Vec<Path>> = shape
         .order
         .iter()
-        .filter(|node| {
-            included(node) && shape.solid(node).is_none_or(|ball| !rows(ball).is_empty())
+        .map(|node| {
+            (
+                node.as_str(),
+                paths(&shape, request.balls, shape.chain(node)).unwrap_or_default(),
+            )
         })
-        .cloned()
+        .collect();
+    let is_strategy = |node: &str| {
+        shape
+            .view
+            .nodes
+            .iter()
+            .any(|each| each.id == node && each.kind == NodeKind::Strategy)
+    };
+    // A Strategy is built only while a Goal below it is: the instances
+    // reached from the top, pruned until no Strategy's instance is left with
+    // no support below it.
+    let mut alive: HashSet<(String, Path)> = candidates
+        .iter()
+        .flat_map(|(node, paths)| paths.iter().map(|path| ((*node).to_owned(), path.clone())))
         .collect();
     loop {
-        let mut reached: HashSet<String> = HashSet::new();
-        let mut stack = vec![shape.top.clone()];
-        while let Some(node) = stack.pop() {
-            if alive.contains(&node) && reached.insert(node.clone()) {
-                for index in shape.down.get(&node).into_iter().flatten() {
-                    stack.push(shape.view.edges[*index].to.clone());
+        let mut reached: HashSet<(String, Path)> = HashSet::new();
+        let mut stack = vec![(shape.top.clone(), Path::new())];
+        while let Some(instance) = stack.pop() {
+            if alive.contains(&instance) && reached.insert(instance.clone()) {
+                for index in shape.down.get(&instance.0).into_iter().flatten() {
+                    let child = &shape.view.edges[*index].to;
+                    for path in candidates.get(child.as_str()).into_iter().flatten() {
+                        if on_path(path, &instance.1) {
+                            stack.push((child.clone(), path.clone()));
+                        }
+                    }
                 }
             }
         }
-        let bare: Vec<String> = reached
-            .iter()
-            .filter(|node| {
-                shape
-                    .view
-                    .nodes
-                    .iter()
-                    .any(|each| each.id == **node && each.kind == NodeKind::Strategy)
-                    && !shape.down.get(*node).into_iter().flatten().any(|index| {
-                        let edge = &shape.view.edges[*index];
-                        edge.kind == EdgeKind::SupportedBy && reached.contains(&edge.to)
-                    })
-            })
-            .cloned()
-            .collect();
+        let bare: Vec<(String, Path)> =
+            reached
+                .iter()
+                .filter(|(node, path)| {
+                    is_strategy(node)
+                        && !shape.down.get(node).into_iter().flatten().any(|index| {
+                            let edge = &shape.view.edges[*index];
+                            edge.kind == EdgeKind::SupportedBy
+                                && candidates.get(edge.to.as_str()).into_iter().flatten().any(
+                                    |at| {
+                                        on_path(at, path)
+                                            && reached.contains(&(edge.to.clone(), at.clone()))
+                                    },
+                                )
+                        })
+                })
+                .cloned()
+                .collect();
         let pruned = reached.len() != alive.len() || !bare.is_empty();
         alive = reached;
-        for node in bare {
-            alive.remove(&node);
+        for instance in bare {
+            alive.remove(&instance);
         }
         if !pruned {
             break;
         }
     }
+    let alive_nodes: HashSet<&str> = alive.iter().map(|(node, _)| node.as_str()).collect();
 
     // The copies, built from the pattern before the batch: each names an
     // element the pattern has.
@@ -923,7 +1028,11 @@ pub fn use_pattern(
         ),
     };
     let mut node_copies: HashMap<String, CopyElements> = HashMap::new();
-    for node in shape.order.iter().filter(|node| alive.contains(*node)) {
+    for node in shape
+        .order
+        .iter()
+        .filter(|node| alive_nodes.contains(node.as_str()))
+    {
         let copy = CopyElements::new(pattern, [ElementId::from(node.as_str())], package.clone())
             .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?;
         node_copies.insert(node.clone(), copy);
@@ -933,6 +1042,24 @@ pub fn use_pattern(
         .iter()
         .map(|(token, value)| (token.as_str(), value.trim()))
         .collect();
+    // The values of an instance: those asked once, and each solid ball's
+    // row around it.
+    let values_at = |node: &str, path: &[usize]| -> HashMap<&str, &str> {
+        let mut values = once.clone();
+        for (depth, ball) in shape.solids(node).into_iter().enumerate() {
+            let (Some(around), Some(row)) = (path.get(..depth), path.get(depth)) else {
+                continue;
+            };
+            if let Some(BallAnswer::Many { instances, .. }) =
+                answer(&shape, request.balls, ball, around)
+            {
+                for (token, value) in instances.get(*row).into_iter().flatten() {
+                    values.insert(token.as_str(), value.trim());
+                }
+            }
+        }
+        values
+    };
     let mut top_made = String::new();
     let mut copy_made = String::new();
     let copied = reused.is_none();
@@ -1008,9 +1135,14 @@ pub fn use_pattern(
             }
         };
 
-        // The instances, in the pattern's order from its top.
-        let mut instances: HashMap<String, Vec<(Option<usize>, ElementId)>> = HashMap::new();
-        for node in shape.order.iter().filter(|node| alive.contains(*node)) {
+        // The instances, in the pattern's order from its top, each node's
+        // in the order of its rows.
+        let mut instances: HashMap<String, Vec<(Path, ElementId)>> = HashMap::new();
+        for node in shape
+            .order
+            .iter()
+            .filter(|node| alive_nodes.contains(node.as_str()))
+        {
             let Some(drawn) = shape.view.nodes.iter().find(|each| each.id == *node) else {
                 continue;
             };
@@ -1032,28 +1164,20 @@ pub fn use_pattern(
                     if request.take_statement {
                         take_statement(tx, &goal, source, &once)?;
                     }
-                    instances.insert(node.clone(), vec![(None, goal)]);
+                    instances.insert(node.clone(), vec![(Path::new(), goal)]);
                     continue;
                 }
             }
-            let ball = shape.solid(node);
-            let made: Vec<(Option<usize>, ElementId)> = match ball {
-                Some(ball) => (0..rows(ball).len()).map(Some).collect(),
-                None => vec![None],
-            }
-            .into_iter()
-            .map(|row| {
-                let mut values = once.clone();
-                if let (Some(ball), Some(row)) = (ball, row) {
-                    for (token, value) in &rows(ball)[row] {
-                        values.insert(token.as_str(), value.trim());
-                    }
+            let mut made: Vec<(Path, ElementId)> = Vec::new();
+            for path in candidates.get(node.as_str()).into_iter().flatten() {
+                if !alive.contains(&(node.clone(), path.clone())) {
+                    continue;
                 }
+                let values = values_at(node, path);
                 let identifier = numbers.next(kind);
                 let id = instance(tx, copy.clone(), source, &map, &values, identifier)?;
-                Ok((row, id))
-            })
-            .collect::<Result<_, BatchError>>()?;
+                made.push((path.clone(), id));
+            }
             instances.insert(node.clone(), made);
         }
         top_made = instances
@@ -1063,7 +1187,19 @@ pub fn use_pattern(
             .unwrap_or_default();
 
         // The lines, once per relationship of the pattern and instance of
-        // the solid ball its upper end is in.
+        // its upper end in the view: its reasoning Strategy, else its
+        // target. A node on that instance's path has one instance there; a
+        // node in a solid ball's branch below it one per row, every one a
+        // source.
+        let pick = |node: &str, at: &[usize]| -> Vec<ElementId> {
+            instances
+                .get(node)
+                .into_iter()
+                .flatten()
+                .filter(|(path, _)| on_path(path, at))
+                .map(|(_, id)| id.clone())
+                .collect()
+        };
         let mut supported_top = false;
         let mut done: HashSet<&str> = HashSet::new();
         for edge in &shape.view.edges {
@@ -1076,52 +1212,22 @@ pub fn use_pattern(
             let Some(target) = relationship.target().map(|id| id.as_str().to_owned()) else {
                 continue;
             };
-            // The view's upper end: the target, or, under a Strategy, the
-            // Strategy whose reasoning it is.
-            let reasoning = relationship
-                .reasoning()
-                .map(|id| id.as_str().to_owned())
-                .filter(|id| alive.contains(id));
-            if !alive.contains(&target) {
-                continue;
-            }
-            // The line's upper end in the view is the Strategy, when there
-            // is one: a solid ball on the Strategy makes an inference per
-            // instance of it, each with its own premises.
-            let ball = reasoning
-                .as_deref()
-                .and_then(|reasoning| shape.solid(reasoning))
-                .or_else(|| shape.solid(&target));
-            let target_rows: Vec<Option<usize>> = match ball {
-                Some(ball) => (0..rows(ball).len()).map(Some).collect(),
-                None => vec![None],
-            };
-            for row in target_rows {
-                let pick = |node: &str| -> Vec<ElementId> {
-                    instances
-                        .get(node)
-                        .into_iter()
-                        .flatten()
-                        // A node no ball holds has one instance, for every row.
-                        .filter(|(at, _)| row.is_none() || at.is_none() || *at == row)
-                        .map(|(_, id)| id.clone())
-                        .collect()
-                };
-                let Some(target_id) = pick(&target).into_iter().next() else {
+            let reasoning = relationship.reasoning().map(|id| id.as_str().to_owned());
+            let upper = reasoning.clone().unwrap_or_else(|| target.clone());
+            let uppers: Vec<(Path, ElementId)> = instances.get(&upper).cloned().unwrap_or_default();
+            for (at, upper_id) in uppers {
+                let Some(target_id) = pick(&target, &at).into_iter().next() else {
                     continue;
                 };
                 let sources: Vec<ElementId> = relationship
                     .sources()
                     .iter()
-                    .filter(|source| alive.contains(source.as_str()))
-                    .flat_map(|source| pick(source.as_str()))
+                    .flat_map(|source| pick(source.as_str(), &at))
                     .collect();
                 if sources.is_empty() {
                     continue;
                 }
-                let reasoning_id = reasoning
-                    .as_deref()
-                    .and_then(|reasoning| pick(reasoning).into_iter().next());
+                let reasoning_id = reasoning.as_ref().map(|_| upper_id.clone());
                 let made = match relationship.kind() {
                     SacmKind::AssertedInference => {
                         let mut create = CreateAssertedInference::new(

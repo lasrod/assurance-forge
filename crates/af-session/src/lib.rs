@@ -65,7 +65,11 @@ pub struct PatternValue {
 }
 
 /// The answer for one ball of a pattern in a use (`usePattern`, TP11),
-/// `element` the SACM id of the pattern element the ball is on.
+/// `element` the SACM id of the pattern element the ball is on. A ball inside
+/// a solid ball's branch is answered once per instance of it (T7, GSN v3
+/// §2:8.2.7): `within` names the instance, the index of its row in the
+/// answer of each solid ball around it, outermost first; empty, and left
+/// out, for a ball no solid ball holds.
 #[derive(
     Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
@@ -79,10 +83,17 @@ pub enum PatternBall {
     /// parameters that vary per instance.
     Many {
         element: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        within: Vec<usize>,
         instances: Vec<Vec<PatternValue>>,
     },
     /// A hollow ball: whether its branch is built.
-    Optional { element: String, included: bool },
+    Optional {
+        element: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        within: Vec<usize>,
+        included: bool,
+    },
 }
 
 /// The pattern file whose text is `text`, read strictly as a file is
@@ -128,12 +139,22 @@ fn apply_pattern(
     let answers: Vec<commands::BallAnswer> = balls
         .iter()
         .map(|ball| match ball {
-            PatternBall::Many { element, instances } => commands::BallAnswer::Many {
+            PatternBall::Many {
+                element,
+                within,
+                instances,
+            } => commands::BallAnswer::Many {
                 element: element.clone(),
+                within: within.clone(),
                 instances: instances.iter().map(|row| pairs(row)).collect(),
             },
-            PatternBall::Optional { element, included } => commands::BallAnswer::Optional {
+            PatternBall::Optional {
+                element,
+                within,
+                included,
+            } => commands::BallAnswer::Optional {
                 element: element.clone(),
+                within: within.clone(),
                 included: *included,
             },
         })
@@ -245,8 +266,10 @@ pub enum Command {
     /// to the copy's element when that is uninstantiated. `values` gives
     /// each parameter asked once; `balls` each ball's answer, by the SACM
     /// id of the pattern element it is on: a solid ball's instances, each
-    /// its values, or whether a hollow ball's branch is built. The Goal
-    /// takes the pattern's top statement when `takeStatement`. `language`
+    /// its values, or whether a hollow ball's branch is built; a ball
+    /// inside a solid ball's branch once per instance of it, `within`
+    /// naming the instance (T7). The Goal takes the pattern's top statement
+    /// when `takeStatement`. `language`
     /// is the one the pattern's texts are read in. One undo step.
     UsePattern {
         pattern: String,

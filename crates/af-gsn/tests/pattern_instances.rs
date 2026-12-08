@@ -71,10 +71,12 @@ fn used_of(
     let balls = [
         BallAnswer::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: assumption,
         },
         BallAnswer::Many {
             element: "G2".to_owned(),
+            within: Vec::new(),
             instances: commands
                 .iter()
                 .map(|name| vec![("{command}".to_owned(), (*name).to_owned())])
@@ -413,10 +415,12 @@ fn the_goals_standing_for_an_uninstantiated_top_are_unlinked_with_the_copy() {
         balls: &[
             BallAnswer::Optional {
                 element: "A1".to_owned(),
+                within: Vec::new(),
                 included: false,
             },
             BallAnswer::Many {
                 element: "G2".to_owned(),
+                within: Vec::new(),
                 instances: Vec::new(),
             },
         ],
@@ -727,10 +731,12 @@ fn a_module_in_the_copy_takes_no_part_in_a_contract_module() {
     let balls = [
         BallAnswer::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: false,
         },
         BallAnswer::Many {
             element: "G2".to_owned(),
+            within: Vec::new(),
             instances: vec![vec![("{command}".to_owned(), "open_case".to_owned())]],
         },
     ];
