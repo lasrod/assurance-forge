@@ -331,10 +331,13 @@ step ends with `owasp.md` brought up to date.
       seeds`), the samples and af-review's report fixtures (`seed.sh`, which
       also copies the workspace's `Cargo.lock`, so the versions fuzzed are
       those that ship); `cargo test` in `fuzz/` checks that each seed
-      reaches what its target fuzzes. The Security workflow's **Fuzzing**
-      job runs each for 600 s under AddressSanitizer on Linux, on its
-      weekly schedule and by hand, never on a change; a failing input is
-      the job's artifact. RUN_RESULT
+      reaches what its target fuzzes and that the seeds kept are those the
+      core makes. The Security workflow's **Fuzzing** job runs each for
+      600 s under AddressSanitizer on Linux, on its weekly schedule and by
+      hand, never on a change; a failing input is the job's artifact. On
+      each change, its **Fuzz targets** job builds them, runs each once
+      over its seeds with its dictionary, and runs `cargo test` in `fuzz/`.
+      RUN_RESULT
       **Left, after merge:** Scorecard's Fuzzing alert (6) closing on its
       first run on `main`.
 - [ ] **SR10. The assessment** (items 2 and 7, SD3, SD4): ASVS 5.0 L2 row
