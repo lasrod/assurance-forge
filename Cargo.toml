@@ -23,3 +23,14 @@ opt-level = 3
 
 [profile.dev.package.read-fonts]
 opt-level = 3
+
+# Debug information is most of a target folder on Windows, and each worktree
+# has its own; the disk filled on 9 December 2026. The workspace's crates keep
+# line tables, so backtraces still name file and line; dependencies keep none.
+# Measured on `cargo test -p af-api --no-run`: 7.0 GB before, 2.8 GB after.
+# For a session in a debugger, `CARGO_PROFILE_DEV_DEBUG=true` restores it all.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
