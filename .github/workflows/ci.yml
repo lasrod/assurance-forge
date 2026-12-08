@@ -36,6 +36,7 @@ jobs:
       packages: ${{ steps.filter.outputs.packages }}
       ui: ${{ steps.filter.outputs.ui }}
       website: ${{ steps.filter.outputs.website }}
+      assurance: ${{ steps.filter.outputs.assurance }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,6 +51,7 @@ jobs:
             echo "ui=true" >> "$GITHUB_OUTPUT"
             echo "website=true" >> "$GITHUB_OUTPUT"
             echo "packages=true" >> "$GITHUB_OUTPUT"
+            echo "assurance=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
@@ -60,6 +62,7 @@ jobs:
           ui=false
           website=false
           packages=false
+          assurance=false
           # distribution/ and what the bundle and the plugin carry beside af-mcp.
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|rustfmt\.toml$|testdata/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|assets/icon\.png$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then rust=true; fi
           if echo "$changed" | grep -qE '^(docs/|mkdocs\.yml$|requirements-docs\.txt$|overrides/|\.github/workflows/)'; then docs=true; fi
@@ -76,7 +79,13 @@ jobs:
           # the locked dependencies, the bundle, the plugin, the icons and the
           # notices they carry, and what makes them.
           if echo "$changed" | grep -qE '^(crates/(af-desktop|af-mcp|af-link|xtask)/|Cargo\.(toml|lock)$|assets/|distribution/|LICENSE\.md$|THIRD-PARTY-NOTICES\.md$|ui/scripts/package\.mjs$|ui/package\.json$|ui/pnpm-lock\.yaml$|\.github/workflows/ci\.yml$)'; then packages=true; fi
+          # The security assurance case (SR14) and what its evidence locates:
+          # the pages, the interface's tests and lint, the workflows, the
+          # crates and the policies. Its test runs in the Rust job when that
+          # runs, and in a job of its own when only these changed.
+          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|Cargo\.(toml|lock)$|deny\.toml$|SECURITY\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "assurance=$assurance" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "docs=$docs" >> "$GITHUB_OUTPUT"
           echo "capabilities=$capabilities" >> "$GITHUB_OUTPUT"
@@ -127,6 +136,26 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo xtask capabilities --check
+
+  # The security assurance case (SR14): it is what its generator makes, and
+  # each Solution locates a file of the repository and the test, job, table
+  # or heading in it. A change to a page, a test of the interface or a
+  # workflow it cites builds no Rust otherwise, so the test runs here when
+  # the Rust job, which runs it with the workspace's, does not.
+  security-case:
+    name: Security case (evidence located)
+    needs: changes
+    if: needs.changes.outputs.assurance == 'true' && needs.changes.outputs.rust != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p af-api --test security_case
 
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull

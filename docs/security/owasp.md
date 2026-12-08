@@ -188,7 +188,7 @@ the rules in `CLAUDE.md`.
 | Implementation | Secure build | 1 | CI on every change, pinned actions, dependency gates, an SBOM per run. Not reproducible, not signed |
 | | Secure deployment | 0 | The Rust application has not been released. No signing, checksums or provenance |
 | | Defect management | 1 | An issue per finding; code scanning alerts, each with an issue or a reason; Dependabot. Time frames for fixing by severity ([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames), SD22); no metrics yet |
-| Verification | Architecture assessment | 1 | This self-assessment. No independent review |
+| Verification | Architecture assessment | 1 | This self-assessment, and the security assurance case (`docs/assurance/security-1-0.sacm`, SR14). No independent review |
 | | Requirements-driven testing | 1 | Tests hold MF3, MF10, the grants and the link's token |
 | | Security testing | 1 | CodeQL, cargo-deny, osv-scanner and gitleaks in CI; the readers of untrusted input fuzzed weekly under AddressSanitizer (SR9). ZAP and a real-agent run scripted in the [nightly run](../testing/nightly.md), first run pending |
 | Operations | Incident management | 1 | Private reporting through GitHub advisories, with response targets (SECURITY.md) |
@@ -349,6 +349,7 @@ SHA-256. Issue #865 keeps this exception open.
 | ASVS self-assessment | This page, by chapter, and [requirement by requirement](asvs-5-l2.md) | Each of the 253 requirements at Level 1 or 2, with its evidence or its gap (SR10) |
 | Verification report | [Release 1.0: the verification report](releases/1.0.md) | A draft: the permissions, approval boundaries and preservation rules, each with the tests that hold it (SR11); the rest written at the release checkpoint (SR15) |
 | Threat model | [The security architecture and the threat model](threat-model.md), which cites the MF, DL and WL decisions (ARCHITECTURE.md) and the web link's threats [below](#the-web-link) | Application-wide, with its gaps; the maintainer's own |
+| Security assurance case | `docs/assurance/security-1-0.sacm` in the repository: a GSN argument held as SACM 2.3, opened in Assurance Forge, made by `cargo run -p af-api --example security_case` | #712's G1 and G1.1 to G1.8, developed as far as the evidence goes; what is not yet shown undeveloped, and what is not met or is accepted a challenge; each Solution locates a test, a job or a section of these pages, which a test checks (SR14). Pinned to the release commit at SR15 |
 | Vulnerability disclosure | [SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md) | In place |
 | Third-party licences | `THIRD-PARTY-NOTICES.md`; cargo-deny's licence check | In place for Rust; the interface's are not checked in CI |
 | Scorecard | The OpenSSF API, published from `main` | From the first run on `main` |
