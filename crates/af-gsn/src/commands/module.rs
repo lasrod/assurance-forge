@@ -329,8 +329,8 @@ fn place(document: &Document, beside: Option<&str>) -> Result<Option<ElementId>,
 
 /// `name` without the space around it, which no other module (an argument
 /// package or an interface, as MX5 counts them) or contract module (R28)
-/// than `except` has as its name, also without the space around it, or as
-/// its id.
+/// of the case than `except` has as its name, also without the space
+/// around it, or as its id. A pattern package's are its own (R35, #889).
 pub(super) fn checked_name<'a>(
     document: &Document,
     except: Option<&str>,
@@ -345,6 +345,7 @@ pub(super) fn checked_name<'a>(
             && Some(element.id().as_str()) != except
             && (element.id().as_str() == name
                 || element.name().and_then(LangString::content).map(str::trim) == Some(name))
+            && af_terms::scope::pattern_package_of(document, element).is_none()
     });
     if taken {
         return Err(Refusal::ModuleNameTaken);

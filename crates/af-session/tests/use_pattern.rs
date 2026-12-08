@@ -227,8 +227,9 @@ fn a_term_of_the_case_goes_into_the_cases_glossary_written_as_a_parameter_is() {
 }
 
 /// A use made again on a case that holds the copy already gives as many
-/// ids as it did, none of them the copy's (TP14, AU2): a later command of a
-/// proposal still names its instances.
+/// ids as it did, none of them of what the copy holds, and last the copy
+/// (TP14, AU2, #881): a later command of a proposal still names its
+/// instances, and the copy.
 #[test]
 fn a_use_gives_the_same_ids_whether_or_not_it_made_the_copy() {
     let (session, _, _) = used();
@@ -246,9 +247,125 @@ fn a_use_gives_the_same_ids_whether_or_not_it_made_the_copy() {
         .expect("a change");
     assert_eq!(pattern_packages(again.document()).len(), 1);
     assert_eq!(record.given.len(), first.len());
-    for id in &record.given {
+    let copy = pattern_packages(again.document())[0]
+        .id()
+        .as_str()
+        .to_owned();
+    let (last, instances) = record.given.split_last().expect("given");
+    assert_eq!(*last, copy);
+    for id in instances {
         assert_eq!(pattern_package_id(again.document(), id), None, "{id}");
     }
+    assert_eq!(first.last(), Some(&copy));
+}
+
+/// A use with no instance, of the pattern at `version`, on `goal`, which
+/// keeps its statement: its copy can be removed (W82).
+fn use_without_instances(goal: &str, version: &str) -> Command {
+    let mut command = use_on(Some(goal), &[]);
+    if let Command::UsePattern {
+        pattern,
+        balls,
+        take_statement,
+        ..
+    } = &mut command
+    {
+        *take_statement = false;
+        *pattern = pattern.replacen(
+            r#"<value content="1.1" />"#,
+            &format!(r#"<value content="{version}" />"#),
+            1,
+        );
+        balls[0] = PatternBall::Optional {
+            element: "A1".to_owned(),
+            within: Vec::new(),
+            included: false,
+        };
+    }
+    command
+}
+
+/// #881: a removePattern of the copy an earlier use of the same list made
+/// is given the copy's id this time. Made again on a case whose own copy,
+/// of another version, has taken the id the list's copy had, the list
+/// removes its own copy and leaves the case's.
+#[test]
+fn a_removal_of_a_copy_the_list_made_names_that_copy_made_again() {
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let mut session = Session::new(made.document, 1);
+    session
+        .run(&use_without_instances(&made.goal, "1.1"), "en")
+        .expect("used")
+        .expect("a change");
+    let copy = pattern_packages(session.document())[0]
+        .id()
+        .as_str()
+        .to_owned();
+    session
+        .run(
+            &Command::RemovePattern {
+                element: copy.clone(),
+            },
+            "en",
+        )
+        .expect("removed")
+        .expect("a change");
+    let json = serde_json::to_string(&session.steps()).expect("written");
+    let steps: Vec<Step> = serde_json::from_str(&json).expect("read");
+
+    // Since the list was made, the case has used version 1.2, whose copy
+    // has the id.
+    let base = new_case("Shell case", "Main argument").expect("made");
+    let mut since = Session::new(base.document, 1);
+    since
+        .run(&use_without_instances(&base.goal, "1.2"), "en")
+        .expect("used")
+        .expect("a change");
+    let case_copy = pattern_packages(since.document())[0]
+        .id()
+        .as_str()
+        .to_owned();
+    assert_eq!(case_copy, copy, "setup: the case's copy has the list's id");
+
+    let again = Session::replayed(since.document().clone(), 2, &steps, "en").expect("made again");
+    let left: Vec<String> = pattern_packages(again.document())
+        .iter()
+        .map(|package| package.id().as_str().to_owned())
+        .collect();
+    assert_eq!(left, [case_copy]);
+    assert_eq!(*again.document(), *since.document());
+}
+
+/// A use recorded before it gave its copy (#881) is still made again, and
+/// a later command naming one of its instances is given it.
+#[test]
+fn a_use_recorded_without_its_copy_is_still_made_again() {
+    let (mut session, _, before) = used();
+    let instance = view(session.document(), "en")
+        .nodes
+        .iter()
+        .find(|node| {
+            node.statement.as_deref()
+                == Some("open_case refuses an argument outside what it accepts.")
+        })
+        .map(|node| node.id.clone())
+        .expect("an instance");
+    session
+        .run(
+            &Command::SetText {
+                element: instance,
+                field: af_gsn::commands::TextField::Statement,
+                text: "open_case refuses what it does not accept.".to_owned(),
+                language: "en".to_owned(),
+            },
+            "en",
+        )
+        .expect("set")
+        .expect("a change");
+    let mut steps = session.steps();
+    steps[0].created.pop();
+    let again = Session::replayed(before, 1, &steps, "en").expect("made again");
+    assert_eq!(*again.document(), *session.document());
 }
 
 /// W82 (T5): the copy is removed whole, as one undo step made again from

@@ -746,7 +746,9 @@ pub struct ChangeRecord {
     /// does not draw (R16), and its tag; and first, a placeholder that became
     /// a node (W3). So an Add Strategy gives its placeholder to the Add Goal
     /// that takes it, and a Goal added under a Strategy gives its Claim
-    /// either way (issue #669).
+    /// either way (issue #669). A use of a pattern gives none of what the
+    /// copy holds, and last the copy, the pattern package it made or took
+    /// (TP14; #881).
     pub given: Vec<String>,
     pub origin: Origin,
 }
@@ -755,12 +757,18 @@ impl ChangeRecord {
     /// The ids of this record that the ids `step` gives stand for, in
     /// order: [`ChangeRecord::given`], or for a step recorded before a
     /// placeholder was given by the Goal that takes it, the ids it created,
-    /// which it then gave. `None` when neither is as many.
+    /// which it then gave; or for a use of a pattern recorded before it
+    /// gave its copy (#881), all it gives but the copy. `None` when none is
+    /// as many.
     pub fn pairing(&self, step: &[String]) -> Option<&[String]> {
         if self.given.len() == step.len() {
             Some(&self.given)
         } else if self.created.len() == step.len() {
             Some(&self.created)
+        } else if matches!(self.command, Command::UsePattern { .. })
+            && self.given.len() == step.len() + 1
+        {
+            Some(&self.given[..step.len()])
         } else {
             None
         }
@@ -1524,7 +1532,7 @@ impl Session {
             take_statement,
             language: language.to_owned(),
         };
-        let record = self.made(before, command, &used.mutation)?;
+        let record = self.made_giving(before, command, &used.mutation, Some(&used.copy))?;
         Ok((used, record))
     }
 
@@ -2483,6 +2491,18 @@ impl Session {
         command: Command,
         mutation: &sacm::edit::BatchMutation,
     ) -> Result<ChangeRecord, InPatternPackage> {
+        self.made_giving(before, command, mutation, None)
+    }
+
+    /// [`Session::made`], giving `copy` last, the pattern package a use
+    /// made or took (#881).
+    fn made_giving(
+        &mut self,
+        before: Document,
+        command: Command,
+        mutation: &sacm::edit::BatchMutation,
+        copy: Option<&str>,
+    ) -> Result<ChangeRecord, InPatternPackage> {
         let ids = |list: &[sacm::model::ElementId]| {
             list.iter()
                 .map(|id| id.as_str().to_owned())
@@ -2522,11 +2542,12 @@ impl Session {
             .into_iter()
             .filter(|id| after.get(id).is_some() && !held(id))
             .map(str::to_owned)
-            // A pattern package a use made is left out (TP14): a use made
-            // again on a case that holds the copy already gives as many ids
-            // (AU2). Only removePattern names one (W82), and one naming a
-            // copy an earlier command of the same proposal made keeps its
-            // literal id on replay (#881).
+            // What a pattern package a use made holds is left out (TP14):
+            // a use made again on a case that holds the copy already makes
+            // none of it. The copy itself is given last, whether the use
+            // made it or took the one the case holds, so either gives as
+            // many ids (AU2), and a later removePattern or usePattern of
+            // the list naming it is given its id this time (#881).
             .chain(
                 created
                     .iter()
@@ -2535,6 +2556,7 @@ impl Session {
                     })
                     .cloned(),
             )
+            .chain(copy.map(str::to_owned))
             .collect();
         let record = self.record_given(
             command,
