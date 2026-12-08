@@ -7,7 +7,9 @@
 //! case's own identifiers, and linked to the copy by `abstractForm` when
 //! the pattern's node is uninstantiated. A second use of the same pattern
 //! takes the copy that is there. A ball under a solid ball's branch is
-//! refused with AF-EDIT-099 until T7.
+//! asked per instance of the outer one (T7): the 99-command pattern used
+//! with a list of commands, and a pattern shaped as GSN v3 Figure 2:8-1
+//! whose contributions are counted per hazard (§2:8.2.7).
 
 use af_gsn::ElementKind;
 use af_gsn::commands::Target;
@@ -18,6 +20,8 @@ use af_gsn::pattern::is_pattern;
 use af_gsn::view::{EdgeKind, MultiplicityKind, NodeKind, View, pattern_view, view};
 use af_gsn::wellformed::check;
 use af_terms::scope::{pattern_package_id, pattern_packages};
+use std::collections::HashSet;
+
 use sacm::edit::{self, CreateClaim, DeleteElement, SetContent};
 use sacm::model::{Document, ElementKind as SacmKind, LangString, MultiLangString};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
@@ -68,6 +72,7 @@ fn values() -> Vec<(String, String)> {
 fn commands(names: &[&str]) -> BallAnswer {
     BallAnswer::Many {
         element: "G2".to_owned(),
+        within: Vec::new(),
         instances: names
             .iter()
             .map(|name| vec![("{command}".to_owned(), (*name).to_owned())])
@@ -78,6 +83,7 @@ fn commands(names: &[&str]) -> BallAnswer {
 fn assumption(included: bool) -> BallAnswer {
     BallAnswer::Optional {
         element: "A1".to_owned(),
+        within: Vec::new(),
         included,
     }
 }
@@ -463,23 +469,476 @@ fn a_pattern_with_no_identifier_or_version_is_refused() {
     }
 }
 
+/// The 99-command pattern answered as T7 asks it: per command, its threats
+/// (C2), whether its files claim is included (G4) and its tests (Sn1).
+fn ninety_nine(open_threats: &[&str], save_tests: usize) -> Vec<BallAnswer> {
+    let rows = |count: usize| -> Vec<Vec<(String, String)>> { vec![Vec::new(); count] };
+    vec![
+        BallAnswer::Many {
+            element: "G2".to_owned(),
+            within: Vec::new(),
+            instances: ["open_case", "save_case"]
+                .iter()
+                .map(|name| vec![("{command}".to_owned(), (*name).to_owned())])
+                .collect(),
+        },
+        BallAnswer::Many {
+            element: "C2".to_owned(),
+            within: vec![0],
+            instances: rows(open_threats.len()),
+        },
+        BallAnswer::Optional {
+            element: "G4".to_owned(),
+            within: vec![0],
+            included: true,
+        },
+        BallAnswer::Many {
+            element: "Sn1".to_owned(),
+            within: vec![0],
+            instances: rows(1),
+        },
+        BallAnswer::Many {
+            element: "C2".to_owned(),
+            within: vec![1],
+            instances: rows(1),
+        },
+        BallAnswer::Optional {
+            element: "G4".to_owned(),
+            within: vec![1],
+            included: false,
+        },
+        BallAnswer::Many {
+            element: "Sn1".to_owned(),
+            within: vec![1],
+            instances: rows(save_tests),
+        },
+    ]
+}
+
+/// The nodes `id` reaches by its lines of `kind`.
+fn below<'v>(view: &'v View, id: &str, kind: EdgeKind) -> Vec<&'v af_gsn::view::Node> {
+    view.edges
+        .iter()
+        .filter(|edge| edge.from == id && edge.kind == kind)
+        .filter_map(|edge| view.nodes.iter().find(|node| node.id == edge.to))
+        .collect()
+}
+
+/// Each identifier of the case's view is used once (W10, §1:3.5.4).
+fn identifiers_unique(view: &View) {
+    let mut identifiers: Vec<&str> = view
+        .nodes
+        .iter()
+        .map(|node| node.identifier.as_str())
+        .collect();
+    let count = identifiers.len();
+    identifiers.sort_unstable();
+    identifiers.dedup();
+    assert_eq!(identifiers.len(), count, "{identifiers:?}");
+}
+
 #[test]
-fn the_99_command_pattern_with_balls_under_a_solid_ball_waits_for_t7() {
+fn the_99_command_pattern_asks_its_inner_balls_per_command() {
     let pattern = sample("pattern-file.sacm.xmi");
+    let form = pattern_form(&pattern, "en").expect("a form (T7 lifts AF-EDIT-099)");
+    assert!(form.parameters.is_empty());
+    let balls: Vec<(&str, MultiplicityKind, Vec<&str>, Option<&str>)> = form
+        .balls
+        .iter()
+        .map(|ball| {
+            (
+                ball.element.as_str(),
+                ball.kind,
+                ball.parameters.iter().map(|p| p.token.as_str()).collect(),
+                ball.within.as_deref(),
+            )
+        })
+        .collect();
+    // In the pattern's order from its top (G2, then C2, G3 with Sn1 below
+    // it, and G4). {command} is used in G2, C2, G3, G4 and Sn1: a column of
+    // G2, the innermost solid ball whose branch holds them all.
     assert_eq!(
-        pattern_form(&pattern, "en").err(),
-        Some(Refusal::BallUnderBall)
+        balls,
+        [
+            ("G2", MultiplicityKind::Many, vec!["{command}"], None),
+            ("C2", MultiplicityKind::Many, vec![], Some("G2")),
+            ("Sn1", MultiplicityKind::Many, vec![], Some("G2")),
+            ("G4", MultiplicityKind::Optional, vec![], Some("G2")),
+        ]
     );
+}
+
+#[test]
+fn the_99_command_pattern_is_used_with_a_list_of_commands() {
+    let pattern = sample("pattern-file.sacm.xmi");
+    let (mut document, goal) = case();
+    let balls = ninety_nine(&["path traversal", "a forged case id"], 3);
+    let made = used(&mut document, &request(&pattern, Some(&goal), &[], &balls)).expect("built");
+    let document = round_trip(&document);
+    let shown = view(&document, "en");
+    identifiers_unique(&shown);
+    // No token, ball or uninstantiated mark is left in the case's view.
+    for each in &shown.nodes {
+        let text = each.statement.as_deref().unwrap_or_default();
+        assert!(!text.contains('{'), "{text}");
+        assert!(!each.uninstantiated, "{}", each.id);
+    }
+    assert!(shown.edges.iter().all(|edge| edge.multiplicity.is_none()));
+
+    let open = node(
+        &shown,
+        "open_case checks its arguments and acts only on the open case.",
+    );
+    let save = node(
+        &shown,
+        "save_case checks its arguments and acts only on the open case.",
+    );
+    // Per command, as many threats as its own row asks (§2:8.2.7).
+    let threats = |goal: &str| below(&shown, goal, EdgeKind::InContextOf);
+    assert_eq!(threats(&open.id).len(), 2);
+    assert_eq!(threats(&save.id).len(), 1);
+    for threat in threats(&open.id) {
+        assert_eq!(
+            threat.statement.as_deref(),
+            Some("The threat model's entry for open_case.")
+        );
+    }
+    // G4 included for open_case alone; G3 under both.
+    let under = |goal: &str| -> Vec<String> {
+        below(&shown, goal, EdgeKind::SupportedBy)
+            .iter()
+            .filter_map(|node| node.statement.clone())
+            .collect()
+    };
+    let mut open_under = under(&open.id);
+    open_under.sort();
+    assert_eq!(
+        open_under,
+        [
+            "open_case reads and writes files only in the folder of the opened case.",
+            "open_case refuses an argument outside what it accepts.",
+        ]
+    );
+    assert_eq!(
+        under(&save.id),
+        ["save_case refuses an argument outside what it accepts."]
+    );
+    // Per command, as many tests as its own row asks, under its own G3.
+    let tests = |command: &str| {
+        let g3 = node(
+            &shown,
+            &format!("{command} refuses an argument outside what it accepts."),
+        );
+        below(&shown, &g3.id, EdgeKind::SupportedBy)
+            .iter()
+            .map(|node| node.statement.clone().unwrap_or_default())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        tests("open_case"),
+        ["Tests of the arguments open_case refuses."]
+    );
+    assert_eq!(tests("save_case").len(), 3);
+    assert!(
+        tests("save_case")
+            .iter()
+            .all(|text| text == "Tests of the arguments save_case refuses.")
+    );
+    // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
+    // G3, 3 × Sn1.
+    assert_eq!(shown.nodes.len(), 3 + 6 + 6);
+
+    // Each instance of an inner ball names the copy's element (TP12), the
+    // same for every instance of it.
+    let forms: HashSet<String> = threats(&open.id)
+        .iter()
+        .chain(threats(&save.id).iter())
+        .filter_map(|threat| document.get(&threat.id)?.abstract_form())
+        .map(|form| form.as_str().to_owned())
+        .collect();
+    assert_eq!(forms.len(), 1, "{forms:?}");
+    let form = forms.into_iter().next().unwrap_or_default();
+    assert_eq!(
+        pattern_package_id(&document, &form).as_deref(),
+        Some(made.copy.as_str())
+    );
+    // The case's checks say nothing of the copy.
+    let found = check(&document, &shown);
+    assert!(
+        found.iter().all(|finding| finding
+            .nodes
+            .iter()
+            .all(|id| pattern_package_id(&document, id).is_none())),
+        "{found:?}"
+    );
+}
+
+/// The Figure 2:8-1 shaped pattern's answers for the fuel control software
+/// of the engine system (Table 2:8-1): two hazards, the first with three
+/// contributions and its safety requirement, the second with `exhaustion`
+/// contributions and none.
+fn fuel_control(exhaustion: &[&str]) -> (Vec<(String, String)>, Vec<BallAnswer>) {
+    let values = vec![
+        ("{system}".to_owned(), "the engine system".to_owned()),
+        (
+            "{software}".to_owned(),
+            "the fuel control software".to_owned(),
+        ),
+    ];
+    let rows = |token: &str, names: &[&str]| -> Vec<Vec<(String, String)>> {
+        names
+            .iter()
+            .map(|name| vec![(token.to_owned(), (*name).to_owned())])
+            .collect()
+    };
+    let balls = vec![
+        BallAnswer::Many {
+            element: "G3".to_owned(),
+            within: Vec::new(),
+            instances: rows("{hazard}", &["fuel starvation", "fuel exhaustion"]),
+        },
+        BallAnswer::Optional {
+            element: "C3".to_owned(),
+            within: vec![0],
+            included: true,
+        },
+        BallAnswer::Many {
+            element: "G4".to_owned(),
+            within: vec![0],
+            instances: rows(
+                "{contribution}",
+                &[
+                    "Fuel distribution management",
+                    "Fuel pump management",
+                    "Fuel cut-off valve management",
+                ],
+            ),
+        },
+        BallAnswer::Optional {
+            element: "C3".to_owned(),
+            within: vec![1],
+            included: false,
+        },
+        BallAnswer::Many {
+            element: "G4".to_owned(),
+            within: vec![1],
+            instances: rows("{contribution}", exhaustion),
+        },
+    ];
+    (values, balls)
+}
+
+#[test]
+fn figure_2_8_1s_contributions_are_counted_per_hazard() {
+    let pattern = sample("pattern-hazards.sacm.xmi");
+    let form = pattern_form(&pattern, "en").expect("a form");
+    let mut once: Vec<&str> = form.parameters.iter().map(|p| p.token.as_str()).collect();
+    once.sort_unstable();
+    assert_eq!(once, ["{software}", "{system}"]);
+    let balls: Vec<(&str, Vec<&str>, Option<&str>)> = form
+        .balls
+        .iter()
+        .map(|ball| {
+            (
+                ball.element.as_str(),
+                ball.parameters.iter().map(|p| p.token.as_str()).collect(),
+                ball.within.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        balls,
+        [
+            ("G3", vec!["{hazard}"], None),
+            ("C3", vec![], Some("G3")),
+            ("G4", vec!["{contribution}"], Some("G3")),
+        ]
+    );
+
+    let (mut document, goal) = case();
+    let (values, balls) = fuel_control(&["Fuel monitoring management", "Fuel jettison management"]);
+    used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let document = round_trip(&document);
+    let shown = view(&document, "en");
+    identifiers_unique(&shown);
+    let top = shown.nodes.iter().find(|node| node.id == goal).expect("G1");
+    assert_eq!(
+        top.statement.as_deref(),
+        Some("the fuel control software is acceptably safe to operate within the engine system.")
+    );
+    // Per hazard: its Strategy, and under it its own contributions, three
+    // for starvation and two for exhaustion (§2:8.2.7).
+    let contributions = |hazard: &str| -> Vec<String> {
+        let goal = node(
+            &shown,
+            &format!(
+                "The contribution of the fuel control software to {hazard} is acceptably managed."
+            ),
+        );
+        let strategies = below(&shown, &goal.id, EdgeKind::SupportedBy);
+        assert_eq!(strategies.len(), 1, "{hazard}");
+        assert_eq!(strategies[0].kind, NodeKind::Strategy);
+        assert_eq!(
+            strategies[0].statement.as_deref(),
+            Some(
+                format!(
+                    "Argument over each identified contribution of the fuel control software to {hazard}."
+                )
+                .as_str()
+            )
+        );
+        below(&shown, &strategies[0].id, EdgeKind::SupportedBy)
+            .iter()
+            .map(|node| node.statement.clone().unwrap_or_default())
+            .collect()
+    };
+    assert_eq!(
+        contributions("fuel starvation"),
+        [
+            "Fuel distribution management by the fuel control software to fuel starvation is acceptably managed.",
+            "Fuel pump management by the fuel control software to fuel starvation is acceptably managed.",
+            "Fuel cut-off valve management by the fuel control software to fuel starvation is acceptably managed.",
+        ]
+    );
+    assert_eq!(
+        contributions("fuel exhaustion"),
+        [
+            "Fuel monitoring management by the fuel control software to fuel exhaustion is acceptably managed.",
+            "Fuel jettison management by the fuel control software to fuel exhaustion is acceptably managed.",
+        ]
+    );
+    // The hollow ball answered per hazard: the requirement for one alone.
+    let requirements: Vec<&str> = shown
+        .nodes
+        .iter()
+        .filter_map(|node| node.statement.as_deref())
+        .filter(|text| text.starts_with("The safety requirement"))
+        .collect();
+    assert_eq!(
+        requirements,
+        [
+            "The safety requirement on the contribution of the fuel control software to fuel starvation."
+        ]
+    );
+    // G1 (the case's), C1, A1, G2, S1; per hazard G3 and S2; C3 once;
+    // 3 + 2 contributions.
+    assert_eq!(shown.nodes.len(), 5 + 4 + 1 + 5);
+    // The contributions stay undeveloped, as the pattern leaves them
+    // (§2:8.2.4).
+    assert_eq!(
+        shown
+            .nodes
+            .iter()
+            .filter(|node| node.kind == NodeKind::Goal && node.undeveloped)
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn a_hazard_with_no_contribution_listed_has_no_strategy_over_them() {
+    let pattern = sample("pattern-hazards.sacm.xmi");
+    let (mut document, goal) = case();
+    let (values, balls) = fuel_control(&[]);
+    used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let shown = view(&round_trip(&document), "en");
+    let exhaustion = node(
+        &shown,
+        "The contribution of the fuel control software to fuel exhaustion is acceptably managed.",
+    );
+    assert!(below(&shown, &exhaustion.id, EdgeKind::SupportedBy).is_empty());
+    let starvation = node(
+        &shown,
+        "The contribution of the fuel control software to fuel starvation is acceptably managed.",
+    );
+    assert_eq!(
+        below(&shown, &starvation.id, EdgeKind::SupportedBy).len(),
+        1
+    );
+    assert_eq!(
+        shown
+            .nodes
+            .iter()
+            .filter(|node| node.kind == NodeKind::Strategy)
+            .count(),
+        2,
+        "S1, and S2 for starvation alone"
+    );
+}
+
+#[test]
+fn nested_answers_must_be_exactly_those_asked() {
+    let pattern = sample("pattern-file.sacm.xmi");
     let (mut document, goal) = case();
     let before = document.clone();
-    let values: Vec<(String, String)> = Vec::new();
-    let refused = refusal(used(
-        &mut document,
-        &request(&pattern, Some(&goal), &values, &[]),
-    ));
-    assert_eq!(refused, Refusal::BallUnderBall);
-    assert_eq!(refused.code(), "AF-EDIT-099");
-    assert_eq!(document, before);
+    let full = ninety_nine(&["path traversal"], 2);
+    let mut cases: Vec<Vec<BallAnswer>> = Vec::new();
+    // An inner ball answered for one command and not the other.
+    cases.push(full.iter().take(6).cloned().collect());
+    // An inner ball answered once for all, as T4 asked a ball.
+    let mut flat: Vec<BallAnswer> = full.iter().take(4).cloned().collect();
+    for answer in &mut flat {
+        match answer {
+            BallAnswer::Many { within, .. } | BallAnswer::Optional { within, .. } => {
+                within.clear();
+            }
+        }
+    }
+    cases.push(flat);
+    // An answer for a command the list does not have.
+    let mut extra = full.clone();
+    extra.push(BallAnswer::Many {
+        element: "Sn1".to_owned(),
+        within: vec![2],
+        instances: vec![Vec::new()],
+    });
+    cases.push(extra);
+    // Twice for one command.
+    let mut twice = full.clone();
+    twice.push(full[3].clone());
+    cases.push(twice);
+    // A solid ball answered as a hollow one, for one command.
+    let mut kind = full.clone();
+    kind[3] = BallAnswer::Optional {
+        element: "Sn1".to_owned(),
+        within: vec![0],
+        included: true,
+    };
+    cases.push(kind);
+    for balls in cases {
+        assert_eq!(
+            refusal(used(
+                &mut document,
+                &request(&pattern, Some(&goal), &[], &balls)
+            )),
+            Refusal::PatternAnswers,
+            "{balls:?}"
+        );
+        assert_eq!(document, before);
+    }
+
+    // Under a hollow ball left out, nothing is asked: an answer there is
+    // refused, and none is needed.
+    let pattern = sample("pattern-hazards.sacm.xmi");
+    let (values, mut balls) = fuel_control(&["Fuel monitoring management"]);
+    balls[3] = BallAnswer::Optional {
+        element: "C3".to_owned(),
+        within: vec![1],
+        included: false,
+    };
+    used(
+        &mut document.clone(),
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
 }
 
 #[test]
@@ -684,6 +1143,7 @@ fn a_solid_ball_on_a_strategy_makes_an_inference_per_instance() {
         assumption(false),
         BallAnswer::Many {
             element: "S1".to_owned(),
+            within: Vec::new(),
             instances: vec![row("open_case"), row("save_case")],
         },
     ];
@@ -1040,4 +1500,106 @@ fn refusal_of<T: std::fmt::Debug>(result: Result<T, AddError>) -> &'static str {
         Err(AddError::Refused(refusal)) => refusal.code(),
         other => panic!("not refused: {other:?}"),
     }
+}
+
+/// The 99-command pattern with G2's ball hollow, not solid: C2, Sn1 and
+/// G4's balls are then inside a hollow ball, which T4 already built.
+fn g2_hollow() -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-file.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let many = r#"<taggedValue xmi:id="tv_G2_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>"#;
+    assert!(text.contains(many), "setup");
+    let label = r#"<taggedValue xmi:id="tv_G2_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_G2_label" /></content></taggedValue>"#;
+    assert!(text.contains(label), "setup");
+    strict(
+        text.replace(many, &many.replace(r#""many""#, r#""optional""#))
+            .replace(label, "")
+            .as_bytes(),
+    )
+}
+
+#[test]
+fn balls_inside_a_hollow_ball_are_asked_only_where_it_is_included() {
+    let pattern = g2_hollow();
+    let form = pattern_form(&pattern, "en").expect("a form");
+    let within: Vec<(&str, Option<&str>)> = form
+        .balls
+        .iter()
+        .map(|ball| (ball.element.as_str(), ball.within.as_deref()))
+        .collect();
+    assert_eq!(
+        within,
+        [
+            ("G2", None),
+            ("C2", Some("G2")),
+            ("Sn1", Some("G2")),
+            ("G4", Some("G2"))
+        ]
+    );
+    let values = vec![("{command}".to_owned(), "open_case".to_owned())];
+    let g2 = |included: bool| BallAnswer::Optional {
+        element: "G2".to_owned(),
+        within: Vec::new(),
+        included,
+    };
+    let inner = [
+        BallAnswer::Many {
+            element: "C2".to_owned(),
+            within: Vec::new(),
+            instances: vec![Vec::new(); 2],
+        },
+        BallAnswer::Many {
+            element: "Sn1".to_owned(),
+            within: Vec::new(),
+            instances: vec![Vec::new()],
+        },
+        BallAnswer::Optional {
+            element: "G4".to_owned(),
+            within: Vec::new(),
+            included: true,
+        },
+    ];
+    let nodes = |balls: &[BallAnswer]| -> Result<usize, Refusal> {
+        let (mut document, goal) = case();
+        let before = document.clone();
+        match used(
+            &mut document,
+            &request(&pattern, Some(&goal), &values, balls),
+        ) {
+            Ok(_) => Ok(view(&round_trip(&document), "en").nodes.len()),
+            Err(AddError::Refused(refusal)) => {
+                assert_eq!(document, before);
+                Err(refusal)
+            }
+            Err(other) => panic!("{other:?}"),
+        }
+    };
+    // Included: the balls inside are asked, and built.
+    let mut included = vec![g2(true)];
+    included.extend(inner.iter().cloned());
+    // G1, S1, C1, G2, 2 × C2, G3, G4, Sn1.
+    assert_eq!(nodes(&included), Ok(9));
+    assert_eq!(nodes(&[g2(true)]), Err(Refusal::PatternAnswers));
+    // Left out: nothing inside is asked, and nothing below G1 is built (S1
+    // has no Goal under it).
+    assert_eq!(nodes(&[g2(false)]), Ok(1));
+    // A use recorded by T4 answered every ball once: taken, and nothing is
+    // built from what is left out.
+    let mut recorded = vec![g2(false)];
+    recorded.extend(inner.iter().cloned());
+    assert_eq!(nodes(&recorded), Ok(1));
+    // Answered twice there, or not as its ball is, is refused all the same.
+    let mut twice = recorded.clone();
+    twice.push(inner[0].clone());
+    assert_eq!(nodes(&twice), Err(Refusal::PatternAnswers));
+    let mut wrong = vec![g2(false)];
+    wrong.push(BallAnswer::Optional {
+        element: "C2".to_owned(),
+        within: Vec::new(),
+        included: true,
+    });
+    assert_eq!(nodes(&wrong), Err(Refusal::PatternAnswers));
 }

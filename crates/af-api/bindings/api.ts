@@ -97,7 +97,14 @@ label: string | null,
  * For a solid ball, the parameters that vary per instance, its list's
  * columns; empty for a hollow ball.
  */
-parameters: Array<FormParameter>, };
+parameters: Array<FormParameter>, 
+/**
+ * The element of the innermost other ball whose branch holds this one
+ * (T7): it is asked once per instance of each solid ball around it,
+ * and only where each hollow ball around it is included. Null for a
+ * ball no other ball holds.
+ */
+within: string | null, };
 
 export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
 
@@ -161,7 +168,7 @@ takeStatement: boolean, };
 
 export type PatternValue = { token: string, value: string, };
 
-export type PatternBall = { "ball": "many", element: string, instances: Array<Array<PatternValue>>, } | { "ball": "optional", element: string, included: boolean, };
+export type PatternBall = { "ball": "many", element: string, within: Array<number>, instances: Array<Array<PatternValue>>, } | { "ball": "optional", element: string, within: Array<number>, included: boolean, };
 
 export type OpenedFile = { name: string, result: OpenResult, };
 

@@ -1073,6 +1073,7 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
                 statement: ball.statement,
                 label: ball.label,
                 parameters: ball.parameters.into_iter().map(parameter).collect(),
+                within: ball.within,
             })
             .collect(),
     }
@@ -1089,21 +1090,27 @@ pub(crate) fn pattern_value(value: &crate::contract::PatternValue) -> af_session
 /// A ball's answer in a use, as the session records it.
 pub(crate) fn pattern_ball(ball: &crate::contract::PatternBall) -> af_session::PatternBall {
     match ball {
-        crate::contract::PatternBall::Many { element, instances } => {
-            af_session::PatternBall::Many {
-                element: element.clone(),
-                instances: instances
-                    .iter()
-                    .map(|row| row.iter().map(pattern_value).collect())
-                    .collect(),
-            }
-        }
-        crate::contract::PatternBall::Optional { element, included } => {
-            af_session::PatternBall::Optional {
-                element: element.clone(),
-                included: *included,
-            }
-        }
+        crate::contract::PatternBall::Many {
+            element,
+            within,
+            instances,
+        } => af_session::PatternBall::Many {
+            element: element.clone(),
+            within: within.iter().map(|row| *row as usize).collect(),
+            instances: instances
+                .iter()
+                .map(|row| row.iter().map(pattern_value).collect())
+                .collect(),
+        },
+        crate::contract::PatternBall::Optional {
+            element,
+            within,
+            included,
+        } => af_session::PatternBall::Optional {
+            element: element.clone(),
+            within: within.iter().map(|row| *row as usize).collect(),
+            included: *included,
+        },
     }
 }
 

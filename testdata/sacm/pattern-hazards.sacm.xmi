@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A pattern file for a ball under a ball (pattern templates plan, T7; W81 of docs/standards/sacm-gsn-mapping.md), shaped as GSN v3 Figure 2:8-1, the template over a software item's contributions to its system's hazards, with its parameters in curly brackets (TP6) and its statements in this project's words. Written by hand on 8 December 2026. G1 claims {software} safe within {system}, with the system's operating context and the assumption that the hazards are identified; G2, the contribution to the system's hazards, is argued through S1 over each hazard (G3, a solid ball labelled per {software}), each in the context of an optional safety requirement (C3, a hollow ball), and argued through S2 over each contribution to it (G4, a solid ball labelled per {hazard}, undeveloped as the figure leaves it). {system} and {software} are asked once, {hazard} per instance of G3 and {contribution} per instance of G4, which Table 2:8-1 counts differently per hazard. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="pattern_hazards" isAbstract="true">
+  <name content="Software contribution to system hazards" />
+  <description xmi:id="d_pattern_intent"><content><value lang="en" content="Argue that a software item is acceptably safe within its system by one branch per hazard it may contribute to, and one per contribution to that hazard." /></content></description>
+  <taggedValue xmi:id="tv_pattern_identifier"><key><value content="assuranceForge.pattern.identifier" /></key><content><value content="software-hazard-contributions" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_version"><key><value content="assuranceForge.pattern.version" /></key><content><value content="1.0" /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_applicability"><key><value content="assuranceForge.pattern.applicability" /></key><content><value lang="en" content="A software item whose contributions to its system's identified hazards are listed, hazard by hazard." /></content></taggedValue>
+  <taggedValue xmi:id="tv_pattern_consequences"><key><value content="assuranceForge.pattern.consequences" /></key><content><value lang="en" content="Each contribution is to be argued acceptably managed, and each hazard's safety requirement found where it applies." /></content></taggedValue>
+  <terminologyPackage xmi:id="tp_pattern">
+    <name content="Parameters" />
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_system" value="{system}" isAbstract="true">
+      <name content="{system}" />
+      <description xmi:id="d_term_system"><content><value lang="en" content="The system the software item is part of." /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_software" value="{software}" isAbstract="true">
+      <name content="{software}" />
+      <description xmi:id="d_term_software"><content><value lang="en" content="The software item argued safe." /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_hazard" value="{hazard}" isAbstract="true">
+      <name content="{hazard}" />
+      <description xmi:id="d_term_hazard"><content><value lang="en" content="A system hazard the software item may contribute to." /></content></description>
+    </terminologyElement>
+    <terminologyElement xmi:type="sacm:Term" xmi:id="term_contribution" value="{contribution}" isAbstract="true">
+      <name content="{contribution}" />
+      <description xmi:id="d_term_contribution"><content><value lang="en" content="One way the software item may contribute to the hazard." /></content></description>
+    </terminologyElement>
+  </terminologyPackage>
+  <argumentPackage xmi:id="argpkg_pattern">
+    <name content="SoftwareHazards" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1" isAbstract="true">
+      <name content="SoftwareSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="{software} is acceptably safe to operate within {system}." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1" isAbstract="true">
+      <name content="OperatingContext" />
+      <description xmi:id="d_C1"><content><value lang="en" content="The operating context of {system}." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed">
+      <name content="HazardsIdentified" />
+      <description xmi:id="d_A1"><content><value lang="en" content="All system hazards have been correctly identified." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" isAbstract="true">
+      <name content="ContributionAcceptable" />
+      <description xmi:id="d_G2"><content><value lang="en" content="The contribution {software} makes to the hazards of {system} is acceptable." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1" isAbstract="true">
+      <name content="OverHazards" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each hazard {software} may contribute to." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" isAbstract="true">
+      <name content="HazardManaged" />
+      <description xmi:id="d_G3"><content><value lang="en" content="The contribution of {software} to {hazard} is acceptably managed." /></content></description>
+      <implementationConstraint xmi:id="ic_G3_label">
+        <content><value lang="en" content="one per hazard relevant for {software}" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_G3_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_G3_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_G3_label" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C3" isAbstract="true">
+      <name content="SafetyRequirement" />
+      <description xmi:id="d_C3"><content><value lang="en" content="The safety requirement on the contribution of {software} to {hazard}." /></content></description>
+      <taggedValue xmi:id="tv_C3_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S2" isAbstract="true">
+      <name content="OverContributions" />
+      <description xmi:id="d_S2"><content><value lang="en" content="Argument over each identified contribution of {software} to {hazard}." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" isAbstract="true" assertionDeclaration="needsSupport">
+      <name content="ContributionManaged" />
+      <description xmi:id="d_G4"><content><value lang="en" content="{contribution} by {software} to {hazard} is acceptably managed." /></content></description>
+      <implementationConstraint xmi:id="ic_G4_label">
+        <content><value lang="en" content="one per identified contribution to {hazard}" /></content>
+      </implementationConstraint>
+      <taggedValue xmi:id="tv_G4_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <taggedValue xmi:id="tv_G4_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_G4_label" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1">
+      <name content="X1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="A1" target="G1">
+      <name content="X2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1">
+      <name content="I1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G2" reasoning="S1">
+      <name content="I2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="C3" target="G3">
+      <name content="X3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G4" target="G3" reasoning="S2">
+      <name content="I3" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

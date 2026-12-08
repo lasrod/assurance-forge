@@ -147,6 +147,7 @@ fn the_shipped_pattern_is_used_on_a_goal_with_a_list() {
         ],
         balls: vec![PatternBall::Many {
             element: "G2".to_owned(),
+            within: Vec::new(),
             instances: ["open_case", "save_case", "close_case"]
                 .into_iter()
                 .map(|command| vec![value("{item}", command)])

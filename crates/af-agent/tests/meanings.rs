@@ -159,7 +159,6 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-096",
         "AF-EDIT-097",
         "AF-EDIT-098",
-        "AF-EDIT-099",
         "AF-EDIT-100",
         "AF-EDIT-101",
         "AF-EDIT-102",

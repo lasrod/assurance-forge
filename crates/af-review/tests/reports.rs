@@ -504,6 +504,7 @@ fn every_command() -> Vec<Command> {
             balls: vec![
                 PatternBall::Many {
                     element: s("G2"),
+                    within: Vec::new(),
                     instances: vec![vec![PatternValue {
                         token: s("{command}"),
                         value: s("open_case"),
@@ -511,6 +512,7 @@ fn every_command() -> Vec<Command> {
                 },
                 PatternBall::Optional {
                     element: s("A1"),
+                    within: Vec::new(),
                     included: false,
                 },
             ],

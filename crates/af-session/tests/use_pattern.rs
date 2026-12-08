@@ -34,10 +34,12 @@ fn use_on(goal: Option<&str>, commands: &[&str]) -> Command {
         balls: vec![
             PatternBall::Optional {
                 element: "A1".to_owned(),
+                within: Vec::new(),
                 included: true,
             },
             PatternBall::Many {
                 element: "G2".to_owned(),
+                within: Vec::new(),
                 instances: commands
                     .iter()
                     .map(|command| vec![value("{command}", command)])
@@ -276,6 +278,7 @@ fn the_copy_is_removed_whole_only_while_no_instance_names_it() {
     if let Command::UsePattern { balls, .. } = &mut command {
         balls[0] = PatternBall::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: false,
         };
     }
@@ -325,6 +328,7 @@ fn the_goal_standing_for_the_top_is_unlinked_in_the_removals_step() {
         *pattern = pattern.replacen(r#"xmi:id="G1">"#, r#"xmi:id="G1" isAbstract="true">"#, 1);
         balls[0] = PatternBall::Optional {
             element: "A1".to_owned(),
+            within: Vec::new(),
             included: false,
         };
     }
@@ -369,4 +373,104 @@ fn the_goal_standing_for_the_top_is_unlinked_in_the_removals_step() {
     assert!(pattern_packages(again.document()).is_empty());
     assert_eq!(form(again.document()), None);
     assert_eq!(view(again.document(), "en"), view(&removed, "en"));
+}
+
+/// The 99-command pattern, with balls under its solid ball (T7), used on
+/// `goal` with two commands: open_case with two threats, its files claim
+/// and one test; save_case with one threat, no files claim and four tests.
+fn nested_use(goal: &str) -> Command {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-file.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let pattern =
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let rows = |count: usize| vec![Vec::new(); count];
+    Command::UsePattern {
+        pattern,
+        goal: Some(goal.to_owned()),
+        package: None,
+        values: Vec::new(),
+        balls: vec![
+            PatternBall::Many {
+                element: "G2".to_owned(),
+                within: Vec::new(),
+                instances: vec![
+                    vec![value("{command}", "open_case")],
+                    vec![value("{command}", "save_case")],
+                ],
+            },
+            PatternBall::Many {
+                element: "C2".to_owned(),
+                within: vec![0],
+                instances: rows(2),
+            },
+            PatternBall::Many {
+                element: "Sn1".to_owned(),
+                within: vec![0],
+                instances: rows(1),
+            },
+            PatternBall::Optional {
+                element: "G4".to_owned(),
+                within: vec![0],
+                included: true,
+            },
+            PatternBall::Many {
+                element: "C2".to_owned(),
+                within: vec![1],
+                instances: rows(1),
+            },
+            PatternBall::Many {
+                element: "Sn1".to_owned(),
+                within: vec![1],
+                instances: rows(4),
+            },
+            PatternBall::Optional {
+                element: "G4".to_owned(),
+                within: vec![1],
+                included: false,
+            },
+        ],
+        take_statement: true,
+        language: "en".to_owned(),
+    }
+}
+
+#[test]
+fn a_use_with_balls_under_a_ball_is_one_undo_step_and_is_made_again() {
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let before = made.document.clone();
+    let mut session = Session::new(made.document, 1);
+    session
+        .run(&nested_use(&made.goal), "en")
+        .expect("used")
+        .expect("a change");
+    let after = session.document().clone();
+    // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
+    // G3, 4 × Sn1. Each command's answers its own: open_case's taken for
+    // both would make 15.
+    assert_eq!(view(&after, "en").nodes.len(), 16);
+    session.undo().expect("undone");
+    assert_eq!(*session.document(), before);
+    session.redo().expect("redone");
+    assert_eq!(*session.document(), after);
+
+    // Made again from its record through JSON, as a proposal is kept: the
+    // inner answers keep the instance they are for.
+    let json = serde_json::to_string(&session.steps()).expect("written");
+    assert!(json.contains(r#""within":[1]"#), "{json}");
+    let read: Vec<Step> = serde_json::from_str(&json).expect("read");
+    let again = Session::replayed(before, 1, &read, "en").expect("made again");
+    assert_eq!(view(again.document(), "en"), view(&after, "en"));
+}
+
+#[test]
+fn a_ball_no_solid_ball_holds_is_written_as_before_t7() {
+    // `within` is left out when empty, so a use recorded before T7 reads
+    // and writes the same.
+    let command = use_on(Some("G1"), &["open_case"]);
+    let json = serde_json::to_string(&command).expect("written");
+    assert!(!json.contains("within"), "{json}");
+    let read: Command = serde_json::from_str(&json).expect("read");
+    assert_eq!(read, command);
 }

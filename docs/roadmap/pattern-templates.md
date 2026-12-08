@@ -499,10 +499,42 @@ checked in the running application, and adds its mapping rows and codes.
       decided by the user on 8 December 2026, option (a), as built. The
       shipped pattern is `argument-over-each-item` 1.0, in English and
       Japanese.
-- [ ] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
+- [x] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
       Figure 2:8-1's hazards and contributions. Lifts T4's refusal
       (AF-EDIT-099); the 99-command pattern used with the list of commands
       is its fixture.
+      *Built on 8 December 2026* as W81 of the mapping record, AF-EDIT-099
+      retired. `af_gsn::commands::use_pattern` asks a ball inside a solid
+      ball's branch once per instance of the outer one, its count free to
+      differ for each, and one inside a hollow ball only where it is
+      included; each answer names its outer instance by `within`, the
+      index of its row in the answer of each solid ball around it,
+      outermost first, and `pattern_form` gives each ball the ball it is
+      in. A parameter is a column of the innermost solid ball whose branch
+      holds every use of it (TP11). Still one batch and one undo step,
+      every identifier unique, the answers exactly those asked
+      (AF-EDIT-101). `propose` takes `within` on `usePattern`'s balls, left
+      out when empty, so a use recorded before reads and writes the same,
+      and an answer T4 recorded for a ball under a hollow ball left out is
+      taken, nothing built from it.
+      The dialog: after a solid ball's list, a section
+      for each of its lines, headed by the ball's identifier and the
+      line's values, holds the questions of the balls inside it; the
+      answers there are kept with the line, so they follow it when lines
+      are added or moved, and are carried over when a line's text alone
+      changes; the same line twice is numbered; Apply's reason names the
+      instance
+      ("List the instances of C2 for open_case"); an inner solid ball
+      needs one instance at least, though the core takes none and leaves
+      out the Strategy above it; numbering stays node by node, outer rows
+      first. The dialog and these choices were decided by the user on 8
+      December 2026, as built; a master–detail layout for a long outer
+      list follows (#894). The fixtures are
+      `pattern-file.sacm.xmi`, the 99-command pattern, used with a list of
+      commands (each with its threats, tests and files claim), and
+      `pattern-hazards.sacm.xmi`, shaped as Figure 2:8-1, used with Table
+      2:8-1's fuel control software: three contributions to fuel
+      starvation, two to fuel exhaustion.
 - [ ] **T8. Agents.** `UsePattern` through `propose`, the patterns an agent
       can read, the meanings (TP15); building a pattern by proposals, and
       `NewPattern` opening an unsaved pattern on Accept (TP18); tested over

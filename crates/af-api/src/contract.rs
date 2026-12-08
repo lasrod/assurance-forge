@@ -206,10 +206,15 @@ pub struct FormBall {
     /// For a solid ball, the parameters that vary per instance, its list's
     /// columns; empty for a hollow ball.
     pub parameters: Vec<FormParameter>,
+    /// The element of the innermost other ball whose branch holds this one
+    /// (T7): it is asked once per instance of each solid ball around it,
+    /// and only where each hollow ball around it is included. Null for a
+    /// ball no other ball holds.
+    pub within: Option<String>,
 }
 
 /// The form of a pattern file (`Core::pattern_form`), or why no use can be
-/// made of it: `AF-EDIT-094` to `AF-EDIT-100`.
+/// made of it: `AF-EDIT-094` to `AF-EDIT-100` (`AF-EDIT-099` retired by T7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -308,7 +313,10 @@ pub struct PatternValue {
 }
 
 /// The answer for one ball in a use, `element` the SACM id in the pattern
-/// of the element it is on.
+/// of the element it is on. `within` names the instance of the solid balls
+/// around it that the answer is for (T7, GSN v3 §2:8.2.7): the index of its
+/// row in the answer of each, outermost first; empty for a ball no solid
+/// ball holds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "ball", rename_all = "camelCase")]
@@ -317,10 +325,17 @@ pub enum PatternBall {
     /// columns.
     Many {
         element: String,
+        #[serde(default)]
+        within: Vec<u32>,
         instances: Vec<Vec<PatternValue>>,
     },
     /// A hollow ball: whether its branch is built.
-    Optional { element: String, included: bool },
+    Optional {
+        element: String,
+        #[serde(default)]
+        within: Vec<u32>,
+        included: bool,
+    },
 }
 
 /// A file a shell read itself (named on the desktop application's command

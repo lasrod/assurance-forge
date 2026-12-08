@@ -1282,14 +1282,18 @@
     {
       "id": "AF-PAT-010",
       "title": "Using a pattern in a case",
-      "description": "Use pattern… builds a pattern file's structure under a Goal of a case, or a new top-level Goal: each parameter and ball answered in a dialog, the branch previewed, one undo step; the pattern is copied into the case once, read only, listed under Patterns and opened as its own diagram, whose nodes read in Element Properties as values; an agent proposes a use. A ball under a ball is not built yet.",
+      "description": "Use pattern… builds a pattern file's structure under a Goal of a case, or a new top-level Goal: each parameter and ball answered in a dialog, the branch previewed, one undo step; the pattern is copied into the case once, read only, listed under Patterns and opened as its own diagram, whose nodes read in Element Properties as values; an agent proposes a use. A ball under a ball is asked once per instance of the outer one, its count free to differ for each.",
       "status": "available",
       "milestone": "later",
       "tests": [
         "crates/af-gsn/tests/use_pattern.rs::a_use_on_g1_of_a_case_copies_the_pattern_and_builds_its_instances",
         "crates/af-gsn/tests/use_pattern.rs::a_case_holding_a_copied_labels_id_keeps_it_and_the_copy_names_its_own",
         "crates/af-gsn/tests/use_pattern.rs::a_pattern_with_no_identifier_or_version_is_refused",
-        "crates/af-gsn/tests/use_pattern.rs::the_99_command_pattern_with_balls_under_a_solid_ball_waits_for_t7",
+        "crates/af-gsn/tests/use_pattern.rs::the_99_command_pattern_is_used_with_a_list_of_commands",
+        "crates/af-gsn/tests/use_pattern.rs::figure_2_8_1s_contributions_are_counted_per_hazard",
+        "crates/af-gsn/tests/use_pattern.rs::nested_answers_must_be_exactly_those_asked",
+        "crates/af-gsn/tests/use_pattern.rs::balls_inside_a_hollow_ball_are_asked_only_where_it_is_included",
+        "crates/af-session/tests/use_pattern.rs::a_use_with_balls_under_a_ball_is_one_undo_step_and_is_made_again",
         "crates/af-session/tests/use_pattern.rs::a_use_is_one_undo_step_and_is_made_again_from_its_record",
         "crates/af-session/tests/use_pattern.rs::an_edit_inside_the_copy_is_refused_and_taken_back",
         "crates/af-problems/tests/problems.rs::a_pattern_package_is_checked_on_its_own",
@@ -1298,13 +1302,16 @@
         "crates/af-api/tests/use_pattern.rs::the_copys_row_shows_the_patterns_diagram_which_no_export_takes",
         "crates/af-api/tests/use_pattern.rs::the_preview_of_a_use_on_a_counter_goal_holds_none_of_what_it_challenges",
         "crates/af-api/tests/use_pattern.rs::a_node_of_the_copy_reads_its_properties_read_only",
+        "crates/af-api/tests/use_pattern.rs::a_ball_under_a_ball_is_asked_previewed_and_used_per_outer_instance",
+        "crates/af-api/tests/use_pattern.rs::an_agent_proposes_a_use_with_answers_per_outer_instance",
         "ui/e2e/use-pattern.spec.ts::Use pattern… on a Goal asks every answer, previews the branch, and applies as one undo step",
         "ui/e2e/use-pattern.spec.ts::A file that is not a pattern is refused with why, and another can be chosen",
         "ui/e2e/use-pattern.spec.ts::A file that cannot be read is refused, and another can be chosen for the same Goal",
         "ui/e2e/use-pattern.spec.ts::Edit ▸ Use pattern… is offered on a Goal or the canvas, and not on another node",
         "ui/e2e/use-pattern.spec.ts::The copy is listed under Patterns and opens as the pattern’s diagram, read only",
         "ui/e2e/use-pattern.spec.ts::A node of the copy reads in Element Properties as values, nothing editable and no review",
-        "ui/e2e/use-pattern.spec.ts::Use pattern… on the empty canvas makes a new top-level Goal"
+        "ui/e2e/use-pattern.spec.ts::Use pattern… on the empty canvas makes a new top-level Goal",
+        "ui/e2e/use-pattern.spec.ts::A ball under a ball is asked per line of the outer list, previewed and applied as one undo step"
       ],
       "docs": [
         "docs/roadmap/pattern-templates.md",

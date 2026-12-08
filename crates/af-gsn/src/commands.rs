@@ -45,7 +45,8 @@
 //! the pattern checks' repairs (`crate::parameters`).
 //! [`pattern_form`] says what a use of a pattern asks, and [`use_pattern`]
 //! builds it in a case: the pattern copied in as a pattern package, and its
-//! instances under a Goal (W80, W81; pattern templates plan, T4).
+//! instances under a Goal, a ball under a ball asked per instance of the
+//! outer one (W80, W81; pattern templates plan, T4, T7).
 //! [`add_contract_module`] makes a contract module relating two or more
 //! modules through their interfaces (W71), with [`contract_participants`]
 //! for the modules that may take part; [`add_away`] adds its away elements
@@ -472,9 +473,6 @@ pub enum Refusal {
     /// AF-EDIT-098: the pattern's top is not exactly one Goal, which a use
     /// builds from (TP10, AF-GSN-030).
     PatternTopNotOneGoal,
-    /// AF-EDIT-099: the pattern has a ball under a solid ball, which is
-    /// asked per instance of the outer one (TP11): not built yet (T7).
-    BallUnderBall,
     /// AF-EDIT-100: the pattern holds what a use does not build: something
     /// other than Goals, Strategies, Solutions, Contexts, Assumptions and
     /// Justifications joined by support and context lines under one top
@@ -613,7 +611,6 @@ impl Refusal {
             Refusal::PatternCopyDiffers => "AF-EDIT-096",
             Refusal::PatternGoalSupported => "AF-EDIT-097",
             Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
-            Refusal::BallUnderBall => "AF-EDIT-099",
             Refusal::PatternNotBuilt => "AF-EDIT-100",
             Refusal::PatternAnswers => "AF-EDIT-101",
             Refusal::PatternInPattern => "AF-EDIT-102",

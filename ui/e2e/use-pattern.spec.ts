@@ -4,7 +4,8 @@
 // solid ball and an explicit answer for the hollow ball, and previews the
 // Goal's branch before anything changes; Apply is one undo step. The copy
 // the use made is listed under Patterns in the Case Explorer and opens as
-// the pattern's diagram, read only.
+// the pattern's diagram, read only. A ball under a solid ball (T7) is asked
+// once per line of the outer list, in a section headed by that line.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,6 +13,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi', import.meta.url));
 const NOT_A_PATTERN = fileURLToPath(new URL('../../testdata/sacm/sacm_example_core_argument.sacm.xmi', import.meta.url));
+// The 99-command pattern, with balls under its solid ball (T7).
+const NESTED = fileURLToPath(new URL('../../testdata/sacm/pattern-file.sacm.xmi', import.meta.url));
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -352,4 +355,69 @@ test('A use an agent proposes is named in Review by its pattern, version and Goa
     await expect(page.getByTestId('review-proposal')).toContainText(lang === 'en' ? '{command}: open_case' : '{command}：open_case');
     await expect(page.getByTestId('status')).not.toContainText(/no longer applies|もう当てはまりません/);
   }
+});
+
+// T7: the 99-command pattern, used with a list of commands. Each command's
+// threats, tests and files claim are asked in a section of its own, and
+// their counts differ per command (GSN v3 §2:8.2.7).
+test('A ball under a ball is asked per line of the outer list, previewed and applied as one undo step', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, NESTED);
+  await expect(dialog(page)).toHaveAccessibleName('Use pattern Argument over each command');
+  const apply = page.getByTestId('use-pattern-apply');
+  await expect(apply).toHaveAccessibleDescription('List the instances of G2');
+  // Nothing is asked inside G2 before its lines are.
+  await expect(dialog(page).getByTestId('use-pattern-instance')).toHaveCount(0);
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
+  const open = dialog(page).getByRole('group', { name: 'G2 open_case', exact: true });
+  const save = dialog(page).getByRole('group', { name: 'G2 save_case', exact: true });
+  await expect(open).toBeVisible();
+  await expect(save).toBeVisible();
+  await expect(apply).toHaveAccessibleDescription('List the instances of C2 for open_case');
+  // A list with no column is one instance a line, its label naming no column.
+  await expect(open.getByLabel('Instances of C2, one per line', { exact: true })).toBeVisible();
+
+  await open.getByTestId('use-pattern-list-C2').fill('path traversal\nforged case id');
+  await expect(open.getByTestId('use-pattern-count-C2')).toContainText('2 instances');
+  await expect(open.getByTestId('use-pattern-count-C2')).toContainText('one per threat');
+  await open.getByTestId('use-pattern-list-Sn1').fill('refusal tests');
+  await expect(apply).toHaveAccessibleDescription('Choose whether to include G4 for open_case');
+  await open.getByRole('radio', { name: 'Include' }).check();
+  await expect(apply).toHaveAccessibleDescription('List the instances of C2 for save_case');
+  await save.getByTestId('use-pattern-list-C2').fill('overwrite');
+  await save.getByTestId('use-pattern-list-Sn1').fill('one\ntwo\nthree\nfour');
+  await expect(save.getByTestId('use-pattern-count-Sn1')).toContainText('4 instances');
+  // The hollow ball is answered per command, none by default.
+  await expect(save.getByRole('radio', { name: 'Include' })).not.toBeChecked();
+  await expect(save.getByRole('radio', { name: 'Leave out' })).not.toBeChecked();
+  await save.getByRole('radio', { name: 'Leave out' }).check();
+  await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
+
+  // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
+  // G3, 4 × Sn1. Each command's answers its own: open_case's taken for
+  // both would make 15.
+  const picture = page.getByTestId('use-pattern-picture');
+  await expect(picture).toHaveAttribute('data-nodes', '16');
+  await expect(picture).toHaveAttribute('data-added', '15');
+  expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
+
+  // A line added above keeps each command's answers with it.
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('new_case\nopen_case\nsave_case');
+  await expect(apply).toHaveAccessibleDescription('List the instances of C2 for new_case');
+  await expect(open.getByTestId('use-pattern-list-C2')).toHaveValue('path traversal\nforged case id');
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
+  await expect(picture).toHaveAttribute('data-nodes', '16');
+  // A line's text changed in place keeps its answers too.
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_cases\nsave_case');
+  const renamed = dialog(page).getByRole('group', { name: 'G2 open_cases', exact: true });
+  await expect(renamed.getByTestId('use-pattern-list-C2')).toHaveValue('path traversal\nforged case id');
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
+  await expect(open.getByTestId('use-pattern-list-C2')).toHaveValue('path traversal\nforged case id');
+  await expect(picture).toHaveAttribute('data-nodes', '16');
+
+  await apply.click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 16, edges: 15 });
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
 });
