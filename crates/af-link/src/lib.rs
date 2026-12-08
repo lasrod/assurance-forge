@@ -485,29 +485,41 @@ fn write_record(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// Sets the access list of the file at `path` to its owner and SYSTEM
 /// alone, nothing inherited (SR5, LK10): `icacls`, from the system's own
 /// folder, as the workspace forbids the unsafe calls that would set it
-/// directly. `*S-1-3-4` is OWNER RIGHTS and `*S-1-5-18` SYSTEM, the `OW` and
-/// `SY` of the pipe's [`USER_ONLY`].
+/// directly. First `/reset`: the entries a new file is given explicitly
+/// (from the creator's default access list, where its folder hands down
+/// none: the user and the administrators, as on CI's runner) give way to
+/// what the folder hands down; then that is removed and the two granted.
+/// `*S-1-3-4` is OWNER RIGHTS and `*S-1-5-18` SYSTEM, the `OW` and `SY` of
+/// the pipe's [`USER_ONLY`].
 #[cfg(windows)]
 fn user_only_file(path: &Path) -> io::Result<()> {
-    use std::os::windows::process::CommandExt as _;
-    let system =
-        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-    let status = std::process::Command::new(system.join("System32").join("icacls.exe"))
-        .arg(path)
-        .args([
+    let icacls = |arguments: &[&str]| -> io::Result<bool> {
+        use std::os::windows::process::CommandExt as _;
+        let system = std::env::var_os("SystemRoot")
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        Ok(
+            std::process::Command::new(system.join("System32").join("icacls.exe"))
+                .arg(path)
+                .args(arguments)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                // A console program started by a window's application is
+                // given a console window of its own unless told not to
+                // (CREATE_NO_WINDOW).
+                .creation_flags(0x0800_0000)
+                .status()?
+                .success(),
+        )
+    };
+    if icacls(&["/reset"])?
+        && icacls(&[
             "/inheritance:r",
             "/grant:r",
             "*S-1-3-4:(F)",
             "*S-1-5-18:(F)",
-        ])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        // A console program started by a window's application is given a
-        // console window of its own unless told not to (CREATE_NO_WINDOW).
-        .creation_flags(0x0800_0000)
-        .status()?;
-    if status.success() {
+        ])?
+    {
         Ok(())
     } else {
         Err(io::Error::new(
@@ -793,6 +805,47 @@ pub fn find(dir: &Path) -> Found {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_given_entries_of_its_own_is_left_its_owner_and_system_alone() {
+        // LK10: a new file may be given explicit entries (on CI's runner the
+        // user and the administrators, from the creator's default access
+        // list); none survives. Here Everyone and the administrators.
+        let dir = std::env::temp_dir().join(format!("af-link-acl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let file = dir.join("record.json.tmp");
+        assert!(std::fs::write(&file, b"").is_ok());
+        let system = std::env::var_os("SystemRoot")
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        let granted = std::process::Command::new(system.join("System32").join("icacls.exe"))
+            .arg(&file)
+            .args(["/grant", "*S-1-1-0:(R)", "*S-1-5-32-544:(F)"])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        assert!(granted);
+        assert!(user_only_file(&file).is_ok());
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &format!(
+                    "(Get-Acl -LiteralPath '{}').GetSecurityDescriptorSddlForm('Access')",
+                    file.display()
+                ),
+            ])
+            .env_remove("PSModulePath")
+            .output()
+            .unwrap_or_else(|error| panic!("powershell: {error}"));
+        let sddl = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let entries = sddl.find('(').map_or("", |at| &sddl[at..]);
+        assert!(sddl.starts_with("D:P"), "{sddl}");
+        assert_eq!(entries, "(A;;FA;;;OW)(A;;FA;;;SY)", "{sddl}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn af_mcp_waits_five_seconds_for_the_greeting() {
