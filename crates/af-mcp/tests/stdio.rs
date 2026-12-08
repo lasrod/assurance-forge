@@ -1203,6 +1203,90 @@ fn a_report_that_does_not_open_refuses_the_case() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// A file of `length` bytes, zeros, made without writing them.
+fn sized(path: &Path, length: u64) {
+    let file = std::fs::File::create(path).unwrap_or_else(|error| panic!("setup: {error}"));
+    file.set_len(length)
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+}
+
+#[test]
+fn a_case_over_the_size_limit_is_refused_by_libsacms_code() {
+    // SD14, GP2: refused by its length, before it is read, with the code
+    // libSACM gives for a file over its 32 MiB.
+    let folder = scratch("case-too-large", &[]);
+    sized(&folder.join("huge.sacm.xmi"), 32 * 1024 * 1024 + 1);
+    let mut client = Client::start(&[&folder], LEGACY);
+    let (code, arguments) = client.refused("open_case", json!({ "path": "huge.sacm.xmi" }));
+    assert_eq!(code, "AF-MCP-003");
+    assert!(arguments[0].ends_with("huge.sacm.xmi"), "{arguments:?}");
+    assert_eq!(arguments[1..], ["SACM-SEC-003"], "{arguments:?}");
+    assert_eq!(client.answered("status", json!({}))["mode"], "none");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_report_over_its_cap_refuses_the_case_unread() {
+    // SD14, GP2: the report beside the case, larger than a report is read,
+    // refuses the case by its name and AF-REPORT-012, and is left as it is.
+    let folder = scratch("report-too-large", &["prechecks.sacm.xmi"]);
+    let report = folder.join("prechecks.review.json");
+    let length = af_review::report::BYTES_MAX + 1;
+    sized(&report, length);
+    let mut client = Client::start(&[&folder], LEGACY);
+    let (code, arguments) = client.refused("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    assert_eq!(code, "AF-MCP-003");
+    assert!(
+        arguments[0].ends_with("prechecks.review.json"),
+        "{arguments:?}"
+    );
+    assert_eq!(arguments[1..], ["AF-REPORT-012"], "{arguments:?}");
+    assert_eq!(client.answered("status", json!({}))["mode"], "none");
+    assert_eq!(
+        std::fs::metadata(&report).map(|found| found.len()).ok(),
+        Some(length)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_report_put_beside_the_case_over_its_cap_is_not_written_over() {
+    // MF7 with SD14: a report too large to read, put there after the case
+    // was opened with none, is not what was read, so save_review refuses.
+    let folder = scratch("report-grown", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let report = folder.join("prechecks.review.json");
+    let length = af_review::report::BYTES_MAX + 1;
+    sized(&report, length);
+    assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-010");
+    assert_eq!(
+        std::fs::metadata(&report).map(|found| found.len()).ok(),
+        Some(length)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_pattern_over_its_cap_is_not_read() {
+    // SD14: a pattern file larger than 4 MiB, padded after its last tag
+    // with what XML allows there, is no pattern af-mcp reads; one at the
+    // cap is.
+    let folder = scratch("pattern-too-large", &[]);
+    let pattern = folder.join(MARKED_PATTERN);
+    let mut bytes = marked_pattern().into_bytes();
+    bytes.resize(4 * 1024 * 1024, b' ');
+    assert!(std::fs::write(&pattern, &bytes).is_ok());
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("pattern", json!({ "path": MARKED_PATTERN }));
+    bytes.push(b' ');
+    assert!(std::fs::write(&pattern, &bytes).is_ok());
+    let (code, arguments) = client.refused("pattern", json!({ "path": MARKED_PATTERN }));
+    assert_eq!(code, "AF-MCP-003");
+    assert_eq!(arguments.len(), 1, "{arguments:?}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn the_catalogue_is_served_and_the_method_given_as_prompts() {
     for revision in [LEGACY, STATELESS] {

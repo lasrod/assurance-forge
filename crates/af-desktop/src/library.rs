@@ -60,8 +60,7 @@ impl PatternFolders {
     /// The folders kept in `store`, or none when there is no list yet or it
     /// cannot be read.
     pub fn load(store: PathBuf) -> Self {
-        let folders = std::fs::read(&store)
-            .ok()
+        let folders = crate::read_store(&store)
             .and_then(|bytes| serde_json::from_slice::<Vec<String>>(&bytes).ok())
             .unwrap_or_default();
         Self {
@@ -135,12 +134,10 @@ pub fn text(folders: &[String], id: &str) -> Option<String> {
     if !held(folders, path) {
         return None;
     }
-    let size = std::fs::metadata(path).ok()?.len();
-    if size > MAX_BYTES {
-        return Some(String::new());
+    match af_files::read_capped(path, MAX_BYTES).ok()? {
+        af_files::Capped::Bytes(bytes) => Some(String::from_utf8(bytes).unwrap_or_default()),
+        af_files::Capped::TooLarge(_) => Some(String::new()),
     }
-    let bytes = std::fs::read(path).ok()?;
-    Some(String::from_utf8(bytes).unwrap_or_default())
 }
 
 /// A file's stamp: its size and when it was last written, in nanoseconds.

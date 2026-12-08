@@ -5,7 +5,7 @@
 //! as it was.
 
 use af_api::contract::{EditResult, ElementKind, OpenResult, TextField, WriteResult};
-use af_api::{Core, FoundRecovery, RecoveryCopy};
+use af_api::{Core, FoundRecovery, RECOVER_TOO_LARGE, RECOVERY_BYTES_MAX, RecoveryCopy};
 use af_layout::Style;
 
 const WRITTEN_AT: f64 = 1_764_000_000_000.0;
@@ -330,4 +330,62 @@ fn a_copy_of_other_content_restored_is_still_flagged_after_another_crash() {
             ..
         }
     ));
+}
+
+#[test]
+fn a_copy_over_its_cap_is_refused_and_one_at_it_read() {
+    // SD14: a copy the cap long, padded with the spaces JSON allows after
+    // it, reads; one byte more is refused unread, by read and by restore,
+    // and changes nothing.
+    let (_, mut source) = core_sample();
+    assert!(edit(&mut source));
+    let mut kept = copy(&source).into_bytes();
+    let cap = usize::try_from(RECOVERY_BYTES_MAX).unwrap_or(usize::MAX);
+    kept.resize(cap, b' ');
+    let (_, mut core) = core_sample();
+    assert!(matches!(
+        core.read_recovery(&kept),
+        FoundRecovery::Found { .. }
+    ));
+    kept.push(b' ');
+    let revision = core.revision();
+    let before = xmi(&mut core);
+    let refused = RECOVER_TOO_LARGE.to_owned();
+    assert_eq!(
+        core.read_recovery(&kept),
+        FoundRecovery::Unreadable {
+            code: refused.clone()
+        }
+    );
+    assert_eq!(core.restore(&kept), EditResult::Refused { code: refused });
+    assert_eq!(core.revision(), revision);
+    assert_eq!(xmi(&mut core), before);
+}
+
+#[test]
+fn a_copy_that_would_be_over_its_cap_is_not_kept() {
+    // SD14: one that would be set aside when it is found is not written.
+    let mut core = opened(&testdata("prechecks.sacm.xmi"))
+        .unwrap_or_else(|| panic!("setup: the sample opens"));
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let Some(guideline) = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .map(|profile| profile.review_passes[0].guideline_ids[0].clone())
+    else {
+        panic!("setup: claim_review")
+    };
+    let problem = "x".repeat(usize::try_from(RECOVERY_BYTES_MAX).unwrap_or(usize::MAX));
+    let filed = core.file_finding("G3", &[guideline], &problem, None, None, WRITTEN_AT);
+    assert!(
+        matches!(filed, af_api::contract::ReviewResult::Done { .. }),
+        "setup: {filed:?}"
+    );
+    assert_eq!(
+        core.recovery_copy("case.sacm.xmi", WRITTEN_AT),
+        RecoveryCopy::Refused {
+            code: RECOVER_TOO_LARGE.to_owned()
+        }
+    );
 }

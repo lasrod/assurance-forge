@@ -40,9 +40,11 @@ pub fn keep(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     crate::write_whole(&folder.join(COPY), bytes)
 }
 
-/// The copy kept for the file at `path`, if there is one that can be read.
-pub fn find(path: &Path) -> Option<Vec<u8>> {
-    std::fs::read(copy_path(path)?).ok()
+/// What is kept for the file at `path`, if there is a copy that can be
+/// read: refused unread, by its length, when it is larger than the core
+/// reads a copy (SD14).
+pub fn find(path: &Path) -> Option<af_files::Capped> {
+    af_files::read_capped(&copy_path(path)?, af_api::RECOVERY_BYTES_MAX).ok()
 }
 
 /// Removes the copy of the file at `path`, and its working folder if that is
@@ -101,7 +103,10 @@ mod tests {
         let file = directory.join("case.sacm.xmi");
         assert!(keep(&file, b"first").is_ok());
         assert!(keep(&file, b"second").is_ok());
-        assert_eq!(find(&file), Some(b"second".to_vec()));
+        assert_eq!(
+            find(&file),
+            Some(af_files::Capped::Bytes(b"second".to_vec()))
+        );
         // Nothing else is left in the folder by writing it whole.
         let entries = std::fs::read_dir(directory.join("case.sacm.xmi.af"))
             .map(|entries| entries.count())

@@ -243,6 +243,74 @@ fn a_file_past_the_read_limits_is_refused() {
     assert_eq!(refusal.code, "SACM-SEC-003", "{refusal:?}");
 }
 
+/// A case's opening tags, for the refusals below.
+const CASE_OPEN: &str = r#"<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">"#;
+
+#[test]
+fn a_case_with_a_doctype_or_an_entity_is_refused() {
+    // FL1, GP1: a DOCTYPE, an entity declared and used, an external entity
+    // naming another file (XXE), and one that expands without end. The
+    // strict read refuses each at its DOCTYPE, before any is expanded.
+    let entities = [
+        "<!DOCTYPE sacm:AssuranceCasePackage>",
+        r#"<!DOCTYPE sacm:AssuranceCasePackage [<!ENTITY name "Expanded">]>"#,
+        r#"<!DOCTYPE sacm:AssuranceCasePackage [<!ENTITY name SYSTEM "file:///etc/passwd">]>"#,
+        r#"<!DOCTYPE sacm:AssuranceCasePackage [<!ENTITY a "aaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY name "&b;&b;&b;&b;&b;&b;&b;&b;">]>"#,
+    ];
+    for doctype in entities {
+        let text = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{doctype}\n{CASE_OPEN}<name content=\"&name;\"/></sacm:AssuranceCasePackage>"
+        );
+        let mut core = core("en");
+        let OpenResult::Refused(refusal) = core.open(text.as_bytes()) else {
+            panic!("read: {doctype}");
+        };
+        assert_eq!(refusal.code, "SACM-SEC-001", "{doctype}: {refusal:?}");
+        assert!(core.counts().is_none(), "nothing open");
+    }
+}
+
+#[test]
+fn a_case_over_the_size_limit_is_refused_as_a_shell_refuses_it() {
+    // SD14, GP2: libSACM refuses an input of its cap and one byte more,
+    // and the refusal a shell gives for a file it found too large before
+    // or while reading is that refusal.
+    let max = af_api::case_bytes_max();
+    assert_eq!(max, 32 * 1024 * 1024);
+    let mut text = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{CASE_OPEN}</sacm:AssuranceCasePackage>"
+    )
+    .into_bytes();
+    let cap = usize::try_from(max).unwrap_or(usize::MAX);
+    text.resize(cap + 1, b' ');
+    let mut core = core("en");
+    let read = core.open(&text);
+    let OpenResult::Refused(refusal) = &read else {
+        panic!("a file over 32 MiB was read");
+    };
+    assert_eq!(refusal.template, "SACM-SEC-003/input-bytes", "{refusal:?}");
+    assert!(matches!(
+        core.open(&testdata("sacm/sacm_example_core_argument.sacm.xmi")),
+        OpenResult::Opened { .. }
+    ));
+    let revision = core.revision();
+    assert_eq!(core.open_too_large(max + 1), read);
+    assert!(core.counts().is_none(), "nothing open after it");
+    assert!(core.revision() > revision);
+}
+
+#[test]
+fn a_case_over_the_node_limit_is_refused() {
+    // GP2: more than libSACM's million nodes.
+    let mut text = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{CASE_OPEN}");
+    text.push_str(&"<x/>".repeat(1_000_001));
+    text.push_str("</sacm:AssuranceCasePackage>");
+    let OpenResult::Refused(refusal) = core("en").open(text.as_bytes()) else {
+        panic!("a file of a million and one nodes was read");
+    };
+    assert_eq!(refusal.code, "SACM-SEC-003", "{refusal:?}");
+}
+
 #[test]
 fn element_gives_the_details_panel_content() {
     let mut core = core("en");

@@ -1539,6 +1539,7 @@ const en = {
   'AF-REPORT-009': 'The review changed while it was being saved. Save it again.',
   'AF-REPORT-010': 'The report could not be written so that it reads back. Nothing was written.',
   'AF-REPORT-011': 'The file could not be read.',
+  'AF-REPORT-012': 'The report is too large to read. Its size in bytes is {0}; the limit is {1}.',
   'AF-SAVE-007': 'The save could not be made: the application did not answer. This is a fault in Assurance Forge.',
   recoveryTitle: 'Restore the changes to {name}?',
   recoveryIntro: 'Unsaved changes, kept at {time}.',
@@ -1558,6 +1559,7 @@ const en = {
   'AF-RECOVER-003': 'The case it holds is not SACM 2.3 that Assurance Forge reads.',
   'AF-RECOVER-003InPattern': 'The pattern it holds is not SACM 2.3 that Assurance Forge reads.',
   'AF-RECOVER-004': 'The copy could not be written: the folder may be read-only, or the storage full or blocked.',
+  'AF-RECOVER-005': 'It is larger than Assurance Forge reads.',
 };
 
 /** Every message's name, the English singulars' included. */
@@ -3096,6 +3098,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-REPORT-009': '保存中にレビューが変更されました。もう一度保存してください。',
   'AF-REPORT-010': '読み戻せるレポートを書けませんでした。何も書き込んでいません。',
   'AF-REPORT-011': 'ファイルを読めませんでした。',
+  'AF-REPORT-012': 'レポートが大きすぎて読めません。大きさは {0} バイト、上限は {1} バイトです。',
   'AF-SAVE-007': 'アプリケーションが応答しなかったため、保存できませんでした。Assurance Forge の不具合です。',
   recoveryTitle: '{name} への変更を復元しますか？',
   recoveryIntro: '{time} に残した、保存されていない変更です。',
@@ -3115,6 +3118,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-RECOVER-003': '含まれるケースが Assurance Forge の読める SACM 2.3 ではありません。',
   'AF-RECOVER-003InPattern': '含まれるパターンが Assurance Forge の読める SACM 2.3 ではありません。',
   'AF-RECOVER-004': 'コピーを書き込めませんでした。フォルダーが読み取り専用か、保存領域がいっぱいかブロックされている可能性があります。',
+  'AF-RECOVER-005': 'Assurance Forge が読める大きさを超えています。',
 };
 
 /** Every message, by language: for the tests of their length and their singulars (UT11, #780). */

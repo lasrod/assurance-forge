@@ -79,6 +79,7 @@ working folder (drafts, review state).
 | AF-RECOVER-002 | The copy is not a recovery copy this version reads (R7) |
 | AF-RECOVER-003 | The copy's SACM is refused by a strict read (R7) |
 | AF-RECOVER-004 | The copy could not be written (R8) |
+| AF-RECOVER-005 | The copy is larger than is read (128 MiB, `af_api::RECOVERY_BYTES_MAX`): one found is set aside unread, and one that large is not kept (SD14 of the security plan) |
 
 ## The pieces
 

@@ -10,8 +10,8 @@ use af_gsn::ElementKind;
 use af_gsn::commands::{AcpKind, TextField};
 use af_gsn::view::view;
 use af_review::report::{
-    self, COMMAND_UNKNOWN, FIELD_UNKNOWN, ID_TWICE, MALFORMED, NOT_A_REPORT, PASS_NOT_IN_PROFILE,
-    VERSION_UNKNOWN,
+    self, BYTES_MAX, COMMAND_UNKNOWN, FIELD_UNKNOWN, ID_TWICE, MALFORMED, NOT_A_REPORT,
+    PASS_NOT_IN_PROFILE, TOO_LARGE, VERSION_UNKNOWN,
 };
 use af_review::{
     Case, Content, ProposalState, ProposalStatus, RequestScope, RequestStatus, Review, State,
@@ -1095,4 +1095,23 @@ fn a_report_is_named_after_its_case() {
     ] {
         assert_eq!(report::name_beside(case, extension), named);
     }
+}
+
+#[test]
+fn a_report_over_its_cap_is_refused_and_one_at_it_read() {
+    // SD14: a report the cap long, padded with the spaces JSON allows after
+    // it, reads; one byte more is refused before it is parsed.
+    let (review, case) = reviewed();
+    let mut report = written(&review, case.document());
+    let cap = usize::try_from(BYTES_MAX).unwrap_or(usize::MAX);
+    report.resize(cap, b' ');
+    assert!(with_case(case.document(), |at| report::read(&report, at)).is_ok());
+    report.push(b' ');
+    assert_eq!(
+        refusal(&report),
+        (
+            TOO_LARGE,
+            vec![(BYTES_MAX + 1).to_string(), BYTES_MAX.to_string()]
+        )
+    );
 }

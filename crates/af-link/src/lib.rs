@@ -29,6 +29,19 @@ pub const INSTANCES_VARIABLE: &str = "ASSURANCE_FORGE_INSTANCES";
 /// this is not a request or an answer of this link.
 const LINE_MAX: u64 = 16 * 1024 * 1024;
 
+/// The largest instance record read (SD14): one is a few hundred bytes, so
+/// a larger file in the folder is no record of an application's.
+const RECORD_MAX: u64 = 64 * 1024;
+
+/// The record in the file at `path`, if it is one: read at most to
+/// [`RECORD_MAX`] and one byte, its length first.
+fn read_record(path: &Path) -> Option<Record> {
+    match af_files::read_capped(path, RECORD_MAX).ok()? {
+        af_files::Capped::Bytes(bytes) => serde_json::from_slice(&bytes).ok(),
+        af_files::Capped::TooLarge(_) => None,
+    }
+}
+
 /// How long af-mcp waits for the application to answer its greeting: a
 /// record of an application that hangs does not hold up the search.
 const GREETING_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -309,10 +322,8 @@ impl Server {
     fn end(&mut self) {
         // The record is this server's only while it names this instance:
         // another server of this process may have written its own since.
-        let ours = std::fs::read(&self.path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
-            .is_some_and(|record| record.instance == self.record.instance);
+        let ours =
+            read_record(&self.path).is_some_and(|record| record.instance == self.record.instance);
         if ours {
             let _ = std::fs::remove_file(&self.path);
         }
@@ -542,10 +553,7 @@ pub fn find(dir: &Path) -> Found {
         if path.extension().and_then(|extension| extension.to_str()) != Some("json") {
             continue;
         }
-        let Some(record) = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
-        else {
+        let Some(record) = read_record(&path) else {
             continue;
         };
         match Link::open(&record) {

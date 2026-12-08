@@ -73,6 +73,11 @@ const CASES_MAX: usize = 500;
 /// argument; a case file larger than this is not read to find out.
 const PATTERN_BYTES_MAX: u64 = 4 * 1024 * 1024;
 
+/// libSACM's code for a file over its size limit (SD14), which af-mcp gives
+/// for a case it found larger before reading it whole, as for one the core
+/// refused.
+const CASE_TOO_LARGE: &str = "SACM-SEC-003";
+
 /// The case file names `cases` lists: SACM's.
 const CASE_SUFFIXES: [&str; 4] = [".sacm.xmi", ".sacm.xml", ".sacm", ".xmi"];
 
@@ -552,11 +557,11 @@ impl Server {
         }
         let (_, resolved) = self.resolve(Path::new(given), given)?;
         let not_one = || Refusal::new(codes::NOT_A_CASE, vec![given.to_owned()]);
-        let size = std::fs::metadata(&resolved).map_err(|_| not_one())?.len();
-        if size > PATTERN_BYTES_MAX {
-            return Err(not_one());
+        // Its length first, then at most the cap and one byte (SD14).
+        match af_files::read_capped(&resolved, PATTERN_BYTES_MAX) {
+            Ok(af_files::Capped::Bytes(bytes)) => String::from_utf8(bytes).map_err(|_| not_one()),
+            Ok(af_files::Capped::TooLarge(_)) | Err(_) => Err(not_one()),
         }
-        std::fs::read_to_string(&resolved).map_err(|_| not_one())
     }
 
     /// `pattern` of a file in an allowed folder (TP15; T8): what a use
@@ -643,7 +648,15 @@ impl Server {
             arguments.extend(more);
             Refusal::new(codes::NOT_A_CASE, arguments)
         };
-        let bytes = std::fs::read(&resolved).map_err(|_| not_a_case(Vec::new()))?;
+        // At most libSACM's cap and one byte, its length read first (SD14):
+        // a case larger is refused as libSACM refuses it, by its code.
+        let bytes = match af_files::read_capped(&resolved, af_api::case_bytes_max()) {
+            Ok(af_files::Capped::Bytes(bytes)) => bytes,
+            Ok(af_files::Capped::TooLarge(_)) => {
+                return Err(not_a_case(vec![CASE_TOO_LARGE.to_owned()]));
+            }
+            Err(_) => return Err(not_a_case(Vec::new())),
+        };
         // A new core: one that refuses leaves the case open as it was.
         let mut core = Core::without_fonts(Style::default(), "en");
         let nodes = match core.open(&bytes) {
@@ -665,6 +678,14 @@ impl Server {
         // does not open refuses the case, so it is never written over unread.
         let beside = self.report_at(&report)?;
         let seen = match read_report(&beside, &report)? {
+            // Larger than a report is read (SD14): refused unread, by the
+            // reader's code, as a report that does not read is.
+            Err(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
+                return Err(Refusal::new(
+                    codes::NOT_A_CASE,
+                    vec![shown(&report), af_review::report::TOO_LARGE.to_owned()],
+                ));
+            }
             Err(_) => return Err(Refusal::new(codes::NOT_A_CASE, vec![shown(&report)])),
             Ok(None) => None,
             Ok(Some(bytes)) => {
@@ -717,9 +738,12 @@ impl Server {
         // as resolved then: a link or junction put on the way since leads
         // nowhere outside (MF3), and a report changed since it was read is
         // not written over (MF7).
+        // One that cannot be read now, or is larger than is read (SD14),
+        // is not what was read: it is not written over either.
         let beside = self.report_at(&report)?;
-        if read_report(&beside, &report)?.ok().flatten() != seen {
-            return Err(Refusal::new(codes::REPORT_CHANGED, vec![name]));
+        match read_report(&beside, &report)? {
+            Ok(found) if found == seen => {}
+            _ => return Err(Refusal::new(codes::REPORT_CHANGED, vec![name])),
         }
         // At the path checked: a link put there since is replaced, not
         // followed.
@@ -770,20 +794,24 @@ fn to_value<T: serde::Serialize>(answer: &T) -> Result<Value, Refusal> {
 /// The report at `at`, the path `report_at` gave for `report`, read where it
 /// is and never through a link, even one put there since it was checked
 /// (`af_files::read_here`, MF3): `None` for nothing there, or what the system
-/// refused.
+/// refused, `FileTooLarge` for a report larger than
+/// [`af_review::report::BYTES_MAX`], not read past it (SD14).
 ///
 /// # Errors
 ///
 /// [`codes::NOT_ALLOWED`], naming the report, for a link.
 fn read_report(at: &Path, report: &Path) -> Result<std::io::Result<Option<Vec<u8>>>, Refusal> {
-    Ok(match af_files::read_here(at) {
-        Ok(af_files::Here::Link) => {
-            return Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]));
-        }
-        Ok(af_files::Here::Nothing) => Ok(None),
-        Ok(af_files::Here::File(bytes)) => Ok(Some(bytes)),
-        Err(error) => Err(error),
-    })
+    Ok(
+        match af_files::read_here(at, af_review::report::BYTES_MAX) {
+            Ok(af_files::Here::TooLarge(_)) => Err(std::io::ErrorKind::FileTooLarge.into()),
+            Ok(af_files::Here::Link) => {
+                return Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]));
+            }
+            Ok(af_files::Here::Nothing) => Ok(None),
+            Ok(af_files::Here::File(bytes)) => Ok(Some(bytes)),
+            Err(error) => Err(error),
+        },
+    )
 }
 
 fn report_name(report: &Path) -> String {

@@ -610,6 +610,7 @@ numbers.
 | AF-REPORT-009 | The review, or the case, changed while the review was being saved |
 | AF-REPORT-010 | The report written did not read back: nothing was written |
 | AF-REPORT-011 | The file could not be read (the interface's word for a file the shell could not read) |
+| AF-REPORT-012 | The report is larger than is read (64 MiB, `af_review::report::BYTES_MAX`), refused unread; its length and the cap are the arguments (SD14 of the security plan) |
 
 Left out on purpose: merging two reports, or a report into a review that
 has findings (one review per case at a time, replaced after asking);

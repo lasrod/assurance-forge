@@ -40,8 +40,7 @@ impl RecentFiles {
     /// The list kept in `store`, or an empty one when there is none yet or
     /// it cannot be read.
     pub fn load(store: PathBuf) -> Self {
-        let files = std::fs::read(&store)
-            .ok()
+        let files = crate::read_store(&store)
             .and_then(|bytes| serde_json::from_slice::<Vec<RecentFile>>(&bytes).ok())
             .unwrap_or_default();
         Self {

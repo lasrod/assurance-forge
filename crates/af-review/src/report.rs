@@ -62,6 +62,23 @@ pub const COMMAND_UNKNOWN: &str = "AF-REPORT-006";
 /// finding's id or the mark's node, and the pass, are the arguments.
 pub const PASS_NOT_IN_PROFILE: &str = "AF-REPORT-007";
 
+/// Larger than [`BYTES_MAX`] (SD14): not read. Its length in bytes, as far
+/// as it is known, and the cap are the arguments.
+pub const TOO_LARGE: &str = "AF-REPORT-012";
+
+/// The largest report read, and so the largest written (SD14): 64 MiB,
+/// twice what libSACM reads of a case, as a review holds text of its own
+/// beside each node it names. A shell reads a report at most to this and
+/// one byte more.
+pub const BYTES_MAX: u64 = 64 * 1024 * 1024;
+
+/// The refusal of a report of `length` bytes, over [`BYTES_MAX`]: the
+/// same whether a shell found the length before reading or the read went
+/// past the cap.
+pub fn too_large(length: u64) -> Refusal {
+    Refusal::new(TOO_LARGE, vec![length.to_string(), BYTES_MAX.to_string()])
+}
+
 /// The file (RR1).
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -396,6 +413,10 @@ pub fn write(
 ///
 /// A refusal with one of the `AF-REPORT-*` codes; nothing is read in part.
 pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
+    let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if length > BYTES_MAX {
+        return Err(too_large(length));
+    }
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|error| Refusal::new(MALFORMED, vec![place(&error)]))?;
     let format = value.get("format").and_then(Value::as_str);
