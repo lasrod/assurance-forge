@@ -265,7 +265,7 @@ any `AssertedRelationship` (Figures C18, C26, C34).
 - **Only after a challenge** (DF6): offered on what a challenge targets
   (§1:6.3.7, §1:6.3.11; SACM §11.8, "defeated by counter-evidence and/or
   argumentation"). A file's defeated element that no challenge targets is a
-  warning.
+  warning, AF-GSN-034 (G7, [below](#the-warning-of-df6)).
 - **An away element** shows the cited element's defeat and is not defeated on
   its own (DF7; `asCited`, §11.8).
 - **A defeated goal's undeveloped mark** (DF8) is drawn from the tag; commands
@@ -1994,6 +1994,18 @@ takes (DF10). Built 9 December 2026.
 |---|---|---|---|---|
 | W87 | Mark Defeated | **What:** a node drawn as a Goal (a counter goal too), an Assumption or a Justification, the `Claim`; or a line drawn as `SupportedBy`, `InContextOf` or a challenge, its relationship, on its first line only, W29's rule (AF-EDIT-027 for another), as E5a draws the cross there. Only what a challenge the view draws targets, the counter relationship's `target`, or an away element repeating it, as that shows its defeat (AF-EDIT-118, DF6, DF7); a Strategy is challenged through its inference, whose first line into the Strategy is then marked. Not an away element, which shows the cited element's defeat (AF-EDIT-067, DF7); not a neutral node or line (AF-EDIT-002); not a placeholder (R16) or an ACP's description (R17), which are not nodes (AF-EDIT-011); not a choice (AF-EDIT-114); not a Strategy, a Solution, a Context, a module, a contract or a reference to one (AF-EDIT-117, DF5). **Operations:** the tag first: the first `TaggedValue` with the key `assuranceForge.gsn.declaration` given the declaration it replaces as its one value (`SetContent`) and any other with the key deleted, or one made (`CreateTaggedValue`); the value is `asserted` (also for a declaration the file omits), `needsSupport`, `assumed` or `axiomatic`, and on a relationship `asCited` too (E6). Then `SetAssertionDeclaration` `defeated`. Marking what is defeated changes nothing. A tag deleted, or a value of the first dropped, that XMI metadata names refuses it (AF-EDIT-089; #799, #802). Nothing else changes: a Goal keeps its kind, its undeveloped and to-be-supported-by-contract marks (R29 reads them from the tag's `needsSupport`), its support and its context | Decided (DF1, DF2, DF5, DF6); built 9 December 2026. A file's stray tag on an undefeated element rewritten rather than refused, and a defeated challenge counting for DF6, are the builder's choice, proposed with G6 | GSN v3 §1:6.2.4, Tables 1:6-1 and 1:6-2; §1:6.3.7, §1:6.3.11. SACM 2.3 §11.8: `defeated`, "defeated by counter-evidence and/or argumentation". It reads back as written, strictly, with no diagnostic, drawn by R7 and E5a as the kind it was with the cross. `crates/af-gsn/tests/defeat_commands.rs` |
 | W88 | Clear Defeat | The node or line W87 would take, declared `defeated`: `DeleteElement` of each `TaggedValue` with the key `assuranceForge.gsn.declaration`, then `SetAssertionDeclaration` of the declaration the tag records, as R7 and E5a read it (`asserted`, which the writer omits, `needsSupport`, `assumed`, `axiomatic`, and on a relationship `asCited`). Clearing what is not defeated changes nothing. No challenge is needed: a defeat a file has is cleared whatever targets it. **Without a record** of what the defeat replaced, no tag or one whose values name no declaration or disagree, as in a file from another tool, it is refused (AF-EDIT-119): R1's recorded type tells a Goal from an Assumption and a Justification but not whether the Goal was undeveloped, and `asserted` would be a guess. A defeated Claim drawn neutral (AF-VIEW-002) is refused so. Once cleared, the commands DF8 refused (AF-EDIT-116) are taken again | Decided (DF1, DF2: "Clear Defeat restores it and removes the tag"); built 9 December 2026. The refusal without a record is the builder's choice, proposed with G6 (the plan does not say) | The inverse of W87: a mark and its clearing leave the file as it was before, to the byte, for every declaration. "Never silently change an argument": a declaration not recorded is not invented. `crates/af-gsn/tests/defeat_commands.rs` |
+
+### The warning of DF6
+
+**The check** (`af-gsn`, `wellformed`; G7 of the
+[challenges plan](../roadmap/milestone-2-challenges.md#defeat-decided), built
+9 December 2026), on what the view draws. A file from another tool may mark
+defeated what no challenge targets; the editor does not (W87, AF-EDIT-118),
+and the warning keeps such a file readable (DF6).
+
+| Code | Severity | Requirement | Reported |
+|---|---|---|---|
+| AF-GSN-034 | Warning | GSN3-DIA-007 | Once per node drawn defeated (R7) that no challenge targets, in the order the view draws them; then once per relationship declared `defeated` (E5a) that none targets, naming the two ends of its first edge, where its cross is drawn, or only its challenger for a challenge of a line, with the argument `line`. "Targets" is what Mark Defeated asks (`commands::challenged`): a counter relationship the view draws whose `target` is the element, or an away element repeating it. An away element is not reported: it shows the defeat of what it cites (DF7). A defeated Claim of no known kind (AF-VIEW-002) is, as its defeat does not depend on its kind. No repair: the author challenges it or clears the defeat (W88). The requirement, the defeated decorator's (Tables 1:6-1, 1:6-2), and reporting a node of no known kind are proposed with G7, not decided |
 
 ### Adding an assurance claim point
 

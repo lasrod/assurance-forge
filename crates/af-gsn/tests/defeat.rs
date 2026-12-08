@@ -10,6 +10,7 @@ use af_gsn::commands::{
     set_undeveloped,
 };
 use af_gsn::view::{Code, EdgeKind, MultiplicityKind, Node, NodeKind, View, view};
+use af_gsn::wellformed::{self, Rule};
 use sacm::model::{AssertionDeclaration, Document};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -506,4 +507,90 @@ fn df8_a_source_of_a_defeated_relationship_is_not_removed_alone() {
     let bytes =
         |document: &Document| xmi::write(document, &WriteOptions::default()).expect("written");
     assert_eq!(bytes(&document), bytes(&original));
+}
+
+/// The AF-GSN-034 findings of `document`'s whole view: each as its nodes and
+/// its relationship.
+fn unchallenged(document: &Document) -> Vec<(Vec<String>, Option<String>)> {
+    wellformed::check(document, &view(document, "en"))
+        .into_iter()
+        .filter(|finding| finding.rule == Rule::DefeatUnchallenged)
+        .map(|finding| (finding.nodes, finding.relationship))
+        .collect()
+}
+
+fn ids(list: &[&str]) -> Vec<String> {
+    list.iter().map(|id| (*id).to_owned()).collect()
+}
+
+#[test]
+fn df6_a_defeat_no_challenge_targets_is_a_warning_once_per_node_then_line() {
+    // G7: the fixture's defeated goals, assumption and justification that
+    // no counter goal challenges, the one of no known kind among them, then
+    // its defeated context line and its defeated challenge. G2, I2 and E1
+    // are challenged (CH1 to CH3); the away goals and assumption show a
+    // defeat and are not defeated on their own (DF7).
+    let found = unchallenged(&fixture());
+    assert_eq!(
+        found,
+        vec![
+            (ids(&["A1"]), None),
+            (ids(&["J1"]), None),
+            (ids(&["G3"]), None),
+            (ids(&["G4"]), None),
+            (ids(&["G5"]), None),
+            (ids(&["G1", "C1"]), Some("X1".to_owned())),
+            (ids(&["CG3", "G6"]), Some("CH4".to_owned())),
+        ]
+    );
+    assert_eq!(Rule::DefeatUnchallenged.code(), "AF-GSN-034");
+    assert_eq!(Rule::DefeatUnchallenged.requirement(), "GSN3-DIA-007");
+    assert_eq!(
+        Rule::DefeatUnchallenged.severity(),
+        wellformed::Severity::Warning
+    );
+}
+
+#[test]
+fn df6_a_challenge_of_the_defeated_node_or_line_answers_it() {
+    let goal = defeated("D", &[("assuranceForge.gsn.declaration", &["asserted"])]);
+    let claim = |id: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let line = |id: &str, source: &str, target: &str, extra: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{source}" target="{target}"{extra}><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let top = [claim("T"), goal.clone(), line("I", "D", "T", "")].concat();
+    // Alone: the warning.
+    assert_eq!(unchallenged(&case(&top)), vec![(ids(&["D"]), None)]);
+    // A counter goal challenges it: none.
+    let challenged = [
+        top.clone(),
+        claim("K"),
+        line("CH", "K", "D", r#" isCounter="true""#),
+    ]
+    .concat();
+    assert!(unchallenged(&case(&challenged)).is_empty());
+    // A defeated line, then challenged.
+    let defeated_line = [
+        claim("T"),
+        claim("S"),
+        line("I", "S", "T", r#" assertionDeclaration="defeated""#),
+    ]
+    .concat();
+    assert_eq!(
+        unchallenged(&case(&defeated_line)),
+        vec![(ids(&["T", "S"]), Some("I".to_owned()))]
+    );
+    let answered = [
+        defeated_line,
+        claim("K"),
+        line("CH", "K", "I", r#" isCounter="true""#),
+    ]
+    .concat();
+    assert!(unchallenged(&case(&answered)).is_empty());
 }

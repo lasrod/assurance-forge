@@ -121,6 +121,7 @@ pub use choice::{ChoicePlan, add_choice, choice_addable, choice_removable, remov
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use contract_module::{Participant, add_contract_module, contract_participants};
+pub(crate) use defeat::challenged;
 pub use defeat::{defeat_change, set_defeated};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};

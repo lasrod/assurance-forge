@@ -703,7 +703,7 @@
     {
       "id": "AF-DIA-005",
       "title": "Defeated decorator",
-      "description": "A claim or relationship declared defeated is drawn as what it is, with a cross over it, in the application and the SVG export; a goal, assumption or justification, or a support, context or challenge line, that a challenge targets is marked defeated and cleared again from its menu, one undo step each.",
+      "description": "A claim or relationship declared defeated is drawn as what it is, with a cross over it, in the application and the SVG export; a goal, assumption or justification, or a support, context or challenge line, that a challenge targets is marked defeated and cleared again from its menu, one undo step each; a defeated element no challenge targets is a warning in the problem list (AF-GSN-034).",
       "status": "available",
       "milestone": 2,
       "tests": [
@@ -720,7 +720,10 @@
         "crates/af-gsn/tests/defeat_commands.rs::df5_df6_what_may_not_be_marked_is_refused_and_left_as_it_was",
         "crates/af-api/tests/core.rs::defeat_is_marked_and_cleared_from_the_core_one_undo_step_each",
         "ui/e2e/defeat-commands.spec.ts::a node: Clear Defeat and Mark Defeated from its menu, each one undo step",
-        "ui/e2e/defeat-commands.spec.ts::a line: Clear Defeat and Mark Defeated from its menu, and why not where it cannot"
+        "ui/e2e/defeat-commands.spec.ts::a line: Clear Defeat and Mark Defeated from its menu, and why not where it cannot",
+        "crates/af-gsn/tests/defeat.rs::df6_a_defeat_no_challenge_targets_is_a_warning_once_per_node_then_line",
+        "crates/af-problems/tests/problems.rs::a_defeat_no_challenge_targets_is_a_gsn_warning_with_its_requirement",
+        "ui/e2e/defeat.spec.ts::a defeat no challenge targets is a warning in the Problems panel"
       ],
       "docs": [
         "docs/roadmap/milestone-2-challenges.md#defeat-decided"

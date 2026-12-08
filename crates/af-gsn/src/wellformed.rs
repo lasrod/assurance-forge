@@ -157,6 +157,13 @@ pub enum Rule {
     /// not supported elsewhere than in the contract" (§2:9.4.3). A goal
     /// marked to be supported by contract is AF-GSN-020's.
     ContractTopSupported,
+    /// AF-GSN-034: a node or a line marked defeated that no challenge
+    /// targets: "defeat is the outcome of a valid challenge" (GSN v3
+    /// §1:6.3.7, §1:6.3.11; DF6 of the challenges plan,
+    /// `docs/roadmap/milestone-2-challenges.md`). A file from another tool
+    /// may say so; the editor marks only what a challenge targets (W87).
+    /// Not an away element, which shows the defeat of what it cites (DF7).
+    DefeatUnchallenged,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -172,7 +179,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 26] = [
+    pub const ALL: [Rule; 27] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -199,6 +206,7 @@ impl Rule {
         Rule::AwayOutsideContract,
         Rule::CycleAcrossModules,
         Rule::ContractTopSupported,
+        Rule::DefeatUnchallenged,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -230,6 +238,7 @@ impl Rule {
             Rule::AwayOutsideContract => "AF-GSN-024",
             Rule::CycleAcrossModules => "AF-GSN-025",
             Rule::ContractTopSupported => "AF-GSN-026",
+            Rule::DefeatUnchallenged => "AF-GSN-034",
         }
     }
 
@@ -278,6 +287,9 @@ impl Rule {
             // The conformance matrix's cross-module contract and dependency
             // rules, circular module dependency among them.
             Rule::CycleAcrossModules | Rule::ContractTopSupported => "GSN3-MOD-014",
+            // The defeated decorator (Tables 1:6-1, 1:6-2), applied where
+            // a valid challenge has defeated what it targets (§1:6.3.7).
+            Rule::DefeatUnchallenged => "GSN3-DIA-007",
         }
     }
 
@@ -295,7 +307,8 @@ impl Rule {
             | Rule::LabelOnHollowBall
             | Rule::AwayTextDiffers
             | Rule::AwayNotPublished
-            | Rule::AwayOutsideContract => Severity::Warning,
+            | Rule::AwayOutsideContract
+            | Rule::DefeatUnchallenged => Severity::Warning,
             Rule::PatternNotation => Severity::Info,
             _ => Severity::Error,
         }
@@ -703,6 +716,41 @@ fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
     // cites it, the goal being supported in its own module (§1:4.3.2).
     let tops = contract_tops(document, view);
     findings.extend(contract_tops_supported(view, &tops));
+
+    // AF-GSN-034: once per defeated node, then once per defeated line,
+    // that no challenge targets (DF6), as the menu asks before it marks
+    // one (W87). A line names the ends of its first edge, where its cross
+    // is drawn (DF4); a challenge of a line, only its challenger.
+    for node in view
+        .nodes
+        .iter()
+        .filter(|node| node.defeated && node.away.is_none())
+    {
+        if !crate::commands::challenged(document, view, &node.id) {
+            findings.push(Finding {
+                rule: Rule::DefeatUnchallenged,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+    let mut defeated_lines: HashSet<&str> = HashSet::new();
+    for edge in view.edges.iter().filter(|edge| edge.defeated) {
+        if !defeated_lines.insert(edge.relationship.as_str())
+            || crate::commands::challenged(document, view, &edge.relationship)
+        {
+            continue;
+        }
+        let mut nodes = vec![edge.from.clone()];
+        if !edge.to_relationship {
+            nodes.push(edge.to.clone());
+        }
+        findings.push(Finding {
+            rule: Rule::DefeatUnchallenged,
+            nodes,
+            relationship: Some(edge.relationship.clone()),
+        });
+    }
 
     // AF-GSN-001: cycles of support (P4).
     findings.extend(cycles(view).into_iter().map(|nodes| Finding {

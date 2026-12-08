@@ -265,7 +265,8 @@ fn replaced(element: SacmElement<'_>) -> Option<AssertionDeclaration> {
 /// Strategy for the inference it is the reasoning of), or whose `target` is
 /// an away element repeating it, as that shows its defeat (DF7) and is not
 /// marked on its own.
-fn challenged(document: &Document, view: &View, id: &str) -> bool {
+/// The problem list asks it too, for AF-GSN-034 (G7).
+pub(crate) fn challenged(document: &Document, view: &View, id: &str) -> bool {
     let repeats = |target: &str| {
         view.nodes.iter().any(|node| {
             node.id == target && node.away.as_ref().is_some_and(|away| away.cites == id)

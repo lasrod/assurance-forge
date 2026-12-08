@@ -251,5 +251,14 @@ undeveloped. SACM 2.4 beta 1 moves defeat to a flag of its own.
       (DF6) and AF-EDIT-119, the last for a defeat that records no
       declaration it replaced, which the plan does not settle: proposed,
       not decided.
-- [ ] **G7.** The warning of DF6 in the problem list, with its requirement.
+- [x] **G7.** The warning of DF6 in the problem list, with its requirement.
+      Built 9 December 2026: AF-GSN-034, a GSN warning under GSN3-DIA-007,
+      once per defeated node and then once per defeated line that no
+      challenge targets, nor one of an away element repeating it, asked as
+      Mark Defeated asks it (`wellformed`, `commands::challenged`). An away
+      element is not reported (DF7); a defeated Claim of no known kind is.
+      No repair is offered. Its words in both languages, the fixture's
+      seven (`testdata/sacm/defeat.sacm.xmi`), and a browser test of the
+      Problems panel. The requirement, and reporting a neutral node, are
+      proposed, not decided.
 - [ ] **G8.** What an agent and review see (DF10).
