@@ -110,8 +110,11 @@ impl Desktop {
     ) -> Result<(), af_agent::Refusal> {
         let asked = self.agents.side.waiting(id).cloned();
         self.agents.side.answer_ask(id, answer)?;
-        if let Some(ask) = asked {
-            self.security.record(Entry::grant(&ask, answer));
+        for entry in asked
+            .map(|ask| Entry::grant(&ask, answer))
+            .unwrap_or_default()
+        {
+            self.security.record(entry);
         }
         Ok(())
     }
@@ -127,13 +130,6 @@ impl Desktop {
         start: impl FnOnce() -> std::io::Result<af_link::Server>,
     ) {
         self.agents.side.set_always(always);
-        if on != self.agents.on {
-            self.security.record(Entry::new(if on {
-                security_log::codes::AGENTS_ON
-            } else {
-                security_log::codes::AGENTS_OFF
-            }));
-        }
         self.agents.on = on;
         if on {
             if self.agents.server.is_none() {
@@ -141,11 +137,18 @@ impl Desktop {
                     Ok(server) => {
                         self.agents.server = Some(server);
                         self.agents.failed = None;
+                        // Logged once the link listens (SD13).
+                        self.security
+                            .record(Entry::new(security_log::codes::AGENTS_ON));
                     }
                     Err(_) => self.agents.failed = Some("link-failed".to_owned()),
                 }
             }
         } else {
+            if self.agents.server.is_some() {
+                self.security
+                    .record(Entry::new(security_log::codes::AGENTS_OFF));
+            }
             self.agents.server = None;
             self.agents.failed = None;
             self.agents.side.turned_off();

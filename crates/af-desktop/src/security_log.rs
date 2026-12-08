@@ -31,6 +31,14 @@ pub const OLDER: &str = "security-events.1.jsonl";
 /// The most a log file holds: 512 KiB, a few thousand events.
 pub const BYTES_MAX: u64 = 512 * 1024;
 
+/// The longest a name in a line is kept: a client's, a session's, a tool's.
+pub const NAME_MAX: usize = 256;
+
+/// af-mcp connects once per call: a connection let in is logged once in
+/// this long, so that polls do not crowd grants and filings out of the
+/// log. Each refusal is logged.
+pub const ACCEPTED_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// What each line says happened.
 pub mod codes {
     /// Agents (MCP) turned on: the link listens.
@@ -101,23 +109,26 @@ impl Entry {
         })
     }
 
-    /// The user's answer `answer` to the question `ask`.
+    /// The user's answer `answer` to the question `ask`: a line for each
+    /// session it was handed to, as each is answered with it
+    /// (`af_agent::grants`).
     #[must_use]
-    pub fn grant(ask: &af_agent::grants::Ask, answer: af_agent::grants::Answer) -> Self {
+    pub fn grant(ask: &af_agent::grants::Ask, answer: af_agent::grants::Answer) -> Vec<Self> {
         let code = if answer == af_agent::grants::Answer::NotNow {
             codes::GRANT_REFUSED
         } else {
             codes::GRANT_GIVEN
         };
-        Self {
-            client: Some(ask.client.clone()),
-            // The session the question was made for; a session that asked
-            // while it waited is answered with it (`af_agent::grants`).
-            session: ask.sessions.first().cloned(),
-            need: word(&ask.need),
-            answer: word(&answer),
-            ..Self::new(code)
-        }
+        ask.sessions
+            .iter()
+            .map(|session| Self {
+                client: Some(ask.client.clone()),
+                session: Some(session.clone()),
+                need: word(&ask.need),
+                answer: word(&answer),
+                ..Self::new(code)
+            })
+            .collect()
     }
 
     /// What became of `call`, a filing, answered with `reply`.
@@ -153,6 +164,21 @@ pub fn files(call: &af_link::Call) -> bool {
     }
 }
 
+/// `name` cut to [`NAME_MAX`] bytes, at a character's end: a client
+/// names itself, and a name of megabytes would break the log's cap.
+fn short(name: Option<String>) -> Option<String> {
+    name.map(|mut name| {
+        if name.len() > NAME_MAX {
+            let mut end = NAME_MAX;
+            while !name.is_char_boundary(end) {
+                end -= 1;
+            }
+            name.truncate(end);
+        }
+        name
+    })
+}
+
 /// `value` as its serde name.
 fn word(value: &impl Serialize) -> Option<String> {
     serde_json::to_value(value)
@@ -165,6 +191,8 @@ fn word(value: &impl Serialize) -> Option<String> {
 #[derive(Clone, Default)]
 pub struct SecurityLog {
     folder: Arc<Mutex<Option<PathBuf>>>,
+    /// When a connection let in was last logged ([`ACCEPTED_EVERY`]).
+    accepted: Arc<Mutex<Option<std::time::Instant>>>,
 }
 
 impl SecurityLog {
@@ -195,6 +223,9 @@ impl SecurityLog {
             return;
         };
         entry.time = utc(now);
+        entry.client = short(entry.client);
+        entry.session = short(entry.session);
+        entry.tool = short(entry.tool);
         let Ok(mut line) = serde_json::to_vec(&entry) else {
             return;
         };
@@ -206,7 +237,16 @@ impl SecurityLog {
     #[must_use]
     pub fn link_events(&self) -> af_link::Events {
         let log = self.clone();
-        Arc::new(move |event| log.record(Entry::link(event)))
+        Arc::new(move |event| {
+            if event == af_link::Event::Accepted {
+                let mut last = log.accepted.lock().unwrap_or_else(PoisonError::into_inner);
+                if last.is_some_and(|last| last.elapsed() < ACCEPTED_EVERY) {
+                    return;
+                }
+                *last = Some(std::time::Instant::now());
+            }
+            log.record(Entry::link(event));
+        })
     }
 }
 
@@ -218,7 +258,10 @@ fn append(folder: &Path, line: &[u8]) -> std::io::Result<()> {
     let length = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
     let adding = u64::try_from(line.len()).unwrap_or(u64::MAX);
     if length > 0 && length.saturating_add(adding) > BYTES_MAX {
-        std::fs::rename(&path, folder.join(OLDER))?;
+        // One that cannot be moved (another program holds the older file
+        // open, say) is written to past its cap rather than the event
+        // lost; the next line tries again.
+        let _ = std::fs::rename(&path, folder.join(OLDER));
     }
     std::fs::OpenOptions::new()
         .create(true)
@@ -279,5 +322,16 @@ mod tests {
     #[test]
     fn the_cap_holds_its_value() {
         assert_eq!(BYTES_MAX, 512 * 1024);
+        assert_eq!(NAME_MAX, 256);
+        assert_eq!(ACCEPTED_EVERY, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_name_is_kept_to_its_cap_at_a_characters_end() {
+        let long = format!("a{}", "é".repeat(200));
+        let kept = short(Some(long)).unwrap_or_default();
+        assert_eq!(kept.len(), NAME_MAX - 1);
+        assert!(kept.ends_with('é'));
+        assert_eq!(short(Some("codex".to_owned())).as_deref(), Some("codex"));
     }
 }

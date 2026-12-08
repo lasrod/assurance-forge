@@ -264,7 +264,7 @@ step ends with `owasp.md` brought up to date.
       (`af_desktop::security_log`): a JSON line per event with its UTC
       time, a code (AF-SEC-001 to 010), the client's name and session,
       never a case's text, for Agents (MCP) turned on or off, a connection
-      let in or refused, a grant given or refused, a filing allowed or
+      let in (once a minute at most) or refused, a grant given or refused, a filing allowed or
       refused; at most 512 KiB, then kept as `security-events.1.jsonl`
       and a new one begun. The user opens it in a text editor. #904: the
       pipe's and the record's access lists read back as Windows holds

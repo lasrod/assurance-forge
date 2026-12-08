@@ -1025,6 +1025,7 @@ tests = [
   "crates/af-desktop/tests/link.rs::grants_and_filings_are_logged_without_the_cases_text",
   "crates/af-desktop/tests/link.rs::a_grant_refused_is_logged",
   "crates/af-desktop/tests/link.rs::the_log_is_capped_and_its_oldest_lines_dropped",
+  "crates/af-desktop/tests/link.rs::a_full_log_that_cannot_be_moved_is_written_on",
 ]
 docs = ["docs/security/threat-model.md", "docs/roadmap/security-1-0.md"]
 

@@ -489,6 +489,7 @@ fn write_record(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// `SY` of the pipe's [`USER_ONLY`].
 #[cfg(windows)]
 fn user_only_file(path: &Path) -> io::Result<()> {
+    use std::os::windows::process::CommandExt as _;
     let system =
         std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
     let status = std::process::Command::new(system.join("System32").join("icacls.exe"))
@@ -502,6 +503,9 @@ fn user_only_file(path: &Path) -> io::Result<()> {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
+        // A console program started by a window's application is given a
+        // console window of its own unless told not to (CREATE_NO_WINDOW).
+        .creation_flags(0x0800_0000)
         .status()?;
     if status.success() {
         Ok(())
