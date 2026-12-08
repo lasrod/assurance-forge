@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Core, LibraryFile, LibrarySource, PatternSummary, PatternSummaryResult } from './core/Core';
 import { fileText } from './core/webPatterns';
+import { PATTERN_BYTES_MAX, readCapped } from './fileCaps';
 import type { Language } from './i18n/messages';
 import { shippedPatterns, type ShippedPattern } from './patterns/shipped';
 
@@ -248,13 +249,14 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
       if (!core?.library.addFiles) return { refused: [], unkept: [] };
       const read = await Promise.all(
         chosen.map(async (file) => {
-          let bytes: Uint8Array;
+          // A file over a pattern's cap is no pattern, and is not read
+          // (SD14, #910), as one that cannot be read is not.
           try {
-            bytes = new Uint8Array(await file.arrayBuffer());
+            const read = await readCapped(file, PATTERN_BYTES_MAX);
+            return { name: file.name, bytes: read.kind === 'bytes' ? read.bytes : null };
           } catch {
             return { name: file.name, bytes: null };
           }
-          return { name: file.name, bytes };
         }),
       );
       const patterns: { name: string; bytes: Uint8Array }[] = [];

@@ -56,7 +56,7 @@ Counted from the rows below.
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
 | [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 3 | 2 | 5 | 9 |
 | [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 0 | 2 | 6 |
-| [V5 File Handling](#v5-file-handling) | 9 | 1 | 3 | 0 | 5 |
+| [V5 File Handling](#v5-file-handling) | 9 | 2 | 2 | 0 | 5 |
 | [V6 Authentication](#v6-authentication) | 35 | 0 | 0 | 0 | 35 |
 | [V7 Session Management](#v7-session-management) | 18 | 0 | 0 | 0 | 18 |
 | [V8 Authorization](#v8-authorization) | 7 | 3 | 1 | 0 | 3 |
@@ -67,20 +67,18 @@ Counted from the rows below.
 | [V13 Configuration](#v13-configuration) | 13 | 7 | 4 | 2 | 0 |
 | [V14 Data Protection](#v14-data-protection) | 9 | 4 | 1 | 1 | 3 |
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
-| [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 7 | 8 | 0 | 1 |
+| [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **62** | **28** | **15** | **148** |
+| **All** | **253** | **64** | **26** | **15** | **148** |
 
 ## Where the gaps go
 
 | Goes to | Rows |
 |---|---|
 | SR6, the desktop's configuration and the web build's headers (SD15, SD16) | V3.4.1, V3.4.3, V3.4.4, V3.4.5, V3.4.6, V12.2.1, V13.2.4, V13.4.2, V15.2.3 |
-| #902, a check against HTML and eval sinks and test-only switches (SR6) | V13.4.2, V15.2.3 |
 | #906, the hosting's build and deploy (SR6, #562) | V3.5.4, V13.3.1, V13.4.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V5.2.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.2, V13.4.3, V13.4.4, V14.1.2, V15.2.3, V16.3.1 (the once-a-minute line), V16.3.4 |
-| #921, af-mcp's log written unescaped | V16.4.1 |
+| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
@@ -101,7 +99,7 @@ Counted from the rows below.
 | V1.2.8 | 2 | LaTeX processors configured safely | not applicable | No LaTeX |
 | V1.2.9 | 2 | Special characters escaped in regular expressions | not applicable | No regular expression is built from data: no `new RegExp` in `ui/src` outside a test with a literal, no regex crate in the workspace's crates |
 | V1.3.1 | 1 | HTML from a WYSIWYG editor sanitized | not applicable | No HTML is taken in: every text of a case is plain text, drawn on a canvas or by React as text |
-| V1.3.2 | 1 | No `eval` or dynamic code execution | met | None in `ui/src` and none in Rust. On the desktop the CSP has no `'unsafe-eval'`, so no `eval` can run (**Desktop configuration** job). [PG1][tm-b2]. No check yet fails when one is added (#902), and the web build has no CSP yet (SR6) |
+| V1.3.2 | 1 | No `eval` or dynamic code execution | met | None in `ui/src` and none in Rust. On the desktop the CSP has no `'unsafe-eval'`, so no `eval` can run (**Desktop configuration** job). [PG1][tm-b2]. `pnpm --dir ui check` fails on an `eval`, a `new Function` or a timer given text in `ui/src` (`ui/eslint.config.js`, #902). The web build has no CSP yet (SR6) |
 | V1.3.3 | 2 | Data sanitized before a dangerous context; too long cut | met | Case text escaped for each export's context ([EX1, EX4, EX5][tm-b9]); every input capped and refused above its cap, not cut down (SD14, MF6), but for a client's name in the security event log, kept to 256 bytes (`a_name_is_kept_to_its_cap_at_a_characters_end`): `limits_over_their_caps_are_refused_not_cut_down`, `a_file_over_its_cap_is_refused_and_one_at_it_read` |
 | V1.3.4 | 2 | User-supplied SVG sanitized | not applicable | No SVG is taken from a user: the application only writes SVG ([EX5][tm-b9]) |
 | V1.3.5 | 2 | User-supplied Markdown, CSS, XSL sanitized or disabled | not applicable | No such content is rendered: a case's text is plain; the review's Markdown is written for others, escaped ([EX4][tm-b9]), and never rendered by the application |
@@ -142,7 +140,7 @@ protocol, not over HTTP. Neither sets a cookie.
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
 | V3.2.1 | 1 | Responses not rendered in the wrong context | not applicable | No user's file and no API answer is served over HTTP: the hosting serves only the built interface ([B8][tm-b8]), the desktop its embedded build; a case is opened from the user's disk into the core |
-| V3.2.2 | 1 | Text shown with safe rendering functions | met | A case's text is drawn on a canvas, put in by React as text, or in the interactive viewer by DOM calls; no `dangerouslySetInnerHTML`, `innerHTML` or the like in `ui/src` ([PG1][tm-b2]); the **CodeQL (javascript-typescript)** job (`security-extended`). No check yet fails when a sink is added (#902) |
+| V3.2.2 | 1 | Text shown with safe rendering functions | met | A case's text is drawn on a canvas, put in by React as text, or in the interactive viewer by DOM calls; no `dangerouslySetInnerHTML`, `innerHTML` or the like in `ui/src` ([PG1][tm-b2]); the **CodeQL (javascript-typescript)** job (`security-extended`). `pnpm --dir ui check` fails on any of them added to `ui/src` (`ui/eslint.config.js`: `dangerouslySetInnerHTML`, `srcDoc`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `createContextualFragment`, `document.write`; #902) |
 | V3.3.1 | 1 | Cookies `Secure`, with a prefix | not applicable | No cookies ([B8][tm-b8]; no `document.cookie` in `ui/src`) |
 | V3.3.2 | 2 | Cookies' `SameSite` set by purpose | not applicable | No cookies |
 | V3.3.3 | 2 | Cookies `__Host-` prefixed | not applicable | No cookies |
@@ -185,7 +183,7 @@ link][weblink]).
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
 | V5.1.1 | 2 | File types, extensions and sizes documented | partly | [Inputs][tm-inputs] names each file read, its cap and what is refused. Missing: the extensions each expects: #920 |
-| V5.2.1 | 1 | Only files of a size that can be processed | partly | The desktop, af-mcp and af-link read a file at most to its cap and one byte (SD14; [P3][report-p], [FL2][tm-b1]): `a_file_over_its_cap_is_refused_and_one_at_it_read`, `a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused`, `the_shells_read_no_file_whole_but_through_a_cap`. Missing: the web application reads a file chosen or dropped whole (`file.arrayBuffer()` in `ui/src/useDocument.ts`, `ui/src/App.tsx`, `ui/src/patternLibrary.ts`) before libSACM's or the report's cap refuses it; SD14 names only the shells: #920 |
+| V5.2.1 | 1 | Only files of a size that can be processed | met | The desktop, af-mcp and af-link read a file at most to its cap and one byte (SD14; [P3][report-p], [FL2][tm-b1]): `a_file_over_its_cap_is_refused_and_one_at_it_read`, `a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused`, `the_shells_read_no_file_whole_but_through_a_cap`. The interface refuses a file chosen or dropped by its size (`File.size`) before reading it, against the core's caps: a case with SACM-SEC-003, nothing open after it; a report with AF-REPORT-012; a pattern as no pattern (#910; `ui/src/fileCaps.ts`, held equal to the core's by `the_pages_caps_are_the_cores`): `ui/src/fileCaps.test.ts`, `ui/e2e/file-size.spec.ts` |
 | V5.2.2 | 1 | Extension checked and content matches it (L2: every file) | partly | Every file is read strictly by its content ([P2][report-p], [FL6][tm-b1]); the dialogs offer the expected extensions (`CASE_EXTENSIONS`, the file inputs' `accept`). Missing: a file dropped or named on the command line is not refused for its extension; proposed to stay so, the content deciding (AS2) |
 | V5.2.3 | 2 | Archives checked before they are unpacked | not applicable | No archive is read; a `.zip` is only written (the website kit's export) |
 | V5.3.1 | 1 | Uploaded files not executed by the server | not applicable | No server |
@@ -385,7 +383,7 @@ No code of the project's makes a network connection beyond the computer
 | V13.3.1 | 2 | Secrets in a secrets manager; none in source or artifacts | partly | No secret in the repository or its history (**gitleaks**). af-link's token is made at run time and kept in a record only its owner can read ([LK10][tm-b5]), not in an operating system's secret store, proposed as enough for a secret that lives while Agents (MCP) is on (AS3). Missing: the host's deploy token, to be held in a GitHub Environment by the deploy job alone (#906) |
 | V13.3.2 | 2 | Access to secrets least privilege | met | The instance record its owner's and SYSTEM's alone on Windows, a folder of mode 700 elsewhere: `the_pipe_and_the_record_are_the_users_alone`, `the_folder_the_record_and_the_socket_are_the_users_alone`; the pairing code in its tab's `sessionStorage`. The host's token, when it exists, is #906's |
 | V13.4.1 | 1 | No source control metadata deployed | partly | The desktop package embeds `ui/dist` alone (`frontendDist`, held by the **Desktop configuration** job). Missing: the hosting is not built; #906 checks each origin serves only its build |
-| V13.4.2 | 2 | Debug modes off in production | partly | The interface's test-only switches act only in the `e2e` build (TM3, proposed). Missing: no check of `ui/dist` for them (#902); a release built without `custom-protocol` loads the development URL, and devtools being off is not checked (SD15, SR6, [GP7][tm-gaps]); the release binaries read three variables kept for the tests, against TM3: `ASSURANCE_FORGE_INSTANCES` (af-link, where the instance record is kept), `ASSURANCE_FORGE_PAIRING_LIFETIME` and `ASSURANCE_FORGE_WEB_SILENCE` (af-mcp, each only shortening its value): #920 |
+| V13.4.2 | 2 | Debug modes off in production | partly | The interface's test-only switches act only in the `e2e` build, `?sample=` in development too, and the bundler leaves their code out of any other (TM3, proposed): `pnpm --dir ui build` fails when `ui/dist` names one (`ui/scripts/check-dist.mjs`, run in the **Interface** job; #902). The shells' three variables kept for the tests, `ASSURANCE_FORGE_INSTANCES` (af-link, where the instance record is kept), `ASSURANCE_FORGE_PAIRING_LIFETIME` and `ASSURANCE_FORGE_WEB_SILENCE` (af-mcp), are read only through `af_link::test_variable`, which a shipped build (release, without the `test-variables` feature the local desktop scripts use) compiles to nothing read (TM3, #920): `the_release_build_reads_no_test_variable`, `test_variable_reads_only_in_a_build_for_the_tests`. Missing: a release built without `custom-protocol` loads the development URL, and devtools being off is not checked (SD15, SR6, [GP7][tm-gaps]) |
 | V13.4.3 | 2 | No directory listings | not yet | The host's, not built: #920. The desktop and af-mcp serve no directory |
 | V13.4.4 | 2 | HTTP `TRACE` not supported | not yet | The host's, not built: #920. af-mcp's web link takes only a WebSocket opening (`tungstenite`), with no test of other methods |
 | V13.4.5 | 2 | Documentation and monitoring endpoints not exposed | met | No endpoint but the web link's `/`, every other path refused (WL3, `only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in`); the build has no source maps (`ui/vite.config.ts` turns none on) |
@@ -413,7 +411,7 @@ No code of the project's makes a network connection beyond the computer
 | V15.1.3 | 2 | Resource-demanding functions documented | met | [Resource-demanding functions][tm-resources] |
 | V15.2.1 | 1 | No component past its remediation time frame | partly | Gated by **cargo-deny** and **osv-scanner** on every change. Missing: #690 (`glib` 0.18 unsound, `proc-macro-error` unmaintained, Linux, upstream) is accepted or not at SR15 (SD9) |
 | V15.2.2 | 2 | Defences against loss of availability | met | The limits held by tests: [FL2][tm-b1], [MC7][tm-b4], [LK8][tm-b5], [WB8][tm-b6]; the core off the page's thread, a panic refused and the thread going on ([PG3][tm-b2]) |
-| V15.2.3 | 2 | Production holds only required functionality | partly | The interface's test-only switches only in the `e2e` build (TM3, proposed). Missing: no check of `ui/dist` for them (#902); the three test variables the release binaries read (V13.4.2, #920); devtools and a release without `custom-protocol` (SD15, SR6); the development server's origins are allowed by the shipped af-mcp ([WB1][tm-b6]; WL3, proposed, waits on the user) |
+| V15.2.3 | 2 | Production holds only required functionality | partly | The interface's test-only switches only in the `e2e` build, checked in `ui/dist` (`ui/scripts/check-dist.mjs`, #902); the shells' test variables only in a build for the tests (`af_link::test_variable`, #920) (TM3, proposed). Missing: devtools and a release without `custom-protocol` (SD15, SR6); the development server's origins are allowed by the shipped af-mcp ([WB1][tm-b6]; WL3, proposed, waits on the user) |
 | V15.3.1 | 1 | Only the required fields returned | met | A case's text reaches an agent only in the fields that carry it (MF10), answers paged (MF6): `a_cases_text_comes_back_only_in_the_fields_that_carry_it`, `the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused` |
 | V15.3.2 | 2 | Backend calls do not follow redirects | not applicable | No backend call to a URL (RA1) |
 | V15.3.3 | 2 | No mass assignment | met | Closed schemas, an unknown field refused (MF9, RR3); a proposal's commands from the edit vocabulary less Undo, Redo, Restore and Accept (PP1): `every_tool_takes_a_closed_object_and_answers_one` (each schema closed), `a_call_is_read_strictly_naming_the_argument_wrong` (an unknown argument refused), `rr3_each_refusal_fires_and_the_report_reads_without_it`, `pp1_a_proposal_does_not_hold_undo_redo_restore_or_accept` |
@@ -440,7 +438,7 @@ as SD13 decided; the web application keeps none until it has a link (SD13).
 | V16.3.2 | 2 | Failed authorization logged | partly | A grant refused and a filing refused (AF-SEC-008, 010): `a_grant_refused_is_logged`, `grants_and_filings_are_logged_without_the_cases_text`. Missing: on a file, a path out of the allowed folders only on af-mcp's stderr; in the browser, none (SD13) |
 | V16.3.3 | 2 | Documented security events and bypass attempts logged | partly | SD13's events are logged ([LK9][tm-b5]). Missing: an agent's refused arguments or stale `state` only on af-mcp's stderr, by code; the browser none (SD13) |
 | V16.3.4 | 2 | Unexpected errors and control failures logged | partly | A panic is refused with a code and the thread goes on; a trapped core refuses every call after ([PG3][tm-b2]). Missing: neither is written to a log the user keeps: #920 |
-| V16.4.1 | 2 | Log data encoded against log injection | partly | The security event log is written by `serde_json`, so a client's name cannot start a line (`af_desktop::security_log`). Missing: af-mcp writes an unknown tool's name to stderr as the agent sent it: #921 |
+| V16.4.1 | 2 | Log data encoded against log injection | met | The security event log is written by `serde_json`, so a client's name cannot start a line (`af_desktop::security_log`). af-mcp's standard error writes a client's text only escaped (#921): an unknown tool's name quoted and cut to 64 characters (`af_mcp::logged`), and the protocol's error, which may quote what the client sent, cut to 1,024; its other lines hold a known tool's name, a code or a number. af-link writes no log. `a_tool_name_cannot_forge_a_line_of_the_log` |
 | V16.4.2 | 2 | Logs protected from access and change | partly | The security event log is in the user's data folder, kept from other accounts by the operating system ([logs][tm-logs]). Missing: the user's own processes can change it, and nothing shows that they did; such a process is out of scope (SECURITY.md); proposed to stay so (AS5) |
 | V16.4.3 | 2 | Logs sent to a separate system | not applicable | A desktop application with no service; nothing leaves the machine without the user's consent (RA1). An organization collects the log file itself if it wants |
 | V16.5.1 | 2 | Generic messages; no stack traces or internals | met | Refusals are codes with arguments, never a stack or a case's text (MF10, MF15): `an_unknown_command_and_a_panic_are_refused_and_the_thread_goes_on`, `a_cases_text_comes_back_only_in_the_fields_that_carry_it` |

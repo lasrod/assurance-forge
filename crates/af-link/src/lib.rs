@@ -24,7 +24,27 @@ use serde::{Deserialize, Serialize};
 
 /// The folder of instance records, set by the tests and by nothing else:
 /// in use, the record is where the platform keeps a user's runtime files.
+/// Read only in a build for the tests ([`test_variable`]).
 pub const INSTANCES_VARIABLE: &str = "ASSURANCE_FORGE_INSTANCES";
+
+/// A variable kept for the tests, such as [`INSTANCES_VARIABLE`]: its value,
+/// when set and not empty, in a build for the tests (a debug build, as
+/// `cargo test` makes and as the tests start af-mcp and af-desktop, or one
+/// with the `test-variables` feature, for the local scripts that drive a
+/// release af-desktop). A shipped build reads no such variable: a test-only
+/// switch acts only in the build for the tests (TM3, #920).
+/// `the_release_build_reads_no_test_variable` holds that no other read of a
+/// variable is added to the shells.
+#[cfg(any(debug_assertions, feature = "test-variables"))]
+pub fn test_variable(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name).filter(|value| !value.is_empty())
+}
+
+/// A shipped build reads no variable kept for the tests (TM3).
+#[cfg(not(any(debug_assertions, feature = "test-variables")))]
+pub fn test_variable(_name: &str) -> Option<std::ffi::OsString> {
+    None
+}
 
 /// The longest line either side reads: a request or an answer larger than
 /// this is not a request or an answer of this link, and its connection is
@@ -104,16 +124,17 @@ pub struct Welcome {
 /// WebAssembly.
 pub use af_agent::link::{Call, MALFORMED, Reply};
 
-/// The folder of instance records: [`INSTANCES_VARIABLE`] when set;
-/// otherwise `%LOCALAPPDATA%\AssuranceForge\instances` (Windows),
+/// The folder of instance records: [`INSTANCES_VARIABLE`] when set, in a
+/// build for the tests ([`test_variable`]); otherwise `%LOCALAPPDATA%\AssuranceForge\instances` (Windows),
 /// `$XDG_RUNTIME_DIR/assurance-forge` or `~/.local/state/assurance-forge`
 /// (Linux), and the user's caches folder (macOS). `None` when the platform
 /// says none.
 pub fn instances() -> Option<PathBuf> {
-    let variable = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if let Some(dir) = variable(INSTANCES_VARIABLE) {
+    if let Some(dir) = test_variable(INSTANCES_VARIABLE) {
         return Some(PathBuf::from(dir));
     }
+    // The platform's folders, read in every build.
+    let variable = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
     if cfg!(windows) {
         return variable("LOCALAPPDATA")
             .map(|dir| PathBuf::from(dir).join("AssuranceForge").join("instances"));

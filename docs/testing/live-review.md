@@ -77,7 +77,10 @@ claude -p <prompt> --plugin-dir <dist>/claude-code/plugins/assurance-forge
 `mcp.json` started the plugin's own `server/af-mcp.exe` as `assurance-forge`
 with `--allow <the scratch folder>`. It set an empty folder as
 `ASSURANCE_FORGE_INSTANCES`, so a desktop application open on the machine was
-never found. The distribution trial found that a session started with only
+never found. Since #920 a shipped build of af-mcp, such as the plugin's,
+reads that variable no more: a trial like this one runs a debug build, or one
+built with af-link's `test-variables` feature, or closes the desktop
+application first. The distribution trial found that a session started with only
 the plugin does not start the plugin's server under `--strict-mcp-config`.
 Without `--strict-mcp-config`, the user's own `assurance-forge` registration
 would have started beside it. The pass reviewer's `tools` name both

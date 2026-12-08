@@ -178,6 +178,10 @@ jobs:
       - run: pnpm --dir ui wasm
       - if: matrix.browser == 'chromium' && matrix.shard == 1
         run: pnpm --dir ui check
+      # The production build, and that no test-only switch reached it
+      # (scripts/check-dist.mjs; TM3, GP15).
+      - if: matrix.browser == 'chromium' && matrix.shard == 1
+        run: pnpm --dir ui build
       - run: pnpm --dir ui exec playwright install ${{ matrix.browser }}
       # e2e/web-agents.spec.ts pairs the page with a real af-mcp (milestone 5,
       # step 3), which it finds in target/debug.

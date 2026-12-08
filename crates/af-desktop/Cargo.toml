@@ -19,6 +19,9 @@ path = "src/main.rs"
 # Embeds the built interface (ui/dist) in the executable. Without it the
 # window loads the Vite development server, which is what `cargo run` wants.
 custom-protocol = ["tauri/custom-protocol"]
+# A release build for the local scripts that drive it, which reads
+# ASSURANCE_FORGE_INSTANCES (af-link's `test-variables`); never shipped (TM3).
+test-variables = ["af-link/test-variables"]
 
 [build-dependencies]
 # Pinned: the versions the desktop-shell spike ran, at least two weeks old.
