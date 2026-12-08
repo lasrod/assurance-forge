@@ -810,3 +810,309 @@ fn an_agent_proposes_from_a_state_before_the_users_change_over_the_link() {
         "{arguments:?}"
     );
 }
+
+/// The security event log's lines in `folder` (SD13), once there are
+/// `count`, waiting 5 seconds at most: the link's threads write them.
+fn logged(folder: &std::path::Path, count: usize) -> Vec<Value> {
+    let path = folder.join(af_desktop::security_log::FILE);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let lines: Vec<Value> = std::fs::read_to_string(&path)
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap_or_else(|error| panic!("{error}")))
+            .collect();
+        if lines.len() >= count || std::time::Instant::now() > until {
+            return lines;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Each line's code.
+fn codes(lines: &[Value]) -> Vec<&str> {
+    lines
+        .iter()
+        .map(|line| line["code"].as_str().unwrap_or_default())
+        .collect()
+}
+
+/// Whether `time` is UTC to the second, as `2026-12-08T21:04:05Z`.
+fn utc(time: &Value) -> bool {
+    time.as_str().is_some_and(|time| {
+        time.len() == 20
+            && time.ends_with('Z')
+            && time.as_bytes()[10] == b'T'
+            && time
+                .bytes()
+                .enumerate()
+                .all(|(at, byte)| [4, 7, 10, 13, 16, 19].contains(&at) || byte.is_ascii_digit())
+    })
+}
+
+#[test]
+fn agents_turned_on_and_off_are_logged() {
+    // SD13: agents turned on or off.
+    let (mut desktop, _) = Desktop::start(&Args {
+        file: None,
+        smoke: false,
+    });
+    let dir = std::env::temp_dir().join(format!("af-desktop-log-on-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = dir.join("log");
+    desktop.keep_security_log_in(log.clone());
+    let links = dir.join("links");
+    let start = || {
+        Server::start(
+            &links,
+            "0.0.0-test",
+            Arc::new(|_: &str, _: Call| Reply::Answer {
+                answer: Value::Null,
+            }),
+        )
+    };
+    // A link that cannot start is not on: nothing is logged.
+    desktop.set_agents(true, Vec::new(), || Err(std::io::Error::other("no")));
+    desktop.set_agents(false, Vec::new(), start);
+    desktop.set_agents(true, Vec::new(), start);
+    // On again changes nothing: nothing more is logged.
+    desktop.set_agents(true, Vec::new(), start);
+    desktop.set_agents(false, Vec::new(), start);
+    let lines = logged(&log, 2);
+    assert_eq!(codes(&lines), ["AF-SEC-001", "AF-SEC-002"], "{lines:?}");
+    for line in &lines {
+        assert!(utc(&line["time"]), "{line}");
+        assert_eq!(line["client"], Value::Null);
+        assert_eq!(line["session"], Value::Null);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn each_connection_to_the_link_is_logged() {
+    // SD13: a connection accepted, and one refused (a wrong token, too
+    // many, no greeting in time).
+    use interprocess::local_socket::prelude::*;
+    use interprocess::local_socket::{GenericFilePath, Stream};
+    let dir = std::env::temp_dir().join(format!("af-desktop-log-link-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = dir.join("log");
+    let security = af_desktop::security_log::SecurityLog::default();
+    security.keep_in(log.clone());
+    let start = |name: &str, limits: af_link::Limits| {
+        Server::start_with(
+            &dir.join(name),
+            "0.0.0-test",
+            Arc::new(|_: &str, _: Call| Reply::Answer {
+                answer: Value::Null,
+            }),
+            limits,
+            Some(security.link_events()),
+        )
+        .unwrap_or_else(|error| panic!("start: {error}"))
+    };
+    let server = start(
+        "one",
+        af_link::Limits {
+            greeting: std::time::Duration::from_millis(300),
+            ..af_link::Limits::default()
+        },
+    );
+    let accepted = af_link::Link::open(server.record());
+    assert!(accepted.is_ok());
+    assert_eq!(codes(&logged(&log, 1)), ["AF-SEC-003"]);
+    let mut wrong = server.record().clone();
+    wrong.token = "0".repeat(64);
+    assert!(af_link::Link::open(&wrong).is_err());
+    assert_eq!(logged(&log, 2).len(), 2);
+    // Connected, and silent.
+    let name = server
+        .record()
+        .endpoint
+        .as_str()
+        .to_fs_name::<GenericFilePath>()
+        .unwrap_or_else(|error| panic!("{error}"));
+    let silent = Stream::connect(name).unwrap_or_else(|error| panic!("connect: {error}"));
+    assert_eq!(logged(&log, 3).len(), 3);
+    drop(silent);
+    let full = start(
+        "full",
+        af_link::Limits {
+            at_once: 1,
+            ..af_link::Limits::default()
+        },
+    );
+    // Let in again within the minute: not logged again, as af-mcp
+    // connects once per call (`ACCEPTED_EVERY`).
+    let held = af_link::Link::open(full.record());
+    assert!(held.is_ok());
+    assert!(af_link::Link::open(full.record()).is_err());
+    let lines = logged(&log, 4);
+    assert_eq!(
+        codes(&lines),
+        ["AF-SEC-003", "AF-SEC-004", "AF-SEC-006", "AF-SEC-005"],
+        "{lines:?}"
+    );
+    for line in &lines {
+        assert!(utc(&line["time"]), "{line}");
+    }
+    drop((accepted, held, server, full));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn grants_and_filings_are_logged_without_the_cases_text() {
+    // SD13: a grant given, filing refused and allowed, each with the
+    // client and its session; a read and a preview are not filings.
+    let open = open("log-grants");
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    let packet = answer(call(
+        &mut link,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
+    ));
+    let pass = &packet["packet"]["passes"][0];
+    let finding = json!({
+        "packet": packet["packet_ref"],
+        "pass": pass["id"],
+        "guidelines": [pass["guideline_ids"][0]],
+        "problem": "Vague and secret."
+    });
+    let (code, asked) = refused(call(&mut link, "s1", "file_finding", finding.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Always);
+    let filed = answer(call(&mut link, "s1", "file_finding", finding));
+    assert_eq!(filed["finding"], "F1", "{filed}");
+    let overview = answer(call(&mut link, "s1", "case_overview", json!({})));
+    let _ = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({
+            "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                           "text": "The brake stops the car.", "language": "en" }],
+            "state": overview["of"]["state"], "preview": true
+        }),
+    ));
+    let lines = logged(&log, 4);
+    assert_eq!(
+        lines,
+        [
+            json!({ "time": lines[0]["time"], "code": "AF-SEC-007", "client": "scripted",
+                    "session": "s1", "need": "read", "answer": "once" }),
+            json!({ "time": lines[1]["time"], "code": "AF-SEC-010", "client": "scripted",
+                    "session": "s1", "tool": "file_finding", "refusal": "AF-MCP-009" }),
+            json!({ "time": lines[2]["time"], "code": "AF-SEC-007", "client": "scripted",
+                    "session": "s1", "need": "file", "answer": "always" }),
+            json!({ "time": lines[3]["time"], "code": "AF-SEC-009", "client": "scripted",
+                    "session": "s1", "tool": "file_finding" }),
+        ]
+    );
+    for line in &lines {
+        assert!(utc(&line["time"]), "{line}");
+    }
+    let text =
+        std::fs::read_to_string(log.join(af_desktop::security_log::FILE)).unwrap_or_default();
+    for case in ["Vague", "brake", "prechecks", "G3"] {
+        assert!(!text.contains(case), "{case} in the log: {text}");
+    }
+}
+
+#[test]
+fn a_grant_refused_is_logged() {
+    // SD13: a grant refused (Not now).
+    let open = open("log-not-now");
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    // Two sessions ask while the question waits: each is answered, and
+    // each is logged.
+    let (_, asked) = refused(call(&mut link, "s2", "review", json!({})));
+    let _ = refused(call(&mut link, "s3", "review", json!({})));
+    open.answer(&asked[0], Answer::NotNow);
+    let lines = logged(&log, 2);
+    assert_eq!(
+        lines,
+        [
+            json!({ "time": lines[0]["time"], "code": "AF-SEC-008", "client": "scripted",
+                    "session": "s2", "need": "read", "answer": "notNow" }),
+            json!({ "time": lines[1]["time"], "code": "AF-SEC-008", "client": "scripted",
+                    "session": "s3", "need": "read", "answer": "notNow" }),
+        ]
+    );
+}
+
+#[test]
+fn the_log_is_capped_and_its_oldest_lines_dropped() {
+    // SD13: capped by size, the oldest dropped.
+    use af_desktop::security_log::{BYTES_MAX, Entry, FILE, OLDER, SecurityLog};
+    let dir = std::env::temp_dir().join(format!("af-desktop-log-cap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let log = SecurityLog::default();
+    log.keep_in(dir.clone());
+    let line = |index: usize| Entry {
+        client: Some(format!("client-{index:06}")),
+        ..Entry::new("AF-SEC-003")
+    };
+    let mut index = 0;
+    // Until the first file is full and a second begun.
+    while !dir.join(OLDER).exists() {
+        log.record(line(index));
+        index += 1;
+        assert!(index < 100_000, "never capped");
+    }
+    let size = |name: &str| std::fs::metadata(dir.join(name)).map_or(0, |metadata| metadata.len());
+    assert!(size(OLDER) <= BYTES_MAX, "{}", size(OLDER));
+    assert!(size(OLDER) > BYTES_MAX - 200, "{}", size(OLDER));
+    let first = std::fs::read_to_string(dir.join(OLDER)).unwrap_or_default();
+    assert!(
+        first
+            .lines()
+            .next()
+            .is_some_and(|line| line.contains("client-000000"))
+    );
+    // And once more: the first lines are gone.
+    let before = index;
+    while std::fs::read_to_string(dir.join(OLDER))
+        .unwrap_or_default()
+        .contains("client-000000")
+    {
+        log.record(line(index));
+        index += 1;
+        assert!(index < 4 * before, "never dropped");
+    }
+    assert!(size(OLDER) <= BYTES_MAX && size(FILE) <= BYTES_MAX);
+    let newest = std::fs::read_to_string(dir.join(FILE)).unwrap_or_default();
+    assert!(newest.contains(&format!("client-{:06}", index - 1)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_full_log_that_cannot_be_moved_is_written_on() {
+    // SD13: an event is not lost because the older file is held (here a
+    // folder in its place, which nothing can be renamed over).
+    use af_desktop::security_log::{BYTES_MAX, Entry, FILE, OLDER, SecurityLog};
+    let dir = std::env::temp_dir().join(format!("af-desktop-log-held-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(std::fs::create_dir_all(dir.join(OLDER)).is_ok());
+    assert!(std::fs::write(dir.join(OLDER).join("held"), b"").is_ok());
+    let full = usize::try_from(BYTES_MAX).unwrap_or_default();
+    assert!(std::fs::write(dir.join(FILE), "x".repeat(full)).is_ok());
+    let log = SecurityLog::default();
+    log.keep_in(dir.clone());
+    log.record(Entry::new("AF-SEC-003"));
+    let text = std::fs::read_to_string(dir.join(FILE)).unwrap_or_default();
+    assert!(text.len() > full && text.contains("AF-SEC-003"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

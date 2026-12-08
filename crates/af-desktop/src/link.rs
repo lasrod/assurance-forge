@@ -16,6 +16,7 @@ use af_api::contract::Agents;
 use af_link::{Call, Reply};
 
 use crate::Desktop;
+use crate::security_log::{self, Entry, SecurityLog};
 
 /// The event that says the agents changed: a question asked, a request
 /// answered (DL10). The page asks for them again.
@@ -39,9 +40,27 @@ impl Desktop {
     /// case open, as the web page does.
     pub fn link_reply(&mut self, instance: &str, call: Call) -> Reply {
         let case = self.case_name();
-        self.agents
+        // A filing, allowed or refused, is a security event (SD13).
+        let filing = security_log::files(&call).then(|| call.clone());
+        let reply = self
+            .agents
             .side
-            .reply(&mut self.core, case.as_deref(), instance, call)
+            .reply(&mut self.core, case.as_deref(), instance, call);
+        if let Some(call) = filing {
+            self.security.record(Entry::filing(&call, &reply));
+        }
+        reply
+    }
+
+    /// The security event log (SD13): kept in `folder` from now on.
+    pub fn keep_security_log_in(&self, folder: std::path::PathBuf) {
+        self.security.keep_in(folder);
+    }
+
+    /// The security event log, as the link's threads share it.
+    #[must_use]
+    pub fn security_log(&self) -> SecurityLog {
+        self.security.clone()
     }
 
     /// The open case's file name, as an answer names it.
@@ -89,7 +108,15 @@ impl Desktop {
         id: &str,
         answer: af_agent::grants::Answer,
     ) -> Result<(), af_agent::Refusal> {
-        self.agents.side.answer_ask(id, answer)
+        let asked = self.agents.side.waiting(id).cloned();
+        self.agents.side.answer_ask(id, answer)?;
+        for entry in asked
+            .map(|ask| Entry::grant(&ask, answer))
+            .unwrap_or_default()
+        {
+            self.security.record(entry);
+        }
+        Ok(())
     }
 
     /// Agents (MCP) set on or off (DL5), with `always` the clients the
@@ -110,11 +137,18 @@ impl Desktop {
                     Ok(server) => {
                         self.agents.server = Some(server);
                         self.agents.failed = None;
+                        // Logged once the link listens (SD13).
+                        self.security
+                            .record(Entry::new(security_log::codes::AGENTS_ON));
                     }
                     Err(_) => self.agents.failed = Some("link-failed".to_owned()),
                 }
             }
         } else {
+            if self.agents.server.is_some() {
+                self.security
+                    .record(Entry::new(security_log::codes::AGENTS_OFF));
+            }
             self.agents.server = None;
             self.agents.failed = None;
             self.agents.side.turned_off();

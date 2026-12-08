@@ -246,12 +246,33 @@ step ends with `owasp.md` brought up to date.
       (a DOCTYPE, an entity, an external entity, one that expands without
       end) and the size and node limits (`crates/af-api/tests/core.rs`).
       The tests are listed in the threat model's FL1, FL2, FL6 and MC7.
-- [ ] **SR5. The link** (item 3, SD10, SD11, SD13): a timeout on the
+- [x] **SR5. The link** (item 3, SD10, SD11, SD13): a timeout on the
       greeting and a cap on connections at once; `subtle`; an explicit ACL
       on the Windows instance record (owner and SYSTEM, as the pipe); the
       security event log. *Checked:* `cargo test -p af-link -p af-desktop`,
       with a test per event and per limit; the ACL read back in a Windows
       test.
+      **Built** on 9 December 2026: af-link's server closes a connection
+      that has not greeted in 5 s (`af_link::GREETING_LIMIT`), or whose
+      greeting runs past 1 KiB, and keeps at most 16 connections at once
+      (`CONNECTIONS_AT_ONCE`), closing one more unread; the token is
+      compared by `subtle`'s `ConstantTimeEq`; on Windows the instance
+      record is given its owner and SYSTEM alone, nothing inherited, before
+      the token is written into it. Each connection let in or refused is
+      told (`af_link::Event`) to af-desktop's security event log,
+      `security-events.jsonl` in the application's data folder
+      (`af_desktop::security_log`): a JSON line per event with its UTC
+      time, a code (AF-SEC-001 to 010), the client's name and session,
+      never a case's text, for Agents (MCP) turned on or off, a connection
+      let in (once a minute at most) or refused, a grant given or refused, a filing allowed or
+      refused; at most 512 KiB, then kept as `security-events.1.jsonl`
+      and a new one begun. The user opens it in a text editor. #904: the
+      pipe's and the record's access lists read back as Windows holds
+      them, and the pipe refused through `\\localhost`; #905: af-link's
+      16 MiB line both ways, and the web link's 16 MiB message, 4
+      handshakes at once and 45 s silence (shortened for the test by
+      `ASSURANCE_FORGE_WEB_SILENCE`), each held by a test, with the values
+      held apart.
 - [ ] **SR6. The desktop's configuration** (SD15), and the web build's
       headers (SD16, SD20). The web part is due when the hosting goes
       live: if that comes before this step in the order, the web part is

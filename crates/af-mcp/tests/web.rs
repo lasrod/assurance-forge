@@ -42,6 +42,15 @@ struct Client {
 
 impl Client {
     fn start(port: u16, lifetime: Option<u64>) -> Self {
+        let shortened: Vec<(&str, u64)> = lifetime
+            .map(|seconds| (af_mcp::web::LIFETIME_VARIABLE, seconds))
+            .into_iter()
+            .collect();
+        Self::shortened(port, &shortened)
+    }
+
+    /// af-mcp with each variable's wait shortened to its seconds.
+    fn shortened(port: u16, waits: &[(&str, u64)]) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_af-mcp"));
         command
             .args(["--web-port", &port.to_string(), "--web-origin", ORIGIN])
@@ -49,8 +58,8 @@ impl Client {
                 af_link::INSTANCES_VARIABLE,
                 std::env::temp_dir().join("af-mcp-tests-no-applications"),
             );
-        if let Some(seconds) = lifetime {
-            command.env(af_mcp::web::LIFETIME_VARIABLE, seconds.to_string());
+        for (variable, seconds) in waits {
+            command.env(variable, seconds.to_string());
         }
         let mut child = command
             .stdin(Stdio::piped())
@@ -178,7 +187,12 @@ fn upgrade(port: u16, origin: Option<&str>, host: &str, path: &str) -> String {
 
 /// A page dialled in, its WebSocket open, nothing said yet.
 fn dial(port: u16) -> WebSocket<TcpStream> {
-    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
+    try_dial(port).unwrap_or_else(|error| panic!("dial: {error}"))
+}
+
+/// A page dialling in: its WebSocket, or why it was not opened.
+fn try_dial(port: u16) -> Result<WebSocket<TcpStream>, String> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|error| error.to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let request = tungstenite::http::Request::builder()
         .uri(format!("ws://127.0.0.1:{port}/"))
@@ -191,8 +205,8 @@ fn dial(port: u16) -> WebSocket<TcpStream> {
         .body(())
         .unwrap_or_else(|error| panic!("{error}"));
     tungstenite::client(request, stream)
-        .unwrap_or_else(|error| panic!("dial: {error}"))
-        .0
+        .map(|(socket, _)| socket)
+        .map_err(|error| error.to_string())
 }
 
 fn read(socket: &mut WebSocket<TcpStream>) -> Option<Value> {
@@ -709,5 +723,139 @@ fn a_connection_that_never_finishes_its_handshake_is_shut_in_time() {
         started.elapsed() < Duration::from_secs(8),
         "shut late: {:?}",
         started.elapsed()
+    );
+}
+
+/// Whether the other end of `stream` closed it within `wait`: a read that
+/// ends or fails, not one that waits.
+fn closed_within(stream: &mut TcpStream, wait: Duration) -> bool {
+    let _ = stream.set_read_timeout(Some(wait));
+    let mut rest = [0_u8; 64];
+    match stream.read(&mut rest) {
+        Ok(0) => true,
+        Ok(_) => false,
+        Err(error) => !matches!(
+            error.kind(),
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+        ),
+    }
+}
+
+#[test]
+fn four_handshakes_are_held_at_once_and_a_fifth_closed_unread() {
+    // #905: four connections in their handshake, saying nothing; the fifth
+    // is closed at once, and the four are not.
+    let port = port();
+    let mut client = Client::start(port, None);
+    client.answered("pair", json!({ "code": CODE }));
+    let connect =
+        || TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
+    let mut held: Vec<TcpStream> = (0..4).map(|_| connect()).collect();
+    let mut fifth = connect();
+    assert!(
+        closed_within(&mut fifth, Duration::from_secs(2)),
+        "the fifth was let in"
+    );
+    for (index, stream) in held.iter_mut().enumerate() {
+        assert!(
+            !closed_within(stream, Duration::from_millis(200)),
+            "handshake {index} was closed"
+        );
+    }
+    // Each held is shut at its handshake's end, and a page dials in again
+    // once their threads have let them go (a moment after each is shut).
+    for stream in &mut held {
+        assert!(closed_within(stream, Duration::from_secs(8)));
+    }
+    let started = std::time::Instant::now();
+    let mut page = loop {
+        match try_dial(port) {
+            Ok(page) => break page,
+            Err(error) if started.elapsed() > Duration::from_secs(5) => panic!("dial: {error}"),
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    };
+    assert_eq!(pair(&mut page, READ, None), Paired::Welcome);
+}
+
+/// The page's first message, `{"pair":{"page":...}}`, padded with spaces to
+/// `length` bytes: JSON as the page could send it.
+fn hello_of(length: usize) -> String {
+    let hello = json!({ "pair": { "page": "aa".repeat(32) } }).to_string();
+    format!("{hello}{}", " ".repeat(length - hello.len()))
+}
+
+#[test]
+fn a_message_of_the_limit_is_read_and_one_longer_closes_the_connection() {
+    // #905: 16 MiB, af-link's line.
+    const MESSAGE_MAX: usize = 16 * 1024 * 1024;
+    let port = port();
+    let mut client = Client::start(port, None);
+    client.answered("pair", json!({ "code": CODE }));
+    let mut over = dial(port);
+    // af-mcp may close it from the frame's header, before all is written:
+    // the write fails then, as the read would.
+    let sent = over.send(Message::text(hello_of(MESSAGE_MAX + 1)));
+    assert!(
+        sent.is_err() || read(&mut over).is_none(),
+        "a message over the limit was read"
+    );
+    let mut fits = dial(port);
+    fits.send(Message::text(hello_of(MESSAGE_MAX)))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let answer = read(&mut fits).unwrap_or_else(|| panic!("the limit was not read"));
+    assert!(answer["challenge"]["mcp"].is_string(), "{answer}");
+}
+
+#[test]
+fn a_page_silent_past_the_limit_is_taken_as_gone_and_one_that_pings_is_not() {
+    // #905: 45 seconds, shortened here to 2 (SILENCE_VARIABLE): a page put
+    // to sleep does not hold the link; a page that pings stays.
+    let port = port();
+    let mut client = Client::shortened(port, &[(af_mcp::web::SILENCE_VARIABLE, 2)]);
+    client.answered("pair", json!({ "code": CODE }));
+    let mut pinging = dial(port);
+    assert_eq!(pair(&mut pinging, READ, None), Paired::Welcome);
+    let _ = pinging
+        .get_ref()
+        .set_read_timeout(Some(Duration::from_millis(250)));
+    let started = std::time::Instant::now();
+    while started.elapsed() < Duration::from_secs(4) {
+        pinging
+            .send(Message::Ping(Vec::new().into()))
+            .unwrap_or_else(|error| panic!("dropped while pinging: {error}"));
+        match pinging.read() {
+            Ok(Message::Close(_)) => panic!("dropped while pinging"),
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(error))
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) => {}
+            Err(error) => panic!("dropped while pinging: {error}"),
+        }
+    }
+    let _ = pinging.close(None);
+    let _ = pinging.flush();
+    drop(pinging);
+    // Let the page that pinged go, then one that says nothing.
+    std::thread::sleep(Duration::from_millis(500));
+    let mut silent = dial(port);
+    assert_eq!(pair(&mut silent, READ, None), Paired::Welcome);
+    let started = std::time::Instant::now();
+    let _ = silent
+        .get_ref()
+        .set_read_timeout(Some(Duration::from_secs(8)));
+    // Read only now: what the page hears is af-mcp closing it.
+    loop {
+        match silent.read() {
+            Ok(Message::Close(_)) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    let after = started.elapsed();
+    assert!(
+        after >= Duration::from_millis(1900) && after < Duration::from_secs(6),
+        "closed after {after:?}"
     );
 }

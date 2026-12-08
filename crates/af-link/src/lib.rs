@@ -15,7 +15,8 @@
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{GenericFilePath, ListenerOptions, Stream};
@@ -26,8 +27,9 @@ use serde::{Deserialize, Serialize};
 pub const INSTANCES_VARIABLE: &str = "ASSURANCE_FORGE_INSTANCES";
 
 /// The longest line either side reads: a request or an answer larger than
-/// this is not a request or an answer of this link.
-const LINE_MAX: u64 = 16 * 1024 * 1024;
+/// this is not a request or an answer of this link, and its connection is
+/// closed.
+pub const LINE_MAX: u64 = 16 * 1024 * 1024;
 
 /// The largest instance record read (SD14): one is a few hundred bytes, so
 /// a larger file in the folder is no record of an application's.
@@ -44,12 +46,27 @@ fn read_record(path: &Path) -> Option<Record> {
 
 /// How long af-mcp waits for the application to answer its greeting: a
 /// record of an application that hangs does not hold up the search.
-const GREETING_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+const GREETING_WAIT: Duration = Duration::from_secs(5);
+
+/// How long the application waits for a connection's greeting before it
+/// closes it (SR5): a connection that says nothing does not hold a place.
+pub const GREETING_LIMIT: Duration = Duration::from_secs(5);
+
+/// The connections the application keeps at once (SR5); one more is closed
+/// unread. Each af-mcp keeps one while it works, and one more for a moment
+/// while it looks for the application at each call (DL3).
+pub const CONNECTIONS_AT_ONCE: usize = 16;
+
+/// The longest greeting read: a token in JSON is under 100 bytes.
+const GREETING_MAX: usize = 1024;
+
+/// How often a greeting not yet whole is looked for.
+const GREETING_POLL: Duration = Duration::from_millis(10);
 
 /// How long af-mcp waits for the application to answer a call, which may
 /// wait on the application's lock behind a long layout. Past it, the call
 /// is taken as the link closing during it (DL3).
-pub const CALL_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
+pub const CALL_WAIT: Duration = Duration::from_secs(60);
 
 /// An application listening for af-mcp (DL1): written as `<pid>.json` in
 /// [`instances`], readable by the user only.
@@ -130,15 +147,12 @@ fn random_hex(count: usize) -> io::Result<String> {
 }
 
 /// Whether `given` is `token`, in a time that does not depend on where
-/// they differ (DL2). Their lengths are no secret: a token is 64 digits.
+/// they differ (DL2): `subtle`'s comparison (SD11). Their lengths are no
+/// secret: a token is 64 digits.
 pub fn same(given: &str, token: &str) -> bool {
+    use subtle::ConstantTimeEq as _;
     let (given, token) = (given.as_bytes(), token.as_bytes());
-    given.len() == token.len()
-        && given
-            .iter()
-            .zip(token)
-            .fold(0_u8, |differ, (a, b)| differ | (a ^ b))
-            == 0
+    given.len() == token.len() && bool::from(given.ct_eq(token))
 }
 
 /// Makes `dir` if it is not there, for the user alone: mode 700 on Unix. On
@@ -238,6 +252,51 @@ fn write_line(stream: &mut Stream, value: &impl Serialize) -> io::Result<()> {
 /// the instance answering (MF13).
 pub type Handler = Arc<dyn Fn(&str, Call) -> Reply + Send + Sync>;
 
+/// What became of a connection to the application's side, as its security
+/// event log keeps it (SD13). Another user's process never reaches the
+/// application: the pipe's access list or the socket's folder refuses it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// Greeted with the token: let in.
+    Accepted,
+    /// Greeted with another token, or with what is not a greeting.
+    WrongToken,
+    /// [`Limits::at_once`] connections were open already.
+    TooMany,
+    /// No greeting within [`Limits::greeting`].
+    NoGreeting,
+}
+
+/// What hears each [`Event`].
+pub type Events = Arc<dyn Fn(Event) + Send + Sync>;
+
+/// The application's limits on connections (SR5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// How long a connection has to greet: [`GREETING_LIMIT`].
+    pub greeting: Duration,
+    /// How many connections are kept at once: [`CONNECTIONS_AT_ONCE`].
+    pub at_once: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            greeting: GREETING_LIMIT,
+            at_once: CONNECTIONS_AT_ONCE,
+        }
+    }
+}
+
+/// A connection counted among those open, uncounted when it ends.
+struct Counted(Arc<AtomicUsize>);
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// The application's side of the link (DL1, DL2): the record written, the
 /// endpoint listened on, each connection answered on a thread of its own.
 /// Dropped or stopped, it removes its record and stops listening.
@@ -250,12 +309,29 @@ pub struct Server {
 
 impl Server {
     /// Listens for af-mcp, with `handler` answering each call, and writes
-    /// the record in `dir`, of version `version`.
+    /// the record in `dir`, of version `version`, with the default
+    /// [`Limits`] and no one told of connections.
     ///
     /// # Errors
     ///
     /// What the system refused: the folder, the listener, the record.
     pub fn start(dir: &Path, version: &str, handler: Handler) -> io::Result<Self> {
+        Self::start_with(dir, version, handler, Limits::default(), None)
+    }
+
+    /// [`Server::start`] with `limits`, `events` told what became of each
+    /// connection (SD13).
+    ///
+    /// # Errors
+    ///
+    /// As [`Server::start`].
+    pub fn start_with(
+        dir: &Path,
+        version: &str,
+        handler: Handler,
+        limits: Limits,
+        events: Option<Events>,
+    ) -> io::Result<Self> {
         user_folder(dir)?;
         let instance = random_hex(16)?;
         let record = Record {
@@ -267,10 +343,12 @@ impl Server {
         };
         let listener = listen(&record.endpoint)?;
         let stop = Arc::new(AtomicBool::new(false));
+        let tell: Events = events.unwrap_or_else(|| Arc::new(|_| {}));
         let thread = {
             let stop = Arc::clone(&stop);
             let token = record.token.clone();
             let instance = record.instance.clone();
+            let open = Arc::new(AtomicUsize::new(0));
             std::thread::Builder::new()
                 .name("af-link".to_owned())
                 .spawn(move || {
@@ -279,18 +357,38 @@ impl Server {
                             break;
                         }
                         let Ok(stream) = stream else { continue };
-                        let (token, instance, handler, stop) = (
+                        // One more than the limit is closed unread (SR5).
+                        if open.load(Ordering::SeqCst) >= limits.at_once {
+                            drop(stream);
+                            tell(Event::TooMany);
+                            continue;
+                        }
+                        open.fetch_add(1, Ordering::SeqCst);
+                        let counted = Counted(Arc::clone(&open));
+                        let (token, instance, handler, stop, tell) = (
                             token.clone(),
                             instance.clone(),
                             Arc::clone(&handler),
                             Arc::clone(&stop),
+                            Arc::clone(&tell),
                         );
                         // One thread per connection: one client, its calls
                         // in order. The handler takes the core's lock.
                         let _ = std::thread::Builder::new()
                             .name("af-link connection".to_owned())
                             .spawn(move || {
-                                let _ = answer(stream, &token, &instance, &handler, &stop);
+                                let _counted = counted;
+                                let _ = answer(
+                                    stream,
+                                    &Answering {
+                                        token: &token,
+                                        instance: &instance,
+                                        handler: &handler,
+                                        stop: &stop,
+                                        greeting: limits.greeting,
+                                        tell: &tell,
+                                    },
+                                );
                             });
                     }
                 })?
@@ -361,9 +459,18 @@ impl Drop for Server {
     }
 }
 
-/// Writes the record whole, readable by the user only.
+/// Writes the record whole, readable by the user only: on Unix mode 600,
+/// on Windows an access list of its owner and SYSTEM alone, as the pipe's
+/// ([`USER_ONLY`]), set on the file before the token is written into it.
 fn write_record(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let temporary = path.with_extension("json.tmp");
+    #[cfg(windows)]
+    {
+        std::fs::write(&temporary, b"")?;
+        user_only_file(&temporary).inspect_err(|_| {
+            let _ = std::fs::remove_file(&temporary);
+        })?;
+    }
     std::fs::write(&temporary, bytes)?;
     #[cfg(unix)]
     {
@@ -375,23 +482,136 @@ fn write_record(path: &Path, bytes: &[u8]) -> io::Result<()> {
     })
 }
 
-/// One connection: the greeting with the token, then each call answered in
-/// turn. A wrong token closes it unanswered.
-fn answer(
-    stream: Stream,
-    token: &str,
-    instance: &str,
-    handler: &Handler,
-    stop: &AtomicBool,
-) -> io::Result<()> {
-    let mut reader = BufReader::new(stream);
-    let Some(line) = read_line(&mut reader)? else {
-        return Ok(());
+/// Sets the access list of the file at `path` to its owner and SYSTEM
+/// alone, nothing inherited (SR5, LK10): `icacls`, from the system's own
+/// folder, as the workspace forbids the unsafe calls that would set it
+/// directly. First `/reset`: the entries a new file is given explicitly
+/// (from the creator's default access list, where its folder hands down
+/// none: the user and the administrators, as on CI's runner) give way to
+/// what the folder hands down; then that is removed and the two granted.
+/// `*S-1-3-4` is OWNER RIGHTS and `*S-1-5-18` SYSTEM, the `OW` and `SY` of
+/// the pipe's [`USER_ONLY`].
+#[cfg(windows)]
+fn user_only_file(path: &Path) -> io::Result<()> {
+    let icacls = |arguments: &[&str]| -> io::Result<bool> {
+        use std::os::windows::process::CommandExt as _;
+        let system = std::env::var_os("SystemRoot")
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        Ok(
+            std::process::Command::new(system.join("System32").join("icacls.exe"))
+                .arg(path)
+                .args(arguments)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                // A console program started by a window's application is
+                // given a console window of its own unless told not to
+                // (CREATE_NO_WINDOW).
+                .creation_flags(0x0800_0000)
+                .status()?
+                .success(),
+        )
     };
-    let hello: Hello = serde_json::from_str(&line).map_err(io::Error::other)?;
-    if !same(&hello.token, token) {
+    if icacls(&["/reset"])?
+        && icacls(&[
+            "/inheritance:r",
+            "/grant:r",
+            "*S-1-3-4:(F)",
+            "*S-1-5-18:(F)",
+        ])?
+    {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the record's access list was not set",
+        ))
+    }
+}
+
+/// What a connection is answered with.
+struct Answering<'a> {
+    token: &'a str,
+    instance: &'a str,
+    handler: &'a Handler,
+    stop: &'a AtomicBool,
+    greeting: Duration,
+    tell: &'a Events,
+}
+
+/// The greeting's line, read a byte at a time within `wait`, so that
+/// nothing after it is read and a connection that says nothing is closed in
+/// time: on Windows a pipe takes no timeout, so the stream is read without
+/// blocking until the line is whole. `Ok(None)` when it closed first;
+/// `TimedOut` past `wait`; `InvalidData` for a line longer than a greeting.
+fn greeting(stream: &mut Stream, wait: Duration) -> io::Result<Option<Vec<u8>>> {
+    stream.set_nonblocking(true)?;
+    let started = Instant::now();
+    let mut line = Vec::new();
+    let mut byte = [0_u8; 1];
+    loop {
+        match stream.read(&mut byte) {
+            // On Windows a pipe read without blocking says "nothing yet"
+            // as it says "closed": a write of nothing tells them apart,
+            // as it fails only on a pipe its client has closed.
+            #[cfg(windows)]
+            Ok(0) if stream.write(&[]).is_ok() => {
+                if started.elapsed() >= wait {
+                    return Err(io::Error::new(io::ErrorKind::TimedOut, "no greeting"));
+                }
+                std::thread::sleep(GREETING_POLL);
+            }
+            Ok(0) => return Ok(None),
+            Ok(_) => {
+                line.push(byte[0]);
+                if byte[0] == b'\n' {
+                    break;
+                }
+                if line.len() >= GREETING_MAX {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "not a greeting"));
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                if started.elapsed() >= wait {
+                    return Err(io::Error::new(io::ErrorKind::TimedOut, "no greeting"));
+                }
+                std::thread::sleep(GREETING_POLL);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    stream.set_nonblocking(false)?;
+    Ok(Some(line))
+}
+
+/// One connection: the greeting with the token, within the limit, then
+/// each call answered in turn. A wrong token, or none in time, closes it
+/// unanswered; each is told (SD13).
+fn answer(mut stream: Stream, with: &Answering<'_>) -> io::Result<()> {
+    let line = match greeting(&mut stream, with.greeting) {
+        Ok(Some(line)) => line,
+        // Closed before it greeted: nothing was refused.
+        Ok(None) => return Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::TimedOut => {
+            (with.tell)(Event::NoGreeting);
+            return Ok(());
+        }
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+            (with.tell)(Event::WrongToken);
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
+    let greeted =
+        serde_json::from_slice::<Hello>(&line).is_ok_and(|hello| same(&hello.token, with.token));
+    if !greeted {
+        (with.tell)(Event::WrongToken);
         return Ok(());
     }
+    (with.tell)(Event::Accepted);
+    let (instance, handler, stop) = (with.instance, with.handler, with.stop);
+    let mut reader = BufReader::new(stream);
     write_line(
         reader.get_mut(),
         &Welcome {
@@ -585,6 +805,70 @@ pub fn find(dir: &Path) -> Found {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_given_entries_of_its_own_is_left_its_owner_and_system_alone() {
+        // LK10: a new file may be given explicit entries (on CI's runner the
+        // user and the administrators, from the creator's default access
+        // list); none survives. Here Everyone and the administrators.
+        let dir = std::env::temp_dir().join(format!("af-link-acl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let file = dir.join("record.json.tmp");
+        assert!(std::fs::write(&file, b"").is_ok());
+        let system = std::env::var_os("SystemRoot")
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        let granted = std::process::Command::new(system.join("System32").join("icacls.exe"))
+            .arg(&file)
+            .args(["/grant", "*S-1-1-0:(R)", "*S-1-5-32-544:(F)"])
+            .stdout(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        assert!(granted);
+        assert!(user_only_file(&file).is_ok());
+        let output = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &format!(
+                    "(Get-Acl -LiteralPath '{}').GetSecurityDescriptorSddlForm('Access')",
+                    file.display()
+                ),
+            ])
+            .env_remove("PSModulePath")
+            .output()
+            .unwrap_or_else(|error| panic!("powershell: {error}"));
+        let sddl = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        let entries = sddl.find('(').map_or("", |at| &sddl[at..]);
+        assert!(sddl.starts_with("D:P"), "{sddl}");
+        assert_eq!(entries, "(A;;FA;;;OW)(A;;FA;;;SY)", "{sddl}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn af_mcp_waits_five_seconds_for_the_greeting() {
+        // #905: the value, beside the mechanism its tests shorten.
+        assert_eq!(GREETING_WAIT, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_second_listener_of_the_same_name_is_refused() {
+        // DL2, #904: the first instance of its name (Windows), a socket
+        // path already bound (Unix): another process cannot listen in its
+        // place.
+        let dir = std::env::temp_dir().join(format!("af-link-second-{}", std::process::id()));
+        user_folder(&dir).unwrap_or_else(|error| panic!("folder: {error}"));
+        let endpoint = endpoint(
+            &dir,
+            &random_hex(16).unwrap_or_else(|error| panic!("{error}")),
+        );
+        let first = listen(&endpoint).unwrap_or_else(|error| panic!("listen: {error}"));
+        assert!(listen(&endpoint).is_err(), "a second listener of its name");
+        drop(first);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn the_connection_that_wakes_the_listener_is_there_when_it_looks() {

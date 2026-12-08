@@ -35,6 +35,7 @@ pub mod library;
 pub mod opening;
 pub mod recent;
 pub mod recovery;
+pub mod security_log;
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
@@ -277,6 +278,9 @@ pub struct Desktop {
     /// Agents over MCP: the setting, the link and the grants (milestone 5,
     /// step 2).
     agents: link::AgentLink,
+    /// The security event log (SD13), kept once the window's setup names
+    /// its folder.
+    security: security_log::SecurityLog,
 }
 
 impl Desktop {
@@ -345,6 +349,7 @@ impl Desktop {
             review_file: None,
             unplaced_name: None,
             agents: link::AgentLink::default(),
+            security: security_log::SecurityLog::default(),
         };
         desktop.look_for_recovery();
         (desktop, line)
@@ -2053,10 +2058,18 @@ fn set_agents(
     let (agents, events) = {
         let mut desktop = lock(&state)?;
         let handler = link::handler(app.clone());
+        // Each connection's end is a security event (SD13).
+        let events = desktop.security_log().link_events();
         desktop.set_agents(on, always, || {
             let dir = af_link::instances()
                 .ok_or_else(|| std::io::Error::other("no folder for instance records"))?;
-            af_link::Server::start(&dir, env!("CARGO_PKG_VERSION"), handler)
+            af_link::Server::start_with(
+                &dir,
+                env!("CARGO_PKG_VERSION"),
+                handler,
+                af_link::Limits::default(),
+                Some(events),
+            )
         });
         (desktop.agents(), desktop.take_agent_events())
     };
@@ -3012,6 +3025,13 @@ pub fn run(args: Args) -> i32 {
                     if let Ok(mut desktop) = state.lock() {
                         desktop.load_recent(directory.join("recent.json"));
                         desktop.load_pattern_folders(directory.join("pattern-folders.json"));
+                    }
+                }
+                // The security event log (SD13), in the data folder.
+                if let Ok(directory) = app.path().app_data_dir() {
+                    let state = app.state::<Mutex<Desktop>>();
+                    if let Ok(desktop) = state.lock() {
+                        desktop.keep_security_log_in(directory);
                     }
                 }
             }
