@@ -212,7 +212,7 @@ jobs:
       # cargo-fuzz's own lockfile.
       - run: cargo install cargo-fuzz --locked --version 0.13.2
       # The workspace's Cargo.lock, and the seeds.
-      - run: ./fuzz/seed.sh
+      - run: sh fuzz/seed.sh
       - name: Build the target
         working-directory: fuzz
         run: cargo fuzz build "$TARGET"

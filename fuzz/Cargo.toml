@@ -4,7 +4,7 @@
 # sanitizer. Outside the workspace: they need a nightly toolchain
 # (rust-toolchain.toml here), and the workspace stays on stable.
 #
-#   fuzz/seed.sh && cd fuzz && cargo fuzz run <target> corpus/<target> -- -max_total_time=60
+#   sh fuzz/seed.sh && cd fuzz && cargo fuzz run <target> corpus/<target> -- -max_total_time=60
 #
 # seed.sh copies the workspace's Cargo.lock here first: the versions fuzzed
 # are those that ship. `cargo test` here runs the seeds through each target.
