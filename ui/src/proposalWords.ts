@@ -335,6 +335,8 @@ export function proposalWords(proposal: ReviewProposal, t: T, termName: TermName
 
 /** A proposal's first change in words and how many more: its row in the Review tab and Element Properties. */
 export function proposalSummary(proposal: ReviewProposal, t: T, termName: TermName): string {
+  // A new pattern an agent proposed (TP18 b), by its name as its file says it.
+  if (proposal.pattern) return t('proposalSummaryPattern', { name: proposal.pattern.name ?? proposal.pattern.identifier ?? proposal.id });
   const [first] = proposal.changes;
   if (!first) return t('proposalSummaryEmpty');
   const words = changeWords(first, t, termName);

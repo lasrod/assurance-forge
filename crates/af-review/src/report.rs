@@ -36,8 +36,13 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// The version this build writes. Version 1, which has no `client`,
 /// version 2, which has no proposal's `after` (AU4), version 3, which
 /// has no review requests (DL16), and version 4, which has no finding's
-/// `stillApplies` (MF18), are still read.
-pub const VERSION: u32 = 5;
+/// `stillApplies` (MF18), are still read. Version 6 holds a new pattern
+/// proposed (`pattern`, TP18 b; pattern templates plan, T8), and is written
+/// only for a review that holds one: any other is written as version 5, so a
+/// build before it reads it, as the recovery copy is written.
+pub const VERSION: u32 = 6;
+/// The version written for a review that holds no new pattern proposed.
+const VERSION_WITHOUT_PATTERN: u32 = 5;
 
 /// Not a review report: no `format`, or another one.
 pub const NOT_A_REPORT: &str = "AF-REPORT-001";
@@ -225,6 +230,10 @@ struct ProposalOut {
     /// Version 3: the proposal it is built on, absent for none (AU4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     after: Option<String>,
+    /// Version 6: a new pattern's file text, for a proposal that is a new
+    /// pattern (TP18 b), which has no commands; absent for any other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pattern: Option<String>,
 }
 
 /// The digest of `document`: SHA-256 of its strict XMI, so two equal
@@ -345,9 +354,14 @@ pub fn write(
     for request in &kept.requests {
         name(&request.by);
     }
+    let patterned = kept.proposals.iter().any(Proposal::is_pattern);
     let file = File {
         format: FORMAT.to_owned(),
-        version: VERSION,
+        version: if patterned {
+            VERSION
+        } else {
+            VERSION_WITHOUT_PATTERN
+        },
         sccg_version: sccg_version.to_owned(),
         case: CaseOut {
             file: file.to_owned(),
@@ -460,6 +474,37 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["stillApplies".to_owned(), String::new()],
         ));
     }
+    // Versions 1 to 5 have no new pattern proposed: a proposal's `pattern`
+    // there, even null, is a field they do not have. One that holds it holds
+    // no command, and is made against no case.
+    let patterns: Vec<&Value> = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|item| item.get("pattern").is_some())
+        .collect();
+    if version.is_some_and(|version| version < 6) && !patterns.is_empty() {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["pattern".to_owned(), String::new()],
+        ));
+    }
+    if patterns.iter().any(|item| {
+        !item["pattern"].is_string()
+            || item["commands"]
+                .as_array()
+                .is_none_or(|all| !all.is_empty())
+            || item.get("after").is_some_and(|after| !after.is_null())
+            || item
+                .get("against")
+                .is_some_and(|against| !against.is_null())
+    }) {
+        return Err(Refusal::new(
+            MALFORMED,
+            vec!["/proposals/pattern".to_owned()],
+        ));
+    }
     // From version 4 they are written, empty or not: left out, or null,
     // they are not read as none.
     if version.is_some_and(|version| version >= 4) {
@@ -556,6 +601,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         );
         made.client = proposal.client;
         made.after = proposal.after;
+        made.pattern = proposal.pattern;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;
@@ -949,6 +995,7 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         against,
         client: proposal.client.clone(),
         after: proposal.after.clone(),
+        pattern: proposal.pattern.clone(),
         commands: proposal
             .steps
             .iter()

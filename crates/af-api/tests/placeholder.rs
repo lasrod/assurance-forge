@@ -93,6 +93,7 @@ fn propose(
             preview: Some(preview),
             reviewer: None,
             after: after.map(str::to_owned),
+            new_pattern: None,
         }),
         context(),
     ) {
@@ -274,6 +275,7 @@ fn a_strategys_placeholder_is_unknown_before_a_goal_takes_it() {
             preview: Some(true),
             reviewer: None,
             after: None,
+            new_pattern: None,
         }),
         context(),
     ) {

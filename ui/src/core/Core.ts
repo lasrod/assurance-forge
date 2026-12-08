@@ -432,6 +432,19 @@ export interface Core {
   acceptProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<EditResult>;
   /** Accepts the chain `ids` as one undo step (AU4), each answered finding resolved with its note in `resolve`, in order. */
   acceptChain(ids: string[], resolve: (string | null)[], by: string | null, at: number): Promise<EditResult>;
+  /**
+   * Accepts the new pattern proposed as `id` (TP18 b; pattern templates
+   * plan, T8): recorded accepted, the case unchanged; with `resolve`, the
+   * finding it answers resolved with that note. `openProposedPattern` then
+   * opens it.
+   */
+  acceptPatternProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<ReviewResult>;
+  /**
+   * Opens the new pattern the accepted proposal `id` holds in place of the
+   * case (TP18 b; T8), with no file, named `name`, its changes not saved
+   * until the user saves it where they choose.
+   */
+  openProposedPattern(name: string, id: string): Promise<OpenResult>;
   /** Rejects the proposal `id`, which is not open, with an optional note (PP6). */
   rejectProposal(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Makes the stale proposal `id` again on the case as it is (PP7). */

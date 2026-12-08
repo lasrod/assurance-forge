@@ -190,6 +190,7 @@ fn w53_an_agent_proposes_a_version_and_a_date_and_the_user_accepts_them() {
                 preview: Some(false),
                 reviewer: None,
                 after: None,
+                new_pattern: None,
             }),
             context(),
         )

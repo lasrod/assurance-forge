@@ -353,3 +353,37 @@ pub(crate) fn instantiated<'d>(
     }
     Some((package, form))
 }
+
+/// The pattern package `copy` of the case `document` (TP14) as a pattern
+/// file holds it: a document whose one root is the copy, with its ids,
+/// texts and references as the case holds them (pattern templates plan,
+/// T8; TP15). What a use of the copy reads, so an answer names the copy's
+/// own elements, and the copy is found again as itself (TP14). `None` when
+/// `copy` is no pattern package of the case, or the copy cannot be taken
+/// out whole (a reference from it to the case's own elements).
+pub fn copy_as_pattern(document: &Document, copy: &str) -> Option<Document> {
+    use sacm::edit::{self, DeleteElement, MoveElement};
+    let package = document.get(copy)?;
+    let is_copy = af_terms::scope::pattern_packages(document)
+        .iter()
+        .any(|each| each.id() == package.id());
+    if !is_copy {
+        return None;
+    }
+    let id = package.id().clone();
+    let mut taken = document.clone();
+    edit::apply(&mut taken, MoveElement::root(id.clone())).ok()?;
+    let others: Vec<_> = taken
+        .roots()
+        .filter(|root| *root.id() != id)
+        .map(|root| root.id().clone())
+        .collect();
+    // Each other root goes with all it holds; a reference into it from the
+    // copy keeps it, and the copy is not taken out.
+    for root in others {
+        let delete = DeleteElement::new(root)
+            .with_package_policy(edit::PackageDeletePolicy::DeleteRecursively);
+        edit::apply(&mut taken, delete).ok()?;
+    }
+    is_pattern(&taken).then_some(taken)
+}

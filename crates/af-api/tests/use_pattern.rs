@@ -204,6 +204,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             preview: Some(false),
             reviewer: None,
             after: None,
+            new_pattern: None,
         }),
         context(),
     );
@@ -264,6 +265,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             preview: Some(false),
             reviewer: None,
             after: None,
+            new_pattern: None,
         }),
         context(),
     );
@@ -931,6 +933,7 @@ fn an_agent_proposes_a_use_with_answers_per_outer_instance() {
             preview: Some(false),
             reviewer: None,
             after: None,
+            new_pattern: None,
         }),
         context(),
     );

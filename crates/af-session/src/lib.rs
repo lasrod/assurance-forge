@@ -114,13 +114,38 @@ fn read_pattern(text: &str) -> Result<Document, AddError> {
     }
 }
 
-/// Uses the pattern whose file text is `pattern` in `document`, as
-/// [`commands::use_pattern`] builds it from the session's answers.
+/// The pattern a use reads: the file whose text is `pattern`, or with
+/// `copy`, the pattern package of that id the case holds already, as a
+/// pattern file holds it (T8; TP15). AF-EDIT-109 for both or neither, or a
+/// copy that is no pattern package of `document`.
+fn pattern_of(
+    document: &Document,
+    pattern: &str,
+    copy: Option<&str>,
+) -> Result<Document, AddError> {
+    // In a pattern, a use is refused before what it names is read, as
+    // `commands::use_pattern` refuses it (AF-EDIT-102).
+    if af_gsn::pattern::is_pattern(document) {
+        return Err(AddError::Refused(commands::Refusal::PatternInPattern));
+    }
+    let unknown = AddError::Refused(commands::Refusal::PatternSourceUnknown);
+    match copy {
+        Some(_) if !pattern.is_empty() => Err(unknown),
+        Some(copy) => af_gsn::pattern::copy_as_pattern(document, copy).ok_or(unknown),
+        None if pattern.is_empty() => Err(unknown),
+        None => read_pattern(pattern),
+    }
+}
+
+/// Uses the pattern whose file text is `pattern`, or the copy `copy` of one
+/// in `document`, as [`commands::use_pattern`] builds it from the session's
+/// answers.
 #[allow(clippy::too_many_arguments)]
 fn apply_pattern(
     document: &mut Document,
     view: &View,
     pattern: &str,
+    copy: Option<&str>,
     goal: Option<&str>,
     package: Option<&str>,
     values: &[PatternValue],
@@ -128,7 +153,7 @@ fn apply_pattern(
     take_statement: bool,
     language: &str,
 ) -> Result<commands::Used, AddError> {
-    let read = read_pattern(pattern)?;
+    let read = pattern_of(document, pattern, copy)?;
     let pairs = |values: &[PatternValue]| -> Vec<(String, String)> {
         values
             .iter()
@@ -271,8 +296,17 @@ pub enum Command {
     /// naming the instance (T7). The Goal takes the pattern's top statement
     /// when `takeStatement`. `language`
     /// is the one the pattern's texts are read in. One undo step.
+    ///
+    /// For a pattern the case holds a copy of already, `copy` names that
+    /// copy, the pattern package, in place of `pattern`, which is then left
+    /// out (T8; TP15): each ball's `element` is then the copy's own. One of
+    /// the two, never both (AF-EDIT-109).
     UsePattern {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         pattern: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        copy: Option<String>,
         goal: Option<String>,
         package: Option<String>,
         values: Vec<PatternValue>,
@@ -624,9 +658,16 @@ impl Command {
             Command::SetEvidenceArtifact {
                 evidence, artifact, ..
             } => std::iter::once(evidence).chain(artifact).collect(),
-            Command::UsePattern { goal, package, .. } => {
-                goal.iter_mut().chain(package.iter_mut()).collect()
-            }
+            Command::UsePattern {
+                goal,
+                package,
+                copy,
+                ..
+            } => goal
+                .iter_mut()
+                .chain(package.iter_mut())
+                .chain(copy.iter_mut())
+                .collect(),
             Command::SetPatternText { .. }
             | Command::DeclareParameter { .. }
             | Command::Restore
@@ -848,6 +889,7 @@ impl Session {
             } => Some(gsn(self.declare_parameter(token, definition, new_package_name))?.1),
             Command::UsePattern {
                 pattern,
+                copy,
                 goal,
                 package,
                 values,
@@ -858,6 +900,7 @@ impl Session {
                 gsn(self.use_pattern(
                     &view,
                     pattern,
+                    copy.as_deref(),
                     goal.as_deref(),
                     package.as_deref(),
                     values,
@@ -1241,6 +1284,13 @@ impl Session {
         self.saved = Some(self.state());
     }
 
+    /// The document as it is now is on no disk: a new pattern an agent
+    /// proposed, opened once accepted (TP18 b), has changes not saved until
+    /// the user saves it.
+    pub fn mark_unsaved(&mut self) {
+        self.saved = None;
+    }
+
     /// Whether the document has changes that are not saved: it is not in the
     /// state last saved.
     pub fn is_modified(&self) -> bool {
@@ -1411,7 +1461,8 @@ impl Session {
         Ok((declared, record))
     }
 
-    /// Uses the pattern whose file text is `pattern` on the Goal `goal`,
+    /// Uses the pattern whose file text is `pattern`, or with `copy` the
+    /// pattern package of that id the case holds (T8), on the Goal `goal`,
     /// or on a new top-level Goal in `package` (W80, W81; TP10 to TP14), as
     /// [`commands::use_pattern`] builds it: one undo step. `view` is the
     /// view of the document as it is now.
@@ -1419,6 +1470,8 @@ impl Session {
     /// # Errors
     ///
     /// AF-EDIT-094 for a text that is not a pattern file read strictly;
+    /// AF-EDIT-109 for both a text and a copy, neither, or a copy that is
+    /// no pattern package of the case;
     /// what [`commands::use_pattern`] refuses. The document and the
     /// revision are then unchanged.
     #[allow(clippy::too_many_arguments)]
@@ -1426,6 +1479,7 @@ impl Session {
         &mut self,
         view: &View,
         pattern: &str,
+        copy: Option<&str>,
         goal: Option<&str>,
         package: Option<&str>,
         values: &[PatternValue],
@@ -1438,6 +1492,7 @@ impl Session {
             &mut self.document,
             view,
             pattern,
+            copy,
             goal,
             package,
             values,
@@ -1447,6 +1502,7 @@ impl Session {
         )?;
         let command = Command::UsePattern {
             pattern: pattern.to_owned(),
+            copy: copy.map(str::to_owned),
             goal: goal.map(str::to_owned),
             package: package.map(str::to_owned),
             values: values.to_vec(),
@@ -1470,6 +1526,7 @@ impl Session {
         &self,
         view: &View,
         pattern: &str,
+        copy: Option<&str>,
         goal: Option<&str>,
         package: Option<&str>,
         values: &[PatternValue],
@@ -1482,6 +1539,7 @@ impl Session {
             &mut document,
             view,
             pattern,
+            copy,
             goal,
             package,
             values,

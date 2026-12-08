@@ -850,12 +850,17 @@ pub(crate) fn proposal(
                 } => vec![token.clone(), definition.clone()],
                 // The pattern by its name, identifier and version, as its
                 // file says them; the rest of a use is its answers.
+                // A copy the case holds already by its pattern's name and
+                // version, as a removal names it (T8).
+                Command::UsePattern {
+                    copy: Some(copy), ..
+                } => copy_names(documents, copy, true),
                 Command::UsePattern {
                     pattern, language, ..
                 } => pattern_names(pattern, language),
                 // The copy by its pattern's name and version, from the
                 // first of the documents that holds it (W82).
-                Command::RemovePattern { element } => copy_names(documents, element),
+                Command::RemovePattern { element } => copy_names(documents, element, false),
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
                 | Command::AddModule { name, .. }
@@ -978,6 +983,8 @@ pub(crate) fn proposal(
         after: proposal.after.clone(),
         chain: Vec::new(),
         built_on_it: Vec::new(),
+        // Read in the interface language by the caller (`proposed_pattern`).
+        pattern: None,
     }
 }
 
@@ -1118,15 +1125,27 @@ pub(crate) fn pattern_ball(ball: &crate::contract::PatternBall) -> af_session::P
 /// pattern package `id` (R35), read from the first of `documents` that
 /// holds it, each empty where it has none: what a proposal that removes it
 /// says (W82).
-fn copy_names(documents: &[&sacm::model::Document], id: &str) -> Vec<String> {
+fn copy_names(documents: &[&sacm::model::Document], id: &str, identifier: bool) -> Vec<String> {
     use af_gsn::pattern::{PatternTopic, root_text};
+    // A use names the pattern as its file would: its name, identifier and
+    // version; a removal, its name and version.
+    let topics: &[PatternTopic] = if identifier {
+        &[
+            PatternTopic::Name,
+            PatternTopic::Identifier,
+            PatternTopic::Version,
+        ]
+    } else {
+        &[PatternTopic::Name, PatternTopic::Version]
+    };
     documents
         .iter()
         .find_map(|document| {
             let package = document.get(id)?;
             Some(
-                [PatternTopic::Name, PatternTopic::Version]
-                    .into_iter()
+                topics
+                    .iter()
+                    .copied()
                     .map(|topic| {
                         root_text(document, package, topic, af_terms::text::DEFAULT_LANGUAGE)
                             .unwrap_or_default()
@@ -1167,4 +1186,31 @@ fn pattern_names(text: &str, language: &str) -> Vec<String> {
             .unwrap_or_default()
     })
     .collect()
+}
+
+/// What a new pattern proposed says of itself (TP18 b; T8), its texts read
+/// in `language`; `None` for a proposal of changes.
+pub(crate) fn proposed_pattern(
+    proposal: &af_review::Proposal,
+    language: &str,
+) -> Option<crate::contract::ProposedPattern> {
+    use sacm::xmi::{self, Mode, ReadOptions};
+    let text = proposal.pattern.as_deref()?;
+    let read = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .ok();
+    let file = read
+        .as_ref()
+        .and_then(|read| af_gsn::pattern::pattern(read.document(), language));
+    Some(crate::contract::ProposedPattern {
+        intent: file
+            .as_ref()
+            .and_then(|file| file.text(af_gsn::pattern::PatternTopic::Intent))
+            .map(str::to_owned),
+        name: file.as_ref().and_then(|file| file.name.clone()),
+        identifier: file.as_ref().and_then(|file| file.identifier.clone()),
+        version: file.and_then(|file| file.version),
+    })
 }

@@ -175,6 +175,7 @@ fn setting_g3(state: &str, answers: Option<&str>, preview: bool) -> Request {
         preview: Some(preview),
         reviewer: None,
         after: None,
+        new_pattern: None,
     })
 }
 
@@ -190,6 +191,7 @@ fn connecting(state: &str, element: &str, to: &str) -> Request {
         preview: Some(true),
         reviewer: None,
         after: None,
+        new_pattern: None,
     })
 }
 

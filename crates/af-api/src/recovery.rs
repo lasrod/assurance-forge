@@ -18,7 +18,9 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// or rejected, with who decided as `decidedBy` (PP11), version 6 a
 /// proposal built on another, with its `after` (AU4), version 7 the
 /// user's review requests (DL16), version 8 a finding an agent said still
-/// applies, with its `stillApplies` (MF18); a copy is written
+/// applies, with its `stillApplies` (MF18), version 9 a new pattern
+/// proposed, with its `pattern` (TP18 b; pattern templates plan, T8); a
+/// copy is written
 /// as the earliest version that holds it, so a build before what it holds
 /// reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
@@ -29,6 +31,7 @@ const VERSION_DECIDED: u32 = 5;
 const VERSION_CHAINED: u32 = 6;
 const VERSION_REQUESTS: u32 = 7;
 const VERSION_CITED: u32 = 8;
+const VERSION_PATTERN: u32 = 9;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -44,7 +47,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2 to 8 copy.
+    /// The review, in a version 2 to 9 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
 }
@@ -60,6 +63,7 @@ impl Envelope {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                Some(review) if patterned(review) => VERSION_PATTERN,
                 Some(review) if cited(review) => VERSION_CITED,
                 Some(review) if !review.requests().is_empty() => VERSION_REQUESTS,
                 Some(review) if chained(review) => VERSION_CHAINED,
@@ -115,12 +119,15 @@ impl Envelope {
         // whatever else they hold; none before 6 holds one built on another,
         // and none before 7 a review request; a version 7 one holds a request
         // and at most one active; a version 8 one a finding said to still
-        // apply, which none before 8 holds.
+        // apply, which none before 8 holds; a version 9 one a new pattern
+        // proposed, which none before 9 holds.
         let proposals = |review: &af_review::Review| !review.proposals().is_empty();
         let marks = |review: &af_review::Review| !review.marks().is_empty();
         let requests = |review: &af_review::Review| !review.requests().is_empty();
         let known = match (envelope.version, &envelope.review) {
             (VERSION, None) => true,
+            (VERSION_PATTERN, Some(review)) => patterned(review),
+            (_, Some(review)) if patterned(review) => false,
             (VERSION_CITED, Some(review)) => cited(review),
             (_, Some(review)) if cited(review) => false,
             (VERSION_REQUESTS, Some(review)) => requests(review),
@@ -147,6 +154,14 @@ fn chained(review: &af_review::Review) -> bool {
         .proposals()
         .iter()
         .any(|proposal| proposal.after.is_some())
+}
+
+/// Whether `review` holds a new pattern proposed: version 9.
+fn patterned(review: &af_review::Review) -> bool {
+    review
+        .proposals()
+        .iter()
+        .any(af_review::Proposal::is_pattern)
 }
 
 /// Whether `review` holds a finding an agent said still applies: version 8.

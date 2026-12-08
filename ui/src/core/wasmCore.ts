@@ -64,6 +64,8 @@ const FORWARDED: Record<Forwarded, true> = {
   closeProposal: true,
   acceptProposal: true,
   acceptChain: true,
+  acceptPatternProposal: true,
+  openProposedPattern: true,
   rejectProposal: true,
   remakeProposal: true,
   removeProposal: true,
@@ -155,7 +157,7 @@ async function downloaded(written: Written, saved: (revision: number, opening: n
 }
 
 /** The calls that open a case, which Cancel stops (RS8). */
-const OPENS: ReadonlySet<string> = new Set(['open', 'newCase', 'newPattern']);
+const OPENS: ReadonlySet<string> = new Set(['open', 'newCase', 'newPattern', 'openProposedPattern']);
 
 /** What a cancelled open answers (RS8): refused, nothing open. */
 const CANCELLED: OpenResult = { result: 'refused', code: OPEN_CANCELLED, template: '', arguments: [], line: null, column: null };

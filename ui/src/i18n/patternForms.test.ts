@@ -49,7 +49,8 @@ describe('the messages of a pattern file (#838)', () => {
   // (AF-EDIT-096, 102, 104) is refused in a pattern file before anything
   // else, so the rest of its refusals are only ever about a case. A
   // pattern's copy is only ever in a case, so its removal is too (W82:
-  // AF-EDIT-106, 107, and a proposal that removes it).
+  // AF-EDIT-106, 107, and a proposal that removes it). A use that names
+  // no pattern (AF-EDIT-109) is refused after a use in a pattern file is.
   const NOT_THE_FILE = [
     'caseExplorerInText',
     'caseExplorer',
@@ -71,6 +72,7 @@ describe('the messages of a pattern file (#838)', () => {
     'AF-EDIT-104',
     'AF-EDIT-106',
     'AF-EDIT-107',
+    'AF-EDIT-109',
     'mdSccg',
   ];
   it('has a pattern form for every message that says "case", but those that do not name the file and the open phase', () => {

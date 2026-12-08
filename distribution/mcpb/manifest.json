@@ -32,6 +32,8 @@
     { "name": "element" },
     { "name": "argument_tree" },
     { "name": "problems" },
+    { "name": "patterns" },
+    { "name": "pattern" },
     { "name": "review" },
     { "name": "review_request" },
     { "name": "guidelines" },

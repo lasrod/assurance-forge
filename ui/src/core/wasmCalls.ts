@@ -268,6 +268,19 @@ export function createWasmCalls(
     closeProposal: async (at) => answered<EditResult>(core.closeProposal(at)),
     acceptProposal: async (id, resolve, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, by ?? undefined, at)),
     acceptChain: async (ids, resolve, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), by ?? undefined, at)),
+    acceptPatternProposal: async (id, resolve, by, at) =>
+      answered<ReviewResult>(core.acceptPatternProposal(id, resolve ?? undefined, by ?? undefined, at)),
+    // A new pattern an agent proposed, opened as a new pattern is: no file,
+    // and no recovery copy until it changes (NC3; TP18 b).
+    openProposedPattern: (_name, id) => {
+      opens += 1;
+      return replacing(async () => {
+        await recovery.giveUp();
+        recovery.unplaced();
+        opening += 1;
+        return answered<OpenResult>(core.openProposedPattern(id));
+      });
+    },
     rejectProposal: async (id, by, note, at) => answered<ReviewResult>(core.rejectProposal(id, by ?? undefined, note ?? undefined, at)),
     remakeProposal: async (id, at) => answered<ReviewResult>(core.remakeProposal(id, at)),
     removeProposal: async (id, at) => answered<EditResult>(core.removeProposal(id, at)),

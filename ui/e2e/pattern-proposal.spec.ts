@@ -1,0 +1,106 @@
+// A new pattern an agent proposed (TP18 b; pattern templates plan, T8):
+// the Review tab names it by what its file says of itself; accepted there,
+// the case does not change, and once the case and its review are answered
+// for, the pattern opens as a new pattern, not saved, in the pattern
+// editor. The proposal comes from a review report of version 6, made here
+// from chain.review.json's case and pattern-use.sacm.xmi's text.
+
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const SAMPLE = 'prechecks.sacm.xmi';
+const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf-8');
+const PATTERN = read('../../testdata/sacm/pattern-use.sacm.xmi');
+
+/** chain.review.json's report of the same case, holding one proposal: a new pattern. */
+function report(): string {
+  const chain = JSON.parse(read('./fixtures/chain.review.json')) as Record<string, unknown>;
+  return JSON.stringify({
+    ...chain,
+    version: 6,
+    proposals: [
+      {
+        id: 'P1',
+        answers: null,
+        by: null,
+        madeAt: 1764000000000.0,
+        editedAt: null,
+        status: { state: 'open' },
+        against: null,
+        commands: [],
+        client: 'Claude Code',
+        pattern: PATTERN,
+      },
+    ],
+  });
+}
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const panel = (page: Page) => page.getByTestId('review-panel');
+const row = (page: Page) => panel(page).getByRole('listbox', { name: /^(Review|レビュー)/ }).getByRole('option', { name: /^P1 ·/ });
+
+/** The question asked before the case closes, its review not saved. */
+const asked = (page: Page) => page.getByRole('alertdialog', { name: 'Save the review first?' });
+async function discard(page: Page) {
+  await asked(page).getByRole('button', { name: 'Close without saving the review' }).click();
+}
+
+async function opened(page: Page, query = '&lang=en') {
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.addInitScript(() =>
+    localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 26 } })),
+  );
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report()) });
+  const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
+  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await expect(panel(page)).toBeVisible();
+  await expect(row(page)).toHaveCount(1);
+}
+
+test('accepted in the Review tab, a new pattern opens as a new pattern, not saved', async ({ page }) => {
+  await opened(page);
+  await expect(row(page)).toContainText('New pattern: Argument over each command');
+  await row(page).click();
+  // Named by what its file says of itself, in place of changes.
+  const detail = page.getByTestId('review-proposal-pattern');
+  await expect(detail.getByRole('heading')).toHaveText('New pattern');
+  await expect(detail).toContainText('Argument over each command');
+  await expect(detail).toContainText('argument-over-each-command, version 1.1');
+  await expect(detail).toContainText('Argue that each command of a shell is safe by one branch per command.');
+  // Nothing to preview: it changes nothing in the case.
+  await expect(page.getByTestId('review-proposal-preview')).toHaveCount(0);
+  await page.getByTestId('review-proposal-accept').click();
+  await expect(page.getByTestId('proposal-accept-pattern')).toHaveText(
+    'The case does not change: the pattern opens as a new pattern, which you save where you choose.',
+  );
+  await page.getByTestId('proposal-accept-confirm').click();
+  // The review changed: asked about before the case closes.
+  await discard(page);
+  // Not saved: the title says so, as for any change not saved.
+  await expect(page).toHaveTitle('● Argument over each command.sacm – Pattern – Assurance Forge', { timeout: 15_000 });
+  await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern argument-over-each-command 1.1');
+  await expect(page.getByTestId('modified')).toHaveCount(1);
+  const state = await hook(page);
+  expect(state.diagram?.diagram.nodes.length ?? 0).toBeGreaterThan(3);
+});
+
+test('accepted and not opened, it stays accepted, and the Review tab opens it', async ({ page }) => {
+  await opened(page);
+  await row(page).click();
+  await page.getByTestId('review-proposal-accept').click();
+  await page.getByTestId('proposal-accept-confirm').click();
+  // The user keeps the case: the proposal is accepted, the case open.
+  await expect(asked(page)).toBeVisible();
+  await asked(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(asked(page)).toBeHidden();
+  await expect(page).toHaveTitle(/prechecks/);
+  // Still chosen, done: opened from the Review tab, not accepted again.
+  await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
+  await page.getByTestId('review-proposal-open-pattern').click();
+  await discard(page);
+  await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern argument-over-each-command 1.1', { timeout: 15_000 });
+  await expect(page.getByTestId('modified')).toHaveCount(1);
+});

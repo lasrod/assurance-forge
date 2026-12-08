@@ -509,6 +509,10 @@ pub enum Refusal {
     /// another file, or content libSACM keeps without reading it, which its
     /// removal would lose unseen, as W59 refuses for a module (W82).
     PatternHoldsUnread,
+    /// AF-EDIT-109: a use names no pattern, or names two: a pattern file's
+    /// text and a copy in the case; or the copy it names is no pattern
+    /// package of the case (T8; TP15).
+    PatternSourceUnknown,
     /// AF-EDIT-012: an identifier cannot be empty.
     IdentifierEmpty,
     /// AF-EDIT-013: another element of the node's module has the
@@ -620,6 +624,7 @@ impl Refusal {
             Refusal::PatternInUse => "AF-EDIT-106",
             Refusal::NotAPatternPackage => "AF-EDIT-107",
             Refusal::PatternHoldsUnread => "AF-EDIT-108",
+            Refusal::PatternSourceUnknown => "AF-EDIT-109",
             Refusal::IdentifierEmpty => "AF-EDIT-012",
             Refusal::IdentifierTaken => "AF-EDIT-013",
             Refusal::TextIsExpression => "AF-EDIT-014",

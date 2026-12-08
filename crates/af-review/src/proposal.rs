@@ -72,6 +72,12 @@ pub const PROPOSAL_AFTER_GONE: &str = "AF-REVIEW-033";
 /// stale until made again on that one as it is now. The proposal, and the
 /// one it is after.
 pub const PROPOSAL_AFTER_EDITED: &str = "AF-REVIEW-034";
+/// The proposal is a new pattern (TP18 b; pattern templates plan, T8): it
+/// changes nothing in the case, so it is not shown on it, accepted into it,
+/// or built on; accepted, the application opens it as a new pattern. A
+/// proposal of commands named where a new pattern's is wanted is refused so
+/// too. The proposal is the argument.
+pub const PROPOSAL_PATTERN: &str = "AF-REVIEW-041";
 
 /// Whether a proposal is open, accepted or rejected (PP1). Flattened into
 /// the proposal, whose own `by` is who made it: who decided is written as
@@ -173,6 +179,13 @@ pub struct Proposal {
     /// makes them all against one copy (AU2).
     #[serde(skip)]
     pub(crate) against: Option<Arc<Document>>,
+    /// A new pattern's file text (TP18 b; T8): the proposal is a pattern of
+    /// its own, not a change of the case, and has no commands. It is never
+    /// stale, as nothing in the case is under it; accepted
+    /// ([`Review::accept_pattern`]), the application opens the text as a
+    /// new pattern with no file, which the user saves where they choose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
 }
 
 impl Proposal {
@@ -201,7 +214,13 @@ impl Proposal {
             held: None,
             after: None,
             against: None,
+            pattern: None,
         }
+    }
+
+    /// Whether it is a new pattern (TP18 b), not a change of the case.
+    pub fn is_pattern(&self) -> bool {
+        self.pattern.is_some()
     }
 }
 
@@ -299,6 +318,11 @@ impl Review {
         proposal: &Proposal,
         is_case: &dyn Fn(&Option<Arc<Document>>) -> bool,
     ) -> ProposalState {
+        // A new pattern changes nothing in the case: no change of it makes
+        // the pattern stale (TP18 b).
+        if proposal.is_pattern() {
+            return ProposalState::Current;
+        }
         // Walked up, never more steps than there are proposals: a review
         // read in is checked to have none built on itself, but a loop is
         // never followed.
@@ -470,6 +494,7 @@ impl Review {
             held: None,
             after: None,
             against: Some(Arc::new(case.clone())),
+            pattern: None,
         });
         self.open = Some(id);
         self.started = true;
@@ -636,6 +661,9 @@ impl Review {
                 .proposal(after)
                 .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![after.to_owned()]))?;
             undecided(proposal)?;
+            if proposal.is_pattern() {
+                return Err(Refusal::new(PROPOSAL_PATTERN, vec![after.to_owned()]));
+            }
             if self.proposal_state(proposal, case) == ProposalState::Stale {
                 return Err(Refusal::new(PROPOSAL_STALE, vec![after.to_owned()]));
             }
@@ -655,9 +683,90 @@ impl Review {
             held: None,
             after: after.map(str::to_owned),
             against: Some(Arc::new(case.clone())),
+            pattern: None,
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
+    }
+
+    /// Files a new pattern as a proposal (TP18 b; T8): `text`, a pattern
+    /// file's text, which the caller has read as one, answering the finding
+    /// `answers` if given, by `by` and stamped with `client`. It holds no
+    /// command and is made against no case: nothing in the case changes
+    /// when it is accepted, and no change of the case makes it stale.
+    ///
+    /// # Errors
+    ///
+    /// [`FINDING_UNKNOWN`] for a finding the review has not.
+    pub fn propose_pattern(
+        &mut self,
+        text: &str,
+        answers: Option<&str>,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Proposal, Refusal> {
+        self.answerable(answers)?;
+        self.last_proposal = self.last_proposal.saturating_add(1);
+        self.proposals.push(Proposal {
+            id: format!("P{}", self.last_proposal),
+            answers: answers.map(str::to_owned),
+            steps: Vec::new(),
+            by: crate::text(by),
+            made_at: at,
+            edited_at: None,
+            status: ProposalStatus::Open,
+            client: crate::text(client),
+            current: false,
+            renamed: Vec::new(),
+            held: None,
+            after: None,
+            against: None,
+            pattern: Some(text.to_owned()),
+        });
+        self.revision += 1;
+        Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
+    }
+
+    /// Accepts the new pattern `id` (TP18 b; T8), by `by` at `at`: it is
+    /// recorded accepted, the case unchanged, and its file text given, for
+    /// the application to open as a new pattern. With `resolve`, the
+    /// finding it answers is resolved by `by` with that note.
+    ///
+    /// # Errors
+    ///
+    /// [`PROPOSAL_UNKNOWN`]; [`PROPOSAL_DECIDED`] for one accepted or
+    /// rejected; [`PROPOSAL_PATTERN`] for a proposal of commands, which
+    /// [`Review::accept`] takes; [`PROPOSAL_OPEN`] while one is open.
+    pub fn accept_pattern(
+        &mut self,
+        id: &str,
+        resolve: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<String, Refusal> {
+        self.not_proposing(PROPOSAL_OPEN)?;
+        let index = self.proposal_index(id)?;
+        let proposal = &self.proposals[index];
+        undecided(proposal)?;
+        let Some(text) = proposal.pattern.clone() else {
+            return Err(Refusal::new(PROPOSAL_PATTERN, vec![id.to_owned()]));
+        };
+        let answers = proposal.answers.clone();
+        self.proposals[index].status = ProposalStatus::Accepted {
+            at,
+            by: crate::text(by),
+            revision: None,
+        };
+        self.revision += 1;
+        if let (Some(note), Some(answers)) = (resolve, answers)
+            && self
+                .finding(&answers)
+                .is_some_and(|finding| finding.status == crate::Status::Open)
+        {
+            self.resolve(&answers, by, Some(note), at)?;
+        }
+        Ok(text)
     }
 
     /// Refused with [`FINDING_UNKNOWN`] when `answers` names a finding the
@@ -689,6 +798,9 @@ impl Review {
         let index = self.proposal_index(id)?;
         let proposal = &self.proposals[index];
         undecided(proposal)?;
+        if proposal.is_pattern() {
+            return Err(Refusal::new(PROPOSAL_PATTERN, vec![id.to_owned()]));
+        }
         if self.proposal_state(proposal, case) == ProposalState::Stale {
             return Err(Refusal::new(PROPOSAL_STALE, vec![id.to_owned()]));
         }
@@ -804,6 +916,9 @@ impl Review {
         let index = self.proposal_index(id)?;
         let proposal = &self.proposals[index];
         undecided(proposal)?;
+        if proposal.is_pattern() {
+            return Err(Refusal::new(PROPOSAL_PATTERN, vec![id.to_owned()]));
+        }
         if let Some(after) = &proposal.after {
             return Err(Refusal::new(
                 PROPOSAL_AFTER,
@@ -962,6 +1077,9 @@ impl Review {
                 .proposal(id)
                 .ok_or_else(|| Refusal::new(PROPOSAL_UNKNOWN, vec![id.clone()]))?;
             undecided(proposal)?;
+            if proposal.is_pattern() {
+                return Err(Refusal::new(PROPOSAL_PATTERN, vec![id.clone()]));
+            }
             let expected = index.checked_sub(1).map(|before| &ids[before]);
             if proposal.after.as_ref() != expected || chain.get(index) != Some(id) {
                 let mut arguments = vec![id.clone()];
@@ -1301,7 +1419,9 @@ impl Review {
         self.proposals = std::mem::take(&mut kept.proposals);
         let shared = Arc::new(case.clone());
         for proposal in &mut self.proposals {
-            proposal.against = proposal.current.then(|| Arc::clone(&shared));
+            // A new pattern is made against no case (TP18 b).
+            proposal.against =
+                (proposal.current && !proposal.is_pattern()).then(|| Arc::clone(&shared));
             proposal.current = false;
         }
         self.open = None;
@@ -1878,6 +1998,9 @@ impl Review {
     /// [`Review::judged_state`] with no case to judge on: from what the
     /// proposal and those it is built on hold.
     fn state_by_itself(&self, proposal: &Proposal) -> ProposalState {
+        if proposal.is_pattern() {
+            return ProposalState::Current;
+        }
         let mut at = proposal;
         for _ in 0..=self.proposals.len() {
             let Some(against) = at.against.as_ref() else {

@@ -56,6 +56,8 @@ export interface ProposalActions {
   remake: (id: string) => Promise<string | null>;
   /** The open one too: it is closed first (PP8). */
   remove: (id: string) => Promise<string | null>;
+  /** Opens the new pattern an accepted proposal holds (TP18 b), asking first about the case open. */
+  openPattern: (id: string) => void;
 }
 
 /** What the tab can do to a finding; each answers why not, in words, or null. */
@@ -173,7 +175,7 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
 }
 
 /** A proposal that can be shown on the diagram: one that waits and applies to the case as it is (PP3). */
-export const previewable = (proposal: ReviewProposal) => proposal.status.status === 'open' && proposal.state === 'current';
+export const previewable = (proposal: ReviewProposal) => proposal.status.status === 'open' && proposal.state === 'current' && proposal.pattern === null;
 
 /**
  * What choosing the item `key` does to the diagram (RT9): a proposal that
@@ -190,7 +192,7 @@ export function diagramFor(key: string, review: Review | null, asking = false): 
 }
 
 /** What the bar offers for a proposal (RT9). */
-export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 'remove';
+export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 'remove' | 'openPattern';
 
 /**
  * What the bar offers for the proposal chosen, the one previewed or, while
@@ -201,6 +203,13 @@ export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 're
  */
 export function proposalOffers(proposal: ReviewProposal, open: string | null): ProposalOffer[] {
   if (open !== null && proposal.id !== open) return [];
+  // A new pattern (TP18 b): accepted, it opens as a new pattern, and once
+  // accepted it may be opened again; it is never stale.
+  if (proposal.pattern) {
+    const status = proposal.status.status;
+    if (status === 'accepted') return ['openPattern'];
+    return status === 'open' ? ['accept', 'reject', 'remove'] : ['remove'];
+  }
   const waiting = proposal.status.status === 'open';
   const current = waiting && (proposal.id === open || proposal.state === 'current');
   const offers: ProposalOffer[] = [];
@@ -541,7 +550,7 @@ export function ReviewPanel({
     const offers = proposalOffers(chosenProposal, open);
     if (offers.length === 0) return null;
     const { id, after } = chosenProposal;
-    const nothing = chosenProposal.changes.length === 0;
+    const nothing = chosenProposal.changes.length === 0 && chosenProposal.pattern === null;
     // Being made again on the case: what needs it made waits for it.
     const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking));
     return (
@@ -557,6 +566,11 @@ export function ReviewPanel({
             onClick={() => !waits && after === null && !nothing && actions.proposals.accept(id)}
           >
             {t('proposalAccept')}
+          </Button>
+        )}
+        {offers.includes('openPattern') && (
+          <Button variant="primary" data-testid="review-proposal-open-pattern" unavailable={checking} onClick={() => !checking && actions.proposals.openPattern(id)}>
+            {t('proposalOpenPattern')}
           </Button>
         )}
         {offers.includes('acceptChain') && (
@@ -1084,8 +1098,23 @@ function ProposalDetail({
             {line}
           </p>
         ))}
-      <h4>{t('proposalChangesHeading', { count: proposal.changes.length })}</h4>
-      {proposal.changes.length === 0 ? (
+      {proposal.pattern ? (
+        // A new pattern (T8): what its file says of itself, in place of
+        // changes, of which it has none.
+        <div data-testid="review-proposal-pattern">
+          <h4>{t('proposalPatternHeading')}</h4>
+          <p>{proposal.pattern.name ?? proposal.pattern.identifier}</p>
+          {proposal.pattern.identifier && (
+            <p className="datum-meta">
+              {t('proposalPatternVersion', { identifier: proposal.pattern.identifier, version: proposal.pattern.version ?? '' })}
+            </p>
+          )}
+          {proposal.pattern.intent && <blockquote className="af-proposal-quote">{proposal.pattern.intent}</blockquote>}
+        </div>
+      ) : (
+        <h4>{t('proposalChangesHeading', { count: proposal.changes.length })}</h4>
+      )}
+      {proposal.pattern ? null : proposal.changes.length === 0 ? (
         <p className="datum-meta">{t('proposalNoChanges')}</p>
       ) : (
         <ol className="af-proposal-changes" data-testid="review-proposal-changes">

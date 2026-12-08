@@ -232,6 +232,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again.",
     ),
     (
+        "AF-REVIEW-041",
+        "The proposal (the argument) is a new pattern: it changes nothing in the case, so it is not shown on the case, accepted into it or built on (after); the user accepts it in the Review tab, which opens it as a new pattern. Or a new pattern was named where a proposal of commands is wanted.",
+    ),
+    (
         "AF-REVIEW-035",
         "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
     ),
@@ -734,7 +738,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // or an edit inside the copy a use made.
     (
         "AF-EDIT-094",
-        "The pattern text given to usePattern is not a pattern file read strictly: not every package at its top is an abstract AssuranceCasePackage.",
+        "The pattern text given (usePattern's pattern, or propose's new_pattern) is not a pattern file read strictly: not every package at its top is an abstract AssuranceCasePackage.",
     ),
     (
         "AF-EDIT-095",
@@ -784,6 +788,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-EDIT-107",
         "The element is not a pattern package of the case, the copy of a pattern a use made, which is what removePattern removes.",
+    ),
+    (
+        "AF-EDIT-109",
+        "usePattern needs one pattern: either pattern, a pattern file's whole text, or copy, the SACM id of a pattern package the case holds (as the patterns tool lists it), never both; or the copy named is no pattern package of the case.",
     ),
     (
         "AF-EDIT-108",

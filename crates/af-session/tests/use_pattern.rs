@@ -28,6 +28,7 @@ fn value(token: &str, value: &str) -> PatternValue {
 fn use_on(goal: Option<&str>, commands: &[&str]) -> Command {
     Command::UsePattern {
         pattern: pattern_text(),
+        copy: None,
         goal: goal.map(str::to_owned),
         package: None,
         values: vec![value("{list}", "the shell's command table")],
@@ -388,6 +389,7 @@ fn nested_use(goal: &str) -> Command {
     let rows = |count: usize| vec![Vec::new(); count];
     Command::UsePattern {
         pattern,
+        copy: None,
         goal: Some(goal.to_owned()),
         package: None,
         values: Vec::new(),

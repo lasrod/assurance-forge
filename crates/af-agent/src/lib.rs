@@ -233,6 +233,19 @@ pub struct ElementRequest {
     pub id: String,
 }
 
+/// `pattern`: one pattern an agent may use (TP15; pattern templates plan,
+/// T8), by one of `copy` and `path`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PatternRequest {
+    /// The SACM id of a pattern package the case open holds, as `patterns`
+    /// lists it: a pattern used in the case before.
+    pub copy: Option<String>,
+    /// A pattern file in a folder this server was allowed, by its path as
+    /// `patterns` lists it (MF3).
+    pub path: Option<String>,
+}
+
 /// `argument_tree`: the outline from a node (or the top), to a depth, paged.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -351,7 +364,8 @@ impl JsonSchema for ProposedCommand {
 
     /// The editor's commands as their Rust types describe them (DL9), less
     /// Undo, Redo, Restore and Accept, which a proposal does not hold (PP1);
-    /// every field required, as a missing one is refused; and `created`.
+    /// every field required, as a missing one is refused, but those left out
+    /// when not given ([`LEFT_OUT`]); and `created`.
     fn json_schema(generator: &mut schemars::SchemaGenerator) -> Schema {
         let mut command = schema_for!(af_session::Command).to_value();
         if let Some(Value::Object(definitions)) = command
@@ -374,11 +388,21 @@ impl JsonSchema for ProposedCommand {
                 )
             });
             for variant in variants.iter_mut() {
+                let name = variant
+                    .pointer("/properties/command/const")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned();
                 let Some(fields) = variant.get_mut("properties").and_then(Value::as_object_mut)
                 else {
                     continue;
                 };
-                let required: Vec<Value> = fields.keys().cloned().map(Value::String).collect();
+                let required: Vec<Value> = fields
+                    .keys()
+                    .filter(|field| !LEFT_OUT.contains(&(name.as_str(), field.as_str())))
+                    .cloned()
+                    .map(Value::String)
+                    .collect();
                 fields.insert(
                     "created".to_owned(),
                     serde_json::json!({
@@ -394,6 +418,11 @@ impl JsonSchema for ProposedCommand {
         Schema::try_from(command).unwrap_or_default()
     }
 }
+
+/// The fields of a command that are left out when not given, each a
+/// command's and a field's name: `usePattern` takes a pattern's file text
+/// or a copy the case holds, one or the other (T8; TP15).
+const LEFT_OUT: &[(&str, &str)] = &[("usePattern", "pattern"), ("usePattern", "copy")];
 
 /// `propose`: a group of the editor's commands, filed as a proposal for the
 /// user to accept or reject, or previewed (DL9).
@@ -419,6 +448,12 @@ pub struct ProposeRequest {
     /// the ids `review` gives it now. It is accepted with that one, as a
     /// chain, or after it; if that one is rejected, this one is stale.
     pub after: Option<String>,
+    /// A new pattern: the whole text of a pattern file, SACM 2.3 XMI whose
+    /// every root is an abstract AssuranceCasePackage (TP18 b). With it,
+    /// `commands` is empty and `after` absent: the proposal changes nothing
+    /// in the case, and accepted, the application opens the text as a new
+    /// pattern the user saves where they choose.
+    pub new_pattern: Option<String>,
 }
 
 /// `outcome`: how an ask of the application ended (DL6, DL7).
@@ -479,6 +514,12 @@ pub enum Request {
     MarkNothingFound(MarkRequest),
     CiteFinding(CiteRequest),
     Propose(ProposeRequest),
+    /// `patterns`: the patterns used in the case (TP15); af-mcp adds the
+    /// files in its folders.
+    Patterns,
+    /// `pattern`: one pattern's form; the core reads a `copy`, af-mcp a
+    /// `path`.
+    Pattern(PatternRequest),
     /// `review_request`, with what the application holds and the request
     /// the agent named (DL16, DL17).
     ReviewRequest(InApplication, WhichRequest),
@@ -926,6 +967,10 @@ pub struct Proposal {
     pub stale_reason: Option<Reason>,
     /// The proposal it is built on, if one (AU4).
     pub after: Option<String>,
+    /// For a new pattern proposed (TP18 b): what its file says of itself.
+    /// It has no commands, and is never stale.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_pattern: Option<PatternSummary>,
 }
 
 /// An element a proposal created, by its id and, for a node, identifier
@@ -1240,6 +1285,119 @@ pub struct Proposed {
     /// proposal adds that cites what is not published is listed too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unpublished: Vec<String>,
+    /// For a new pattern (`new_pattern`): what its file says of itself, as
+    /// `case_overview` says it of a pattern open. Nothing is added,
+    /// changed or removed in the case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<PatternSummary>,
+}
+
+/// A pattern an agent may use, as `patterns` lists it (TP15): its texts are
+/// the file's, data.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PatternListed {
+    /// For a pattern used in the case before: the SACM id of its copy, the
+    /// pattern package, which `pattern` and `usePattern` name as `copy`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// For a pattern file in an allowed folder: its path, which `pattern`
+    /// takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identifier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// What it is for (GSN v3 1:3.4.2), in the language read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<String>,
+}
+
+/// `patterns`: the patterns an agent may use with `usePattern` (TP15).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Patterns {
+    /// The case the copies are of; absent when no case is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<Of>,
+    /// The patterns used in the case open, each by its copy.
+    pub in_case: Vec<PatternListed>,
+    /// The pattern files in the folders this server was allowed, by path.
+    pub files: Vec<PatternListed>,
+    /// More files are there than are listed.
+    pub more: bool,
+}
+
+/// A parameter a use asks a value for (TP11): its token and what it means.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FormParameter {
+    /// The token, braces and all, such as `{command}`: a value's `token`.
+    pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<String>,
+}
+
+/// A ball a use answers (TP11; T7): by `element`, a ball's answer in
+/// `usePattern`'s `balls`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FormBall {
+    /// The SACM id of the pattern's element below the ball: the answer's
+    /// `element`.
+    pub element: String,
+    /// Its GSN identifier in the pattern.
+    pub identifier: String,
+    /// `many` (a solid ball: answered `{"ball": "many", "instances": [...]}`,
+    /// one entry per instance, each the values of `columns`) or `optional`
+    /// (a hollow ball: `{"ball": "optional", "included": true|false}`).
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statement: Option<String>,
+    /// A solid ball's label: what the count must satisfy, which the tool
+    /// does not check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// A solid ball's parameters that vary per instance: each instance's
+    /// values give these tokens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub columns: Vec<FormParameter>,
+    /// The element of the innermost ball whose branch holds this one (T7):
+    /// it is answered once per instance of each solid ball around it, each
+    /// answer naming the instance by `within`, the index of its row in each
+    /// solid ball's answer around it, outermost first; and only where each
+    /// hollow ball around it is included. Absent for a ball no ball holds,
+    /// answered once with no `within`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
+}
+
+/// `pattern`: what a use of one pattern asks (TP11), in the pattern's
+/// order from its top, and what its file says of itself; for a file, its
+/// text, which `usePattern` carries as `pattern`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PatternRead {
+    /// For a copy: the case it is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<Of>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    pub pattern: PatternSummary,
+    /// The SACM id of the pattern's top Goal, and its statement, tokens and
+    /// all: what the Goal a use is made on stands for, and takes with
+    /// `takeStatement`.
+    pub top: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_statement: Option<String>,
+    /// The parameters asked once: `usePattern`'s `values`.
+    pub values: Vec<FormParameter>,
+    /// The balls: `usePattern`'s `balls`.
+    pub balls: Vec<FormBall>,
+    /// For a file: its whole text, `usePattern`'s `pattern`. A copy is
+    /// named by `copy` instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// `outcome`: the ask, and how it ended: `waiting` while the user has not
@@ -1306,6 +1464,8 @@ pub enum Answer {
     Filed(Filed),
     Proposed(Proposed),
     ReviewRequested(ReviewRequested),
+    Patterns(Patterns),
+    Pattern(Box<PatternRead>),
 }
 
 impl Answer {
@@ -1322,6 +1482,8 @@ impl Answer {
             Answer::Filed(answer) => serde_json::to_value(answer),
             Answer::Proposed(answer) => serde_json::to_value(answer),
             Answer::ReviewRequested(answer) => serde_json::to_value(answer),
+            Answer::Patterns(answer) => serde_json::to_value(answer),
+            Answer::Pattern(answer) => serde_json::to_value(answer),
         };
         value.unwrap_or(Value::Null)
     }
@@ -1403,6 +1565,20 @@ pub const TOOLS: &[Tool] = &[
         ProblemsRequest,
         Problems,
         "The case's problems, by severity and source, paged."
+    ),
+    tool!(
+        "patterns",
+        true,
+        Nothing,
+        Patterns,
+        "The GSN patterns you may use with propose's usePattern: those used in the case open, each by copy (the SACM id of its pattern package), and the pattern files in the folders this server was allowed, by path. Each with its name, identifier, version and intent."
+    ),
+    tool!(
+        "pattern",
+        true,
+        PatternRequest,
+        PatternRead,
+        "One pattern, by copy or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within). For a file, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
     ),
     tool!(
         "review",
@@ -1635,6 +1811,8 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "file_finding" => Call::Ask(Request::FileFinding(read(given)?)),
         "mark_nothing_found" => Call::Ask(Request::MarkNothingFound(read(given)?)),
         "cite_finding" => Call::Ask(Request::CiteFinding(read(given)?)),
+        "patterns" => read::<Nothing>(given).map(|_| Call::Ask(Request::Patterns))?,
+        "pattern" => Call::Ask(Request::Pattern(read(given)?)),
         _ => return Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()])),
     })
 }

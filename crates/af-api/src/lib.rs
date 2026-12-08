@@ -33,7 +33,10 @@
 
 pub mod agents;
 pub mod contract;
-pub use agent::{Context as AgentContext, resource as agent_resource};
+pub use agent::{
+    Context as AgentContext, pattern_file_read as agent_pattern_file,
+    pattern_listed as agent_pattern_listed, resource as agent_resource,
+};
 
 use af_gsn::commands::{self, Challenged, Target};
 use af_gsn::view::{self, View};
@@ -536,6 +539,95 @@ impl Core {
                 })
             }
         }
+    }
+
+    /// Opens the new pattern the accepted proposal `id` holds (TP18 b;
+    /// pattern templates plan, T8): its file text read as a file is opened,
+    /// in place of the case open, with no file. Its changes are not saved:
+    /// closing it, or opening another, asks first, and the shell's Save is
+    /// Save As…, where the user chooses where it goes. Refused, with nothing
+    /// open after, as a refused file leaves it, with `AF-REVIEW-041` for no
+    /// such proposal or one not an accepted new pattern, and `AF-EDIT-094`
+    /// for a text that is no pattern file.
+    pub fn open_proposed_pattern(&mut self, id: &str) -> OpenResult {
+        let text = self
+            .open
+            .as_ref()
+            .and_then(|open| open.review.proposal(id))
+            .filter(|proposal| {
+                matches!(proposal.status, af_review::ProposalStatus::Accepted { .. })
+            })
+            .and_then(|proposal| proposal.pattern.clone());
+        let refused_with = |core: &mut Self, code: &str| {
+            core.close();
+            OpenResult::Refused(Refusal {
+                code: code.to_owned(),
+                template: String::new(),
+                arguments: vec![MessageArgument {
+                    name: "proposal".to_owned(),
+                    value: ArgumentValue::Text(id.to_owned()),
+                }],
+                line: None,
+                column: None,
+            })
+        };
+        let Some(text) = text else {
+            return refused_with(self, af_review::PROPOSAL_PATTERN);
+        };
+        let opened = self.open(text.as_bytes());
+        if !matches!(
+            opened,
+            OpenResult::Opened {
+                pattern: Some(_),
+                ..
+            }
+        ) {
+            return refused_with(self, commands::Refusal::NotAPattern.code());
+        }
+        if let Some(open) = self.open.as_mut() {
+            open.session.mark_unsaved();
+        }
+        opened
+    }
+
+    /// Accepts the new pattern proposal `id` (TP18 b; T8): it is recorded
+    /// accepted, the case unchanged, and with `resolve`, the finding it
+    /// answers resolved by `by` with that note. The interface then opens
+    /// it with [`Core::open_proposed_pattern`], once the user has answered
+    /// for the case open. `AF-REVIEW-041` for a proposal of commands, which
+    /// [`Core::accept_proposal`] takes, and `AF-EDIT-094` for a text that is
+    /// no pattern file.
+    pub fn accept_pattern_proposal(
+        &mut self,
+        id: &str,
+        resolve: Option<&str>,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        let readable = self
+            .open
+            .as_ref()
+            .and_then(|open| open.review.proposal(id))
+            .and_then(|proposal| proposal.pattern.as_deref())
+            .is_none_or(|text| {
+                use sacm::xmi::{self, Mode, ReadOptions};
+                xmi::read(
+                    text.as_bytes(),
+                    &ReadOptions::default().with_mode(Mode::Strict),
+                )
+                .is_ok_and(|read| af_gsn::pattern::is_pattern(read.document()))
+            });
+        if !readable {
+            return contract::ReviewResult::Refused {
+                code: commands::Refusal::NotAPattern.code().to_owned(),
+                arguments: vec![id.to_owned()],
+            };
+        }
+        self.reviewed(|review, _| {
+            review
+                .accept_pattern(id, resolve, by, at)
+                .map(|_| Some(id.to_owned()))
+        })
     }
 
     /// Whether the open document is a pattern file (TP2): the pattern
@@ -2123,6 +2215,7 @@ impl Core {
         let (document, used) = match open.session.preview_pattern(
             &open.view,
             text,
+            None,
             ask.goal.as_deref(),
             open.package.as_deref(),
             &values,
@@ -2207,6 +2300,7 @@ impl Core {
         match open.session.use_pattern(
             &open.view,
             text,
+            None,
             ask.goal.as_deref(),
             home.as_deref(),
             &values,
@@ -3587,6 +3681,7 @@ impl Core {
                         &documents_of(proposal),
                     );
                     made.checking = checking;
+                    made.pattern = convert::proposed_pattern(proposal, &self.language);
                     // Why, only while it is stale: one held so and undone
                     // back is current, and keeps its reason unshown (AU2).
                     let held = if checking {
