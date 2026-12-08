@@ -252,4 +252,17 @@ undeveloped. SACM 2.4 beta 1 moves defeat to a flag of its own.
       declaration it replaced, which the plan does not settle: proposed,
       not decided.
 - [ ] **G7.** The warning of DF6 in the problem list, with its requirement.
-- [ ] **G8.** What an agent and review see (DF10).
+- [x] **G8.** What an agent and review see (DF10).
+      Built 9 December 2026. af-mcp's `element` says `defeated` of the
+      node, of each line and of every node it names; `argument_tree`'s rows
+      say it of their node and, as `line_defeated`, of the line into them;
+      `review_request` marks a requested node that is defeated. A defeated
+      node keeps its profile and is reviewed: its packet says so beside the
+      node, and its lists mark a defeated element and a defeated line, the
+      evidence path going through no defeated line, as EV.1 does not (V34,
+      proposed). The claims register (Claims and evidence) says and marks
+      whether a pairing's relationship and its claim are defeated (V5). The
+      Argument Navigator, and the interactive page's, mark a defeated node
+      with the cross and say "defeated" to a screen reader, in English and
+      Japanese. No new code. Mark Defeated and Clear Defeat reached
+      `propose` with G6.
