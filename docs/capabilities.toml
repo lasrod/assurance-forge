@@ -1210,6 +1210,26 @@ tests = [
 docs = ["docs/roadmap/pattern-templates.md", "docs/standards/sacm-gsn-mapping.md"]
 
 [[capability]]
+id = "AF-PAT-106"
+title = "Patterns for agents"
+description = "An agent lists and reads the patterns used in the case and the pattern files in the folders it is allowed, proposes a use of one by its file or its copy, and proposes a whole new pattern, which accepted in the Review tab opens as a new pattern not saved; no pattern file is written for it."
+status = "available"
+milestone = "later"
+tests = [
+  "crates/af-mcp/tests/stdio.rs::an_agent_reads_the_pattern_files_allowed_it",
+  "crates/af-mcp/tests/stdio.rs::with_the_application_open_an_agent_proposes_a_use_then_another_by_its_copy",
+  "crates/af-mcp/tests/stdio.rs::with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one",
+  "crates/af-gsn/tests/use_pattern.rs::a_copy_is_taken_out_as_the_pattern_it_is",
+  "crates/af-api/tests/new_pattern.rs::a_new_pattern_is_filed_named_by_what_its_file_says_and_changes_nothing",
+  "crates/af-api/tests/new_pattern.rs::accepted_apart_it_opens_as_a_new_pattern_not_saved",
+  "crates/af-api/tests/new_pattern.rs::the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_with_one",
+  "crates/af-api/tests/new_pattern.rs::the_recovery_copy_keeps_a_new_pattern_in_version_9",
+  "ui/e2e/pattern-proposal.spec.ts::accepted in the Review tab, a new pattern opens as a new pattern, not saved",
+  "ui/e2e/pattern-proposal.spec.ts::accepted and not opened, it stays accepted, and the Review tab opens it",
+]
+docs = ["docs/roadmap/pattern-templates.md"]
+
+[[capability]]
 id = "AF-PAT-008"
 title = "Choice"
 description = "GSN's choice, with its \"m of n\", is drawn and made in patterns."

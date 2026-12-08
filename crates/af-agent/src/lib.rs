@@ -1674,6 +1674,8 @@ Assurance Forge. Then, for each node of the request (or the selected node) that 
 review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. \
 To build part of an argument on a proposal not yet accepted, as evidence under a goal you proposed, \
 call propose with after naming it. \
+To use a pattern, read it with patterns and pattern, then propose usePattern with its text or its copy; \
+to make a new pattern, propose new_pattern with its whole file text, which the user opens and saves. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. \
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it.";

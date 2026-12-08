@@ -113,7 +113,7 @@ fn a_new_pattern_is_filed_named_by_what_its_file_says_and_changes_nothing() {
     ));
     let review = core.review().expect("a review");
     assert_eq!(
-        serde_json::to_value(&review.proposals[0].state).ok(),
+        serde_json::to_value(review.proposals[0].state).ok(),
         Some(serde_json::json!("current"))
     );
     // A case is no new pattern, and commands are not carried beside one.

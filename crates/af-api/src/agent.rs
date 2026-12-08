@@ -1716,13 +1716,17 @@ impl Core {
         enum Item {
             Finding(Box<Finding>),
             Mark(Mark),
-            Proposal(Proposal),
+            Proposal(Box<Proposal>),
         }
         let items: Vec<Item> = findings
             .into_iter()
             .map(|finding| Item::Finding(Box::new(finding)))
             .chain(marks.into_iter().map(Item::Mark))
-            .chain(proposals.into_iter().map(Item::Proposal))
+            .chain(
+                proposals
+                    .into_iter()
+                    .map(|proposal| Item::Proposal(Box::new(proposal))),
+            )
             .collect();
         // The review moves as findings are filed: its cursor is of the
         // review's revision too, so a page after a filing is read again.
@@ -1748,7 +1752,7 @@ impl Core {
             match item {
                 Item::Finding(finding) => answer.findings.push(*finding),
                 Item::Mark(mark) => answer.marks.push(mark),
-                Item::Proposal(proposal) => answer.proposals.push(proposal),
+                Item::Proposal(proposal) => answer.proposals.push(*proposal),
             }
         }
         Ok(answer)
