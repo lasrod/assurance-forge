@@ -1,0 +1,93 @@
+// What a reader of the outline and the registers sees of defeat (DF10; G8 of
+// the challenges plan): the Argument Navigator marks a defeated node with
+// GSN's cross and says "defeated" to a screen reader, in English and
+// Japanese; the Claims and evidence tab marks a defeated relationship and a
+// defeated claim. Screenshots for the pull request go to
+// test-results/defeat-g8/, which is not committed.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'defeat.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const revision = async (page: Page) => (await hook(page))?.revision;
+const navigator = (page: Page, name = 'Argument Navigator') => page.getByRole('tree', { name });
+
+async function opened(page: Page, query: string) {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await expect.poll(() => revision(page)).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+}
+
+test('the Argument Navigator marks a defeated node and names it defeated', async ({ page, browserName }) => {
+  await opened(page, '&theme=light&lang=en');
+  const tree = navigator(page);
+  await expect(tree).toBeVisible();
+  // Defeated: goals (G2 to G5), an assumption (A1) and a justification
+  // (J1); and the second module's away goals and away assumption, which show
+  // the defeat of what they cite (DF7): two rows each.
+  for (const [name, identifier, rows] of [
+    ['ServiceBrakeSafe', 'G2', 2],
+    ['ParkingBrakeSafe', 'G3', 2],
+    ['DriversAttentive', 'A1', 2],
+    ['FunctionsComplete', 'J1', 1],
+    ['EmergencyBrakeSafe', 'G4', 1],
+    ['HillHoldSafe', 'G5', 1],
+  ] as const) {
+    const row = tree.getByRole('treeitem', { name: `${name} (defeated) ${identifier}`, exact: true });
+    await expect(row, name).toHaveCount(rows);
+    for (let at = 0; at < rows; at += 1) {
+      await expect(row.nth(at).locator('[data-defeated] .af-tree-defeated-mark svg').first(), name).toBeVisible();
+    }
+  }
+  // Not defeated: no mark and no word, though lines from it are (X1, I2).
+  await expect(tree.getByRole('treeitem', { name: 'BrakingSafe G1', exact: true })).toHaveCount(1);
+  const anti = tree.getByRole('treeitem', { name: 'AbsSafe G6', exact: true });
+  await expect(anti).toHaveCount(1);
+  await expect(anti.locator('[data-defeated]').first()).not.toBeAttached();
+  // The cross is drawn, and its tooltip says it.
+  const mark = tree.getByRole('treeitem', { name: 'ServiceBrakeSafe (defeated) G2', exact: true }).first().locator('.af-tree-defeated-mark').first();
+  await expect(mark).toHaveAttribute('title', 'defeated');
+  const box = await mark.boundingBox();
+  expect(box!.width).toBeGreaterThan(6);
+
+  if (browserName === 'chromium') {
+    await tree.screenshot({ path: 'test-results/defeat-g8/navigator-light.png' });
+  }
+});
+
+test('the Navigator says defeated in Japanese, and in the dark theme', async ({ page, browserName }) => {
+  await opened(page, '&theme=dark&lang=ja');
+  const tree = navigator(page, '論証ナビゲーター');
+  await expect(tree).toBeVisible();
+  const row = tree.getByRole('treeitem', { name: 'ServiceBrakeSafe (反駁済み) G2', exact: true });
+  await expect(row).toHaveCount(2);
+  await expect(row.first().locator('.af-tree-defeated-mark').first()).toHaveAttribute('title', '反駁済み');
+  await expect(tree.getByRole('treeitem', { name: 'AbsSafe G6', exact: true })).toHaveCount(1);
+  if (browserName === 'chromium') {
+    await tree.screenshot({ path: 'test-results/defeat-g8/navigator-dark-ja.png' });
+  }
+});
+
+test('the Claims and evidence tab marks a defeated relationship and a defeated claim', async ({ page, browserName }) => {
+  await opened(page, '&theme=light&lang=en');
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Claims and evidence', exact: true }).click();
+  await page.keyboard.press('Escape');
+  const table = page.getByRole('grid', { name: 'Claims and evidence' });
+  await expect(table).toBeVisible();
+  const rows = table.locator('tbody tr[data-id]');
+  await expect(rows).toHaveCount(2);
+  // Sn1 supports G6 through E1, which is defeated; G6 is not.
+  const support = table.locator('tbody tr[data-id^="E1 "]');
+  await expect(support.getByRole('img', { name: 'Relationship defeated' })).toHaveCount(1);
+  await expect(support.getByRole('img', { name: 'Claim defeated' })).toHaveCount(0);
+  // CSn1 challenges the defeated inference I2: its claim is defeated.
+  const challenge = table.locator('tbody tr[data-id^="CH2 "]');
+  await expect(challenge.getByRole('img', { name: 'Claim defeated' })).toHaveCount(1);
+  await expect(challenge.getByRole('img', { name: 'Relationship defeated' })).toHaveCount(0);
+  if (browserName === 'chromium') {
+    await page.getByTestId('cse-panel').screenshot({ path: 'test-results/defeat-g8/claims-and-evidence.png' });
+  }
+});

@@ -671,6 +671,7 @@ impl Core {
                     .and_then(|(role, catalogue)| af_sccg::profile_of(catalogue, role))
                     .map(|profile| profile.id.clone()),
                 description,
+                defeated: node.is_some_and(|node| node.defeated),
             }
         };
         let request = held.asked.map(|asked| Requested {
@@ -1030,6 +1031,7 @@ impl Core {
             identifier: node.map(af_gsn::view::Node::shown_identifier),
             kind: node.map(|node| word(&convert::node_kind(node.kind))),
             description,
+            defeated: node.is_some_and(|node| node.defeated),
         }
     }
 
@@ -1345,6 +1347,7 @@ impl Core {
             node: self.node_ref(other),
             relationship: edge.relationship.clone(),
             multiplicity: edge.multiplicity.as_ref().map(multiplicity),
+            defeated: edge.defeated,
         };
         let above = open
             .view
@@ -1457,6 +1460,7 @@ impl Core {
             name: node.name.clone(),
             statement: node.statement.clone(),
             undeveloped: node.undeveloped,
+            defeated: node.defeated,
             supported_by_contract: node.supported_by_contract,
             uninstantiated: node.uninstantiated,
             public: node.public,
@@ -1530,6 +1534,32 @@ impl Core {
             .filter(|node| node.supported_by_contract)
             .map(|node| node.id.as_str())
             .collect();
+        // GSN's cross on the line between two nodes (DF10), either way, as
+        // the outline puts one under the other: a challenger under what it
+        // challenges.
+        let defeated_lines: HashSet<(&str, &str)> = view
+            .into_iter()
+            .flat_map(|view| &view.edges)
+            .filter(|edge| edge.defeated && !edge.to_relationship)
+            .flat_map(|edge| {
+                [
+                    (edge.from.as_str(), edge.to.as_str()),
+                    (edge.to.as_str(), edge.from.as_str()),
+                ]
+            })
+            .collect();
+        // Each row's parent in the outline: the nearest row before it a
+        // level up.
+        let mut path: Vec<&str> = Vec::new();
+        let parents: Vec<Option<&str>> = rows
+            .iter()
+            .map(|row| {
+                path.truncate(row.level.saturating_sub(1) as usize);
+                let parent = path.last().copied();
+                path.push(row.id.as_str());
+                parent
+            })
+            .collect();
         let aways: HashMap<&str, &af_gsn::view::Away> = view
             .into_iter()
             .flat_map(|view| &view.nodes)
@@ -1590,6 +1620,8 @@ impl Core {
                 text: said,
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
+                line_defeated: parents[index]
+                    .is_some_and(|parent| defeated_lines.contains(&(parent, row.id.as_str()))),
                 uninstantiated: uninstantiated.contains(row.id.as_str()),
                 supported_by_contract: by_contract.contains(row.id.as_str()),
                 public: public.contains(row.id.as_str()),

@@ -2666,7 +2666,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // The Argument Navigator: the tree the diagram is laid out from. It and the
   // canvas share one selection, so the tree is the canvas's parallel structure.
-  const argument = useMemo(() => outlineTree(outline, t('outlineReference')), [outline, t]);
+  const argument = useMemo(() => outlineTree(outline, t('outlineReference'), t('outlineDefeated')), [outline, t]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the

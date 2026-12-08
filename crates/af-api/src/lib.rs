@@ -1109,6 +1109,7 @@ impl Core {
                     name: node.name.clone(),
                     statement: node.statement.clone(),
                     reference: row.reference,
+                    defeated: node.defeated,
                 }
             })
             .collect();
@@ -3692,6 +3693,8 @@ impl Core {
                     id: away.id,
                     module: away.module_name,
                 }),
+                defeated: pairing.defeated,
+                claim_defeated: pairing.claim_defeated,
             })
             .collect();
         Some(contract::CseRegister {

@@ -16,7 +16,7 @@ use sacm::xmi::{self, Mode, ReadOptions};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
-const FIXTURES: [(&str, &str); 11] = [
+const FIXTURES: [(&str, &str); 12] = [
     ("sacm_example_core_argument.sacm.xmi", "en"),
     ("assurance-forge-example.sacm.xmi", "en"),
     ("gallery-shared-support.sacm.xmi", "en"),
@@ -28,6 +28,7 @@ const FIXTURES: [(&str, &str); 11] = [
     ("modular-references.sacm.xmi", "en"),
     ("modular-contract.sacm.xmi", "ja"),
     ("terms.sacm.xmi", "en"),
+    ("defeat.sacm.xmi", "en"),
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -396,6 +397,7 @@ fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_out
     let schema = schema();
     let mut kinds = std::collections::BTreeSet::new();
     let mut contract = 0;
+    let mut defeated = 0;
     for (file, language) in FIXTURES {
         let (engine, view, diagram) = read(&testdata(&format!("sacm/{file}")), language);
         let page = page_of(&engine, &view, &diagram, language);
@@ -439,6 +441,14 @@ fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_out
             assert_eq!(node["undeveloped"], viewed.undeveloped);
             assert_eq!(node["supportedByContract"], viewed.supported_by_contract);
             contract += usize::from(viewed.supported_by_contract);
+            // GSN's cross (DF10), written only when drawn.
+            assert_eq!(
+                node["defeated"].as_bool().unwrap_or(false),
+                viewed.defeated,
+                "{file}: {id}"
+            );
+            assert_ne!(node["defeated"], false, "{file}: {id}");
+            defeated += usize::from(viewed.defeated);
         }
         // The outline lists every node, its rows nested a level at a time.
         let rows = data["outline"]
@@ -486,6 +496,11 @@ fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_out
     assert!(
         contract >= 2,
         "the fixtures hold goals to be supported by contract"
+    );
+    // And defeated nodes, an away goal of one among them (DF7, DF10).
+    assert!(
+        defeated >= 6,
+        "the fixtures hold defeated nodes: {defeated}"
     );
 }
 

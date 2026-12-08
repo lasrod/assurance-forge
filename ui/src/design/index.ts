@@ -101,6 +101,7 @@ export {
   Plus,
   Trash2,
   TriangleAlert,
+  X,
 } from 'lucide-react';
 
 import sansRegular from '@assurance-forge/datum-fonts/measured/IBMPlexSans-Regular.ttf?url';

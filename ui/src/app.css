@@ -1463,6 +1463,14 @@
     font-style: italic;
   }
 
+  /* GSN's defeated decorator (DF10): the diagram's cross before the text,
+     in the text's colour, so the row reads as the node does. */
+  .af-tree-defeated-mark {
+    display: inline-flex;
+    vertical-align: -0.125em;
+    margin-inline-end: 0.25em;
+  }
+
   /* The status line with nothing to say. */
   .af-status-quiet {
     display: none;
@@ -1886,7 +1894,8 @@
     min-inline-size: 0;
   }
 
-  .af-evidence-counter {
+  .af-evidence-counter,
+  .af-cse-defeated {
     display: inline-flex;
     align-items: center;
     color: var(--datum-text-secondary);

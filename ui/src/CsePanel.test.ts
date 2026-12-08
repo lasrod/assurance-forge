@@ -20,6 +20,8 @@ function pairing(evidence: string, claim: string, relationship: string, fields: 
     acps: [],
     package: null,
     away: null,
+    defeated: false,
+    claimDefeated: false,
     ...fields,
   };
 }
@@ -137,5 +139,14 @@ describe('sorting the pairings (CS6)', () => {
     // Rows with no ACP go last, whichever the direction.
     const byAcps = sortedPairings(all, { column: 'acps', direction: 'descending' }, 'en', t);
     expect(byAcps.map((row) => row.evidence.identifier)).toEqual(['Sn1', 'Sn2', 'Sn4', 'CE1', 'CE2']);
+  });
+
+  it('sorts a defeated relationship after the live ones of its stance (DF10)', () => {
+    const lost = pairing('Sn0', 'G2', 'AE0', { defeated: true });
+    const live = pairing('Sn9', 'G2', 'AE9');
+    const byStance = sortedPairings([lost, live], { column: 'stance', direction: 'ascending' }, 'en', t);
+    expect(byStance.map((row) => row.evidence.identifier)).toEqual(['Sn9', 'Sn0']);
+    // The stance's words are the same: the cross says the defeat.
+    expect(stanceText(lost, t)).toBe(stanceText(live, t));
   });
 });
