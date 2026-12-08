@@ -8,7 +8,7 @@ inventories ASVS asks to be documented), then the threats of each trust
 boundary by STRIDE, then #712's ten threats, each pointing to the rows that
 answer it. It is also #712's "Security Whitepaper": one page, not two.
 
-Written on 8 December 2026 against `main` at `93e4ef2c`. It is not an
+Written on 8 December 2026 against `main` at `901dd811`. It is not an
 independent assessment. The decisions it names (MF, DL, WL, DI, RA, SD and
 the others) are recorded where they were made, chiefly in
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -232,7 +232,7 @@ is SR5's ([Gaps](#gaps), GP6).
 | FL4 | T | A save leaves half a file, or overwrites a file another program changed | Written whole or not at all, a read-only file not written (S4); never over a file changed on disk (S5) | `a_file_is_written_whole_and_nothing_is_left_beside_it`, `a_read_only_file_is_not_written`, `a_file_changed_on_disk_since_it_was_opened_is_not_overwritten`, `a_change_on_disk_of_the_same_length_is_seen_and_a_file_touched_is_not_changed`, `a_save_the_system_refuses_leaves_the_file_as_it_was` |
 | FL5 | T, R | A crash loses work, or a recovery copy of other content is restored over the case | A copy about a second behind (R2); restored as one undoable change; one whose base is not the file's is flagged (R5, R6); one that cannot be read set aside (R7) | `a_copy_of_every_sample_edited_restores_to_the_document_copied`, `a_copy_of_other_content_is_flagged_and_save_asks_where`, `an_envelope_reads_back_and_another_version_or_format_does_not`; `ui/e2e/recovery.spec.ts`, `ui/src/core/webRecovery.test.ts` |
 | FL6 | T, D | A review report from someone else carries fields that are taken for something else, or is huge | Read strictly, nothing in part (RR3); a proposal in it current only on the case of its digest (RR4) | `rr3_each_refusal_fires_and_the_report_reads_without_it`, `requests_are_read_strictly`, `rr4_what_comes_back_is_checked_against_the_case_as_it_is`. **No size cap on a report or a recovery copy: GP2** |
-| FL7 | I, E | The page has the desktop read or write a path of its choosing | The desktop's commands take no path from the page: paths come from the native dialogs, the command line, the open file, and the library's folders by id (TM2, PROPOSED; TP9) | For the library: `a_files_text_is_read_only_from_a_folder_kept`, `only_a_file_directly_in_a_folder_kept_is_held`. For the other commands, review only; the CSP (PG1) is what keeps a script out of the page |
+| FL7 | I, E | The page has the desktop read or write a path of its choosing | The desktop's commands take no path from the page: paths come from the native dialogs, the command line, the open file, and the library's folders by id (TM2, PROPOSED; TP9) | For the library: `a_files_text_is_read_only_from_a_folder_kept`, `only_a_file_directly_in_a_folder_kept_is_held`. For the other commands, review only: **GP20**. The CSP (PG1) is what keeps a script out of the page |
 
 Residual risk: the recovery copy and the review report lie beside the case,
 in plain form, as safe as its folder; a copy that could not be read is kept
@@ -242,18 +242,18 @@ until the user removes it (R7).
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|
-| PG1 | E, I, T | A case's text, or a dependency, gets script to run in the page, with its commands and its storage | No HTML from data: the diagram on a canvas, React's escaping, no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or `new Function` in `ui/src`; on the desktop a CSP of `default-src 'self'`, no `unsafe-eval`, no remote source (SD15; owasp.md V1, V3) | The **Desktop configuration** job (`.github/scripts/check_tauri_config.py`, with its own tests); **CodeQL** (`security-extended`) on TypeScript. **No check forbids an HTML or eval sink in `ui/src`: GP15. The web build has no CSP yet: GP8** |
+| PG1 | E, I, T | A case's text, or a dependency, gets script to run in the page, with its commands and its storage | No HTML from data: the diagram on a canvas, React's escaping, no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or `new Function` in `ui/src`; on the desktop a CSP of `default-src 'self'`, no `unsafe-eval`, no remote source, but `style-src 'unsafe-inline'` for React's and DATUM's element styles (SD15; owasp.md V1, V3) | The **Desktop configuration** job (`.github/scripts/check_tauri_config.py`, with its own tests); **CodeQL** (`security-extended`) on TypeScript. **No check forbids an HTML or eval sink in `ui/src`: GP15. The web build has no CSP yet: GP8**. Residual: inline styles are allowed, so text that reached a style context could restyle the page; no script runs from it |
 | PG2 | E | The page reaches more of the shell than the interface needs | Capabilities `core:default` alone, for the main window, no remote URL, no global Tauri object, no asset protocol (SD15) | The **Desktop configuration** job |
 | PG3 | D | A command that panics or runs long freezes the window, or a core that trapped answers wrongly | The page's commands on a thread of their own, in order; a panic refused and the thread goes on (RS4, P4); in the browser, a core that trapped refuses every call after with `core-poisoned` (P4) | `an_unknown_command_and_a_panic_are_refused_and_the_thread_goes_on`, `a_long_call_holds_neither_the_thread_it_came_on_nor_close_heard`, `commands_are_answered_in_the_order_they_arrived`; `ui/src/core/wasmWorker.test.ts` ('tells the page at once when a call traps, and refuses every call after as poisoned') |
 | PG4 | E, T | A release build loads the development URL, or opens devtools; the CSP lacks `form-action`, `base-uri`, `frame-ancestors` | A release without `custom-protocol` fails to compile; devtools off checked once; the three directives added (SD15) | **Not built: GP7** (SR6) |
-| PG5 | T | A test-only switch (`?agents=fake`, `?agentsPort=`) acts in the released page | Read only when the build's mode is `e2e` (owasp.md V13) | Review only. **No check of `ui/dist`: GP15** |
+| PG5 | T | A test-only switch (`?agents=fake`, `?agentsPort=`) acts in the released page | Read only when the build's mode is `e2e` (TM3, PROPOSED; owasp.md V13) | Review only. **No check of `ui/dist`: GP15** |
 
 ### B3. The system WebView and the native boundary
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|
 | NB1 | E, T | A vulnerability in the system WebView or in Tauri's native code reached by the page | The WebView is the platform's, updated by it (WebView2 is evergreen; WebKitGTK and WKWebView come with the system); Tauri and its crates pinned in `Cargo.lock` and checked (SD6, SD22) | **cargo-deny** (vulnerabilities in any crate; unmaintained and unsound only for direct dependencies, `deny.toml`) and **osv-scanner** jobs |
-| NB2 | E, T | Memory unsafety in first-party code | `unsafe_code = "forbid"` in every crate (workspace lints) | The compiler, in the **Rust** job |
+| NB2 | E, T | Memory unsafety in first-party code | `unsafe_code = "forbid"` in every crate (workspace lints; TM3, PROPOSED) | The compiler, in the **Rust** job |
 | NB3 | E, T | Memory unsafety in a dependency's `unsafe` code that reads untrusted input (libSACM's reader, the shaper) | Fuzzing under AddressSanitizer (SD12) | **Not built: GP9** (SR9) |
 | NB4 | T | `glib` 0.18's unsoundness reached through Tauri's GTK 3 on Linux | Reach checked in Tauri's, wry's and tao's sources, then accepted in the release statement (SD9) | **osv-scanner**, with the exception dated (SD7); cargo-deny does not flag it, as it reports unsound crates of the workspace's direct dependencies only. Accepted at SR15 (GP14) |
 
@@ -313,7 +313,7 @@ purpose and its test seen to fail. In short:
 | WB6 | I, E | A paired agent reads or changes the case without the user's leave | The desktop's grants, in the page's worker (DL6, DL7, DL9, WL1) | `the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing` |
 | WB7 | T | A change is made twice when the connection drops | A read sent again within 4 s; a change never (WL8) | `a_read_the_connection_closed_during_goes_on_once_the_page_dials_again`, `a_change_the_connection_closed_during_is_never_sent_again` |
 | WB8 | D | Connections held open or messages made huge | 4 handshakes at once, 5 s each, messages at most 16 MiB, a page silent 45 s dropped (WL8, WL12) | `a_connection_that_never_finishes_its_handshake_is_shut_in_time` (the 5 s). **The other three limits are constants, not held by a test: GP18** (SR5) |
-| WB9 | I | The traffic is read on the way | It does not leave the computer; the code is never sent | **`ws://`, not `wss://`: ASVS V4.4.1, a recorded gap (GP13)** |
+| WB9 | I | The traffic is read on the way | It does not leave the computer: the page dials only `ws://127.0.0.1` (WL2); the code is never sent over it (WL5) | **`ws://`, not `wss://`: ASVS V4.4.1, a recorded gap (GP13)** |
 
 Residual risk: the web link is in 1.0 only if its plan is decided by
 mid-January 2027 (SD20); WL3, WL4, WL5, WL7 and WL10 are proposed and wait
@@ -363,7 +363,7 @@ by design (RA3, MF8); whoever is given it reads them.
 
 | | STRIDE | Threat | Mitigation | Held by |
 |---|---|---|---|---|
-| DE1 | T, E | A vulnerable, unmaintained or substituted crate | `Cargo.lock` committed, and cargo-deny run `--locked`, so a lock out of date with the manifests fails it; crates from crates.io alone; advisories and licences checked; each exception with a reason and a date (SD6, SD7, SD22). `chrono` kept out of every build by a check (SD8): SR1's, not yet on `main` (#899); until then its exception names no issue | **cargo-deny** (`deny.toml`), **osv-scanner** (`osv-scanner.toml`), both required on `main`; Dependabot for Cargo |
+| DE1 | T, E | A vulnerable, unmaintained or substituted crate | `Cargo.lock` committed, and cargo-deny run `--locked`, so a lock out of date with the manifests fails it; crates from crates.io alone; advisories and licences checked; each exception with a reason and a date (SD6, SD7, SD22). `chrono` kept out of every build (SD8, #896) | **cargo-deny** (`deny.toml`), with its step "chrono is in no build (SD8)", and **osv-scanner** (`osv-scanner.toml`), both required on `main`; Dependabot for Cargo |
 | DE2 | T, E | A vulnerable or substituted npm package, DATUM's among them | Every package in `ui/pnpm-lock.yaml` with its integrity hash, installed `--frozen-lockfile`; DATUM's six packages pinned to one exact version, published with npm provenance, named in the SBOM (SD19) | **osv-scanner** on `ui/pnpm-lock.yaml`; the **SBOM** job. Residual: npm packages are updated by hand (no Dependabot for npm); provenance is not verified in CI; the interface's licences are not checked in CI until SR12's licence report |
 | DE3 | T | The SCCG catalogue changes under the review | Built in from the submodule at its tag and checked as its contract requires (SG1, SG2) | `sg1_the_built_in_catalogue_is_sccg_0_11_0`, `sg2_each_check_refuses_what_it_is_for`; Dependabot for submodules |
 | DE4 | T | A GitHub Action changes under CI | Actions pinned to commits, updated by Dependabot (TM1, PROPOSED) | **OpenSSF Scorecard** (Pinned-Dependencies), on `main`, reporting |
@@ -426,10 +426,11 @@ step it joins.
 | GP17 | Nothing reads back the Windows pipe's access list, or that a remote client is rejected | LK1 | Filed: #904 (SR5) |
 | GP18 | af-link's 16 MiB line, and the web link's 16 MiB message, 4 handshakes at once and 45 s silence, are held by no test; the 5 s greeting and 60 s reply waits and the code's 10 minutes are tested only as mechanisms, with shorter values | LK8, WB8 | Filed: #905 (SR5) |
 | GP19 | The hosting's build and deploy (8 December decision) has no check: the build job without secrets, the deploy job's environments and approval, no `pull_request_target`, the two origins | BS1, HO1, HO2 | Filed: #906 (SR6, #562) |
+| GP20 | Nothing checks that no Tauri command of the desktop's takes a path from the page (TM2) but the pattern library's tests | FL7 | Filed: #908 (SR11) |
 
 ## Decisions proposed by this page
 
-Two controls this page relies on exist in the code or the repository but
+Controls this page relies on exist in the code or the repository but
 were never recorded as decisions. They are proposed here, for the user to
 confirm or change:
 
@@ -437,3 +438,4 @@ confirm or change:
 |---|---|---|
 | TM1 | **How a change reaches `main`, and what CI may hold**: only through a pull request with its review threads resolved and the required checks passed (the ruleset `main-protection`); every workflow's token is `contents: read` at the top, and a job that needs more says so itself (as the Pages deploy does); Actions are pinned to commits and updated by Dependabot; no workflow uses `pull_request_target`; no secret in the repository (gitleaks) | What the repository already does (owasp.md, and SR1's reading of the ruleset); it is what the 8 December hosting decision builds on (B8) |
 | TM2 | **The desktop's commands take no path from the page**: a path comes from a native dialog, the command line, the file open, or the pattern library's folders by id | What `af-desktop` already does (owasp.md V5): a script in the page could otherwise read or write any file the user can |
+| TM3 | **Two rules stated without an id**: no `unsafe` in first-party code (`unsafe_code = "forbid"`, ARCHITECTURE.md's Rules), and a test-only switch acts only in the build for the tests (owasp.md V13) | Rows NB2 and PG5 rest on them; each is a rule the code keeps, recorded in a table that gives it no number |

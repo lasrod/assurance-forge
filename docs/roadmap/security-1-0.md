@@ -15,7 +15,8 @@ scope, hosted well before the release
 each below is marked **settled** (by a standard, an earlier decision or the
 code) or **decided** (by the user, on the date given). SR2, SR7 and SR8
 are built, and SR1 but for its first full nightly run, which waits on the
-user.
+user. SR3's page is written and was read by a fresh reviewer; its box is
+ticked once its proposed decisions are confirmed.
 
 Tracked in issue #712. Written on 5 December 2026 against `main` at
 `2bdab3d8`. It builds on [OWASP: the plan and the self-assessment](../security/owasp.md)
@@ -213,8 +214,8 @@ step ends with `owasp.md` brought up to date.
       [the security architecture and the threat model](../security/threat-model.md),
       eleven trust boundaries by STRIDE, the inventories, and #712's ten
       threats. Of the gaps it found, those not already in a step were filed
-      to join one: #902 (SR6), #903 (SR11), #904 and #905 (SR5), #906
-      (SR6, with #562). It proposes TM1 and TM2, two controls the
+      to join one: #902 (SR6), #903 and #908 (SR11), #904 and #905 (SR5),
+      #906 (SR6, with #562). It proposes TM1 to TM3, controls the
       repository already has that no decision recorded. Read once, against
       the code, by a reviewer that had not seen the work (a fresh agent);
       what it found was corrected in the same pull request.
