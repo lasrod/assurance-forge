@@ -47,7 +47,8 @@ const HANDSHAKE_WAIT: Duration = Duration::from_secs(5);
 /// A code no page has used this long after it was given expires (WL5).
 pub const CODE_LIFETIME: Duration = Duration::from_secs(10 * 60);
 /// Shortens [`CODE_LIFETIME`], in seconds, for the tests and nothing else:
-/// it never lengthens it.
+/// it never lengthens it. Read only in a build for the tests
+/// (`af_link::test_variable`, TM3).
 pub const LIFETIME_VARIABLE: &str = "ASSURANCE_FORGE_PAIRING_LIFETIME";
 /// Wrong proofs of a code before it is dropped (WL5).
 pub const PROOF_TRIES: u32 = 5;
@@ -65,7 +66,8 @@ const POLL: Duration = Duration::from_millis(50);
 const PING_EVERY: Duration = Duration::from_secs(15);
 const SILENT_MAX: Duration = Duration::from_secs(45);
 /// Shortens [`SILENT_MAX`], in seconds, for the tests and nothing else: it
-/// never lengthens it.
+/// never lengthens it. Read only in a build for the tests
+/// (`af_link::test_variable`, TM3).
 pub const SILENCE_VARIABLE: &str = "ASSURANCE_FORGE_WEB_SILENCE";
 /// The largest message either side sends, as af-link's line (16 MiB).
 const MESSAGE_MAX: usize = 16 * 1024 * 1024;
@@ -281,7 +283,7 @@ impl Web {
     /// The web link on `port`, letting in `origins` beside [`ORIGINS`];
     /// nothing listens until [`Web::pair`].
     pub fn new(port: u16, origins: &[String], session: &str) -> Self {
-        let lifetime = shortened(std::env::var(LIFETIME_VARIABLE).ok(), CODE_LIFETIME);
+        let lifetime = shortened(af_link::test_variable(LIFETIME_VARIABLE), CODE_LIFETIME);
         let mut allowed: Vec<String> = ORIGINS.iter().map(|origin| (*origin).to_owned()).collect();
         allowed.extend(
             origins
@@ -702,7 +704,7 @@ fn serve(mut socket: WebSocket<TcpStream>, jobs: &mpsc::Receiver<Job>, gone: &dy
     {
         return;
     }
-    let silent_max = shortened(std::env::var(SILENCE_VARIABLE).ok(), SILENT_MAX);
+    let silent_max = shortened(af_link::test_variable(SILENCE_VARIABLE), SILENT_MAX);
     let mut heard = Instant::now();
     let mut pinged = Instant::now();
     loop {
