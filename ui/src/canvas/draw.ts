@@ -269,6 +269,12 @@ export function insideShape(node: DiagramNode, point: Point): boolean {
       const dy = (point.y - (y + shape.dome)) / shape.dome;
       return dx * dx + dy * dy <= 1;
     }
+    case 'diamond': {
+      // A choice (E14): inside the four lines between its edges' midpoints.
+      const dx = Math.abs(point.x - (x + width / 2)) / (width / 2);
+      const dy = Math.abs(point.y - (y + height / 2)) / (height / 2);
+      return dx + dy <= 1;
+    }
     case 'roundedTop': {
       // In a top corner, inside its circle; anywhere else, the box.
       const r = shape.radius;

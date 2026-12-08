@@ -74,7 +74,12 @@ impl<'v> Numbering<'v> {
     pub(crate) fn of(document: &'v Document, view: &'v View) -> Self {
         let mut sharing: HashMap<(Option<&str>, &str), Vec<&str>> = HashMap::new();
         for node in &view.nodes {
-            if node.kind != NodeKind::Neutral && node.away.is_none() && node.reference.is_none() {
+            // A choice shows no identifier (Table 1:3-1), and AF-GSN-009
+            // does not count it.
+            if !matches!(node.kind, NodeKind::Neutral | NodeKind::Choice)
+                && node.away.is_none()
+                && node.reference.is_none()
+            {
                 sharing
                     .entry((node.module.as_deref(), node.identifier.as_str()))
                     .or_default()
@@ -150,7 +155,7 @@ impl<'v> Numbering<'v> {
                 .nodes
                 .iter()
                 .filter(|node| {
-                    node.kind != NodeKind::Neutral
+                    !matches!(node.kind, NodeKind::Neutral | NodeKind::Choice)
                         && node.away.is_none()
                         && node.reference.is_none()
                         && node.identifier == identifier

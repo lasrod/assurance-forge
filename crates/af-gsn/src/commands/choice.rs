@@ -118,7 +118,11 @@ pub fn choice_addable(document: &Document, view: &View, goal: &str) -> Result<Ch
             _ => return Err(Refusal::ChoiceOverNonGoal),
         }
         let relationship = document.get(&edge.relationship).ok_or(Refusal::NotANode)?;
-        if relationship.kind() != SacmKind::AssertedInference || relationship.reasoning().is_some()
+        // The Goal is the inference's conclusion: a line the view draws
+        // from it some other way is not one a choice can take.
+        if relationship.kind() != SacmKind::AssertedInference
+            || relationship.reasoning().is_some()
+            || relationship.target().map(|target| target.as_str()) != Some(goal)
         {
             return Err(Refusal::ChoiceOverNonGoal);
         }

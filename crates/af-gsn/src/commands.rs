@@ -772,6 +772,11 @@ pub fn set_text(
     {
         return Err(AddError::Refused(Refusal::NotANode));
     }
+    // A ball's label on the line into a choice is the ball's (W56): one a
+    // file has there is removed, and setting one is refused (G5-Q1).
+    if field == TextField::MultiplicityLabel {
+        return multiplicity::set_label(document, view, id, text, language);
+    }
     // W84: a choice's one text is its label, the statement, with the bound
     // it says; the diamond draws no identifier or name (Table 1:3-1).
     if view
@@ -783,9 +788,6 @@ pub fn set_text(
             return Err(AddError::Refused(Refusal::AtChoice));
         }
         return choice::set_label(document, id, text, language);
-    }
-    if field == TextField::MultiplicityLabel {
-        return multiplicity::set_label(document, view, id, text, language);
     }
     // W78: the pattern's own text about the element, not one an away
     // element repeats.
@@ -1318,17 +1320,24 @@ fn plan(
         NodeKind::Choice => match kind {
             ElementKind::Goal => {
                 let inference = one_inference(document, view, id).ok_or(Refusal::NoOneInference)?;
+                // A choice whose last alternative was removed holds its
+                // place as a Strategy's does (W20, R16): the first Goal
+                // takes it, as under a Strategy.
+                let placeholder = held_place(document, view, &inference);
                 let carries = view
                     .acps
                     .iter()
                     .any(|acp| acp.relationship == inference.as_str());
-                if carries {
+                if placeholder.is_none() && carries {
                     return Err(Refusal::Entangled);
+                }
+                if let Some((_, tag)) = &placeholder {
+                    named::unnamed(document, [tag])?;
                 }
                 (
                     Parent::Strategy {
                         node: element.id().clone(),
-                        placeholder: None,
+                        placeholder,
                         inference: Some(inference),
                     },
                     false,

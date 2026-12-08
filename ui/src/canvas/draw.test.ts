@@ -328,6 +328,14 @@ describe('hit testing', () => {
     expect(insideShape(dome, { x: 1, y: 45 })).toBe(true);
   });
 
+  it('follows a diamond: its corners are outside (a choice, E14)', () => {
+    const diamond = shaped({ type: 'diamond', rect });
+    expect(insideShape(diamond, { x: 50, y: 25 })).toBe(true);
+    expect(insideShape(diamond, { x: 70, y: 15 })).toBe(true);
+    expect(insideShape(diamond, { x: 3, y: 3 })).toBe(false);
+    expect(insideShape(diamond, { x: 97, y: 47 })).toBe(false);
+  });
+
   it('follows a rounded top: its top corners round, its bottom square (an away context)', () => {
     const top = shaped({ type: 'roundedTop', rect, radius: 20 });
     expect(insideShape(top, { x: 2, y: 2 })).toBe(false);

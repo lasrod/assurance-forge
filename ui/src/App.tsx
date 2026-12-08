@@ -2231,14 +2231,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         : (diagram?.diagram.edges.filter((edge) => edge.acps.some((acp) => acp.claim === id)) ?? []);
       const [line] = lines;
       const selectedLine = diagram ? findEdge(diagram.diagram, id) : null;
+      const choice = diagram?.diagram.nodes.some((node) => node.id === id && node.kind === 'choice') ?? false;
       // Shown by the ACPs of several lines: which goes is chosen from a line's menu.
       if (lines.length > 1) moveRefused('AF-EDIT-032', null);
       // The ACP alone, as the first of its line's menu items (R6).
       else if (line) askRemoveAcp(line.relationship, id, line.from, false);
       else if (selectedLine) askRemoveLine(selectedLine);
+      // A choice is removed as Remove choice removes it (W85), its
+      // alternatives kept: the generic removal refuses it (AF-EDIT-114).
+      else if (choice && diagram) void removeChoiceWith(id, diagram.revision, followEdit);
       else askRemove(id);
     },
-    [diagram, askRemove, askRemoveAcp, askRemoveLine, moveRefused],
+    [diagram, askRemove, askRemoveAcp, askRemoveLine, moveRefused, removeChoiceWith, followEdit],
   );
   // A counter goal, counter evidence or confidence Claim just added, whose
   // name, or an ACP description's text, is to be ready to type once its

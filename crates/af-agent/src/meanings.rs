@@ -340,11 +340,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-007",
-        "The elements are premises or conclusions of a relationship, but in GSN a Strategy is the reasoning between a Goal and its sub-goals.",
+        "The elements are premises or conclusions of a relationship, but in GSN a Strategy or choice is the reasoning between a Goal and its sub-goals.",
     ),
     (
         "AF-GSN-008",
-        "The Strategy supports nothing: a Strategy needs a Goal under it.",
+        "The Strategy or choice supports nothing: a Strategy or choice needs a Goal under it.",
     ),
     (
         "AF-GSN-009",

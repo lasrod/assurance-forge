@@ -119,7 +119,7 @@ test('a choice is added below a goal, labelled 1 of 3, drawn as a diamond, and e
   expect(await choices(page)).toEqual([{ id: 'Ch1', shape: 'diamond', above: 'G1', arrowhead: 'none', label: '1 of 3' }]);
 });
 
-test('a choice is removed from its menu, its alternatives kept, and undo brings it back', async ({ page }) => {
+test('a choice is removed from its menu or by Delete, its alternatives kept, and undo brings it back', async ({ page }) => {
   await opened(page);
   const menu = await menuOf(page, 'Ch1');
   await menu.getByRole('menuitem', { name: 'Remove choice' }).click();
@@ -133,6 +133,15 @@ test('a choice is removed from its menu, its alternatives kept, and undo brings 
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => revision(page)).toBe(3);
   expect(await choices(page)).toHaveLength(1);
+  // Delete on the selected choice removes it as Remove choice does.
+  const point = await nodeCentre(page, 'Ch1');
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId('element-choice-label')).toHaveValue('1 of 3');
+  await canvas(page).focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(status(page)).toHaveText('Choice removed: its alternatives stay under the Goal.');
+  expect(await choices(page)).toEqual([]);
 });
 
 test('in a case no choice is added, and one the file has is only removed', async ({ page }) => {

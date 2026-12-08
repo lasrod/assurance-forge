@@ -25,7 +25,7 @@ use super::{
     Line, Refusal, balls, label_removal, line_removable, repairable, strategy_fold,
     undeveloped_change, uninstantiated_change,
 };
-use crate::view::{EdgeKind, MultiplicityKind, View};
+use crate::view::{EdgeKind, MultiplicityKind, NodeKind, View};
 use crate::wellformed::{Finding, Rule};
 
 /// One repair of a problem.
@@ -259,10 +259,16 @@ fn found<'v>(
                 refusal,
             }]
         }
-        // W39: each Strategy the relationship has at an end.
+        // W39: each Strategy the relationship has at an end. A choice
+        // there (R37) is not folded: no command makes one a reasoning.
         Rule::StrategyAtEnd => finding
             .nodes
             .iter()
+            .filter(|node| {
+                view.nodes
+                    .iter()
+                    .any(|drawn| drawn.id == **node && drawn.kind == NodeKind::Strategy)
+            })
             .map(|strategy| match strategy_fold(document, view, strategy) {
                 Ok(fold) => Repair::FoldStrategy {
                     strategy: strategy.clone(),

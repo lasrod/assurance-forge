@@ -522,11 +522,12 @@ fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
             .chain(relationship.sources().iter())
         {
             // As the view draws it: a cited reasoning is neutral (R12), and
-            // nothing is reported at a neutral node.
+            // nothing is reported at a neutral node. A choice is a reasoning
+            // too (R37), and at an end it is reported as a Strategy is.
             let is_strategy = elements
                 .get(end.as_str())
                 .is_some_and(|element| element.kind() == SacmKind::ArgumentReasoning)
-                && kind(end.as_str()) == NodeKind::Strategy;
+                && matches!(kind(end.as_str()), NodeKind::Strategy | NodeKind::Choice);
             if is_strategy && !strategies.iter().any(|known| known == end.as_str()) {
                 strategies.push(end.as_str().to_owned());
             }
@@ -548,7 +549,9 @@ fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
         .map(|edge| edge.from.as_str())
         .collect();
     for node in &view.nodes {
-        if node.kind == NodeKind::Strategy && !supports.contains(node.id.as_str()) {
+        if matches!(node.kind, NodeKind::Strategy | NodeKind::Choice)
+            && !supports.contains(node.id.as_str())
+        {
             findings.push(Finding {
                 rule: Rule::StrategyUnsupported,
                 nodes: vec![node.id.clone()],

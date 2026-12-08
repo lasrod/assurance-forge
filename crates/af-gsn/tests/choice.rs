@@ -5,7 +5,7 @@
 
 use af_gsn::commands::{
     AddError, Line, Refusal, Target, TextField, TextSet, add, add_choice, balls, choice_addable,
-    choice_removable, remove_choice, set_ball, set_text, set_uninstantiated,
+    choice_removable, remove_choice, repairs, set_ball, set_text, set_uninstantiated,
 };
 use af_gsn::view::{Code, EdgeKind, MultiplicityKind, NodeKind, View, view};
 use af_gsn::{ElementKind, wellformed};
@@ -464,6 +464,95 @@ fn a_choice_in_a_case_is_pattern_notation_and_not_in_a_pattern() {
     );
 }
 
+/// AF-GSN-007 and AF-GSN-008 report a choice as they report a Strategy: one
+/// at an end of a relationship, and one that supports nothing. No fold is
+/// offered for the choice (W39 folds a Strategy).
+#[test]
+fn a_choice_at_an_end_or_supporting_nothing_is_reported_as_a_strategy_is() {
+    let codes_of = |document: &Document| {
+        let current = view(document, "en");
+        wellformed::check(document, &current)
+            .into_iter()
+            .map(|finding| (finding.rule.code(), finding.nodes))
+            .collect::<Vec<_>>()
+    };
+    let at = |found: &[(&str, Vec<String>)], code: &str| {
+        found
+            .iter()
+            .filter(|(at, _)| *at == code)
+            .map(|(_, nodes)| nodes.clone())
+            .collect::<Vec<_>>()
+    };
+    // Figure 1:3-1 has neither.
+    let found = codes_of(&figure(true, "1 of 3", ""));
+    assert!(at(&found, "AF-GSN-007").is_empty() && at(&found, "AF-GSN-008").is_empty());
+
+    // The choice a premise of another inference too.
+    let extra = [
+        element("Claim", "g5", "", ""),
+        element("AssertedInference", "j", r#" source="ch" target="g5""#, ""),
+    ]
+    .concat();
+    let document = file(
+        true,
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("Claim", "g3", "", ""),
+            element(
+                "ArgumentReasoning",
+                "ch",
+                "",
+                &tag("role", "assuranceForge.gsn.role", "Choice"),
+            ),
+            element(
+                "AssertedInference",
+                "i",
+                r#" source="g2 g3" target="g" reasoning="ch""#,
+                "",
+            ),
+            extra,
+        ]
+        .concat(),
+    );
+    let current = view(&document, "en");
+    assert_eq!(kind_of(&current, "ch"), Some(NodeKind::Choice));
+    let found = codes_of(&document);
+    assert_eq!(at(&found, "AF-GSN-007"), [vec!["ch".to_owned()]]);
+    let finding = wellformed::check(&document, &current)
+        .into_iter()
+        .find(|finding| finding.rule.code() == "AF-GSN-007")
+        .expect("AF-GSN-007");
+    assert!(repairs(&document, &current, &finding).is_empty());
+
+    // The choice the reasoning of an inference with no premise.
+    let document = file(
+        true,
+        &[
+            element("Claim", "g", "", ""),
+            element(
+                "ArgumentReasoning",
+                "ch",
+                "",
+                &tag("role", "assuranceForge.gsn.role", "Choice"),
+            ),
+            element(
+                "AssertedInference",
+                "i",
+                r#" target="g" reasoning="ch""#,
+                "",
+            ),
+        ]
+        .concat(),
+    );
+    let current = view(&document, "en");
+    assert_eq!(kind_of(&current, "ch"), Some(NodeKind::Choice));
+    assert_eq!(
+        at(&codes_of(&document), "AF-GSN-008"),
+        [vec!["ch".to_owned()]]
+    );
+}
+
 /// G5-Q2: a choice and a Strategy on one line wait for the user.
 #[test]
 fn a_choice_with_a_strategy_above_or_below_it_is_refused() {
@@ -656,6 +745,32 @@ fn a_ball_before_a_choice_is_refused() {
         ),
         Ok(TextSet::Changed(_))
     ));
+    // A ball a file already has there, with its label, can still be
+    // removed (PROPOSED 8): the label is the ball's (W56), not the choice's.
+    let mut held = figure(
+        true,
+        "1 of 3",
+        &[
+            tag("u", "upperBound", "1"),
+            tag("m", "assuranceForge.gsn.multiplicity", "many"),
+            tag("ml", "assuranceForge.gsn.multiplicity.label", "each"),
+        ]
+        .concat(),
+    );
+    let shown = view(&held, "en");
+    assert!(matches!(
+        set_text(
+            &mut held,
+            &shown,
+            "ch",
+            TextField::MultiplicityLabel,
+            "",
+            "en"
+        ),
+        Ok(TextSet::Changed(_))
+    ));
+    assert!(tags(&held, "ch", "assuranceForge.gsn.multiplicity.label").is_empty());
+    assert_eq!(tags(&held, "ch", "upperBound"), ["1"]);
     // Nor is a choice marked uninstantiated.
     let current = view(&document, "en");
     assert!(matches!(
