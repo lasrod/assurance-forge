@@ -186,13 +186,43 @@ fn a_pattern_proposal_not_accepted_or_no_such_proposal_opens_nothing() {
         panic!("opened before it was accepted");
     };
     assert_eq!(refusal.code, "AF-REVIEW-041");
-    // As a refused file leaves it: nothing open.
-    assert!(core.review().is_none());
-    let mut core = opened();
+    // The case is left open, with its review.
+    let revision = core.revision();
+    assert!(!core.is_pattern());
+    assert_eq!(core.review().map(|review| review.proposals.len()), Some(1));
     let OpenResult::Refused(refusal) = core.open_proposed_pattern("P9") else {
         panic!("opened");
     };
     assert_eq!(refusal.code, "AF-REVIEW-041");
+    assert_eq!(core.revision(), revision);
+    assert!(core.review().is_some());
+}
+
+#[test]
+fn a_new_pattern_is_made_of_the_case_the_agent_read() {
+    let mut core = opened();
+    for state in ["", "other.1", "file-1.999"] {
+        let refused = core.answer(
+            Request::Propose(ProposeRequest {
+                commands: Vec::new(),
+                answers: None,
+                state: state.to_owned(),
+                preview: Some(false),
+                reviewer: None,
+                after: None,
+                new_pattern: Some(testdata("pattern-use.sacm.xmi")),
+            }),
+            context(),
+        );
+        assert!(
+            matches!(&refused, Err(refusal) if refusal.code == "AF-MCP-006"),
+            "{state}: {refused:?}"
+        );
+    }
+    assert!(
+        core.review()
+            .is_none_or(|review| review.proposals.is_empty())
+    );
 }
 
 #[test]
@@ -355,5 +385,111 @@ fn the_recovery_copy_keeps_a_new_pattern_in_version_9() {
             .proposals
             .iter()
             .any(|proposal| proposal.id == id && proposal.pattern.is_some())
+    );
+}
+
+/// A use of `pattern-use.sacm.xmi` as `propose` takes it: by its text, or
+/// by its copy in the case, `copy` and `pattern` left as `with` gives them.
+fn a_use(with: serde_json::Value) -> af_agent::ProposedCommand {
+    let mut command = serde_json::json!({
+        "command": "usePattern", "goal": null, "package": null,
+        "values": [{ "token": "{list}", "value": "the shell's command table" }],
+        "balls": [
+            { "ball": "optional", "element": "A1", "included": true },
+            { "ball": "many", "element": "G2",
+              "instances": [[{ "token": "{command}", "value": "open_case" }]] }
+        ],
+        "takeStatement": true, "language": "en"
+    });
+    for (key, value) in with.as_object().into_iter().flatten() {
+        command[key] = value.clone();
+    }
+    af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default())
+}
+
+fn propose(
+    core: &mut Core,
+    command: af_agent::ProposedCommand,
+) -> Result<Answer, af_agent::Refusal> {
+    let state = state(core);
+    core.answer(
+        Request::Propose(ProposeRequest {
+            commands: vec![command],
+            answers: None,
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+        }),
+        context(),
+    )
+}
+
+#[test]
+fn a_use_by_copy_is_kept_in_version_6_and_an_older_report_is_not_read_with_one() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.new_case("Shell case", "Main argument"),
+        OpenResult::Opened { .. }
+    ));
+    // A use by text: version 5 still.
+    let Ok(Answer::Proposed(first)) = propose(
+        &mut core,
+        a_use(serde_json::json!({ "pattern": testdata("pattern-use.sacm.xmi") })),
+    ) else {
+        panic!("a use by text");
+    };
+    let first = first.proposal.expect("filed");
+    assert_eq!(written(&core)["version"], 5);
+    assert!(matches!(
+        core.accept_proposal(&first, None, None, 1_764_000_000_001.0),
+        EditResult::Applied { .. }
+    ));
+    let Ok(Answer::Patterns(patterns)) = core.answer(Request::Patterns, context()) else {
+        panic!("patterns");
+    };
+    let copy = patterns.in_case[0].copy.clone().expect("a copy");
+    // Named as nothing, the other is the same use: by its copy, `pattern`
+    // empty; by its text, `copy` null.
+    let by_copy = propose(
+        &mut core,
+        a_use(serde_json::json!({ "copy": copy, "pattern": "" })),
+    );
+    assert!(matches!(&by_copy, Ok(Answer::Proposed(_))), "{by_copy:?}");
+    let by_text = propose(
+        &mut core,
+        a_use(serde_json::json!({ "pattern": testdata("pattern-use.sacm.xmi"), "copy": null })),
+    );
+    assert!(matches!(&by_text, Ok(Answer::Proposed(_))), "{by_text:?}");
+    // A use by copy is what a build before T8 cannot read: version 6.
+    let report = written(&core);
+    assert_eq!(report["version"], 6, "{report}");
+    let commands: Vec<&serde_json::Value> = report["proposals"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|proposal| proposal["commands"].as_array())
+        .flatten()
+        .collect();
+    assert_eq!(
+        commands
+            .iter()
+            .filter(|command| command.get("copy").is_some())
+            .count(),
+        1
+    );
+    // Read back whole; and refused as version 5.
+    let bytes = serde_json::to_vec(&report).unwrap_or_default();
+    let mut older = report.clone();
+    older["version"] = serde_json::json!(5);
+    let older = serde_json::to_vec(&older).unwrap_or_default();
+    // The report is of the case with the use accepted: read against it.
+    let ReviewOpened::Opened { .. } = core.open_review(&bytes, 2.0) else {
+        panic!("not read back");
+    };
+    assert!(
+        !matches!(core.open_review(&older, 3.0), ReviewOpened::Opened { .. }),
+        "a version 5 report read with a use by copy"
     );
 }

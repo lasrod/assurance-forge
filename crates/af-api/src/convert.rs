@@ -853,14 +853,16 @@ pub(crate) fn proposal(
                 // A copy the case holds already by its pattern's name and
                 // version, as a removal names it (T8).
                 Command::UsePattern {
-                    copy: Some(copy), ..
-                } => copy_names(documents, copy, true),
+                    copy: Some(copy),
+                    language,
+                    ..
+                } => copy_names(documents, copy, Some(language)),
                 Command::UsePattern {
                     pattern, language, ..
                 } => pattern_names(pattern, language),
                 // The copy by its pattern's name and version, from the
                 // first of the documents that holds it (W82).
-                Command::RemovePattern { element } => copy_names(documents, element, false),
+                Command::RemovePattern { element } => copy_names(documents, element, None),
                 Command::AddCategory { name, .. }
                 | Command::SetCategoryName { name, .. }
                 | Command::AddModule { name, .. }
@@ -1125,11 +1127,16 @@ pub(crate) fn pattern_ball(ball: &crate::contract::PatternBall) -> af_session::P
 /// pattern package `id` (R35), read from the first of `documents` that
 /// holds it, each empty where it has none: what a proposal that removes it
 /// says (W82).
-fn copy_names(documents: &[&sacm::model::Document], id: &str, identifier: bool) -> Vec<String> {
+fn copy_names(
+    documents: &[&sacm::model::Document],
+    id: &str,
+    used_in: Option<&str>,
+) -> Vec<String> {
     use af_gsn::pattern::{PatternTopic, root_text};
-    // A use names the pattern as its file would: its name, identifier and
-    // version; a removal, its name and version.
-    let topics: &[PatternTopic] = if identifier {
+    // A use names the pattern as its file would, in the use's language:
+    // its name, identifier and version; a removal, its name and version.
+    let language = used_in.unwrap_or(af_terms::text::DEFAULT_LANGUAGE);
+    let topics: &[PatternTopic] = if used_in.is_some() {
         &[
             PatternTopic::Name,
             PatternTopic::Identifier,
@@ -1146,10 +1153,7 @@ fn copy_names(documents: &[&sacm::model::Document], id: &str, identifier: bool) 
                 topics
                     .iter()
                     .copied()
-                    .map(|topic| {
-                        root_text(document, package, topic, af_terms::text::DEFAULT_LANGUAGE)
-                            .unwrap_or_default()
-                    })
+                    .map(|topic| root_text(document, package, topic, language).unwrap_or_default())
                     .collect(),
             )
         })

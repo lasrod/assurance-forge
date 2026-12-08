@@ -590,6 +590,10 @@ impl Desktop {
     /// named `name`, its changes not saved until the user saves it where
     /// they choose.
     pub fn open_proposed_pattern(&mut self, name: String, id: &str) -> OpenResult {
+        // Refused with the case left open: nothing of it is given up.
+        if self.core.accepted_pattern(id).is_none() {
+            return self.core.open_proposed_pattern(id);
+        }
         self.give_up_recovery();
         self.file = None;
         self.review_file = None;

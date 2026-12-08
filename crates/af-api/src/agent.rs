@@ -1105,6 +1105,10 @@ impl Core {
         if asked.after.is_some() {
             return Err(refused(codes::ARGUMENT, vec!["after".to_owned()]));
         }
+        // Made of the case the agent read, as any proposal (MF13): a state
+        // of another opening or answerer is refused, though a new pattern
+        // changes nothing the case's edits since could touch.
+        self.state_then(&asked.state, &of.state, context.answerer)?;
         let text = asked.new_pattern.unwrap_or_default();
         let pattern = read_pattern_file(&text)
             .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;

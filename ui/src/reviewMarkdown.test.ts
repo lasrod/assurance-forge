@@ -124,6 +124,46 @@ describe('reviewMarkdown', () => {
     expect(text).not.toContain('**P1**');
   });
 
+  it('names a new pattern proposed by what its file says of itself (T8)', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [],
+        proposals: [
+          {
+            id: 'P1',
+            answers: null,
+            changes: [],
+            by: null,
+            client: 'claude-code',
+            madeAt: 0,
+            editedAt: null,
+            status: { status: 'accepted', at: 1, by: 'Ana', revision: null },
+            state: 'current',
+            checking: false,
+            held: null,
+            renamed: [],
+            after: null,
+            chain: [],
+            builtOnIt: [],
+            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-command', version: '1.1', intent: null },
+          },
+        ],
+      },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      termName: () => null,
+      time: (at) => `t${at}`,
+      t: t as never,
+    });
+    expect(text).toContain(
+      '- **P1** (mdAccepted)\n  - proposalSummaryPattern(name=Argument over each command)\n  - proposalPatternVersion(identifier=argument-over-each-command,version=1.1)\n',
+    );
+  });
+
   it('escapes the ids a report brings, which a hand-edited report may give', () => {
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',

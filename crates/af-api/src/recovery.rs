@@ -155,12 +155,13 @@ fn chained(review: &af_review::Review) -> bool {
         .any(|proposal| proposal.after.is_some())
 }
 
-/// Whether `review` holds a new pattern proposed: version 9.
+/// Whether `review` holds a new pattern proposed, or a use of a pattern by
+/// its copy: version 9.
 fn patterned(review: &af_review::Review) -> bool {
     review
         .proposals()
         .iter()
-        .any(af_review::Proposal::is_pattern)
+        .any(af_review::Proposal::needs_patterns_version)
 }
 
 /// Whether `review` holds a finding an agent said still applies: version 8.

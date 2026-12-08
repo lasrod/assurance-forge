@@ -222,6 +222,19 @@ impl Proposal {
     pub fn is_pattern(&self) -> bool {
         self.pattern.is_some()
     }
+
+    /// Whether it holds what a build before T8 cannot read (TP15, TP18 b):
+    /// a new pattern, or a use of a pattern by its copy. A report holding
+    /// one is written as version 6, a recovery copy as version 9.
+    pub fn needs_patterns_version(&self) -> bool {
+        self.is_pattern()
+            || self.steps.iter().any(|step| {
+                matches!(
+                    step.command,
+                    af_session::Command::UsePattern { copy: Some(_), .. }
+                )
+            })
+    }
 }
 
 /// The case as it is, compared once with each case the review's proposals

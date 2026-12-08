@@ -334,7 +334,7 @@ impl Server {
             Ok(reply) => replied(reply),
             // Never sent: the page went first. Answered as without it.
             Err(error) if error.kind() == std::io::ErrorKind::NotConnected => {
-                return self.answer(name, arguments, client, at);
+                return self.dispatch(name, arguments, call, client, at);
             }
             Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
             Err(_) if self.web.redialled() => self
@@ -342,7 +342,7 @@ impl Server {
                 .call(&message)
                 .map_err(|_| Refusal::new(codes::LINK_CLOSED, Vec::new()))
                 .and_then(replied),
-            Err(_) => return self.answer(name, arguments, client, at),
+            Err(_) => return self.dispatch(name, arguments, call, client, at),
         };
         answer.map(|answer| self.with_own_status(status, answer))
     }
@@ -517,7 +517,9 @@ impl Server {
 
     /// The pattern files of the allowed folders (TP15; T8), as `cases`
     /// finds case files, each read as a file is opened: what is no pattern
-    /// file, or larger than [`PATTERN_BYTES_MAX`], is not listed.
+    /// file, or larger than [`PATTERN_BYTES_MAX`], is not listed. Only the
+    /// case files `cases` would list are looked at; `true` when there are
+    /// more.
     fn pattern_files(&self) -> (Vec<af_agent::PatternListed>, bool) {
         let mut found = Vec::new();
         for folder in &self.allowed {

@@ -541,25 +541,29 @@ impl Core {
         }
     }
 
-    /// Opens the new pattern the accepted proposal `id` holds (TP18 b;
-    /// pattern templates plan, T8): its file text read as a file is opened,
-    /// in place of the case open, with no file. Its changes are not saved:
-    /// closing it, or opening another, asks first, and the shell's Save is
-    /// Save As…, where the user chooses where it goes. Refused, with nothing
-    /// open after, as a refused file leaves it, with `AF-REVIEW-041` for no
-    /// such proposal or one not an accepted new pattern, and `AF-EDIT-094`
-    /// for a text that is no pattern file.
-    pub fn open_proposed_pattern(&mut self, id: &str) -> OpenResult {
-        let text = self
-            .open
+    /// The file text of the new pattern the accepted proposal `id` holds
+    /// (TP18 b; T8), which [`Core::open_proposed_pattern`] opens: `None`
+    /// for no such proposal, or one not an accepted new pattern.
+    pub fn accepted_pattern(&self, id: &str) -> Option<String> {
+        self.open
             .as_ref()
             .and_then(|open| open.review.proposal(id))
             .filter(|proposal| {
                 matches!(proposal.status, af_review::ProposalStatus::Accepted { .. })
             })
-            .and_then(|proposal| proposal.pattern.clone());
-        let refused_with = |core: &mut Self, code: &str| {
-            core.close();
+            .and_then(|proposal| proposal.pattern.clone())
+    }
+
+    /// Opens the new pattern the accepted proposal `id` holds (TP18 b;
+    /// pattern templates plan, T8): its file text read as a file is opened,
+    /// in place of the case open, with no file. Its changes are not saved:
+    /// closing it, or opening another, asks first, and the shell's Save is
+    /// Save As…, where the user chooses where it goes. Refused with
+    /// `AF-REVIEW-041`, the case left open, for no such proposal or one not
+    /// an accepted new pattern; with `AF-EDIT-094`, nothing open after, as a
+    /// refused file leaves it, for a text that is no pattern file.
+    pub fn open_proposed_pattern(&mut self, id: &str) -> OpenResult {
+        let refusal = |code: &str| {
             OpenResult::Refused(Refusal {
                 code: code.to_owned(),
                 template: String::new(),
@@ -571,8 +575,8 @@ impl Core {
                 column: None,
             })
         };
-        let Some(text) = text else {
-            return refused_with(self, af_review::PROPOSAL_PATTERN);
+        let Some(text) = self.accepted_pattern(id) else {
+            return refusal(af_review::PROPOSAL_PATTERN);
         };
         let opened = self.open(text.as_bytes());
         if !matches!(
@@ -582,7 +586,8 @@ impl Core {
                 ..
             }
         ) {
-            return refused_with(self, commands::Refusal::NotAPattern.code());
+            self.close();
+            return refusal(commands::Refusal::NotAPattern.code());
         }
         if let Some(open) = self.open.as_mut() {
             open.session.mark_unsaved();

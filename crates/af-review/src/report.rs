@@ -37,9 +37,10 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// version 2, which has no proposal's `after` (AU4), version 3, which
 /// has no review requests (DL16), and version 4, which has no finding's
 /// `stillApplies` (MF18), are still read. Version 6 holds a new pattern
-/// proposed (`pattern`, TP18 b; pattern templates plan, T8), and is written
-/// only for a review that holds one: any other is written as version 5, so a
-/// build before it reads it, as the recovery copy is written.
+/// proposed (`pattern`, TP18 b; pattern templates plan, T8), or a use of a
+/// pattern by its copy (usePattern's `copy`, TP15), and is written only for a
+/// review that holds one: any other is written as version 5, so a build
+/// before it reads it, as the recovery copy is written.
 pub const VERSION: u32 = 6;
 /// The version written for a review that holds no new pattern proposed.
 const VERSION_WITHOUT_PATTERN: u32 = 5;
@@ -354,7 +355,7 @@ pub fn write(
     for request in &kept.requests {
         name(&request.by);
     }
-    let patterned = kept.proposals.iter().any(Proposal::is_pattern);
+    let patterned = kept.proposals.iter().any(Proposal::needs_patterns_version);
     let file = File {
         format: FORMAT.to_owned(),
         version: if patterned {
@@ -488,6 +489,22 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         return Err(Refusal::new(
             FIELD_UNKNOWN,
             vec!["pattern".to_owned(), String::new()],
+        ));
+    }
+    // Nor a use of a pattern by its copy: `copy`, a field of usePattern
+    // from version 6.
+    let by_copy = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("commands").and_then(Value::as_array))
+        .flatten()
+        .any(|command| command["command"] == "usePattern" && command.get("copy").is_some());
+    if version.is_some_and(|version| version < 6) && by_copy {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["copy".to_owned(), String::new()],
         ));
     }
     if patterns.iter().any(|item| {
@@ -781,6 +798,16 @@ pub fn read_step(mut command: Map<String, Value>) -> Result<Step, StepError> {
         Some(created) => serde_json::from_value(created).map_err(|_| StepError::Malformed)?,
         None => return Err(StepError::Missing("created".to_owned())),
     };
+    // A use of a pattern names it by text or by copy (T8): the other left
+    // out, or given as nothing, is the same use.
+    if name == "usePattern" {
+        if command.get("copy").is_some_and(Value::is_null) {
+            command.remove("copy");
+        }
+        if command.get("pattern").is_some_and(|text| text == "") {
+            command.remove("pattern");
+        }
+    }
     let fields = Value::Object(command.clone());
     let read = Command::deserialize(&fields).map_err(|error| {
         let said = error.to_string();

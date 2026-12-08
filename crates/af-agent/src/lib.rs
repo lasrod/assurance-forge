@@ -1325,7 +1325,8 @@ pub struct Patterns {
     pub in_case: Vec<PatternListed>,
     /// The pattern files in the folders this server was allowed, by path.
     pub files: Vec<PatternListed>,
-    /// More files are there than are listed.
+    /// The folders hold more case files than were looked at (as `cases`
+    /// says `more`): a pattern among them is not listed.
     pub more: bool,
 }
 

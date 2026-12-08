@@ -678,7 +678,6 @@ impl WasmCore {
         json(&self.core.accept_chain(&ids, &resolve, by.as_deref(), at))
     }
 
-    /// Rejects the proposal `id`. `ReviewResult` as JSON.
     /// Accepts a new pattern proposed (TP18 b; T8): `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = acceptPatternProposal)]
     pub fn accept_pattern_proposal(
@@ -699,10 +698,14 @@ impl WasmCore {
     /// case (TP18 b; T8): `OpenResult` as JSON.
     #[wasm_bindgen(js_name = openProposedPattern)]
     pub fn open_proposed_pattern(&mut self, id: &str) -> Result<String, JsError> {
-        self.case_changed();
+        // Refused with the case left open, which has not changed.
+        if self.core.accepted_pattern(id).is_some() {
+            self.case_changed();
+        }
         json(&self.core.open_proposed_pattern(id))
     }
 
+    /// Rejects the proposal `id`. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = rejectProposal)]
     pub fn reject_proposal(
         &mut self,
