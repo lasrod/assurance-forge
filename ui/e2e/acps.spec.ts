@@ -54,6 +54,8 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Add Counter Goal',
     'Add Counter Evidence',
+    // Defeat follows a challenge (DF6): unavailable, nothing challenges it.
+    'Mark Defeated',
     'Add ACP with Description',
     'Add ACP with Confidence Argument',
     // The confidence package's top goal, ACP2, is another package's.

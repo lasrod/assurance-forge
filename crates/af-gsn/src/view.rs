@@ -2224,7 +2224,9 @@ pub fn replaced_declaration(element: SacmElement<'_>) -> Option<AssertionDeclara
 
 /// DF1: the declaration a defeated relationship's tag records it replaced,
 /// as [`replaced_declaration`] reads a Claim's, `asCited` allowed too.
-fn replaced_relationship_declaration(element: SacmElement<'_>) -> Option<AssertionDeclaration> {
+pub(crate) fn replaced_relationship_declaration(
+    element: SacmElement<'_>,
+) -> Option<AssertionDeclaration> {
     recorded_declaration(element, true)
 }
 

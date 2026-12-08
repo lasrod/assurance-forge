@@ -402,5 +402,17 @@
       "new42"
     ],
     "element": "C1"
+  },
+  {
+    "at": "I1",
+    "command": "setDefeated",
+    "created": [
+      "new43"
+    ],
+    "defeated": true,
+    "line": [
+      "G1",
+      "G2"
+    ]
   }
 ]

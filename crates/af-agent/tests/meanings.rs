@@ -181,6 +181,10 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         // What would write a defeated element's declaration (DF8; the
         // challenges plan's G5).
         "AF-EDIT-116",
+        // Mark Defeated and Clear Defeat refused (W87, W88; G6).
+        "AF-EDIT-117",
+        "AF-EDIT-118",
+        "AF-EDIT-119",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

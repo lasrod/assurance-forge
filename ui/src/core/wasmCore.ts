@@ -91,6 +91,8 @@ const FORWARDED: Record<Forwarded, true> = {
   addChoices: true,
   challengeChoices: true,
   challenge: true,
+  defeatChoice: true,
+  setDefeated: true,
   multiplicityChoices: true,
   setMultiplicity: true,
   acpChoices: true,

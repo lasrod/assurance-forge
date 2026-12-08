@@ -57,6 +57,10 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('connect', [node('C2'), node('G7')]), en, noTerms)).toBe('Connects C2 also under G7');
     expect(changeWords(change('setSupportedByContract', [node('G2')]), en, noTerms)).toBe('Changes whether G2 is to be supported by contract');
     expect(changeWords(change('setSupportedByContract', [node('G2')]), ja, noTerms)).toBe('G2 の契約による支持予定の印を変更');
+    expect(changeWords(change('setDefeated', [node('G2')]), en, noTerms)).toBe('Changes whether G2 is defeated');
+    expect(changeWords(change('setDefeated', [node('G2')]), ja, noTerms)).toBe('G2 の反駁済みの印を変更');
+    expect(changeWords(change('setDefeated', [node('I1'), node('G1'), node('G2')]), en, noTerms)).toBe('Changes whether the line from G1 to G2 is defeated');
+    expect(changeWords(change('setDefeated', [node('I1'), node('G1'), node('G2')]), ja, noTerms)).toBe('G1 から G2 への線の反駁済みの印を変更');
   });
 
   it('names a line by the nodes it runs from and to, not its relationship', () => {

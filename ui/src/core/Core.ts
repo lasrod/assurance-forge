@@ -12,6 +12,7 @@ import type {
   AcpChoices,
   AcpKind,
   AddChoices,
+  DefeatChoice,
   AwayChoices,
   ContractParticipants,
   ContractTable,
@@ -559,6 +560,19 @@ export interface Core {
    * since. The element answered is the new challenger.
    */
   challenge(at: string, line: LineEnds | null, kind: ElementKind, revision: number): Promise<EditResult>;
+  /**
+   * Mark Defeated, or Clear Defeat when it is defeated, for the node with
+   * this SACM id, or with `line` the line between those two nodes of the
+   * relationship with this id (W87, W88), with the code of why it cannot.
+   * Null when nothing is open.
+   */
+  defeatChoice(at: string, line: LineEnds | null): Promise<DefeatChoice | null>;
+  /**
+   * Marks the node or line `at` defeated, or clears its defeat (W87, W88),
+   * from the menu of `revision`: refused (AF-EDIT-009) when the document
+   * has changed since. One undo step.
+   */
+  setDefeated(at: string, line: LineEnds | null, defeated: boolean, revision: number): Promise<EditResult>;
   /** The assurance claim points the line `line` of `relationship` may take, and the identifier the next one takes; null when nothing is open. */
   acpChoices(relationship: string, line: LineEnds): Promise<AcpChoices | null>;
   /**

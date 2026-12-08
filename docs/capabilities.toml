@@ -636,8 +636,8 @@ tests = [
 [[capability]]
 id = "AF-DIA-005"
 title = "Defeated decorator"
-description = "A claim or relationship declared defeated in the file is drawn as what it is, with a cross over it, in the application and the SVG export; marking and clearing a defeat is not built yet."
-status = "in-progress"
+description = "A claim or relationship declared defeated is drawn as what it is, with a cross over it, in the application and the SVG export; a goal, assumption or justification, or a support, context or challenge line, that a challenge targets is marked defeated and cleared again from its menu, one undo step each."
+status = "available"
 milestone = 2
 tests = [
   "crates/af-gsn/tests/defeat.rs::df3_a_defeated_claim_is_drawn_as_its_tag_says_with_the_cross",
@@ -648,6 +648,12 @@ tests = [
   "crates/af-layout/tests/defeat.rs::df4_a_defeated_line_has_one_cross_on_its_first_edge_clear_of_its_marks",
   "crates/af-layout/tests/defeat.rs::the_svg_export_draws_every_cross_over_the_node_s_text",
   "ui/e2e/defeat.spec.ts::a defeated node and a defeated line are drawn with the cross",
+  "crates/af-gsn/tests/defeat_commands.rs::w87_w88_a_goal_assumption_or_justification_is_marked_and_cleared_for_every_declaration",
+  "crates/af-gsn/tests/defeat_commands.rs::w87_w88_a_line_is_marked_and_cleared_for_every_declaration",
+  "crates/af-gsn/tests/defeat_commands.rs::df5_df6_what_may_not_be_marked_is_refused_and_left_as_it_was",
+  "crates/af-api/tests/core.rs::defeat_is_marked_and_cleared_from_the_core_one_undo_step_each",
+  "ui/e2e/defeat-commands.spec.ts::a node: Clear Defeat and Mark Defeated from its menu, each one undo step",
+  "ui/e2e/defeat-commands.spec.ts::a line: Clear Defeat and Mark Defeated from its menu, and why not where it cannot",
 ]
 docs = ["docs/roadmap/milestone-2-challenges.md#defeat-decided"]
 

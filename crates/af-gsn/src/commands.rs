@@ -41,6 +41,8 @@
 //! (W68); [`AwayChoices::reference`] says where one can go.
 //! [`set_supported_by_contract`] sets or clears a Goal's
 //! to-be-supported-by-contract mark (W70).
+//! [`defeat_change`] and [`set_defeated`] mark a node or a line defeated and
+//! clear the defeat (W87, W88; DF1, DF2, DF5, DF6 of the challenges plan).
 //! [`set_pattern_text`] sets a topic of a pattern's description (W77), and
 //! [`set_text`] with [`TextField::Participant`] an element's participant
 //! text (W78): only in a pattern file ([`description_refusal`], AF-EDIT-090).
@@ -81,6 +83,7 @@ mod choice;
 mod connect;
 mod contract;
 mod contract_module;
+mod defeat;
 mod fold;
 mod free_id;
 #[cfg(test)]
@@ -118,6 +121,7 @@ pub use choice::{ChoicePlan, add_choice, choice_addable, choice_removable, remov
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use contract_module::{Participant, add_contract_module, contract_participants};
+pub use defeat::{defeat_change, set_defeated};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};
 pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
@@ -552,6 +556,20 @@ pub enum Refusal {
     /// moves a defeated relationship, while it is defeated: the defeat is
     /// cleared first.
     Defeated,
+    /// DF5 of the challenges plan (W87): only a node drawn as a Goal, an
+    /// Assumption or a Justification, and a line drawn as `SupportedBy`,
+    /// `InContextOf` or a challenge, is marked defeated. SACM 2.3 holds
+    /// defeat on a `Claim` and an `AssertedRelationship` only: a Strategy,
+    /// a Solution or a Context has no declaration to hold it (gap row 3),
+    /// and a module, a contract or a reference to one is no assertion.
+    NotDefeatable,
+    /// DF6 (W87): defeat is the outcome of a valid challenge (GSN v3
+    /// §1:6.3.7, §1:6.3.11), so only what a challenge targets is marked.
+    NotChallenged,
+    /// W88: the defeat is not cleared when the element records no
+    /// declaration it replaced (DF1, DF2's tag), as in a file from another
+    /// tool: which declaration to restore is not known.
+    DefeatUnrecorded,
 }
 
 impl Refusal {
@@ -665,6 +683,9 @@ impl Refusal {
             Refusal::BallBeforeChoice => "AF-EDIT-113",
             Refusal::AtChoice => "AF-EDIT-114",
             Refusal::Defeated => "AF-EDIT-116",
+            Refusal::NotDefeatable => "AF-EDIT-117",
+            Refusal::NotChallenged => "AF-EDIT-118",
+            Refusal::DefeatUnrecorded => "AF-EDIT-119",
         }
     }
 }

@@ -370,6 +370,16 @@ pub enum Command {
         line: Option<(String, String)>,
         kind: ElementKind,
     },
+    /// Mark the node, or the first line of the relationship, `at` defeated
+    /// (W87), or clear its defeat (W88), when `defeated` is false (DF1,
+    /// DF2 of the challenges plan): only what a challenge targets is
+    /// marked (DF6).
+    SetDefeated {
+        at: String,
+        /// For a line: the nodes it runs from and to.
+        line: Option<(String, String)>,
+        defeated: bool,
+    },
     /// Add an assurance claim point of `kind` to the line from `from` to
     /// `to` of `relationship`; a confidence argument's package is named
     /// `packageName`.
@@ -620,7 +630,7 @@ impl Command {
                 relationship,
             } => vec![element, relationship],
             Command::AddTermContext { node, term } => vec![node, term],
-            Command::Challenge { at, line, .. } => {
+            Command::Challenge { at, line, .. } | Command::SetDefeated { at, line, .. } => {
                 let mut ids = vec![at];
                 if let Some((from, to)) = line {
                     ids.push(from);
@@ -976,6 +986,17 @@ impl Session {
                     None => Challenged::Node(at),
                 };
                 Some(gsn(self.challenge(&view, at, *kind))?.1)
+            }
+            Command::SetDefeated { at, line, defeated } => {
+                let at = match line {
+                    Some((from, to)) => Challenged::Line {
+                        relationship: at,
+                        from,
+                        to,
+                    },
+                    None => Challenged::Node(at),
+                };
+                gsn(self.set_defeated(&view, at, *defeated))?
             }
             Command::AddAcp {
                 relationship,
@@ -1767,6 +1788,40 @@ impl Session {
         let command = Command::SetSupportedByContract {
             element: element.to_owned(),
             supported_by_contract,
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Marks the node or line `at` defeated, or clears its defeat (W87,
+    /// W88). `None` when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::set_defeated`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn set_defeated(
+        &mut self,
+        view: &View,
+        at: Challenged<'_>,
+        defeated: bool,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::set_defeated(&mut self.document, view, at, defeated)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let (id, line) = match at {
+            Challenged::Node(id) => (id, None),
+            Challenged::Line {
+                relationship,
+                from,
+                to,
+            } => (relationship, Some((from.to_owned(), to.to_owned()))),
+        };
+        let command = Command::SetDefeated {
+            at: id.to_owned(),
+            line,
+            defeated,
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

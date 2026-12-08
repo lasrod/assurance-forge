@@ -1246,6 +1246,27 @@ pub struct AddChoices {
     pub choices: Vec<AddChoice>,
 }
 
+/// Defeat on a node's or a line's menu, at `revision` (W87, W88; DF5, DF6
+/// of the challenges plan): Mark Defeated, or Clear Defeat when it is
+/// defeated.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct DefeatChoice {
+    pub revision: u32,
+    /// It is drawn defeated, with the cross: its own defeat, or, for an
+    /// away element, the cited element's (DF7).
+    pub defeated: bool,
+    /// Why it cannot be marked (or, when `defeated`, cleared), or null when
+    /// it can: `AF-EDIT-118`, no challenge targets it (DF6); `AF-EDIT-117`,
+    /// a Strategy, a Solution, a Context or another node SACM 2.3 cannot
+    /// declare defeated (DF5); `AF-EDIT-067`, an away element (DF7);
+    /// `AF-EDIT-027`, a line other than its relationship's first;
+    /// `AF-EDIT-002`, drawn neutral; `AF-EDIT-119`, a defeat that records
+    /// no declaration to restore.
+    pub refusal: Option<String>,
+}
+
 /// One away kind the add menu lists for a node (W60, W61).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -3811,6 +3832,7 @@ pub fn typescript() -> String {
         TextField::decl(&cfg),
         AddChoice::decl(&cfg),
         AddChoices::decl(&cfg),
+        DefeatChoice::decl(&cfg),
         AwayChoice::decl(&cfg),
         AwayCandidate::decl(&cfg),
         AwayModule::decl(&cfg),

@@ -5,7 +5,7 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog, clientName } from './AgentsDialog';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme } from './export/kitReadme';
@@ -199,6 +199,8 @@ const BALL_WORDS: Record<MultiplicityKind | 'none', MessageKey> = {
 };
 /** The menu items that challenge a node or a line: this prefix and the challenger's kind. */
 const CHALLENGE = 'challenge:';
+/** Mark Defeated, or Clear Defeat, on a node or a line (W87, W88). */
+const DEFEAT = 'defeat';
 /** An away element of a kind, chosen in a dialog (W60). */
 const AWAY = 'away:';
 /** A module reference, its module chosen in a dialog (W68). */
@@ -408,6 +410,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
           { identifier: state.identifier },
         ),
       };
+    case 'defeatSet':
+      if (state.line)
+        return { text: t(state.defeated ? 'markedLineDefeated' : 'clearedLineDefeat', { from: state.line.from, to: state.line.to }) };
+      return { text: t(state.defeated ? 'markedDefeated' : 'clearedDefeat', { identifier: state.identifier }) };
     case 'uninstantiatedSet':
       return { text: t(state.uninstantiated ? 'markedUninstantiated' : 'clearedUninstantiated', { identifier: state.identifier }) };
     case 'publicSet':
@@ -1581,6 +1587,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
   const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
+  const { defeatChoice, setDefeated: setDefeatedWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
     async (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract = false): Promise<MarkOutcome> => {
@@ -1702,6 +1709,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     line?: ({ relationship: string } & LineEnds) | null;
     /** The challengers that may challenge the node or the line. */
     challenges?: AddChoice[];
+    /**
+     * Mark Defeated, or Clear Defeat when it is defeated, with why it is
+     * refused, if it is (W87, W88; DF5, DF6).
+     */
+    defeat?: DefeatChoice | null;
     /** A node's away goal, assumption and justification (W60), with what each may cite. */
     away?: AwayChoices | null;
     /**
@@ -2005,7 +2017,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       // on a contract module's canvas, its top away goal (W72).
       const awayParent = parent ?? (shownContract ? shownPackage : null);
       const aways = awayParent && !moving ? awayChoices(awayParent) : Promise.resolve(null);
-      void Promise.all([addChoices(parent), challengers, aways]).then(([answer, challenged, away]) => {
+      // And marks it defeated, or clears its defeat (W87, W88).
+      const defeats = parent && !moving ? defeatChoice(parent, null) : Promise.resolve(null);
+      void Promise.all([addChoices(parent), challengers, aways, defeats]).then(([answer, challenged, away, defeat]) => {
         if (!answer || request !== menuRequest.current) return;
         // While a move is chosen the selection stays the node moved, and
         // the menu opens even with nothing to add: it holds the move.
@@ -2038,6 +2052,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           source,
           choices: answer.choices,
           challenges,
+          // Nor a defeat of another revision.
+          defeat: defeat && defeat.revision === answer.revision ? defeat : null,
           // Away choices of another revision than the add choices are not offered.
           away: away && away.revision === answer.revision ? away : null,
           awayParent,
@@ -2077,7 +2093,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         );
       });
     },
-    [addChoices, challengeChoices, awayChoices, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t],
+    [addChoices, challengeChoices, awayChoices, defeatChoice, diagram, setSelected, moving, moveRefused, core, argumentPackages, shownContract, shownPackage, t],
   );
   /**
    * Opens the menu of a line at a client point: the line is selected first.
@@ -2108,17 +2124,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       void Promise.all([
         challengeChoices(edge.relationship, ends),
         acpChoices(edge.relationship, ends),
+        defeatChoice(edge.relationship, ends),
         // A ball goes only on a support or context line (W55).
         removable ? multiplicityChoices(edge.relationship, ends) : Promise.resolve(null),
         // What removing each ACP takes: a confidence argument of its own is
         // offered to go with it, as a second item (R6).
         Promise.all(edge.acps.map((acp) => core?.acpRemoval(edge.relationship, acp.claim).catch(() => null) ?? null)),
-      ]).then(([answer, acps, balls, acpRemovals]) => {
+      ]).then(([answer, acps, defeated, balls, acpRemovals]) => {
         // A move begun meanwhile changed the request: the answer is dropped.
         if (!answer || request !== menuRequest.current) return;
         // ACPs of another revision than the challenges are not offered.
         const acpChoices = acps && acps.revision === answer.revision ? acps : null;
-        const all = [...answer.choices, ...(acpChoices?.choices ?? [])];
+        const defeat = defeated && defeated.revision === answer.revision ? defeated : null;
+        const all = [...answer.choices, ...(acpChoices?.choices ?? []), ...(defeat ? [defeat] : [])];
         const acpsOn = edge.acps.map((acp, index) => {
           const removed = acpRemovals[index];
           const argument = removed && removed.revision === answer.revision && removed.refusal === null ? removed.argument : null;
@@ -2141,6 +2159,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           choices: [],
           line: { relationship: edge.relationship, from: edge.from, to: edge.to },
           challenges: answer.choices,
+          defeat,
           acps: acpChoices && { identifier: acpChoices.identifier, choices: acpChoices.choices, goals: acpChoices.goals },
           acpsOn,
           removable,
@@ -2149,7 +2168,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         });
       });
     },
-    [challengeChoices, acpChoices, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core],
+    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core],
   );
 
   // An away element being chosen: a module, then an element of it (W60).
@@ -2537,6 +2556,20 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       const kind = id.slice(CHALLENGE.length) as ElementKind;
       if (menu.line) challengeWith(menu.line.relationship, menu.line, kind, menu.revision, null, challenged);
       else if (menu.parent) challengeWith(menu.parent, null, kind, menu.revision, menu.about, challenged);
+      return;
+    }
+    if (id === DEFEAT) {
+      // Sent at the menu's revision: the core refuses a change of another
+      // (AF-EDIT-009) and says why it cannot make one (AF-EDIT-117 to 119).
+      const defeat = menu.defeat;
+      if (!defeat || defeat.refusal !== null) return;
+      const identifier = (id: string) => outline.find((row) => row.id === id)?.identifier ?? id;
+      if (menu.line) {
+        const line = { from: identifier(menu.line.from), to: identifier(menu.line.to) };
+        void setDefeatedWith(menu.line.relationship, menu.line, !defeat.defeated, menu.revision, null, { identifier: line.from, line }, followEdit);
+      } else if (menu.parent) {
+        void setDefeatedWith(menu.parent, null, !defeat.defeated, menu.revision, menu.about, { identifier: identifier(menu.parent) }, followEdit);
+      }
       return;
     }
     if (id === UNDEVELOPED) {
@@ -4113,7 +4146,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                   {item.label}
                 </MenuItem>
               ))}
-            {addMenu?.line && !moving && challengeItems(addMenu.challenges ?? [], t).length > 0 && acpItems(addMenu.acps?.choices ?? [], t).length > 0 && (
+            {/* Defeat follows a challenge (DF6): beside the challenges, and
+                unavailable with its reason where it cannot be marked. */}
+            {addMenu && (addMenu.parent || addMenu.line) && !moving && addMenu.defeat && (
+              <MenuItem
+                id={DEFEAT}
+                unavailable={addMenu.defeat.refusal !== null}
+                reason={addMenu.defeat.refusal ? reasonPhrase(addMenu.defeat.refusal, addMenu.about, t) : undefined}
+              >
+                {t(addMenu.defeat.defeated ? 'clearDefeat' : 'markDefeated')}
+              </MenuItem>
+            )}
+            {addMenu?.line && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat) && acpItems(addMenu.acps?.choices ?? [], t).length > 0 && (
               <MenuSeparator />
             )}
             {addMenu?.line &&
@@ -4133,11 +4177,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               </Submenu>
             )}
             {addMenu?.line && !moving && addMenu.multiplicity && (
-              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
+              challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || acpGoalItems(addMenu.acps?.goals ?? []).length > 0
             ) && <MenuSeparator />}
             {addMenu?.line && !moving && addMenu.multiplicity && multiplicityItem(addMenu.multiplicity, t)}
             {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
-              challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
+              challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
             ) && <MenuSeparator />}
             {addMenu?.line &&
               !moving &&
@@ -4157,14 +4201,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               !moving &&
               addMenu.removable &&
               (addMenu.acpsOn ?? []).length === 0 &&
-              (challengeItems(addMenu.challenges ?? [], t).length > 0 || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity) && <MenuSeparator />}
+              (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity) && <MenuSeparator />}
             {addMenu?.line && !moving && addMenu.removable && (
               <MenuItem id={REMOVE_LINE} danger shortcut={t('removeKey')}>
                 {t('removeLine')}
               </MenuItem>
             )}
             {addMenu?.parent && !moving && addMenu.acpNode && <MenuItem id={ACP_NODE}>{t('addAcp')}</MenuItem>}
-            {addMenu?.parent && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.acpNode) && <MenuSeparator />}
+            {addMenu?.parent && !moving && (challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || addMenu.acpNode) && <MenuSeparator />}
             {addMenu?.parent && !moving && addMenu.undeveloped && (
               <MenuItem id={UNDEVELOPED}>{t(addMenu.undeveloped.marked ? 'clearUndeveloped' : 'markUndeveloped')}</MenuItem>
             )}

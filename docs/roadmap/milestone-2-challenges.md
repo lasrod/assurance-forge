@@ -240,9 +240,16 @@ undeveloped. SACM 2.4 beta 1 moves defeat to a flag of its own.
       DF8's refusals came with it (AF-EDIT-116), as drawing a defeated
       Claim as a Goal offered the commands that would overwrite its
       declaration.
-- [ ] **G6.** Mark Defeated and Clear Defeat from a node's and a line's
+- [x] **G6.** Mark Defeated and Clear Defeat from a node's and a line's
       menu (DF1, DF2, DF5, DF6, DF8), one undo step each, with every
       refusal leaving the document as it was and a write read back
       strictly; the W rows. Both languages, browser tests.
+      Built 9 December 2026: W87 and W88 in the mapping record,
+      `commands::set_defeated` and `defeat_change`, the session's
+      `setDefeated`, which `propose` takes (DF10's commands; the rest of
+      DF10 stays with G8). Refused with AF-EDIT-117 (DF5), AF-EDIT-118
+      (DF6) and AF-EDIT-119, the last for a defeat that records no
+      declaration it replaced, which the plan does not settle: proposed,
+      not decided.
 - [ ] **G7.** The warning of DF6 in the problem list, with its requirement.
 - [ ] **G8.** What an agent and review see (DF10).
