@@ -64,6 +64,9 @@ const POLL: Duration = Duration::from_millis(50);
 /// taken as gone: a page put to sleep does not hold the link.
 const PING_EVERY: Duration = Duration::from_secs(15);
 const SILENT_MAX: Duration = Duration::from_secs(45);
+/// Shortens [`SILENT_MAX`], in seconds, for the tests and nothing else: it
+/// never lengthens it.
+pub const SILENCE_VARIABLE: &str = "ASSURANCE_FORGE_WEB_SILENCE";
 /// The largest message either side sends, as af-link's line (16 MiB).
 const MESSAGE_MAX: usize = 16 * 1024 * 1024;
 
@@ -278,12 +281,7 @@ impl Web {
     /// The web link on `port`, letting in `origins` beside [`ORIGINS`];
     /// nothing listens until [`Web::pair`].
     pub fn new(port: u16, origins: &[String], session: &str) -> Self {
-        let lifetime = std::env::var(LIFETIME_VARIABLE)
-            .ok()
-            .and_then(|seconds| seconds.parse().ok())
-            .map_or(CODE_LIFETIME, |seconds| {
-                Duration::from_secs(seconds).min(CODE_LIFETIME)
-            });
+        let lifetime = shortened(std::env::var(LIFETIME_VARIABLE).ok(), CODE_LIFETIME);
         let mut allowed: Vec<String> = ORIGINS.iter().map(|origin| (*origin).to_owned()).collect();
         allowed.extend(
             origins
@@ -432,6 +430,14 @@ impl Web {
             }
         }
     }
+}
+
+/// `longest`, or the seconds `given` names when they are fewer: what a
+/// test sets to shorten a wait, never to lengthen it.
+fn shortened(given: Option<String>, longest: Duration) -> Duration {
+    given
+        .and_then(|seconds| seconds.parse().ok())
+        .map_or(longest, |seconds| Duration::from_secs(seconds).min(longest))
 }
 
 /// Takes each connection, a few at a time, each on a thread of its own.
@@ -696,6 +702,7 @@ fn serve(mut socket: WebSocket<TcpStream>, jobs: &mpsc::Receiver<Job>, gone: &dy
     {
         return;
     }
+    let silent_max = shortened(std::env::var(SILENCE_VARIABLE).ok(), SILENT_MAX);
     let mut heard = Instant::now();
     let mut pinged = Instant::now();
     loop {
@@ -719,7 +726,7 @@ fn serve(mut socket: WebSocket<TcpStream>, jobs: &mpsc::Receiver<Job>, gone: &dy
                     Err(error) if waited(&error) => {}
                     Err(_) => break,
                 }
-                if heard.elapsed() > SILENT_MAX {
+                if heard.elapsed() > silent_max {
                     break;
                 }
                 if pinged.elapsed() > PING_EVERY {
@@ -769,6 +776,33 @@ fn exchange(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_web_links_limits_hold_their_values() {
+        // #905: as the threat model and af-link's line give them.
+        assert_eq!(HANDSHAKE_WAIT, Duration::from_secs(5));
+        assert_eq!(HANDSHAKES_AT_ONCE, 4);
+        assert_eq!(MESSAGE_MAX, 16 * 1024 * 1024);
+        assert_eq!(
+            u64::try_from(MESSAGE_MAX).unwrap_or_default(),
+            af_link::LINE_MAX
+        );
+        assert_eq!(PING_EVERY, Duration::from_secs(15));
+        assert_eq!(SILENT_MAX, Duration::from_secs(45));
+        assert_eq!(CODE_LIFETIME, Duration::from_secs(600));
+    }
+
+    #[test]
+    fn a_wait_a_test_sets_is_shortened_never_lengthened() {
+        let longest = Duration::from_secs(45);
+        assert_eq!(
+            shortened(Some("2".to_owned()), longest),
+            Duration::from_secs(2)
+        );
+        assert_eq!(shortened(Some("4500".to_owned()), longest), longest);
+        assert_eq!(shortened(Some("soon".to_owned()), longest), longest);
+        assert_eq!(shortened(None, longest), longest);
+    }
 
     #[test]
     fn a_code_is_read_as_the_page_writes_it() {

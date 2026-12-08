@@ -1,0 +1,283 @@
+//! The security event log (SD13): what the user can audit later of the
+//! agents (SR5).
+//!
+//! Each event is one JSON line appended to [`FILE`] in the application's
+//! data folder: its UTC time, a code ([`codes`]), the client's name and
+//! session when there is one, and what the event names (the need and the
+//! answer of a grant, the tool and the refusal of a filing), never a case's
+//! text. When a line would take the file past [`BYTES_MAX`], the file
+//! becomes [`OLDER`], replacing the one before, and a new one is begun: the
+//! oldest events are dropped, and the two together hold at most twice the
+//! cap. The user reads the file in any text editor; the application shows
+//! it nowhere (agent data is for the user's own audit, not a panel).
+//!
+//! A log with no folder records nothing: a smoke run, and the tests that
+//! give it none. A line that cannot be written is let go; the event itself
+//! is not held up.
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+
+/// The log, in the application's data folder.
+pub const FILE: &str = "security-events.jsonl";
+
+/// The log before [`FILE`], kept until [`FILE`] is full in its turn.
+pub const OLDER: &str = "security-events.1.jsonl";
+
+/// The most a log file holds: 512 KiB, a few thousand events.
+pub const BYTES_MAX: u64 = 512 * 1024;
+
+/// What each line says happened.
+pub mod codes {
+    /// Agents (MCP) turned on: the link listens.
+    pub const AGENTS_ON: &str = "AF-SEC-001";
+    /// Agents (MCP) turned off: the link stops.
+    pub const AGENTS_OFF: &str = "AF-SEC-002";
+    /// A connection to the link greeted with its token: let in.
+    pub const LINK_ACCEPTED: &str = "AF-SEC-003";
+    /// A connection greeted with another token, or with no greeting.
+    pub const LINK_WRONG_TOKEN: &str = "AF-SEC-004";
+    /// A connection refused: as many were open as the link keeps.
+    pub const LINK_TOO_MANY: &str = "AF-SEC-005";
+    /// A connection closed: it sent no greeting in time.
+    pub const LINK_NO_GREETING: &str = "AF-SEC-006";
+    /// The user let a client read or file.
+    pub const GRANT_GIVEN: &str = "AF-SEC-007";
+    /// The user refused a client (**Not now**).
+    pub const GRANT_REFUSED: &str = "AF-SEC-008";
+    /// A client filed in the review: a finding, a mark, a word on a
+    /// finding, or a proposal.
+    pub const FILING_ALLOWED: &str = "AF-SEC-009";
+    /// A client's filing was refused, with the refusal's code.
+    pub const FILING_REFUSED: &str = "AF-SEC-010";
+}
+
+/// One line of the log.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Entry {
+    /// UTC, to the second: `2026-12-08T21:04:05Z`.
+    pub time: String,
+    pub code: String,
+    /// The client, by its MCP name, when the event is a client's.
+    pub client: Option<String>,
+    /// Its session.
+    pub session: Option<String>,
+    /// A grant's need: `read` or `file`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub need: Option<String>,
+    /// A grant's answer: `once`, `whileOpen`, `always` or `notNow`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// A filing's tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    /// A filing's refusal, by its code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refusal: Option<String>,
+}
+
+impl Entry {
+    /// An event of `code`, of no client.
+    #[must_use]
+    pub fn new(code: &str) -> Self {
+        Self {
+            code: code.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    /// The event of a connection to the link (af-link tells which).
+    #[must_use]
+    pub fn link(event: af_link::Event) -> Self {
+        Self::new(match event {
+            af_link::Event::Accepted => codes::LINK_ACCEPTED,
+            af_link::Event::WrongToken => codes::LINK_WRONG_TOKEN,
+            af_link::Event::TooMany => codes::LINK_TOO_MANY,
+            af_link::Event::NoGreeting => codes::LINK_NO_GREETING,
+        })
+    }
+
+    /// The user's answer `answer` to the question `ask`.
+    #[must_use]
+    pub fn grant(ask: &af_agent::grants::Ask, answer: af_agent::grants::Answer) -> Self {
+        let code = if answer == af_agent::grants::Answer::NotNow {
+            codes::GRANT_REFUSED
+        } else {
+            codes::GRANT_GIVEN
+        };
+        Self {
+            client: Some(ask.client.clone()),
+            // The session the question was made for; a session that asked
+            // while it waited is answered with it (`af_agent::grants`).
+            session: ask.sessions.first().cloned(),
+            need: word(&ask.need),
+            answer: word(&answer),
+            ..Self::new(code)
+        }
+    }
+
+    /// What became of `call`, a filing, answered with `reply`.
+    #[must_use]
+    pub fn filing(call: &af_link::Call, reply: &af_link::Reply) -> Self {
+        let (code, refusal) = match reply {
+            af_link::Reply::Answer { .. } => (codes::FILING_ALLOWED, None),
+            af_link::Reply::Refused { code, .. } => (codes::FILING_REFUSED, Some(code.clone())),
+        };
+        Self {
+            client: call.client.clone(),
+            session: call.session.clone(),
+            tool: Some(call.tool.clone()),
+            refusal,
+            ..Self::new(code)
+        }
+    }
+}
+
+/// Whether `call` files in the review: a finding, a mark, a word on a
+/// finding, or a proposal that is not a preview (`af_api::agents`).
+#[must_use]
+pub fn files(call: &af_link::Call) -> bool {
+    match call.tool.as_str() {
+        "file_finding" | "mark_nothing_found" | "cite_finding" => true,
+        "propose" => !call
+            .arguments
+            .as_ref()
+            .and_then(|arguments| arguments.get("preview"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+/// `value` as its serde name.
+fn word(value: &impl Serialize) -> Option<String> {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+}
+
+/// The security event log: where it is kept, shared by the window's
+/// commands and the link's threads, one line written at a time.
+#[derive(Clone, Default)]
+pub struct SecurityLog {
+    folder: Arc<Mutex<Option<PathBuf>>>,
+}
+
+impl SecurityLog {
+    /// Keeps the log in `folder` from now on.
+    pub fn keep_in(&self, folder: PathBuf) {
+        *self.folder.lock().unwrap_or_else(PoisonError::into_inner) = Some(folder);
+    }
+
+    /// Where the log is kept, once it is.
+    #[must_use]
+    pub fn file(&self) -> Option<PathBuf> {
+        self.folder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|folder| folder.join(FILE))
+    }
+
+    /// Appends `entry`, stamped now.
+    pub fn record(&self, entry: Entry) {
+        self.record_at(entry, SystemTime::now());
+    }
+
+    /// Appends `entry`, stamped `now`.
+    pub fn record_at(&self, mut entry: Entry, now: SystemTime) {
+        let folder = self.folder.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(folder) = folder.as_ref() else {
+            return;
+        };
+        entry.time = utc(now);
+        let Ok(mut line) = serde_json::to_vec(&entry) else {
+            return;
+        };
+        line.push(b'\n');
+        let _ = append(folder, &line);
+    }
+
+    /// What hears the link's connections (af-link's [`af_link::Events`]).
+    #[must_use]
+    pub fn link_events(&self) -> af_link::Events {
+        let log = self.clone();
+        Arc::new(move |event| log.record(Entry::link(event)))
+    }
+}
+
+/// Appends `line` to the log in `folder`, the file made [`OLDER`] first if
+/// `line` would take it past [`BYTES_MAX`].
+fn append(folder: &Path, line: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    let path = folder.join(FILE);
+    let length = std::fs::metadata(&path).map_or(0, |metadata| metadata.len());
+    let adding = u64::try_from(line.len()).unwrap_or(u64::MAX);
+    if length > 0 && length.saturating_add(adding) > BYTES_MAX {
+        std::fs::rename(&path, folder.join(OLDER))?;
+    }
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)?
+        .write_all(line)
+}
+
+/// `time` in UTC, to the second, as ISO 8601: `2026-12-08T21:04:05Z`.
+#[must_use]
+pub fn utc(time: SystemTime) -> String {
+    let seconds = time
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let days = i64::try_from(seconds / 86_400).unwrap_or(0);
+    let of_day = seconds % 86_400;
+    // Howard Hinnant's days-to-civil: the proleptic Gregorian calendar.
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let of_era = shifted.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        of_day / 3600,
+        of_day % 3600 / 60,
+        of_day % 60
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn at(seconds: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn times_are_utc_to_the_second() {
+        assert_eq!(utc(at(0)), "1970-01-01T00:00:00Z");
+        // 2000-02-29, a leap day of a year divisible by 400.
+        assert_eq!(utc(at(951_782_400)), "2000-02-29T00:00:00Z");
+        assert_eq!(utc(at(1_796_763_845)), "2026-12-08T21:04:05Z");
+        assert_eq!(utc(at(1_798_761_599)), "2026-12-31T23:59:59Z");
+        assert_eq!(utc(at(1_798_761_600)), "2027-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn the_cap_holds_its_value() {
+        assert_eq!(BYTES_MAX, 512 * 1024);
+    }
+}

@@ -1013,6 +1013,21 @@ tests = [
 ]
 docs = ["docs/roadmap/review-progress.md"]
 
+[[capability]]
+id = "AF-AI-109"
+title = "A log of what agents were let do"
+description = "The desktop application keeps a log of security events: Agents (MCP) turned on or off, each connection to its local link let in or refused, each grant given or refused and each filing allowed or refused, with the time, the client and its session, never the case's text, in a file of its data folder the user opens in a text editor."
+status = "available"
+milestone = 5
+tests = [
+  "crates/af-desktop/tests/link.rs::agents_turned_on_and_off_are_logged",
+  "crates/af-desktop/tests/link.rs::each_connection_to_the_link_is_logged",
+  "crates/af-desktop/tests/link.rs::grants_and_filings_are_logged_without_the_cases_text",
+  "crates/af-desktop/tests/link.rs::a_grant_refused_is_logged",
+  "crates/af-desktop/tests/link.rs::the_log_is_capped_and_its_oldest_lines_dropped",
+]
+docs = ["docs/security/threat-model.md", "docs/roadmap/security-1-0.md"]
+
 # After milestone 5: GSN v3 extensions and methods
 
 [[capability]]

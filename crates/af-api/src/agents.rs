@@ -292,6 +292,12 @@ impl AgentSide {
         }
     }
 
+    /// The question `id`, while it waits for the user: whose it is, and
+    /// for which sessions (the desktop's security log, SD13).
+    pub fn waiting(&self, id: &str) -> Option<&af_agent::grants::Ask> {
+        self.grants.waiting().find(|ask| ask.id == id)
+    }
+
     /// The user's answer to the question `id` (DL6, DL7).
     ///
     /// # Errors

@@ -16,6 +16,7 @@ use af_api::contract::Agents;
 use af_link::{Call, Reply};
 
 use crate::Desktop;
+use crate::security_log::{self, Entry, SecurityLog};
 
 /// The event that says the agents changed: a question asked, a request
 /// answered (DL10). The page asks for them again.
@@ -39,9 +40,27 @@ impl Desktop {
     /// case open, as the web page does.
     pub fn link_reply(&mut self, instance: &str, call: Call) -> Reply {
         let case = self.case_name();
-        self.agents
+        // A filing, allowed or refused, is a security event (SD13).
+        let filing = security_log::files(&call).then(|| call.clone());
+        let reply = self
+            .agents
             .side
-            .reply(&mut self.core, case.as_deref(), instance, call)
+            .reply(&mut self.core, case.as_deref(), instance, call);
+        if let Some(call) = filing {
+            self.security.record(Entry::filing(&call, &reply));
+        }
+        reply
+    }
+
+    /// The security event log (SD13): kept in `folder` from now on.
+    pub fn keep_security_log_in(&self, folder: std::path::PathBuf) {
+        self.security.keep_in(folder);
+    }
+
+    /// The security event log, as the link's threads share it.
+    #[must_use]
+    pub fn security_log(&self) -> SecurityLog {
+        self.security.clone()
     }
 
     /// The open case's file name, as an answer names it.
@@ -89,7 +108,12 @@ impl Desktop {
         id: &str,
         answer: af_agent::grants::Answer,
     ) -> Result<(), af_agent::Refusal> {
-        self.agents.side.answer_ask(id, answer)
+        let asked = self.agents.side.waiting(id).cloned();
+        self.agents.side.answer_ask(id, answer)?;
+        if let Some(ask) = asked {
+            self.security.record(Entry::grant(&ask, answer));
+        }
+        Ok(())
     }
 
     /// Agents (MCP) set on or off (DL5), with `always` the clients the
@@ -103,6 +127,13 @@ impl Desktop {
         start: impl FnOnce() -> std::io::Result<af_link::Server>,
     ) {
         self.agents.side.set_always(always);
+        if on != self.agents.on {
+            self.security.record(Entry::new(if on {
+                security_log::codes::AGENTS_ON
+            } else {
+                security_log::codes::AGENTS_OFF
+            }));
+        }
         self.agents.on = on;
         if on {
             if self.agents.server.is_none() {
