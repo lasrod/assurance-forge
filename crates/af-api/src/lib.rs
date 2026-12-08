@@ -350,6 +350,17 @@ impl Core {
         self.engine.is_some()
     }
 
+    /// The answer to a file a shell found larger than [`case_bytes_max`]
+    /// before or while reading it, `length` bytes as far as it knows
+    /// (SD14): refused as libSACM refuses an input over its size limit
+    /// (SACM-SEC-003), and nothing open after it, as after any refused file.
+    pub fn open_too_large(&mut self, length: u64) -> OpenResult {
+        self.revision += 1;
+        self.layout += 1;
+        self.close();
+        OpenResult::Refused(too_large(length))
+    }
+
     /// Reads `bytes` as SACM 2.3 XMI by a strict read (plan decision D8).
     /// A refused file leaves nothing open. The problem list is not made: it
     /// is made when it is first asked for (RS7 of
@@ -3239,6 +3250,10 @@ impl Core {
         let copy = checked_xmi(open.case().document()).ok().and_then(|xmi| {
             recovery::Envelope::new(name, &open.base, written_at, xmi, review).to_json()
         });
+        // One larger than is read is not kept: it would be set aside.
+        let copy = copy.filter(|copy| {
+            u64::try_from(copy.len()).is_ok_and(|length| length <= RECOVERY_BYTES_MAX)
+        });
         match copy {
             Some(copy) => RecoveryCopy::Keep {
                 revision: self.revision,
@@ -4996,6 +5011,13 @@ const RECOVER_UNKNOWN: &str = "AF-RECOVER-002";
 const RECOVER_NOT_SACM: &str = "AF-RECOVER-003";
 /// AF-RECOVER-004: the copy could not be made.
 const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
+/// AF-RECOVER-005: the copy is larger than [`RECOVERY_BYTES_MAX`], so it is
+/// not read (SD14).
+pub const RECOVER_TOO_LARGE: &str = "AF-RECOVER-005";
+/// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
+/// room for the largest case libSACM reads with each of its characters
+/// escaped in JSON, and a review as large as the largest report.
+pub const RECOVERY_BYTES_MAX: u64 = 128 * 1024 * 1024;
 
 /// The SCCG catalogue as the contract gives it (`Core::guidelines`).
 fn guidelines() -> Option<contract::Guidelines> {
@@ -5386,6 +5408,9 @@ fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str>
 /// The envelope in `copy` and the document its XMI holds, by the strict read
 /// a file is opened with, or the `AF-RECOVER-*` code of why not.
 fn read_copy(copy: &[u8]) -> Result<(recovery::Envelope, sacm::model::Document), &'static str> {
+    if !u64::try_from(copy.len()).is_ok_and(|length| length <= RECOVERY_BYTES_MAX) {
+        return Err(RECOVER_TOO_LARGE);
+    }
     let envelope = recovery::Envelope::read(copy).ok_or(RECOVER_UNKNOWN)?;
     let document = xmi::read(
         envelope.xmi.as_bytes(),
@@ -5708,6 +5733,28 @@ fn count(n: usize) -> u32 {
 
 /// An argument of a refusal: a name, an id or a count. libSACM's English
 /// prose is left out (`None`), since the core sends codes, not sentences.
+/// The largest case file libSACM reads, in bytes (`xmi::Limits`, 32 MiB):
+/// a shell reads a case at most to this and one byte more (SD14).
+pub fn case_bytes_max() -> u64 {
+    xmi::Limits::default().max_input_bytes()
+}
+
+/// libSACM's refusal of an input of `length` bytes, over its size limit
+/// (SACM-SEC-003), as its strict read gives it.
+fn too_large(length: u64) -> Refusal {
+    let count = |name: &str, count: u64| MessageArgument {
+        name: name.to_owned(),
+        value: ArgumentValue::Count(count),
+    };
+    Refusal {
+        code: "SACM-SEC-003".to_owned(),
+        template: "SACM-SEC-003/input-bytes".to_owned(),
+        arguments: vec![count("size", length), count("max", case_bytes_max())],
+        line: None,
+        column: None,
+    }
+}
+
 fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
     let value = match argument.value() {
         sacm::diagnostic::ArgumentValue::Count(count) => ArgumentValue::Count(*count),

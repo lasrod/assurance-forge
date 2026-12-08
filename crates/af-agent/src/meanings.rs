@@ -308,6 +308,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-010",
         "The report written did not read back the same, so nothing was written.",
     ),
+    (
+        "AF-REPORT-012",
+        "The review report beside the case is larger than a report is read (64 MiB), so it is not read; the case is not opened, so the report is never written over unread. Ask the user to move it aside.",
+    ),
     ("AF-SAVE-005", "The system refused to write the file."),
     // GSN well-formedness (milestone 1).
     (

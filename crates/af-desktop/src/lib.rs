@@ -46,6 +46,7 @@ use af_api::contract::{
     RecoveryCopy, ReviewOpened, ReviewWrite, SaveResult, SvgExport, WriteResult,
 };
 use af_api::{Core, OpenWatch, Unwatched};
+use af_files::Capped;
 use af_layout::{FaceName, Fonts, Style};
 use serde::Deserialize;
 use tauri::ipc::{InvokeBody, Request, Response};
@@ -184,6 +185,26 @@ fn file_name(path: &Path) -> String {
 
 /// What tells one content of a file from another: a hash of its bytes. It is
 /// compared only within one run of the application.
+/// The largest list the application keeps of its own (the recent files,
+/// the pattern library's folders) that it reads back (SD14): one larger was
+/// not written by it, and is read as no list.
+const STORE_BYTES_MAX: u64 = 1024 * 1024;
+
+/// What a list the application keeps in `store` holds, if it can be read
+/// and is no larger than [`STORE_BYTES_MAX`].
+fn read_store(store: &Path) -> Option<Vec<u8>> {
+    match af_files::read_capped(store, STORE_BYTES_MAX).ok()? {
+        Capped::Bytes(bytes) => Some(bytes),
+        Capped::TooLarge(_) => None,
+    }
+}
+
+/// The case file at `path`, read whole if it is no larger than libSACM
+/// reads (SD14): its length first, then at most the cap and one byte.
+fn read_case(path: &Path) -> std::io::Result<Capped> {
+    af_files::read_capped(path, af_api::case_bytes_max())
+}
+
 fn digest(bytes: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);
@@ -277,13 +298,16 @@ impl Desktop {
         let mut file = None;
         let mut line = None;
         if let Some(path) = &args.file {
-            match std::fs::read(path) {
-                Ok(bytes) => {
-                    let result = core.open(&bytes);
+            match read_case(path) {
+                Ok(read) => {
+                    let (result, content) = match read {
+                        Capped::Bytes(bytes) => (core.open(&bytes), digest(&bytes)),
+                        Capped::TooLarge(length) => (core.open_too_large(length), 0),
+                    };
                     if matches!(result, OpenResult::Opened { .. }) {
                         file = Some(FileOnDisk {
                             path: path.clone(),
-                            content: digest(&bytes),
+                            content,
                         });
                     }
                     let counts = core
@@ -334,10 +358,17 @@ impl Desktop {
         let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return;
         };
-        let Some(bytes) = recovery::find(&path) else {
-            return;
+        let (said, bytes) = match recovery::find(&path) {
+            None => return,
+            Some(Capped::Bytes(bytes)) => (self.core.read_recovery(&bytes), bytes),
+            // Set aside unread, as the core refuses a copy that large.
+            Some(Capped::TooLarge(_)) => (
+                FoundRecovery::Unreadable {
+                    code: af_api::RECOVER_TOO_LARGE.to_owned(),
+                },
+                Vec::new(),
+            ),
         };
-        let said = self.core.read_recovery(&bytes);
         match said {
             FoundRecovery::Found { .. } => self.found = Some(bytes),
             FoundRecovery::Unreadable { .. } => {
@@ -492,23 +523,27 @@ impl Desktop {
         path: &Path,
         watch: &mut dyn OpenWatch,
     ) -> Result<Opened, String> {
-        let bytes = std::fs::read(path).map_err(|_| "file-unreadable".to_owned())?;
-        Ok(self.open_bytes(path, &bytes, watch))
+        let read = read_case(path).map_err(|_| "file-unreadable".to_owned())?;
+        Ok(self.open_read(path, read, watch))
     }
 
-    /// Opens the bytes read from `path`. A file that opens becomes the most
-    /// recent one, and the one Save writes; a file refused, or an open
-    /// cancelled, is neither.
-    fn open_bytes(&mut self, path: &Path, bytes: &[u8], watch: &mut dyn OpenWatch) -> Opened {
+    /// Opens what was read from `path`: refused as libSACM refuses a file
+    /// over its size limit when it was larger than that (SD14). A file that
+    /// opens becomes the most recent one, and the one Save writes; a file
+    /// refused, or an open cancelled, is neither.
+    fn open_read(&mut self, path: &Path, read: Capped, watch: &mut dyn OpenWatch) -> Opened {
         self.give_up_recovery();
-        let result = self.core.open_watched(bytes, watch);
+        let (result, content) = match read {
+            Capped::Bytes(bytes) => (self.core.open_watched(&bytes, watch), digest(&bytes)),
+            Capped::TooLarge(length) => (self.core.open_too_large(length), 0),
+        };
         self.recent.record(path, &result, recent::now());
         self.review_file = None;
         self.unplaced_name = None;
         self.agents_case_changed();
         self.file = matches!(result, OpenResult::Opened { .. }).then(|| FileOnDisk {
             path: path.to_owned(),
-            content: digest(bytes),
+            content,
         });
         self.look_for_recovery();
         Opened {
@@ -700,10 +735,22 @@ impl Desktop {
     ///
     /// # Errors
     ///
-    /// `file-unreadable` when the file cannot be read.
+    /// `file-unreadable` when the file cannot be read. A report larger than
+    /// [`af_review::report::BYTES_MAX`] is refused unread (AF-REPORT-012,
+    /// SD14).
     pub fn open_review_from(&mut self, path: &Path, at: f64) -> Result<ReviewOpened, String> {
-        let bytes = std::fs::read(path).map_err(|_| "file-unreadable".to_owned())?;
-        let opened = self.core.open_review(&bytes, at);
+        let read = af_files::read_capped(path, af_review::report::BYTES_MAX)
+            .map_err(|_| "file-unreadable".to_owned())?;
+        let opened = match read {
+            Capped::Bytes(bytes) => self.core.open_review(&bytes, at),
+            Capped::TooLarge(length) => {
+                let refusal = af_review::report::too_large(length);
+                ReviewOpened::Refused {
+                    code: refusal.code.to_owned(),
+                    arguments: refusal.arguments,
+                }
+            }
+        };
         if matches!(opened, ReviewOpened::Opened { .. }) {
             self.review_file = Some(path.to_owned());
         }
@@ -766,9 +813,15 @@ impl Desktop {
     /// changed is not taken as changed. A file that is not there has nothing
     /// to lose; one that cannot be read cannot be written either, and the
     /// write is refused for it.
+    ///
+    /// A file larger than a case is read is not one the document was read
+    /// from or written as (a save is read back under the same limit), so it
+    /// has changed; it is not read to find out (SD14).
     fn changed_on_disk(&self, path: &Path) -> bool {
-        let Ok(now) = std::fs::read(path) else {
-            return false;
+        let now = match read_case(path) {
+            Ok(Capped::Bytes(now)) => now,
+            Ok(Capped::TooLarge(_)) => return true,
+            Err(_) => return false,
         };
         self.file
             .as_ref()
@@ -802,8 +855,8 @@ impl Desktop {
             return Ok(None);
         }
         let path = Path::new(id);
-        match std::fs::read(path) {
-            Ok(bytes) => Ok(Some(self.open_bytes(path, &bytes, watch))),
+        match read_case(path) {
+            Ok(read) => Ok(Some(self.open_read(path, read, watch))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 self.recent.forget(id);
                 Ok(None)
@@ -843,8 +896,8 @@ impl Desktop {
         if !self.patterns.holds(path) {
             return Ok(None);
         }
-        match std::fs::read(path) {
-            Ok(bytes) => Ok(Some(self.open_bytes(path, &bytes, watch))),
+        match read_case(path) {
+            Ok(read) => Ok(Some(self.open_read(path, read, watch))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(_) => Err("file-unreadable".to_owned()),
         }
@@ -2660,7 +2713,13 @@ async fn pick_pattern_file(
     let path = chosen
         .into_path()
         .map_err(|_| "file-unreadable".to_owned())?;
-    let bytes = std::fs::read(&path).map_err(|_| "file-unreadable".to_owned())?;
+    // A pattern is read as the library reads one, to its cap (SD14): one
+    // larger is no pattern file, as text that is not UTF-8 is not.
+    let bytes = match af_files::read_capped(&path, library::MAX_BYTES) {
+        Ok(Capped::Bytes(bytes)) => bytes,
+        Ok(Capped::TooLarge(_)) => Vec::new(),
+        Err(_) => return Err("file-unreadable".to_owned()),
+    };
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -4063,6 +4122,173 @@ mod tests {
             SaveResult::Saved { .. }
         ));
         assert!(folder.join(&aside[0]).is_file());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// Makes `path` `length` bytes long, of zeros, without writing them.
+    fn sized(path: &Path, length: u64) {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path)
+            .unwrap_or_else(|error| panic!("setup: {error}"));
+        file.set_len(length)
+            .unwrap_or_else(|error| panic!("setup: {error}"));
+    }
+
+    /// The refusal of a case of `length` bytes, as libSACM gives it.
+    fn too_large(length: u64) -> Option<(String, Vec<af_api::contract::ArgumentValue>)> {
+        Some((
+            "SACM-SEC-003/input-bytes".to_owned(),
+            vec![
+                af_api::contract::ArgumentValue::Count(length),
+                af_api::contract::ArgumentValue::Count(af_api::case_bytes_max()),
+            ],
+        ))
+    }
+
+    fn refused(result: &OpenResult) -> Option<(String, Vec<af_api::contract::ArgumentValue>)> {
+        match result {
+            OpenResult::Refused(refusal) => Some((
+                refusal.template.clone(),
+                refusal
+                    .arguments
+                    .iter()
+                    .map(|argument| argument.value.clone())
+                    .collect(),
+            )),
+            OpenResult::Opened { .. } => None,
+        }
+    }
+
+    #[test]
+    fn a_case_over_the_size_limit_is_refused_by_its_length_and_nothing_is_open() {
+        // SD14, GP2: refused as libSACM refuses it, with the file's length,
+        // from the dialog, the recent files and the command line; what was
+        // open is closed, as by any refused file, and Save has no file.
+        let (directory, file) = scratch("case-too-large");
+        let huge = directory.join("huge.sacm.xmi");
+        let length = af_api::case_bytes_max() + 1024;
+        sized(&huge, length);
+        let mut desktop = opened(&file);
+        let Ok(opened) = desktop.open_path(&huge) else {
+            panic!("not read");
+        };
+        assert_eq!(refused(&opened.result), too_large(length));
+        assert!(desktop.core.counts().is_none(), "nothing open");
+        assert_eq!(desktop.save_path(), None);
+        // A recent file grown past the limit since it was listed.
+        let id = desktop.recent_files()[0].id.clone();
+        sized(&file, length);
+        let Ok(Some(again)) = desktop.open_recent(&id) else {
+            panic!("not on the list");
+        };
+        assert_eq!(refused(&again.result), too_large(length));
+        let (desktop, line) = Desktop::start(&Args {
+            file: Some(huge),
+            smoke: true,
+        });
+        assert!(!desktop.initial_opened());
+        assert!(
+            line.unwrap_or_default().contains("code=SACM-SEC-003"),
+            "logged with its code"
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_file_grown_past_the_size_limit_on_disk_is_changed_and_not_written_over() {
+        // SD14: not read to compare; a file larger than a case is read is
+        // not what the document was read from.
+        let (directory, file) = scratch("grown-on-disk");
+        let mut desktop = opened(&file);
+        change(&mut desktop);
+        sized(&file, af_api::case_bytes_max() + 1);
+        assert_eq!(
+            save(&mut desktop, &file),
+            SaveResult::Refused {
+                code: "AF-SAVE-004".to_owned()
+            }
+        );
+        assert_eq!(
+            std::fs::metadata(&file).map(|found| found.len()).ok(),
+            Some(af_api::case_bytes_max() + 1)
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_report_over_its_cap_is_refused_unread() {
+        // SD14, GP2: AF-REPORT-012, with its length and the cap.
+        let (directory, file) = scratch("report-too-large");
+        let report = directory.join("case.review.json");
+        let length = af_review::report::BYTES_MAX + 1;
+        sized(&report, length);
+        let mut desktop = opened(&file);
+        assert_eq!(
+            desktop.open_review_from(&report, 1.0),
+            Ok(ReviewOpened::Refused {
+                code: "AF-REPORT-012".to_owned(),
+                arguments: vec![length.to_string(), af_review::report::BYTES_MAX.to_string()],
+            })
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_copy_over_its_cap_is_set_aside_unread_and_said_once() {
+        // SD14, GP2: AF-RECOVER-005.
+        let (directory, file) = scratch("recovery-too-large");
+        let folder = directory.join("case.sacm.xmi.af");
+        assert!(recovery::keep(&file, b"{}").is_ok());
+        sized(
+            &folder.join("recovery.json"),
+            af_api::RECOVERY_BYTES_MAX + 1,
+        );
+        let mut desktop = opened(&file);
+        assert_eq!(
+            desktop.recovery_found(),
+            Some(FoundRecovery::Unreadable {
+                code: "AF-RECOVER-005".to_owned()
+            })
+        );
+        assert_eq!(desktop.recovery_found(), None, "said once");
+        assert!(!folder.join("recovery.json").exists(), "set aside");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_pattern_chosen_or_listed_over_its_cap_is_no_pattern() {
+        // SD14: the library's 4 MiB, the length read first and the read
+        // stopped there.
+        let (directory, _) = scratch("pattern-too-large");
+        let pattern = directory.join("pattern.sacm.xmi");
+        sized(&pattern, library::MAX_BYTES + 1);
+        let folders = vec![directory.to_string_lossy().into_owned()];
+        assert_eq!(
+            library::text(&folders, &pattern.to_string_lossy()),
+            Some(String::new())
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_list_kept_over_its_cap_is_read_as_none() {
+        // SD14: the recent files and the library's folders, as when they
+        // cannot be read.
+        let (directory, _) = scratch("store-too-large");
+        let store = directory.join("recent.json");
+        let mut list = b"[]".to_vec();
+        list.resize(usize::try_from(STORE_BYTES_MAX).unwrap_or(usize::MAX), b' ');
+        assert!(std::fs::write(&store, &list).is_ok());
+        assert_eq!(
+            read_store(&store).map(|bytes| bytes.len()),
+            Some(list.len())
+        );
+        list.push(b' ');
+        assert!(std::fs::write(&store, &list).is_ok());
+        assert_eq!(read_store(&store), None);
         let _ = std::fs::remove_dir_all(&directory);
     }
 

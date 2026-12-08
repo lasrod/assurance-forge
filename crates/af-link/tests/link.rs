@@ -148,6 +148,29 @@ fn find_takes_the_one_that_answers_and_removes_records_that_do_not() {
 }
 
 #[test]
+fn a_record_over_its_cap_is_passed_over_unread() {
+    // SD14: an instance record is read at most to 64 KiB and one byte. One
+    // the cap long, padded with the spaces JSON allows after it, counts;
+    // one byte more is no record, and is left where it is.
+    let dir = folder("record-cap");
+    let other = folder("record-cap-server");
+    let server = echo(&other);
+    let mut record = serde_json::to_vec(server.record()).unwrap_or_default();
+    record.resize(64 * 1024, b' ');
+    std::fs::create_dir_all(&dir).unwrap_or_else(|error| panic!("{error}"));
+    let path = dir.join("2.json");
+    std::fs::write(&path, &record).unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(find(&dir), Found::One(_)));
+    record.push(b' ');
+    std::fs::write(&path, &record).unwrap_or_else(|error| panic!("{error}"));
+    assert!(matches!(find(&dir), Found::None));
+    assert!(path.exists(), "left where it is");
+    drop(server);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&other);
+}
+
+#[test]
 fn several_applications_are_counted_and_none_chosen() {
     let dir = folder("several");
     let first = echo(&dir);

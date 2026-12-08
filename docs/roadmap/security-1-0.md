@@ -219,7 +219,7 @@ step ends with `owasp.md` brought up to date.
       repository already has that no decision recorded. Read once, against
       the code, by a reviewer that had not seen the work (a fresh agent);
       what it found was corrected in the same pull request.
-- [ ] **SR4. Files** (item 5, SD14): a file read whole, wherever `af-desktop`,
+- [x] **SR4. Files** (item 5, SD14): a file read whole, wherever `af-desktop`,
       `af-mcp` or af-link reads one, read at most to its cap plus one byte
       and refused beyond it, with a length check first (SD14); caps on the review report
       and the recovery copy; a test in this repository that a case with a
@@ -227,6 +227,25 @@ step ends with `owasp.md` brought up to date.
       the crate it belongs to, each seen failing once with its check
       removed, among them a file that grows past the cap after its length
       was read.
+      **Built** on 8 December 2026: `af_files::read_capped` (and
+      `read_here`, which af-mcp reads the report with) reads a file's
+      length first, refuses one plainly too large unread, then reads at
+      most the cap and one byte; every whole read in af-desktop, af-mcp
+      and af-link goes through it, held by
+      `the_shells_read_no_file_whole_but_through_a_cap`, which finds any
+      other. A case is read to libSACM's 32 MiB (`af_api::case_bytes_max`)
+      and refused with libSACM's SACM-SEC-003, as its strict read refuses
+      it (`Core::open_too_large`); a review report to 64 MiB
+      (`af_review::report::BYTES_MAX`, AF-REPORT-012, refused by the core
+      too, so the browser holds it); a recovery copy to 128 MiB
+      (`af_api::RECOVERY_BYTES_MAX`, AF-RECOVER-005, set aside unread, and
+      one that large never kept); a pattern to 4 MiB; an instance record to
+      64 KiB; the desktop's own lists to 1 MiB. A file grown past a case's
+      cap on disk is taken as changed, and Save does not write over it.
+      In this repository, `a_case_with_a_doctype_or_an_entity_is_refused`
+      (a DOCTYPE, an entity, an external entity, one that expands without
+      end) and the size and node limits (`crates/af-api/tests/core.rs`).
+      The tests are listed in the threat model's FL1, FL2, FL6 and MC7.
 - [ ] **SR5. The link** (item 3, SD10, SD11, SD13): a timeout on the
       greeting and a cap on connections at once; `subtle`; an explicit ACL
       on the Windows instance record (owner and SYSTEM, as the pipe); the

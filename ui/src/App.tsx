@@ -292,7 +292,7 @@ function focusCanvas() {
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
-  if (/^AF-REPORT-0(0[1-9]|1[01])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
+  if (/^AF-REPORT-0(0[1-9]|1[0-2])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
     return t(code as MessageKey, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
@@ -300,7 +300,7 @@ function reportReason(code: string, args: readonly string[], t: T): string {
 
 /** An `AF-RECOVER-*` code in words; another code as it is. */
 function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-4]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-00[1-5]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */

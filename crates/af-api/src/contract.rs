@@ -1951,7 +1951,8 @@ pub enum RecoveryCopy {
     #[serde(rename_all = "camelCase")]
     Remove { revision: u32 },
     /// No copy was made. `code` is `AF-RECOVER-001` when nothing is open, or
-    /// `AF-RECOVER-004` when the document could not be written.
+    /// `AF-RECOVER-004` when the document could not be written, or the copy
+    /// would be larger than is read (SD14).
     Refused { code: String },
 }
 
@@ -1978,8 +1979,9 @@ pub enum FoundRecovery {
         requests: u32,
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
-    /// reads (`AF-RECOVER-002`), or SACM a strict read refuses
-    /// (`AF-RECOVER-003`); `AF-RECOVER-001` when nothing is open.
+    /// reads (`AF-RECOVER-002`), SACM a strict read refuses
+    /// (`AF-RECOVER-003`), or larger than is read (`AF-RECOVER-005`, SD14);
+    /// `AF-RECOVER-001` when nothing is open.
     Unreadable { code: String },
 }
 
