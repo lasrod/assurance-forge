@@ -585,6 +585,9 @@ The decisions (AD1 to AD4) are unchanged. Two adjustments are proposed:
    Recommended: A, since it keeps SCCG's packet as the review's data (RA2)
    and the GSN reading of AD4, and makes the reviewers agree.
 
+Decided by the user on 8 December 2026: both, adjustment 2 as option A
+([AD7 and AD8](../roadmap/review-and-agents.md#an-acps-description-847)), and built.
+
 ## Left out
 
 - VS Code's setup (#793) was not tried: both runs used Claude Code only.

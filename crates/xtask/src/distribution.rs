@@ -949,6 +949,25 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
                 "{path}: does not ask review_packet for its own pass"
             ));
         }
+        // An ACP's description (#847, decided by the user on 8 December
+        // 2026 after the live review): the skill reads one with `element`
+        // and tells the user, where the run stopped at AF-REVIEW-040; the
+        // pass reviewer judges a node without it, where the run took it as
+        // support for the goal above its line.
+        if skill.is_some()
+            && body.contains("pass-reviewer")
+            && !A_DESCRIPTION_READ.iter().all(|said| words.contains(said))
+        {
+            problems.push(format!(
+                "{path}: does not say to read an ACP's description with element and file nothing"
+            ));
+        }
+        if agent == Some("pass-reviewer") && !NOT_A_PREMISE.iter().all(|said| words.contains(said))
+        {
+            problems.push(format!(
+                "{path}: does not say an ACP's description is not a premise of its line's ends"
+            ));
+        }
         // A skill or agent that files findings cites an open prior finding
         // that states the problem instead of filing it again (MF18, #815):
         // three real-client runs read the prior findings and filed almost
@@ -972,6 +991,17 @@ pub fn plugin_problems(files: &[File]) -> Vec<String> {
 const PASSES_ALONE: &str = "call `review_packet` for the node with `passes_only` set to true";
 /// How the pass reviewer asks for its own pass's packet (#807).
 const ITS_OWN_PASS: &str = "call `review_packet` with the node and your pass's id as `pass`";
+/// How the review skill meets an ACP's description (#847, AD7), and what
+/// it is when the skill judges a pass itself (AD8).
+const A_DESCRIPTION_READ: &[&str] = &[
+    "or refused with af-review-040, is an assurance claim point's description: read it with `element`, tell the user its text and the relationships it is about, and file nothing",
+    "is no premise of the nodes at its line's ends: judge the node without it, and say where it bears on a finding",
+];
+/// What the pass reviewer is told an ACP's description is (#847, AD8).
+const NOT_A_PREMISE: &[&str] = &[
+    "it is not a premise of the nodes at its line's ends",
+    "judge your node without it, and say in your report where it bears on a finding",
+];
 
 /// The `${…}` variables in `text`.
 fn variables(text: &str) -> Vec<&str> {
@@ -1286,6 +1316,32 @@ mod tests {
             Vec::<String>::new(),
             "a rewrapped line still says it"
         );
+        for (said, instead) in [
+            ("read it with `element`, tell", "skip it, tell"),
+            ("and file nothing", "and file on its goal"),
+            ("is no premise", "is a premise"),
+            ("say where it bears", "never say where it bears"),
+        ] {
+            assert_eq!(
+                broken("skills/review/SKILL.md", &|t| t.replace(said, instead)),
+                vec![
+                    "skills/review/SKILL.md: does not say to read an ACP's description with element and file nothing"
+                ],
+                "{said}"
+            );
+        }
+        for (said, instead) in [
+            ("It is not", "It is"),
+            ("say in your report where", "keep to yourself where"),
+        ] {
+            assert_eq!(
+                broken("agents/pass-reviewer.md", &|t| t.replace(said, instead)),
+                vec![
+                    "agents/pass-reviewer.md: does not say an ACP's description is not a premise of its line's ends"
+                ],
+                "{said}"
+            );
+        }
         for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
             for (said, instead) in [("`cite_finding`", "`review`"), ("prior", "earlier")] {
                 assert_eq!(

@@ -153,7 +153,7 @@ record on its local agent bridge and MCP companion, and its live tests):
 **Status: decided by the user on 7 December 2026**, with the
 recommendations below accepted as proposed (AD1 to AD6). The build's
 steps 1 to 3 are built (7 December 2026); step 4 is done, the issue filed
-as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) once the user approved its text; step 5, the live run, was run on 8 December 2026, and the two adjustments it proposes wait on the user, #847 staying open for them. "Before the build"
+as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) once the user approved its text; step 5, the live run, was run on 8 December 2026, and the user decided the two adjustments it proposes on 8 December 2026 (AD7, AD8), which are built. "Before the build"
 says what the build replaced. The user's condition: "later on we need to do proper testing to
 see if anything needs further adjustments": the build's last step is a
 live review that checks it.
@@ -309,6 +309,8 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
 | AD4 | **Not carried in another node's packet** (Option 2 rejected) | Decided by the user on 7 December 2026. SCCG names no field for it, and GSN v3 §1:5.3.1 calls it "a separate confidence argument", about the relationship |
 | AD5 | **Raised with SCCG**, as one issue: an element and profile for a confidence argument written as text, and a field for the assertion a confidence claim is about (V33). The packet follows what SCCG publishes | Decided by the user on 7 December 2026; the issue's text is put to the user before it is filed. Filed as [lasrod/safety-case-core-guidelines#30](https://github.com/lasrod/safety-case-core-guidelines/issues/30) on 7 December 2026, the user having approved it. A profile's semantics are SCCG's, and V33's open point is the same question |
 | AD6 | **The records follow the decision**: V14 and V33 in the mapping record, AF-AI-020 in `docs/capabilities.toml`, PK1 and MF5 in `ARCHITECTURE.md` | Decided by the user on 7 December 2026. As #847 asks |
+| AD7 | **The review skill reads a description**: a node marked `description`, or refused with AF-REVIEW-040, is read with `element`; its text and relationships are told to the user, and nothing is filed | Decided by the user on 8 December 2026, after the live review: its first adjustment. The run stopped at AF-REVIEW-040 and never told the user the text it was asked about. Built: the skill's line, held by the `xtask` plugin check |
+| AD8 | **A description is no premise** (the live review's option A): the `element` tool's description and the pass reviewer say that a description argues confidence in a relationship (GSN v3 §1:5.3.1) and is not a premise of the nodes at its line's ends; the reviewer judges the node without it, and says in its report where it bears on a finding. AD1 to AD4 stand | Decided by the user on 8 December 2026, after the live review: its second adjustment, option A. One reviewer took the text as support and found nothing where another, not reading it, filed the same doubt. Built: the tool's description, the pass reviewer's rule and report (and its stop on AF-REVIEW-040 for its own node), and the skill's passes judged without agents, held by the `xtask` plugin check |
 
 ### The build
 
@@ -342,10 +344,17 @@ an element or profile for it, the packet follows, as PK5 and V33 say.
    it or in its place. It did not read the text after AF-REVIEW-040, and one
    pass reviewer of the goal above took the text as support and found
    nothing where another node's reviewer, not reading it, filed the same
-   doubt. So the run is done, and its adjustment is not: AD1 to AD4 are
-   unchanged until the user decides on the two adjustments the record
-   proposes, to the skill and to what a reviewer is told a description is.
-   #847 stays open for that decision.
+   doubt. The user decided the two adjustments the record proposes on 8
+   December 2026, the skill's line (AD7) and option A (AD8), AD1 to AD4
+   standing.
+6. **The adjustments** (AD7, AD8): built. The review skill reads a
+   description with `element`, tells the user its text and relationships,
+   and files nothing; the `element` tool's description and the pass
+   reviewer say a description argues confidence in a relationship and is
+   no premise of its line's ends, and the reviewer judges the node without
+   it and says where it bears on a finding. `cargo xtask distribution`'s
+   plugin check refuses a skill or a pass reviewer that drops either. Not
+   yet run again with a real agent.
 
 ## The steps
 

@@ -52,7 +52,10 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
 
 ## Each node
 
-1. Skip a node with no review profile (a neutral node).
+1. Skip a node with no review profile (a neutral node). A node marked
+   `description`, or refused with AF-REVIEW-040, is an assurance claim
+   point's description: read it with `element`, tell the user its text and
+   the relationships it is about, and file nothing.
 2. Call `review_packet` for the node with `passes_only` set to true to
    learn its `passes`: each pass's `id` and `display_name`. That packet has
    no guidelines or data packages: the reviewers read those, each for its
@@ -78,7 +81,10 @@ Where no agents can be started, review each pass yourself in turn: call
 for the one pass with no id), and judge from that packet, citing only that
 pass's guidelines. An open prior finding of the
 node in that pass that already states a problem is cited with
-`cite_finding`, not filed again.
+`cite_finding`, not filed again. An assurance claim point's description
+argues confidence in a relationship and is no premise of the nodes at its
+line's ends: judge the node without it, and say where it bears on a
+finding.
 
 ## After the review
 

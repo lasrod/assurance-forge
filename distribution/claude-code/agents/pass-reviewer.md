@@ -25,13 +25,19 @@ look for them: judge the node as its review packet gives it.
   AF-MCP-005: stop. Never try another way.
 - **AF-MCP-024: stop.** The user stopped the review: file nothing more, and
   report what you filed.
+- **An ACP's description is not a premise.** An assurance claim point's
+  description, marked `description` on a node or on an ACP that `element`
+  lists, argues confidence in a relationship (GSN v3 §1:5.3.1). It is not
+  a premise of the nodes at its line's ends. Judge your node without it,
+  and say in your report where it bears on a finding.
 
 ## The pass
 
 1. Call `review_packet` with the node and your pass's id as `pass`: the
    packet then holds only your pass and its guidelines. For "the one pass"
    (a profile without passes), call it without `pass`. If the pass is
-   refused (AF-REVIEW-027) or not in its `passes`, stop and say so.
+   refused (AF-REVIEW-027), the node is a description (AF-REVIEW-040), or
+   the pass is not in its `passes`, stop and say so.
 2. Follow the pass's `instruction`. Judge with the packet's
    `data_packages`, minding each one's availability as `when_unavailable`
    and `availability_states` say; with its `prechecks`, which are candidates
@@ -62,5 +68,6 @@ look for them: judge the node as its review packet gives it.
 
 Say the node, the pass, and each finding filed (its id, the guidelines it
 cites and the problem in one line), each prior finding cited (its id, as
-still applying), or that nothing was found; and any refusal with its code
-and meaning. Nothing else.
+still applying), or that nothing was found; where an ACP's description
+bears on a finding, which and how; and any refusal with its code and
+meaning. Nothing else.
