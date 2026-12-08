@@ -312,6 +312,41 @@ impl WasmCore {
         json(&self.core.add(parent.as_deref(), kind, revision))
     }
 
+    /// `DefeatChoice` as JSON: Mark Defeated or Clear Defeat for the node
+    /// `at`, or, with `from` and `to`, the line between those nodes of the
+    /// relationship `at` (W87, W88); `None` when nothing is open.
+    #[wasm_bindgen(js_name = defeatChoice)]
+    pub fn defeat_choice(
+        &self,
+        at: &str,
+        from: Option<String>,
+        to: Option<String>,
+    ) -> Result<Option<String>, JsError> {
+        self.core
+            .defeat_choice(at, from.as_deref().zip(to.as_deref()))
+            .map(|choice| json(&choice))
+            .transpose()
+    }
+
+    /// Marks the node `at`, or, with `from` and `to`, the line between
+    /// those nodes of the relationship `at`, defeated, or clears its defeat
+    /// (W87, W88), as asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = setDefeated)]
+    pub fn set_defeated(
+        &mut self,
+        at: &str,
+        from: Option<String>,
+        to: Option<String>,
+        defeated: bool,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .set_defeated(at, from.as_deref().zip(to.as_deref()), defeated, revision),
+        )
+    }
+
     /// `AddChoices` as JSON: which challengers may challenge the node `at`,
     /// or, with `from` and `to`, the line between those nodes of the
     /// relationship `at`; `None` when nothing is open.

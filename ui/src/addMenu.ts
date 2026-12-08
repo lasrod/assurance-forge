@@ -59,6 +59,10 @@ const MENU_REASONS: Partial<Record<string, MessageKey>> = {
   'AF-EDIT-071': 'menuReasonInterfaces',
   'AF-EDIT-106': 'menuReasonPatternInUse',
   'AF-EDIT-108': 'menuReasonUnread',
+  'AF-EDIT-027': 'menuReasonFirstLine',
+  'AF-EDIT-117': 'menuReasonNotDefeatable',
+  'AF-EDIT-118': 'menuReasonNotChallenged',
+  'AF-EDIT-119': 'menuReasonDefeatUnrecorded',
 };
 
 /**
@@ -67,6 +71,8 @@ const MENU_REASONS: Partial<Record<string, MessageKey>> = {
  * gives them.
  */
 export function reasonPhrase(code: string, kind: NodeKind | null, t: T, names?: string): string {
+  // DF5: a Strategy's inference is marked on the line into the Strategy.
+  if (code === 'AF-EDIT-117' && kind === 'strategy') return t('menuReasonStrategyLine');
   const short = MENU_REASONS[code];
   return short ? t(short) : refusalText(code, kind, t, names);
 }

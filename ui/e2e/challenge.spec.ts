@@ -87,6 +87,8 @@ test('a line is challenged by a Solution from its menu, by a right-click or the 
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Add Counter Goal',
     'Add Counter Evidence',
+    // Unavailable until a challenge targets it (DF6).
+    'Mark Defeated',
     'Add ACP with Description',
     'Add ACP with Confidence Argument',
     /^Remove Line/,
@@ -116,7 +118,11 @@ test('a premise line under a Strategy is not challenged on its own: in a case it
   // relationship, challenged on its first line, into the Strategy.
   const { at } = await onLineTo(page, 'cl_sub_2');
   await page.mouse.click(at.x, at.y, { button: 'right' });
-  await expect(page.getByRole('menu', { name: 'Line' }).getByRole('menuitem')).toHaveText([/^Remove Line/]);
+  // Mark Defeated says why not: the inference is defeated on its first line.
+  await expect(page.getByRole('menu', { name: 'Line' }).getByRole('menuitem')).toHaveText([/^Mark Defeated/, /^Remove Line/]);
+  await expect(page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Mark Defeated' })).toHaveAccessibleDescription(
+    'Only on the first line of its relationship',
+  );
   // A menu that opens is no refusal: the status does not say one.
   await expect(status(page)).not.toHaveText(/^Nothing changed/);
   await page.keyboard.press('Escape');

@@ -118,6 +118,10 @@ describe('the reason of an unavailable menu item or control (UT4, UT5)', () => {
     expect(reasonPhrase('AF-EDIT-106', null, ja)).toBe('インスタンスが使っています');
     expect(reasonPhrase('AF-EDIT-108', null, en)).toBe('Holds what is not read');
     expect(reasonPhrase('AF-EDIT-108', null, ja)).toBe('読み取らない内容を含みます');
+    // DF5: a Strategy's inference is marked on the line into it.
+    expect(reasonPhrase('AF-EDIT-117', 'solution', en)).toBe('SACM 2.3 cannot hold its defeat');
+    expect(reasonPhrase('AF-EDIT-117', 'strategy', en)).toBe('On the line into the Strategy');
+    expect(reasonPhrase('AF-EDIT-117', 'strategy', ja)).toBe('戦略へ入る線に付けます');
   });
 
   it('is the code’s words where it has none, naming the away elements that cite it', () => {

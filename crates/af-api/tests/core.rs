@@ -4186,3 +4186,80 @@ fn k5_a_contract_module_has_its_contract_table_at_the_revision_shown() {
     core.close();
     assert!(core.contract_table("contract_vehicle").is_none());
 }
+
+#[test]
+fn defeat_is_marked_and_cleared_from_the_core_one_undo_step_each() {
+    // W87, W88 (the challenges plan's G6): the menu's answer, the edit at a
+    // new revision, the write read back strictly, and undo taking each back.
+    use af_api::contract::{DefeatChoice, EditResult, WriteResult};
+    let mut core = core("en");
+    core.open(&testdata("sacm/defeat.sacm.xmi"));
+    let choice = |core: &Core, at: &str, line: Option<(&str, &str)>| -> DefeatChoice {
+        core.defeat_choice(at, line).expect("open")
+    };
+    let written = |core: &mut Core| match core.write() {
+        WriteResult::Written { xmi, .. } => xmi,
+        WriteResult::Refused { code } => panic!("not written: {code}"),
+    };
+    let before = written(&mut core);
+    // CG1 challenges G2, which is defeated: Clear Defeat is offered.
+    let g2 = choice(&core, "G2", None);
+    let at = g2.revision;
+    assert_eq!((g2.defeated, g2.refusal), (true, None));
+    // Nothing challenges G1: Mark Defeated says why not (DF6).
+    let g1 = choice(&core, "G1", None);
+    assert_eq!(
+        (g1.defeated, g1.refusal.as_deref()),
+        (false, Some("AF-EDIT-118"))
+    );
+    // A Strategy cannot hold it (DF5); an away goal shows the cited one's.
+    assert_eq!(
+        choice(&core, "S1", None).refusal.as_deref(),
+        Some("AF-EDIT-117")
+    );
+    let away = choice(&core, "AG2", None);
+    assert_eq!(
+        (away.defeated, away.refusal.as_deref()),
+        (true, Some("AF-EDIT-067"))
+    );
+    // G4 records no declaration to restore.
+    assert_eq!(
+        choice(&core, "G4", None).refusal.as_deref(),
+        Some("AF-EDIT-119")
+    );
+    // The defeated line I2 is cleared, the line's menu saying so first.
+    let i2 = choice(&core, "I2", Some(("G1", "G4")));
+    assert_eq!((i2.defeated, i2.refusal), (true, None));
+    assert!(matches!(
+        core.set_defeated("I2", Some(("G1", "G4")), false, at),
+        EditResult::Applied { revision, .. } if revision == at + 1
+    ));
+    assert!(!choice(&core, "I2", Some(("G1", "G4"))).defeated);
+    // A refusal changes nothing, at any revision.
+    assert!(matches!(
+        core.set_defeated("G1", None, true, at + 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-118"
+    ));
+    assert!(matches!(
+        core.set_defeated("G2", None, false, at),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    // G2 cleared, then marked again: two more steps.
+    assert!(matches!(
+        core.set_defeated("G2", None, false, at + 1),
+        EditResult::Applied { revision, .. } if revision == at + 2
+    ));
+    let cleared = written(&mut core);
+    assert!(!choice(&core, "G2", None).defeated);
+    assert!(matches!(
+        core.set_defeated("G2", None, true, at + 2),
+        EditResult::Applied { revision, .. } if revision == at + 3
+    ));
+    assert!(choice(&core, "G2", None).defeated);
+    // Each undo takes one back.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(written(&mut core), cleared);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(written(&mut core), before);
+}

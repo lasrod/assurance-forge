@@ -54,13 +54,15 @@ test('a right-click on a goal lists the six kinds, the two counters, Move and Re
   const menu = await menuOf(page, 'cl_top');
   await expect(menu).toHaveAccessibleName('Goal cl_top');
   await expect(menu.getByRole('menuitem')).toHaveText(
-    [...KINDS, 'Use pattern…', 'Add Counter Goal', 'Add Counter Evidence', 'Move…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
+    [...KINDS, 'Use pattern…', 'Add Counter Goal', 'Add Counter Evidence', 'Mark Defeated', 'Move…', 'Remove'].map((kind) => new RegExp(`^${kind}`)),
   );
+  // Nothing challenges it, so it is not marked defeated (DF6).
+  await expect(menu.getByRole('menuitem', { name: 'Mark Defeated' })).toHaveAttribute('aria-disabled', 'true');
   // Use pattern… takes a Goal with no support below it (TP10): this one has some.
   const usePattern = menu.getByRole('menuitem', { name: 'Use pattern…' });
   await expect(usePattern).toHaveAttribute('aria-disabled', 'true');
   for (const item of await menu.getByRole('menuitem').all()) {
-    if ((await item.textContent()) !== 'Use pattern…') await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+    if (!['Use pattern…', 'Mark Defeated'].includes((await item.textContent()) ?? '')) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
   }
   // No notes: an add item says only what it adds. Remove names its key.
   for (const kind of KINDS) await expect(menu.getByRole('menuitem', { name: kind })).toHaveAccessibleDescription('');
@@ -110,6 +112,7 @@ test('a leaf offers nothing to add, only its counters, an ACP, Move and Remove',
   await expect(menu.getByRole('menuitem')).toHaveText([
     /^Add Counter Goal/,
     /^Add Counter Evidence/,
+    /^Mark Defeated/,
     /^Add ACP$/,
     /^Move…/,
     /^Connect to another parent…/,
@@ -145,6 +148,7 @@ test('a Strategy is added alone, takes only Goals under it, and develops an unde
     /^Add Justification/,
     /^Add Counter Goal/,
     /^Add Counter Evidence/,
+    /^Mark Defeated/,
     /^Move…/,
     /^Remove/,
   ]);
@@ -357,7 +361,7 @@ test('a new element’s ID is in the Argument Navigator’s ID column, not where
 test('the menu and the edits are worded in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   const menu = await menuOf(page, 'ev_1');
-  await expect(menu.getByRole('menuitem')).toHaveText([/^反論ゴールを追加/, /^反証を追加/, /^ACP を追加$/, /^移動…/, /^別の親にもつなぐ…/, /^削除/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^反論ゴールを追加/, /^反証を追加/, /^反駁済みにする/, /^ACP を追加$/, /^移動…/, /^別の親にもつなぐ…/, /^削除/]);
   await page.keyboard.press('Escape');
   await (await menuOf(page, 'cl_top')).getByRole('menuitem', { name: '仮定を追加' }).click();
   await expect(status(page)).toHaveText('仮定 A1 を追加しました。');

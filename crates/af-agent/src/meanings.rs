@@ -619,7 +619,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-067",
-        "An away element's identifier, name, statement, undeveloped mark and to-be-supported-by-contract mark are those of the element it cites, so they are changed there, not on the away element.",
+        "An away element's identifier, name, statement, undeveloped mark, to-be-supported-by-contract mark and defeat are those of the element it cites, so they are changed there, not on the away element.",
     ),
     (
         "AF-EDIT-068",
@@ -651,7 +651,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-116",
-        "The element or line is defeated: its declaration says defeated, and a tag keeps the declaration it replaced. No command writes the declaration of a defeated element, sets or clears its undeveloped or to-be-supported-by-contract mark, develops it, or adds a source to a defeated relationship, takes one out or gives it another target: what was defeated is not changed while the defeat stands (challenges plan DF8).",
+        "The element or line is defeated: its declaration says defeated, and a tag keeps the declaration it replaced. No command writes the declaration of a defeated element, sets or clears its undeveloped or to-be-supported-by-contract mark, develops it, or adds a source to a defeated relationship, takes one out or gives it another target: what was defeated is not changed while the defeat stands (challenges plan DF8). Clear the defeat first: setDefeated with defeated false.",
+    ),
+    (
+        "AF-EDIT-117",
+        "Only a goal (a counter goal too), an assumption or a justification, or a SupportedBy, InContextOf or challenge line, is marked defeated: SACM 2.3 holds defeat on a claim or an asserted relationship only, so a strategy, a solution, a context, a module, a contract or a reference to one cannot be declared defeated (GSN v3 Table 1:6-1 allows it; gap row 3). A strategy's inference is marked on the line into the strategy.",
+    ),
+    (
+        "AF-EDIT-118",
+        "Defeat is the outcome of a valid challenge (GSN v3 1:6.3.7, 1:6.3.11): only a node or line that a challenge targets is marked defeated (challenges plan DF6). Challenge it first.",
+    ),
+    (
+        "AF-EDIT-119",
+        "The defeat is not cleared: the element records no declaration the defeat replaced (the tag assuranceForge.gsn.declaration is missing, empty or says two things), as in a file from another tool, so which declaration to restore is not known.",
     ),
     (
         "AF-EDIT-114",

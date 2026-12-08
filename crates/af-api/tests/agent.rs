@@ -3790,3 +3790,42 @@ fn an_agent_tells_two_modules_g1_apart() {
     let problems = core.problems().expect("open").problems;
     assert!(problems.iter().all(|problem| problem.code != "AF-GSN-009"));
 }
+
+// ===== Defeat proposed (challenges plan G6, DF10) =====
+
+#[test]
+fn propose_takes_mark_defeated_and_clear_defeat() {
+    let mut core = opened_sample("defeat.sacm.xmi");
+    let state = state(&mut core);
+    // Clear G2's defeat, and the line I2's: each changes what it names.
+    let Ok(Answer::Proposed(cleared)) = propose(
+        &mut core,
+        serde_json::json!([
+            {"command": "setDefeated", "at": "G2", "line": null, "defeated": false},
+            {"command": "setDefeated", "at": "I2", "line": ["G1", "G4"], "defeated": false},
+        ]),
+        true,
+        &state,
+    ) else {
+        panic!("preview");
+    };
+    assert_eq!(cleared.changed, ["G2", "I2"], "{cleared:?}");
+    assert!(cleared.added.is_empty() && cleared.removed.is_empty());
+    // What no challenge targets is refused with its code (DF6).
+    let refused = propose(
+        &mut core,
+        serde_json::json!([{"command": "setDefeated", "at": "G1", "line": null, "defeated": true}]),
+        true,
+        &state,
+    )
+    .err()
+    .unwrap_or_else(|| panic!("proposed"));
+    assert!(
+        refused.code.contains("AF-EDIT-118")
+            || refused
+                .arguments
+                .iter()
+                .any(|argument| argument.contains("AF-EDIT-118")),
+        "{refused:?}"
+    );
+}

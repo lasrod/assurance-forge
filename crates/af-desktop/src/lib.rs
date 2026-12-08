@@ -1818,6 +1818,32 @@ fn move_to_line(
 }
 
 #[tauri::command]
+fn defeat_choice(
+    at: String,
+    from: Option<String>,
+    to: Option<String>,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::DefeatChoice>, String> {
+    let line = from.as_deref().zip(to.as_deref());
+    Ok(lock(&state)?.core.defeat_choice(&at, line))
+}
+
+#[tauri::command]
+fn set_defeated(
+    at: String,
+    from: Option<String>,
+    to: Option<String>,
+    defeated: bool,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    let line = from.as_deref().zip(to.as_deref());
+    Ok(lock(&state)?
+        .core
+        .set_defeated(&at, line, defeated, revision))
+}
+
+#[tauri::command]
 fn challenge_choices(
     at: String,
     from: Option<String>,
@@ -2953,6 +2979,8 @@ pub fn run(args: Args) -> i32 {
             repair_join,
             challenge_choices,
             challenge,
+            defeat_choice,
+            set_defeated,
             move_to_line,
             show_package,
             show_architecture,

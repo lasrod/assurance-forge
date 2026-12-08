@@ -48,10 +48,10 @@ use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 use contract::{
     AcpChoice, AcpChoices, AcpGoal, AcpKind, AcpRemoval, AddChoice, AddChoices, ArgumentValue,
-    ConfidenceArgument, DiagnosticCounts, DiagramAt, DiagramAtRef, EditResult, ElementDetails,
-    ElementKind, History, LineRemoval, MessageArgument, MoveTarget, MoveTargets, OpenResult,
-    Outline, OutlineRow, Package, Refusal, RelationshipDetails, RelationshipEnd, Removal,
-    RemovalNode, ViewCode, WriteResult,
+    ConfidenceArgument, DefeatChoice, DiagnosticCounts, DiagramAt, DiagramAtRef, EditResult,
+    ElementDetails, ElementKind, History, LineRemoval, MessageArgument, MoveTarget, MoveTargets,
+    OpenResult, Outline, OutlineRow, Package, Refusal, RelationshipDetails, RelationshipEnd,
+    Removal, RemovalNode, ViewCode, WriteResult,
 };
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
@@ -1296,6 +1296,60 @@ impl Core {
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             // libSACM refused an operation the rules made: a bug in them, not
             // a mapping decision. The document is unchanged.
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Mark Defeated or Clear Defeat for `at`: the node with that SACM id,
+    /// or with `line` the line from one node to another of the
+    /// relationship with that id (W87, W88). `None` when nothing is open.
+    pub fn defeat_choice(&self, at: &str, line: Option<(&str, &str)>) -> Option<DefeatChoice> {
+        let open = self.open.as_ref()?;
+        let view = &open.view;
+        let defeated = match line {
+            Some((from, to)) => view.edges.iter().any(|edge| {
+                edge.relationship == at && edge.from == from && edge.to == to && edge.defeated
+            }),
+            None => view.nodes.iter().any(|node| node.id == at && node.defeated),
+        };
+        let refusal = commands::defeat_change(
+            open.session.document(),
+            view,
+            challenged(at, line),
+            !defeated,
+        )
+        .err()
+        .map(|refusal| refusal.code().to_owned());
+        Some(DefeatChoice {
+            revision: self.revision,
+            defeated,
+            refusal,
+        })
+    }
+
+    /// Marks `at` defeated, or clears its defeat (W87, W88), as asked at
+    /// `revision`: asked at another, it is refused (AF-EDIT-009).
+    /// `Unchanged` when it was that already.
+    pub fn set_defeated(
+        &mut self,
+        at: &str,
+        line: Option<(&str, &str)>,
+        defeated: bool,
+        revision: u32,
+    ) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open
+            .session
+            .set_defeated(&open.view, challenged(at, line), defeated)
+        {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),
         }
     }

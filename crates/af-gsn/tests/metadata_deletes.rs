@@ -14,12 +14,13 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AcpKind, AddError, Line, PatternNamed, Refusal, Target, TextField, acp_removal, add, add_acp,
-    add_away, add_in, add_module, balls, choices, connect_node, connect_targets, fold_strategy,
-    label_removal, label_settable, line_removable, line_removal, module_removal, move_node,
-    move_targets, new_case, new_pattern, public_change, removal, remove, remove_acp, remove_line,
-    remove_module, repair_join, repairable, set_ball, set_public, set_supported_by_contract,
-    set_text, set_undeveloped, strategy_fold, supported_by_contract_change, undeveloped_change,
+    AcpKind, AddError, Challenged, Line, PatternNamed, Refusal, Target, TextField, acp_removal,
+    add, add_acp, add_away, add_in, add_module, balls, choices, connect_node, connect_targets,
+    defeat_change, fold_strategy, label_removal, label_settable, line_removable, line_removal,
+    module_removal, move_node, move_targets, new_case, new_pattern, public_change, removal, remove,
+    remove_acp, remove_line, remove_module, repair_join, repairable, set_ball, set_defeated,
+    set_public, set_supported_by_contract, set_text, set_undeveloped, strategy_fold,
+    supported_by_contract_change, undeveloped_change,
 };
 use af_gsn::interfaces::interface_citations;
 use af_gsn::view::{
@@ -906,5 +907,56 @@ fn w56_a_label_is_not_set_while_metadata_names_a_value_its_tag_drops() {
             )
             .map(|_| ())
         },
+    );
+}
+
+#[test]
+fn w87_w88_a_declaration_tag_metadata_names_is_not_deleted() {
+    // G2, challenged by CG1: defeated with its tag, and undefeated with a
+    // stray second tag that marking deletes.
+    let case = |g2: &str| {
+        read(&format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="{XMI_NS}" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    {g2}
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG1"><name content="CG1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH1" source="CG1" target="G2" isCounter="true"><name content="CH1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+        ))
+    };
+    let tag = |id: &str, value: &str| {
+        format!(
+            r#"<taggedValue xmi:id="{id}"><key><value content="assuranceForge.gsn.declaration"/></key><content><value content="{value}"/></content></taggedValue>"#
+        )
+    };
+    let defeated = case(&format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="defeated"><name content="G2"/>{}</argumentElement>"#,
+        tag("tv_a", "asserted")
+    ));
+    // Clear Defeat deletes the tag (W88).
+    refused_for_metadata(
+        &defeated,
+        "tv_a",
+        "G1",
+        |document, at| defeat_change(document, at, Challenged::Node("G2"), false).map(|_| ()),
+        |document, at| set_defeated(document, at, Challenged::Node("G2"), false).map(|_| ()),
+    );
+    // Mark Defeated deletes every tag but the first (W87).
+    let stray = case(&format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/>{}{}</argumentElement>"#,
+        tag("tv_a", "asserted"),
+        tag("tv_b", "assumed")
+    ));
+    refused_for_metadata(
+        &stray,
+        "tv_b",
+        "tv_a",
+        |document, at| defeat_change(document, at, Challenged::Node("G2"), true).map(|_| ()),
+        |document, at| set_defeated(document, at, Challenged::Node("G2"), true).map(|_| ()),
     );
 }

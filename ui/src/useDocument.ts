@@ -22,6 +22,7 @@ import type {
   AcpRemoval,
   AcpKind,
   AddChoice,
+  DefeatChoice,
   Core,
   DiagramAt,
   EditResult,
@@ -163,6 +164,11 @@ type Said =
    * its identifier, and whether it was undeveloped, which the mark replaced.
    */
   | { kind: 'contractSet'; supportedByContract: boolean; identifier: string; wasUndeveloped: boolean }
+  /**
+   * A node or a line marked defeated, or its defeat cleared (W87, W88): a
+   * node's identifier, or for a line the identifiers of its two ends.
+   */
+  | { kind: 'defeatSet'; defeated: boolean; identifier: string; line?: { from: string; to: string } }
   /**
    * A line's ball set or removed (W55): the node at its lower end, whether
    * that marked it uninstantiated, and whether its label went with it.
@@ -1213,6 +1219,31 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit],
   );
   /**
+   * Marks the node or line `at` defeated, or clears its defeat (W87, W88),
+   * as asked at `revision`; the view keeps the node, or the line's upper
+   * end, in place. `said` names them for the status.
+   */
+  const setDefeated = useCallback(
+    (
+      at: string,
+      line: LineEnds | null,
+      defeated: boolean,
+      revision: number,
+      about: NodeKind | null,
+      said: { identifier: string; line?: { from: string; to: string } },
+      onShown: EditShown,
+    ) =>
+      edit(
+        async (on) => on.setDefeated(at, line, defeated, await followingEdits(revision)),
+        'mark',
+        line ? line.from : at,
+        about,
+        onShown,
+        { kind: 'defeatSet', defeated, ...said },
+      ),
+    [edit, followingEdits],
+  );
+  /**
    * Challenges the node `at`, or with `line` that line of the relationship
    * `at`, with a new element of `kind`, from the menu of `revision`: a
    * counter goal or counter evidence, which the status names.
@@ -1953,6 +1984,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     }
   }, []);
   /**
+   * Mark Defeated or Clear Defeat for the node or line `at` (W87, W88), with
+   * the revision it is of; null if the document changed before it came.
+   */
+  const defeatChoice = useCallback(async (at: string, line: LineEnds | null): Promise<DefeatChoice | null> => {
+    const on = coreRef.current;
+    const revision = shown.current;
+    if (!on || revision === null) return null;
+    try {
+      const answer = await on.defeatChoice(at, line);
+      if (!answer || answer.revision !== revision || shown.current !== revision) return null;
+      return answer;
+    } catch {
+      return null;
+    }
+  }, []);
+  /**
    * The challenge items of a node's or a line's menu, with the revision they
    * are of; null if the document changed before they came.
    */
@@ -2459,6 +2506,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     moveChallenge,
     challengeChoices,
     challenge,
+    defeatChoice,
+    setDefeated,
     acpChoices,
     multiplicityChoices,
     setMultiplicity,

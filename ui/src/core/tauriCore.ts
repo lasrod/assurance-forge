@@ -10,6 +10,7 @@ import type {
   AgentServer,
   AcpChoices,
   AddChoices,
+  DefeatChoice,
   AwayChoices,
   ContractParticipants,
   ContractTable,
@@ -190,6 +191,9 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     challengeChoices: (at, line) => invoke<AddChoices | null>('challenge_choices', { at, from: line?.from ?? null, to: line?.to ?? null }),
     challenge: (at, line, kind, revision) =>
       invoke<EditResult>('challenge', { at, from: line?.from ?? null, to: line?.to ?? null, kind, revision }),
+    defeatChoice: (at, line) => invoke<DefeatChoice | null>('defeat_choice', { at, from: line?.from ?? null, to: line?.to ?? null }),
+    setDefeated: (at, line, defeated, revision) =>
+      invoke<EditResult>('set_defeated', { at, from: line?.from ?? null, to: line?.to ?? null, defeated, revision }),
     multiplicityChoices: (relationship, line) =>
       invoke<MultiplicityChoices | null>('multiplicity_choices', { relationship, from: line.from, to: line.to }),
     setMultiplicity: (relationship, line, kind, revision) =>

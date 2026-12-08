@@ -992,6 +992,23 @@ export type AddChoices = { revision: number,
  */
 choices: Array<AddChoice>, };
 
+export type DefeatChoice = { revision: number, 
+/**
+ * It is drawn defeated, with the cross: its own defeat, or, for an
+ * away element, the cited element's (DF7).
+ */
+defeated: boolean, 
+/**
+ * Why it cannot be marked (or, when `defeated`, cleared), or null when
+ * it can: `AF-EDIT-118`, no challenge targets it (DF6); `AF-EDIT-117`,
+ * a Strategy, a Solution, a Context or another node SACM 2.3 cannot
+ * declare defeated (DF5); `AF-EDIT-067`, an away element (DF7);
+ * `AF-EDIT-027`, a line other than its relationship's first;
+ * `AF-EDIT-002`, drawn neutral; `AF-EDIT-119`, a defeat that records
+ * no declaration to restore.
+ */
+refusal: string | null, };
+
 export type AwayChoice = { 
 /**
  * `goal`, `solution`, `context`, `assumption` or `justification`.
