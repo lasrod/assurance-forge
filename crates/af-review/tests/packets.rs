@@ -1364,6 +1364,12 @@ fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
     // Its challenge CH1 stands: the counter goal is listed as it was.
     let challengers = field(&g2, "CHILDREN", "child_elements");
     assert!(entry(challengers, "CG1").get("line_defeated").is_none());
+    // A package's own fields hold no mark of SCCG's not naming (PK2): the
+    // counter goal's PARENT is the defeated goal, without the word.
+    let cg1 = held.built("CG1");
+    assert_eq!(field(&cg1, "PARENT", "element_id"), "G2");
+    let parent = package(&cg1, "PARENT").data.clone().unwrap_or_default();
+    assert!(parent.get("defeated").is_none(), "{parent:?}");
     // A defeated assumption and justification too.
     assert!(held.built("A1").element.defeated);
     assert!(held.built("J1").element.defeated);
