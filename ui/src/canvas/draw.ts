@@ -1163,9 +1163,9 @@ function drawNode(
       }
     } else if (decorator.type === 'choiceLabel') {
       // A choice's label, "1 of 3", beside its diamond (Table 1:3-1; E14),
-      // as a ball's label is drawn.
+      // as a ball's label is drawn: far out, the diamond alone.
       const { label } = decorator;
-      if (!far) {
+      if (!far && label.size * scale >= SMALLEST_TEXT_PX) {
         context.fillStyle = palette.secondary;
         context.font = `${label.weight} ${label.size}px ${families.identifier}`;
         context.fillText(label.text, label.x, label.baseline);

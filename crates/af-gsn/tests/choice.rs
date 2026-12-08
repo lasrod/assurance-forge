@@ -564,6 +564,31 @@ fn a_choice_over_evidence_or_a_cited_line_is_refused() {
         choice_addable(&document, &current, "g"),
         Err(Refusal::ChoiceOverNonGoal)
     );
+    // A support line by inference to another kind than a Goal, here an
+    // Assumption, is no alternative either.
+    let document = file(
+        true,
+        &[
+            element("Claim", "g", "", ""),
+            element("Claim", "g2", "", ""),
+            element("Claim", "a", r#" assertionDeclaration="assumed""#, ""),
+            element("AssertedInference", "i2", r#" source="g2" target="g""#, ""),
+            element("AssertedInference", "ia", r#" source="a" target="g""#, ""),
+        ]
+        .concat(),
+    );
+    let current = view(&document, "en");
+    assert_eq!(
+        lines(&current),
+        [
+            ("g".into(), "g2".into(), EdgeKind::SupportedBy),
+            ("g".into(), "a".into(), EdgeKind::SupportedBy),
+        ]
+    );
+    assert_eq!(
+        choice_addable(&document, &current, "g"),
+        Err(Refusal::ChoiceOverNonGoal)
+    );
     // An ACP on one of the lines is about that line, not the choice.
     let document = file(
         true,
