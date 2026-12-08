@@ -337,7 +337,14 @@ step ends with `owasp.md` brought up to date.
       hand, never on a change; a failing input is the job's artifact. On
       each change, its **Fuzz targets** job builds them, runs each once
       over its seeds with its dictionary, and runs `cargo test` in `fuzz/`.
-      RUN_RESULT
+      **Checked** on 9 December 2026: the job run by `workflow_dispatch` on
+      the branch (run 48114903215, `2f2aac07`); each target ran its 600 s
+      and found nothing: `xmi_open` 132,081 inputs, `review_report`
+      221,513, `recovery_copy` 289,466, `mcp_arguments` 6,360,247,
+      `link_lines` 96,792; no input took a second, at most 633 MB. So no
+      input became a test, and nothing was filed on libSACM. An earlier
+      dispatch found the JSON dictionary refused by libFuzzer, which the
+      change job now catches.
       **Left, after merge:** Scorecard's Fuzzing alert (6) closing on its
       first run on `main`.
 - [ ] **SR10. The assessment** (items 2 and 7, SD3, SD4): ASVS 5.0 L2 row
