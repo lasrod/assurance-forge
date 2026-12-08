@@ -83,7 +83,7 @@ test('a problem whose repair cannot be made here says why', async ({ page }) => 
   await expect(refused).toHaveText('Repair', { useInnerText: true });
   const repair = refused.getByRole('button', { name: 'Repair' });
   await expect(repair).toHaveAttribute('aria-disabled', 'true');
-  const why = 'This line is challenged, so it is not removed on its own. Remove or move the challenge first.';
+  const why = 'This line, or one losing a premise by this removal, is challenged, so it is not changed alone. Remove or move the challenge first.';
   await expect(repair).toHaveAccessibleDescription(why);
   await repair.click({ force: true });
   await expect(page.getByRole('tooltip').filter({ hasText: why })).toBeVisible();
