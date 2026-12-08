@@ -780,9 +780,13 @@ fn a_message_of_the_limit_is_read_and_one_longer_closes_the_connection() {
     let mut client = Client::start(port, None);
     client.answered("pair", json!({ "code": CODE }));
     let mut over = dial(port);
-    over.send(Message::text(hello_of(MESSAGE_MAX + 1)))
-        .unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(read(&mut over), None, "a message over the limit was read");
+    // af-mcp may close it from the frame's header, before all is written:
+    // the write fails then, as the read would.
+    let sent = over.send(Message::text(hello_of(MESSAGE_MAX + 1)));
+    assert!(
+        sent.is_err() || read(&mut over).is_none(),
+        "a message over the limit was read"
+    );
     let mut fits = dial(port);
     fits.send(Message::text(hello_of(MESSAGE_MAX)))
         .unwrap_or_else(|error| panic!("{error}"));

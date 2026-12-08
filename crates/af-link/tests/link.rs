@@ -596,6 +596,9 @@ fn a_reply_of_the_limit_is_read_and_one_longer_is_not() {
 fn powershell(script: &str) -> String {
     let output = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        // Windows PowerShell's own modules, not those of a newer PowerShell
+        // that started the tests (CI's runner): Get-Acl loads from them.
+        .env_remove("PSModulePath")
         .output()
         .unwrap_or_else(|error| panic!("powershell: {error}"));
     format!(
