@@ -215,7 +215,9 @@ step ends with `owasp.md` brought up to date.
       threats. Of the gaps it found, those not already in a step were filed
       to join one: #902 (SR6), #903 (SR11), #904 and #905 (SR5), #906
       (SR6, with #562). It proposes TM1 and TM2, two controls the
-      repository already has that no decision recorded.
+      repository already has that no decision recorded. Read once, against
+      the code, by a reviewer that had not seen the work (a fresh agent);
+      what it found was corrected in the same pull request.
 - [ ] **SR4. Files** (item 5, SD14): a file read whole, wherever `af-desktop`,
       `af-mcp` or af-link reads one, read at most to its cap plus one byte
       and refused beyond it, with a length check first (SD14); caps on the review report
