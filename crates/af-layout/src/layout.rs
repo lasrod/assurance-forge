@@ -1178,17 +1178,33 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
     }
 
     // DF3, DF7: GSN's defeated decorator, "a cross ('X') superimposed on a
-    // GSN element" (Table 1:6-1): from corner to corner of the shape, each
-    // end where the diagonal of its box meets the outline, so it stays
-    // inside an ellipse, a circle or a dome as on a rectangle.
+    // GSN element" (Table 1:6-1): from corner to corner of the shape, along
+    // the diagonals of its box, each stroke as long on either side of the
+    // centre and reaching the outline where it meets it nearer, so it stays
+    // inside an ellipse, a circle or a dome, whose arch is nearer the centre
+    // than its square corners, and the strokes cross at the centre.
     if node.defeated {
-        let end = |dx: f32, dy: f32| shape.outline_point(dx * rect.width, dy * rect.height);
+        let centre = shape.rect.centre();
+        let stroke = |dx: f32, dy: f32| {
+            let (dx, dy) = (dx * shape.rect.width, dy * shape.rect.height);
+            let reach = |point: Point| (point.x - centre.x).hypot(point.y - centre.y);
+            let r = reach(shape.outline_point(dx, dy)).min(reach(shape.outline_point(-dx, -dy)));
+            let length = dx.hypot(dy);
+            let (ux, uy) = (dx / length * r, dy / length * r);
+            [
+                Point {
+                    x: centre.x - ux,
+                    y: centre.y - uy,
+                },
+                Point {
+                    x: centre.x + ux,
+                    y: centre.y + uy,
+                },
+            ]
+        };
         decorators.push(Decorator::Defeated {
             cross: Cross {
-                strokes: [
-                    [end(-1.0, -1.0), end(1.0, 1.0)],
-                    [end(1.0, -1.0), end(-1.0, 1.0)],
-                ],
+                strokes: [stroke(1.0, 1.0), stroke(-1.0, 1.0)],
             },
         });
     }

@@ -88,13 +88,23 @@ fn the_defeat_fixture_lays_out_with_a_valid_geometry() {
 #[test]
 fn df3_a_defeated_node_has_one_cross_from_corner_to_corner_of_its_shape() {
     let diagram = engine().layout(&defeat_view());
-    for id in ["A1", "J1", "G2", "G3", "G4", "G5", "AG2", "AG3"] {
+    for id in ["A1", "J1", "G2", "G3", "G4", "G5", "AG2", "AG3", "AA1"] {
         let drawn = node(&diagram, id);
         let [cross] = crosses(drawn)[..] else {
             panic!("{id}: {:?}", drawn.decorators);
         };
-        for end in cross.strokes.iter().flatten() {
-            assert!(drawn.shape.outline_distance(*end) <= 0.5, "{id}: {end:?}");
+        // Each stroke reaches the outline and goes nowhere beyond it.
+        let centre = drawn.shape.rect.centre();
+        for [a, b] in cross.strokes {
+            let distance = |p: Point| drawn.shape.outline_distance(p);
+            assert!(distance(a).min(distance(b)) <= 0.5, "{id}: {a:?} {b:?}");
+            for end in [a, b] {
+                let on = drawn
+                    .shape
+                    .outline_point(end.x - centre.x, end.y - centre.y);
+                let reach = |p: Point| (p.x - centre.x).hypot(p.y - centre.y);
+                assert!(reach(end) <= reach(on) + 0.5, "{id}: {end:?}");
+            }
         }
         // The two strokes cross at the shape's centre and span it.
         let centre = drawn.shape.rect.centre();
@@ -231,7 +241,7 @@ fn the_svg_export_draws_every_cross_over_the_node_s_text() {
             .iter()
             .filter(|edge| edge.cross.is_some())
             .count();
-    assert_eq!(crossed, 12);
+    assert_eq!(crossed, 13);
     assert_eq!(svg.matches(r#"class="af-cross""#).count(), crossed);
     // A node's cross comes after its text, so it is drawn over it.
     let g2 = svg.find(r#"id="af-G2""#).expect("G2 drawn");

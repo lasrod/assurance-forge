@@ -218,3 +218,23 @@ fn a_file_with_no_evidence_has_no_pairing() {
     let drawn = view(&document, "en");
     assert!(pairings(&document, &drawn).is_empty());
 }
+
+#[test]
+fn a_goal_whose_only_support_is_defeated_has_no_evidence() {
+    // defeat.sacm.xmi: G6 is supported only by Sn1, through the defeated E1
+    // (DF4), which supports nothing; G1 keeps its live support.
+    let path = format!(
+        "{}/../../testdata/sacm/defeat.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let document = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document();
+    let unsupported: Vec<String> = af_registers::problems::cse(&view(&document, "en"))
+        .into_iter()
+        .map(|finding| finding.element)
+        .collect();
+    assert!(unsupported.contains(&"G6".to_owned()), "{unsupported:?}");
+    assert!(!unsupported.contains(&"G1".to_owned()), "{unsupported:?}");
+}

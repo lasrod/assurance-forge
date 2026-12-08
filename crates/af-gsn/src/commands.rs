@@ -1458,14 +1458,15 @@ pub(crate) fn held_place(
 /// of, or a claim about, "A and B support C" is not one of "A supports C".
 pub(crate) fn changeable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
-    if !document.referrers(id.as_str()).is_empty() || !element.meta_claims().is_empty() {
-        return Err(Refusal::Entangled);
-    }
     // DF8: what is defeated is "A and B support C" as it stands; a source
     // added, taken out or given another target would carry the defeat to
-    // a relationship nothing defeated.
+    // a relationship nothing defeated. Said first, as the defeat is what
+    // the user clears, even where something also refers to it.
     if element.assertion_declaration() == Some(AssertionDeclaration::Defeated) {
         return Err(Refusal::Defeated);
+    }
+    if !document.referrers(id.as_str()).is_empty() || !element.meta_claims().is_empty() {
+        return Err(Refusal::Entangled);
     }
     Ok(())
 }

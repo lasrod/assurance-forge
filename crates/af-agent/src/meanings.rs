@@ -639,7 +639,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-111",
-        "A choice ranges over Goals: a support line of the Goal goes to a Solution or another node that is not a Goal, or is cited or defeated, so addChoice does not take it; and only a Goal is added under a choice, no Solution, context or other kind.",
+        "A choice ranges over Goals: a support line of the Goal goes to a Solution or another node that is not a Goal, or is cited, so addChoice does not take it; and only a Goal is added under a choice, no Solution, context or other kind.",
     ),
     (
         "AF-EDIT-112",
@@ -651,7 +651,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-116",
-        "The element or line is defeated: its declaration says defeated, and a tag keeps the declaration it replaced. No command writes the declaration of a defeated element, sets or clears its undeveloped or to-be-supported-by-contract mark, develops it, or gives a defeated relationship another source or target; the defeat is cleared first (challenges plan DF8).",
+        "The element or line is defeated: its declaration says defeated, and a tag keeps the declaration it replaced. No command writes the declaration of a defeated element, sets or clears its undeveloped or to-be-supported-by-contract mark, develops it, or adds a source to a defeated relationship, takes one out or gives it another target: what was defeated is not changed while the defeat stands (challenges plan DF8).",
     ),
     (
         "AF-EDIT-114",

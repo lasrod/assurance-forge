@@ -748,7 +748,8 @@ fn contract_placed(node: &DiagramNode) -> bool {
 }
 
 /// Whether a node's crosses are one at most, from corner to corner of its
-/// shape: each end on the outline, the two strokes crossing at its centre.
+/// shape: each stroke centred on the shape's centre, reaching its outline
+/// at one end at least and not beyond it at either.
 fn node_cross_placed(node: &DiagramNode) -> bool {
     let crosses: Vec<Cross> = node
         .decorators
@@ -770,9 +771,19 @@ fn node_cross_placed(node: &DiagramNode) -> bool {
         };
         (middle.x - centre.x).hypot(middle.y - centre.y) <= 0.5
     };
-    [a, b, c, d]
-        .iter()
-        .all(|end| node.shape.outline_distance(*end) <= 0.5)
+    let within = |end: Point| {
+        let on = node.shape.outline_point(end.x - centre.x, end.y - centre.y);
+        (end.x - centre.x).hypot(end.y - centre.y) <= (on.x - centre.x).hypot(on.y - centre.y) + 0.5
+    };
+    let reaches = |p: Point, q: Point| {
+        node.shape
+            .outline_distance(p)
+            .min(node.shape.outline_distance(q))
+            <= 0.5
+    };
+    [a, b, c, d].into_iter().all(within)
+        && reaches(a, b)
+        && reaches(c, d)
         && crossing(a, b)
         && crossing(c, d)
 }

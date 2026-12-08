@@ -1202,7 +1202,15 @@ fn relationship<'a>(
     if element.is_citation() {
         builder.finding(Code::Citation, id, None);
     }
-    if !defeated && declaration != AssertionDeclaration::Asserted {
+    // E6: a declaration the line does not show. A defeated relationship's
+    // is the one its tag records it replaced (DF1), which the cross does
+    // not show either.
+    let shown = if defeated {
+        replaced_relationship_declaration(element).unwrap_or(AssertionDeclaration::Asserted)
+    } else {
+        declaration
+    };
+    if shown != AssertionDeclaration::Asserted {
         builder.finding(Code::RelationshipDeclarationNotDrawn, id, None);
     }
     // R13, E11.
@@ -2211,6 +2219,19 @@ fn contract_mark(element: SacmElement<'_>) -> Option<bool> {
 /// relationship's tag may hold, or no literal at all), or when its values
 /// disagree: the kind is then unknown.
 pub fn replaced_declaration(element: SacmElement<'_>) -> Option<AssertionDeclaration> {
+    recorded_declaration(element, false)
+}
+
+/// DF1: the declaration a defeated relationship's tag records it replaced,
+/// as [`replaced_declaration`] reads a Claim's, `asCited` allowed too.
+fn replaced_relationship_declaration(element: SacmElement<'_>) -> Option<AssertionDeclaration> {
+    recorded_declaration(element, true)
+}
+
+fn recorded_declaration(
+    element: SacmElement<'_>,
+    relationship: bool,
+) -> Option<AssertionDeclaration> {
     let mut found: Option<AssertionDeclaration> = None;
     for tag in element
         .tagged_values()
@@ -2234,7 +2255,7 @@ pub fn replaced_declaration(element: SacmElement<'_>) -> Option<AssertionDeclara
                             | AssertionDeclaration::NeedsSupport
                             | AssertionDeclaration::Assumed
                             | AssertionDeclaration::Axiomatic
-                    )
+                    ) || (relationship && *declaration == AssertionDeclaration::AsCited)
                 })?;
             if found.is_some_and(|first| first != declaration) {
                 return None;

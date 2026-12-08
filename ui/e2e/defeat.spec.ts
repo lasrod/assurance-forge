@@ -41,7 +41,7 @@ test('a defeated node and a defeated line are drawn with the cross', async ({ pa
     .filter((node) => node.decorators.some((decorator) => decorator.type === 'defeated'))
     .map((node) => node.id)
     .sort();
-  expect(crossed).toEqual(['A1', 'AG2', 'AG3', 'G2', 'G3', 'G4', 'G5', 'J1']);
+  expect(crossed).toEqual(['A1', 'AA1', 'AG2', 'AG3', 'G2', 'G3', 'G4', 'G5', 'J1']);
   const lines = diagram!.diagram.edges.filter((edge) => edge.cross);
   expect(lines.map((edge) => edge.relationship).sort()).toEqual(['CH4', 'E1', 'I2', 'X1']);
   // A defeated line keeps its kind: support, context and challenge.
@@ -93,8 +93,8 @@ test('a defeated claim of no recorded kind is said in the Problems panel', async
   await page.getByTestId('problem-counts').getByRole('button').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(rows.filter({ hasText: /G5 is drawn neutral: it is defeated with no record of its kind/ })).toHaveCount(1);
-  // AF-VIEW-011 is retired: no defeated line is reported.
-  await expect(rows.filter({ hasText: /defeated relationship/i })).toHaveCount(0);
+  // AF-VIEW-011 is retired: no defeated line is reported, by name or code.
+  await expect(rows.filter({ hasText: /\b(X1|E1|I2|CH4)\b|AF-VIEW-011/ })).toHaveCount(0);
 });
 
 test('the Problems panel says it in Japanese', async ({ page, browserName }) => {

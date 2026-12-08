@@ -143,5 +143,12 @@
     <argumentElement xmi:type="sacm:AssertedInference" xmi:id="VI1" source="AG2 AG3" target="V1">
       <name content="VI1" />
     </argumentElement>
+    <!-- An away assumption of the defeated assumption: a dome with the cross (DF7). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AA1" isCitation="true" citedElement="A1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="VX1" source="AA1" target="V1">
+      <name content="VX1" />
+    </argumentElement>
   </argumentPackage>
 </sacm:AssuranceCasePackage>

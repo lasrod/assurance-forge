@@ -136,7 +136,9 @@ fn supported_by_claim(view: &View, node: &Node) -> bool {
 /// lines, through Strategies and claims at any depth, in one walk back up
 /// from every Solution. A node drawn neutral counts as reached: its kind is
 /// not known, so it may be evidence, and "no evidence" cannot be said.
-/// Challenges are not support. An away goal is reached when the goal it
+/// Challenges are not support, nor is a defeated line (DF4: drawn as
+/// support with the cross, it no longer carries what it says, as when it
+/// was drawn neutral before the challenges plan's G5). An away goal is reached when the goal it
 /// cites is, in its own module, read through interface citations (R20,
 /// MX9): the trace follows the citation (V16, decided by the user on 5
 /// December 2026). A module reference is reached when one of the goals it
@@ -155,7 +157,7 @@ fn reaching_evidence<'v>(document: &Document, view: &'v View) -> HashSet<&'v str
     for edge in view
         .edges
         .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy)
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
     {
         parents
             .entry(edge.to.as_str())

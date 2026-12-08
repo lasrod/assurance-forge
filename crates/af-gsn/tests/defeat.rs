@@ -6,7 +6,7 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AddError, Refusal, Target, add, connect_node, move_node, set_supported_by_contract,
+    AddError, Refusal, Target, add, connect_node, move_node, remove, set_supported_by_contract,
     set_undeveloped,
 };
 use af_gsn::view::{Code, EdgeKind, MultiplicityKind, Node, NodeKind, View, view};
@@ -234,6 +234,11 @@ fn df7_an_away_goal_of_a_defeated_goal_shows_the_cross_and_its_mark() {
     assert!(undeveloped.away.is_some());
     assert!(undeveloped.defeated);
     assert!(undeveloped.undeveloped);
+    // An away assumption of a defeated assumption: its kind from the tag.
+    let assumption = node(&shown, "AA1");
+    assert_eq!(assumption.kind, NodeKind::Assumption);
+    assert!(assumption.away.is_some());
+    assert!(assumption.defeated);
 }
 
 #[test]
@@ -462,4 +467,43 @@ fn df8_no_command_writes_a_defeated_element_s_declaration() {
         document.get("G2").and_then(|g2| g2.assertion_declaration()),
         Some(AssertionDeclaration::Defeated)
     );
+}
+
+/// Two goals supporting a third through one inference declared defeated,
+/// its tag recording `replaced`.
+fn defeated_inference(replaced: &str) -> Document {
+    case(&format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3" target="G1" assertionDeclaration="defeated"><name content="I1"/><taggedValue xmi:id="tv_I1"><key><value content="assuranceForge.gsn.declaration"/></key><content><value content="{replaced}"/></content></taggedValue></argumentElement>"#
+    ))
+}
+
+#[test]
+fn df1_a_defeated_relationship_says_the_declaration_it_replaced_is_not_drawn() {
+    // Asserted before: nothing to say.
+    let asserted = view(&defeated_inference("asserted"), "en");
+    assert!(codes_of(&asserted, "I1").is_empty());
+    // Assumed or cited before: E6's code, as before the defeat.
+    for replaced in ["assumed", "asCited"] {
+        let shown = view(&defeated_inference(replaced), "en");
+        assert_eq!(
+            codes_of(&shown, "I1"),
+            vec![Code::RelationshipDeclarationNotDrawn],
+            "{replaced}"
+        );
+        assert!(shown.edges.iter().all(|edge| edge.defeated));
+    }
+}
+
+#[test]
+fn df8_a_source_of_a_defeated_relationship_is_not_removed_alone() {
+    let original = defeated_inference("asserted");
+    let shown = view(&original, "en");
+    let mut document = original.clone();
+    refused(remove(&mut document, &shown, "G3"), "G3 removed");
+    let bytes =
+        |document: &Document| xmi::write(document, &WriteOptions::default()).expect("written");
+    assert_eq!(bytes(&document), bytes(&original));
 }
