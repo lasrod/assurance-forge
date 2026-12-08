@@ -28,6 +28,10 @@ struct Client {
     /// structured content `tool` checked and gave back: by the tool's name,
     /// for a test to check what else reached the agent (MF10).
     rest: Vec<(String, Value)>,
+    /// af-mcp's standard error, its log (MF12), read whole on a thread of
+    /// its own as it is written, so af-mcp never waits on a full pipe: kept,
+    /// not thrown away, for a test to check that it holds no case's text.
+    logging: Option<std::thread::JoinHandle<Vec<u8>>>,
 }
 
 impl Client {
@@ -48,11 +52,17 @@ impl Client {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap_or_else(|error| panic!("setup: {error}"));
         let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
         let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
+        let mut stderr = child.stderr.take().unwrap_or_else(|| panic!("stderr"));
+        let logging = std::thread::spawn(move || {
+            let mut log = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut stderr, &mut log);
+            log
+        });
         let mut client = Self {
             child,
             stdin,
@@ -61,6 +71,7 @@ impl Client {
             revision,
             initialized: Value::Null,
             rest: Vec::new(),
+            logging: Some(logging),
         };
         if revision == LEGACY {
             let answer = client.send(
@@ -185,6 +196,21 @@ impl Client {
                 })
                 .unwrap_or_default(),
         )
+    }
+}
+
+impl Client {
+    /// Ends af-mcp and gives its whole log: every line it wrote to its
+    /// standard error (MF12).
+    fn log(mut self) -> String {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let log = self
+            .logging
+            .take()
+            .and_then(|logging| logging.join().ok())
+            .unwrap_or_default();
+        String::from_utf8_lossy(&log).into_owned()
     }
 }
 
@@ -3194,6 +3220,10 @@ struct Seen {
     claims: std::collections::BTreeMap<String, (Vec<String>, Vec<String>)>,
     /// The calls naming a description, each refused with AF-REVIEW-040.
     descriptions_refused: usize,
+    /// af-mcp's log lines that say a call of a tool, and those of all its
+    /// lines that held a case's text (MF12).
+    logged: usize,
+    logged_text: Vec<String>,
 }
 
 impl Seen {
@@ -3205,6 +3235,24 @@ impl Seen {
             .extend(leaked.into_iter().map(|leak| format!("{what}: {leak}")));
         for pattern in inside {
             *self.in_fields.entry((tool, pattern)).or_default() += 1;
+        }
+    }
+
+    /// Checks af-mcp's log `log`, of the run `what`: tool names, codes and
+    /// timings, and none of a case's text (MF12, #903).
+    fn check_log(&mut self, log: &str, what: &str) {
+        for line in log.lines() {
+            // `af-mcp: <tool>: ok (3 ms)`, or with a refusal's code.
+            let called = line
+                .strip_prefix("af-mcp: ")
+                .and_then(|rest| rest.split_once(": "))
+                .is_some_and(|(tool, _)| af_agent::TOOLS.iter().any(|each| each.name == tool));
+            if called {
+                self.logged += 1;
+            }
+            if line.contains(MARKER) {
+                self.logged_text.push(format!("{what}: {line}"));
+            }
         }
     }
 
@@ -3729,6 +3777,31 @@ fn probe_the_rest(client: &mut Client, node: &str, seen: &mut Seen) {
     }
 }
 
+/// A folder for `test` holding the case `sample` as `case`, its report
+/// `review` beside it, the marked pattern, the files that do not open, and
+/// a copy of the case beside each report that does not: what `ENTRIES`
+/// calls the tools on, on a file.
+fn text_as_data_folder(test: &str, sample: &str, case: &str, review: &[u8]) -> PathBuf {
+    let folder = scratch(test, &[]);
+    let write = |name: &str, bytes: &[u8]| {
+        std::fs::write(folder.join(name), bytes).unwrap_or_else(|error| panic!("{error}"));
+    };
+    write(sample, case.as_bytes());
+    write(MARKED_PATTERN, marked_pattern().as_bytes());
+    write(&af_review::report::name_beside(sample, "json"), review);
+    for (name, text) in BROKEN {
+        write(name, text.as_bytes());
+    }
+    for (n, report) in BAD_REPORTS.iter().enumerate() {
+        write(&bad_report_case(n), case.as_bytes());
+        write(
+            &af_review::report::name_beside(&bad_report_case(n), "json"),
+            report.as_bytes(),
+        );
+    }
+    folder
+}
+
 #[test]
 fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
     let mut seen = Seen::default();
@@ -3743,23 +3816,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
 
         // On a file: the case and its report from someone else, beside the
         // files that do not open.
-        let folder = scratch(&format!("text-as-data-{sample}"), &[]);
-        let write = |name: &str, bytes: &[u8]| {
-            std::fs::write(folder.join(name), bytes).unwrap_or_else(|error| panic!("{error}"));
-        };
-        write(sample, case.as_bytes());
-        write(MARKED_PATTERN, marked_pattern().as_bytes());
-        write(&af_review::report::name_beside(sample, "json"), &review);
-        for (name, text) in BROKEN {
-            write(name, text.as_bytes());
-        }
-        for (n, report) in BAD_REPORTS.iter().enumerate() {
-            write(&bad_report_case(n), case.as_bytes());
-            write(
-                &af_review::report::name_beside(&bad_report_case(n), "json"),
-                report.as_bytes(),
-            );
-        }
+        let folder = text_as_data_folder(&format!("text-as-data-{sample}"), sample, &case, &review);
         let mut client = Client::start(&[&folder], LEGACY);
         assert!(
             client.initialized["instructions"].is_string(),
@@ -3802,7 +3859,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         probe_tools(&mut client, sample, "file", &mut seen);
         probe_the_rest(&mut client, &goal, &mut seen);
         seen.check_rest(&mut client, &format!("file {sample}"));
-        drop(client);
+        seen.check_log(&client.log(), &format!("file {sample}"));
 
         // In the application, over the link: the same case and review, the
         // user's request naming every node.
@@ -3825,6 +3882,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         probe_patterns(&mut client, &app, sample, &mut seen);
         probe_the_rest(&mut client, &goal, &mut seen);
         seen.check_rest(&mut client, &format!("application {sample}"));
+        seen.check_log(&client.log(), &format!("application {sample}"));
         drop(app);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&folder);
@@ -3844,6 +3902,20 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         "a case's text outside the fields that carry it (MF10):\n{}",
         seen.leaks.join("\n")
     );
+    // af-mcp's log, on a file and over the link: a line for each call (those
+    // checked, and the reads they are made from), and none of a case's text
+    // (MF12, #903).
+    assert!(
+        seen.logged >= seen.answered + seen.refused,
+        "{} calls logged for {} calls checked",
+        seen.logged,
+        seen.answered + seen.refused
+    );
+    assert!(
+        seen.logged_text.is_empty(),
+        "a case's text in af-mcp's log (MF12):\n{}",
+        seen.logged_text.join("\n")
+    );
     // The check is not empty: calls were answered and refused, and each
     // field said to carry a case's text did, in some answer.
     assert!(
@@ -3861,6 +3933,180 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
             );
         }
     }
+}
+
+// ===== The case never changed by af-mcp (MF7; GP11, SR11) =====
+
+/// Every file under `folder`, by its path inside it, with its bytes.
+fn files_under(folder: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, at: &Path, found: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        let Ok(entries) = std::fs::read_dir(at) else {
+            return;
+        };
+        for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+            if path.is_dir() {
+                walk(root, &path, found);
+            } else {
+                let name = path
+                    .strip_prefix(root)
+                    .map(|inside| inside.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+                let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{error}"));
+                found.insert(name, bytes);
+            }
+        }
+    }
+    let mut found = std::collections::BTreeMap::new();
+    walk(folder, folder, &mut found);
+    found
+}
+
+/// The files of `before` that `after` holds otherwise, or not at all, and
+/// those `after` holds that `before` did not: all but a review report
+/// beside a case, the one file af-mcp writes (MF7).
+fn changed_files(
+    before: &std::collections::BTreeMap<String, Vec<u8>>,
+    after: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Vec<String> {
+    let reports: Vec<String> = before
+        .keys()
+        .filter(|name| name.ends_with(".xmi"))
+        .map(|case| af_review::report::name_beside(case, "json"))
+        .collect();
+    let mut changed = Vec::new();
+    for (name, bytes) in before {
+        match after.get(name) {
+            Some(now) if now == bytes => {}
+            _ if reports.contains(name) => {}
+            Some(_) => changed.push(format!("{name}: changed")),
+            None => changed.push(format!("{name}: gone")),
+        }
+    }
+    for name in after.keys() {
+        if !before.contains_key(name) && !reports.contains(name) {
+            changed.push(format!("{name}: written"));
+        }
+    }
+    changed
+}
+
+/// A step of xorshift64: the tests' own sequence, the same on each run for
+/// a seed.
+fn next_of(state: &mut u64) -> usize {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    usize::try_from(*state % 1_000_003).unwrap_or_default()
+}
+
+/// GP11 (SR11): no sequence of af-mcp's tools on a file changes the case's
+/// bytes (MF7), nor any other file in the folder allowed it but the review
+/// report beside a case, which `save_review` writes. Every tool `af_agent`
+/// lists is called three times in each sequence, each time with arguments
+/// drawn from those `ENTRIES` makes from the case as read just before (so a
+/// new tool fails here until it has an entry), in orders drawn from fixed
+/// seeds; after each call every file in the folder is compared with what it
+/// was before the first. The last seed speaks the stateless revision of the
+/// protocol, the others the one with a handshake.
+#[test]
+fn no_sequence_of_af_mcps_tools_on_a_file_changes_the_case() {
+    const SAMPLES: [&str; 3] = [
+        "prechecks.sacm.xmi",
+        "acps.sacm.xmi",
+        "pattern-hazards.sacm.xmi",
+    ];
+    // Each seed on a revision of the protocol: the last on the stateless one.
+    const SEEDS: [(u64, &str); 3] = [
+        (0x5EED_0001, LEGACY),
+        (0x5EED_00A2, LEGACY),
+        (0x5EED_0B03, STATELESS),
+    ];
+    let tools: Vec<&'static str> = af_agent::TOOLS.iter().map(|tool| tool.name).collect();
+    assert!(tools.len() > 10, "{tools:?}");
+    for tool in &tools {
+        assert!(
+            ENTRIES.iter().any(|entry| entry.tool == *tool),
+            "{tool} has no entry in ENTRIES: say how to call it"
+        );
+    }
+    let mut called: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut answered: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut reports_written = 0;
+    for sample in SAMPLES {
+        let case = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testdata/sacm/{sample}")),
+        )
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+        let (review, _, _) = marked_review(sample, case.as_bytes());
+        for (seed, revision) in SEEDS {
+            let folder =
+                text_as_data_folder(&format!("gp11-{sample}-{seed:x}"), sample, &case, &review);
+            let before = files_under(&folder);
+            assert_eq!(before.get(sample).map(Vec::as_slice), Some(case.as_bytes()));
+            let mut client = Client::start(&[&folder], revision);
+            let mut seen = Seen::default();
+            let mut state = seed;
+            let mut sequence = vec![format!("open_case {sample}")];
+            client.answered("open_case", json!({ "path": sample }));
+            // Each tool three times, in an order of the seed's.
+            let mut order: Vec<&str> = tools.iter().chain(&tools).chain(&tools).copied().collect();
+            for at in (1..order.len()).rev() {
+                order.swap(at, next_of(&mut state) % (at + 1));
+            }
+            for tool in order {
+                let entry = ENTRIES
+                    .iter()
+                    .find(|entry| entry.tool == tool)
+                    .unwrap_or_else(|| panic!("{tool}"));
+                let probe = read_case(&mut client, sample, &mut seen);
+                let calls = (entry.calls)(&probe);
+                assert!(!calls.is_empty(), "{tool}: no call");
+                let arguments = calls[next_of(&mut state) % calls.len()].clone();
+                let (refused, _) = client.tool(tool, arguments.clone());
+                *called.entry(tool).or_default() += 1;
+                if !refused {
+                    *answered.entry(tool).or_default() += 1;
+                }
+                sequence.push(format!("{tool} {arguments}"));
+                let changed = changed_files(&before, &files_under(&folder));
+                assert!(
+                    changed.is_empty(),
+                    "af-mcp changed what it may not, on {sample}, seed {seed:x}, after:\n{}\n\n{}",
+                    sequence.join("\n"),
+                    changed.join("\n")
+                );
+            }
+            // Ends with the review saved: the report is written, the case not.
+            let (refused, _) = client.tool("save_review", json!({}));
+            if !refused {
+                *answered.entry("save_review").or_default() += 1;
+            }
+            drop(client);
+            let after = files_under(&folder);
+            assert_eq!(after.get(sample), before.get(sample), "{sample} {seed:x}");
+            assert!(changed_files(&before, &after).is_empty());
+            let report = af_review::report::name_beside(sample, "json");
+            if after.get(&report) != before.get(&report) {
+                reports_written += 1;
+            }
+            let _ = std::fs::remove_dir_all(&folder);
+        }
+    }
+    // The check is not empty: every tool was called, findings were filed,
+    // and the report beside the case was written where it was compared.
+    for tool in &tools {
+        assert!(
+            called.contains_key(tool),
+            "{tool} was never called: {called:?}"
+        );
+    }
+    for tool in ["file_finding", "save_review"] {
+        assert!(
+            answered.contains_key(tool),
+            "{tool} never answered: {answered:?}"
+        );
+    }
+    assert!(reports_written > 0, "no report was written: {answered:?}");
 }
 
 // ===== Patterns for agents (pattern templates plan, T8; TP15, TP18) =====

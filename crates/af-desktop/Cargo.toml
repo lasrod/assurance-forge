@@ -50,6 +50,9 @@ interprocess = "=2.4.11"
 sacm = "0.5.3"
 # The mock runtime, for the commands' dispatch off the main thread (P4).
 tauri = { version = "=2.12.7", features = ["test"] }
+# Reads the commands' sources, for the check that none takes a path from the
+# page (TM2, #908); the version xtask reads sources with.
+syn = { version = "3.0.10", features = ["full"] }
 
 [lints]
 workspace = true

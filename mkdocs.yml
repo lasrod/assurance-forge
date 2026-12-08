@@ -94,6 +94,7 @@ nav:
   - Security:
     - "OWASP: the plan and the self-assessment": security/owasp.md
     - "The security architecture and the threat model": security/threat-model.md
+    - "Release 1.0: the verification report (draft)": security/releases/1.0.md
   - Standards:
     - SACM to GSN mapping: standards/sacm-gsn-mapping.md
     - GSN metamodel gaps: standards/sacm-gsn-metamodel-gaps.md

@@ -353,7 +353,7 @@ step ends with `owasp.md` brought up to date.
       `mkdocs build --strict`; the page holds one row for each Level 1 and
       2 requirement of ASVS 5.0.0, counted against the standard's own
       tables; each "met" names its evidence.
-- [ ] **SR11. Permissions, approval boundaries and preservation indexed**
+- [x] **SR11. Permissions, approval boundaries and preservation indexed**
       (items 3, 4, 5): each boundary and each preservation rule with the
       test that holds it, in the verification report's draft; a test added
       where none does, among them one that no sequence of af-mcp's tools on
@@ -363,6 +363,28 @@ step ends with `owasp.md` brought up to date.
       case as it was (its text, its revision, and whether it is saved), and
       that only Accept applies it to the case, in Chromium alone per
       change, all three browsers at the checkpoint.
+      **Built** on 9 December 2026: [the verification report's
+      draft](../security/releases/1.0.md), at the path SR15 writes the
+      report to, indexes 21 boundaries (A1 to A21) and 11 preservation
+      rules (P1 to P11), each with the tests that hold it, every one found
+      in the code. Four had none, and have one now, each seen failing once
+      with what it holds broken: `no_sequence_of_af_mcps_tools_on_a_file_changes_the_case`
+      (GP11; every tool `af_agent` lists, in seeded sequences, each file in
+      the folder compared after each call; failed with `save_review`
+      writing the case); af-mcp's log kept and read in MF10's test and the
+      web link's (GP16, #903; failed with each answer logged);
+      `no_command_takes_a_path_from_the_page` in af-desktop (GP20, #908;
+      failed with a `PathBuf` and a `folder` parameter added, and with a
+      text parameter on a command of the recent files);
+      `ui/e2e/proposal-boundary.spec.ts` (GP12; a person's proposal and one
+      the scripted agent filed; failed with closing the preview accepting
+      it). The new Rust tests are in af-mcp and af-desktop: the rules of
+      af-api and af-files each had theirs. The case's revision is read as
+      the core's state of the case (`Session::state`, an agent's
+      `of.state`), not the revision the page draws, which counts every
+      document shown, a preview's too. `cargo test -p af-mcp -p af-api
+      -p af-files -p af-desktop`; the browser test in Chromium.
+      **Left, at the checkpoint:** the browser test in Firefox and WebKit.
 - [ ] **SR12. The release build** (item 8, SD18, SD19): a script that builds
       each artifact from a clean checkout of a tag, in CI with GitHub's
       artifact attestations (SD18: DATUM is public), and writes beside it its

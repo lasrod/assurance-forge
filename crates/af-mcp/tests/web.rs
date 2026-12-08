@@ -38,6 +38,10 @@ struct Client {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next: u64,
+    /// af-mcp's standard error, its log (MF12), read whole on a thread of
+    /// its own as it is written, so af-mcp never waits on a full pipe: kept,
+    /// not thrown away, for a test to check that it holds no case's text.
+    logging: Option<std::thread::JoinHandle<Vec<u8>>>,
 }
 
 impl Client {
@@ -64,16 +68,23 @@ impl Client {
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap_or_else(|error| panic!("setup: {error}"));
         let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
         let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
+        let mut stderr = child.stderr.take().unwrap_or_else(|| panic!("stderr"));
+        let logging = std::thread::spawn(move || {
+            let mut log = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut stderr, &mut log);
+            log
+        });
         let mut client = Self {
             child,
             stdin,
             stdout,
             next: 0,
+            logging: Some(logging),
         };
         let answer = client.send(
             "initialize",
@@ -150,6 +161,33 @@ impl Client {
             Ok(answer) => panic!("{name} answered: {answer}"),
             Err(refused) => refused,
         }
+    }
+}
+
+impl Client {
+    /// Ends af-mcp and gives its whole log: every line it wrote to its
+    /// standard error (MF12).
+    fn log(mut self) -> String {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let log = self
+            .logging
+            .take()
+            .and_then(|logging| logging.join().ok())
+            .unwrap_or_default();
+        String::from_utf8_lossy(&log).into_owned()
+    }
+}
+
+/// The texts of a case in `value`, an answer af-mcp passed on: each string
+/// with a space in it (a name, a statement), as ids, codes and states have
+/// none.
+fn texts_in(value: &Value, found: &mut Vec<String>) {
+    match value {
+        Value::String(text) if text.contains(' ') => found.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| texts_in(item, found)),
+        Value::Object(fields) => fields.values().for_each(|field| texts_in(field, found)),
+        _ => {}
     }
 }
 
@@ -547,6 +585,8 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     let overview = client.answered("case_overview", json!({}));
     assert_eq!(overview["of"]["case"], "prechecks.sacm.xmi", "{overview}");
     assert_eq!(overview["of"]["mode"], "application");
+    let mut case_text = Vec::new();
+    texts_in(&overview, &mut case_text);
 
     // Filing is asked for apart, and arrives in the page as it is filed.
     let packet = client.answered("review_packet", json!({ "node": "G3" }));
@@ -573,6 +613,8 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     // A proposal waits for the user: the case is as it was.
     let revision = lock().core.history().revision;
     let element = client.answered("element", json!({ "id": "G3" }));
+    texts_in(&element, &mut case_text);
+    texts_in(&client.answered("argument_tree", json!({})), &mut case_text);
     let proposed = client.answered(
         "propose",
         json!({
@@ -603,6 +645,43 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
             "{name}"
         );
     }
+    // af-mcp's log says the page paired and each call, and none of the
+    // case's text that came over the link (MF12, #903): neither a text an
+    // answer carried nor any name or statement of the case file, one word
+    // long or more.
+    let file = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/sacm/prechecks.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let in_file: Vec<String> = file
+        .split("content=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|text| text.chars().count() >= 4)
+        .map(str::to_owned)
+        .collect();
+    assert!(in_file.len() > 10, "{in_file:?}");
+    case_text.extend(in_file);
+    let log = client.log();
+    assert!(
+        log.contains("paired") && log.contains("element: ok"),
+        "{log}"
+    );
+    assert!(
+        case_text
+            .iter()
+            .any(|text| text == "Unintended braking is mitigated."),
+        "{case_text:?}"
+    );
+    let logged: Vec<&String> = case_text
+        .iter()
+        .filter(|text| log.contains(text.as_str()))
+        .collect();
+    assert!(
+        logged.is_empty(),
+        "a case's text in af-mcp's log (MF12): {logged:?}\n{log}"
+    );
 }
 
 #[test]
