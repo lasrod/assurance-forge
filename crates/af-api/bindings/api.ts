@@ -71,7 +71,11 @@ parameters: Array<FormParameter>,
 /**
  * The balls, in the pattern's order from its top.
  */
-balls: Array<FormBall>, };
+balls: Array<FormBall>, 
+/**
+ * The choices, in the pattern's order from its top (T9).
+ */
+choices: Array<FormChoice>, };
 
 export type FormParameter = { token: string, definition: string | null, };
 
@@ -100,11 +104,59 @@ label: string | null,
 parameters: Array<FormParameter>, 
 /**
  * The element of the innermost other ball whose branch holds this one
- * (T7): it is asked once per instance of each solid ball around it,
- * and only where each hollow ball around it is included. Null for a
- * ball no other ball holds.
+ * (T7), or of the choice one of whose alternatives' branches holds it,
+ * `alternative` naming that alternative (T9): it is asked once per
+ * instance of each solid ball around it, and only where each hollow
+ * ball around it is included and each alternative around it chosen.
+ * Null for a ball nothing holds.
  */
-within: string | null, };
+within: string | null, 
+/**
+ * When `within` is a choice: the SACM id of the alternative whose
+ * branch holds it.
+ */
+alternative: string | null, };
+
+export type FormChoice = { 
+/**
+ * The SACM id, in the pattern, of the choice.
+ */
+element: string, 
+/**
+ * The GSN identifier of the Goal above it, which names it.
+ */
+goal: string, 
+/**
+ * Its label, as written.
+ */
+label: string | null, 
+/**
+ * How many alternatives to choose: `m` of a label "m of n"; null for
+ * any other label or none, one at least.
+ */
+bound: number | null, 
+/**
+ * Its alternatives, in the pattern's order.
+ */
+alternatives: Array<FormAlternative>, 
+/**
+ * As a ball's `within` and `alternative`.
+ */
+within: string | null, alternative: string | null, };
+
+export type FormAlternative = { 
+/**
+ * The SACM id, in the pattern, of the Goal.
+ */
+element: string, 
+/**
+ * Its GSN identifier in the pattern.
+ */
+identifier: string, 
+/**
+ * Its statement, its tokens as written.
+ */
+statement: string | null, };
 
 export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
 
@@ -161,6 +213,10 @@ values: Array<PatternValue>,
  */
 balls: Array<PatternBall>, 
 /**
+ * The answer for each choice (T9); empty for a pattern with none.
+ */
+choices: Array<PatternChoice>, 
+/**
  * Whether the Goal takes the pattern's top statement, its tokens
  * replaced; it keeps its own otherwise.
  */
@@ -169,6 +225,8 @@ takeStatement: boolean, };
 export type PatternValue = { token: string, value: string, };
 
 export type PatternBall = { "ball": "many", element: string, within: Array<number>, instances: Array<Array<PatternValue>>, } | { "ball": "optional", element: string, within: Array<number>, included: boolean, };
+
+export type PatternChoice = { element: string, within: Array<number>, chosen: Array<string>, };
 
 export type OpenedFile = { name: string, result: OpenResult, };
 

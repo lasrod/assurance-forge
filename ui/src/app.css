@@ -1229,6 +1229,18 @@
     overflow-wrap: anywhere;
   }
 
+  /* T9: a choice's alternatives, one checkbox a line, and its count with the (?) straight after it. */
+  .af-use-pattern-alternatives {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-use-pattern-count-row {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
   .af-use-pattern-list {
     font-family: var(--datum-font-family-mono);
     tab-size: 12;

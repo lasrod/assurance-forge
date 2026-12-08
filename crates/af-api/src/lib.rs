@@ -2345,6 +2345,8 @@ impl Core {
             ask.values.iter().map(convert::pattern_value).collect();
         let balls: Vec<af_session::PatternBall> =
             ask.balls.iter().map(convert::pattern_ball).collect();
+        let choices: Vec<af_session::PatternChoice> =
+            ask.choices.iter().map(convert::pattern_choice).collect();
         let (document, used) = match open.session.preview_pattern(
             &open.view,
             text,
@@ -2353,6 +2355,7 @@ impl Core {
             open.package.as_deref(),
             &values,
             &balls,
+            &choices,
             ask.take_statement,
             &self.language,
         ) {
@@ -2429,6 +2432,8 @@ impl Core {
             ask.values.iter().map(convert::pattern_value).collect();
         let balls: Vec<af_session::PatternBall> =
             ask.balls.iter().map(convert::pattern_ball).collect();
+        let choices: Vec<af_session::PatternChoice> =
+            ask.choices.iter().map(convert::pattern_choice).collect();
         let home = open.package.clone();
         match open.session.use_pattern(
             &open.view,
@@ -2438,6 +2443,7 @@ impl Core {
             home.as_deref(),
             &values,
             &balls,
+            &choices,
             ask.take_statement,
             &self.language,
         ) {

@@ -144,8 +144,8 @@ pub use repairs::{Repair, Repairs, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 pub use use_pattern::{
-    BallAnswer, FormBall, FormParameter, PatternForm, PatternUse, Used, content_key, pattern_form,
-    use_pattern,
+    BallAnswer, ChoiceAnswer, FormAlternative, FormBall, FormChoice, FormParameter, PatternForm,
+    PatternUse, Used, content_key, pattern_form, use_pattern,
 };
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
@@ -488,12 +488,18 @@ pub enum Refusal {
     /// other than Goals, Strategies, Solutions, Contexts, Assumptions and
     /// Justifications joined by support and context lines under one top
     /// Goal, such as an ACP, an away element, a challenge or a second root
-    /// (T4).
+    /// (T4); a choice is built (T9) where it is between Goals, below a Goal,
+    /// with no ball on the line into it, and asks no more alternatives than
+    /// it has.
     PatternNotBuilt,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing
     /// or empty, a ball not answered, or an answer for what the pattern
     /// does not have (TP11).
     PatternAnswers,
+    /// AF-EDIT-115: a choice is answered with a number of alternatives its
+    /// label does not allow: exactly `m` for "m of n", one at least for any
+    /// other label or none (T9; GSN v3 Table 1:3-1).
+    PatternChoiceCount,
     /// AF-EDIT-102: a pattern is used in a case, not in a pattern: a pattern
     /// that uses another is out of the plan's scope.
     PatternInPattern,
@@ -666,6 +672,7 @@ impl Refusal {
             Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
             Refusal::PatternNotBuilt => "AF-EDIT-100",
             Refusal::PatternAnswers => "AF-EDIT-101",
+            Refusal::PatternChoiceCount => "AF-EDIT-115",
             Refusal::PatternInPattern => "AF-EDIT-102",
             Refusal::InPatternPackage => "AF-EDIT-103",
             Refusal::NoCaseForPattern => "AF-EDIT-104",

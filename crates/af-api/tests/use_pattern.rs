@@ -65,6 +65,7 @@ fn ask(goal: Option<&str>) -> PatternUseAsk {
                 ],
             },
         ],
+        choices: Vec::new(),
         take_statement: true,
     }
 }
@@ -319,6 +320,7 @@ fn a_problem_inside_the_copy_offers_no_repair() {
             package: None,
             values: &values,
             balls: &balls,
+            choices: &[],
             take_statement: false,
             language: "en",
         },
@@ -816,6 +818,7 @@ fn nested_ask(goal: &str) -> PatternUseAsk {
                 included: false,
             },
         ],
+        choices: Vec::new(),
         take_statement: true,
     }
 }

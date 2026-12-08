@@ -176,6 +176,8 @@ pub struct PatternForm {
     pub parameters: Vec<FormParameter>,
     /// The balls, in the pattern's order from its top.
     pub balls: Vec<FormBall>,
+    /// The choices, in the pattern's order from its top (T9).
+    pub choices: Vec<FormChoice>,
 }
 
 /// A parameter Use pattern… asks (TP11): its token, braces and all, and
@@ -207,10 +209,50 @@ pub struct FormBall {
     /// columns; empty for a hollow ball.
     pub parameters: Vec<FormParameter>,
     /// The element of the innermost other ball whose branch holds this one
-    /// (T7): it is asked once per instance of each solid ball around it,
-    /// and only where each hollow ball around it is included. Null for a
-    /// ball no other ball holds.
+    /// (T7), or of the choice one of whose alternatives' branches holds it,
+    /// `alternative` naming that alternative (T9): it is asked once per
+    /// instance of each solid ball around it, and only where each hollow
+    /// ball around it is included and each alternative around it chosen.
+    /// Null for a ball nothing holds.
     pub within: Option<String>,
+    /// When `within` is a choice: the SACM id of the alternative whose
+    /// branch holds it.
+    pub alternative: Option<String>,
+}
+
+/// A choice Use pattern… asks about (T9; R37): which of its alternatives
+/// the instance keeps.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormChoice {
+    /// The SACM id, in the pattern, of the choice.
+    pub element: String,
+    /// The GSN identifier of the Goal above it, which names it.
+    pub goal: String,
+    /// Its label, as written.
+    pub label: Option<String>,
+    /// How many alternatives to choose: `m` of a label "m of n"; null for
+    /// any other label or none, one at least.
+    pub bound: Option<u32>,
+    /// Its alternatives, in the pattern's order.
+    pub alternatives: Vec<FormAlternative>,
+    /// As a ball's `within` and `alternative`.
+    pub within: Option<String>,
+    pub alternative: Option<String>,
+}
+
+/// An alternative of a choice (T9): a Goal below the diamond.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormAlternative {
+    /// The SACM id, in the pattern, of the Goal.
+    pub element: String,
+    /// Its GSN identifier in the pattern.
+    pub identifier: String,
+    /// Its statement, its tokens as written.
+    pub statement: Option<String>,
 }
 
 /// The form of a pattern file (`Core::pattern_form`), or why no use can be
@@ -297,9 +339,26 @@ pub struct PatternUseAsk {
     pub values: Vec<PatternValue>,
     /// The answer for each ball, by the element it is on.
     pub balls: Vec<PatternBall>,
+    /// The answer for each choice (T9); empty for a pattern with none.
+    #[serde(default)]
+    pub choices: Vec<PatternChoice>,
     /// Whether the Goal takes the pattern's top statement, its tokens
     /// replaced; it keeps its own otherwise.
     pub take_statement: bool,
+}
+
+/// The answer for one choice in a use (T9), `element` the SACM id in the
+/// pattern of the choice and `chosen` those of the alternatives kept:
+/// exactly `m` for a label "m of n", one at least for any other
+/// (`AF-EDIT-115`). `within` as a ball's answer has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternChoice {
+    pub element: String,
+    #[serde(default)]
+    pub within: Vec<u32>,
+    pub chosen: Vec<String>,
 }
 
 /// A parameter's value in a use: its token, braces and all, and the text
@@ -3766,6 +3825,8 @@ pub fn typescript() -> String {
         PatternForm::decl(&cfg),
         FormParameter::decl(&cfg),
         FormBall::decl(&cfg),
+        FormChoice::decl(&cfg),
+        FormAlternative::decl(&cfg),
         PatternFormResult::decl(&cfg),
         PatternSummary::decl(&cfg),
         PatternSummaryResult::decl(&cfg),
@@ -3773,6 +3834,7 @@ pub fn typescript() -> String {
         PatternUseAsk::decl(&cfg),
         PatternValue::decl(&cfg),
         PatternBall::decl(&cfg),
+        PatternChoice::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),
         ElementSccg::decl(&cfg),

@@ -1365,14 +1365,54 @@ pub struct FormBall {
     /// values give these tokens.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<FormParameter>,
-    /// The element of the innermost ball whose branch holds this one (T7):
-    /// it is answered once per instance of each solid ball around it, each
-    /// answer naming the instance by `within`, the index of its row in each
-    /// solid ball's answer around it, outermost first; and only where each
-    /// hollow ball around it is included. Absent for a ball no ball holds,
+    /// The element of the innermost ball whose branch holds this one (T7),
+    /// or of the choice one of whose alternatives' branches holds it, with
+    /// `alternative` (T9): it is answered once per instance of each solid
+    /// ball around it, each answer naming the instance by `within`, the
+    /// index of its row in each solid ball's answer around it, outermost
+    /// first; and only where each hollow ball around it is included and
+    /// each alternative around it chosen. Absent for a ball nothing holds,
     /// answered once with no `within`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<String>,
+    /// When `within` is a choice: the alternative whose branch holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternative: Option<String>,
+}
+
+/// A choice a use answers (T9): by `element`, a choice's answer in
+/// `usePattern`'s `choices`, `{"element": ..., "chosen": [...]}`, `chosen`
+/// the `element`s of the alternatives the instance keeps, and `within` as a
+/// ball's answer has it. The use builds the alternatives chosen and no
+/// choice.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FormChoice {
+    /// The SACM id of the pattern's choice: the answer's `element`.
+    pub element: String,
+    /// The GSN identifier of the Goal above the choice.
+    pub goal: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// How many to choose, exactly: `m` of a label "m of n". Absent for any
+    /// other label or none: one at least, up to all (AF-EDIT-115 otherwise).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound: Option<u32>,
+    pub alternatives: Vec<FormAlternative>,
+    /// As a ball's `within` and `alternative`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternative: Option<String>,
+}
+
+/// An alternative of a choice (T9): a Goal of the pattern.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FormAlternative {
+    /// Its SACM id: what a choice's answer gives in `chosen`.
+    pub element: String,
+    pub identifier: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statement: Option<String>,
 }
 
 /// `pattern`: what a use of one pattern asks (TP11), in the pattern's
@@ -1398,6 +1438,10 @@ pub struct PatternRead {
     pub values: Vec<FormParameter>,
     /// The balls: `usePattern`'s `balls`.
     pub balls: Vec<FormBall>,
+    /// The choices: `usePattern`'s `choices` (T9). Absent for a pattern
+    /// with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<FormChoice>,
     /// For a file: its whole text, `usePattern`'s `pattern`. A copy is
     /// named by `copy` instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1582,7 +1626,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PatternRequest,
         PatternRead,
-        "One pattern, by copy or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within). For a file, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
+        "One pattern, by copy or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
     ),
     tool!(
         "review",

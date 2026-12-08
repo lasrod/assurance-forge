@@ -1345,7 +1345,7 @@
     {
       "id": "AF-PAT-010",
       "title": "Using a pattern in a case",
-      "description": "Use pattern… builds a pattern file's structure under a Goal of a case, or a new top-level Goal: each parameter and ball answered in a dialog, the branch previewed, one undo step; the pattern is copied into the case once, read only, listed under Patterns and opened as its own diagram, whose nodes read in Element Properties as values; an agent proposes a use. A ball under a ball is asked once per instance of the outer one, its count free to differ for each.",
+      "description": "Use pattern… builds a pattern file's structure under a Goal of a case, or a new top-level Goal: each parameter and ball answered in a dialog, the branch previewed, one undo step; the pattern is copied into the case once, read only, listed under Patterns and opened as its own diagram, whose nodes read in Element Properties as values; an agent proposes a use. A ball under a ball is asked once per instance of the outer one, its count free to differ for each. A choice is asked by its alternatives and builds those chosen, with no diamond: exactly m for a label \"m of n\", one at least otherwise.",
       "status": "available",
       "milestone": "later",
       "tests": [
@@ -1374,7 +1374,18 @@
         "ui/e2e/use-pattern.spec.ts::The copy is listed under Patterns and opens as the pattern’s diagram, read only",
         "ui/e2e/use-pattern.spec.ts::A node of the copy reads in Element Properties as values, nothing editable and no review",
         "ui/e2e/use-pattern.spec.ts::Use pattern… on the empty canvas makes a new top-level Goal",
-        "ui/e2e/use-pattern.spec.ts::A ball under a ball is asked per line of the outer list, previewed and applied as one undo step"
+        "ui/e2e/use-pattern.spec.ts::A ball under a ball is asked per line of the outer list, previewed and applied as one undo step",
+        "crates/af-gsn/tests/use_pattern_choice.rs::the_chosen_alternative_is_built_and_the_others_and_the_diamond_are_not",
+        "crates/af-gsn/tests/use_pattern_choice.rs::an_answer_with_the_wrong_count_is_refused_with_a_code",
+        "crates/af-gsn/tests/use_pattern_choice.rs::a_choice_under_a_solid_ball_is_answered_per_instance",
+        "crates/af-gsn/tests/use_pattern_choice.rs::a_nested_choice_is_asked_only_where_its_alternative_is_chosen",
+        "crates/af-gsn/tests/use_pattern_choice.rs::a_choice_a_use_would_not_build_faithfully_is_refused",
+        "crates/af-session/tests/use_pattern.rs::a_use_answering_choices_is_one_undo_step_and_is_made_again",
+        "crates/af-api/tests/use_pattern_choice.rs::a_use_with_choices_is_previewed_and_used_as_one_undo_step",
+        "crates/af-api/tests/use_pattern_choice.rs::an_agent_proposes_a_use_with_choices_kept_in_report_7_and_recovery_10",
+        "crates/af-mcp/tests/stdio.rs::with_the_application_open_an_agent_proposes_a_use_answering_choices",
+        "ui/e2e/use-pattern-choice.spec.ts::A choice is asked by its alternatives, holds its label’s m, and builds only those chosen",
+        "ui/e2e/use-pattern-choice.spec.ts::A choice under a solid ball is asked per line, and one inside an alternative only while it is chosen"
       ],
       "docs": [
         "docs/roadmap/pattern-templates.md",
