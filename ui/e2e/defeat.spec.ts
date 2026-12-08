@@ -94,8 +94,8 @@ test('a defeated claim of no recorded kind is said in the Problems panel', async
   await page.getByTestId('problem-counts').getByRole('button').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(rows.filter({ hasText: /G5 is drawn neutral: it is defeated with no record of its kind/ })).toHaveCount(1);
-  // AF-VIEW-011 is retired: no defeated line is reported, by name or code.
-  await expect(rows.filter({ hasText: /\b(X1|E1|I2|CH4)\b|AF-VIEW-011/ })).toHaveCount(0);
+  // AF-VIEW-011 is retired: no defeated line is reported as not drawn.
+  await expect(rows.filter({ hasText: /AF-VIEW-011/ })).toHaveCount(0);
 });
 
 test('a defeat no challenge targets is a warning in the Problems panel', async ({ page }) => {
@@ -110,6 +110,8 @@ test('a defeat no challenge targets is a warning in the Problems panel', async (
   await expect(rows.filter({ hasText: 'Assumption A1 is marked defeated, but no challenge targets it.' })).toHaveCount(1);
   await expect(rows.filter({ hasText: 'The line from Goal G1 to Context C1 is marked defeated, but no challenge targets it.' })).toHaveCount(1);
   await expect(unchallenged.filter({ hasText: /\b(G2|AG2|AG3|AA1)\b/ })).toHaveCount(0);
+  // The challenged lines I2 and E1 are not reported.
+  await expect(unchallenged.filter({ hasText: /The line from Goal G1 to Goal G4|The line from Goal G6 to Solution Sn1/ })).toHaveCount(0);
   // A warning, under the defeated decorator's requirement.
   await expect(unchallenged.first()).toContainText('AF-GSN-034');
   await expect(unchallenged.first()).toContainText('GSN3-DIA-007');

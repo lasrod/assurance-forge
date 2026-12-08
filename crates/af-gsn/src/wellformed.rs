@@ -325,7 +325,8 @@ impl Rule {
 pub struct Finding {
     pub rule: Rule,
     /// The SACM ids of the nodes it is about. For a relationship, the node
-    /// the arrow leaves and the one it points at; for a cycle or a shared
+    /// the arrow leaves and the one it points at, or only the first for a
+    /// challenge of a line (AF-GSN-034); for a cycle or a shared
     /// identifier, every node, in document order.
     pub nodes: Vec<String>,
     /// The SACM id of the relationship it is about, if it is about one.
@@ -404,22 +405,25 @@ impl OwnText {
 /// Where the argument `view` reads from `document` breaks the GSN rules: per
 /// relationship, then per node, then identifiers, then the Pattern
 /// Extension's (per node, then per line), then away elements' own texts,
-/// then cycles, each in document order.
+/// then the Modular Extension's, then defeats no challenge targets (per
+/// node, then per line), then cycles, each in document order.
 pub fn check(document: &Document, view: &View) -> Vec<Finding> {
-    check_in(document, view, !crate::pattern::is_pattern(document))
+    check_in(document, view, !crate::pattern::is_pattern(document), true)
 }
 
 /// [`check`] for `view`, the view of a pattern package of a case
 /// ([`crate::view::pattern_view`]; TP8, TP14): checked on its own, as a
 /// pattern file is, so AF-GSN-011 is not raised in it (§1:3.1.3 is about
 /// the delivered argument), and its identifiers are counted apart (TP13).
+/// AF-GSN-034 is not asked there: the case's challenges are not in its view.
 pub fn check_pattern(document: &Document, view: &View) -> Vec<Finding> {
-    check_in(document, view, false)
+    check_in(document, view, false, false)
 }
 
 /// The checks of `view`; AF-GSN-011 raised only when `notation` says that
-/// pattern notation is out of place: in the delivered argument.
-fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
+/// pattern notation is out of place: in the delivered argument; AF-GSN-034
+/// only when `whole`, `view` drawing every challenge of what it draws.
+fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Vec<Finding> {
     let kinds: HashMap<&str, NodeKind> = view
         .nodes
         .iter()
@@ -720,13 +724,19 @@ fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
     // AF-GSN-034: once per defeated node, then once per defeated line,
     // that no challenge targets (DF6), as the menu asks before it marks
     // one (W87). A line names the ends of its first edge, where its cross
-    // is drawn (DF4); a challenge of a line, only its challenger.
+    // is drawn (DF4); a challenge of a line, only its challenger. Not in a
+    // pattern package's view, which leaves out a challenge from the case.
+    let challenged = if whole {
+        crate::commands::challenged_targets(document, view)
+    } else {
+        HashSet::new()
+    };
     for node in view
         .nodes
         .iter()
-        .filter(|node| node.defeated && node.away.is_none())
+        .filter(|node| whole && node.defeated && node.away.is_none())
     {
-        if !crate::commands::challenged(document, view, &node.id) {
+        if !challenged.contains(&node.id) {
             findings.push(Finding {
                 rule: Rule::DefeatUnchallenged,
                 nodes: vec![node.id.clone()],
@@ -735,9 +745,9 @@ fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
         }
     }
     let mut defeated_lines: HashSet<&str> = HashSet::new();
-    for edge in view.edges.iter().filter(|edge| edge.defeated) {
+    for edge in view.edges.iter().filter(|edge| whole && edge.defeated) {
         if !defeated_lines.insert(edge.relationship.as_str())
-            || crate::commands::challenged(document, view, &edge.relationship)
+            || challenged.contains(&edge.relationship)
         {
             continue;
         }

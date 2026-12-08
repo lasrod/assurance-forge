@@ -12,6 +12,8 @@
 //! `assuranceForge.gsn.declaration` (DF1, DF2), and clearing the defeat
 //! restores it. Each change is one `sacm::edit::batch`, one undo step.
 
+use std::collections::{HashMap, HashSet};
+
 use sacm::edit::{
     self, BatchError, CreateTaggedValue, DeleteElement, SetAssertionDeclaration, SetContent,
 };
@@ -265,22 +267,44 @@ fn replaced(element: SacmElement<'_>) -> Option<AssertionDeclaration> {
 /// Strategy for the inference it is the reasoning of), or whose `target` is
 /// an away element repeating it, as that shows its defeat (DF7) and is not
 /// marked on its own.
-/// The problem list asks it too, for AF-GSN-034 (G7).
-pub(crate) fn challenged(document: &Document, view: &View, id: &str) -> bool {
-    let repeats = |target: &str| {
-        view.nodes.iter().any(|node| {
-            node.id == target && node.away.as_ref().is_some_and(|away| away.cites == id)
-        })
-    };
-    view.edges
+fn challenged(document: &Document, view: &View, id: &str) -> bool {
+    challenged_targets(document, view).contains(id)
+}
+
+/// DF6: every element a challenge the view draws targets, as
+/// [`challenged`] asks of one: each counter relationship's `target`, and
+/// the element an away element it targets repeats. Made once, so the
+/// problem list asks it of every defeated element in one pass (AF-GSN-034,
+/// G7).
+pub(crate) fn challenged_targets(document: &Document, view: &View) -> HashSet<String> {
+    let mut repeated: HashMap<&str, Vec<&str>> = HashMap::new();
+    for node in &view.nodes {
+        if let Some(away) = &node.away {
+            repeated
+                .entry(node.id.as_str())
+                .or_default()
+                .push(away.cites.as_str());
+        }
+    }
+    let mut targets: HashSet<String> = HashSet::new();
+    for edge in view
+        .edges
         .iter()
         .filter(|edge| edge.kind == EdgeKind::Challenge)
-        .any(|edge| {
-            document
-                .get(&edge.relationship)
-                .and_then(|relationship| relationship.target())
-                .is_some_and(|target| target.as_str() == id || repeats(target.as_str()))
-        })
+    {
+        let Some(target) = document
+            .get(&edge.relationship)
+            .and_then(|relationship| relationship.target())
+        else {
+            continue;
+        };
+        let target = target.as_str();
+        for cited in repeated.get(target).into_iter().flatten() {
+            targets.insert((*cited).to_owned());
+        }
+        targets.insert(target.to_owned());
+    }
+    targets
 }
 
 /// The set of the declaration tag `tag` to `declaration`, its one value.

@@ -427,7 +427,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A defeat no challenge targets (challenges plan DF6, G7).
     (
         "AF-GSN-034",
-        "The node, or the line from the first element to the second, is marked defeated, but no challenge targets it, nor an away element repeating it: defeat is the outcome of a valid challenge (GSN v3 1:6.3.7, 1:6.3.11). A file from another tool may say so. A warning; no repair is offered: the author challenges it, or clears the defeat (setDefeated).",
+        "The node, or the line (from the first element to the second, or, with one element, the challenge it makes of a line), is marked defeated, but no challenge targets it, nor an away element repeating it: defeat is the outcome of a valid challenge (GSN v3 1:6.3.7, 1:6.3.11). A file from another tool may say so. A warning; no repair is offered: the author challenges it, or clears the defeat (setDefeated) where the file records the declaration the defeat replaced (else AF-EDIT-119).",
     ),
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (
