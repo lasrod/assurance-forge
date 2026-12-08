@@ -335,6 +335,14 @@ fn the_recovery_copy_keeps_a_new_pattern_in_version_9() {
     let envelope: serde_json::Value =
         serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(envelope["version"], 9, "{envelope}");
+    // A copy of an older version holds no new pattern: not restored.
+    let mut older = envelope.clone();
+    older["version"] = serde_json::json!(8);
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(older.to_string().as_bytes()),
+        EditResult::Applied { .. } | EditResult::Reviewed { .. }
+    ));
     let mut again = opened();
     assert!(matches!(
         again.restore(copy.as_bytes()),
