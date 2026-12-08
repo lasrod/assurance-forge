@@ -291,9 +291,10 @@ pub fn set_public(
 /// or preserved content holds it, and no reference or XMI metadata names
 /// it, so that none comes to name the interface: #778) and that no module,
 /// interface or contract module has as its name (MX5, R28: one named by
-/// another's id is drawn by its own id). `<package>_interface` when libSACM
-/// cannot tell, for a package whose id is no `NCName`: it refuses that id
-/// too, so the interface is not made.
+/// another's id is drawn by its own id). `<package>_interface` when every
+/// candidate up to the number of those names is one. For a package whose id
+/// is no `NCName`, no candidate is one either, and libSACM refuses the
+/// interface's id, so it is not made.
 fn interface_id(document: &Document, package: &str) -> ElementId {
     let base = format!("{package}_interface");
     let candidates = std::iter::once(base.clone()).chain((2u64..).map(|n| format!("{base}_{n}")));
