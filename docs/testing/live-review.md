@@ -586,7 +586,7 @@ The decisions (AD1 to AD4) are unchanged. Two adjustments are proposed:
    and the GSN reading of AD4, and makes the reviewers agree.
 
 Decided by the user on 8 December 2026: both, adjustment 2 as option A
-([AD7 and AD8](../roadmap/review-and-agents.md#decisions)), and built.
+([AD7 and AD8](../roadmap/review-and-agents.md#an-acps-description-847)), and built.
 
 ## Left out
 

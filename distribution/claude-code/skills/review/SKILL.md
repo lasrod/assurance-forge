@@ -81,7 +81,10 @@ Where no agents can be started, review each pass yourself in turn: call
 for the one pass with no id), and judge from that packet, citing only that
 pass's guidelines. An open prior finding of the
 node in that pass that already states a problem is cited with
-`cite_finding`, not filed again.
+`cite_finding`, not filed again. An assurance claim point's description
+argues confidence in a relationship and is no premise of the nodes at its
+line's ends: judge the node without it, and say where it bears on a
+finding.
 
 ## After the review
 
