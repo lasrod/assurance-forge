@@ -120,7 +120,7 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-019",
         "AF-EDIT-020",
         // A removal refused for a challenged line it would change (#929).
-        "AF-EDIT-038",
+        "AF-EDIT-120",
         "AF-EDIT-050",
         "AF-EDIT-051",
         "AF-EDIT-052",

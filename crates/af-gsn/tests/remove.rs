@@ -461,7 +461,7 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         (
             "challenged",
             two_premises("", "", &challenge),
-            Refusal::LineChallenged,
+            Refusal::PremiseLineChallenged,
         ),
         // Refused before #929 too; kept so the two paths stay together.
         (

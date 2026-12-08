@@ -1639,18 +1639,25 @@ impl Core {
                 removal
                     .described
                     .iter()
-                    .map(|relationship| {
-                        let target = document
-                            .get(relationship.as_str())
-                            .and_then(|element| element.target())
-                            .map(|target| target.as_str().to_owned())
-                            .unwrap_or_else(|| relationship.clone());
+                    .filter_map(|relationship| {
+                        let target = document.get(relationship.as_str())?.target()?.as_str();
+                        // A challenge of a line: the node that line leaves.
+                        let node = view
+                            .edges
+                            .iter()
+                            .find(|edge| edge.relationship == target)
+                            .map_or(target, |edge| edge.from.as_str());
                         view.nodes
                             .iter()
-                            .find(|node| node.id == target)
-                            .map_or(target, |node| node.identifier.clone())
+                            .find(|drawn| drawn.id == node)
+                            .map(|drawn| drawn.identifier.clone())
                     })
-                    .collect()
+                    .fold(Vec::new(), |mut named: Vec<String>, identifier| {
+                        if !named.contains(&identifier) {
+                            named.push(identifier);
+                        }
+                        named
+                    })
             })
             .unwrap_or_default();
         let (nodes, acps, publications, refusal) = match removal {

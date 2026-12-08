@@ -570,6 +570,10 @@ pub enum Refusal {
     /// declaration it replaced (DF1, DF2's tag), as in a file from another
     /// tool: which declaration to restore is not known.
     DefeatUnrecorded,
+    /// AF-EDIT-120: a line the removal would take a premise out of is
+    /// challenged: a challenge of "A and B support C" is not one of "B
+    /// supports C" (W18, #929).
+    PremiseLineChallenged,
 }
 
 impl Refusal {
@@ -686,6 +690,7 @@ impl Refusal {
             Refusal::NotDefeatable => "AF-EDIT-117",
             Refusal::NotChallenged => "AF-EDIT-118",
             Refusal::DefeatUnrecorded => "AF-EDIT-119",
+            Refusal::PremiseLineChallenged => "AF-EDIT-120",
         }
     }
 }

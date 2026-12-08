@@ -39,7 +39,7 @@ test('removing a premise of a described inference keeps its description and says
   await opened(page);
   await (await menuOf(page, 'G3')).getByRole('menuitem', { name: 'Remove' }).click();
   await expect.poll(() => drawn(page, 'G3')).toBe(false);
-  const said = 'Goal G3 removed. The support of G1 keeps its description, which may still name what was removed.';
+  const said = 'Goal G3 removed. The relationship to G1 keeps its description, which may still name what was removed.';
   await expect(status(page)).toHaveText(said);
   await expect(consequence(page)).toContainText(said);
   await consequence(page).getByRole('button', { name: 'Undo' }).click();
@@ -52,4 +52,38 @@ test('a premise of a declared inference is not removed, and the status says why'
   await expect(status(page)).toContainText('a declaration');
   expect(await revision(page)).toBe(1);
   expect(await drawn(page, 'G6')).toBe(true);
+});
+
+// Screenshots for the pull request, in test-results/929/, not committed.
+test('screenshots of the refusal, the described case and the way that is allowed', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'screenshots are taken in Chromium');
+  const shot = (name: string) => page.screenshot({ path: `test-results/929/${name}.png` });
+  await opened(page);
+  await shot('1-argument');
+  // The declaration is not drawn (E6): the Problems panel names it.
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  await expect(page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'AF-VIEW-008' }).first()).toBeVisible();
+  await shot('1b-problems-declaration');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const menu = await menuOf(page, 'G6');
+  await shot('2-menu-remove');
+  await menu.getByRole('menuitem', { name: 'Remove' }).click();
+  await expect(status(page)).toContainText('a declaration');
+  await shot('3-refused-en');
+
+  await opened(page, 'ja');
+  await (await menuOf(page, 'G6')).getByRole('menuitem', { name: '削除' }).click();
+  expect(await revision(page)).toBe(1);
+  await shot('3-refused-ja');
+
+  // Allowed: the whole declared relationship goes with its conclusion.
+  await opened(page);
+  await (await menuOf(page, 'G4')).getByRole('menuitem', { name: 'Remove' }).click();
+  await expect.poll(() => drawn(page, 'G6')).toBe(false);
+  await shot('5-allowed-remove-conclusion');
+
+  await opened(page);
+  await (await menuOf(page, 'G3')).getByRole('menuitem', { name: 'Remove' }).click();
+  await expect.poll(() => drawn(page, 'G3')).toBe(false);
+  await shot('6-described-kept');
 });

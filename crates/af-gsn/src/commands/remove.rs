@@ -46,7 +46,7 @@ pub struct Removal {
     pub interfaces: Vec<String>,
     /// The relationships that stay, lose a source and keep their
     /// description, which may still speak of what went (#929): said, so it
-    /// is not kept unseen.
+    /// is not kept unseen. In the order the removal finds them.
     pub described: Vec<String>,
 }
 
@@ -595,8 +595,8 @@ impl Plan {
 ///
 /// # Errors
 ///
-/// [`Refusal::LineChallenged`] when a challenge that stays targets it, as
-/// W37 says (AF-EDIT-038); [`Refusal::Entangled`] when anything else that
+/// [`Refusal::PremiseLineChallenged`] when a challenge that stays targets
+/// it (AF-EDIT-120), as W37 refuses a challenged line (AF-EDIT-038); [`Refusal::Entangled`] when anything else that
 /// stays refers to it, it has a `metaClaim`, or it is declared other than
 /// asserted, abstract or cited (AF-EDIT-015).
 fn keeps_its_meaning(
@@ -613,7 +613,7 @@ fn keeps_its_meaning(
         .iter()
         .any(|referrer| referrer.end() == ReferenceEnd::Target && referrer.holder().is_counter())
     {
-        return Err(Refusal::LineChallenged);
+        return Err(Refusal::PremiseLineChallenged);
     }
     if !referrers.is_empty() || !relationship.meta_claims().is_empty() || !plain(relationship) {
         return Err(Refusal::Entangled);
