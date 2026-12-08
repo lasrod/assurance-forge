@@ -14,10 +14,13 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::Target;
 use af_gsn::commands::{
-    AddError, BallAnswer, PatternUse, Refusal, add, new_case, pattern_form, use_pattern,
+    AddError, BallAnswer, PatternUse, Refusal, add, add_contract_module, add_module, new_case,
+    pattern_form, rename_module, use_pattern,
 };
 use af_gsn::pattern::is_pattern;
-use af_gsn::view::{EdgeKind, MultiplicityKind, NodeKind, View, pattern_view, view};
+use af_gsn::view::{
+    EdgeKind, MultiplicityKind, NodeKind, View, module_identifier, pattern_view, view,
+};
 use af_gsn::wellformed::check;
 use af_terms::scope::{pattern_package_id, pattern_packages};
 use std::collections::HashSet;
@@ -1060,6 +1063,64 @@ fn a_later_use_is_numbered_counting_nothing_of_the_copy() {
         .find(|node| node.id == second.top)
         .expect("the top");
     assert_eq!(top.identifier, "G2");
+}
+
+/// #889: a module of the copy is the pattern's (R35), its name its own: it
+/// does not count against the case's modules. A new module of the case
+/// may take it, and so may the case's own module, which is then identified
+/// by it (MX5) while the copy's module keeps it too. Two of the case's own
+/// modules are still not named alike.
+#[test]
+fn a_module_name_in_the_copy_is_free_for_the_case() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case();
+    let values = values();
+    let none = [assumption(false), commands(&[])];
+    used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &none),
+    )
+    .expect("built");
+    let module = |in_copy: bool| {
+        document
+            .elements()
+            .find(|element| {
+                element.kind() == SacmKind::ArgumentPackage
+                    && pattern_package_id(&document, element.id().as_str()).is_some() == in_copy
+            })
+            .map(|element| element.id().as_str().to_owned())
+            .expect("a module")
+    };
+    let (own, copied) = (module(false), module(true));
+    assert_eq!(
+        module_identifier(&document, &copied).as_deref(),
+        Some("ShellArgument"),
+        "setup: the copy's module"
+    );
+
+    let mut added = document.clone();
+    add_module(&mut added, None, "ShellArgument").expect("a new module takes the name");
+    // A contract module's name is checked first: refused here for its
+    // participant, which has no interface, not for the name.
+    let mut contract = document.clone();
+    assert!(matches!(
+        add_contract_module(&mut contract, "ShellArgument", &[&own]),
+        Err(AddError::Refused(Refusal::ParticipantWithoutInterface))
+    ));
+
+    rename_module(&mut document, &own, "ShellArgument").expect("renamed");
+    assert_eq!(
+        module_identifier(&document, &own).as_deref(),
+        Some("ShellArgument")
+    );
+    assert_eq!(
+        module_identifier(&document, &copied).as_deref(),
+        Some("ShellArgument")
+    );
+    assert!(matches!(
+        add_module(&mut document, None, " ShellArgument "),
+        Err(AddError::Refused(Refusal::ModuleNameTaken))
+    ));
 }
 
 /// The pattern with its solid ball on the Strategy S1 instead of G2: an

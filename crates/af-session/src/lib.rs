@@ -746,7 +746,9 @@ pub struct ChangeRecord {
     /// does not draw (R16), and its tag; and first, a placeholder that became
     /// a node (W3). So an Add Strategy gives its placeholder to the Add Goal
     /// that takes it, and a Goal added under a Strategy gives its Claim
-    /// either way (issue #669).
+    /// either way (issue #669). A use of a pattern gives none of what the
+    /// copy holds, and last the copy, the pattern package it made or took
+    /// (TP14; #881).
     pub given: Vec<String>,
     pub origin: Origin,
 }
@@ -764,6 +766,22 @@ impl ChangeRecord {
         } else {
             None
         }
+    }
+
+    /// Whether `step`, the ids a use of a pattern gave when it was
+    /// recorded, cannot be paired with this record of it made again in
+    /// `document` (#881): its last id, which stands for the copy as this
+    /// record's last does, names in `document` what is no pattern package.
+    /// A use recorded before it gave its copy, which made one element more
+    /// then than now (a statement its Goal has since), is as many, and
+    /// would pair each id with the next one's element.
+    pub fn misses_copy(&self, document: &Document, step: &[String]) -> bool {
+        matches!(self.command, Command::UsePattern { .. })
+            && step.last().is_some_and(|last| {
+                document.get(last).is_some()
+                    && af_terms::scope::pattern_package_id(document, last).as_deref()
+                        != Some(last.as_str())
+            })
     }
 }
 
@@ -1197,7 +1215,10 @@ impl Session {
                 error: Some(error),
             })?;
             let created = match &record {
-                Some(record) => record.pairing(&step.created).map(<[String]>::to_vec),
+                Some(record) => record
+                    .pairing(&step.created)
+                    .filter(|_| !record.misses_copy(session.document(), &step.created))
+                    .map(<[String]>::to_vec),
                 None => step.created.is_empty().then(Vec::new),
             };
             records.push(record);
@@ -1524,7 +1545,7 @@ impl Session {
             take_statement,
             language: language.to_owned(),
         };
-        let record = self.made(before, command, &used.mutation)?;
+        let record = self.made_giving(before, command, &used.mutation, Some(&used.copy))?;
         Ok((used, record))
     }
 
@@ -2483,6 +2504,18 @@ impl Session {
         command: Command,
         mutation: &sacm::edit::BatchMutation,
     ) -> Result<ChangeRecord, InPatternPackage> {
+        self.made_giving(before, command, mutation, None)
+    }
+
+    /// [`Session::made`], giving `copy` last, the pattern package a use
+    /// made or took (#881).
+    fn made_giving(
+        &mut self,
+        before: Document,
+        command: Command,
+        mutation: &sacm::edit::BatchMutation,
+        copy: Option<&str>,
+    ) -> Result<ChangeRecord, InPatternPackage> {
         let ids = |list: &[sacm::model::ElementId]| {
             list.iter()
                 .map(|id| id.as_str().to_owned())
@@ -2522,11 +2555,12 @@ impl Session {
             .into_iter()
             .filter(|id| after.get(id).is_some() && !held(id))
             .map(str::to_owned)
-            // A pattern package a use made is left out (TP14): a use made
-            // again on a case that holds the copy already gives as many ids
-            // (AU2). Only removePattern names one (W82), and one naming a
-            // copy an earlier command of the same proposal made keeps its
-            // literal id on replay (#881).
+            // What a pattern package a use made holds is left out (TP14):
+            // a use made again on a case that holds the copy already makes
+            // none of it. The copy itself is given last, whether the use
+            // made it or took the one the case holds, so either gives as
+            // many ids (AU2), and a later removePattern or usePattern of
+            // the list naming it is given its id this time (#881).
             .chain(
                 created
                     .iter()
@@ -2535,6 +2569,7 @@ impl Session {
                     })
                     .cloned(),
             )
+            .chain(copy.map(str::to_owned))
             .collect();
         let record = self.record_given(
             command,

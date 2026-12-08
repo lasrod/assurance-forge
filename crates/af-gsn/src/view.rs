@@ -1427,8 +1427,21 @@ pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
 }
 
 /// How many argument packages and interfaces have each name, counted once
-/// for a view (MX5).
+/// for a view (MX5): the case's apart from each pattern package's, whose
+/// names and identifiers are its own (R35, #889).
 pub(crate) struct ModuleNames {
+    /// The names of the case's modules (`None`), and of each pattern
+    /// package's, by its id.
+    scopes: HashMap<Option<String>, Scope>,
+    /// Each module's and contract module's scope, by its id.
+    scope_of: HashMap<String, Option<String>>,
+    /// No names: the scope of a case with no module.
+    none: Scope,
+}
+
+/// The modules' names of the case, or of one pattern package.
+#[derive(Default)]
+struct Scope {
     counts: HashMap<String, usize>,
     /// How many contract modules (`ArgumentPackageBinding`s) have each
     /// name: a contract identifier is unique among modules and contracts
@@ -1446,40 +1459,61 @@ pub(crate) struct ModuleNames {
 
 impl ModuleNames {
     pub(crate) fn new(document: &Document) -> Self {
-        let mut counts: HashMap<String, usize> = HashMap::new();
-        let mut contracts: HashMap<String, usize> = HashMap::new();
-        let mut ids = HashSet::new();
-        let mut contract_ids = HashSet::new();
+        let mut scopes: HashMap<Option<String>, Scope> = HashMap::new();
+        let mut scope_of = HashMap::new();
         for module in document.elements() {
-            let (counted, held) = if is_module(module.kind()) {
-                (&mut counts, &mut ids)
-            } else if module.kind() == SacmKind::ArgumentPackageBinding {
-                (&mut contracts, &mut contract_ids)
-            } else {
+            let contract = module.kind() == SacmKind::ArgumentPackageBinding;
+            if !contract && !is_module(module.kind()) {
                 continue;
+            }
+            let held = af_terms::scope::pattern_package_of(document, module)
+                .map(|package| package.id().as_str().to_owned());
+            let scope = scopes.entry(held.clone()).or_default();
+            scope_of.insert(module.id().as_str().to_owned(), held);
+            let (counted, ids) = if contract {
+                (&mut scope.contracts, &mut scope.contract_ids)
+            } else {
+                (&mut scope.counts, &mut scope.ids)
             };
-            held.insert(module.id().as_str().to_owned());
+            ids.insert(module.id().as_str().to_owned());
             if let Some(name) = module_name(module) {
                 *counted.entry(name.to_owned()).or_default() += 1;
             }
         }
         ModuleNames {
-            counts,
-            contracts,
-            ids,
-            contract_ids,
+            scopes,
+            scope_of,
+            none: Scope::default(),
         }
     }
 
+    /// The names among which `module` is identified: its pattern
+    /// package's, or else the case's. Anything else is in the scope of the
+    /// pattern package among its containers that holds a module, if any.
+    fn scope(&self, module: SacmElement<'_>) -> &Scope {
+        let found = match self.scope_of.get(module.id().as_str()) {
+            Some(held) => self.scopes.get(held),
+            None => {
+                let held = std::iter::once(module)
+                    .chain(module.ancestors())
+                    .map(|holder| Some(holder.id().as_str().to_owned()))
+                    .find(|held| self.scopes.contains_key(held));
+                self.scopes.get(&held.flatten())
+            }
+        };
+        found.unwrap_or(&self.none)
+    }
+
     /// The module identifier of `module` (MX5): its name when no other
-    /// module has that name or is that id, else its id. Ids are unique, so
-    /// no two modules are named alike.
+    /// module of its scope has that name or is that id, else its id. Ids
+    /// are unique, so no two modules of a scope are named alike.
     fn of(&self, module: SacmElement<'_>) -> String {
         let own = module.id().as_str();
+        let scope = self.scope(module);
         match module_name(module) {
             Some(name)
-                if self.counts.get(name).copied().unwrap_or_default() <= 1
-                    && (name == own || !self.ids.contains(name)) =>
+                if scope.counts.get(name).copied().unwrap_or_default() <= 1
+                    && (name == own || !scope.ids.contains(name)) =>
             {
                 name.to_owned()
             }
@@ -1503,13 +1537,14 @@ impl ModuleNames {
     /// its id, as [`ModuleNames::of`] gives a module's (MX5).
     fn of_contract(&self, contract: SacmElement<'_>) -> String {
         let own = contract.id().as_str();
+        let scope = self.scope(contract);
         match module_name(contract) {
             Some(name)
-                if self.counts.get(name).copied().unwrap_or_default()
-                    + self.contracts.get(name).copied().unwrap_or_default()
+                if scope.counts.get(name).copied().unwrap_or_default()
+                    + scope.contracts.get(name).copied().unwrap_or_default()
                     <= 1
                     && (name == own
-                        || !(self.ids.contains(name) || self.contract_ids.contains(name))) =>
+                        || !(scope.ids.contains(name) || scope.contract_ids.contains(name))) =>
             {
                 name.to_owned()
             }

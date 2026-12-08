@@ -408,7 +408,7 @@ impl JsonSchema for ProposedCommand {
                     serde_json::json!({
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here; an add gives the node it adds first."
+                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here; an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took."
                     }),
                 );
                 variant["required"] = Value::Array(required);
@@ -1273,7 +1273,10 @@ pub struct Proposed {
     /// into its `created` and use the id: it then stands for what that
     /// command makes. The place a Strategy holds for its first Goal is not
     /// drawn and is not given by its add: the Goal added next under the
-    /// Strategy takes it, and gives it.
+    /// Strategy takes it, and gives it. A `usePattern` gives nothing its
+    /// pattern package holds, and the package itself last, whether it made
+    /// it or took the one the case holds: `removePattern` and a later
+    /// `usePattern`'s `copy` name it so.
     pub created: Vec<Vec<String>>,
     /// The away elements AF-GSN-016 newly reports once it is made: each
     /// cites what its module does not publish, and did not before. Chiefly
