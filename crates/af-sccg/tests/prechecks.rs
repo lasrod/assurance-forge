@@ -287,8 +287,9 @@ fn a_marker_inside_a_locations_path_is_no_word_of_it() {
     // Issue #925 (V17): Sn1's test is named after a page, and Sn2's file is
     // page.rs; neither cites a live page, so no EV.8. Sn3's file is named
     // after a table, and says nowhere where in it: EV.4. Sn4 cites a wiki
-    // by its host, which is read: EV.8. None of their statements holds a
-    // marker.
+    // by its host, a whole part of the URL, which is read: EV.8. Sn5 cites
+    // the same wiki at a revision, in the URL's query: no EV.8. None of
+    // their statements holds a marker.
     let document = parse(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
@@ -311,13 +312,18 @@ fn a_marker_inside_a_locations_path_is_no_word_of_it() {
       <name content="Sn4"/>
       <description xmi:id="d4"><content><value lang="en" content="The braking verification, section 2."/></content></description>
     </argumentElement>
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4" target="G1"><name content="AE1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn5" referencedArtifactElement="R5">
+      <name content="Sn5"/>
+      <description xmi:id="d5"><content><value lang="en" content="The braking verification, section 2."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4 Sn5" target="G1"><name content="AE1"/></argumentElement>
   </argumentPackage>
   <artifactPackage xmi:id="ap"><name content="Artifacts"/>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Test"/><location xmi:id="l1"><value lang="en" content="crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"/></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Tests"/><location xmi:id="l2"><value lang="en" content="crates/af-export/tests/page.rs#L12"/></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R3"><name content="Tests"/><location xmi:id="l3"><value lang="en" content="crates/x/tests/contract_table.rs"/></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R4"><name content="Plan"/><location xmi:id="l4"><value lang="en" content="https://wiki.example.org/braking"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R5"><name content="Plan"/><location xmi:id="l5"><value lang="en" content="https://wiki.example.org/pages/viewpage.action?pageId=12&amp;revision=7"/></location></artifactElement>
   </artifactPackage>
 </sacm:AssuranceCasePackage>"#,
     );

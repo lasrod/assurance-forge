@@ -88,26 +88,21 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
             }
             Some(Role::Evidence) => {
                 let item = EvidenceItem::read(document, node);
-                let text = item.text.to_lowercase();
+                let says = |terms: &[String]| item.says(terms);
                 // EV.4: it names an artifact, and no text of it, its
                 // location included, says where in the artifact; nor does
                 // every location it cites by a fragment (V17).
-                if item.cites && !any(&text, &precision) && !item.located_within() {
+                if item.cites && !says(&precision) && !item.located_within() {
                     candidate(CITATION_PRECISION, &node.id, Vec::new());
                 }
                 // EV.7: it cites an item, which carries none of the five,
                 // read or stated. Evidence citing nothing has no item.
                 let has_location = !item.locations.is_empty();
-                if item.cites
-                    && !has_location
-                    && !item.version
-                    && !item.date
-                    && !any(&text, &control)
-                {
+                if item.cites && !has_location && !item.version && !item.date && !says(&control) {
                     candidate(CONTROL_ATTRIBUTES, &node.id, CONTROL_FIELDS.to_vec());
                 }
                 // EV.8: a mutable source, and nothing that fixes it.
-                if any(&text, &mutable) && !any(&text, &fixing) && !item.version {
+                if says(&mutable) && !says(&fixing) && !item.version {
                     candidate(STATE_FIXED, &node.id, Vec::new());
                 }
             }
@@ -219,6 +214,7 @@ pub fn cited(document: &Document, node: &Node) -> Cited {
 /// whether it cites anything, and whether a cited Artifact gives a version
 /// or a date.
 struct EvidenceItem {
+    /// Its name and statement, in lower case, each language's apart.
     text: String,
     cites: bool,
     locations: Vec<String>,
@@ -303,9 +299,8 @@ impl EvidenceItem {
                 }
             }
         }
-        texts.extend(locations.iter().map(|location| location_prose(location)));
         Self {
-            text: texts.join("\n"),
+            text: texts.join("\n").to_lowercase(),
             cites,
             locations,
             resources,
@@ -326,6 +321,17 @@ impl EvidenceItem {
                 .resources
                 .iter()
                 .all(|values| values.iter().any(|value| points_within(value)))
+    }
+
+    /// Whether any of its texts holds one of `terms` (lower case): its name
+    /// or statement as a word or words, a location as `location_says`
+    /// reads it (V17).
+    fn says(&self, terms: &[String]) -> bool {
+        any(&self.text, terms)
+            || self
+                .locations
+                .iter()
+                .any(|location| location_says(&location.to_lowercase(), terms))
     }
 }
 
@@ -367,52 +373,110 @@ fn points_within(location: &str) -> bool {
     path && !fragment.is_empty() && !fragment.contains(char::is_whitespace) && !viewing
 }
 
-/// What of a location is read for the markers, as prose (V17, issue #925):
-/// each of its parts between spaces, but a path or a URL, which names a
-/// file or a page and says nothing in words. A path's segments, a file's
-/// name and a fragment are not read: `tests/page.rs` names no live page,
-/// nor `commands.rs#no_command_takes_a_path_from_the_page`, and
-/// `contract_table.rs` cites no table. Only a URL's host is read, a name
-/// its owner gave the server (`wiki.example.org`). A part left out keeps
-/// the words on either side of it apart.
-fn location_prose(location: &str) -> String {
-    location
-        .split_whitespace()
-        .map(|part| {
-            if names_a_path(part) {
-                format!("\n{}\n", host(part).unwrap_or_default())
-            } else {
-                part.to_owned()
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+/// Whether a location (lower case) holds one of `terms` (V17, issue #925).
+/// Its prose is read as a statement is. A path, a URL or an identifier in
+/// it names a file, a page or a test, and only a whole part of it counts:
+/// a label of a URL's host, a segment between separators, a query's key or
+/// value, or the fragment (`wiki.example.org`, `…/wiki/spaces/…`,
+/// `?revision=7`). A word inside a part does not: `tests/page.rs` names no
+/// live page, nor `commands.rs#no_command_takes_a_path_from_the_page`, and
+/// `contract_table.rs` cites no table. A location that starts as a path or
+/// URL is one whole, its folders' names with their spaces each a part; in
+/// any other, each part between spaces is one when it looks like one
+/// (`is_address`), and keeps the words on either side of it apart.
+fn location_says(location: &str, terms: &[String]) -> bool {
+    let location = location.trim();
+    if starts_as_address(location) {
+        return parts_say(location, terms);
+    }
+    let mut prose = String::new();
+    let mut found = false;
+    for piece in location.split_inclusive(char::is_whitespace) {
+        let word = piece.trim_end();
+        if is_address(word) {
+            found |= parts_say(unpunctuated(word), terms);
+            prose.push('\n');
+            prose.push_str(&piece[word.len()..]);
+        } else {
+            prose.push_str(piece);
+        }
+    }
+    found || any(&prose, terms)
 }
 
-/// Whether a part of a location with no space in it is a path or a URL: it
-/// holds a separator or a fragment, or is a file's name with an extension.
-fn names_a_path(part: &str) -> bool {
-    part.contains(['/', '\\', '#'])
-        || part.rsplit_once('.').is_some_and(|(name, extension)| {
-            !name.is_empty()
-                && !extension.is_empty()
+/// Whether a location starts as a path or a URL: a scheme (`https://`), a
+/// drive (`c:\`), or a root or relative start (`/`, `\\`, `./`, `../`,
+/// `~/`).
+fn starts_as_address(location: &str) -> bool {
+    let scheme = location.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    let mut chars = location.chars();
+    let drive = matches!(
+        (chars.next(), chars.next(), chars.next()),
+        (Some(letter), Some(':'), Some('/' | '\\')) if letter.is_ascii_alphabetic()
+    );
+    scheme
+        || drive
+        || ["/", "\\", "./", "../", ".\\", "..\\", "~/"]
+            .iter()
+            .any(|start| location.starts_with(start))
+}
+
+/// A part of a location without the punctuation of the prose around it.
+fn unpunctuated(part: &str) -> &str {
+    part.trim_start_matches(['(', '[', '"', '\''])
+        .trim_end_matches([',', ';', ':', '.', ')', ']', '"', '\''])
+}
+
+/// Whether a part of a location with no space in it is a path, a URL or an
+/// identifier, not a word of prose: it starts as an address, holds `_` or
+/// `\`, two `/` or one at its end, or ends in a file's name (a stem and an
+/// extension of two to five letters or digits, one a letter), before any
+/// fragment. So `tests/page.rs`, `report.pdf#page=3` and `run_tests` are;
+/// `Wiki/Confluence`, `Table#5`, `Rev.3` and `Rev.B` are not.
+fn is_address(part: &str) -> bool {
+    let part = unpunctuated(part);
+    let path = part.split('#').next().unwrap_or_default();
+    let last = path.rsplit(['/', '\\']).next().unwrap_or_default();
+    starts_as_address(part)
+        || part.contains(['_', '\\'])
+        || path.matches('/').count() >= 2
+        || path.ends_with('/')
+        || last.rsplit_once('.').is_some_and(|(stem, extension)| {
+            !stem.is_empty()
+                && (2..=5).contains(&extension.len())
                 && extension.chars().all(|c| c.is_ascii_alphanumeric())
+                && extension.chars().any(|c| c.is_ascii_alphabetic())
         })
 }
 
-/// A URL's host: after `scheme://`, before the path, query or fragment,
-/// without user information or port.
-fn host(url: &str) -> Option<&str> {
-    let (_, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    Some(host.split(':').next().unwrap_or_default())
+/// Whether a whole part of a path or URL (lower case) is one of `terms`: a
+/// label of a URL's host, a segment between `/` or `\`, a query's key or
+/// value, or the fragment.
+fn parts_say(address: &str, terms: &[String]) -> bool {
+    let (host, rest) = match address.split_once("://") {
+        Some((_, after)) => {
+            let end = after.find(['/', '?', '#']).unwrap_or(after.len());
+            let authority = &after[..end];
+            let host = authority
+                .rsplit_once('@')
+                .map_or(authority, |(_, host)| host);
+            (host, &after[end..])
+        }
+        None => ("", address),
+    };
+    host.split(['.', ':'])
+        .chain(rest.split(['/', '\\', '?', '&', '=', '#', ';']))
+        .map(str::trim)
+        .any(|part| terms.iter().any(|term| term == part))
 }
 
 /// Whether `text` (lower case) holds any of `terms` as a word or words: not
-/// inside a longer word, nor an identifier's part (`_` joins its words).
+/// inside a longer word.
 fn any(text: &str, terms: &[String]) -> bool {
     terms.iter().any(|term| contains_word(text, term))
 }
@@ -421,17 +485,16 @@ fn contains_word(text: &str, term: &str) -> bool {
     if term.is_empty() {
         return false;
     }
-    let joins = |c: char| c.is_alphanumeric() || c == '_';
     text.match_indices(term).any(|(at, _)| {
         let before = text[..at].chars().next_back();
         let after = text[at + term.len()..].chars().next();
-        !before.is_some_and(joins) && !after.is_some_and(joins)
+        !before.is_some_and(char::is_alphanumeric) && !after.is_some_and(char::is_alphanumeric)
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{contains_word, location_prose, points_within};
+    use super::{contains_word, location_says, points_within};
 
     #[test]
     fn a_marker_is_found_as_a_word_not_inside_one() {
@@ -441,52 +504,77 @@ mod tests {
         assert!(!contains_word("the review record", "rev"));
         assert!(!contains_word("currently", "current"));
         assert!(contains_word("section 6.3", "section"));
-        assert!(contains_word("the team-wiki", "wiki"));
-        assert!(!contains_word("from_the_page", "page"));
-        assert!(!contains_word("contract_table", "table"));
-        assert!(!contains_word("page_count", "page"));
     }
 
     #[test]
-    fn a_location_is_read_as_prose_but_its_paths() {
+    fn a_location_is_read_as_prose_and_a_path_by_its_whole_parts() {
         let words = |location: &str| {
-            let prose = location_prose(location);
-            [
+            let terms: Vec<String> = [
                 "page",
                 "table",
                 "wiki",
                 "confluence",
                 "section",
                 "main branch",
+                "rev",
+                "revision",
             ]
-            .into_iter()
-            .filter(|term| contains_word(&prose, term))
-            .collect::<Vec<_>>()
+            .map(str::to_owned)
+            .to_vec();
+            terms
+                .iter()
+                .filter(|term| location_says(&location.to_lowercase(), std::slice::from_ref(term)))
+                .cloned()
+                .collect::<Vec<_>>()
         };
         let none: [&str; 0] = [];
-        // Issue #925: a path's segments, a file's name and a fragment.
+        // Issue #925: no word inside a segment, a file's name, a fragment
+        // or an identifier.
         assert_eq!(
             words("crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"),
             none
         );
         assert_eq!(words("crates/af-export/tests/page.rs"), none);
+        assert_eq!(words("crates/x/tests/contract_table.rs"), none);
         assert_eq!(words("crates/x/tests/contract-table.rs"), none);
-        assert_eq!(words(r"C:\reports\page\table.pdf"), none);
         assert_eq!(words("table.pdf"), none);
-        assert_eq!(words("https://example.org/wiki/page#section-2"), none);
-        // A URL's host, and prose beside a path.
+        assert_eq!(words("https://example.org/docs/page.html#section-2"), none);
         assert_eq!(
-            words("https://user@wiki.example.org:8443/confluence/braking"),
+            words(r"S:\Safety Case\Braking Table Results\vr-04.pdf"),
+            none
+        );
+        assert_eq!(words("See tests/page.rs, line 4."), none);
+        assert_eq!(words("Rev_B"), none);
+        // A whole part: a host's label, a segment, a query's key.
+        assert_eq!(
+            words("https://user@wiki.example.org:8443/braking"),
             ["wiki"]
         );
+        assert_eq!(
+            words("https://acme.atlassian.net/wiki/spaces/SAF/pages/123/Braking"),
+            ["wiki"]
+        );
+        assert_eq!(
+            words("https://wiki.example.org/pages/viewpage.action?pageId=12&revision=7"),
+            ["wiki", "revision"]
+        );
+        assert_eq!(words(r"C:\reports\page\vr-04.pdf"), ["page"]);
+        // Prose, and prose beside a path.
         assert_eq!(
             words("Validation report VR-04, section 6.3, table 12"),
             ["table", "section"]
         );
         assert_eq!(words("My reports/vr-04.pdf page 3"), ["page"]);
-        // A path left out does not join the words on either side of it.
+        assert_eq!(words("Team Wiki/Confluence space"), ["wiki", "confluence"]);
+        assert_eq!(words("Braking results, Table#5"), ["table"]);
+        assert_eq!(
+            words("Confluence page Rev.3"),
+            ["page", "confluence", "rev"]
+        );
+        // A path left out, or a line break, keeps words apart.
         assert_eq!(words("main reports/x.pdf branch"), none);
         assert_eq!(words("main https://branch.example.org/ head"), none);
+        assert_eq!(words("Built from main\nbranch head"), none);
     }
 
     #[test]
