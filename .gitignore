@@ -5,6 +5,8 @@
 node_modules/
 dist/
 /ui/coverage/
+# Browser test output, wherever a run puts it (ui/.gitignore covers ui/).
+test-results/
 
 # Documentation site
 /site/
