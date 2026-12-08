@@ -1259,10 +1259,22 @@
     {
       "id": "AF-PAT-007",
       "title": "A library of patterns",
-      "description": "Patterns are kept in a library and chosen from it.",
-      "status": "planned",
+      "description": "The Patterns panel lists the shipped pattern, the desktop's folders and the files added in the browser, with what is wrong with each and clashing identifiers marked; Use pattern… and Open from it.",
+      "status": "available",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-api/tests/pattern_library.rs::the_shipped_pattern_reads_strictly_and_has_nothing_wrong_with_it",
+        "crates/af-api/tests/pattern_library.rs::the_shipped_pattern_is_used_on_a_goal_with_a_list",
+        "crates/af-api/tests/pattern_library.rs::what_is_not_a_pattern_file_has_no_summary",
+        "crates/af-api/tests/pattern_library.rs::the_summary_says_what_is_wrong_with_a_pattern_and_why_it_cannot_be_used",
+        "crates/af-api/tests/pattern_library.rs::the_content_is_the_same_however_ids_are_written_and_not_when_a_text_differs",
+        "crates/af-desktop/src/library.rs::a_folder_lists_the_files_with_a_cases_extension_directly_in_it",
+        "crates/af-desktop/src/library.rs::only_a_file_directly_in_a_folder_kept_is_held",
+        "crates/af-desktop/src/lib.rs::a_library_file_opens_only_from_a_folder_kept",
+        "ui/e2e/patterns-library.spec.ts::the shipped pattern is listed and used on the Goal selected, as one undo step",
+        "ui/e2e/patterns-library.spec.ts::files added are kept in this browser until removed, and what is no pattern is refused",
+        "ui/e2e/patterns-library.spec.ts::one identifier and version with other content is marked, and what is wrong is listed"
+      ],
       "docs": [
         "docs/roadmap/pattern-templates.md"
       ]

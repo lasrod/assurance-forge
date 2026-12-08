@@ -47,6 +47,8 @@ function heldCore() {
     },
     recovery: { keep: call('recovery.keep') },
     recent: { remember: call('recent.remember') },
+    library: { list: call('library.list'), text: call('library.text') },
+    patternSummary: call('patternSummary'),
   } as unknown as Core;
   const answer = (method: string, value: unknown = null) => {
     const at = held.findIndex((each) => each.method === method);
@@ -251,5 +253,43 @@ describe('the two lanes', () => {
     answer('problems');
     await problems;
     expect(told).toEqual(['first:setText', 'second:problems']);
+  });
+
+  it('holds nothing while the pattern library is listed, and reads its summaries one at a time in the second lane', async () => {
+    const { core, sent, answer } = heldCore();
+    const told: string[] = [];
+    const laned = withLanes(core, () => 1, (method, lane) => told.push(`${lane}:${method}`));
+    // A folder on a drive that does not answer: the listing and a file's text are never answered here.
+    void laned.library.list();
+    void laned.library.text('a');
+    const problems = laned.derived('problems', 1);
+    await turn();
+    expect(sent).toEqual(['library.list', 'library.text', 'problems']);
+    answer('problems');
+    await problems;
+
+    const first = laned.patternSummary('one');
+    const second = laned.patternSummary('two');
+    const glossary = laned.derived('glossary', 1);
+    await turn();
+    expect(sent.slice(3)).toEqual(['patternSummary']);
+    // A command goes at once, while a summary is on its way.
+    const edited = laned.setText('a', 'name', 'x');
+    expect(sent.slice(3)).toEqual(['patternSummary', 'setText']);
+    answer('patternSummary', { kind: 'refused', code: 'AF-EDIT-094' });
+    expect(await first).toEqual({ kind: 'refused', code: 'AF-EDIT-094' });
+    await turn();
+    expect(sent.slice(3)).toEqual(['patternSummary', 'setText']);
+    answer('setText');
+    await edited;
+    await turn();
+    expect(sent.slice(3)).toEqual(['patternSummary', 'setText', 'patternSummary']);
+    answer('patternSummary');
+    await second;
+    await turn();
+    expect(sent.slice(3)).toEqual(['patternSummary', 'setText', 'patternSummary', 'glossary']);
+    answer('glossary');
+    await glossary;
+    expect(told).toEqual(['second:problems', 'second:patternSummary', 'first:setText', 'second:patternSummary', 'second:glossary']);
   });
 });

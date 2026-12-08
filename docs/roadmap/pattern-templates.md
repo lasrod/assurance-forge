@@ -482,10 +482,19 @@ checked in the running application, and adds its mapping rows and codes.
       step, and `propose` takes `removePattern`. Element Properties of an
       instance names the pattern and its version, and the pattern element
       with a link that shows it in the pattern's diagram.
-- [ ] **T6. The library.** The Patterns panel (TP9): shipped patterns, the
+- [x] **T6. The library.** The Patterns panel (TP9): shipped patterns, the
       desktop's folders, the browser's picked files; Use pattern… from it.
       One pattern is shipped: "argument over each item", written for this
-      project.
+      project. *Built on 8 December 2026* (#886) as the Patterns tab of the
+      bottom dock. The core reads each file's summary from its text
+      (`pattern_summary`): what is not a pattern is not listed, and two
+      patterns of one identifier and version whose content differs, ids
+      aside (TP14), are both marked. A desktop folder lists the files
+      directly in it with a case's extension; the browser keeps each file
+      added in an IndexedDB database of its own until it is removed. There
+      is no settings dialog, so folders are added on the tab itself. The
+      shipped pattern is `argument-over-each-item` 1.0, in English and
+      Japanese.
 - [ ] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
       Figure 2:8-1's hazards and contributions. Lifts T4's refusal
       (AF-EDIT-099); the 99-command pattern used with the list of commands

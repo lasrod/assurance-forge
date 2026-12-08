@@ -9,6 +9,7 @@ import { createWebAgents, type AgentReplied } from './webAgents';
 import { reviewName } from '../reviewFile';
 import { OPEN_CANCELLED, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
+import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
 import { createLink, type Port } from './workerLink';
@@ -125,6 +126,7 @@ const FORWARDED: Record<Forwarded, true> = {
   setPatternText: true,
   declareParameter: true,
   patternForm: true,
+  patternSummary: true,
   usePattern: true,
   patternPreview: true,
   undo: true,
@@ -223,6 +225,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     if (web && (OPENS.has(method) || method === 'close')) void answer.finally(() => web.caseChanged()).catch(() => undefined);
     return answer;
   });
+  const recent = createWebRecent(calls.open);
   return {
     ...calls,
     setLanguage: setting('setLanguage') as Core['setLanguage'],
@@ -284,7 +287,10 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     pickPatternFile: null,
     // The recent files stay on the page, in its IndexedDB, and open
     // through the worker: their bytes are copied to it, kept here.
-    recent: createWebRecent(calls.open),
+    recent,
+    // So do the pattern files picked for the library (TP9), in a store of
+    // their own; one opened is a recent file too.
+    library: createWebPatterns(calls.open, (name, bytes, result) => void recent.remember(name, bytes, result)),
     // The recovery copy is made, read and kept in the worker, beside the core (R1 to R8).
     recovery: {
       found: worker('recoveryFound'),

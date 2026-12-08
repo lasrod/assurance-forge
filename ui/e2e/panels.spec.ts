@@ -21,7 +21,7 @@ const check = (page: Page, name: string) => panelsGroup(page).getByRole('menuite
 const tab = (page: Page, name: string | RegExp) => page.getByRole('tab', { name });
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('assurance-forge.panels.v1'));
 
-const ALL = ['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Claims and evidence'];
+const ALL = ['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence'];
 
 /** The panels View ▸ Panels has checked, read from the menu, which is closed again. */
 async function checked(page: Page): Promise<string[]> {
@@ -57,7 +57,7 @@ test('on a fresh profile every panel is on but Claims and evidence, in one Panel
   await page.keyboard.press('Escape');
   expect(await checked(page)).toEqual(ALL.filter((name) => name !== 'Claims and evidence'));
   await openBottom(page);
-  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines', 'Review']);
+  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns']);
   // A choice not made is not written.
   expect(await stored(page)).toBeNull();
 });
@@ -84,15 +84,15 @@ test('unchecked, a panel goes, tab and all; checked again, it comes back in its 
   await openBottom(page);
   await toggle(page, 'Glossary');
   await expect(tab(page, 'Glossary')).toHaveCount(0);
-  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Evidence', 'Guidelines', 'Review']);
+  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Evidence', 'Guidelines', 'Review', 'Patterns']);
   expect(await checked(page)).not.toContain('Glossary');
   // Closed, its dock's rail does not offer it either.
-  await page.getByRole('button', { name: /^Hide problems, evidence, guidelines and review$/ }).click();
+  await page.getByRole('button', { name: /^Hide problems, evidence, guidelines, review and patterns$/ }).click();
   await expect(page.getByRole('button', { name: 'Glossary', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Evidence', exact: true })).toBeVisible();
   // Checked again: back where it was, its dock open and its tab chosen.
   await toggle(page, 'Glossary');
-  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines', 'Review']);
+  await expect(page.getByRole('tab')).toHaveText([/^Problems/, 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns']);
   await expect(tab(page, 'Glossary')).toHaveAttribute('aria-selected', 'true');
   expect(await checked(page)).toContain('Glossary');
 });

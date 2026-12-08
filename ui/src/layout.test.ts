@@ -66,7 +66,7 @@ describe("the bottom dock's height", () => {
 
 describe('the panels a user turns on and off (CS11, amended 4 December 2026)', () => {
   it('has every panel on at first but Claims and evidence', () => {
-    expect(PANELS.filter((id) => panelOn({}, id))).toEqual(['caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review']);
+    expect(PANELS.filter((id) => panelOn({}, id))).toEqual(['caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns']);
     expect(panelOn({}, 'cse')).toBe(false);
     expect(panelOn({ cse: true, problems: false }, 'cse')).toBe(true);
     expect(panelOn({ cse: true, problems: false }, 'problems')).toBe(false);

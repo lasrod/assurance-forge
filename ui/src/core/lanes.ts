@@ -19,6 +19,13 @@
 // asked at a revision is dropped, never sent, once another revision is on
 // screen or its asker no longer wants it: the page asks again for the
 // revision it shows.
+//
+// The pattern library's summaries (TP9) go in the second lane too, one file
+// a call: each is read for a panel no one waits on, so a whole folder never
+// holds the user's commands, and derived reads take their turns between
+// them. The library's listing and its files' texts go in neither lane: they
+// read folders or the browser's own store, never the core, and a slow drive
+// must hold nothing of it.
 
 import type { Core } from './Core';
 
@@ -49,8 +56,11 @@ export type Laned = Core & Lanes;
 /** What the lanes are told of each call as it is sent: its name and its lane (the browser tests read them). */
 export type Sent = (method: string, lane: 'first' | 'second') => void;
 
+/** Calls with their arguments that go in the second lane as derived reads do, never dropped. */
+const SECOND: ReadonlySet<string> = new Set(['patternSummary']);
+
 /** The objects of `Core` whose methods are calls too, each in the first lane. */
-const NESTED: ReadonlySet<PropertyKey> = new Set(['recent', 'recovery', 'agents', 'reviewBeside', 'closeGuard']);
+const NESTED: ReadonlySet<PropertyKey> = new Set(['recent', 'library', 'recovery', 'agents', 'reviewBeside', 'closeGuard']);
 
 /**
  * Calls in neither lane: no one waits for them, and they keep nothing of
@@ -58,7 +68,7 @@ const NESTED: ReadonlySet<PropertyKey> = new Set(['recent', 'recovery', 'agents'
  * page, a no-op on the desktop); an open's phases heard, and its Cancel,
  * which must not wait for the open it cancels (RS8).
  */
-const ASIDE: ReadonlySet<string> = new Set(['recent.remember', 'onOpenPhase', 'cancelOpen']);
+const ASIDE: ReadonlySet<string> = new Set(['recent.remember', 'onOpenPhase', 'cancelOpen', 'library.list', 'library.text']);
 
 /** Runs `run` in a task of its own, after the page's work now and the promises it settles. */
 function later(run: () => void): () => void {
@@ -119,8 +129,8 @@ export function withLanes(core: Core, onScreen: () => number | null, sent: Sent 
       return answer;
     };
 
-  /** The derived read `method`, sent in the second lane if `keep` holds when its turn comes. */
-  const second = <K extends Derived>(method: K, keep: () => boolean): Promise<DerivedAnswer<K> | Dropped> =>
+  /** `call`, as `method` of the second lane, sent if `keep` holds when its turn comes. */
+  const inSecond = <T>(method: string, keep: () => boolean, call: () => Promise<T>): Promise<T | Dropped> =>
     new Promise((resolve, reject) => {
       waiting.push(() => {
         if (!keep()) {
@@ -128,10 +138,10 @@ export function withLanes(core: Core, onScreen: () => number | null, sent: Sent 
           return;
         }
         reading = true;
-        let answer: Promise<DerivedAnswer<K>>;
+        let answer: Promise<T>;
         try {
           sent(method, 'second');
-          answer = (core[method] as () => Promise<DerivedAnswer<K>>).call(core);
+          answer = call();
         } catch (error) {
           answer = Promise.reject(error);
         }
@@ -144,6 +154,9 @@ export function withLanes(core: Core, onScreen: () => number | null, sent: Sent 
       });
       pump();
     });
+  /** The derived read `method`, sent in the second lane if `keep` holds when its turn comes. */
+  const second = <K extends Derived>(method: K, keep: () => boolean): Promise<DerivedAnswer<K> | Dropped> =>
+    inSecond(method, keep, () => (core[method] as () => Promise<DerivedAnswer<K>>).call(core));
   const derived: Lanes['derived'] = (method, revision, wanted = () => true) => second(method, () => onScreen() === revision && wanted());
 
   // Each method is wrapped once, so the page sees the same function each time.
@@ -171,6 +184,10 @@ export function withLanes(core: Core, onScreen: () => number | null, sent: Sent 
       let wrapped: unknown = value;
       if (typeof value === 'function' && ASIDE.has(String(key))) {
         wrapped = (value as (...args: unknown[]) => unknown).bind(target);
+      } else if (typeof value === 'function' && SECOND.has(String(key))) {
+        const call = (value as (...args: unknown[]) => Promise<unknown>).bind(target);
+        // Never dropped: `keep` always holds.
+        wrapped = (...args: unknown[]) => inSecond(String(key), () => true, () => call(...args));
       } else if (typeof value === 'function') {
         wrapped = (DERIVED as readonly PropertyKey[]).includes(key)
           ? // A derived read asked as a call: in the second lane, and never dropped.

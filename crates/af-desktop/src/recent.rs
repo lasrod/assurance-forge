@@ -114,7 +114,7 @@ impl RecentFiles {
 /// The path a file is known by: its canonical path, so that one file has one
 /// id whatever case, separators or `..` it was named with, or its absolute
 /// path when it cannot be resolved (it is gone).
-fn known_path(path: &Path) -> PathBuf {
+pub(crate) fn known_path(path: &Path) -> PathBuf {
     match std::fs::canonicalize(path) {
         Ok(canonical) => without_verbatim_prefix(canonical),
         Err(_) => std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()),
