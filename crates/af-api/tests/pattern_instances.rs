@@ -44,6 +44,11 @@ fn value(token: &str, value: &str) -> PatternValue {
 /// as G2's instances and A1 included or not; the SACM ids of G1 and of the
 /// copy.
 fn used(commands: &[&str], assumption: bool) -> (Core, String, String) {
+    used_of(&testdata("pattern-use.sacm.xmi"), commands, assumption)
+}
+
+/// As [`used`], with the pattern `pattern` in place of `pattern-use.sacm.xmi`.
+fn used_of(pattern: &str, commands: &[&str], assumption: bool) -> (Core, String, String) {
     let mut core = Core::new(fonts(), Style::default(), "en");
     assert!(
         matches!(
@@ -80,7 +85,7 @@ fn used(commands: &[&str], assumption: bool) -> (Core, String, String) {
     let revision = core.revision();
     assert!(
         matches!(
-            core.use_pattern(&testdata("pattern-use.sacm.xmi"), &ask, revision),
+            core.use_pattern(pattern, &ask, revision),
             EditResult::Applied { .. }
         ),
         "used"
@@ -217,6 +222,39 @@ fn the_copy_is_removed_only_while_no_instance_names_it() {
             code: "AF-EDIT-107".to_owned()
         }
     );
+}
+
+/// #880 (b): the Goal a use was made on, standing for the pattern's
+/// uninstantiated top, does not keep the copy: the Case Explorer offers
+/// Remove Pattern, which unlinks the Goal in the same step, and one undo
+/// links it again.
+#[test]
+fn the_goal_standing_for_the_top_does_not_keep_the_copy() {
+    let pattern = testdata("pattern-use.sacm.xmi").replacen(
+        r#"xmi:id="G1">"#,
+        r#"xmi:id="G1" isAbstract="true">"#,
+        1,
+    );
+    let (mut core, goal, copy) = used_of(&pattern, &[], false);
+    assert!(
+        core.element(&goal).expect("details").instance.is_some(),
+        "setup: G1 an instance of the copy's top"
+    );
+    assert_eq!(copy_refusal(&core, &copy), None);
+    let revision = core.revision();
+    let EditResult::Applied {
+        changed, deleted, ..
+    } = core.remove_pattern(&copy, revision)
+    else {
+        panic!("removed");
+    };
+    assert!(changed.contains(&goal), "{changed:?}");
+    assert!(deleted.contains(&copy), "{deleted:?}");
+    assert!(core.packages().iter().all(|package| !package.pattern));
+    assert!(core.element(&goal).expect("details").instance.is_none());
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&goal).expect("details").instance.is_some());
+    assert_eq!(copy_refusal(&core, &copy), None);
 }
 
 fn context() -> AgentContext<'static> {

@@ -434,7 +434,9 @@ pub enum Command {
     RemoveModule { element: String },
     /// Remove the pattern package `element`, the copy of a pattern a use
     /// made, whole: refused while an element of the case names one of its
-    /// elements by `abstractForm` (W82; pattern templates plan, TP14, T5).
+    /// elements by `abstractForm` (W82; pattern templates plan, TP14, T5),
+    /// but a Goal that stands for its uninstantiated top, whose
+    /// `abstractForm` is cleared in the same step (#880).
     RemovePattern { element: String },
     /// Add an away goal, solution, context, assumption or justification of
     /// `kind` under the node `parent`, citing the element `cites` of

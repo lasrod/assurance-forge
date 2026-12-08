@@ -783,7 +783,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A pattern package removed, refused (W82; pattern templates plan, T5).
     (
         "AF-EDIT-106",
-        "A concrete element of the case is an instance of an element of the pattern package (its abstractForm names it), so the package is not removed: the instance would name nothing. Remove the instances first.",
+        "A concrete element of the case is an instance of an element of the pattern package (its abstractForm names it), so the package is not removed: the instance would name nothing. A Goal standing for the pattern's uninstantiated top is not counted: the removal unlinks it. Remove the other instances first.",
     ),
     (
         "AF-EDIT-107",

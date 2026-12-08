@@ -944,7 +944,7 @@ pub fn acp_label(document: &Document, relationship: &str, claim: &str) -> Option
 /// that is not a counter or a citation. The view
 /// then keeps those an ACP is drawn for: E11 draws one only on a live line. Anything that also supports it, or that it
 /// supports, makes it a Goal of the argument, drawn as R2 says.
-fn is_acp_description(document: &Document, element: SacmElement<'_>) -> bool {
+pub(crate) fn is_acp_description(document: &Document, element: SacmElement<'_>) -> bool {
     if element.kind() != SacmKind::Claim
         || tagged_value(element, ACP_KEY) != Some(ACP_DESCRIPTION)
         || !matches!(

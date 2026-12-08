@@ -312,3 +312,61 @@ fn the_copy_is_removed_whole_only_while_no_instance_names_it() {
     assert!(pattern_packages(again.document()).is_empty());
     assert_eq!(view(again.document(), "en"), view(&removed, "en"));
 }
+
+/// #880 (b): with the pattern's top uninstantiated, the Goal the use was
+/// made on stands for it and does not keep the copy. Removing the copy
+/// clears that Goal's `abstractForm` in the same step: one undo brings back
+/// both, and the step is made again from its record.
+#[test]
+fn the_goal_standing_for_the_top_is_unlinked_in_the_removals_step() {
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let mut command = use_on(Some(&made.goal), &[]);
+    if let Command::UsePattern { pattern, balls, .. } = &mut command {
+        *pattern = pattern.replacen(r#"xmi:id="G1">"#, r#"xmi:id="G1" isAbstract="true">"#, 1);
+        balls[0] = PatternBall::Optional {
+            element: "A1".to_owned(),
+            included: false,
+        };
+    }
+    let mut session = Session::new(made.document, 1);
+    session
+        .run(&command, "en")
+        .expect("used")
+        .expect("a change");
+    let used = session.document().clone();
+    let form = |document: &Document| {
+        document
+            .get(&made.goal)
+            .and_then(|goal| goal.abstract_form())
+            .map(|form| form.as_str().to_owned())
+    };
+    assert!(form(&used).is_some(), "setup: G1 stands for the top");
+    let copy = pattern_packages(&used)[0].id().as_str().to_owned();
+    let record = session
+        .run(
+            &Command::RemovePattern {
+                element: copy.clone(),
+            },
+            "en",
+        )
+        .expect("removed")
+        .expect("a change");
+    assert!(record.deleted.contains(&copy));
+    assert!(record.changed.contains(&made.goal));
+    let removed = session.document().clone();
+    assert!(pattern_packages(&removed).is_empty());
+    assert_eq!(form(&removed), None);
+    // One undo: the copy and the link both back.
+    session.undo().expect("undone");
+    assert_eq!(*session.document(), used);
+    session.redo().expect("redone");
+    assert_eq!(*session.document(), removed);
+    // Made again from its steps, through JSON, as a proposal is kept.
+    let json = serde_json::to_string(&session.steps()).expect("written");
+    let read: Vec<Step> = serde_json::from_str(&json).expect("read");
+    let base = new_case("Shell case", "Main argument").expect("made");
+    let again = Session::replayed(base.document, 1, &read, "en").expect("made again");
+    assert!(pattern_packages(again.document()).is_empty());
+    assert_eq!(form(again.document()), None);
+    assert_eq!(view(again.document(), "en"), view(&removed, "en"));
+}
