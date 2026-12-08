@@ -346,6 +346,12 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await reader.evaluate(() => (location.hash = '#case.G1'));
   await expect(picker).toHaveValue(String(vehicleView));
   await expect(details.getByRole('heading')).toContainText('G1');
+  expect(await violations()).toEqual([]);
+  expect(outside()).toEqual([]);
+  // Each page is closed once done with: WebKit records every open page for
+  // the trace, and with four open each step took two to three times as long,
+  // past the test's 30 s on CI (#913).
+  await reader.close();
   // Opened from the start with the link, the page opens that view too.
   const linked = await context.newPage();
   await linked.setViewportSize({ width: 1280, height: 800 });
@@ -355,6 +361,7 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await linked.locator('#case .afv-view-picker').selectOption('0');
   await clickNode(linked, away);
   await expect(linked.locator('#case .afv-details')).toContainText('asCited');
+  await linked.close();
 
   // Exported with Braking shown, a link to Vehicle's G1 opens Vehicle's view as the page opens, and the
   // view first mounted is torn down whole: one view's listener for links is live, not two.
@@ -385,9 +392,6 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await expect(startedThere.locator('#case .afv-view-picker')).toHaveValue(String(vehicle));
   await expect(startedThere.locator('#case .afv-details').getByRole('heading')).toContainText('G1');
   expect(await startedThere.evaluate(() => (window as unknown as { __linkListeners: () => number }).__linkListeners())).toBe(1);
-
-  expect(await violations()).toEqual([]);
-  expect(outside()).toEqual([]);
 });
 
 test('a module reference opens its module with nothing selected, and the link then names no node', async ({ page, context }, info) => {

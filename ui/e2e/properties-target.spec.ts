@@ -156,22 +156,37 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
   await page.getByRole('tree', { name: 'Guidelines' }).getByRole('treeitem', { name: /^CL\.1 / }).click();
   await expect(file).toHaveText(/G3$/);
-  // A change, so the checks of revision 2 hold the core.
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
+  // The page itself picks G2 as soon as the first check of revision 2 is
+  // sent, and tries to file while G3's details are still shown. The core is
+  // held only SLOW: in WebKit on CI, Playwright's own round trips (the poll
+  // for the revision, the click on G2, the reads of the page between) took
+  // longer than that, and G2's details had come before the first look (#913).
+  const navigatorTree = await page.getByRole('tree', { name: 'Argument Navigator' }).elementHandle();
+  const meanwhile = page.evaluate(async (tree) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    while (!(window.__assuranceForgeSent ?? []).some((call) => call.lane === 'second' && call.method === 'problems')) await frame();
+    tree!.querySelector<HTMLElement>('[role=treeitem][data-value="G2"]')!.click();
+    while (window.__assuranceForge?.selected !== 'G2') await frame();
+    const button = document.querySelector<HTMLElement>('[data-testid="guideline-file"]')!;
+    const shown = { text: button.textContent, unavailable: button.getAttribute('aria-disabled') };
+    button.click();
+    await frame();
+    await frame();
+    return { ...shown, dialogs: document.querySelectorAll('[role=dialog]').length };
+  }, navigatorTree);
+  // A change, so the checks of revision 2 hold the core.
   const name = page.getByTestId('element-name');
   await name.fill('Renamed');
   await name.press('Enter');
-  await expect.poll(() => revision(page)).toBe(2);
-  await expect.poll(() => sent(page), { intervals: [10] }).toContain('second:problems');
-
-  await row(page, 'G2').click();
-  await expect.poll(async () => (await hook(page)).selected).toBe('G2');
+  const seen = await meanwhile;
+  expect(await revision(page)).toBe(2);
   // G3's details are still shown: filing on G3 is unavailable, and a click does nothing.
-  await expect(file).toHaveText(/G3$/);
-  await expect(file).toHaveAttribute('aria-disabled', 'true');
-  await file.click({ force: true });
+  expect(seen.text).toMatch(/G3$/);
+  expect(seen.unavailable).toBe('true');
+  expect(seen.dialogs).toBe(0);
   // G2's come: it is filed on G2.
   await expect(file).toHaveText(/G2$/, { timeout: 20 * SLOW });
   await expect(dialog).toHaveCount(0);

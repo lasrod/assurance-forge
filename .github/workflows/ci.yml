@@ -9,9 +9,15 @@ on:
 permissions:
   contents: read
 
+# A pull request's run gives way to the next push to it. A run on main, or
+# one dispatched by hand, is never cancelled: Firefox and WebKit run only
+# there and take about 30 minutes, and cancelled whenever the next merge came
+# sooner, they hid a red main for a day (#913). Each such run has a group of
+# its own: in one shared group, a third run would still cancel the one
+# waiting.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always

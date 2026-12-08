@@ -25,9 +25,14 @@ on:
 permissions:
   contents: read
 
+# A pull request's run gives way to the next push to it. A run on main,
+# scheduled or dispatched by hand, is never cancelled: CodeQL and the other
+# gates finish for each commit on main, as CI's do (#913). Each such run has
+# a group of its own: in one shared group, a third run would still cancel
+# the one waiting.
 concurrency:
-  group: security-${{ github.ref }}
-  cancel-in-progress: true
+  group: security-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   cargo-deny:
