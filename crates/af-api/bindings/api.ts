@@ -349,7 +349,8 @@ participantRefusal: string | null,
  * Why nothing of it is edited: `AF-EDIT-103`, a node of a pattern's
  * copy in the case (TP14), shown read only, whose every other refusal
  * is that code too and which is not reviewed (`sccg` null). Null for
- * any other node.
+ * any other node. An edit sent for it anyway is refused as naming no
+ * node of the case (`AF-EDIT-011`): the case's view does not draw it.
  */
 editRefusal: string | null, 
 /**

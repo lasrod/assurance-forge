@@ -310,7 +310,7 @@ function TermsSection({
   }, [addedContext]);
   const refusal = details.termContextRefusal;
   // Not on a leaf, nor on a node of a pattern's copy, read only (TP14).
-  const offered = !details.acpDescription && refusal !== 'AF-EDIT-001' && details.editRefusal === null;
+  const offered = !details.acpDescription && refusal !== 'AF-EDIT-001' && !details.editRefusal;
   const add = (term: GlossaryTerm) => {
     const node = details.id;
     void onAdd(term.id).then((outcome) => {
@@ -822,9 +822,10 @@ function ElementSection({
   // module's, changed by renaming the module (W69); its texts are its own.
   const reference = details.reference;
   const instance = details.instance;
-  // A node of a pattern's copy (TP14): its texts and marks shown as values,
-  // nothing offered that edits, files, proposes or asks for a review.
-  const readOnly = details.editRefusal !== null;
+  // A node of a pattern's copy (TP14): its texts, ball and participant text
+  // shown as values, nothing offered that edits, files, proposes or asks for
+  // a review. A details object without the field (an older core) is edited.
+  const readOnly = !!details.editRefusal;
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
@@ -1075,6 +1076,22 @@ function ElementSection({
                       {t('awayEditIn', { module: away.module })}
                     </ReferenceLink>
                   </p>
+                </div>
+              )}
+              {/* A copy's module or contract reference, and the term a term
+                  context names, as values: nothing opens from the copy. */}
+              {readOnly && reference && (
+                <div className="af-text-property" data-testid="element-reference">
+                  <span className="af-text-label">{t(details.kind === 'contractReference' ? 'propertyContract' : 'propertyModule')}</span>
+                  <p className="af-text-value" data-testid="element-reference-module">
+                    {reference.identifier}
+                  </p>
+                </div>
+              )}
+              {readOnly && term && (
+                <div className="af-text-property" data-testid="element-term">
+                  <span className="af-text-label">{t('propertyTerm')}</span>
+                  <p className="af-text-value">{term.name}</p>
                 </div>
               )}
               {details.name && (
