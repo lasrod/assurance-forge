@@ -346,15 +346,26 @@ test('every module is a view: a compartment opens the module of what it repeats,
   await reader.evaluate(() => (location.hash = '#case.G1'));
   await expect(picker).toHaveValue(String(vehicleView));
   await expect(details.getByRole('heading')).toContainText('G1');
+  await reader.evaluate(() => document.fonts.ready);
+  expect(await violations()).toEqual([]);
+  expect(outside()).toEqual([]);
+  // Each reader page is closed once the test is done with it: WebKit records
+  // every open page for the trace, and with four open each step took two to
+  // three times as long, past the test's 30 s on CI (#913).
+  await reader.close();
   // Opened from the start with the link, the page opens that view too.
   const linked = await context.newPage();
   await linked.setViewportSize({ width: 1280, height: 800 });
-  await openedFromDisk(linked, file.path, '#case.BG1');
+  const linkedPolicy = await openedFromDisk(linked, file.path, '#case.BG1');
   await expect(linked.locator('#case .afv-details').getByRole('heading')).toContainText('BG1');
   // The SACM details of an away element are its own: a citation's.
   await linked.locator('#case .afv-view-picker').selectOption('0');
   await clickNode(linked, away);
   await expect(linked.locator('#case .afv-details')).toContainText('asCited');
+  await linked.evaluate(() => document.fonts.ready);
+  expect(await linkedPolicy.violations()).toEqual([]);
+  expect(linkedPolicy.outside()).toEqual([]);
+  await linked.close();
 
   // Exported with Braking shown, a link to Vehicle's G1 opens Vehicle's view as the page opens, and the
   // view first mounted is torn down whole: one view's listener for links is live, not two.
@@ -381,13 +392,12 @@ test('every module is a view: a compartment opens the module of what it repeats,
     };
     (window as unknown as { __linkListeners: () => number }).__linkListeners = () => live.size;
   });
-  await openedFromDisk(startedThere, fromBraking.path, '#case.G1');
+  const startedPolicy = await openedFromDisk(startedThere, fromBraking.path, '#case.G1');
   await expect(startedThere.locator('#case .afv-view-picker')).toHaveValue(String(vehicle));
   await expect(startedThere.locator('#case .afv-details').getByRole('heading')).toContainText('G1');
   expect(await startedThere.evaluate(() => (window as unknown as { __linkListeners: () => number }).__linkListeners())).toBe(1);
-
-  expect(await violations()).toEqual([]);
-  expect(outside()).toEqual([]);
+  expect(await startedPolicy.violations()).toEqual([]);
+  expect(startedPolicy.outside()).toEqual([]);
 });
 
 test('a module reference opens its module with nothing selected, and the link then names no node', async ({ page, context }, info) => {

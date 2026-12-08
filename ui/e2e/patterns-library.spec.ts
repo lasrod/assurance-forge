@@ -176,11 +176,14 @@ test('files added are kept in this browser until removed, and what is no pattern
 
 test('a pattern this browser cannot keep is said so, and nothing is listed', async ({ page }) => {
   // The library's own database refused, as a private window or blocked site data may.
+  // On the prototype, not on `indexedDB` itself: WebKit drops a property set
+  // on that object when the garbage collector takes its wrapper, and the
+  // application then opens the database as if nothing were refused (#913).
   await page.addInitScript(() => {
-    const open = indexedDB.open.bind(indexedDB);
-    indexedDB.open = (name: string, version?: number) => {
+    const open = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = function (this: IDBFactory, name: string, version?: number) {
       if (name === 'assurance-forge-patterns') throw new DOMException('refused', 'SecurityError');
-      return open(name, version);
+      return open.call(this, name, version);
     };
   });
   await newCase(page);

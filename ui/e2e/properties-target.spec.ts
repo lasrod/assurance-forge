@@ -36,12 +36,8 @@ async function nodeCentre(page: Page, id: string) {
   };
 }
 
-/**
- * The core sample, slowed, with cl_sub_2 selected and renamed First: the
- * checks of revision 2 are being made, the first of them sent, so the
- * details of a node picked now wait behind it.
- */
-async function checking(page: Page) {
+/** The core sample, slowed, with cl_sub_2 selected, and no call recorded as sent yet. */
+async function secondSelected(page: Page) {
   await page.goto(`/?sample=${SAMPLE}&slowChecks=${SLOW}`);
   await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
   await settled(page, 1);
@@ -50,11 +46,68 @@ async function checking(page: Page) {
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
+}
+
+/** cl_sub_2 renamed First: revision 2, whose checks then hold the core. */
+async function renameFirst(page: Page) {
   const name = page.getByTestId('element-name');
   await name.fill('First');
   await name.press('Enter');
+}
+
+/**
+ * The core sample, slowed, with cl_sub_2 selected and renamed First: the
+ * checks of revision 2 are being made, the first of them sent, so the
+ * details of a node picked now wait behind it.
+ */
+async function checking(page: Page) {
+  await secondSelected(page);
+  await renameFirst(page);
   await expect.poll(() => revision(page)).toBe(2);
   await expect.poll(() => sent(page), { intervals: [10] }).toContain('second:problems');
+}
+
+/** What the page is given to pick a row itself: see {@link pickingWhenChecked}. */
+interface Picking {
+  pickWhenChecked(id: string): Promise<void>;
+  /** The calls of the first lane sent since `from` of them were. */
+  firstSince(from: number): string[];
+  firstSent(): number;
+}
+
+/**
+ * Gives the page what picks the row `id` of the Argument Navigator, as a click
+ * does, as soon as the first check of revision 2 is sent, and resolves once
+ * it is the one selected. A test that must see the details shown before the
+ * row's come looks in the page too: the core is held only SLOW, and in
+ * WebKit on CI Playwright's own round trips (the polls, the click, each
+ * assertion) took longer than that, so the details had come before the
+ * first look (#913).
+ */
+async function pickingWhenChecked(page: Page) {
+  await page.evaluate((wait) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const until = async (what: string, holds: () => boolean) => {
+      const end = performance.now() + wait;
+      while (!holds()) {
+        if (performance.now() > end) throw new Error(`waited ${wait} ms for ${what}`);
+        await frame();
+      }
+    };
+    const first = () => (window.__assuranceForgeSent ?? []).filter((call) => call.lane === 'first').map((call) => call.method);
+    const picking = window as unknown as Picking;
+    picking.firstSent = () => first().length;
+    picking.firstSince = (from) => first().slice(from);
+    picking.pickWhenChecked = async (id) => {
+      await until('the first check of revision 2', () => window.__assuranceForge?.revision === 2 && (window.__assuranceForgeSent ?? []).some((call) => call.lane === 'second' && call.method === 'problems'));
+      // The row as the page has it now; as a click does, the focus leaves the field for it.
+      const picked = document.querySelector<HTMLElement>(`[role=tree][aria-label="Argument Navigator"] [role=treeitem][data-value="${id}"]`);
+      if (!picked) throw new Error(`no row ${id} in the Argument Navigator`);
+      picked.focus();
+      picked.click();
+      await until(`${id} selected`, () => window.__assuranceForge?.selected === id);
+    };
+  }, 20 * SLOW);
 }
 
 /** Types `name` into Element Properties' name at once, and applies it. */
@@ -93,17 +146,35 @@ test('a name typed at once after a node is picked on the diagram goes to that no
 });
 
 test('until the details of the node picked are shown, the panel showing the node before it is read-only and its undeveloped mark cannot be changed', async ({ page }) => {
-  await checking(page);
-  await row(page, 'cl_sub_1').click();
-  // cl_sub_2's details, still shown: nothing in them can be changed.
+  await secondSelected(page);
+  await pickingWhenChecked(page);
+  const meanwhile = page.evaluate(async () => {
+    const picking = window as unknown as Picking;
+    await picking.pickWhenChecked('cl_sub_1');
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const field = (id: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${id}"]`)!;
+    const support = document.querySelector('[data-testid="element-support"]')!;
+    const radio = (value: string) => support.querySelector<HTMLInputElement>(`input[type=radio][value="${value}"]`);
+    const shown = {
+      identifier: field('element-identifier').value,
+      busy: document.querySelector('[data-testid="element-properties"]')!.getAttribute('aria-busy'),
+      editable: ['element-identifier', 'element-name', 'element-statement'].filter((id) => !field(id).readOnly && !field(id).disabled),
+      undeveloped: radio('undeveloped')?.checked ?? null,
+    };
+    const before = picking.firstSent();
+    radio('none')!.click();
+    await frame();
+    await frame();
+    // Nothing sent for the click: the mark is not changed in the core either.
+    return { ...shown, undevelopedAfterNone: radio('undeveloped')?.checked ?? null, sentForNone: picking.firstSince(before) };
+  });
+  // Handled now, so that a failure before it is awaited is not unhandled; awaited below.
+  meanwhile.catch(() => undefined);
+  await renameFirst(page);
   const properties = page.getByTestId('element-properties');
-  await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
-  await expect(properties).toHaveAttribute('aria-busy', 'true');
-  for (const field of ['element-identifier', 'element-name', 'element-statement']) await expect(page.getByTestId(field)).not.toBeEditable();
-  // Its stale undeveloped mark, which None would clear: the click does nothing.
-  const support = page.getByTestId('element-support');
-  await expect(support.getByRole('radio', { name: 'Undeveloped' })).toBeChecked();
-  await support.getByRole('radio', { name: 'None' }).click({ force: true });
+  // cl_sub_2's details, still shown: nothing in them can be changed. Its
+  // stale undeveloped mark, which None would clear: the click does nothing.
+  expect(await meanwhile).toEqual({ identifier: 'cl_sub_2', busy: 'true', editable: [], undeveloped: true, undevelopedAfterNone: true, sentForNone: [] });
   // Once cl_sub_1's details come, they are shown and can be changed.
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: 20 * SLOW });
   await expect(properties).not.toHaveAttribute('aria-busy');
@@ -156,22 +227,37 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   await page.getByRole('button', { name: 'Guidelines', exact: true }).click();
   await page.getByRole('tree', { name: 'Guidelines' }).getByRole('treeitem', { name: /^CL\.1 / }).click();
   await expect(file).toHaveText(/G3$/);
-  // A change, so the checks of revision 2 hold the core.
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
+  // The page itself picks G2 as the first check is sent, and tries to file
+  // while G3's details are still shown.
+  await pickingWhenChecked(page);
+  const meanwhile = page.evaluate(async () => {
+    const picking = window as unknown as Picking;
+    await picking.pickWhenChecked('G2');
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const button = document.querySelector<HTMLElement>('[data-testid="guideline-file"]')!;
+    const shown = { text: button.textContent, unavailable: button.getAttribute('aria-disabled') };
+    const before = picking.firstSent();
+    button.click();
+    await frame();
+    await frame();
+    return { ...shown, dialogs: document.querySelectorAll('[role=dialog]').length, sentForFile: picking.firstSince(before) };
+  });
+  // Handled now, so that a failure before it is awaited is not unhandled; awaited below.
+  meanwhile.catch(() => undefined);
+  // A change, so the checks of revision 2 hold the core.
   const name = page.getByTestId('element-name');
   await name.fill('Renamed');
   await name.press('Enter');
-  await expect.poll(() => revision(page)).toBe(2);
-  await expect.poll(() => sent(page), { intervals: [10] }).toContain('second:problems');
-
-  await row(page, 'G2').click();
-  await expect.poll(async () => (await hook(page)).selected).toBe('G2');
+  const seen = await meanwhile;
+  expect(await revision(page)).toBe(2);
   // G3's details are still shown: filing on G3 is unavailable, and a click does nothing.
-  await expect(file).toHaveText(/G3$/);
-  await expect(file).toHaveAttribute('aria-disabled', 'true');
-  await file.click({ force: true });
+  expect(seen.text).toMatch(/G3$/);
+  expect(seen.unavailable).toBe('true');
+  expect(seen.dialogs).toBe(0);
+  expect(seen.sentForFile).toEqual([]);
   // G2's come: it is filed on G2.
   await expect(file).toHaveText(/G2$/, { timeout: 20 * SLOW });
   await expect(dialog).toHaveCount(0);
