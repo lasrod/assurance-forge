@@ -3,7 +3,7 @@
 // shapes, text and arrowheads scale (DATUM's rule for a diagram canvas).
 
 import type {
-  AcpMark, Diagram, DiagramEdge, DiagramNode, Point, Rect, TermMark } from '../core/Core';
+  AcpMark, Cross, Diagram, DiagramEdge, DiagramNode, Point, Rect, TermMark } from '../core/Core';
 
 /**
  * The diagram's own colours (`--af-diagram-*` in app.css): a ground apart
@@ -918,6 +918,24 @@ function polyline(context: CanvasRenderingContext2D, points: Point[]) {
 const DASHES = { solid: [], dashed: [6, 4], dotted: [1.5, 3.5] } as const;
 /** A line's width in CSS px: plain, under the pointer, and selected. */
 const EDGE_WIDTH = { plain: 1, hovered: 2, selected: 2.5, dropOn: 4 } as const;
+/**
+ * GSN's defeated cross, in CSS px: a little heavier than a plain line, so it
+ * reads as a mark over the shape or line and not as one of its edges. The
+ * SVG export draws it the same (`.af-cross` in af-layout's style).
+ */
+const CROSS_WIDTH = 1.5;
+
+/** GSN's defeated decorator (Tables 1:6-1 and 1:6-2): its two strokes. */
+function drawCross(context: CanvasRenderingContext2D, cross: Cross, colour: string, width: number) {
+  context.strokeStyle = colour;
+  context.lineWidth = width;
+  context.lineCap = 'round';
+  for (const [from, to] of cross.strokes) {
+    polyline(context, [from, to]);
+    context.stroke();
+  }
+  context.lineCap = 'butt';
+}
 
 function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, scale: number, marks: Marks) {
   // Selected and hovered are told apart by weight as well as colour.
@@ -968,6 +986,9 @@ function drawEdge(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
     context.fill();
     context.stroke();
   }
+  // GSN's defeated cross on the relationship's first edge (DF4), in the
+  // line's colour, as heavy as the line when that is heavier.
+  if (edge.cross) drawCross(context, edge.cross, stroke, Math.max(CROSS_WIDTH, width) / scale);
   context.lineWidth = 1 / scale;
 }
 
@@ -1167,6 +1188,9 @@ function drawNode(
         context.font = `${label.weight} ${label.size}px ${families.identifier}`;
         context.fillText(label.text, label.x, label.baseline);
       }
+    } else if (decorator.type === 'defeated') {
+      // Drawn after the text, over it (below).
+      continue;
     } else if (decorator.type === 'choiceLabel') {
       // A choice's label, "1 of 3", beside its diamond (Table 1:3-1; E14),
       // as a ball's label is drawn: far out, the diamond alone.
@@ -1184,8 +1208,19 @@ function drawNode(
   }
 
   drawAway(context, node, palette, families, scale, far);
+  // GSN's defeated cross (Table 1:6-1; DF3, DF7), over the shape and its
+  // text, in the outline's colour; far out too, as the shape is drawn.
+  const crossed = () => {
+    for (const decorator of node.decorators) {
+      if (decorator.type === 'defeated') {
+        drawCross(context, decorator.cross, selected || target ? palette.selectedLine : palette.line, CROSS_WIDTH / scale);
+      }
+    }
+    context.lineWidth = 1 / scale;
+  };
   if (far) {
     drawFarIdentifier(context, node, palette, families, scale);
+    crossed();
     return;
   }
   drawTerms(context, node, palette, scale, marks);
@@ -1200,6 +1235,7 @@ function drawNode(
       context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
     }
   }
+  crossed();
 }
 
 /**

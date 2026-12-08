@@ -448,6 +448,7 @@ impl Architecture {
                     undeveloped: false,
                     supported_by_contract: false,
                     uninstantiated: false,
+                    defeated: false,
                     identifier: symbol.identifier.clone(),
                     name: None,
                     statement: symbol.description.clone(),
@@ -475,6 +476,7 @@ impl Architecture {
                     },
                     relationship: link.id.clone(),
                     multiplicity: None,
+                    defeated: false,
                 })
                 .collect(),
             ..View::default()

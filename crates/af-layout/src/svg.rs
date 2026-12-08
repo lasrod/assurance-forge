@@ -23,8 +23,8 @@ use std::fmt::Write as _;
 use af_gsn::view::{MultiplicityKind, NodeKind};
 
 use crate::model::{
-    Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, Point, Rect, ShapeKind,
-    TextLine, TextRole,
+    Arrowhead, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle, Point, Rect,
+    ShapeKind, TextLine, TextRole,
 };
 use crate::text::{Font, Weight};
 
@@ -256,6 +256,7 @@ pub fn style(theme: Theme, families: Families<'_>) -> String {
          .af-head-hollow,.af-ball-optional,.af-mark{{fill:{ground};stroke:{line}}}\
          .af-head-open{{fill:none;stroke:{line}}}\
          .af-acp{{fill:{line}}}\
+         .af-cross{{fill:none;stroke:{line};stroke-width:1.5;stroke-linecap:round}}\
          .af-divider{{stroke:{line}}}\
          .af-module{{fill:{module};stroke:{secondary}}}\
          .af-off-diagram{{fill:{secondary};stroke:{line}}}\
@@ -497,6 +498,10 @@ fn draw_edge(edge: &DiagramEdge) -> Element {
     {
         g = g.child(text_line(label, "af-meta"));
     }
+    // GSN's defeated decorator on the relationship's first edge (DF4).
+    if let Some(cross) = &edge.cross {
+        g = g.child(draw_cross(cross));
+    }
     g
 }
 
@@ -619,8 +624,14 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
         g = g.child(Element::new("title").text(title));
     }
     g = g.child(shape(node));
+    // The cross is drawn over everything else of the node (DF3).
+    let mut crosses: Vec<Cross> = Vec::new();
     for decorator in &node.decorators {
-        g = g.child(match decorator {
+        let drawn = match decorator {
+            Decorator::Defeated { cross } => {
+                crosses.push(*cross);
+                continue;
+            }
             Decorator::Undeveloped { centre, half } => {
                 Element::new("polygon").with("class", "af-mark").with(
                     "points",
@@ -710,7 +721,8 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
                 .with("class", "af-connector")
                 .child(rect("af-mark", *square))
                 .child(text_line(label, "af-meta")),
-        });
+        };
+        g = g.child(drawn);
     }
     if let Some(away) = &node.away {
         // The compartment's line, the shaded module symbol and the module
@@ -758,7 +770,29 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
             g = g.child(underline("af-underline", line.x, line.baseline, line.width));
         }
     }
+    for cross in &crosses {
+        g = g.child(draw_cross(cross));
+    }
     g
+}
+
+/// GSN's defeated decorator (Tables 1:6-1 and 1:6-2): its two strokes.
+fn draw_cross(cross: &Cross) -> Element {
+    let [[a, b], [c, d]] = cross.strokes;
+    Element::new("path").with("class", "af-cross").with(
+        "d",
+        format!(
+            "M{},{}L{},{}M{},{}L{},{}",
+            num(a.x),
+            num(a.y),
+            num(b.x),
+            num(b.y),
+            num(c.x),
+            num(c.y),
+            num(d.x),
+            num(d.y)
+        ),
+    )
 }
 
 #[cfg(test)]

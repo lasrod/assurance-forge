@@ -546,6 +546,12 @@ pub enum Refusal {
     /// command; it is not moved, connected, challenged or given context,
     /// and nothing is moved or connected under it.
     AtChoice,
+    /// DF8 of the challenges plan: a defeated element's declaration says
+    /// `defeated`, and the declaration it replaced is kept in a tag (DF1,
+    /// DF2), so no command writes the declaration, or adds a source to or
+    /// moves a defeated relationship, while it is defeated: the defeat is
+    /// cleared first.
+    Defeated,
 }
 
 impl Refusal {
@@ -658,6 +664,7 @@ impl Refusal {
             Refusal::ChoiceWithStrategy => "AF-EDIT-112",
             Refusal::BallBeforeChoice => "AF-EDIT-113",
             Refusal::AtChoice => "AF-EDIT-114",
+            Refusal::Defeated => "AF-EDIT-116",
         }
     }
 }
@@ -1310,6 +1317,12 @@ fn plan(
         NodeKind::Goal if supports && node.supported_by_contract => {
             return Err(Refusal::ContractGoalSupported);
         }
+        NodeKind::Goal if supports && node.undeveloped && node.defeated => {
+            // DF8: developing it would write the declaration of a
+            // defeated Goal, which says `defeated` until the defeat is
+            // cleared.
+            return Err(Refusal::Defeated);
+        }
         NodeKind::Goal => (
             Parent::Goal(element.id().clone()),
             supports && node.undeveloped,
@@ -1447,6 +1460,12 @@ pub(crate) fn changeable(document: &Document, id: &ElementId) -> Result<(), Refu
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     if !document.referrers(id.as_str()).is_empty() || !element.meta_claims().is_empty() {
         return Err(Refusal::Entangled);
+    }
+    // DF8: what is defeated is "A and B support C" as it stands; a source
+    // added, taken out or given another target would carry the defeat to
+    // a relationship nothing defeated.
+    if element.assertion_declaration() == Some(AssertionDeclaration::Defeated) {
+        return Err(Refusal::Defeated);
     }
     Ok(())
 }

@@ -107,7 +107,9 @@ pub fn choice_addable(document: &Document, view: &View, goal: &str) -> Result<Ch
             EdgeKind::InContextOf => continue,
             // A challenge is the challenger's line, from it.
             EdgeKind::Challenge => continue,
-            // A cited or defeated line says something a choice does not.
+            // A cited line says something a choice does not. A defeated
+            // one is refused below, as no relationship that says more is
+            // merged (`deletable`, DF8).
             EdgeKind::Neutral => return Err(Refusal::ChoiceOverNonGoal),
             EdgeKind::SupportedBy => {}
         }

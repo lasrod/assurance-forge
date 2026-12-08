@@ -25,7 +25,10 @@ use crate::ElementKind;
 pub enum Code {
     /// AF-VIEW-001: a recorded GSN type was not used (R1).
     RecordedTypeNotUsed,
-    /// AF-VIEW-002: a Claim's declaration leaves its GSN type unknown (R7).
+    /// AF-VIEW-002: a Claim's declaration leaves its GSN type unknown (R7):
+    /// declared `asCited` without being a citation, or defeated with no
+    /// record of the declaration it replaced, which is drawn neutral with
+    /// the cross (DF3).
     DeclarationHasNoShape,
     /// AF-VIEW-003: an ArtifactReference is neither plainly evidence nor plainly context (R11).
     ArtifactReferenceNotPlaced,
@@ -48,7 +51,10 @@ pub enum Code {
     EndNotPlaced,
     /// AF-VIEW-010: a relationship between artifacts, not drawn (E10).
     ArtifactRelationshipNotDrawn,
-    /// AF-VIEW-011: a defeated relationship, drawn neutral (E5a).
+    /// AF-VIEW-011: retired. It said a defeated relationship was drawn
+    /// neutral (E5a); one is drawn as E1 to E5 give it, with the cross on
+    /// its first edge (DF4, G5 of the challenges plan), so it is no longer
+    /// sent. The number is kept so the later codes keep theirs.
     Defeated,
     /// AF-VIEW-012: an assertion's `metaClaim` link is not drawn (E11).
     MetaClaimNotDrawn,
@@ -271,6 +277,10 @@ pub struct Node {
     pub supported_by_contract: bool,
     /// The uninstantiated decorator: the element is abstract (R13).
     pub uninstantiated: bool,
+    /// GSN's defeated decorator, a cross over the node (GSN v3 §1:6.2.4,
+    /// Table 1:6-1): a `Claim` declared `defeated` (DF3), or an away element
+    /// of one, which shows the cited element's defeat (R19, DF7).
+    pub defeated: bool,
     /// The GSN identifier (T1).
     pub identifier: String,
     /// The name drawn (T2): a term context's term's while it has none of
@@ -402,7 +412,7 @@ pub enum EdgeKind {
     InContextOf,
     /// A counter relationship: GSN's challenge (E5).
     Challenge,
-    /// None of those: a defeated or cited relationship (E5a, E9).
+    /// None of those: a cited relationship (E9).
     Neutral,
 }
 
@@ -428,6 +438,11 @@ pub struct Edge {
     /// one `SupportedBy` or `InContextOf` line that reaches an element
     /// tagged with it carries it (R18, E13). `None` on any other line.
     pub multiplicity: Option<Multiplicity>,
+    /// The relationship is declared `defeated` (GSN v3 Table 1:6-2; DF4).
+    /// Set on every edge of it, each drawn as E1 to E5 give it; the cross is
+    /// drawn on its first edge only, where a challenge of it points and an
+    /// ACP sits (E5, E11).
+    pub defeated: bool,
 }
 
 /// A ball on a line: GSN's multiplicity or optionality (GSN v3 Table
@@ -549,6 +564,9 @@ pub const UPPER_BOUND_KEY: &str = "upperBound";
 /// by contract (modular plan MX18), and the one value drawn.
 pub const SUPPORTED_BY_CONTRACT_KEY: &str = "assuranceForge.gsn.supportedByContract";
 pub const SUPPORTED_BY_CONTRACT_VALUE: &str = "true";
+/// DF1, DF2: the tag of a defeated element recording the declaration
+/// `defeated` replaced, which Clear Defeat restores.
+pub const DECLARATION_KEY: &str = "assuranceForge.gsn.declaration";
 /// The GSN namespaces a recorded type may name (mapping record, Namespaces).
 const GSN_NAMESPACES: [&str; 3] = [
     "http://scsc.acwg.gsn/2.0",
@@ -1021,7 +1039,7 @@ struct Reach {
 enum Style {
     /// E1 to E4, with E6's code or without.
     Live,
-    /// E5a and E9: the edges E1 to E4 would give, drawn neutral.
+    /// E9: the edges E1 to E4 would give, drawn neutral.
     NeutralInGsnDirection,
     /// E5: from each source to the target.
     Counter,
@@ -1068,6 +1086,7 @@ impl Builder {
             kind,
             relationship: relationship.to_owned(),
             multiplicity: None,
+            defeated: false,
         });
     }
 
@@ -1165,16 +1184,17 @@ fn relationship<'a>(
         return;
     }
 
-    // The style: E5 for a counter, then E5a or E9 for a defeated or cited
-    // relationship, then E1 to E4. Every code whose condition holds is sent,
-    // whichever style won.
+    // The style: E5 for a counter, then E9 for a cited relationship, then E1
+    // to E4. Every code whose condition holds is sent, whichever style won.
+    // A defeated relationship is drawn in its style, with the cross on its
+    // first edge (DF4).
     let declaration = element
         .assertion_declaration()
         .unwrap_or(AssertionDeclaration::Asserted);
     let defeated = declaration == AssertionDeclaration::Defeated;
     let style = if element.is_counter() {
         Style::Counter
-    } else if defeated || element.is_citation() {
+    } else if element.is_citation() {
         Style::NeutralInGsnDirection
     } else {
         Style::Live
@@ -1182,9 +1202,7 @@ fn relationship<'a>(
     if element.is_citation() {
         builder.finding(Code::Citation, id, None);
     }
-    if defeated {
-        builder.finding(Code::Defeated, id, None);
-    } else if declaration != AssertionDeclaration::Asserted {
+    if !defeated && declaration != AssertionDeclaration::Asserted {
         builder.finding(Code::RelationshipDeclarationNotDrawn, id, None);
     }
     // R13, E11.
@@ -1273,6 +1291,11 @@ fn relationship<'a>(
                 builder.edge(target, source, edge_kind, id);
             }
         }
+    }
+    // DF4: every edge of a defeated relationship says so; the layout draws
+    // the cross on the first.
+    for edge in &mut builder.edges[edges_before..] {
+        edge.defeated = defeated;
     }
     if builder.edges.len() == edges_before {
         if let Some(target) = target.filter(|_| target_is_relationship) {
@@ -1598,6 +1621,9 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
     let node = &mut builder.nodes[index];
     node.kind = repeated.kind;
     node.undeveloped = repeated.undeveloped;
+    // DF7: the cited element's defeat, which `asCited` derives (§11.8); an
+    // away element is never defeated on its own (R23 reads its declaration).
+    node.defeated = repeated.defeated;
     // R31: in a contract module the cited goal's to-be-supported-by-contract
     // mark is not repeated. The decorator "cannot be used within a contract
     // module" (GSN v3 Table 1:4-1), whose top away goal references just
@@ -1682,7 +1708,14 @@ fn node(
     builder: &mut Builder,
 ) {
     let id = element.id().as_str();
-    let declaration = element.assertion_declaration();
+    // DF3: a defeated Claim is read by the declaration DF2's tag records it
+    // replaced; with none, by a type R1 records, and otherwise its kind is
+    // unknown (R7). A citation's own declaration is R23's.
+    let defeated = element.kind() == SacmKind::Claim
+        && !element.is_citation()
+        && element.assertion_declaration() == Some(AssertionDeclaration::Defeated);
+    let replaced = defeated.then(|| replaced_declaration(element)).flatten();
+    let declaration = replaced.or(element.assertion_declaration());
     let mut reference: Option<Reference> = None;
 
     // R12, then R1, then R27 and R28, then R2 to R11. A citation is neutral
@@ -1690,8 +1723,20 @@ fn node(
     let (kind, mut undeveloped) = if element.is_citation() {
         (NodeKind::Neutral, false)
     } else {
+        // A defeated Claim with no tag declares nothing a recorded type
+        // could disagree with: the defeat took the one slot (DF3).
+        let unrecorded = defeated && replaced.is_none();
         let recorded = match recorded_type(element) {
             Recorded::None => None,
+            Recorded::Kind(kind)
+                if unrecorded
+                    && matches!(
+                        kind,
+                        ElementKind::Goal | ElementKind::Assumption | ElementKind::Justification
+                    ) =>
+            {
+                Some(kind)
+            }
             Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => Some(kind),
             Recorded::Kind(_) | Recorded::Unusable => {
                 builder.finding(Code::RecordedTypeNotUsed, id, None);
@@ -1799,6 +1844,7 @@ fn node(
         undeveloped,
         supported_by_contract,
         uninstantiated: element.is_abstract(),
+        defeated,
         identifier,
         name,
         statement,
@@ -2156,6 +2202,47 @@ fn contract_mark(element: SacmElement<'_>) -> Option<bool> {
         .peekable();
     values.peek()?;
     Some(values.all(|value| value))
+}
+
+/// DF2, DF3: the declaration a defeated Claim's tag
+/// `assuranceForge.gsn.declaration` records it replaced: `asserted`,
+/// `needsSupport`, `assumed` or `axiomatic`. `None` when it has no such tag,
+/// when a value is anything else (`defeated`, `asCited`, which only a
+/// relationship's tag may hold, or no literal at all), or when its values
+/// disagree: the kind is then unknown.
+pub fn replaced_declaration(element: SacmElement<'_>) -> Option<AssertionDeclaration> {
+    let mut found: Option<AssertionDeclaration> = None;
+    for tag in element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(DECLARATION_KEY))
+    {
+        let values = tag
+            .content()
+            .map(|content| content.values())
+            .unwrap_or_default();
+        if values.is_empty() {
+            return None;
+        }
+        for value in values {
+            let declaration = value
+                .content()
+                .and_then(|text| text.parse::<AssertionDeclaration>().ok())
+                .filter(|declaration| {
+                    matches!(
+                        declaration,
+                        AssertionDeclaration::Asserted
+                            | AssertionDeclaration::NeedsSupport
+                            | AssertionDeclaration::Assumed
+                            | AssertionDeclaration::Axiomatic
+                    )
+                })?;
+            if found.is_some_and(|first| first != declaration) {
+                return None;
+            }
+            found = Some(declaration);
+        }
+    }
+    found
 }
 
 /// The first value's content of a tagged value's key or content.

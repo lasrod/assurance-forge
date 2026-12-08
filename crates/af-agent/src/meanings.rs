@@ -650,6 +650,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "No multiplicity or optionality ball, nor its label, goes on the line into a choice, where it would range over all the alternatives (GSN v3 2:8.1.6): how SACM carries it waits for the user's decision (pattern plan G5-Q1). A ball goes on an alternative's line, below the choice, as on any line; one a file already has before a choice can be removed.",
     ),
     (
+        "AF-EDIT-116",
+        "The element or line is defeated: its declaration says defeated, and a tag keeps the declaration it replaced. No command writes the declaration of a defeated element, sets or clears its undeveloped or to-be-supported-by-contract mark, develops it, or gives a defeated relationship another source or target; the defeat is cleared first (challenges plan DF8).",
+    ),
+    (
         "AF-EDIT-114",
         "A choice takes only a new Goal under it, as one more alternative, and its label (setText of its statement); it is removed with removeChoice, not remove, and is not moved, connected, challenged, marked uninstantiated or given an identifier or a name; nothing is moved or connected under it.",
     ),
@@ -881,7 +885,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-002",
-        "The element is declared defeated, or as cited without being a citation, which the diagram does not draw yet: it is drawn neutral.",
+        "The element's GSN type is unknown, so it is drawn neutral: it is defeated and the file records neither the declaration the defeat replaced nor a GSN type (drawn with the defeated cross), or it is declared as cited without being a citation.",
     ),
     (
         "AF-VIEW-003",
@@ -910,10 +914,6 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-010",
         "The relationship is between artifacts, which the diagram does not draw.",
-    ),
-    (
-        "AF-VIEW-011",
-        "The relationship is defeated: it is drawn neutral.",
     ),
     (
         "AF-VIEW-012",

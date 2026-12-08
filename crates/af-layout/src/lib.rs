@@ -31,14 +31,14 @@ use std::collections::HashMap;
 
 pub use check::{
     AcpLabelOverlap, AcpSquareOverlap, BallLabelCrossing, BallOverlap, ChoiceLabelOverlap,
-    ConnectorMisplaced, ContractMisplaced, OffDiagramOverlap, PublicOverlap, Report, TabMisplaced,
-    check,
+    ConnectorMisplaced, ContractMisplaced, CrossMisplaced, OffDiagramOverlap, PublicOverlap,
+    Report, TabMisplaced, check,
 };
 pub use layout::{OutlineRow, outline};
 pub use model::{
-    AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, Head, LineStyle,
-    MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TermMark, TextLine,
-    TextRole,
+    AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, Head,
+    LineStyle, MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TermMark,
+    TextLine, TextRole,
 };
 pub use text::{FaceName, FaceUse, Font, FontError, Fonts, Line, TextUse, Weight};
 

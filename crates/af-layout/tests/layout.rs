@@ -11,7 +11,7 @@ use af_layout::{
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
 
-const SAMPLES: [&str; 25] = [
+const SAMPLES: [&str; 26] = [
     "challenges.sacm.xmi",
     "sacm_example_core_argument.sacm.xmi",
     "sample.sacm.xmi",
@@ -50,6 +50,8 @@ const SAMPLES: [&str; 25] = [
     "marks-on-shared-lines.sacm.xmi",
     // Marks in a wide fan (#818).
     "marks-in-a-wide-fan.sacm.xmi",
+    // Defeat: the cross on nodes and lines (the challenges plan's G5).
+    "defeat.sacm.xmi",
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -1096,7 +1098,7 @@ fn challenges_that_point_at_each_other_are_still_drawn() {
 
 #[test]
 fn a_neutral_edge_is_dotted_and_keeps_its_end_in_the_tree() {
-    // A defeated inference is still drawn below its conclusion (E5a).
+    // A cited inference is still drawn below its conclusion (E9).
     let diagram = engine().layout(&case_view(
         &[
             element("Claim", "top", ""),
@@ -1104,7 +1106,7 @@ fn a_neutral_edge_is_dotted_and_keeps_its_end_in_the_tree() {
             element(
                 "AssertedInference",
                 "i",
-                r#" source="sub" target="top" assertionDeclaration="defeated""#,
+                r#" source="sub" target="top" isCitation="true""#,
             ),
         ]
         .concat(),
@@ -1251,8 +1253,8 @@ fn the_geometry_check_finds_each_defect_made_by_hand() {
 
 #[test]
 fn a_neutral_link_does_not_take_a_node_from_its_support() {
-    // X is supported by the root G1, and reached neutral (a defeated
-    // inference) from G2 under G1. The support places X, in G2's row; the
+    // X is supported by the root G1, and reached neutral (a cited
+    // inference, E9) from G2 under G1. The support places X, in G2's row; the
     // neutral line is routed to it.
     let diagram = engine().layout(&case_view(
         &[
@@ -1264,7 +1266,7 @@ fn a_neutral_link_does_not_take_a_node_from_its_support() {
             element(
                 "AssertedInference",
                 "i3",
-                r#" source="x" target="g2" assertionDeclaration="defeated""#,
+                r#" source="x" target="g2" isCitation="true""#,
             ),
         ]
         .concat(),

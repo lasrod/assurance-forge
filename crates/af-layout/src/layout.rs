@@ -20,7 +20,7 @@ use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
 
 use crate::model::{
-    AcpMark, Arrowhead, AwayMark, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
+    AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
     MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
 };
 use crate::route::{self, Dir, Port, Runs, Zones};
@@ -397,6 +397,8 @@ fn draw(
         shaper,
         style,
     ));
+    // DF4: the crosses, last, clear of every point and ball.
+    place_crosses(view, links, &nodes, &mut diagram_edges);
     (nodes, diagram_edges, unplaced)
 }
 
@@ -1175,6 +1177,22 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
         footprint = footprint.union(&tab).union(&symbol);
     }
 
+    // DF3, DF7: GSN's defeated decorator, "a cross ('X') superimposed on a
+    // GSN element" (Table 1:6-1): from corner to corner of the shape, each
+    // end where the diagonal of its box meets the outline, so it stays
+    // inside an ellipse, a circle or a dome as on a rectangle.
+    if node.defeated {
+        let end = |dx: f32, dy: f32| shape.outline_point(dx * rect.width, dy * rect.height);
+        decorators.push(Decorator::Defeated {
+            cross: Cross {
+                strokes: [
+                    [end(-1.0, -1.0), end(1.0, 1.0)],
+                    [end(1.0, -1.0), end(-1.0, 1.0)],
+                ],
+            },
+        });
+    }
+
     Sized {
         shape,
         text,
@@ -1414,6 +1432,9 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                         y: centre.y + origin.y,
                     },
                     half,
+                },
+                Decorator::Defeated { cross } => Decorator::Defeated {
+                    cross: cross.moved(origin),
                 },
                 Decorator::Letter {
                     text,
@@ -2683,6 +2704,7 @@ fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
                 continue;
             }
             Decorator::Letter { .. }
+            | Decorator::Defeated { .. }
             | Decorator::ChoiceLabel { .. }
             | Decorator::Public { .. }
             | Decorator::OffDiagram { .. }
@@ -3082,6 +3104,7 @@ fn edge_geometry(
         placement,
         acps: Vec::new(),
         multiplicity: None,
+        cross: None,
         heads: Vec::new(),
         bounds,
     }
@@ -3410,6 +3433,135 @@ fn place_acps(
         });
     }
     unplaced
+}
+
+/// How far each arm of a defeated line's cross reaches from its centre,
+/// along the line and across it: each stroke is `2√2` times this long, at
+/// 45° to the line (DF4).
+const CROSS_ARM: f32 = 5.0;
+/// Around a line's cross, kept clear of every node, point, ball, other
+/// cross and another relationship's line.
+const CROSS_CLEAR: f32 = 2.0;
+/// How many steps of [`CROSS_ARM`] along its line a cross is moved each
+/// way, at most, to find a clear place.
+const CROSS_STEPS: usize = 16;
+
+/// DF4: GSN's defeated decorator on each defeated relationship's first
+/// edge (Table 1:6-2), "a cross ('X') superimposed on a GSN relationship":
+/// at the middle of its line, where a challenge of it points and its ACP
+/// sits (E5, E11), or, where that is taken, the nearest place along the
+/// line, a step at a time, towards the arrowhead first, that is clear of
+/// every node, ACP's square and label, ball and its label, cross placed
+/// before it and another relationship's line. Kept off the node the line
+/// leaves and off the arrowhead and ball at its end. Where no place is
+/// clear, at the middle.
+fn place_crosses(view: &View, links: &[Link], nodes: &[DiagramNode], edges: &mut [DiagramEdge]) {
+    if !view.edges.iter().any(|edge| edge.defeated) {
+        return;
+    }
+    let lines: Vec<Vec<Point>> = edges.iter().map(crate::check::line).collect();
+    let mut seen: HashSet<&str> = HashSet::new();
+    for (index, link) in links.iter().enumerate() {
+        let edge = &view.edges[link.edge];
+        if !edge.defeated || !seen.insert(edge.relationship.as_str()) {
+            continue;
+        }
+        let cross = cross_place(nodes, edges, &lines, index);
+        let edge = &mut edges[index];
+        edge.bounds = edge.bounds.union(&cross.bounds());
+        edge.cross = Some(cross);
+    }
+}
+
+/// Where the cross on `edges[own]` goes, as [`place_crosses`] says.
+fn cross_place(
+    nodes: &[DiagramNode],
+    edges: &[DiagramEdge],
+    lines: &[Vec<Point>],
+    own: usize,
+) -> Cross {
+    let points = &edges[own].points;
+    let length: f32 = points
+        .windows(2)
+        .map(|pair| (pair[1].x - pair[0].x).hypot(pair[1].y - pair[0].y))
+        .sum();
+    let back = length / 2.0 - CROSS_ARM - ACP_GAP;
+    let on = length / 2.0 - BALL_RUN - CROSS_ARM;
+    let relationship = &edges[own].relationship;
+    let clear =
+        |cross: &Cross| {
+            let drawn = cross.bounds();
+            let area = Rect {
+                x: drawn.x - CROSS_CLEAR,
+                y: drawn.y - CROSS_CLEAR,
+                width: drawn.width + 2.0 * CROSS_CLEAR,
+                height: drawn.height + 2.0 * CROSS_CLEAR,
+            };
+            !nodes.iter().any(|node| node.covered_by(&area))
+                && !edges.iter().any(|edge| {
+                    edge.acps.iter().any(|acp| {
+                        area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box())
+                    }) || edge.multiplicity.as_ref().is_some_and(|ball| {
+                        area.overlaps(&Rect {
+                            x: ball.centre.x - ball.radius,
+                            y: ball.centre.y - ball.radius,
+                            width: 2.0 * ball.radius,
+                            height: 2.0 * ball.radius,
+                        }) || ball
+                            .label
+                            .as_ref()
+                            .is_some_and(|label| area.overlaps(&label.rough_box()))
+                    }) || edge
+                        .cross
+                        .is_some_and(|other| area.overlaps(&other.bounds()))
+                })
+                && !edges.iter().zip(lines).any(|(edge, line)| {
+                    edge.relationship != *relationship
+                        && edge.bounds.overlaps(&area)
+                        && crate::check::crosses(line, &area)
+                })
+        };
+    std::iter::once(0.0)
+        .chain((1..=CROSS_STEPS).flat_map(|step| {
+            let by = step as f32 * CROSS_ARM;
+            [by, -by]
+        }))
+        .filter(|at| *at <= on && *at >= -back)
+        .map(|at| cross_at(points, at))
+        .find(clear)
+        .unwrap_or_else(|| cross_at(points, 0.0))
+}
+
+/// A cross centred `from_middle` along a line from its midpoint, each
+/// stroke at 45° to the line there.
+fn cross_at(points: &[Point], from_middle: f32) -> Cross {
+    let (centre, _) = along(points, from_middle);
+    let (before, _) = along(points, from_middle - 0.5);
+    let (after, _) = along(points, from_middle + 0.5);
+    let (dx, dy) = (after.x - before.x, after.y - before.y);
+    let length = dx.hypot(dy);
+    let (dx, dy) = if length > f32::EPSILON {
+        (dx / length, dy / length)
+    } else {
+        (0.0, 1.0)
+    };
+    // Along plus across, and along minus across.
+    let arms =
+        [(dx - dy, dy + dx), (dx + dy, dy - dx)].map(|(x, y)| (x * CROSS_ARM, y * CROSS_ARM));
+    Cross {
+        strokes: arms.map(|(x, y)| {
+            [
+                Point {
+                    x: centre.x - x,
+                    y: centre.y - y,
+                },
+                Point {
+                    x: centre.x + x,
+                    y: centre.y + y,
+                },
+            ]
+        }),
+    }
 }
 
 /// The straight run a line ends with down into a node: its `x`, and where
@@ -3927,6 +4079,7 @@ mod tests {
                 label: label(14.0, 9.0),
             }],
             multiplicity: None,
+            cross: None,
             heads: Vec::new(),
             bounds: Rect {
                 x: 0.0,
@@ -4013,6 +4166,7 @@ mod tests {
                 placement: Placement::Below,
                 acps: Vec::new(),
                 multiplicity: None,
+                cross: None,
                 heads: Vec::new(),
                 bounds: Rect {
                     x: x - 1.0,

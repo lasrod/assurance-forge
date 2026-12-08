@@ -56,6 +56,11 @@ pub fn undeveloped_change(
     if node.contract.is_some() {
         return Err(Refusal::InContractModule);
     }
+    // DF8: the declaration of a defeated Goal says `defeated`; its mark is
+    // the tag's, which no command but Clear Defeat writes.
+    if node.kind == NodeKind::Goal && node.defeated {
+        return Err(Refusal::Defeated);
+    }
     if node.kind != NodeKind::Goal || !free {
         return Err(Refusal::NotAGoal);
     }

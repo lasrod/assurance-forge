@@ -224,7 +224,8 @@ fn plan(document: &Document, view: &View, line: Line<'_>) -> Result<Plan, Refusa
     match edge.kind {
         EdgeKind::SupportedBy | EdgeKind::InContextOf => {}
         // GSN puts none on a challenge, nor on a line drawn as none of its
-        // relationships (a cited or defeated one).
+        // relationships (a cited one, E9). A defeated line is drawn as its
+        // relationship (DF4) and takes an ACP as any.
         EdgeKind::Neutral | EdgeKind::Challenge => return Err(Refusal::NotAnAcpPlace),
     }
     if !std::ptr::eq(edge, first) {

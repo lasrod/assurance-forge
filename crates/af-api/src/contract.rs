@@ -990,12 +990,24 @@ pub struct TermMark {
     pub size: f32,
 }
 
+/// GSN's defeated decorator (Tables 1:6-1 and 1:6-2): two strokes, each
+/// drawn from its first point to its second, in the line's colour.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Cross {
+    pub strokes: [[Point; 2]; 2],
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Decorator {
     /// A hollow diamond.
     Undeveloped { centre: Point, half: f32 },
+    /// GSN's defeated decorator over the node, from corner to corner of
+    /// its shape (DF3, DF7): drawn after the node's text, over it.
+    Defeated { cross: Cross },
     /// A hollow triangle, apex up: the upper half of the diamond about the
     /// same centre. Drawn after a diamond, the two are the combined mark.
     Uninstantiated { centre: Point, half: f32 },
@@ -1091,7 +1103,7 @@ pub enum EdgeKind {
     InContextOf,
     /// A counter relationship: it points at what it challenges.
     Challenge,
-    /// A defeated or cited relationship, drawn as none of GSN's.
+    /// A cited relationship, drawn as none of GSN's (E9).
     Neutral,
 }
 
@@ -1156,6 +1168,9 @@ pub struct DiagramEdge {
     /// GSN's ball of multiplicity or optionality on the line, just before
     /// the arrowhead, or null (E13).
     pub multiplicity: Option<MultiplicityMark>,
+    /// GSN's defeated decorator on a defeated relationship's first edge,
+    /// clear of its ACPs and its ball (Table 1:6-2; DF4), or null.
+    pub cross: Option<Cross>,
     /// The architecture view's further arrowheads (Table 1:4-4): a
     /// composite relationship's second chevron, and the heads at the
     /// `from` end of a link with a relationship running back. Empty in an
@@ -3782,6 +3797,7 @@ pub fn typescript() -> String {
         BallGone::decl(&cfg),
         TextLine::decl(&cfg),
         TermMark::decl(&cfg),
+        Cross::decl(&cfg),
         Decorator::decl(&cfg),
         AwayMark::decl(&cfg),
         DiagramNode::decl(&cfg),

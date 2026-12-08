@@ -149,7 +149,7 @@ The findings, and what was chosen, are in
 decided DF2, the carrier of defeat on a Claim, on its own, and accepted the
 rest as a set the same day. The mappings are in the
 [mapping record](../standards/sacm-gsn-mapping.md#defeat-defeated-and-a-tag-for-what-it-replaced-decided-2026-12-05);
-R7 and E5a stand until G5 replaces them.
+G5 replaced R7 and E5a on 9 December 2026.
 
 Tracked with the [GSN coverage inventory](gsn-coverage.md) (gap rows 1 and
 2 of the [gap report](../standards/sacm-gsn-metamodel-gaps.md)). Defeat on a
@@ -159,9 +159,10 @@ here: see the inventory's "Blocked by SACM 2.3".
 ### The need
 
 The challenges are built, and defeat is what a challenge ends in when it
-succeeds. Today a Claim declared `defeated` is drawn neutral with AF-VIEW-002
-(R7), and a defeated relationship neutral with AF-VIEW-011 (E5a). Nothing
-sets either. The C++ application did not build it either (AF-DIA-005).
+succeeds. Until G5 a Claim declared `defeated` was drawn neutral with
+AF-VIEW-002 (R7), and a defeated relationship neutral with AF-VIEW-011
+(E5a). Since G5 both are drawn as what they are, with the cross. Nothing
+sets either yet. The C++ application did not build it either (AF-DIA-005).
 
 ### What the standards say
 
@@ -230,9 +231,15 @@ undeveloped. SACM 2.4 beta 1 moves defeat to a flag of its own.
 
 ### The goals
 
-- [ ] **G5.** Reading and drawing (DF3, DF4, DF7): the cross on nodes and
+- [x] **G5.** Reading and drawing (DF3, DF4, DF7): the cross on nodes and
       lines in `af-layout`'s one geometry; R7 and E5a replaced in the
       mapping record; a fixture with each case, and the gallery's.
+      Built 9 December 2026: `testdata/sacm/defeat.sacm.xmi`, checked by
+      `af_layout::check` (a cross over each defeated node, one on each
+      defeated relationship's first edge, clear of its ACP and ball).
+      DF8's refusals came with it (AF-EDIT-116), as drawing a defeated
+      Claim as a Goal offered the commands that would overwrite its
+      declaration.
 - [ ] **G6.** Mark Defeated and Clear Defeat from a node's and a line's
       menu (DF1, DF2, DF5, DF6, DF8), one undo step each, with every
       refusal leaving the document as it was and a write read back

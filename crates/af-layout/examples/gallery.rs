@@ -160,7 +160,7 @@ fn picture(
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 19] = [
+const FIXTURES: [(&str, &str, &str); 20] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -235,6 +235,11 @@ const FIXTURES: [(&str, &str, &str); 19] = [
         "modular-contract.sacm.xmi",
         "en",
         "goals to be supported by contract: the contract decorator below a goal, beside an undeveloped goal, and with the uninstantiated triangle",
+    ),
+    (
+        "defeat.sacm.xmi",
+        "en",
+        "defeat: GSN's cross over a defeated goal, assumption, justification, goal of unknown kind and away goal, the undeveloped mark with it, and on a defeated line of support, of context and of challenge, clear of an assurance claim point and a ball",
     ),
     (
         "contract.sacm.xmi",
