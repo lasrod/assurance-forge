@@ -847,6 +847,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
             preview: Some(false),
             reviewer: None,
             after: None,
+            new_pattern: None,
         }),
         context(),
     ) else {
@@ -2219,6 +2220,7 @@ fn propose(
             preview: Some(preview),
             reviewer: None,
             after: None,
+            new_pattern: None,
         }),
         context(),
     )
@@ -2488,6 +2490,7 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
         preview: None,
         reviewer: None,
         after: None,
+        new_pattern: None,
     };
     assert_eq!(
         refusal(&mut core, Request::Propose(asked.clone())).code,

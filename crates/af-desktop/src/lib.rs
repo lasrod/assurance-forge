@@ -585,6 +585,23 @@ impl Desktop {
             .new_pattern(pattern_name, package_name, identifier, version)
     }
 
+    /// Opens the new pattern the accepted proposal `id` holds (TP18 b; T8)
+    /// in place of the case, as a new pattern opens (NC3): with no path,
+    /// named `name`, its changes not saved until the user saves it where
+    /// they choose.
+    pub fn open_proposed_pattern(&mut self, name: String, id: &str) -> OpenResult {
+        // Refused with the case left open: nothing of it is given up.
+        if self.core.accepted_pattern(id).is_none() {
+            return self.core.open_proposed_pattern(id);
+        }
+        self.give_up_recovery();
+        self.file = None;
+        self.review_file = None;
+        self.unplaced_name = Some(name);
+        self.agents_case_changed();
+        self.core.open_proposed_pattern(id)
+    }
+
     /// Closes what is open: nothing to save after.
     pub fn close(&mut self) {
         self.give_up_recovery();
@@ -2213,6 +2230,34 @@ fn accept_chain(
         .accept_chain(&ids, &resolve, by.as_deref(), at))
 }
 
+/// Accepts a new pattern proposed (TP18 b; T8): the case unchanged.
+#[tauri::command]
+fn accept_pattern_proposal(
+    id: String,
+    resolve: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .accept_pattern_proposal(&id, resolve.as_deref(), by.as_deref(), at))
+}
+
+/// Opens the new pattern an accepted proposal holds, with no file yet,
+/// named `name` (TP18 b; T8).
+#[tauri::command]
+fn open_proposed_pattern(
+    app: tauri::AppHandle,
+    name: String,
+    id: String,
+    state: Shared<'_>,
+) -> Result<OpenResult, String> {
+    telling_agents(&app, &state, |desktop| {
+        desktop.open_proposed_pattern(name, &id)
+    })
+}
+
 #[tauri::command]
 fn reject_proposal(
     id: String,
@@ -2763,6 +2808,8 @@ pub fn run(args: Args) -> i32 {
             open_proposal,
             close_proposal,
             accept_proposal,
+            accept_pattern_proposal,
+            open_proposed_pattern,
             accept_chain,
             reject_proposal,
             remake_proposal,

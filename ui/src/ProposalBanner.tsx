@@ -103,6 +103,7 @@ export function AcceptProposalDialog({
   id,
   finding,
   chain = [],
+  pattern = false,
   open,
   t,
   recorded = null,
@@ -111,6 +112,8 @@ export function AcceptProposalDialog({
   onCancel,
 }: {
   id: string;
+  /** A new pattern (TP18 b): accepted, it opens as a new pattern, and the case does not change. */
+  pattern?: boolean;
   /** Accepted as a chain (AU4): it and those built on it, in order, each with its changes in a line. */
   chain?: readonly string[];
   /** The open finding it answers, if any. */
@@ -141,7 +144,8 @@ export function AcceptProposalDialog({
         </>
       )}
     >
-      {/* The title asks it; Undo is said after (UT3). A chain lists what it accepts. */}
+      {/* The title asks it; Undo is said after (UT3). A chain lists what it accepts. A new pattern says where it goes. */}
+      {pattern && <p data-testid="proposal-accept-pattern">{t('proposalAcceptPattern')}</p>}
       {chain.length > 1 && (
         <ul data-testid="proposal-accept-chain">
           {chain.map((each) => (

@@ -115,6 +115,12 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const proposalLines = (proposal: ReviewProposal) => {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
     const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `, ${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
+    // A new pattern (T8): what its file says of itself, as the Review tab names it.
+    if (proposal.pattern) {
+      const { name, identifier, version } = proposal.pattern;
+      out.push(`  - ${plain(t('proposalSummaryPattern', { name: name ?? identifier ?? proposal.id }))}`);
+      if (identifier) out.push(`  - ${plain(t('proposalPatternVersion', { identifier, version: version ?? '' }))}`);
+    }
     // In order, each knowing what the ones before it added, as the Review tab says them.
     for (const words of proposalWords(proposal, t, input.termName)) out.push(`  - ${plain(words)}`);
     if (proposal.client) out.push(`  - ${byAgent('mdMadeByAgent', 'mdMadeByAgentFor', proposal.by, proposal.client)}`);

@@ -17,6 +17,8 @@ fn the_tool_list_is_held() {
             "element",
             "argument_tree",
             "problems",
+            "patterns",
+            "pattern",
             "review",
             "review_request",
             "guidelines",
@@ -64,6 +66,8 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "element",
             "argument_tree",
             "problems",
+            "patterns",
+            "pattern",
             "review",
             "review_request",
             "guidelines",
@@ -223,14 +227,27 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
     }
     for variant in &variants {
         // Every field is required, as a missing one is refused; `created` is
-        // not, and nothing else is taken.
+        // not, nor is a field left out when not given: `usePattern`'s
+        // pattern and copy, one of which it takes (T8); and nothing else is
+        // taken.
         let fields: Vec<&String> = variant["properties"]
             .as_object()
             .map(|fields| fields.keys().collect())
             .unwrap_or_default();
         let required = variant["required"].as_array().cloned().unwrap_or_default();
         assert!(fields.iter().any(|field| *field == "created"), "{variant}");
-        assert_eq!(required.len() + 1, fields.len(), "{variant}");
+        let left_out = if variant.pointer("/properties/command/const")
+            == Some(&serde_json::json!("usePattern"))
+        {
+            for field in ["pattern", "copy"] {
+                assert!(fields.iter().any(|each| *each == field), "{variant}");
+                assert!(!required.contains(&serde_json::json!(field)), "{variant}");
+            }
+            2
+        } else {
+            0
+        };
+        assert_eq!(required.len() + 1 + left_out, fields.len(), "{variant}");
         assert!(
             !required.contains(&serde_json::json!("created")),
             "{variant}"

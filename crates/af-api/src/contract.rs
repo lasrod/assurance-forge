@@ -3023,6 +3023,24 @@ pub struct ReviewProposal {
     /// The undecided proposals built on it, and on them, in the order they
     /// were made: what rejecting it leaves stale (AU4).
     pub built_on_it: Vec<String>,
+    /// A new pattern proposed (TP18 b; pattern templates plan, T8): what its
+    /// file says of itself. It has no changes, is never stale and is not
+    /// shown on the case: accepted (`Core::accept_pattern_proposal`), it is
+    /// opened as a new pattern (`Core::open_proposed_pattern`). Null for a
+    /// proposal of changes.
+    pub pattern: Option<ProposedPattern>,
+}
+
+/// A new pattern proposed, as its file says of itself (TP18 b).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ProposedPattern {
+    pub name: Option<String>,
+    pub identifier: Option<String>,
+    pub version: Option<String>,
+    /// In the interface language, as a statement is.
+    pub intent: Option<String>,
 }
 
 /// Why a proposal is stale (AU2): `AF-REVIEW-014` (a command refused, by
@@ -3833,6 +3851,7 @@ pub fn typescript() -> String {
         PacketReason::decl(&cfg),
         PacketPrecheckShown::decl(&cfg),
         ReviewProposal::decl(&cfg),
+        ProposedPattern::decl(&cfg),
         ProposalChange::decl(&cfg),
         ProposalStatus::decl(&cfg),
         ProposalState::decl(&cfg),

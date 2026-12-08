@@ -1101,6 +1101,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       reject: () => undefined,
       remake: () => Promise.resolve(null),
       remove: () => Promise.resolve(null),
+      openPattern: () => undefined,
     },
   };
   // The proposal open (milestone 4, step 2): every view is of the case as
@@ -1230,11 +1231,32 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       void proposal((on) => on.openProposal(open), refused, followEdit);
     }
   };
+  // A new pattern an agent proposed (TP18 b; pattern templates plan, T8):
+  // opened as a new pattern, with no file, in place of the case, which is
+  // asked about first as opening another file asks.
+  const { openProposedPattern: openProposedPatternWith } = doc;
+  const openProposedPattern = (id: string) => {
+    const made = review?.proposals.find((each) => each.id === id)?.pattern ?? null;
+    const name = made?.name ?? made?.identifier ?? t('newPatternName');
+    guardSettled(() => openProposedPatternWith(patternFileName(name, t('newPatternFile')), id));
+  };
   const acceptProposal = (id: string, resolve: boolean) => {
     setDeciding(null);
     // The note is written into the finding as a reviewer's note is, in the
     // interface language of the moment: a text kept, not translated (FI13).
     const note = resolve ? t('proposalResolvedNote', { id }) : null;
+    // A new pattern is recorded accepted, the case unchanged, then opened:
+    // the review's change is asked about with the case's.
+    if (review?.proposals.find((each) => each.id === id)?.pattern) {
+      void doc.changeReview((on) => on.acceptPatternProposal(id, note, named, Date.now())).then((result) => {
+        if (result.result !== 'done') {
+          doc.say({ kind: 'editRefused', code: result.code, about: null });
+          return;
+        }
+        openProposedPattern(id);
+      });
+      return;
+    }
     void acceptSaying([id], { kind: 'proposalAccepted', id }, (on) => on.acceptProposal(id, note, named, Date.now()));
   };
   /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
@@ -1347,6 +1369,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     accept: (id) => setDeciding({ id, how: 'accept' }),
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
+    openPattern: (id) => openProposedPattern(id),
     remake: async (id) => {
       const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
       if (result.result === 'done') {
@@ -4192,6 +4215,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             key={deciding.id}
             id={deciding.id}
             finding={answeredOpen(deciding.id)}
+            pattern={review?.proposals.find((each) => each.id === deciding.id)?.pattern != null}
             open
             t={t}
             recorded={recordedAs}

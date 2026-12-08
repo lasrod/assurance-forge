@@ -535,11 +535,37 @@ checked in the running application, and adds its mapping rows and codes.
       `pattern-hazards.sacm.xmi`, shaped as Figure 2:8-1, used with Table
       2:8-1's fuel control software: three contributions to fuel
       starvation, two to fuel exhaustion.
-- [ ] **T8. Agents.** `UsePattern` through `propose`, the patterns an agent
+- [x] **T8. Agents.** `UsePattern` through `propose`, the patterns an agent
       can read, the meanings (TP15); building a pattern by proposals, and
       `NewPattern` opening an unsaved pattern on Accept (TP18); tested over
       af-mcp. From T1 on, each command that edits a pattern is a session
       command, so `propose` takes it as soon as it is built.
+      *Built on 8 December 2026.* Two read tools: `patterns` lists the
+      patterns used in the case, each by its copy (the pattern package),
+      and the pattern files in the folders af-mcp is allowed, each by its
+      path, with name, identifier, version and intent; `pattern` reads one,
+      a copy or a file, as the dialog's form (`pattern_form`): the values
+      asked once, each ball with its kind, label, columns and the ball it
+      is in (T7's `within`), and for a file its whole text. af-mcp reads
+      the files itself, in every mode, as it reads case files (MF3), none
+      larger than 4 MiB. `usePattern` carries the file's text in `pattern`
+      or names a copy in `copy`, never both (AF-EDIT-109); a copy is taken
+      out of the case whole with its own ids (`copy_as_pattern`), so a use
+      by the copy answers the copy's elements. A new pattern is
+      `propose`'s `new_pattern`, the whole file text, with no commands: a
+      proposal that changes nothing in the case, so it is never stale, is
+      not previewed and nothing is built on it (AF-REVIEW-041). Accepted
+      in the Review tab, it is recorded accepted, the case unchanged;
+      once the case and its review are answered for, it opens in the
+      pattern editor as a new pattern with no file, not saved, and Save
+      asks where it goes. Cancelled there, it stays accepted and the
+      Review tab offers Open pattern. af-mcp writes no pattern file
+      ((c) ruled out). A review report is version 6, and a recovery copy
+      version 9, only when it holds a new pattern. Building a pattern by
+      proposals (TP18 (a)) needed nothing new: a pattern file open is
+      edited by proposals as a case is. The library the application shows
+      is not read over the desktop or web link yet: the interface would
+      tell the core the library in both shells, split off as #900.
 - [ ] **T9. Choice in the dialog**, once the pattern plan's G5 has built
       choice.
 - [ ] **T10. A pattern drawn inside a case** instantiated through a pattern

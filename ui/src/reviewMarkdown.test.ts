@@ -71,9 +71,9 @@ describe('reviewMarkdown', () => {
         findings: [finding('F1', 'g1', { client: 'claude-code' }), finding('F2', 'g2', { reviewer: null, client: 'codex' }), finding('F3', 'g2', { reviewer: 'Bo' })],
         marks: [{ node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'structure', by: null, client: 'claude-code', at: 0, sccgVersion: '0.11.0', state: { state: 'current' }, profile: 'claim_review' }],
         proposals: [
-          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
+          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null },
           // Started and unchanged: dropped, so its agent is not counted.
-          { id: 'P2', answers: null, changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
+          { id: 'P2', answers: null, changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null },
         ],
         open: 'P2',
       },
@@ -103,7 +103,7 @@ describe('reviewMarkdown', () => {
         findings: [],
         open: 'P1',
         proposals: [
-          { id: 'P1', answers: null, changes: [], by: null, client: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [] },
+          { id: 'P1', answers: null, changes: [], by: null, client: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null },
         ],
         marks: [
           { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'wording', by: 'Bo', client: null, at: 0, sccgVersion: '0.11.0', state: { state: 'stale', changes: [] }, profile: 'claim_review' },
@@ -122,6 +122,46 @@ describe('reviewMarkdown', () => {
     expect(text).toContain('## mdOrphaned');
     expect(text).toContain('— G9');
     expect(text).not.toContain('**P1**');
+  });
+
+  it('names a new pattern proposed by what its file says of itself (T8)', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [],
+        proposals: [
+          {
+            id: 'P1',
+            answers: null,
+            changes: [],
+            by: null,
+            client: 'claude-code',
+            madeAt: 0,
+            editedAt: null,
+            status: { status: 'accepted', at: 1, by: 'Ana', revision: null },
+            state: 'current',
+            checking: false,
+            held: null,
+            renamed: [],
+            after: null,
+            chain: [],
+            builtOnIt: [],
+            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-command', version: '1.1', intent: null },
+          },
+        ],
+      },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      termName: () => null,
+      time: (at) => `t${at}`,
+      t: t as never,
+    });
+    expect(text).toContain(
+      '- **P1** (mdAccepted)\n  - proposalSummaryPattern(name=Argument over each command)\n  - proposalPatternVersion(identifier=argument-over-each-command,version=1.1)\n',
+    );
   });
 
   it('escapes the ids a report brings, which a hand-edited report may give', () => {
@@ -257,6 +297,7 @@ describe('reviewMarkdown', () => {
       after: null,
       chain: [],
       builtOnIt: [],
+      pattern: null,
     };
     const markdown = (pattern: boolean) =>
       reviewMarkdown({

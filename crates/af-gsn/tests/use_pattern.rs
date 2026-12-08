@@ -1603,3 +1603,47 @@ fn balls_inside_a_hollow_ball_are_asked_only_where_it_is_included() {
     });
     assert_eq!(nodes(&wrong), Err(Refusal::PatternAnswers));
 }
+
+/// A copy in a case is taken out as the pattern it is (T8; TP15): with the
+/// copy's own ids, which a use by the copy names, and the same form.
+#[test]
+fn a_copy_is_taken_out_as_the_pattern_it_is() {
+    let pattern = sample("pattern-use.sacm.xmi");
+    let (mut document, goal) = case();
+    let values = values();
+    let balls = [assumption(false), commands(&["open_case"])];
+    let first = used(
+        &mut document,
+        &request(&pattern, Some(&goal), &values, &balls),
+    )
+    .expect("built");
+    let copy = first.copy.clone();
+    let taken = af_gsn::pattern::copy_as_pattern(&document, &copy).expect("taken out");
+    assert!(is_pattern(&taken));
+    assert_eq!(taken.roots().count(), 1);
+    assert_eq!(
+        taken
+            .roots()
+            .next()
+            .map(|root| root.id().as_str().to_owned()),
+        Some(copy.clone())
+    );
+    let read = af_gsn::pattern::pattern(&taken, "en").expect("a pattern file");
+    assert_eq!(
+        read.identifier.as_deref(),
+        Some("argument-over-each-command")
+    );
+    let form = pattern_form(&taken, "en").expect("its form");
+    let from_file = pattern_form(&pattern, "en").expect("the file's form");
+    assert_eq!(form.parameters, from_file.parameters);
+    assert_eq!(form.balls.len(), from_file.balls.len());
+    // The case is as it was; a case's own package and an unknown id are no
+    // copy.
+    assert_eq!(pattern_packages(&document).len(), 1);
+    let root = document
+        .roots()
+        .next()
+        .map(|root| root.id().as_str().to_owned());
+    assert!(af_gsn::pattern::copy_as_pattern(&document, &root.unwrap_or_default()).is_none());
+    assert!(af_gsn::pattern::copy_as_pattern(&document, "no-such-copy").is_none());
+}

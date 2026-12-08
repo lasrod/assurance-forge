@@ -495,6 +495,7 @@ fn every_command() -> Vec<Command> {
         },
         Command::UsePattern {
             pattern: s("<sacm:AssuranceCasePackage isAbstract=\"true\"/>"),
+            copy: None,
             goal: Some(s("G1")),
             package: None,
             values: vec![PatternValue {
@@ -642,8 +643,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 6.into())),
-        (VERSION_UNKNOWN, vec!["6".to_owned()])
+        refusal(&changed(|value| value["version"] = 7.into())),
+        (VERSION_UNKNOWN, vec!["7".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(

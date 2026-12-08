@@ -585,6 +585,20 @@ impl Core {
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
                 self.agent_cite(of, asked, &context)
             }
+            Request::Patterns => {
+                let of = self.of(&context)?;
+                Ok(Answer::Patterns(self.agent_patterns(of)))
+            }
+            Request::Pattern(asked) => {
+                let of = self.of(&context)?;
+                self.agent_pattern(of, &asked)
+                    .map(|read| Answer::Pattern(Box::new(read)))
+            }
+            Request::Propose(asked) if asked.new_pattern.is_some() => {
+                let of = self.of(&context)?;
+                self.not_stopped(&context, &[])?;
+                self.agent_propose_pattern(of, asked, &context)
+            }
             Request::Propose(asked) => {
                 let of = self.of(&context)?;
                 // A session on a request replaced is stopped whatever it
@@ -841,6 +855,7 @@ impl Core {
                 removed,
                 created,
                 unpublished,
+                pattern: None,
             }));
         }
         let answers = asked.answers;
@@ -868,6 +883,7 @@ impl Core {
                 removed,
                 created,
                 unpublished,
+                pattern: None,
             })),
             contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
@@ -1017,6 +1033,123 @@ impl Core {
         }
     }
 
+    /// `patterns`: the patterns used in the case, each by its copy (TP15;
+    /// T8). af-mcp adds the files of its folders.
+    fn agent_patterns(&self, of: Of) -> af_agent::Patterns {
+        let in_case = self
+            .open
+            .as_ref()
+            .map(|open| {
+                let document = open.session.document();
+                af_terms::scope::pattern_packages(document)
+                    .into_iter()
+                    .map(|package| {
+                        let id = package.id().as_str().to_owned();
+                        let file = af_gsn::pattern::copy_as_pattern(document, &id)
+                            .and_then(|taken| af_gsn::pattern::pattern(&taken, &self.language));
+                        listed(Some(id), None, file)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        af_agent::Patterns {
+            of: Some(of),
+            in_case,
+            files: Vec::new(),
+            more: false,
+        }
+    }
+
+    /// `pattern` of a copy the case holds (TP15; T8): what a use of it asks,
+    /// by the copy's own ids. A path is af-mcp's to read: refused here, as
+    /// the application is allowed no folder (MF3).
+    fn agent_pattern(
+        &self,
+        of: Of,
+        asked: &af_agent::PatternRequest,
+    ) -> Result<af_agent::PatternRead, Refusal> {
+        let copy = match (&asked.copy, &asked.path) {
+            (Some(copy), None) => copy,
+            (_, Some(_)) => return Err(refused(codes::NOT_ALLOWED, Vec::new())),
+            (None, None) => return Err(refused(codes::ARGUMENT, vec!["copy".to_owned()])),
+        };
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let taken =
+            af_gsn::pattern::copy_as_pattern(open.session.document(), copy).ok_or_else(|| {
+                refused(
+                    af_gsn::commands::Refusal::PatternSourceUnknown.code(),
+                    vec![copy.clone()],
+                )
+            })?;
+        let mut read = pattern_read(&taken, &self.language)?;
+        read.of = Some(of);
+        read.copy = Some(copy.clone());
+        Ok(read)
+    }
+
+    /// `propose` of a new pattern (TP18 b; T8): its text read as a pattern
+    /// file is opened, previewed as what it says of itself, or filed as a
+    /// proposal that changes nothing in the case.
+    fn agent_propose_pattern(
+        &mut self,
+        of: Of,
+        asked: af_agent::ProposeRequest,
+        context: &Context<'_>,
+    ) -> Result<Answer, Refusal> {
+        if !asked.commands.is_empty() {
+            return Err(refused(codes::ARGUMENT, vec!["commands".to_owned()]));
+        }
+        if asked.after.is_some() {
+            return Err(refused(codes::ARGUMENT, vec!["after".to_owned()]));
+        }
+        // Made of the case the agent read, as any proposal (MF13): a state
+        // of another opening or answerer is refused, though a new pattern
+        // changes nothing the case's edits since could touch.
+        self.state_then(&asked.state, &of.state, context.answerer)?;
+        let text = asked.new_pattern.unwrap_or_default();
+        let pattern = read_pattern_file(&text)
+            .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
+        let summary = pattern_summary(&pattern, &self.language);
+        if let Some(open) = self.open.as_ref() {
+            open.review
+                .answerable(asked.answers.as_deref())
+                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        }
+        let proposed = |proposal| Proposed {
+            of: of.clone(),
+            proposal,
+            added: Vec::new(),
+            changed: Vec::new(),
+            removed: Vec::new(),
+            created: Vec::new(),
+            unpublished: Vec::new(),
+            pattern: summary.clone(),
+        };
+        if asked.preview == Some(true) {
+            return Ok(Answer::Proposed(proposed(None)));
+        }
+        let answers = asked.answers;
+        let reviewer = asked.reviewer;
+        let result = self.reviewed(|review, _| {
+            review
+                .propose_pattern(
+                    &text,
+                    answers.as_deref(),
+                    reviewer.as_deref(),
+                    context.client,
+                    context.at,
+                )
+                .map(|proposal| Some(proposal.id.clone()))
+        });
+        match result {
+            contract::ReviewResult::Done { finding, .. } => Ok(Answer::Proposed(proposed(finding))),
+            contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
+        }
+    }
+
     fn overview(&mut self, of: Of) -> Result<Overview, Refusal> {
         // Each by its name, its class and, when named, its id, which
         // propose names it by; and one held in an argument package by the
@@ -1094,34 +1227,7 @@ impl Core {
             findings_resolved: crate::count(findings.len() - open_findings),
             marks: crate::count(open.review.marks().len()),
             proposals: crate::count(open.review.proposals().len()),
-            pattern: af_gsn::pattern::pattern(open.session.document(), &self.language).map(
-                |file| af_agent::PatternSummary {
-                    description: file
-                        .description
-                        .iter()
-                        .map(|(topic, text)| af_agent::PatternText {
-                            topic: *topic,
-                            text: text.clone(),
-                        })
-                        .collect(),
-                    parameters: af_gsn::parameters::listed(
-                        open.session.document(),
-                        &open.view,
-                        &self.language,
-                    )
-                    .into_iter()
-                    .map(|row| af_agent::PatternParameter {
-                        term: row.parameter.as_ref().map(|parameter| parameter.id.clone()),
-                        definition: row.parameter.and_then(|parameter| parameter.definition),
-                        token: row.token,
-                        nodes: row.nodes,
-                    })
-                    .collect(),
-                    name: file.name,
-                    identifier: file.identifier,
-                    version: file.version,
-                },
-            ),
+            pattern: summary_of(open.session.document(), &open.view, &self.language),
         })
     }
 
@@ -1602,6 +1708,11 @@ impl Core {
                     }
                 }),
                 after: proposal.after.clone(),
+                new_pattern: proposal
+                    .pattern
+                    .as_deref()
+                    .and_then(read_pattern_file)
+                    .and_then(|pattern| pattern_summary(&pattern, &self.language)),
             })
             .collect();
         // One sequence, findings then marks then proposals, paged together.
@@ -1609,13 +1720,17 @@ impl Core {
         enum Item {
             Finding(Box<Finding>),
             Mark(Mark),
-            Proposal(Proposal),
+            Proposal(Box<Proposal>),
         }
         let items: Vec<Item> = findings
             .into_iter()
             .map(|finding| Item::Finding(Box::new(finding)))
             .chain(marks.into_iter().map(Item::Mark))
-            .chain(proposals.into_iter().map(Item::Proposal))
+            .chain(
+                proposals
+                    .into_iter()
+                    .map(|proposal| Item::Proposal(Box::new(proposal))),
+            )
             .collect();
         // The review moves as findings are filed: its cursor is of the
         // review's revision too, so a page after a filing is read again.
@@ -1641,7 +1756,7 @@ impl Core {
             match item {
                 Item::Finding(finding) => answer.findings.push(*finding),
                 Item::Mark(mark) => answer.marks.push(mark),
-                Item::Proposal(proposal) => answer.proposals.push(proposal),
+                Item::Proposal(proposal) => answer.proposals.push(*proposal),
             }
         }
         Ok(answer)
@@ -2003,4 +2118,157 @@ fn abridge(guideline: &mut Value) {
     if let Value::Object(fields) = guideline {
         fields.retain(|name, _| af_agent::PACKET_GUIDELINE_FIELDS.contains(&name.as_str()));
     }
+}
+
+/// What a pattern file says of itself (TP3, TP4; TP18 a), as
+/// `case_overview` gives it; `None` for a document that is no pattern.
+fn summary_of(
+    document: &sacm::model::Document,
+    view: &af_gsn::view::View,
+    language: &str,
+) -> Option<af_agent::PatternSummary> {
+    af_gsn::pattern::pattern(document, language).map(|file| af_agent::PatternSummary {
+        description: file
+            .description
+            .iter()
+            .map(|(topic, text)| af_agent::PatternText {
+                topic: *topic,
+                text: text.clone(),
+            })
+            .collect(),
+        parameters: af_gsn::parameters::listed(document, view, language)
+            .into_iter()
+            .map(|row| af_agent::PatternParameter {
+                term: row.parameter.as_ref().map(|parameter| parameter.id.clone()),
+                definition: row.parameter.and_then(|parameter| parameter.definition),
+                token: row.token,
+                nodes: row.nodes,
+            })
+            .collect(),
+        name: file.name,
+        identifier: file.identifier,
+        version: file.version,
+    })
+}
+
+/// [`summary_of`] a pattern read, with its own view.
+fn pattern_summary(
+    pattern: &sacm::model::Document,
+    language: &str,
+) -> Option<af_agent::PatternSummary> {
+    let view = af_gsn::view::view(pattern, language);
+    summary_of(pattern, &view, language)
+}
+
+/// A pattern as `patterns` lists it: by its copy or its path, with its
+/// name, identifier, version and intent.
+fn listed(
+    copy: Option<String>,
+    path: Option<String>,
+    file: Option<af_gsn::pattern::PatternFile>,
+) -> af_agent::PatternListed {
+    let intent = file
+        .as_ref()
+        .and_then(|file| file.text(af_gsn::pattern::PatternTopic::Intent))
+        .map(str::to_owned);
+    af_agent::PatternListed {
+        copy,
+        path,
+        intent,
+        name: file.as_ref().and_then(|file| file.name.clone()),
+        identifier: file.as_ref().and_then(|file| file.identifier.clone()),
+        version: file.and_then(|file| file.version),
+    }
+}
+
+/// The text `text` read strictly as a file is opened, if it is a pattern
+/// file (TP2).
+fn read_pattern_file(text: &str) -> Option<sacm::model::Document> {
+    use sacm::xmi::{self, Mode, ReadOptions};
+    let read = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .ok()?
+    .into_document();
+    af_gsn::pattern::is_pattern(&read).then_some(read)
+}
+
+/// The pattern file whose text is `text` as `patterns` lists it, at `path`;
+/// `None` for a text that is no pattern file (TP15; T8). af-mcp lists the
+/// files of its folders so.
+pub fn pattern_listed(text: &str, path: &str, language: &str) -> Option<af_agent::PatternListed> {
+    let pattern = read_pattern_file(text)?;
+    Some(listed(
+        None,
+        Some(path.to_owned()),
+        af_gsn::pattern::pattern(&pattern, language),
+    ))
+}
+
+/// The pattern file whose text is `text`, at `path`, as `pattern` answers
+/// it (TP15; T8): what a use asks, and the text itself, which `usePattern`
+/// carries. af-mcp reads the files of its folders so.
+///
+/// # Errors
+///
+/// AF-EDIT-094 for a text that is no pattern file; what Use pattern…
+/// refuses of the pattern (AF-EDIT-095 to 100).
+pub fn pattern_file_read(
+    text: &str,
+    path: &str,
+    language: &str,
+) -> Result<af_agent::PatternRead, Refusal> {
+    let pattern = read_pattern_file(text)
+        .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
+    let mut read = pattern_read(&pattern, language)?;
+    read.path = Some(path.to_owned());
+    read.text = Some(text.to_owned());
+    Ok(read)
+}
+
+/// What a use of `pattern` asks (TP11), as `pattern` gives it.
+fn pattern_read(
+    pattern: &sacm::model::Document,
+    language: &str,
+) -> Result<af_agent::PatternRead, Refusal> {
+    let form = af_gsn::commands::pattern_form(pattern, language)
+        .map_err(|refusal| refused(refusal.code(), Vec::new()))?;
+    let parameter = |each: af_gsn::commands::FormParameter| af_agent::FormParameter {
+        token: each.token,
+        definition: each.definition,
+    };
+    Ok(af_agent::PatternRead {
+        of: None,
+        copy: None,
+        path: None,
+        pattern: pattern_summary(pattern, language).unwrap_or(af_agent::PatternSummary {
+            name: form.name.clone(),
+            identifier: Some(form.identifier.clone()),
+            version: Some(form.version.clone()),
+            description: Vec::new(),
+            parameters: Vec::new(),
+        }),
+        top: form.top,
+        top_statement: form.top_statement,
+        values: form.parameters.into_iter().map(parameter).collect(),
+        balls: form
+            .balls
+            .into_iter()
+            .map(|ball| af_agent::FormBall {
+                element: ball.element,
+                identifier: ball.identifier,
+                kind: match ball.kind {
+                    af_gsn::view::MultiplicityKind::Many => "many",
+                    af_gsn::view::MultiplicityKind::Optional => "optional",
+                }
+                .to_owned(),
+                statement: ball.statement,
+                label: ball.label,
+                columns: ball.parameters.into_iter().map(parameter).collect(),
+                within: ball.within,
+            })
+            .collect(),
+        text: None,
+    })
 }

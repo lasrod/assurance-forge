@@ -103,6 +103,7 @@ const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewPropos
     after: null,
     chain: [],
     builtOnIt: [],
+    pattern: null,
     ...extra,
   }) as ReviewProposal;
 

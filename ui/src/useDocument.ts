@@ -697,6 +697,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
 
   /**
+   * Opens the new pattern an agent proposed as `id`, once accepted (TP18 b;
+   * pattern templates plan, T8), as a new pattern opens: with no file,
+   * named `name`, its changes not saved.
+   */
+  const openProposedPattern = useCallback(
+    (name: string, id: string) => {
+      if (!core) return;
+      const request = begin(name);
+      sentFor.current = request;
+      void show(core, async () => ({ name, result: await core.openProposedPattern(name, id) }), request);
+    },
+    [core, show],
+  );
+
+  /**
    * Opens a file the shell keeps (`reading`, given whether this request is
    * still the latest), named `name` while it is on its way: a recent file,
    * or a file of the pattern library. One no longer there opens nothing, the
@@ -2381,6 +2396,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     openExample,
     newCase,
     newPattern,
+    openProposedPattern,
     pattern,
     openRecent,
     openLibrary,

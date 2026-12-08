@@ -90,6 +90,7 @@ fn propose(
             preview: Some(preview),
             reviewer: None,
             after: after.map(str::to_owned),
+            new_pattern: None,
         }),
         context(),
     ) {

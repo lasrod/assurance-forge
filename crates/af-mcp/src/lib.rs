@@ -69,6 +69,10 @@ const CASES_DEPTH: usize = 4;
 /// At most this many case files are listed.
 const CASES_MAX: usize = 500;
 
+/// The largest file read as a pattern (TP15; T8): a pattern is a small
+/// argument; a case file larger than this is not read to find out.
+const PATTERN_BYTES_MAX: u64 = 4 * 1024 * 1024;
+
 /// The case file names `cases` lists: SACM's.
 const CASE_SUFFIXES: [&str; 4] = [".sacm.xmi", ".sacm.xml", ".sacm", ".xmi"];
 
@@ -182,6 +186,50 @@ impl Server {
         if let Call::Pair(asked) = &call {
             return to_value(&self.web.pair(&asked.code)?);
         }
+        // A pattern file in an allowed folder is af-mcp's to read, in any
+        // mode (MF3; TP15): the application is allowed no folder.
+        if let Call::Ask(Request::Pattern(asked)) = &call
+            && let Some(path) = &asked.path
+        {
+            if asked.copy.is_some() {
+                return Err(Refusal::new(codes::ARGUMENT, vec!["copy".to_owned()]));
+            }
+            return to_value(&self.pattern_file(path)?);
+        }
+        // The patterns used in the case, by whichever answers for it, and
+        // the pattern files of the allowed folders, af-mcp's (TP15).
+        if matches!(call, Call::Ask(Request::Patterns)) {
+            let in_case = match self.dispatch(name, arguments, call, client, at) {
+                Ok(answer) => answer,
+                Err(refusal) if refusal.code == codes::NO_CASE => to_value(&af_agent::Patterns {
+                    of: None,
+                    in_case: Vec::new(),
+                    files: Vec::new(),
+                    more: false,
+                })?,
+                Err(refusal) => return Err(refusal),
+            };
+            let (files, more) = self.pattern_files();
+            let mut answer = in_case;
+            if let Some(fields) = answer.as_object_mut() {
+                fields.insert("files".to_owned(), to_value(&files)?);
+                fields.insert("more".to_owned(), Value::Bool(more));
+            }
+            return Ok(answer);
+        }
+        self.dispatch(name, arguments, call, client, at)
+    }
+
+    /// Answers a call read, by the application found at this call, or on a
+    /// file (DL3).
+    fn dispatch(
+        &mut self,
+        name: &str,
+        arguments: Option<&Value>,
+        call: Call,
+        client: Option<&Client>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
         let holding = self.open.is_some() && self.core.history().review_modified;
         // A page paired and connected is the one the user chose: it is
         // answered before any desktop application (WL7).
@@ -286,7 +334,7 @@ impl Server {
             Ok(reply) => replied(reply),
             // Never sent: the page went first. Answered as without it.
             Err(error) if error.kind() == std::io::ErrorKind::NotConnected => {
-                return self.answer(name, arguments, client, at);
+                return self.dispatch(name, arguments, call, client, at);
             }
             Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
             Err(_) if self.web.redialled() => self
@@ -294,7 +342,7 @@ impl Server {
                 .call(&message)
                 .map_err(|_| Refusal::new(codes::LINK_CLOSED, Vec::new()))
                 .and_then(replied),
-            Err(_) => return self.answer(name, arguments, client, at),
+            Err(_) => return self.dispatch(name, arguments, call, client, at),
         };
         answer.map(|answer| self.with_own_status(status, answer))
     }
@@ -465,6 +513,57 @@ impl Server {
             return Err(refused());
         }
         Ok(at)
+    }
+
+    /// The pattern files of the allowed folders (TP15; T8), as `cases`
+    /// finds case files, each read as a file is opened: what is no pattern
+    /// file, or larger than [`PATTERN_BYTES_MAX`], is not listed. Only the
+    /// case files `cases` would list are looked at; `true` when there are
+    /// more.
+    fn pattern_files(&self) -> (Vec<af_agent::PatternListed>, bool) {
+        let mut found = Vec::new();
+        for folder in &self.allowed {
+            self.walk(folder, 0, &mut found);
+        }
+        found.sort();
+        found.dedup();
+        let more = found.len() > CASES_MAX;
+        found.truncate(CASES_MAX);
+        let files = found
+            .iter()
+            .filter_map(|path| {
+                let text = self.pattern_text(path).ok()?;
+                // A pattern's packages are abstract (TP1): a file that says
+                // nothing of it is not parsed to find out.
+                if !text.contains("isAbstract") {
+                    return None;
+                }
+                af_api::agent_pattern_listed(&text, path, "en")
+            })
+            .collect();
+        (files, more)
+    }
+
+    /// The text of the file at `given`, inside an allowed folder (MF3), if
+    /// it can be a pattern.
+    fn pattern_text(&self, given: &str) -> Result<String, Refusal> {
+        if self.allowed.is_empty() {
+            return Err(Refusal::new(codes::NOT_ALLOWED, vec![given.to_owned()]));
+        }
+        let (_, resolved) = self.resolve(Path::new(given), given)?;
+        let not_one = || Refusal::new(codes::NOT_A_CASE, vec![given.to_owned()]);
+        let size = std::fs::metadata(&resolved).map_err(|_| not_one())?.len();
+        if size > PATTERN_BYTES_MAX {
+            return Err(not_one());
+        }
+        std::fs::read_to_string(&resolved).map_err(|_| not_one())
+    }
+
+    /// `pattern` of a file in an allowed folder (TP15; T8): what a use
+    /// asks, and its text, which `usePattern` carries.
+    fn pattern_file(&self, given: &str) -> Result<af_agent::PatternRead, Refusal> {
+        let text = self.pattern_text(given)?;
+        af_api::agent_pattern_file(&text, given, "en")
     }
 
     fn cases(&self) -> Result<Cases, Refusal> {

@@ -244,6 +244,8 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "element",
                 "argument_tree",
                 "problems",
+                "patterns",
+                "pattern",
                 "review",
                 "review_request",
                 "guidelines",
@@ -2661,6 +2663,30 @@ const ENTRIES: &[Entry] = &[
         },
         case_text: &["rows.*.arguments.*.value"],
     },
+    // A pattern file in the allowed folder, marked as the case is: its
+    // texts are a case's text too (T8; TP15).
+    Entry {
+        tool: "patterns",
+        calls: |_| vec![json!({})],
+        case_text: &[
+            "files.*.name",
+            "files.*.intent",
+            "in_case.*.name",
+            "in_case.*.intent",
+        ],
+    },
+    Entry {
+        tool: "pattern",
+        calls: |_| {
+            vec![
+                json!({ "path": MARKED_PATTERN }),
+                json!({ "path": "NOPE.sacm.xmi" }),
+                json!({ "copy": "NOPE" }),
+                json!({}),
+            ]
+        },
+        case_text: PATTERN_TEXT,
+    },
     Entry {
         tool: "review",
         calls: |_| vec![json!({ "limit": 200 }), json!({ "cursor": "NOPE" })],
@@ -2673,6 +2699,11 @@ const ENTRIES: &[Entry] = &[
             "marks.*.node.identifier",
             "marks.*.client",
             "proposals.*.client",
+            // A new pattern proposed: what its file says of itself (T8).
+            "proposals.*.new_pattern.name",
+            "proposals.*.new_pattern.description.*.text",
+            "proposals.*.new_pattern.parameters.*.token",
+            "proposals.*.new_pattern.parameters.*.definition",
         ],
     },
     Entry {
@@ -2804,10 +2835,93 @@ const ENTRIES: &[Entry] = &[
                         "state": probe.state, "after": "P1", "preview": true }),
                 json!({ "commands": [], "state": probe.state, "answers": "F9" }),
                 json!({ "commands": [], "state": "other.1" }),
+                // A new pattern previewed: what its file says of itself
+                // (T8); and a case, which is none.
+                json!({ "commands": [], "state": probe.state, "preview": true,
+                        "new_pattern": marked_pattern() }),
+                json!({ "commands": [], "state": probe.state, "preview": true,
+                        "new_pattern": "<sacm:AssuranceCasePackage/>" }),
             ]
         },
-        case_text: NONE,
+        case_text: &[
+            "pattern.name",
+            "pattern.description.*.text",
+            "pattern.parameters.*.token",
+            "pattern.parameters.*.definition",
+        ],
     },
+];
+
+/// The pattern file written beside each marked case (T8).
+const MARKED_PATTERN: &str = "marked-pattern.sacm.xmi";
+
+/// `pattern-hazards.sacm.xmi` marked as a case is: its identifier and
+/// version, tagged values, stay. Each term's marker is made a token, in
+/// curly brackets, and said by each statement that said the term, so the
+/// pattern still asks for it.
+fn marked_pattern() -> String {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm/pattern-hazards.sacm.xmi");
+    let source = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("setup: {error}"));
+    const OPEN: &str = "<value lang=\"en\" content=\"";
+    // The tokens each statement says, in the order of the statements.
+    let said: Vec<Vec<String>> = source
+        .match_indices(OPEN)
+        .map(|(at, _)| {
+            let text = &source[at + OPEN.len()..];
+            let text = &text[..text.find('"').unwrap_or_default()];
+            text.match_indices('{')
+                .filter_map(|(open, _)| {
+                    let close = text[open..].find('}')?;
+                    Some(text[open..=open + close].to_owned())
+                })
+                .collect()
+        })
+        .collect();
+    let mut text = marked(&source);
+    // Each term's value, a marker now, in curly brackets.
+    let mut tokens = std::collections::BTreeMap::new();
+    for term in ["system", "software", "hazard", "contribution"] {
+        let id = format!("xmi:id=\"term_{term}\" value=\"");
+        let value = text.find(&id).unwrap_or_else(|| panic!("no term {term}")) + id.len();
+        let end = value + text[value..].find('"').unwrap_or_default();
+        let token = format!("{{{}}}", &text[value..end]);
+        text.replace_range(value..end, &token);
+        tokens.insert(format!("{{{term}}}"), token);
+    }
+    // Each statement says the tokens it said, after its marker.
+    let mut out = String::with_capacity(text.len() * 2);
+    let mut rest = text.as_str();
+    for tokens_said in &said {
+        let Some(at) = rest.find(OPEN) else { break };
+        let start = at + OPEN.len();
+        let end = start + rest[start..].find('"').unwrap_or_default();
+        out.push_str(&rest[..end]);
+        for token in tokens_said {
+            out.push(' ');
+            out.push_str(tokens.get(token).map_or(token.as_str(), String::as_str));
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where `pattern` carries a pattern's text: all that its file says, and
+/// the file whole.
+const PATTERN_TEXT: &[&str] = &[
+    "pattern.name",
+    "pattern.description.*.text",
+    "pattern.parameters.*.token",
+    "pattern.parameters.*.definition",
+    "top_statement",
+    "values.*.token",
+    "values.*.definition",
+    "balls.*.statement",
+    "balls.*.label",
+    "balls.*.columns.*.token",
+    "balls.*.columns.*.definition",
+    "text",
 ];
 
 /// Where `value` holds a marker outside `allowed`, each as its path; and
@@ -2966,6 +3080,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
             preview: None,
             reviewer: Some("INJECTED-proposal-reviewer".to_owned()),
             after: None,
+            new_pattern: None,
         }),
         context,
     );
@@ -3238,6 +3353,106 @@ fn names_a_description(probe: &Probe, tool: &str, arguments: &Value) -> bool {
 /// a node with a marked identifier under one the agent proposed to remove,
 /// which the removal now reaches (AF-REVIEW-031). Why each is stale names
 /// the node by its id, never its identifier (MF10).
+/// In the application: a new pattern filed, which `review` lists; then the
+/// marked pattern used, its copy listed by `patterns` and read by
+/// `pattern`, each checked as its entry says (T8).
+fn probe_patterns(client: &mut Client, app: &Application, case: &str, seen: &mut Seen) {
+    let entry = |tool: &str| {
+        ENTRIES
+            .iter()
+            .find(|entry| entry.tool == tool)
+            .map_or(NONE, |entry| entry.case_text)
+    };
+    let overview = client.answered("case_overview", json!({}));
+    let state = overview["of"]["state"].clone();
+    let filed = client.answered(
+        "propose",
+        json!({ "commands": [], "state": state, "new_pattern": marked_pattern() }),
+    );
+    seen.check(
+        "propose",
+        &format!("{case} propose a new pattern"),
+        &filed,
+        entry("propose"),
+    );
+    let review = client.answered("review", json!({ "limit": 200 }));
+    seen.check(
+        "review",
+        &format!("{case} review a new pattern"),
+        &review,
+        entry("review"),
+    );
+    // What the marked pattern asks, answered with one instance of each
+    // ball, each where the ball around it is.
+    let read = client.answered("pattern", json!({ "path": MARKED_PATTERN }));
+    let row = |ball: &Value| -> Value {
+        ball["columns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|column| json!({ "token": column["token"], "value": "a value" }))
+            .collect()
+    };
+    let balls: Vec<Value> = read["balls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|ball| {
+            let mut answer = if ball["kind"] == "many" {
+                json!({ "ball": "many", "element": ball["element"], "instances": [row(ball)] })
+            } else {
+                json!({ "ball": "optional", "element": ball["element"], "included": true })
+            };
+            if ball.get("within").is_some() {
+                answer["within"] = json!([0]);
+            }
+            answer
+        })
+        .collect();
+    let values: Vec<Value> = read["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|value| json!({ "token": value["token"], "value": "a value" }))
+        .collect();
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "usePattern", "pattern": read["text"], "goal": null,
+                           "package": null, "values": values, "balls": balls,
+                           "takeStatement": true, "language": "en" }],
+            "state": state, "preview": false
+        }),
+    );
+    let id = filed["proposal"].as_str().unwrap_or_default().to_owned();
+    assert!(
+        matches!(
+            app.core
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .accept_proposal(&id, None, None, 1_764_000_000_002.0),
+            af_api::contract::EditResult::Applied { .. }
+        ),
+        "{case}: {filed}"
+    );
+    let patterns = client.answered("patterns", json!({}));
+    seen.check(
+        "patterns",
+        &format!("{case} patterns, one used"),
+        &patterns,
+        entry("patterns"),
+    );
+    let copy = patterns["in_case"][0]["copy"].clone();
+    assert!(copy.is_string(), "{case}: {patterns}");
+    let by_copy = client.answered("pattern", json!({ "copy": copy }));
+    seen.check(
+        "pattern",
+        &format!("{case} pattern of its copy"),
+        &by_copy,
+        entry("pattern"),
+    );
+}
+
 fn probe_a_stale_proposal(client: &mut Client, app: &Application, case: &str, seen: &mut Seen) {
     let review_text = ENTRIES
         .iter()
@@ -3449,6 +3664,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
             std::fs::write(folder.join(name), bytes).unwrap_or_else(|error| panic!("{error}"));
         };
         write(sample, case.as_bytes());
+        write(MARKED_PATTERN, marked_pattern().as_bytes());
         write(&af_review::report::name_beside(sample, "json"), &review);
         for (name, text) in BROKEN {
             write(name, text.as_bytes());
@@ -3522,6 +3738,7 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         assert_eq!(client.answered("status", json!({}))["mode"], "application");
         probe_tools(&mut client, sample, "application", &mut seen);
         probe_a_stale_proposal(&mut client, &app, sample, &mut seen);
+        probe_patterns(&mut client, &app, sample, &mut seen);
         probe_the_rest(&mut client, &goal, &mut seen);
         seen.check_rest(&mut client, &format!("application {sample}"));
         drop(app);
@@ -3560,4 +3777,480 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
             );
         }
     }
+}
+
+// ===== Patterns for agents (pattern templates plan, T8; TP15, TP18) =====
+
+/// The answers of a use of `pattern-hazards.sacm.xmi`, as `pattern` read
+/// it: two hazards, with the balls under each answered per hazard by
+/// `within` (T7), each by its element in what was read: the file's G3, C3
+/// and G4, or a copy's own.
+fn hazard_balls(read: &Value) -> Value {
+    let element = |kind: &str, held: bool| {
+        read["balls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|ball| ball["kind"] == kind && ball.get("within").is_some() == held)
+            .map(|ball| ball["element"].clone())
+            .unwrap_or_else(|| panic!("no ball {kind}: {read}"))
+    };
+    let (g3, c3, g4) = (
+        element("many", false),
+        element("optional", true),
+        element("many", true),
+    );
+    json!([
+        { "ball": "many", "element": g3, "instances": [
+            [{ "token": "{hazard}", "value": "fuel starvation" }],
+            [{ "token": "{hazard}", "value": "fuel exhaustion" }]
+        ] },
+        { "ball": "optional", "element": c3, "within": [0], "included": true },
+        { "ball": "many", "element": g4, "within": [0], "instances": [
+            [{ "token": "{contribution}", "value": "Fuel pump management" }]
+        ] },
+        { "ball": "optional", "element": c3, "within": [1], "included": false },
+        { "ball": "many", "element": g4, "within": [1], "instances": [
+            [{ "token": "{contribution}", "value": "Fuel monitoring management" }],
+            [{ "token": "{contribution}", "value": "Fuel jettison management" }]
+        ] }
+    ])
+}
+
+fn hazard_values() -> Value {
+    json!([
+        { "token": "{system}", "value": "the engine system" },
+        { "token": "{software}", "value": "the fuel control software" }
+    ])
+}
+
+/// The listed entry whose path ends in `name`.
+fn listed_file<'a>(patterns: &'a Value, name: &str) -> Option<&'a Value> {
+    patterns["files"].as_array().and_then(|files| {
+        files.iter().find(|file| {
+            file["path"]
+                .as_str()
+                .is_some_and(|path| path.replace('\\', "/").ends_with(&format!("/{name}")))
+        })
+    })
+}
+
+fn text_of(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_else(|error| panic!("setup: {error}"))
+}
+
+/// The ball on the pattern's element `identifier`, as `pattern` read it.
+fn ball_on(read: &Value, identifier: &str) -> Value {
+    read["balls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|ball| ball["identifier"] == identifier)
+        .cloned()
+        .unwrap_or_else(|| panic!("no ball on {identifier}"))
+}
+
+#[test]
+fn an_agent_reads_the_pattern_files_allowed_it() {
+    let folder = scratch(
+        "patterns-on-a-file",
+        &[
+            "prechecks.sacm.xmi",
+            "pattern-hazards.sacm.xmi",
+            "pattern-use.sacm.xmi",
+        ],
+    );
+    let mut client = Client::start(&[&folder], STATELESS);
+    // With no case open, the pattern files of the allowed folders, and no
+    // case: a case file is not listed.
+    let patterns = client.answered("patterns", json!({}));
+    assert!(patterns.get("of").is_none(), "{patterns}");
+    assert_eq!(patterns["in_case"], json!([]), "{patterns}");
+    assert_eq!(patterns["more"], false, "{patterns}");
+    assert_eq!(
+        patterns["files"].as_array().map(Vec::len),
+        Some(2),
+        "{patterns}"
+    );
+    let hazards = listed_file(&patterns, "pattern-hazards.sacm.xmi")
+        .cloned()
+        .unwrap_or_else(|| panic!("no pattern-hazards: {patterns}"));
+    assert_eq!(hazards["identifier"], "software-hazard-contributions");
+    assert_eq!(hazards["version"], "1.0");
+    assert_eq!(hazards["name"], "Software contribution to system hazards");
+    assert!(hazards["intent"].is_string(), "{hazards}");
+    assert!(hazards.get("copy").is_none(), "{hazards}");
+    assert!(listed_file(&patterns, "pattern-use.sacm.xmi").is_some());
+    assert!(listed_file(&patterns, "prechecks.sacm.xmi").is_none());
+
+    // What a use asks, with the file's text, which `usePattern` carries:
+    // the balls under the solid ball say which ball holds them (T7).
+    let path = hazards["path"].clone();
+    let read = client.answered("pattern", json!({ "path": path }));
+    assert_eq!(read["path"], path);
+    assert_eq!(
+        read["text"].as_str(),
+        Some(text_of(&folder.join("pattern-hazards.sacm.xmi")).as_str())
+    );
+    assert_eq!(read["top"], "G1");
+    let g3 = ball_on(&read, "G3");
+    assert_eq!(g3["kind"], "many");
+    assert!(g3.get("within").is_none(), "{g3}");
+    assert_eq!(g3["columns"][0]["token"], "{hazard}");
+    assert_eq!(ball_on(&read, "C3")["kind"], "optional");
+    assert_eq!(ball_on(&read, "C3")["within"], "G3");
+    assert_eq!(ball_on(&read, "G4")["within"], "G3");
+    let tokens: Vec<&str> = read["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|value| value["token"].as_str())
+        .collect();
+    assert_eq!(tokens, ["{software}", "{system}"]);
+    // A case file is no pattern; a file and a copy are not both named; a
+    // file out of the allowed folders is not read, nor a copy with no case.
+    let (code, _) = client.refused(
+        "pattern",
+        json!({ "path": text(&folder.join("prechecks.sacm.xmi")) }),
+    );
+    assert_eq!(code, "AF-EDIT-094");
+    let (code, arguments) = client.refused(
+        "pattern",
+        json!({ "path": path, "copy": "pattern_hazards" }),
+    );
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-011", vec!["copy".to_owned()])
+    );
+    let elsewhere = scratch("patterns-elsewhere", &["pattern-hazards.sacm.xmi"]);
+    let (code, _) = client.refused(
+        "pattern",
+        json!({ "path": text(&elsewhere.join("pattern-hazards.sacm.xmi")) }),
+    );
+    assert_eq!(code, "AF-MCP-002");
+    let (code, _) = client.refused("pattern", json!({ "copy": "pattern_hazards" }));
+    assert_eq!(code, "AF-MCP-001");
+
+    // A case open on a file: the same files, and the case's copies, none.
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let patterns = client.answered("patterns", json!({}));
+    assert_eq!(patterns["of"]["case"], "prechecks.sacm.xmi", "{patterns}");
+    assert_eq!(patterns["in_case"], json!([]), "{patterns}");
+    assert_eq!(
+        patterns["files"].as_array().map(Vec::len),
+        Some(2),
+        "{patterns}"
+    );
+    // A use is proposed only with the application open, as any proposal.
+    let overview = client.answered("case_overview", json!({}));
+    let (code, _) = client.refused(
+        "propose",
+        json!({ "commands": [], "new_pattern": read["text"],
+                "state": overview["of"]["state"], "preview": true }),
+    );
+    assert_eq!(code, "AF-MCP-008");
+    // af-mcp writes no pattern file (TP18).
+    let mut names = listed(&folder);
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "pattern-hazards.sacm.xmi",
+            "pattern-use.sacm.xmi",
+            "prechecks.sacm.xmi"
+        ]
+    );
+    drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&elsewhere);
+}
+
+#[test]
+fn with_the_application_open_an_agent_proposes_a_use_then_another_by_its_copy() {
+    let dir = instances("patterns");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("patterns-with-application", &["pattern-hazards.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let overview = client.answered("case_overview", json!({}));
+    let state = overview["of"]["state"].clone();
+    // The files are af-mcp's to read, the application open or not.
+    let patterns = client.answered("patterns", json!({}));
+    assert_eq!(patterns["of"]["mode"], "application", "{patterns}");
+    assert_eq!(patterns["in_case"], json!([]), "{patterns}");
+    let path = listed_file(&patterns, "pattern-hazards.sacm.xmi")
+        .map(|file| file["path"].clone())
+        .unwrap_or_else(|| panic!("{patterns}"));
+    let read = client.answered("pattern", json!({ "path": path }));
+    // A use with answers per hazard (T7), as a new top-level Goal.
+    let used = json!({
+        "command": "usePattern", "pattern": read["text"], "goal": null, "package": null,
+        "values": hazard_values(), "balls": hazard_balls(&read),
+        "takeStatement": true, "language": "en"
+    });
+    let preview = client.answered(
+        "propose",
+        json!({ "commands": [used], "state": state, "preview": true }),
+    );
+    // G1, C1, A1, G2, S1; per hazard G3 and S2; C3 once; 1 + 2
+    // contributions.
+    let nodes = preview["added"]
+        .as_array()
+        .map(|added| {
+            added
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|id| !id.starts_with('X') && !id.starts_with('I'))
+                .count()
+        })
+        .unwrap_or_default();
+    assert!(nodes >= 13, "{preview}");
+    let filed = client.answered(
+        "propose",
+        json!({ "commands": [used], "state": state, "preview": false }),
+    );
+    let id = filed["proposal"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{filed}"))
+        .to_owned();
+    let outline = |app: &Application| {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .outline()
+            .map(|outline| outline.rows.len())
+            .unwrap_or_default()
+    };
+    let before = outline(&app);
+    {
+        let mut core = app
+            .core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(matches!(
+            core.accept_proposal(&id, None, None, 1_764_000_000_001.0),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    assert_eq!(outline(&app), before + 13);
+
+    // The pattern is in the case now, by its copy, which `pattern` reads
+    // and `usePattern` names.
+    let patterns = client.answered("patterns", json!({}));
+    assert_eq!(
+        patterns["in_case"].as_array().map(Vec::len),
+        Some(1),
+        "{patterns}"
+    );
+    let in_case = patterns["in_case"][0].clone();
+    assert_eq!(
+        in_case["identifier"], "software-hazard-contributions",
+        "{in_case}"
+    );
+    assert!(in_case.get("path").is_none(), "{in_case}");
+    let copy = in_case["copy"].clone();
+    assert!(copy.is_string(), "{in_case}");
+    let by_copy = client.answered("pattern", json!({ "copy": copy }));
+    assert_eq!(by_copy["copy"], copy);
+    assert!(by_copy.get("text").is_none());
+    assert_eq!(by_copy["of"]["mode"], "application");
+    // The same balls, by the copy's own elements, which a use names: the
+    // case's G3 kept its id, so the copy's G3 has another.
+    let shape = |read: &Value| -> Vec<(Value, Value)> {
+        read["balls"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|ball| (ball["kind"].clone(), ball["statement"].clone()))
+            .collect()
+    };
+    assert_eq!(shape(&by_copy), shape(&read));
+    assert_eq!(by_copy["values"], read["values"]);
+    let outer = by_copy["balls"][0]["element"].clone();
+    assert_ne!(outer, "G3", "{by_copy}");
+    assert_eq!(by_copy["balls"][2]["within"], outer, "{by_copy}");
+    let overview = client.answered("case_overview", json!({}));
+    let state = overview["of"]["state"].clone();
+    let again = |pattern: Value, copy: Value| {
+        let mut used = json!({
+            "command": "usePattern", "goal": null, "package": null,
+            "values": hazard_values(), "balls": hazard_balls(&by_copy),
+            "takeStatement": true, "language": "en"
+        });
+        if !pattern.is_null() {
+            used["pattern"] = pattern;
+        }
+        if !copy.is_null() {
+            used["copy"] = copy;
+        }
+        json!({ "commands": [used], "state": state, "preview": true })
+    };
+    let preview = client.answered("propose", again(Value::Null, copy.clone()));
+    assert!(
+        preview["added"]
+            .as_array()
+            .is_some_and(|added| added.len() >= 13),
+        "{preview}"
+    );
+    // Neither a file nor a copy, both, or an element of the case that is
+    // no copy: refused, and said.
+    for (pattern, copy) in [
+        (Value::Null, Value::Null),
+        (read["text"].clone(), copy.clone()),
+        (Value::Null, json!("G1")),
+    ] {
+        let (refused, said) = client.tool("propose", again(pattern, copy));
+        assert!(refused, "{said}");
+        assert_eq!(said["arguments"], json!(["1", "AF-EDIT-109"]), "{said}");
+        assert!(
+            said["meaning"]
+                .as_str()
+                .is_some_and(|meaning| meaning.contains("AF-EDIT-109: ")),
+            "{said}"
+        );
+    }
+    // A copy is named by its id, as an element is: one the case does not
+    // hold is not there.
+    let (code, arguments) = client.refused("propose", again(Value::Null, json!("no-such-copy")));
+    assert_eq!(
+        (code.as_str(), arguments),
+        (
+            "AF-REVIEW-029",
+            vec!["1".to_owned(), "no-such-copy".to_owned()]
+        )
+    );
+    drop(client);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one() {
+    let dir = instances("new-pattern");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("new-pattern", &["pattern-use.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let overview = client.answered("case_overview", json!({}));
+    let state = overview["of"]["state"].clone();
+    // A new pattern: its file's whole text, proposed with no commands.
+    let new_pattern = text_of(&folder.join("pattern-use.sacm.xmi"));
+    let preview = client.answered(
+        "propose",
+        json!({ "commands": [], "new_pattern": new_pattern, "state": state, "preview": true }),
+    );
+    assert_eq!(
+        preview["pattern"]["identifier"], "argument-over-each-command",
+        "{preview}"
+    );
+    assert!(preview["proposal"].is_null(), "{preview}");
+    let filed = client.answered(
+        "propose",
+        json!({ "commands": [], "new_pattern": new_pattern, "state": state, "preview": false }),
+    );
+    let id = filed["proposal"].clone();
+    assert!(id.is_string(), "{filed}");
+    let review = client.answered("review", json!({}));
+    let proposal = review["proposals"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|proposal| proposal["id"] == id)
+        .cloned()
+        .unwrap_or_else(|| panic!("{id} not in {review}"));
+    assert_eq!(
+        proposal["new_pattern"]["identifier"], "argument-over-each-command",
+        "{proposal}"
+    );
+    assert_eq!(proposal["commands"], json!([]), "{proposal}");
+    // The application holds it, the text whole, for the user to accept.
+    {
+        let core = app
+            .core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        let held = review
+            .proposals
+            .iter()
+            .find(|proposal| id == proposal.id.as_str())
+            .unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(
+            held.pattern
+                .as_ref()
+                .and_then(|pattern| pattern.version.clone()),
+            Some("1.1".to_owned())
+        );
+    }
+    // Commands are not carried beside a new pattern; nothing is built on
+    // one; and what is no pattern is refused with its meaning.
+    let set = json!({ "command": "setText", "element": "G3", "field": "Statement",
+                      "text": "Brakes stop the car.", "language": "en" });
+    let (code, arguments) = client.refused(
+        "propose",
+        json!({ "commands": [set], "new_pattern": new_pattern, "state": state }),
+    );
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-011", vec!["commands".to_owned()])
+    );
+    let (code, _) = client.refused(
+        "propose",
+        json!({ "commands": [set], "state": state, "after": id }),
+    );
+    assert_eq!(code, "AF-REVIEW-041");
+    let (refused, said) = client.tool(
+        "propose",
+        json!({ "commands": [], "state": state,
+                "new_pattern": text_of(Path::new(&format!(
+                    "{}/../../testdata/sacm/prechecks.sacm.xmi",
+                    env!("CARGO_MANIFEST_DIR")
+                ))) }),
+    );
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-EDIT-094", "{said}");
+    assert!(
+        said["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.contains("new_pattern")),
+        "{said}"
+    );
+    // af-mcp writes no pattern file (TP18): the folder holds what it did.
+    assert_eq!(listed(&folder), ["pattern-use.sacm.xmi"]);
+    drop(client);
+    drop(app);
+
+    // A pattern open in the application is edited by proposals, as a case
+    // is (TP18 (a)).
+    let dir = instances("pattern-open");
+    let app = application(&dir, "pattern-use.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let overview = client.answered("case_overview", json!({}));
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "setText", "element": "G1", "field": "Statement",
+                           "text": "Every command of {shell} is safe.", "language": "en" }],
+            "state": overview["of"]["state"], "preview": false
+        }),
+    );
+    assert_eq!(filed["changed"], json!(["G1"]), "{filed}");
+    let id = filed["proposal"].as_str().unwrap_or_default().to_owned();
+    {
+        let mut core = app
+            .core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(matches!(
+            core.accept_proposal(&id, None, None, 1_764_000_000_001.0),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    // Its own copy is no pattern used in it: a pattern is used only in a
+    // case.
+    let patterns = client.answered("patterns", json!({}));
+    assert_eq!(patterns["in_case"], json!([]), "{patterns}");
+    drop(client);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
 }

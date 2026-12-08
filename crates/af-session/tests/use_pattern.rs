@@ -28,6 +28,7 @@ fn value(token: &str, value: &str) -> PatternValue {
 fn use_on(goal: Option<&str>, commands: &[&str]) -> Command {
     Command::UsePattern {
         pattern: pattern_text(),
+        copy: None,
         goal: goal.map(str::to_owned),
         package: None,
         values: vec![value("{list}", "the shell's command table")],
@@ -388,6 +389,7 @@ fn nested_use(goal: &str) -> Command {
     let rows = |count: usize| vec![Vec::new(); count];
     Command::UsePattern {
         pattern,
+        copy: None,
         goal: Some(goal.to_owned()),
         package: None,
         values: Vec::new(),
@@ -473,4 +475,75 @@ fn a_ball_no_solid_ball_holds_is_written_as_before_t7() {
     assert!(!json.contains("within"), "{json}");
     let read: Command = serde_json::from_str(&json).expect("read");
     assert_eq!(read, command);
+}
+
+/// A use in a pattern file is refused first, whatever it names (T8): no
+/// pattern, both a text and a copy, or a copy, each is AF-EDIT-102.
+#[test]
+fn a_use_in_a_pattern_file_is_refused_before_what_it_names_is_read() {
+    let file = sacm::xmi::read(
+        pattern_text().as_bytes(),
+        &sacm::xmi::ReadOptions::default().with_mode(sacm::xmi::Mode::Strict),
+    )
+    .expect("a pattern file")
+    .document()
+    .clone();
+    let mut session = Session::new(file.clone(), 1);
+    for (pattern, copy) in [
+        (String::new(), None),
+        (pattern_text(), Some("pattern_commands".to_owned())),
+        (String::new(), Some("pattern_commands".to_owned())),
+    ] {
+        let mut command = use_on(Some("G1"), &["open_case"]);
+        if let Command::UsePattern {
+            pattern: given,
+            copy: named,
+            ..
+        } = &mut command
+        {
+            *given = pattern;
+            *named = copy;
+        }
+        assert_eq!(
+            session.run(&command, "en"),
+            Err(RunError::Refused("AF-EDIT-102"))
+        );
+    }
+    assert_eq!(*session.document(), file);
+}
+
+/// A use names its pattern by text or by copy, one of the two (T8).
+#[test]
+fn a_use_names_a_text_or_a_copy_and_not_both() {
+    let (mut session, _, _) = used();
+    let copy = pattern_packages(session.document())[0]
+        .id()
+        .as_str()
+        .to_owned();
+    for (pattern, named) in [(String::new(), None), (pattern_text(), Some(copy.clone()))] {
+        let mut command = use_on(None, &["open_case"]);
+        if let Command::UsePattern {
+            pattern: given,
+            copy: c,
+            ..
+        } = &mut command
+        {
+            *given = pattern;
+            *c = named;
+        }
+        assert_eq!(
+            session.run(&command, "en"),
+            Err(RunError::Refused("AF-EDIT-109"))
+        );
+    }
+    // By the copy alone, a second use as a new top-level Goal.
+    let mut command = use_on(None, &["open_case"]);
+    if let Command::UsePattern {
+        pattern, copy: c, ..
+    } = &mut command
+    {
+        *pattern = String::new();
+        *c = Some(copy);
+    }
+    assert!(session.run(&command, "en").is_ok());
 }

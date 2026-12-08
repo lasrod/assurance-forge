@@ -2188,7 +2188,21 @@ chain: Array<string>,
  * The undecided proposals built on it, and on them, in the order they
  * were made: what rejecting it leaves stale (AU4).
  */
-builtOnIt: Array<string>, };
+builtOnIt: Array<string>, 
+/**
+ * A new pattern proposed (TP18 b; pattern templates plan, T8): what its
+ * file says of itself. It has no changes, is never stale and is not
+ * shown on the case: accepted (`Core::accept_pattern_proposal`), it is
+ * opened as a new pattern (`Core::open_proposed_pattern`). Null for a
+ * proposal of changes.
+ */
+pattern: ProposedPattern | null, };
+
+export type ProposedPattern = { name: string | null, identifier: string | null, version: string | null, 
+/**
+ * In the interface language, as a statement is.
+ */
+intent: string | null, };
 
 export type ProposalChange = { 
 /**
