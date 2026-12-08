@@ -3250,11 +3250,15 @@ impl Core {
         let copy = checked_xmi(open.case().document()).ok().and_then(|xmi| {
             recovery::Envelope::new(name, &open.base, written_at, xmi, review).to_json()
         });
-        // One larger than is read is not kept: it would be set aside.
-        let copy = copy.filter(|copy| {
-            u64::try_from(copy.len()).is_ok_and(|length| length <= RECOVERY_BYTES_MAX)
-        });
         match copy {
+            // One larger than is read is not kept: it would be set aside.
+            Some(copy)
+                if !u64::try_from(copy.len()).is_ok_and(|length| length <= RECOVERY_BYTES_MAX) =>
+            {
+                RecoveryCopy::Refused {
+                    code: RECOVER_TOO_LARGE.to_owned(),
+                }
+            }
             Some(copy) => RecoveryCopy::Keep {
                 revision: self.revision,
                 copy,
@@ -5011,8 +5015,8 @@ const RECOVER_UNKNOWN: &str = "AF-RECOVER-002";
 const RECOVER_NOT_SACM: &str = "AF-RECOVER-003";
 /// AF-RECOVER-004: the copy could not be made.
 const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
-/// AF-RECOVER-005: the copy is larger than [`RECOVERY_BYTES_MAX`], so it is
-/// not read (SD14).
+/// AF-RECOVER-005: the copy is larger than [`RECOVERY_BYTES_MAX`]: one found
+/// is not read, and one that large is not kept (SD14).
 pub const RECOVER_TOO_LARGE: &str = "AF-RECOVER-005";
 /// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
 /// room for the largest case libSACM reads with each of its characters
@@ -5731,8 +5735,6 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// An argument of a refusal: a name, an id or a count. libSACM's English
-/// prose is left out (`None`), since the core sends codes, not sentences.
 /// The largest case file libSACM reads, in bytes (`xmi::Limits`, 32 MiB):
 /// a shell reads a case at most to this and one byte more (SD14).
 pub fn case_bytes_max() -> u64 {
@@ -5755,6 +5757,8 @@ fn too_large(length: u64) -> Refusal {
     }
 }
 
+/// An argument of a refusal: a name, an id or a count. libSACM's English
+/// prose is left out (`None`), since the core sends codes, not sentences.
 fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
     let value = match argument.value() {
         sacm::diagnostic::ArgumentValue::Count(count) => ArgumentValue::Count(*count),

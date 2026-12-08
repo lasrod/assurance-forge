@@ -385,7 +385,7 @@ fn a_copy_that_would_be_over_its_cap_is_not_kept() {
     assert_eq!(
         core.recovery_copy("case.sacm.xmi", WRITTEN_AT),
         RecoveryCopy::Refused {
-            code: "AF-RECOVER-004".to_owned()
+            code: RECOVER_TOO_LARGE.to_owned()
         }
     );
 }

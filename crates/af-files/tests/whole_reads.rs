@@ -4,11 +4,12 @@
 //! sources any other way is found here, outside their tests.
 
 /// What reads a file or a stream to its end, with no cap.
-const UNCAPPED: [&str; 4] = [
+const UNCAPPED: [&str; 5] = [
     "fs::read(",
-    "fs::read_to_string(",
-    ".read_to_end(",
-    ".read_to_string(",
+    "read_to_string(",
+    "read_to_end(",
+    "from_reader(",
+    "io::copy(",
 ];
 
 /// The shells that read files whole.
@@ -40,8 +41,12 @@ fn the_shells_read_no_file_whole_but_through_a_cap() {
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
             read += 1;
-            // A crate's tests are its own: they read what they wrote.
-            let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+            // A crate's tests are its own: they read what they wrote. A
+            // file's test module is its last item.
+            let code = text
+                .split("#[cfg(test)]\nmod tests")
+                .next()
+                .unwrap_or_default();
             for (number, line) in code.lines().enumerate() {
                 let line = line.trim_start();
                 if line.starts_with("//") {

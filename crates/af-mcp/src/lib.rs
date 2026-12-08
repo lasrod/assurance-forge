@@ -738,9 +738,12 @@ impl Server {
         // as resolved then: a link or junction put on the way since leads
         // nowhere outside (MF3), and a report changed since it was read is
         // not written over (MF7).
+        // One that cannot be read now, or is larger than is read (SD14),
+        // is not what was read: it is not written over either.
         let beside = self.report_at(&report)?;
-        if read_report(&beside, &report)?.ok().flatten() != seen {
-            return Err(Refusal::new(codes::REPORT_CHANGED, vec![name]));
+        match read_report(&beside, &report)? {
+            Ok(found) if found == seen => {}
+            _ => return Err(Refusal::new(codes::REPORT_CHANGED, vec![name])),
         }
         // At the path checked: a link put there since is replaced, not
         // followed.

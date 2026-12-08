@@ -1951,8 +1951,8 @@ pub enum RecoveryCopy {
     #[serde(rename_all = "camelCase")]
     Remove { revision: u32 },
     /// No copy was made. `code` is `AF-RECOVER-001` when nothing is open, or
-    /// `AF-RECOVER-004` when the document could not be written, or the copy
-    /// would be larger than is read (SD14).
+    /// `AF-RECOVER-004` when the document could not be written, or
+    /// `AF-RECOVER-005` when the copy would be larger than is read (SD14).
     Refused { code: String },
 }
 

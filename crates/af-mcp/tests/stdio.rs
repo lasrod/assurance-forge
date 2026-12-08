@@ -1250,6 +1250,24 @@ fn a_report_over_its_cap_refuses_the_case_unread() {
 }
 
 #[test]
+fn a_report_put_beside_the_case_over_its_cap_is_not_written_over() {
+    // MF7 with SD14: a report too large to read, put there after the case
+    // was opened with none, is not what was read, so save_review refuses.
+    let folder = scratch("report-grown", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], LEGACY);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let report = folder.join("prechecks.review.json");
+    let length = af_review::report::BYTES_MAX + 1;
+    sized(&report, length);
+    assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-010");
+    assert_eq!(
+        std::fs::metadata(&report).map(|found| found.len()).ok(),
+        Some(length)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn a_pattern_over_its_cap_is_not_read() {
     // SD14: a pattern file larger than 4 MiB, padded after its last tag
     // with what XML allows there, is no pattern af-mcp reads; one at the

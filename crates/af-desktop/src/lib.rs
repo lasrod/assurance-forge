@@ -183,8 +183,6 @@ fn file_name(path: &Path) -> String {
     )
 }
 
-/// What tells one content of a file from another: a hash of its bytes. It is
-/// compared only within one run of the application.
 /// The largest list the application keeps of its own (the recent files,
 /// the pattern library's folders) that it reads back (SD14): one larger was
 /// not written by it, and is read as no list.
@@ -205,6 +203,8 @@ fn read_case(path: &Path) -> std::io::Result<Capped> {
     af_files::read_capped(path, af_api::case_bytes_max())
 }
 
+/// What tells one content of a file from another: a hash of its bytes. It is
+/// compared only within one run of the application.
 fn digest(bytes: &[u8]) -> u64 {
     let mut hasher = DefaultHasher::new();
     bytes.hash(&mut hasher);
