@@ -3,8 +3,9 @@ name: Security
 # The security checks of docs/security/owasp.md: what the dependencies hold,
 # what the history holds, what the code does, and how the project is run.
 # Each job is a gate but Scorecard and the SBOM, which report. None needs a
-# secret, and none builds or installs the interface. The fuzz targets run
-# weekly and by hand only, never on a change (SD12).
+# secret, and none builds or installs the interface. Fuzzing runs weekly
+# and by hand only, never on a change (SD12): a change only builds the fuzz
+# targets and runs each over its seeds.
 #
 # Third-party tools are installed by taiki-e/install-action, which checks
 # each download's SHA-256 against its own manifest; gitleaks, which it does
