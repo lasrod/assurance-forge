@@ -639,8 +639,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     void core.close();
   }, [core, clear, opening]);
 
-  // In development and the browser tests, `?sample=<file>` opens a sample case.
+  // In development and the browser tests, `?sample=<file>` opens a sample
+  // case; a production build has no samples, and no such switch (GP15).
   useEffect(() => {
+    if (!import.meta.env.DEV && import.meta.env.MODE !== 'e2e') return;
     const sample = new URLSearchParams(location.search).get('sample');
     if (!core || !sample) return;
     const request = begin(sample);

@@ -3,6 +3,38 @@ import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
+// The interface renders no HTML from data and runs no code made from text
+// (owasp.md V1, threat model PG1, GP15, #902): a case's text is drawn on a
+// canvas or put in by React as text. In the browser, which has no CSP yet
+// (SD16), these rules are the line that holds it. An exception is named in
+// place, with an `eslint-disable-next-line` and its reason.
+const htmlSinks = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'createContextualFragment', 'setHTMLUnsafe', 'parseHTMLUnsafe'];
+const noHtmlOrEval = {
+  'no-eval': 'error',
+  // A string given to setTimeout or setInterval, or execScript, is code.
+  'no-implied-eval': 'error',
+  'no-new-func': 'error',
+  'no-restricted-properties': [
+    'error',
+    ...htmlSinks.map((property) => ({ property, message: `${property} renders HTML from text: build the elements, or let React put the text in (GP15).` })),
+  ],
+  'no-restricted-syntax': [
+    'error',
+    {
+      selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+      message: 'dangerouslySetInnerHTML renders HTML from text: let React put the text in (GP15).',
+    },
+    {
+      selector: "JSXAttribute[name.name='srcDoc']",
+      message: 'srcDoc renders HTML from text (GP15).',
+    },
+    {
+      selector: "MemberExpression[object.name='document'][property.name=/^write(ln)?$/], MemberExpression[object.property.name='document'][property.name=/^write(ln)?$/]",
+      message: 'document.write renders HTML from text (GP15).',
+    },
+  ],
+};
+
 export default tseslint.config(
   { ignores: ['dist', 'dist-e2e', 'src/wasm', 'src/wasm-export', 'test-results', 'playwright-report', '.vite', 'coverage'] },
   {
@@ -11,5 +43,9 @@ export default tseslint.config(
     languageOptions: { ecmaVersion: 2022, globals: globals.browser },
     plugins: { 'react-hooks': reactHooks },
     rules: { ...reactHooks.configs.recommended.rules },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: noHtmlOrEval,
   },
 );

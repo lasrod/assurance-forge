@@ -5,9 +5,9 @@
 // only a page can do: downloads, the recent files, the agents' stand-in.
 
 import { fakeAgents } from './fakeAgents';
-import { createWebAgents, type AgentReplied } from './webAgents';
+import { createWebAgents, type AgentReplied, type WebAgents } from './webAgents';
 import { reviewName } from '../reviewFile';
-import { OPEN_CANCELLED, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type SaveResult } from './Core';
+import { OPEN_CANCELLED, type AgentsLink, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
@@ -220,13 +220,22 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     answer: worker('answerAgent'),
     tell: worker('tellAgents'),
   };
-  const fake = testing?.get('agents') === 'fake';
-  const web = fake ? null : createWebAgents({ port: Number(testing?.get('agentsPort') ?? 0) || undefined, worker: agentsWorker });
+  // The mode is a constant of the build: in any other build than the
+  // tests' the stand-in, and its code, are left out of the bundle (GP15,
+  // `scripts/check-dist.mjs`).
+  let web: WebAgents | null = null;
+  let agents: AgentsLink;
+  if (import.meta.env.MODE === 'e2e' && testing?.get('agents') === 'fake') {
+    agents = fakeAgents(agentsWorker);
+  } else {
+    web = createWebAgents({ port: Number(testing?.get('agentsPort') ?? 0) || undefined, worker: agentsWorker });
+    agents = web;
+  }
   const calls = forwarded((method, args) => {
     if (OPENS.has(method)) opens += 1;
     const answer = link.call(method, args);
     // A case opened or closed: the questions about the last went with it (DL6).
-    if (web && (OPENS.has(method) || method === 'close')) void answer.finally(() => web.caseChanged()).catch(() => undefined);
+    if (web && (OPENS.has(method) || method === 'close')) void answer.finally(() => web?.caseChanged()).catch(() => undefined);
     return answer;
   });
   const recent = createWebRecent(calls.open);
@@ -280,7 +289,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       return { result: 'saved', revision: 0, name: file.name };
     },
     closeGuard: null,
-    agents: web ?? fakeAgents(agentsWorker),
+    agents,
     dispose: () => {
       web?.dispose();
       link.dispose();
