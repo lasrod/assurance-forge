@@ -346,6 +346,13 @@ instance: ElementInstance | null,
  */
 participantRefusal: string | null, 
 /**
+ * Why nothing of it is edited: `AF-EDIT-103`, a node of a pattern's
+ * copy in the case (TP14), shown read only, whose every other refusal
+ * is that code too and which is not reviewed (`sccg` null). Null for
+ * any other node.
+ */
+editRefusal: string | null, 
+/**
  * A `SupportedBy` line leaves the node: with `undeveloped`, the mark
  * is out of date.
  */
@@ -390,8 +397,9 @@ termContextRefusal: string | null,
 termContexts: Array<TermContextOf>, 
 /**
  * Its SCCG element role and the review profile it chooses (milestone
- * 3, step 5; SG3, SG5); null for a node with no role, and for a
- * confidence Claim shown as an ACP's description.
+ * 3, step 5; SG3, SG5); null for a node with no role, for a
+ * confidence Claim shown as an ACP's description, and for a node of a
+ * pattern's copy, which is read only (TP14).
  */
 sccg: ElementSccg | null, 
 /**

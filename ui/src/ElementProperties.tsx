@@ -8,6 +8,8 @@
 // (EV10 of the evidence plan; W45, W46). A Goal's support marks are one
 // choice, and a node's public mark a checkbox (UT7, UT8 of the UI text
 // plan); an away element reads as a citation of the element it repeats (R3).
+// A node of a pattern's copy in the case reads as the pattern has it, read
+// only (TP14): nothing there edits, files, proposes or asks for a review.
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
@@ -307,7 +309,8 @@ function TermsSection({
     setAdded(null);
   }, [addedContext]);
   const refusal = details.termContextRefusal;
-  const offered = !details.acpDescription && refusal !== 'AF-EDIT-001';
+  // Not on a leaf, nor on a node of a pattern's copy, read only (TP14).
+  const offered = !details.acpDescription && refusal !== 'AF-EDIT-001' && details.editRefusal === null;
   const add = (term: GlossaryTerm) => {
     const node = details.id;
     void onAdd(term.id).then((outcome) => {
@@ -819,6 +822,9 @@ function ElementSection({
   // module's, changed by renaming the module (W69); its texts are its own.
   const reference = details.reference;
   const instance = details.instance;
+  // A node of a pattern's copy (TP14): its texts and marks shown as values,
+  // nothing offered that edits, files, proposes or asks for a review.
+  const readOnly = details.editRefusal !== null;
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
@@ -973,8 +979,8 @@ function ElementSection({
   // Public (UT8, R2): set and cleared as from the node's menu (W67). The
   // first public mark of a module narrows it, the last shares it again
   // (MX16): said at the checkbox and in the status line (UT3).
-  const publicOffer = away === null ? publicOffered(details, marks.modules) : null;
-  const supportRow = supportShown(details);
+  const publicOffer = away === null && !readOnly ? publicOffered(details, marks.modules) : null;
+  const supportRow = !readOnly && supportShown(details);
   const publicRow = publicOffer !== null;
   useLayoutEffect(() => {
     if (!focusInMark.current) return;
@@ -1051,23 +1057,26 @@ function ElementSection({
               </div>
             </>
           )}
-          {away ? (
+          {away || readOnly ? (
             <>
-              {/* A citation: what it repeats, and where that is edited (MX14). */}
+              {/* A citation: what it repeats, and where that is edited (MX14).
+                  A node of a pattern's copy: what the pattern says. */}
               <div className="af-text-property">
                 <span className="af-text-label">{t('propertyId')}</span>
                 <p className="af-text-value" data-mono="" data-testid="element-identifier">
                   {details.identifier}
                 </p>
               </div>
-              <div className="af-text-property" data-testid="element-away">
-                <span className="af-text-label">{t('propertyModule')}</span>
-                <p className="af-text-value">
-                  <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
-                    {t('awayEditIn', { module: away.module })}
-                  </ReferenceLink>
-                </p>
-              </div>
+              {away && (
+                <div className="af-text-property" data-testid="element-away">
+                  <span className="af-text-label">{t('propertyModule')}</span>
+                  <p className="af-text-value">
+                    <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
+                      {t('awayEditIn', { module: away.module })}
+                    </ReferenceLink>
+                  </p>
+                </div>
+              )}
               {details.name && (
                 <div className="af-text-property">
                   <span className="af-text-label">{t('propertyName')}</span>
@@ -1155,8 +1164,14 @@ function ElementSection({
               <p className="af-text-value">{t(details.multiplicity === 'many' ? 'multiplicityMany' : 'multiplicityOptional')}</p>
             </div>
           )}
-          {/* In a case the label is only removed (W65). */}
-          {labelShown(details) === 'edit' && (
+          {/* In a case the label is only removed (W65); in a pattern's copy it is read. */}
+          {readOnly && details.multiplicity === 'many' && details.multiplicityLabel && (
+            <div className="af-text-property" data-testid="element-multiplicity-label-read">
+              <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
+              <p className="af-text-value">{details.multiplicityLabel}</p>
+            </div>
+          )}
+          {!readOnly && labelShown(details) === 'edit' && (
             <TextProperty
               label={t('propertyMultiplicityLabel')}
               value={details.multiplicityLabel ?? ''}
@@ -1167,7 +1182,7 @@ function ElementSection({
               data-testid="element-multiplicity-label"
             />
           )}
-          {labelShown(details) === 'remove' && (
+          {!readOnly && labelShown(details) === 'remove' && (
             <div className="af-text-property" data-testid="element-multiplicity-label-case">
               <span className="af-text-label">{t('propertyMultiplicityLabel')}</span>
               <p className="af-text-value">
@@ -1260,9 +1275,9 @@ function ElementSection({
           )}
         </div>
       </Section>
-      {evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
+      {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
-      <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />
+      {!readOnly && <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />}
     </div>
   );
 }

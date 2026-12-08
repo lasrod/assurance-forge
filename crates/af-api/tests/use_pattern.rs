@@ -653,3 +653,112 @@ fn module_files(core: &mut Core) -> Vec<String> {
         _ => panic!("an SVG export"),
     }
 }
+
+/// #876: a node of the copy shown, selected, reads from the pattern's view,
+/// read only: its texts and marks, every edit refused with AF-EDIT-103,
+/// and no review; a line of it reads too. Nothing of it is changed.
+#[test]
+fn a_node_of_the_copy_reads_its_properties_read_only() {
+    let (mut core, goal) = drawn_case();
+    let revision = core.revision();
+    assert!(matches!(
+        core.use_pattern(
+            &testdata("pattern-use.sacm.xmi"),
+            &ask(Some(&goal)),
+            revision
+        ),
+        EditResult::Applied { .. }
+    ));
+    // The case's own Goal: editable, and reviewed.
+    let own = core.element(&goal).expect("the case's G1");
+    assert_eq!(own.edit_refusal, None);
+    assert!(own.sccg.is_some());
+    let copy = core
+        .packages()
+        .into_iter()
+        .find(|package| package.pattern && package.opens)
+        .expect("the copy's row");
+    assert!(core.show_package(Some(&copy.id)));
+    let shown = core.diagram().expect("drawn").diagram;
+    // Every node of the pattern's diagram is read, read only.
+    let read: Vec<_> = shown
+        .nodes
+        .iter()
+        .map(|node| {
+            core.element(&node.id)
+                .unwrap_or_else(|| panic!("{} is read", node.id))
+        })
+        .collect();
+    for details in &read {
+        let read_only = Some("AF-EDIT-103");
+        assert_eq!(details.edit_refusal.as_deref(), read_only, "{}", details.id);
+        for refusal in [
+            &details.undeveloped_refusal,
+            &details.uninstantiated_refusal,
+            &details.supported_by_contract_refusal,
+            &details.public_refusal,
+            &details.multiplicity_label_refusal,
+            &details.participant_refusal,
+            &details.term_context_refusal,
+        ] {
+            assert_eq!(refusal.as_deref(), read_only, "{}", details.id);
+        }
+        assert!(details.sccg.is_none(), "{} is not reviewed", details.id);
+        assert!(details.public_narrowing.is_none() && details.public_widening.is_none());
+    }
+    // G2 as the pattern draws it: its statement with its token, its ball,
+    // label and participant text.
+    let g2 = read
+        .iter()
+        .find(|details| details.identifier == "G2")
+        .expect("the copy's G2");
+    assert_eq!(g2.kind, af_api::contract::NodeKind::Goal);
+    assert_eq!(
+        g2.statement.as_deref(),
+        Some("{command} checks its arguments and acts only on the open case.")
+    );
+    assert!(g2.uninstantiated);
+    assert_eq!(g2.multiplicity, Some(MultiplicityKind::Many));
+    assert_eq!(
+        g2.multiplicity_label.as_deref(),
+        Some("one per command (99)")
+    );
+    assert_eq!(
+        g2.participant.as_deref(),
+        Some("The claim made once for each command C1 lists.")
+    );
+    // A line of the copy reads as one of the pattern's.
+    let line = shown.edges.first().expect("a line");
+    let relationship = core
+        .relationship(&line.relationship)
+        .expect("the copy's line is read");
+    assert!(
+        relationship
+            .target
+            .is_some_and(|end| end.identifier.is_some())
+    );
+    // No edit sent for it is made: the case's view does not draw the copy,
+    // so each names no node of the case (AF-EDIT-011), and nothing changes.
+    let at = core.revision();
+    for (field, text) in [
+        (TextField::Identifier, "G9"),
+        (TextField::Name, "Renamed"),
+        (TextField::Statement, "Changed"),
+    ] {
+        let made = core.set_text(&g2.id, field, text);
+        assert!(
+            matches!(made, EditResult::Refused { ref code } if code == "AF-EDIT-011"),
+            "{field:?}: {made:?}"
+        );
+    }
+    let made = core.set_undeveloped(&g2.id, true, at);
+    assert!(
+        matches!(made, EditResult::Refused { ref code } if code == "AF-EDIT-011"),
+        "{made:?}"
+    );
+    assert_eq!(core.revision(), at);
+    assert_eq!(
+        core.element(&g2.id).expect("G2 again").statement,
+        g2.statement
+    );
+}

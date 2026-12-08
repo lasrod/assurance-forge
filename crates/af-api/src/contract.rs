@@ -453,6 +453,11 @@ pub struct ElementDetails {
     /// `AF-EDIT-090` in a case, which is not a pattern file; `AF-EDIT-011`
     /// for an ACP's description, which is no node.
     pub participant_refusal: Option<String>,
+    /// Why nothing of it is edited: `AF-EDIT-103`, a node of a pattern's
+    /// copy in the case (TP14), shown read only, whose every other refusal
+    /// is that code too and which is not reviewed (`sccg` null). Null for
+    /// any other node.
+    pub edit_refusal: Option<String>,
     /// A `SupportedBy` line leaves the node: with `undeveloped`, the mark
     /// is out of date.
     pub supported: bool,
@@ -480,8 +485,9 @@ pub struct ElementDetails {
     /// Its term contexts (T4), in the order of its lines.
     pub term_contexts: Vec<TermContextOf>,
     /// Its SCCG element role and the review profile it chooses (milestone
-    /// 3, step 5; SG3, SG5); null for a node with no role, and for a
-    /// confidence Claim shown as an ACP's description.
+    /// 3, step 5; SG3, SG5); null for a node with no role, for a
+    /// confidence Claim shown as an ACP's description, and for a node of a
+    /// pattern's copy, which is read only (TP14).
     pub sccg: Option<ElementSccg>,
     /// An away goal, assumption, justification, solution or context (R19,
     /// R25): the element it repeats and the module it names. Its identifier, name, statement and
