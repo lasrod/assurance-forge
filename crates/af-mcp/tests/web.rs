@@ -187,7 +187,12 @@ fn upgrade(port: u16, origin: Option<&str>, host: &str, path: &str) -> String {
 
 /// A page dialled in, its WebSocket open, nothing said yet.
 fn dial(port: u16) -> WebSocket<TcpStream> {
-    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
+    try_dial(port).unwrap_or_else(|error| panic!("dial: {error}"))
+}
+
+/// A page dialling in: its WebSocket, or why it was not opened.
+fn try_dial(port: u16) -> Result<WebSocket<TcpStream>, String> {
+    let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|error| error.to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let request = tungstenite::http::Request::builder()
         .uri(format!("ws://127.0.0.1:{port}/"))
@@ -200,8 +205,8 @@ fn dial(port: u16) -> WebSocket<TcpStream> {
         .body(())
         .unwrap_or_else(|error| panic!("{error}"));
     tungstenite::client(request, stream)
-        .unwrap_or_else(|error| panic!("dial: {error}"))
-        .0
+        .map(|(socket, _)| socket)
+        .map_err(|error| error.to_string())
 }
 
 fn read(socket: &mut WebSocket<TcpStream>) -> Option<Value> {
@@ -757,11 +762,19 @@ fn four_handshakes_are_held_at_once_and_a_fifth_closed_unread() {
             "handshake {index} was closed"
         );
     }
-    // Each held is shut at its handshake's end, and a page dials in again.
+    // Each held is shut at its handshake's end, and a page dials in again
+    // once their threads have let them go (a moment after each is shut).
     for stream in &mut held {
         assert!(closed_within(stream, Duration::from_secs(8)));
     }
-    let mut page = dial(port);
+    let started = std::time::Instant::now();
+    let mut page = loop {
+        match try_dial(port) {
+            Ok(page) => break page,
+            Err(error) if started.elapsed() > Duration::from_secs(5) => panic!("dial: {error}"),
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    };
     assert_eq!(pair(&mut page, READ, None), Paired::Welcome);
 }
 
