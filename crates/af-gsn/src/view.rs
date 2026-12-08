@@ -1457,13 +1457,20 @@ impl ModuleNames {
     }
 
     /// The names among which `module` is identified: its pattern
-    /// package's, or else the case's.
+    /// package's, or else the case's. Anything else is in the scope of the
+    /// pattern package among its containers that holds a module, if any.
     fn scope(&self, module: SacmElement<'_>) -> &Scope {
-        match self.scope_of.get(module.id().as_str()) {
+        let found = match self.scope_of.get(module.id().as_str()) {
             Some(held) => self.scopes.get(held),
-            None => self.scopes.get(&None),
-        }
-        .unwrap_or(&self.none)
+            None => {
+                let held = std::iter::once(module)
+                    .chain(module.ancestors())
+                    .map(|holder| Some(holder.id().as_str().to_owned()))
+                    .find(|held| self.scopes.contains_key(held));
+                self.scopes.get(&held.flatten())
+            }
+        };
+        found.unwrap_or(&self.none)
     }
 
     /// The module identifier of `module` (MX5): its name when no other

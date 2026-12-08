@@ -336,11 +336,14 @@ fn a_removal_of_a_copy_the_list_made_names_that_copy_made_again() {
     assert_eq!(*again.document(), *since.document());
 }
 
-/// A use recorded before it gave its copy (#881) is still made again, and
-/// a later command naming one of its instances is given it.
+/// A use recorded before it gave its copy (#881), made again where its
+/// Goal has a statement since, gives as many ids as it recorded, one fewer
+/// made and the copy: paired, each id would stand for the next one's
+/// element. It is not paired, so a later command naming one of them is
+/// not made again on the wrong element.
 #[test]
-fn a_use_recorded_without_its_copy_is_still_made_again() {
-    let (mut session, _, before) = used();
+fn a_use_recorded_without_its_copy_is_not_paired_out_of_step() {
+    let (mut session, goal, before) = used();
     let instance = view(session.document(), "en")
         .nodes
         .iter()
@@ -363,9 +366,34 @@ fn a_use_recorded_without_its_copy_is_still_made_again() {
         .expect("set")
         .expect("a change");
     let mut steps = session.steps();
+    let given = steps[0].created.len();
     steps[0].created.pop();
-    let again = Session::replayed(before, 1, &steps, "en").expect("made again");
-    assert_eq!(*again.document(), *session.document());
+
+    let mut since = Session::new(before, 1);
+    since
+        .run(
+            &Command::SetText {
+                element: goal,
+                field: af_gsn::commands::TextField::Statement,
+                text: "The shell is safe.".to_owned(),
+                language: "en".to_owned(),
+            },
+            "en",
+        )
+        .expect("set")
+        .expect("a change");
+    let record = Session::new(since.document().clone(), 2)
+        .run(&steps[0].command, "en")
+        .expect("used")
+        .expect("a change");
+    assert_eq!(record.given.len(), given - 1, "setup: as many as recorded");
+    assert!(matches!(
+        Session::replayed(since.document().clone(), 2, &steps, "en"),
+        Err(af_session::Replayed {
+            index: 0,
+            error: None
+        })
+    ));
 }
 
 /// W82 (T5): the copy is removed whole, as one undo step made again from

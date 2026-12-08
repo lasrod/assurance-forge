@@ -757,21 +757,31 @@ impl ChangeRecord {
     /// The ids of this record that the ids `step` gives stand for, in
     /// order: [`ChangeRecord::given`], or for a step recorded before a
     /// placeholder was given by the Goal that takes it, the ids it created,
-    /// which it then gave; or for a use of a pattern recorded before it
-    /// gave its copy (#881), all it gives but the copy. `None` when none is
-    /// as many.
+    /// which it then gave. `None` when neither is as many.
     pub fn pairing(&self, step: &[String]) -> Option<&[String]> {
         if self.given.len() == step.len() {
             Some(&self.given)
         } else if self.created.len() == step.len() {
             Some(&self.created)
-        } else if matches!(self.command, Command::UsePattern { .. })
-            && self.given.len() == step.len() + 1
-        {
-            Some(&self.given[..step.len()])
         } else {
             None
         }
+    }
+
+    /// Whether `step`, the ids a use of a pattern gave when it was
+    /// recorded, cannot be paired with this record of it made again in
+    /// `document` (#881): its last id, which stands for the copy as this
+    /// record's last does, names in `document` what is no pattern package.
+    /// A use recorded before it gave its copy, which made one element more
+    /// then than now (a statement its Goal has since), is as many, and
+    /// would pair each id with the next one's element.
+    pub fn misses_copy(&self, document: &Document, step: &[String]) -> bool {
+        matches!(self.command, Command::UsePattern { .. })
+            && step.last().is_some_and(|last| {
+                document.get(last).is_some()
+                    && af_terms::scope::pattern_package_id(document, last).as_deref()
+                        != Some(last.as_str())
+            })
     }
 }
 
@@ -1205,7 +1215,10 @@ impl Session {
                 error: Some(error),
             })?;
             let created = match &record {
-                Some(record) => record.pairing(&step.created).map(<[String]>::to_vec),
+                Some(record) => record
+                    .pairing(&step.created)
+                    .filter(|_| !record.misses_copy(session.document(), &step.created))
+                    .map(<[String]>::to_vec),
                 None => step.created.is_empty().then(Vec::new),
             };
             records.push(record);
