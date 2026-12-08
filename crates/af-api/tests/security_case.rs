@@ -1,0 +1,271 @@
+//! The security assurance case (SR14, SD21 of `docs/roadmap/security-1-0.md`)
+//! at `docs/assurance/security-1-0.sacm`: it is what its generator
+//! (`examples/common/security_case.rs`) makes; it opens with no problem but
+//! those it reports on purpose, SCCG's pre-checks among the checks; and
+//! every Solution's location names an artifact that is in the repository.
+
+#[path = "../examples/common/security_case.rs"]
+mod security_case;
+
+use std::path::{Path, PathBuf};
+
+use af_api::Core;
+use af_api::contract::{OpenResult, ProblemSource, WriteResult};
+use af_layout::Style;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn committed() -> String {
+    let path = root().join(security_case::PATH);
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+fn opened(xmi: &str) -> Core {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    match core.open(xmi.as_bytes()) {
+        OpenResult::Opened { .. } => core,
+        OpenResult::Refused(refusal) => panic!("the security case is refused: {refusal:?}"),
+    }
+}
+
+#[test]
+fn the_security_case_is_what_its_generator_makes() {
+    let made = security_case::make(None).unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        committed() == made,
+        "{} is not what its generator makes: run `cargo run -p af-api --example security_case`",
+        security_case::PATH
+    );
+    // Opened by the strict read and written again, it is the same file.
+    let mut core = opened(&made);
+    match core.write() {
+        WriteResult::Written { xmi, .. } => assert!(xmi == made, "written again, it changed"),
+        WriteResult::Refused { code } => panic!("not written again: {code}"),
+    }
+}
+
+/// SCCG's pre-check that a piece of evidence names a source that changes
+/// (EV.8), with nothing that fixes its state. Until the release checkpoint
+/// pins every Solution to the release commit (G1.8.4, SR15), the evidence
+/// is not fixed, and EV.8 says so wherever its words find a source that
+/// changes: the case reports it on purpose. Pinned, it is gone.
+const STATE_FIXED: &str = "check-evidence-state-fixed";
+
+/// Each problem as its source, its code and the node it is about.
+fn listed(core: &mut Core) -> Vec<(ProblemSource, String, String)> {
+    core.problems()
+        .expect("open")
+        .problems
+        .into_iter()
+        .map(|problem| {
+            let node = problem
+                .elements
+                .first()
+                .and_then(|element| element.identifier.clone())
+                .unwrap_or_default();
+            (problem.source, problem.code, node)
+        })
+        .collect()
+}
+
+#[test]
+fn the_security_case_opens_with_no_problem_but_those_it_reports_on_purpose() {
+    // Undeveloped claims and challenges are no problem in the list: they
+    // are what GSN v3 has them for. SCCG's pre-checks are among the
+    // checks: only EV.8, until the case is pinned.
+    let mut core = opened(&committed());
+    let others: Vec<_> = listed(&mut core)
+        .into_iter()
+        .filter(|(source, code, _)| !(*source == ProblemSource::Guidelines && code == STATE_FIXED))
+        .collect();
+    assert!(others.is_empty(), "{others:#?}");
+    // Pinned as at the release, every pre-check finds nothing.
+    let pinned = security_case::make(Some(PIN)).unwrap_or_else(|error| panic!("{error}"));
+    let problems = listed(&mut opened(&pinned));
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// A release, as the release checkpoint pins the case to one.
+const PIN: security_case::Pin<'static> = security_case::Pin {
+    commit: "0123456789abcdef0123456789abcdef01234567",
+    date: "2027-02-09",
+};
+
+#[test]
+fn every_evidence_location_in_the_security_case_names_what_is_in_the_repository() {
+    let core = opened(&committed());
+    let evidence = core.evidence().expect("open");
+    let counts = security_case::counts();
+    assert_eq!(evidence.rows.len(), counts.solutions);
+    let mut wrong = Vec::new();
+    for row in &evidence.rows {
+        let identifier = &row.identifier;
+        let [location] = row.locations.as_slice() else {
+            wrong.push(format!("{identifier}: {} locations", row.locations.len()));
+            continue;
+        };
+        if let Err(why) = names_what_is_there(&location.text) {
+            wrong.push(format!("{identifier}: {}: {why}", location.text));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whether `location`, `path#name`, names what is in the repository: the
+/// file, from the repository's root, and the name in it: a test's function
+/// in a Rust file, a function in a Python script, a job's id in a
+/// workflow, a table in a TOML file, a heading's anchor in a Markdown
+/// page, or in a script of the interface, a test's title or a rule's name
+/// as its anchor, or a function's name.
+fn names_what_is_there(location: &str) -> Result<(), String> {
+    let Some((path, name)) = location.split_once('#') else {
+        return Err("names no part of the file (SCCG EV.4)".to_owned());
+    };
+    if path.is_empty() || path.starts_with('/') || path.contains('\\') || path.contains("..") {
+        return Err("not a path from the repository's root".to_owned());
+    }
+    let file = root().join(path);
+    let text = std::fs::read_to_string(&file).map_err(|error| format!("{path}: {error}"))?;
+    let found = match Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+    {
+        Some("rs") => is_test(&text, name),
+        Some("py") => text.contains(&format!("def {name}(")),
+        Some("yml" | "yaml") => job_ids(&text).any(|id| id == name),
+        Some("toml") => text.lines().any(|line| line.trim() == format!("[{name}]")),
+        Some("md") => headings(&text).any(|heading| anchor(heading) == name),
+        Some("ts" | "js" | "mjs") => {
+            text.contains(&format!("function {name}("))
+                || literals(&text).any(|literal| anchor(literal) == name)
+        }
+        _ => return Err("a name in a file of this kind cannot be checked".to_owned()),
+    };
+    if found {
+        Ok(())
+    } else {
+        Err(format!("no {name} in {path}"))
+    }
+}
+
+/// Whether `text`, Rust, has a function `name` marked as a test: the
+/// attributes just above it hold `#[test]`.
+fn is_test(text: &str, name: &str) -> bool {
+    let lines: Vec<&str> = text.lines().collect();
+    let signature = format!("fn {name}(");
+    lines.iter().enumerate().any(|(at, line)| {
+        line.trim_start().starts_with(&signature)
+            && lines[..at]
+                .iter()
+                .rev()
+                .map(|line| line.trim())
+                .take_while(|line| line.starts_with("#[") || line.starts_with("///"))
+                .any(|line| line == "#[test]")
+    })
+}
+
+/// The string literals of a script, each on one line: what is between a
+/// quote and the next of the same kind not escaped.
+fn literals(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().flat_map(|line| {
+        let mut found = Vec::new();
+        let mut open: Option<(char, usize)> = None;
+        let mut escaped = false;
+        for (at, c) in line.char_indices() {
+            match open {
+                Some((quote, from)) => {
+                    if escaped {
+                        escaped = false;
+                    } else if c == '\\' {
+                        escaped = true;
+                    } else if c == quote {
+                        found.push(&line[from..at]);
+                        open = None;
+                    }
+                }
+                None if matches!(c, '\'' | '"' | '`') => open = Some((c, at + c.len_utf8())),
+                None => {}
+            }
+        }
+        found
+    })
+}
+
+/// The ids of the jobs of a GitHub workflow: the keys indented two spaces
+/// under `jobs:`.
+fn job_ids(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .skip_while(|line| line.trim_end() != "jobs:")
+        .skip(1)
+        .take_while(|line| line.is_empty() || line.starts_with(' ') || line.starts_with('#'))
+        .filter_map(|line| {
+            let key = line.strip_prefix("  ")?.strip_suffix(':')?;
+            (!key.starts_with([' ', '#'])).then_some(key)
+        })
+}
+
+/// The headings of a Markdown page, outside its fenced code.
+fn headings(text: &str) -> impl Iterator<Item = &str> {
+    let mut fenced = false;
+    text.lines().filter_map(move |line| {
+        if line.starts_with("```") {
+            fenced = !fenced;
+            return None;
+        }
+        if fenced {
+            return None;
+        }
+        let heading = line.trim_start_matches('#');
+        (heading.len() < line.len() && heading.starts_with(' ')).then(|| heading.trim())
+    })
+}
+
+/// The anchor MkDocs gives a heading (Python-Markdown's `slugify`): word
+/// characters, spaces and hyphens kept, lower case, each run of spaces and
+/// hyphens one hyphen.
+fn anchor(heading: &str) -> String {
+    let kept: String = heading
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == '_' || *c == '-' || c.is_whitespace())
+        .collect::<String>()
+        .trim()
+        .to_lowercase();
+    let mut anchor = String::new();
+    for c in kept.chars() {
+        if c == '-' || c.is_whitespace() {
+            if !anchor.ends_with('-') {
+                anchor.push('-');
+            }
+        } else {
+            anchor.push(c);
+        }
+    }
+    anchor
+}
+
+#[test]
+fn the_anchor_is_mkdocs() {
+    assert_eq!(anchor("#712's ten threats"), "712s-ten-threats");
+    assert_eq!(
+        anchor("NIST SSDF (SP 800-218), by practice"),
+        "nist-ssdf-sp-800-218-by-practice"
+    );
+    assert_eq!(anchor("After 1.0"), "after-10");
+}
+
+#[test]
+fn pinned_each_solution_cites_the_release() {
+    let pin = PIN;
+    let made = security_case::make(Some(pin)).unwrap_or_else(|error| panic!("{error}"));
+    let core = opened(&made);
+    let evidence = core.evidence().expect("open");
+    for row in &evidence.rows {
+        let [artifact] = row.artifacts.as_slice() else {
+            panic!("{:?}: {} artifacts", row.identifier, row.artifacts.len());
+        };
+        assert_eq!(artifact.version.as_deref(), Some(pin.commit));
+        assert_eq!(artifact.date.as_deref(), Some(pin.date));
+    }
+}

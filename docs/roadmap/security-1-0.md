@@ -416,11 +416,46 @@ step ends with `owasp.md` brought up to date.
       *Checked:* `mkdocs build --strict`; followed once on a Windows
       account that has never run the application, from download to
       checksum to an agent's grant to removing what it kept.
-- [ ] **SR14. The security assurance case** (item 9, SD21), at
+- [x] **SR14. The security assurance case** (item 9, SD21), at
       `docs/assurance/security-1-0.sacm`. *Checked:*
       opened in Assurance Forge with no problem but those it reports on
       purpose (undeveloped claims, challenges); every evidence node
       locates an artifact at the release commit; SCCG's pre-checks run.
+      **Built** on 9 December 2026: 195 nodes, made by the core's own
+      commands (a new case, adds, texts, undeveloped marks, challenges and
+      evidence locations) from the argument written as data in
+      `crates/af-api/examples/common/security_case.rs`, and written by the
+      checked write (`cargo run -p af-api --example security_case`). G1
+      and G1.1 to G1.8 are #712's; under them 52 claims, 11 strategies, 97
+      Solutions, 12 contexts, 3 assumptions and a justification. The
+      strategies follow the threat model's boundaries (B1 to B11) and the
+      verification report's index (A1 to A21). 9 claims are undeveloped,
+      each a gap the threat model or the ASVS page lists as open (GP7,
+      GP8, GP10, GP19, SR6, SR12, SR13, SR15) or one this case found
+      (nothing checks that no crate makes an outbound connection); 10
+      counter-claims challenge what is not met or is accepted (GP13, GP14,
+      LK3, DE2, ASVS's not-yet rows and #920, the threat model's own
+      authority, no independent assessment, no AI evaluation, unsigned
+      binaries, an agent misled by a case's text), each supported by where
+      it is recorded. Each Solution's location is `path#name` from the
+      repository's root: a test's function, a workflow's job, a TOML
+      table, a Python function, a heading's anchor, or a browser test's
+      title or a lint rule as its anchor. `crates/af-api/tests/security_case.rs`
+      holds that the file is what the generator makes, and is written
+      again unchanged after a strict read; that its problem list holds
+      nothing but SCCG's EV.8 (the evidence's state not fixed), and once
+      pinned nothing at all; and that every location names a file that
+      exists and the name in it, a Rust function marked `#[test]`. Seen
+      failing with a Solution pointed at a missing file, at a function
+      that is not in its file, at one that is not a test, at a browser
+      test's title and a heading that are not there, and with the
+      generator changed and the file not made again. Undeveloped claims
+      and challenges are no problem in the list: GSN v3 has them for what
+      is not yet shown.
+      **Left, at the release checkpoint (SR15):** the case made again with
+      `--pin <commit> <date>`, which gives each Solution an artifact whose
+      version is the release commit and whose date the release's (SD17),
+      and a person's review and acceptance (G1.8.5).
 - [ ] **SR15. The release checkpoint** (items 10 and 11): a full nightly
       run on the release candidate, the agent and ZAP steps passing; every
       exception and open finding read again (SD7), the HTTPS deployment's
