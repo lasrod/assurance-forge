@@ -69,11 +69,14 @@ async function checking(page: Page) {
 
 /** What the page is given to pick a row itself: see {@link pickingWhenChecked}. */
 interface Picking {
-  pickWhenChecked(tree: Element, id: string): Promise<void>;
+  pickWhenChecked(id: string): Promise<void>;
+  /** The calls of the first lane sent since `from` of them were. */
+  firstSince(from: number): string[];
+  firstSent(): number;
 }
 
 /**
- * Gives the page what picks the row `id` of the navigator `tree`, as a click
+ * Gives the page what picks the row `id` of the Argument Navigator, as a click
  * does, as soon as the first check of revision 2 is sent, and resolves once
  * it is the one selected. A test that must see the details shown before the
  * row's come looks in the page too: the core is held only SLOW, and in
@@ -91,16 +94,20 @@ async function pickingWhenChecked(page: Page) {
         await frame();
       }
     };
-    (window as unknown as Picking).pickWhenChecked = async (tree, id) => {
+    const first = () => (window.__assuranceForgeSent ?? []).filter((call) => call.lane === 'first').map((call) => call.method);
+    const picking = window as unknown as Picking;
+    picking.firstSent = () => first().length;
+    picking.firstSince = (from) => first().slice(from);
+    picking.pickWhenChecked = async (id) => {
       await until('the first check of revision 2', () => window.__assuranceForge?.revision === 2 && (window.__assuranceForgeSent ?? []).some((call) => call.lane === 'second' && call.method === 'problems'));
-      // As a click does: the focus leaves the field for the row.
-      const picked = tree.querySelector<HTMLElement>(`[role=treeitem][data-value="${id}"]`)!;
+      // The row as the page has it now; as a click does, the focus leaves the field for it.
+      const picked = document.querySelector<HTMLElement>(`[role=tree][aria-label="Argument Navigator"] [role=treeitem][data-value="${id}"]`);
+      if (!picked) throw new Error(`no row ${id} in the Argument Navigator`);
       picked.focus();
       picked.click();
       await until(`${id} selected`, () => window.__assuranceForge?.selected === id);
     };
   }, 20 * SLOW);
-  return (await page.getByRole('tree', { name: 'Argument Navigator' }).elementHandle())!;
 }
 
 /** Types `name` into Element Properties' name at once, and applies it. */
@@ -140,31 +147,34 @@ test('a name typed at once after a node is picked on the diagram goes to that no
 
 test('until the details of the node picked are shown, the panel showing the node before it is read-only and its undeveloped mark cannot be changed', async ({ page }) => {
   await secondSelected(page);
-  const tree = await pickingWhenChecked(page);
-  const meanwhile = page.evaluate(async (tree) => {
-    await (window as unknown as Picking).pickWhenChecked(tree, 'cl_sub_1');
+  await pickingWhenChecked(page);
+  const meanwhile = page.evaluate(async () => {
+    const picking = window as unknown as Picking;
+    await picking.pickWhenChecked('cl_sub_1');
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     const field = (id: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-testid="${id}"]`)!;
     const support = document.querySelector('[data-testid="element-support"]')!;
-    const radio = (name: string) => Array.from(support.querySelectorAll('label')).find((label) => label.textContent?.trim() === name)?.control as HTMLInputElement | undefined;
+    const radio = (value: string) => support.querySelector<HTMLInputElement>(`input[type=radio][value="${value}"]`);
     const shown = {
       identifier: field('element-identifier').value,
       busy: document.querySelector('[data-testid="element-properties"]')!.getAttribute('aria-busy'),
       editable: ['element-identifier', 'element-name', 'element-statement'].filter((id) => !field(id).readOnly && !field(id).disabled),
-      undeveloped: radio('Undeveloped')?.checked ?? null,
+      undeveloped: radio('undeveloped')?.checked ?? null,
     };
-    radio('None')!.click();
+    const before = picking.firstSent();
+    radio('none')!.click();
     await frame();
     await frame();
-    return { ...shown, undevelopedAfterNone: radio('Undeveloped')?.checked ?? null };
-  }, tree);
+    // Nothing sent for the click: the mark is not changed in the core either.
+    return { ...shown, undevelopedAfterNone: radio('undeveloped')?.checked ?? null, sentForNone: picking.firstSince(before) };
+  });
   // Handled now, so that a failure before it is awaited is not unhandled; awaited below.
   meanwhile.catch(() => undefined);
   await renameFirst(page);
   const properties = page.getByTestId('element-properties');
   // cl_sub_2's details, still shown: nothing in them can be changed. Its
   // stale undeveloped mark, which None would clear: the click does nothing.
-  expect(await meanwhile).toEqual({ identifier: 'cl_sub_2', busy: 'true', editable: [], undeveloped: true, undevelopedAfterNone: true });
+  expect(await meanwhile).toEqual({ identifier: 'cl_sub_2', busy: 'true', editable: [], undeveloped: true, undevelopedAfterNone: true, sentForNone: [] });
   // Once cl_sub_1's details come, they are shown and can be changed.
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_1', { timeout: 20 * SLOW });
   await expect(properties).not.toHaveAttribute('aria-busy');
@@ -222,17 +232,19 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   });
   // The page itself picks G2 as the first check is sent, and tries to file
   // while G3's details are still shown.
-  const tree = await pickingWhenChecked(page);
-  const meanwhile = page.evaluate(async (tree) => {
-    await (window as unknown as Picking).pickWhenChecked(tree, 'G2');
+  await pickingWhenChecked(page);
+  const meanwhile = page.evaluate(async () => {
+    const picking = window as unknown as Picking;
+    await picking.pickWhenChecked('G2');
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     const button = document.querySelector<HTMLElement>('[data-testid="guideline-file"]')!;
     const shown = { text: button.textContent, unavailable: button.getAttribute('aria-disabled') };
+    const before = picking.firstSent();
     button.click();
     await frame();
     await frame();
-    return { ...shown, dialogs: document.querySelectorAll('[role=dialog]').length };
-  }, tree);
+    return { ...shown, dialogs: document.querySelectorAll('[role=dialog]').length, sentForFile: picking.firstSince(before) };
+  });
   // Handled now, so that a failure before it is awaited is not unhandled; awaited below.
   meanwhile.catch(() => undefined);
   // A change, so the checks of revision 2 hold the core.
@@ -245,6 +257,7 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   expect(seen.text).toMatch(/G3$/);
   expect(seen.unavailable).toBe('true');
   expect(seen.dialogs).toBe(0);
+  expect(seen.sentForFile).toEqual([]);
   // G2's come: it is filed on G2.
   await expect(file).toHaveText(/G2$/, { timeout: 20 * SLOW });
   await expect(dialog).toHaveCount(0);
