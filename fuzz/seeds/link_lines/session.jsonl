@@ -1,0 +1,16 @@
+{"token":"0000000000000000000000000000000000000000000000000000000000000000"}
+{"tool":"status","arguments":{},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":0.0}
+{"tool":"case_overview","arguments":{},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":1.0}
+{"tool":"element","arguments":{"id":"G1"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":2.0}
+{"tool":"argument_tree","arguments":{"depth":6,"limit":200},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":3.0}
+{"tool":"problems","arguments":{"source":["sacm","gsn"]},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":4.0}
+{"tool":"guidelines","arguments":{"ids":["CL.1"]},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":5.0}
+{"tool":"review_packet","arguments":{"node":"G2"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":6.0}
+{"tool":"file_finding","arguments":{"guidelines":["CL.1"],"packet":"{\"node\":\"G2\",\"sccg_version\":\"0.11.0\",\"state\":\"fuzz-instance.1\"}","pass":"wording","problem":"Vague.","repair":"Say which hazard."},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":7.0}
+{"tool":"mark_nothing_found","arguments":{"packet":"{\"node\":\"G2\",\"sccg_version\":\"0.11.0\",\"state\":\"fuzz-instance.1\"}","pass":"structure"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":8.0}
+{"tool":"cite_finding","arguments":{"finding":"F1","packet":"{\"node\":\"G2\",\"sccg_version\":\"0.11.0\",\"state\":\"fuzz-instance.1\"}","pass":"wording"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":9.0}
+{"tool":"review","arguments":{},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":10.0}
+{"tool":"patterns","arguments":{},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":11.0}
+{"tool":"review_request","arguments":{},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":12.0}
+{"tool":"outcome","arguments":{"request":"A1"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":13.0}
+{"tool":"propose","arguments":{"commands":[{"command":"setText","element":"G1","field":"Statement","language":"en","text":"The brake is safe enough."},{"command":"remove","element":"Sn1"}],"state":"fuzz-instance.1"},"client":"fuzz","title":"Fuzz","session":"fuzz-session","at":14.0}

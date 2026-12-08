@@ -1,0 +1,68 @@
+{
+  "format": "assurance-forge-review",
+  "version": 5,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "brake.sacm.xmi",
+    "digest": "sha256:c7a5436039882e08f364576c0ee933be210dfbf7345e609936ce58d1026bfb2e"
+  },
+  "savedAt": 2.0,
+  "reviewers": [],
+  "findings": [
+    {
+      "id": "F1",
+      "node": "G2",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Vague.",
+      "repair": "Say which hazard.",
+      "reviewer": null,
+      "filedAt": 1.0,
+      "editedAt": null,
+      "sccgVersion": "0.11.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G2",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Loss of braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "open"
+      },
+      "client": "fuzz"
+    }
+  ],
+  "marks": [
+    {
+      "node": "G2",
+      "pass": "structure",
+      "by": null,
+      "at": 1.0,
+      "sccgVersion": "0.11.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G2",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Loss of braking is mitigated."
+          }
+        ]
+      },
+      "client": "fuzz"
+    }
+  ],
+  "proposals": [],
+  "requests": [],
+  "next": {
+    "finding": 2,
+    "proposal": 1,
+    "request": 1
+  }
+}

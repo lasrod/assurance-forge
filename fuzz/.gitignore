@@ -1,0 +1,7 @@
+target/
+corpus/
+artifacts/
+coverage/
+# Copied from the workspace's before a build, so the versions fuzzed are those
+# that ship (seed.sh and the Security workflow's fuzz job do it).
+Cargo.lock

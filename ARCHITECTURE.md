@@ -1012,6 +1012,7 @@ page was a placeholder.
 | Dependencies (RustSec, osv.dev, licences, sources), secrets in the history, CodeQL on Rust and TypeScript, the desktop's CSP and capabilities, an SBOM, OpenSSF Scorecard | `.github/workflows/security.yml`, with `deny.toml`, `osv-scanner.toml`, `.gitleaksignore`; what it is for is [the OWASP plan](docs/security/owasp.md) | CI, every change and weekly; Scorecard on `main` |
 | The Claude Desktop bundle and the Claude Code plugin: made around the af-mcp the tests built, checked against the MCP Bundle schema and Claude Code's plugin reference, and launched as their manifests say ([distribution](#distribution), DI9) | `cargo xtask distribution`, `cargo test -p xtask`, `crates/af-mcp/tests/distribution.rs` | CI, Linux and Windows |
 | The capability file: ids unique and well formed, an available row citing a test that exists, a planned row none, and the JSON the one the TOML makes | `cargo xtask capabilities --check` (`crates/xtask`), and `cargo test -p xtask` | CI, on a change to `docs/`, `crates/`, `ui/e2e/`, `ui/src/` or the tool (the **Capabilities** job) |
+| The readers of untrusted input fuzzed under AddressSanitizer, ten minutes each: a case file as a shell opens it (libSACM's strict read, the layout's shaper, the problem list, the checked write), a review report, a recovery copy, af-mcp's tool arguments and af-link's lines, each answered on a case (SR9, SD12) | `fuzz/`, `cargo-fuzz` targets outside the workspace on a dated nightly; `cargo test` there runs the seeds through each | CI, the **Security** workflow's weekly run on Linux and by hand; never on a change |
 | Layout geometry on the gallery fixtures: overlaps, lines through nodes, text outside its shape, crossings, size, time | `cargo run --release -p af-layout --example gallery` | locally; its invariants are also layout tests in CI |
 | All of the above against the real application, with screenshots and a report | `pnpm --dir ui verify` | locally |
 | All of the above each night, a real agent reviewing a node over af-mcp, and an OWASP ZAP baseline of the web build; an issue on a failure | `scripts/nightly/run.ps1`, [the nightly run](docs/testing/nightly.md) | the maintainer's machine, a scheduled task at 02:00; never a self-hosted runner |
@@ -1220,6 +1221,7 @@ working state kept outside the file.
 | `crates/` | The Rust workspace |
 | `ui/` | The interface |
 | `distribution/` | The sources of the Claude Code plugin (`claude-code/`) and the Claude Desktop bundle's manifest with its schema (`mcpb/`), which `cargo xtask distribution` makes into files ([distribution](#distribution)) |
+| `fuzz/` | The fuzz targets (`cargo-fuzz`, SR9): a workspace of its own on a dated nightly toolchain, with their seeds and dictionaries |
 | `scripts/nightly/` | The nightly run on the maintainer's machine ([docs/testing/nightly.md](docs/testing/nightly.md)) |
 | `docs/` | The documentation site: roadmap, standards notes, reference; `docs/af/`, the website's files (X6), made by `ui/website/files.mjs` |
 | `testdata/sacm/` | Sample SACM files |

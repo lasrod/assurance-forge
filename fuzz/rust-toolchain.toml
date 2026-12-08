@@ -1,0 +1,6 @@
+# cargo-fuzz needs a nightly toolchain (-Zsanitizer); the workspace stays on
+# stable, with Rust 1.85 its minimum (SD12 of docs/roadmap/security-1-0.md).
+# Pinned to a dated nightly so a run can be made again; the Security
+# workflow's fuzz job installs the same one.
+[toolchain]
+channel = "nightly-2026-11-25"
