@@ -26,6 +26,7 @@ import {
   answerKey,
   askOf,
   ballsInside,
+  carriedOver,
   columnsOf,
   emptyAnswers,
   filled,
@@ -446,10 +447,8 @@ function Ball({
           aria-invalid={read.kind === 'bad' || undefined}
           onChange={(event) => {
             const value = event.target.value;
-            change((now) => ({
-              ...now,
-              lists: { ...now.lists, [key]: value },
-            }));
+            // A line whose text alone changed keeps the answers inside it.
+            change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, now.lists[key] ?? '', value));
           }}
           data-testid={`use-pattern-list-${ball.identifier}`}
         />

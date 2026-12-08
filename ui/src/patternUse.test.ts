@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from './core/Core';
-import { answerKey, askOf, askedBalls, emptyAnswers, filled, firstMissing, readList, tokensOf } from './patternUse';
+import { answerKey, askOf, askedBalls, carriedOver, emptyAnswers, filled, firstMissing, readList, tokensOf } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -40,7 +40,7 @@ describe('a solid ball’s list (TP11)', () => {
     expect(readList('open_case\n\n  save_case \r\n', ['{command}'])).toEqual({
       kind: 'rows',
       rows: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]],
-      keys: ['open_case', 'save_case'],
+      keys: ['1:open_case', '1:save_case'],
       labels: ['open_case', 'save_case'],
     });
   });
@@ -49,7 +49,7 @@ describe('a solid ball’s list (TP11)', () => {
     expect(readList('a\tb', ['{c}'])).toEqual({
       kind: 'rows',
       rows: [[{ token: '{c}', value: 'a\tb' }]],
-      keys: ['a\tb'],
+      keys: ['1:a\tb'],
       labels: ['a\tb'],
     });
   });
@@ -67,7 +67,7 @@ describe('a solid ball’s list (TP11)', () => {
           { token: '{f}', value: 'write' },
         ],
       ],
-      keys: ['open\tread', 'save\twrite'],
+      keys: ['1:open\tread', '1:save\twrite'],
       labels: ['open, read', 'save, write'],
     });
     expect(readList('open\tread\n\nsave', ['{c}', '{f}'])).toEqual({
@@ -181,14 +181,14 @@ describe('a ball under a ball (T7)', () => {
       ['G4', [1], ['save_case']],
     ]);
     expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['open_case'] });
-    answers.lists[answerKey('C2', ['open_case'])] = 'path traversal\nforged id';
-    answers.lists[answerKey('Sn1', ['open_case'])] = 'refusal tests';
-    answers.hollow[answerKey('G4', ['open_case'])] = 'include';
+    answers.lists[answerKey('C2', ['1:open_case'])] = 'path traversal\nforged id';
+    answers.lists[answerKey('Sn1', ['1:open_case'])] = 'refusal tests';
+    answers.hollow[answerKey('G4', ['1:open_case'])] = 'include';
     expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['save_case'] });
-    answers.lists[answerKey('C2', ['save_case'])] = 'overwrite';
-    answers.lists[answerKey('Sn1', ['save_case'])] = 'a\nb\nc';
+    answers.lists[answerKey('C2', ['1:save_case'])] = 'overwrite';
+    answers.lists[answerKey('Sn1', ['1:save_case'])] = 'a\nb\nc';
     expect(firstMissing(nested, answers)).toEqual({ kind: 'hollow', identifier: 'G4', instance: ['save_case'] });
-    answers.hollow[answerKey('G4', ['save_case'])] = 'leave';
+    answers.hollow[answerKey('G4', ['1:save_case'])] = 'leave';
     expect(firstMissing(nested, answers)).toBeNull();
     expect(askOf(nested, answers, 'g1')?.balls).toEqual([
       { ball: 'many', element: 'G2', within: [], instances: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]] },
@@ -204,7 +204,7 @@ describe('a ball under a ball (T7)', () => {
   it('keeps each instance’s answers with its line when lines move, and asks a new line afresh', () => {
     const answers = emptyAnswers(nested);
     answers.lists.G2 = 'open_case\nsave_case';
-    answers.lists[answerKey('C2', ['save_case'])] = 'overwrite';
+    answers.lists[answerKey('C2', ['1:save_case'])] = 'overwrite';
     // A line added above: save_case is now the third, and keeps its threat.
     answers.lists.G2 = 'new_case\nopen_case\nsave_case';
     const asked = askedBalls(nested, answers).filter((each) => each.ball.element === 'C2');
@@ -222,11 +222,45 @@ describe('a ball under a ball (T7)', () => {
       .filter((each) => each.ball.element === 'C2')
       .map((each) => each.key);
     expect(new Set(keys).size).toBe(2);
+    // Each section and Apply's reason say which of the two.
+    expect(askedBalls(nested, answers).filter((each) => each.ball.element === 'C2').map((each) => each.instance)).toEqual([['open_case'], ['open_case (2)']]);
+    expect(firstMissing(nested, { ...answers, lists: { ...answers.lists, [keys[0]!]: 'x', [answerKey('Sn1', ['1:open_case'])]: 'y' }, hollow: { [answerKey('G4', ['1:open_case'])]: 'leave' } })).toEqual({
+      kind: 'list',
+      identifier: 'C2',
+      instance: ['open_case (2)'],
+    });
     const twoColumns: PatternForm = { ...nested, balls: [{ ...nested.balls[0]!, parameters: [{ token: '{a}', definition: null }, { token: '{b}', definition: null }] }, ...nested.balls.slice(1)] };
     const bad = emptyAnswers(twoColumns);
     bad.lists.G2 = 'one';
     expect(askedBalls(twoColumns, bad).map((each) => each.ball.element)).toEqual(['G2']);
     expect(firstMissing(twoColumns, bad)).toEqual({ kind: 'line', identifier: 'G2', line: 1, instance: [] });
+  });
+
+  it('gives no two scopes one key, a line holding what a key joins with included', () => {
+    // Three levels: a ball under C2 under G2.
+    const deep = (scope: string[]) => answerKey('X', scope);
+    expect(deep(['2:a', '1:2'])).not.toBe(deep(['1:a', '2:2']));
+    expect(deep(['1:a,b'])).not.toBe(deep(['1:a', 'b']));
+  });
+
+  it('carries an instance’s answers over when its line’s text alone changes', () => {
+    const answers = emptyAnswers(nested);
+    answers.lists.G2 = 'opn_case\nsave_case';
+    answers.lists[answerKey('C2', ['1:opn_case'])] = 'path traversal';
+    answers.hollow[answerKey('G4', ['1:opn_case'])] = 'include';
+    answers.lists[answerKey('C2', ['1:save_case'])] = 'overwrite';
+    const g2 = nested.balls[0]!;
+    // The typo mended: open_case keeps what opn_case had.
+    const mended = carriedOver(nested, { ...answers, lists: { ...answers.lists, G2: 'open_case\nsave_case' } }, g2, [], 'opn_case\nsave_case', 'open_case\nsave_case');
+    expect(mended.lists[answerKey('C2', ['1:open_case'])]).toBe('path traversal');
+    expect(mended.hollow[answerKey('G4', ['1:open_case'])]).toBe('include');
+    expect(mended.lists[answerKey('C2', ['1:opn_case'])]).toBeUndefined();
+    expect(mended.lists[answerKey('C2', ['1:save_case'])]).toBe('overwrite');
+    // Two lines swapped: each keeps its own, by its text.
+    const swapped = carriedOver(nested, answers, g2, [], 'opn_case\nsave_case', 'save_case\nopn_case');
+    expect(swapped).toBe(answers);
+    // A line added: nothing moves.
+    expect(carriedOver(nested, answers, g2, [], 'opn_case\nsave_case', 'new\nopn_case\nsave_case')).toBe(answers);
   });
 });
 

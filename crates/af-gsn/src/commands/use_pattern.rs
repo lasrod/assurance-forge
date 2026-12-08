@@ -263,23 +263,39 @@ fn answer<'b>(
 /// around it, none where a hollow ball is not included. `None` when a ball
 /// of `chain` is not answered for an instance it is asked for.
 fn paths(shape: &Shape, balls: &[BallAnswer], chain: &[usize]) -> Option<Vec<Path>> {
-    let mut paths: Vec<Path> = vec![Vec::new()];
+    Some(
+        marked_paths(shape, balls, chain)?
+            .into_iter()
+            .filter_map(|(path, built)| built.then_some(path))
+            .collect(),
+    )
+}
+
+/// As [`paths`], with each instance marked built or not: an instance under a
+/// hollow ball left out is kept, not built, so that an answer given there is
+/// told from one for an instance the pattern does not have. A use recorded
+/// before T7 answered every ball once, those under a hollow ball left out
+/// included. Nothing under a solid ball is kept there.
+fn marked_paths(shape: &Shape, balls: &[BallAnswer], chain: &[usize]) -> Option<Vec<(Path, bool)>> {
+    let mut paths: Vec<(Path, bool)> = vec![(Vec::new(), true)];
     for ball in chain {
         let mut next = Vec::new();
-        for path in paths {
+        for (path, built) in paths {
+            if !built {
+                if shape.balls[*ball].1 == MultiplicityKind::Optional {
+                    next.push((path, false));
+                }
+                continue;
+            }
             match answer(shape, balls, *ball, &path)? {
                 BallAnswer::Many { instances, .. } => {
                     for row in 0..instances.len() {
                         let mut deeper = path.clone();
                         deeper.push(row);
-                        next.push(deeper);
+                        next.push((deeper, true));
                     }
                 }
-                BallAnswer::Optional { included, .. } => {
-                    if *included {
-                        next.push(path);
-                    }
-                }
+                BallAnswer::Optional { included, .. } => next.push((path, *included)),
             }
         }
         paths = next;
@@ -780,7 +796,9 @@ fn replaced_all(text: &MultiLangString, values: &HashMap<&str, &str>) -> Option<
 /// Why `request` cannot be built from `shape`: the answers it gives must be
 /// exactly those the form asks, each value given (AF-EDIT-101). A ball is
 /// asked once per instance of the solid balls around it, and only where the
-/// hollow balls around it are included (T7).
+/// hollow balls around it are included (T7). Under a hollow ball left out,
+/// an answer is not asked but is taken, well formed, and nothing is built
+/// from it: T4 asked every ball once, so a use it recorded answers them.
 fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
     let given = |value: &str| !value.trim().is_empty();
     let once: Vec<&str> = shape
@@ -806,16 +824,19 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
     let mut asked = 0;
     for (index, (element, kind, _)) in shape.balls.iter().enumerate() {
         let columns = shape.columns(index);
-        let Some(within) = paths(shape, request.balls, shape.around(index)) else {
+        let Some(within) = marked_paths(shape, request.balls, shape.around(index)) else {
             return Some(Refusal::PatternAnswers);
         };
-        for path in within {
-            asked += 1;
+        for (path, built) in within {
             let answers: Vec<&BallAnswer> = request
                 .balls
                 .iter()
                 .filter(|answer| answer.element() == element && answer.within() == path)
                 .collect();
+            if !built && answers.is_empty() {
+                continue;
+            }
+            asked += 1;
             let fits = match (kind, answers.as_slice()) {
                 (MultiplicityKind::Optional, [BallAnswer::Optional { .. }]) => true,
                 (MultiplicityKind::Many, [BallAnswer::Many { instances, .. }]) => {
@@ -838,7 +859,7 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
         }
     }
     // Nothing the pattern does not ask: an answer for a ball it does not
-    // have, or for an instance it does not ask about.
+    // have, or for an instance it does not have.
     (request.balls.len() != asked).then_some(Refusal::PatternAnswers)
 }
 

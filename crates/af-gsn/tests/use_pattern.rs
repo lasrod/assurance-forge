@@ -1501,3 +1501,105 @@ fn refusal_of<T: std::fmt::Debug>(result: Result<T, AddError>) -> &'static str {
         other => panic!("not refused: {other:?}"),
     }
 }
+
+/// The 99-command pattern with G2's ball hollow, not solid: C2, Sn1 and
+/// G4's balls are then inside a hollow ball, which T4 already built.
+fn g2_hollow() -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-file.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let many = r#"<taggedValue xmi:id="tv_G2_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>"#;
+    assert!(text.contains(many), "setup");
+    let label = r#"<taggedValue xmi:id="tv_G2_label"><key><value content="assuranceForge.gsn.multiplicity.label" /></key><content><value content="ic_G2_label" /></content></taggedValue>"#;
+    assert!(text.contains(label), "setup");
+    strict(
+        text.replace(many, &many.replace(r#""many""#, r#""optional""#))
+            .replace(label, "")
+            .as_bytes(),
+    )
+}
+
+#[test]
+fn balls_inside_a_hollow_ball_are_asked_only_where_it_is_included() {
+    let pattern = g2_hollow();
+    let form = pattern_form(&pattern, "en").expect("a form");
+    let within: Vec<(&str, Option<&str>)> = form
+        .balls
+        .iter()
+        .map(|ball| (ball.element.as_str(), ball.within.as_deref()))
+        .collect();
+    assert_eq!(
+        within,
+        [
+            ("G2", None),
+            ("C2", Some("G2")),
+            ("Sn1", Some("G2")),
+            ("G4", Some("G2"))
+        ]
+    );
+    let values = vec![("{command}".to_owned(), "open_case".to_owned())];
+    let g2 = |included: bool| BallAnswer::Optional {
+        element: "G2".to_owned(),
+        within: Vec::new(),
+        included,
+    };
+    let inner = [
+        BallAnswer::Many {
+            element: "C2".to_owned(),
+            within: Vec::new(),
+            instances: vec![Vec::new(); 2],
+        },
+        BallAnswer::Many {
+            element: "Sn1".to_owned(),
+            within: Vec::new(),
+            instances: vec![Vec::new()],
+        },
+        BallAnswer::Optional {
+            element: "G4".to_owned(),
+            within: Vec::new(),
+            included: true,
+        },
+    ];
+    let nodes = |balls: &[BallAnswer]| -> Result<usize, Refusal> {
+        let (mut document, goal) = case();
+        let before = document.clone();
+        match used(
+            &mut document,
+            &request(&pattern, Some(&goal), &values, balls),
+        ) {
+            Ok(_) => Ok(view(&round_trip(&document), "en").nodes.len()),
+            Err(AddError::Refused(refusal)) => {
+                assert_eq!(document, before);
+                Err(refusal)
+            }
+            Err(other) => panic!("{other:?}"),
+        }
+    };
+    // Included: the balls inside are asked, and built.
+    let mut included = vec![g2(true)];
+    included.extend(inner.iter().cloned());
+    // G1, S1, C1, G2, 2 × C2, G3, G4, Sn1.
+    assert_eq!(nodes(&included), Ok(9));
+    assert_eq!(nodes(&[g2(true)]), Err(Refusal::PatternAnswers));
+    // Left out: nothing inside is asked, and nothing below G1 is built (S1
+    // has no Goal under it).
+    assert_eq!(nodes(&[g2(false)]), Ok(1));
+    // A use recorded by T4 answered every ball once: taken, and nothing is
+    // built from what is left out.
+    let mut recorded = vec![g2(false)];
+    recorded.extend(inner.iter().cloned());
+    assert_eq!(nodes(&recorded), Ok(1));
+    // Answered twice there, or not as its ball is, is refused all the same.
+    let mut twice = recorded.clone();
+    twice.push(inner[0].clone());
+    assert_eq!(nodes(&twice), Err(Refusal::PatternAnswers));
+    let mut wrong = vec![g2(false)];
+    wrong.push(BallAnswer::Optional {
+        element: "C2".to_owned(),
+        within: Vec::new(),
+        included: true,
+    });
+    assert_eq!(nodes(&wrong), Err(Refusal::PatternAnswers));
+}

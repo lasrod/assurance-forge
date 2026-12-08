@@ -514,12 +514,16 @@ checked in the running application, and adds its mapping rows and codes.
       holds every use of it (TP11). Still one batch and one undo step,
       every identifier unique, the answers exactly those asked
       (AF-EDIT-101). `propose` takes `within` on `usePattern`'s balls, left
-      out when empty, so a use recorded before reads and writes the same.
+      out when empty, so a use recorded before reads and writes the same,
+      and an answer T4 recorded for a ball under a hollow ball left out is
+      taken, nothing built from it.
       The dialog (proposed with T7): after a solid ball's list, a section
       for each of its lines, headed by the ball's identifier and the
       line's values, holds the questions of the balls inside it; the
       answers there are kept with the line, so they follow it when lines
-      are added or moved; Apply's reason names the instance
+      are added or moved, and are carried over when a line's text alone
+      changes; the same line twice is numbered; Apply's reason names the
+      instance
       ("List the instances of C2 for open_case"). The fixtures are
       `pattern-file.sacm.xmi`, the 99-command pattern, used with a list of
       commands (each with its threats, tests and files claim), and

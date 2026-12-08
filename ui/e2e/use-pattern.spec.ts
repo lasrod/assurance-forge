@@ -407,6 +407,13 @@ test('A ball under a ball is asked per line of the outer list, previewed and app
   await expect(open.getByTestId('use-pattern-list-C2')).toHaveValue('path traversal\nforged case id');
   await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
   await expect(picture).toHaveAttribute('data-nodes', '16');
+  // A line's text changed in place keeps its answers too.
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_cases\nsave_case');
+  const renamed = dialog(page).getByRole('group', { name: 'G2 open_cases', exact: true });
+  await expect(renamed.getByTestId('use-pattern-list-C2')).toHaveValue('path traversal\nforged case id');
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
+  await expect(open.getByTestId('use-pattern-list-C2')).toHaveValue('path traversal\nforged case id');
+  await expect(picture).toHaveAttribute('data-nodes', '16');
 
   await apply.click();
   await expect(dialog(page)).toBeHidden();

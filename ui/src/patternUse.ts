@@ -54,16 +54,14 @@ export function emptyAnswers(form: PatternForm): PatternAnswers {
  */
 export type ListRead = { kind: 'rows'; rows: PatternValue[][]; keys: string[]; labels: string[] } | { kind: 'bad'; line: number };
 
-/** Between the parts of an answer's key: a character no line holds. */
-const KEY_SEPARATOR = String.fromCharCode(0x1f);
-
 /**
  * The key of a ball's answer: the element it is on, and, for a ball inside
  * a solid ball's branch, the key of each outer instance it is asked for,
- * outermost first. A ball no solid ball holds is keyed by its element alone.
+ * outermost first, written as a JSON array so that no two scopes share one.
+ * A ball no solid ball holds is keyed by its element alone.
  */
 export function answerKey(element: string, scope: readonly string[]): string {
-  return [element, ...scope].join(KEY_SEPARATOR);
+  return scope.length === 0 ? element : JSON.stringify([element, ...scope]);
 }
 
 /**
@@ -93,13 +91,14 @@ export function readList(text: string, columns: readonly string[]): ListRead {
         value: (cells[column] ?? '').trim(),
       })),
     );
-    // The same line twice is two instances, told apart by their order.
+    // The same line twice is two instances, told apart by their order, in
+    // the key and in the label.
     const trimmed = cells.map((cell) => cell.trim());
     const written = trimmed.join('\t');
     const times = (seen.get(written) ?? 0) + 1;
     seen.set(written, times);
-    keys.push(times === 1 ? written : `${written}${KEY_SEPARATOR}${times}`);
-    labels.push(trimmed.join(', '));
+    keys.push(`${times}:${written}`);
+    labels.push(times === 1 ? trimmed.join(', ') : `${trimmed.join(', ')} (${times})`);
   }
   return { kind: 'rows', rows, keys, labels };
 }
@@ -254,4 +253,75 @@ export function filled(text: string, values: Readonly<Record<string, string>>): 
     at = start + token.length;
   }
   return out + text.slice(at);
+}
+
+/** The balls inside `ball`'s branch, at any depth. */
+function ballsBelow(form: PatternForm, ball: FormBall): Set<string> {
+  const below = new Set<string>();
+  const visit = (outer: string) => {
+    for (const inner of ballsInside(form, outer)) {
+      below.add(inner.element);
+      visit(inner.element);
+    }
+  };
+  visit(ball.element);
+  return below;
+}
+
+/** The parts of a scoped answer key: its element, then its scope; null for a key no solid ball scopes. */
+function keyParts(key: string): string[] | null {
+  if (!key.startsWith('[')) return null;
+  try {
+    const parts: unknown = JSON.parse(key);
+    return Array.isArray(parts) && parts.every((part) => typeof part === 'string') ? (parts as string[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The answers once solid ball `ball`'s list, asked for the outer instances
+ * `scope`, has changed from `before` to `after`, with the answers inside a
+ * line whose text alone changed carried over to it: a typo mended keeps
+ * them. A line added, removed or moved changes nothing here, its answers
+ * following its text. Nothing already answered for the new text is
+ * replaced.
+ */
+export function carriedOver(
+  form: PatternForm,
+  answers: PatternAnswers,
+  ball: FormBall,
+  scope: readonly string[],
+  before: string,
+  after: string,
+): PatternAnswers {
+  const columns = columnsOf(ball);
+  const old = readList(before, columns);
+  const now = readList(after, columns);
+  if (old.kind !== 'rows' || now.kind !== 'rows' || old.keys.length !== now.keys.length) return answers;
+  const renamed = new Map<string, string>();
+  old.keys.forEach((key, row) => {
+    const next = now.keys[row] ?? key;
+    if (next !== key && !now.keys.includes(key) && !old.keys.includes(next)) renamed.set(key, next);
+  });
+  if (renamed.size === 0) return answers;
+  const below = ballsBelow(form, ball);
+  const moved = <T>(entries: Record<string, T>): Record<string, T> => {
+    const out: Record<string, T> = { ...entries };
+    for (const [key, value] of Object.entries(entries)) {
+      const parts = keyParts(key);
+      if (!parts) continue;
+      const [element, ...rest] = parts;
+      const line = rest[scope.length];
+      if (element === undefined || !below.has(element) || line === undefined || !scope.every((part, depth) => rest[depth] === part)) continue;
+      const next = renamed.get(line);
+      if (next === undefined) continue;
+      const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
+      if (out[target] !== undefined && out[target] !== '') continue;
+      out[target] = value;
+      delete out[key];
+    }
+    return out;
+  };
+  return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow) };
 }

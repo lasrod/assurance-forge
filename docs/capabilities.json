@@ -1292,6 +1292,7 @@
         "crates/af-gsn/tests/use_pattern.rs::the_99_command_pattern_is_used_with_a_list_of_commands",
         "crates/af-gsn/tests/use_pattern.rs::figure_2_8_1s_contributions_are_counted_per_hazard",
         "crates/af-gsn/tests/use_pattern.rs::nested_answers_must_be_exactly_those_asked",
+        "crates/af-gsn/tests/use_pattern.rs::balls_inside_a_hollow_ball_are_asked_only_where_it_is_included",
         "crates/af-session/tests/use_pattern.rs::a_use_with_balls_under_a_ball_is_one_undo_step_and_is_made_again",
         "crates/af-session/tests/use_pattern.rs::a_use_is_one_undo_step_and_is_made_again_from_its_record",
         "crates/af-session/tests/use_pattern.rs::an_edit_inside_the_copy_is_refused_and_taken_back",
