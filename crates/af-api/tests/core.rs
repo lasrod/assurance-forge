@@ -1121,7 +1121,8 @@ fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
                     Decorator::Letter { .. }
                     | Decorator::Public { .. }
                     | Decorator::Contract { .. }
-                    | Decorator::Connector { .. } => None,
+                    | Decorator::Connector { .. }
+                    | Decorator::ChoiceLabel { .. } => None,
                 })
                 .collect()
         })

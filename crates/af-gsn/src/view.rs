@@ -95,11 +95,19 @@ pub enum Code {
     /// element is not a Goal declared `needsSupport`, it is a counter goal,
     /// or a value of the tag is not `true` (R29).
     ContractMarkNotDrawn,
+    /// AF-VIEW-024: a role tag `Choice` where no choice is drawn: its
+    /// element is not an `ArgumentReasoning` the view would draw as a
+    /// Strategy, or another of its role tags says something else (R37).
+    ChoiceNotDrawn,
+    /// AF-VIEW-025: a choice's `lowerBound` or `upperBound` tag that is not
+    /// what its label says: the diamond is drawn with its label, and the
+    /// tags are kept as the file has them (R37).
+    ChoiceBoundsDiffer,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 23] = [
+    pub const ALL: [Code; 25] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -123,6 +131,8 @@ impl Code {
         Code::AwayDeclaration,
         Code::ContractNotDrawn,
         Code::ContractMarkNotDrawn,
+        Code::ChoiceNotDrawn,
+        Code::ChoiceBoundsDiffer,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -151,6 +161,8 @@ impl Code {
             Code::AwayDeclaration => "AF-VIEW-021",
             Code::ContractNotDrawn => "AF-VIEW-022",
             Code::ContractMarkNotDrawn => "AF-VIEW-023",
+            Code::ChoiceNotDrawn => "AF-VIEW-024",
+            Code::ChoiceBoundsDiffer => "AF-VIEW-025",
         }
     }
 }
@@ -183,6 +195,12 @@ pub enum NodeKind {
     /// that names one `ArgumentPackageBinding`, a contract module (R28;
     /// MX17).
     ContractReference,
+    /// GSN's choice (GSN v3 Table 1:3-1, Figure 1:3-1): a solid diamond
+    /// between a Goal and its alternatives, with its optional label "m of
+    /// n", the node's statement. An `ArgumentReasoning` tagged
+    /// `assuranceForge.gsn.role` = `Choice`, the reasoning of the inference
+    /// whose sources are the alternatives (R37; pattern plan PT10 b).
+    Choice,
     /// A neutral shape: the file does not say which GSN element it is, or
     /// says something this step does not draw. A [`Finding`] says which.
     Neutral,
@@ -209,6 +227,7 @@ impl NodeKind {
             NodeKind::Justification => Some(ElementKind::Justification),
             NodeKind::ModuleReference
             | NodeKind::ContractReference
+            | NodeKind::Choice
             | NodeKind::Neutral
             | NodeKind::Module
             | NodeKind::Contract => None,
@@ -519,6 +538,13 @@ pub const MULTIPLICITY_OPTIONAL: &str = "optional";
 /// gives a constraint, a `UtilityElement`, no tagged values (§8.6), so the
 /// tag cannot be on the constraint itself.
 pub const MULTIPLICITY_LABEL_KEY: &str = "assuranceForge.gsn.multiplicity.label";
+/// R37: the role a choice's `ArgumentReasoning` is tagged with
+/// (`assuranceForge.gsn.role`), and the keys of its bounds, named as SACM
+/// 2.4's `Join` names its attributes (§15.1; pattern plan PT10 b).
+pub const CHOICE_ROLE: &str = "Choice";
+pub const ROLE_KEY: &str = GSN_ROLE_KEY;
+pub const LOWER_BOUND_KEY: &str = "lowerBound";
+pub const UPPER_BOUND_KEY: &str = "upperBound";
 /// R29: the tag of a Goal declared `needsSupport` whose support is to come
 /// by contract (modular plan MX18), and the one value drawn.
 pub const SUPPORTED_BY_CONTRACT_KEY: &str = "assuranceForge.gsn.supportedByContract";
@@ -1705,6 +1731,24 @@ fn node(
         }
     };
 
+    // R37: an `ArgumentReasoning` drawn as a Strategy whose role tags all
+    // say `Choice` is a choice; a role `Choice` anywhere else is not drawn.
+    let kind = if element.is_citation() {
+        kind
+    } else {
+        match choice_role(element) {
+            None => kind,
+            Some(true) if kind == NodeKind::Strategy => {
+                choice_bounds_agree(element, builder);
+                NodeKind::Choice
+            }
+            Some(_) => {
+                builder.finding(Code::ChoiceNotDrawn, id, None);
+                kind
+            }
+        }
+    };
+
     // R29 (MX18): the declaration `needsSupport` is the one slot both marks
     // share, and the tag says which. A citation's own tags are kept and not
     // drawn (R12). A counter goal is not marked (W70, AF-EDIT-078): no away
@@ -1987,6 +2031,108 @@ fn agrees_with(
         ElementKind::Justification => class == SacmKind::Claim && declaration == Some(D::Axiomatic),
         ElementKind::Strategy => class == SacmKind::ArgumentReasoning,
         ElementKind::Solution | ElementKind::Context => class == SacmKind::ArtifactReference,
+    }
+}
+
+/// R37: whether the element's role tags (`assuranceForge.gsn.role`) all say
+/// `Choice`; `None` when none says it.
+fn choice_role(element: SacmElement<'_>) -> Option<bool> {
+    let roles: Vec<Option<&str>> = element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(GSN_ROLE_KEY))
+        .map(|tag| first_content(tag.content()))
+        .collect();
+    if !roles.contains(&Some(CHOICE_ROLE)) {
+        return None;
+    }
+    Some(roles.iter().all(|role| *role == Some(CHOICE_ROLE)))
+}
+
+/// The bounds a choice's label says (R37, W84): "m of n" or "m out of n"
+/// (GSN v3 Table 1:3-1, §2:8.1.7), `m` a whole number from 1, and no more
+/// than `n` when `n` is one too, is `upperBound` = `m`, "a single number"
+/// (SACM 2.4 §15.1.1; pattern plan PT10 b). Any other label, a parameter
+/// such as "{m} of 3" among them, says no bound. Of a label in several
+/// languages, each value in that form must give the same `m`; a value in
+/// another form, such as a translation, says nothing either way.
+pub fn choice_label_bound<'a>(values: impl IntoIterator<Item = &'a str>) -> Option<u32> {
+    let mut found: Option<u32> = None;
+    for value in values {
+        let Some(m) = label_bound(value) else {
+            continue;
+        };
+        match found {
+            Some(other) if other != m => return None,
+            _ => found = Some(m),
+        }
+    }
+    found
+}
+
+fn label_bound(text: &str) -> Option<u32> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let (m, n) = match words.as_slice() {
+        [m, "of", n] | [m, "out", "of", n] => (*m, *n),
+        _ => return None,
+    };
+    let whole = |word: &str| -> Option<u32> {
+        if word.is_empty() || !word.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        word.parse().ok()
+    };
+    let m = whole(m).filter(|m| *m >= 1)?;
+    match whole(n) {
+        Some(n) if m > n => None,
+        _ => Some(m),
+    }
+}
+
+/// R37: a choice's bound tags read as the file has them: each key's
+/// values, in order.
+pub fn choice_bound_tags(element: SacmElement<'_>, key: &str) -> Vec<Option<String>> {
+    element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(key))
+        .map(|tag| first_content(tag.content()).map(str::to_owned))
+        .collect()
+}
+
+/// R37: the label's values, every language, of a choice's first
+/// description, as W84 reads them for its bound.
+pub fn choice_label_values(element: SacmElement<'_>) -> Vec<String> {
+    element
+        .descriptions()
+        .next()
+        .and_then(|description| description.content())
+        .map(|content| {
+            content
+                .values()
+                .iter()
+                .filter_map(|value| value.content().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// R37: AF-VIEW-025 when the choice's bound tags are not what its label
+/// says: an `upperBound` of `m` for "m of n", with no `lowerBound` or one of
+/// `m` too (exactly `m`, as an upper bound alone says); no bound tag for
+/// any other label.
+fn choice_bounds_agree(element: SacmElement<'_>, builder: &mut Builder) {
+    let values = choice_label_values(element);
+    let bound = choice_label_bound(values.iter().map(String::as_str));
+    let upper = choice_bound_tags(element, UPPER_BOUND_KEY);
+    let lower = choice_bound_tags(element, LOWER_BOUND_KEY);
+    let agree = match bound {
+        None => upper.is_empty() && lower.is_empty(),
+        Some(m) => {
+            let says_m = |value: &Option<String>| value.as_deref() == Some(m.to_string().as_str());
+            upper.len() == 1 && says_m(&upper[0]) && lower.iter().all(says_m)
+        }
+    };
+    if !agree {
+        builder.finding(Code::ChoiceBoundsDiffer, element.id().as_str(), None);
     }
 }
 

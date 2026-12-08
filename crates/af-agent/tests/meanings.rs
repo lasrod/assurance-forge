@@ -171,6 +171,12 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-107",
         // One holding what is not read (W82).
         "AF-EDIT-108",
+        // A choice added, labelled or removed (W83 to W85; G5).
+        "AF-EDIT-110",
+        "AF-EDIT-111",
+        "AF-EDIT-112",
+        "AF-EDIT-113",
+        "AF-EDIT-114",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

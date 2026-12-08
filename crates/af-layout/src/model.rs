@@ -88,6 +88,10 @@ pub enum ShapeKind {
     /// A node the view drew neutral: a rectangle drawn so it reads as neither
     /// a Goal nor anything else (dashed).
     Neutral,
+    /// A choice (GSN v3 Table 1:3-1, Figure 1:3-1; E14): a solid diamond,
+    /// its corners at the middle of each side of `rect`, wider than tall as
+    /// the figure draws it.
+    Diamond,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,6 +120,7 @@ impl Shape {
             | ShapeKind::ModuleReference { .. }
             | ShapeKind::ContractReference { .. } => rect_t(hw, hh, ux, uy),
             ShapeKind::Ellipse => 1.0 / ((ux / hw).powi(2) + (uy / hh).powi(2)).sqrt(),
+            ShapeKind::Diamond => 1.0 / (ux.abs() / hw + uy.abs() / hh).max(f32::EPSILON),
             ShapeKind::Circle => hw.min(hh),
             ShapeKind::Dome { height } => {
                 let t = rect_t(hw, hh, ux, uy);
@@ -289,6 +294,9 @@ pub enum TextRole {
     Acp,
     /// A solid ball's label, beside it, at metadata size (E13).
     Multiplicity,
+    /// A choice's label, "m of n", beside its diamond, at metadata size
+    /// (E14).
+    Choice,
     /// The module identifier in an away element's compartment, at metadata
     /// size.
     Module,
@@ -322,6 +330,7 @@ impl TextRole {
             | TextRole::Package
             | TextRole::Acp
             | TextRole::Multiplicity
+            | TextRole::Choice
             | TextRole::Module
             | TextRole::Interface => Font::Mono,
             TextRole::Name => Font::SemiBold,
@@ -369,6 +378,10 @@ pub enum Decorator {
     /// undeveloped diamond about the same `centre`, its base through
     /// `centre`. With [`Decorator::Undeveloped`] it is the combined mark.
     Uninstantiated { centre: Point, half: f32 },
+    /// A choice's label (E14; GSN v3 Table 1:3-1: "the optional label next
+    /// to the diamond"), to the right of the diamond, its middle level with
+    /// the diamond's.
+    ChoiceLabel { label: TextLine },
     /// The `A` or `J` beside an Assumption or Justification.
     Letter {
         text: char,
@@ -518,6 +531,10 @@ pub enum LineStyle {
 pub enum Arrowhead {
     /// SupportedBy.
     Filled,
+    /// None: the line into a choice's diamond, which GSN draws with no
+    /// arrowhead (Figure 1:3-1; E14). `head` is then three times the tip,
+    /// where the line ends, on the diamond's top corner.
+    None,
     /// InContextOf.
     Hollow,
     /// A challenge, and a neutral edge: two strokes.

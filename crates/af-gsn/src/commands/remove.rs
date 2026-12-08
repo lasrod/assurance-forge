@@ -296,8 +296,15 @@ impl<'v> Spread<'v> {
 
 impl Plan {
     fn of(document: &Document, view: &View, id: &str) -> Result<Plan, Refusal> {
-        if !view.nodes.iter().any(|node| node.id == id) {
-            return Err(Refusal::NotANode);
+        let node = view
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .ok_or(Refusal::NotANode)?;
+        // W85: a choice is removed by its own command, its alternatives
+        // kept under the Goal; removing it as a node would take them too.
+        if node.kind == NodeKind::Choice {
+            return Err(Refusal::AtChoice);
         }
         let Spread {
             parents,

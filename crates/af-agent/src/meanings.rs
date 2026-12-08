@@ -340,11 +340,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-007",
-        "The elements are premises or conclusions of a relationship, but in GSN a Strategy is the reasoning between a Goal and its sub-goals.",
+        "The elements are premises or conclusions of a relationship, but in GSN a Strategy or choice is the reasoning between a Goal and its sub-goals.",
     ),
     (
         "AF-GSN-008",
-        "The Strategy supports nothing: a Strategy needs a Goal under it.",
+        "The Strategy or choice supports nothing: a Strategy or choice needs a Goal under it.",
     ),
     (
         "AF-GSN-009",
@@ -357,7 +357,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The Pattern Extension (pattern plan PT12).
     (
         "AF-GSN-011",
-        "The element is pattern notation in a case: it is uninstantiated, or the line into it carries a multiplicity or optionality ball. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered. Not raised in a pattern file, which is no delivered argument.",
+        "The element is pattern notation in a case: it is uninstantiated, the line into it carries a multiplicity or optionality ball, or it is a choice. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered. Not raised in a pattern file, which is no delivered argument.",
     ),
     (
         "AF-GSN-012",
@@ -629,7 +629,29 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // as propose's refusal names it.
     (
         "AF-EDIT-069",
-        "Pattern notation is added only in a pattern file, one whose top packages are all abstract (case_overview says pattern): in a case the uninstantiated mark is not set, no multiplicity or optionality ball is put on a line, and no ball is given a label. A case only removes them: the mark cleared, the ball set to none, an empty label.",
+        "Pattern notation is added only in a pattern file, one whose top packages are all abstract (case_overview says pattern): in a case the uninstantiated mark is not set, no multiplicity or optionality ball is put on a line, no ball is given a label, no choice is added (addChoice) and no choice is given a label. A case only removes them: the mark cleared, the ball set to none, an empty label, the choice removed (removeChoice).",
+    ),
+    // A choice added, labelled or removed (W83 to W85; pattern plan G5),
+    // as propose's refusal names it.
+    (
+        "AF-EDIT-110",
+        "A choice ranges over two alternatives or more: the Goal has fewer than two support lines for addChoice to take.",
+    ),
+    (
+        "AF-EDIT-111",
+        "A choice ranges over Goals: a support line of the Goal goes to a Solution or another node that is not a Goal, or is cited or defeated, so addChoice does not take it; and only a Goal is added under a choice, no Solution, context or other kind.",
+    ),
+    (
+        "AF-EDIT-112",
+        "A choice is not added under a Strategy, over a line into a Strategy, nor a Strategy under a choice: SACM would need a second inference with an element between the two, which the decided carrier does not give (pattern plan G5-Q2, waiting for the user's decision).",
+    ),
+    (
+        "AF-EDIT-113",
+        "No multiplicity or optionality ball, nor its label, goes on the line into a choice, where it would range over all the alternatives (GSN v3 2:8.1.6): how SACM carries it waits for the user's decision (pattern plan G5-Q1). A ball goes on an alternative's line, below the choice, as on any line; one a file already has before a choice can be removed.",
+    ),
+    (
+        "AF-EDIT-114",
+        "A choice takes only a new Goal under it, as one more alternative, and its label (setText of its statement); it is removed with removeChoice, not remove, and is not moved, connected, challenged, marked uninstantiated or given an identifier or a name; nothing is moved or connected under it.",
     ),
     // The public decorator set or cleared (W67; modular plan MX16), as
     // propose's refusal names it.
@@ -762,7 +784,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-100",
-        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions and Justifications joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's branch from outside it.",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions and Justifications joined by support and context lines under one top Goal, such as a choice (built into a use by a later step), an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's branch from outside it.",
     ),
     (
         "AF-EDIT-101",
@@ -937,6 +959,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-023",
         "The element carries the to-be-supported-by-contract tag (assuranceForge.gsn.supportedByContract), but the tag is not drawn: the element is not a goal declared needsSupport, it is a counter goal, or the tag's value is not true. The tag is kept as the file has it.",
+    ),
+    (
+        "AF-VIEW-024",
+        "The element carries the role tag assuranceForge.gsn.role = Choice, but no choice is drawn: it is not an ArgumentReasoning that would be drawn as a Strategy, or another of its role tags says something else. It is drawn by the other rules, and the tag is kept as the file has it.",
+    ),
+    (
+        "AF-VIEW-025",
+        "The choice's lowerBound or upperBound tag is not what its label says: a label m of n (or m out of n) is upperBound = m, with no lowerBound or one of m too; any other label is no bound. The diamond is drawn with its label, and the tags are kept as the file has them.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

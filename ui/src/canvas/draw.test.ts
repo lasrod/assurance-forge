@@ -328,6 +328,14 @@ describe('hit testing', () => {
     expect(insideShape(dome, { x: 1, y: 45 })).toBe(true);
   });
 
+  it('follows a diamond: its corners are outside (a choice, E14)', () => {
+    const diamond = shaped({ type: 'diamond', rect });
+    expect(insideShape(diamond, { x: 50, y: 25 })).toBe(true);
+    expect(insideShape(diamond, { x: 70, y: 15 })).toBe(true);
+    expect(insideShape(diamond, { x: 3, y: 3 })).toBe(false);
+    expect(insideShape(diamond, { x: 97, y: 47 })).toBe(false);
+  });
+
   it('follows a rounded top: its top corners round, its bottom square (an away context)', () => {
     const top = shaped({ type: 'roundedTop', rect, radius: 20 });
     expect(insideShape(top, { x: 2, y: 2 })).toBe(false);
@@ -557,6 +565,43 @@ function edge(relationship: string, points: { x: number; y: number }[], tip: { x
     bounds: { x: Math.min(...xs) - 5, y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + 10, height: Math.max(...ys) - Math.min(...ys) },
   };
 }
+
+describe('a choice (E14)', () => {
+  const unit = { scale: 1, offsetX: 0, offsetY: 0 };
+  const at = { width: 800, height: 600, dpr: 1 };
+  const rect = { x: 82, y: 100, width: 36, height: 20 };
+  const choice: DiagramNode = {
+    ...node('ch', 0),
+    kind: 'choice',
+    shape: { type: 'diamond', rect },
+    text: [],
+    decorators: [{ type: 'choiceLabel', label: { text: '1 of 3', role: 'choice', x: 124, baseline: 114, width: 30, size: 11, weight: 400 } }],
+    bounds: { ...rect, width: 72 },
+  };
+
+  it('fills its diamond solid in the line colour and draws its label beside it, near only', () => {
+    const near = recorder();
+    draw(near.context, { nodes: [choice], edges: [], bounds: choice.bounds }, unit, palette, families, at);
+    expect(near.fills[0]).toBe(palette.line);
+    expect(near.texts).toEqual(['1 of 3']);
+    expect(near.fonts).toEqual(['400 11px mono']);
+    const far = recorder();
+    draw(far.context, { nodes: [choice], edges: [], bounds: choice.bounds }, { scale: 0.3, offsetX: 0, offsetY: 0 }, palette, families, at);
+    expect(far.texts).toEqual([]);
+  });
+
+  it('draws no arrowhead on the line into it', () => {
+    const line = edge('i', [{ x: 100, y: 0 }, { x: 100, y: 100 }], { x: 100, y: 100 });
+    const into = { ...line, arrowhead: 'none' as const, head: [line.head[0], line.head[0], line.head[0]] };
+    const headed = recorder();
+    draw(headed.context, { nodes: [], edges: [line], bounds: line.bounds }, unit, palette, families, at);
+    const bare = recorder();
+    draw(bare.context, { nodes: [], edges: [into], bounds: line.bounds }, unit, palette, families, at);
+    // The line alone: one stroke and one fill fewer than with a head.
+    expect(bare.strokes.length).toBe(headed.strokes.length - 1);
+    expect(bare.fills.length).toBe(headed.fills.length - 1);
+  });
+});
 
 describe('the architecture view (CA9 to CA11)', () => {
   const unit = { scale: 1, offsetX: 0, offsetY: 0 };

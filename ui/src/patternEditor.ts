@@ -9,16 +9,19 @@ import type { MessageKey } from './i18n/messages';
 /** The core's refusal of pattern notation added in a case (W65). */
 export const PATTERN_ONLY = 'AF-EDIT-069';
 
+/** The core's refusal of anything but a label and a new Goal at a choice (W83 to W85). */
+const AT_CHOICE = 'AF-EDIT-114';
+
 /**
  * The node menu's uninstantiated mark (W54): offered to set and clear in a
  * pattern file, and in a case only to clear it. Null where no item is shown:
- * a neutral node or none (AF-EDIT-002, AF-EDIT-011), and in a case a node
- * that is not marked.
+ * a neutral node or none (AF-EDIT-002, AF-EDIT-011), a choice (AF-EDIT-114),
+ * and in a case a node that is not marked.
  */
 export function markOffered(details: Pick<ElementDetails, 'uninstantiated' | 'uninstantiatedRefusal' | 'identifier'> | null) {
   if (!details) return null;
   const refusal = details.uninstantiatedRefusal;
-  if (refusal === 'AF-EDIT-002' || refusal === 'AF-EDIT-011' || refusal === PATTERN_ONLY) return null;
+  if (refusal === 'AF-EDIT-002' || refusal === 'AF-EDIT-011' || refusal === PATTERN_ONLY || refusal === AT_CHOICE) return null;
   return { marked: details.uninstantiated, identifier: details.identifier };
 }
 
@@ -43,6 +46,46 @@ export function ballsOffered(offered: MultiplicityChoices, pattern: boolean): Mu
 export function labelShown(details: Pick<ElementDetails, 'multiplicity' | 'multiplicityLabel' | 'multiplicityLabelRefusal'>): 'edit' | 'remove' | null {
   if (details.multiplicity !== 'many') return null;
   if (details.multiplicityLabelRefusal === PATTERN_ONLY) return details.multiplicityLabel ? 'remove' : null;
+  return 'edit';
+}
+
+/**
+ * Refusals of Add choice (W83) for which the menu shows no item: a node
+ * that is not a Goal (AF-EDIT-011, AF-EDIT-021), a case (AF-EDIT-069), a
+ * contract module (AF-EDIT-079) and an away goal (AF-EDIT-066). Any other
+ * refusal is shown on the item, with why.
+ */
+const CHOICE_HIDDEN = new Set(['AF-EDIT-011', 'AF-EDIT-021', PATTERN_ONLY, 'AF-EDIT-079', 'AF-EDIT-066', AT_CHOICE]);
+
+/**
+ * A Goal's Add choice (W83; pattern plan G5): offered in a pattern file, as
+ * unavailable with why where the core refuses it there (too few lines, a
+ * line to a Strategy or to evidence); null where no item is shown.
+ */
+export function choiceOffered(details: Pick<ElementDetails, 'kind' | 'choiceRefusal'> | null): { refusal: string | null } | null {
+  if (!details || details.kind !== 'goal') return null;
+  const refusal = details.choiceRefusal;
+  if (refusal !== null && CHOICE_HIDDEN.has(refusal)) return null;
+  return { refusal };
+}
+
+/**
+ * A choice's Remove choice (W85), in a pattern file and in a case alike:
+ * null for a node that is not a choice.
+ */
+export function choiceRemovalOffered(details: Pick<ElementDetails, 'kind' | 'choiceRemovalRefusal'> | null): { refusal: string | null } | null {
+  if (!details || details.kind !== 'choice') return null;
+  return { refusal: details.choiceRemovalRefusal };
+}
+
+/**
+ * A choice's label in Element Properties (W84): typed in a pattern file;
+ * in a case shown with Remove label where there is one, and not shown where
+ * there is none.
+ */
+export function choiceLabelShown(details: Pick<ElementDetails, 'kind' | 'statement' | 'choiceLabelRefusal'>): 'edit' | 'remove' | null {
+  if (details.kind !== 'choice') return null;
+  if (details.choiceLabelRefusal === PATTERN_ONLY) return details.statement ? 'remove' : null;
   return 'edit';
 }
 

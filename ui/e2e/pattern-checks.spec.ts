@@ -64,7 +64,7 @@ test('pattern notation is information, once per node, with no repair', async ({ 
   await problemsPanel(page);
   const notation = rows(page).filter({ hasText: 'AF-GSN-011' });
   await expect(notation).toHaveCount(5);
-  await expect(notation.first()).toContainText('Goal G2 is pattern notation: it is uninstantiated, or has a multiplicity ball.');
+  await expect(notation.first()).toContainText('Goal G2 is pattern notation: it is uninstantiated, has a multiplicity ball, or is a choice.');
   await expect(notation.first()).toContainText('GSN3-PAT-014');
   await notation.first().click();
   await expect(offered(page)).toHaveCount(0);

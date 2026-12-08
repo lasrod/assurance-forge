@@ -252,7 +252,7 @@ pub fn style(theme: Theme, families: Families<'_>) -> String {
          .af-line{{fill:none;stroke:{line}}}\
          .af-dashed{{stroke-dasharray:6 4}}\
          .af-dotted{{stroke-dasharray:1.5 3.5;stroke-linecap:round}}\
-         .af-head-filled,.af-ball-many{{fill:{line};stroke:{line}}}\
+         .af-head-filled,.af-ball-many,.af-choice{{fill:{line};stroke:{line}}}\
          .af-head-hollow,.af-ball-optional,.af-mark{{fill:{ground};stroke:{line}}}\
          .af-head-open{{fill:none;stroke:{line}}}\
          .af-acp{{fill:{line}}}\
@@ -449,6 +449,8 @@ fn head(arrowhead: Arrowhead, [tip, left, right]: [Point; 3]) -> Element {
         Arrowhead::Hollow => Element::new("polygon")
             .with("class", "af-head-hollow")
             .with("points", points(&[tip, left, right])),
+        // E14: the line into a choice's diamond has none.
+        Arrowhead::None => Element::new("g"),
     }
 }
 
@@ -509,6 +511,7 @@ fn kind_class(kind: NodeKind) -> &'static str {
         NodeKind::Justification => "af-justification",
         NodeKind::ModuleReference => "af-module-reference",
         NodeKind::ContractReference => "af-contract-reference",
+        NodeKind::Choice => "af-choice-node",
         NodeKind::Neutral => "af-neutral-node",
         NodeKind::Module => "af-module-symbol",
         NodeKind::Contract => "af-contract-symbol",
@@ -528,6 +531,27 @@ fn shape(node: &DiagramNode) -> Element {
             g
         }
         ShapeKind::Neutral => rect("af-shape af-neutral", r),
+        // E14: GSN's solid diamond (Table 1:3-1).
+        ShapeKind::Diamond => {
+            let c = r.centre();
+            Element::new("polygon")
+                .with("class", "af-shape af-choice")
+                .with(
+                    "points",
+                    points(&[
+                        Point { x: c.x, y: r.y },
+                        Point {
+                            x: r.right(),
+                            y: c.y,
+                        },
+                        Point {
+                            x: c.x,
+                            y: r.bottom(),
+                        },
+                        Point { x: r.x, y: c.y },
+                    ]),
+                )
+        }
         ShapeKind::RoundedRectangle { radius } => rect("af-shape", r)
             .with("rx", num(radius))
             .with("ry", num(radius)),
@@ -641,6 +665,8 @@ fn draw_node(node: &DiagramNode, id: String, title: Option<String>) -> Element {
                     ]),
                 )
             }
+            // E14: "the optional label next to the diamond".
+            Decorator::ChoiceLabel { label } => text_line(label, "af-meta"),
             Decorator::Letter {
                 text,
                 x,

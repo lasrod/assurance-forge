@@ -409,6 +409,16 @@ pub enum Command {
     /// Make the Strategy `element` the reasoning of the one relationship
     /// above it (W39).
     FoldStrategy { element: String },
+    /// Add a choice below the Goal `element`, over its support lines, which
+    /// become its alternatives (W83; pattern plan PT10, G5): GSN's solid
+    /// diamond, carried as an `ArgumentReasoning` tagged
+    /// `assuranceForge.gsn.role` = `Choice`. Only in a pattern file
+    /// (AF-EDIT-069). Its label "m of n" is `setText` of its statement
+    /// (W84), which writes `upperBound` = m.
+    AddChoice { element: String },
+    /// Remove the choice `element`: its alternatives stay, supporting the
+    /// Goal directly (W85). In a case too.
+    RemoveChoice { element: String },
     /// Add a term written `text`, named `name`, to the terminology package
     /// `package`, or to the file's one; a package made for it is named
     /// `newPackageName` (W40).
@@ -582,6 +592,8 @@ impl Command {
             | Command::SetPublic { element, .. }
             | Command::SetSupportedByContract { element, .. }
             | Command::FoldStrategy { element }
+            | Command::AddChoice { element }
+            | Command::RemoveChoice { element }
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
             | Command::SetCategoryName { element, .. }
@@ -1016,6 +1028,8 @@ impl Session {
             }
             Command::Renumber { elements } => Some(gsn(self.renumber(&view, elements))?),
             Command::FoldStrategy { element } => Some(gsn(self.fold_strategy(&view, element))?),
+            Command::AddChoice { element } => Some(gsn(self.add_choice(&view, element))?.1),
+            Command::RemoveChoice { element } => Some(gsn(self.remove_choice(&view, element))?),
             Command::AddTerm {
                 package,
                 new_package_name,
@@ -1987,6 +2001,42 @@ impl Session {
             element: element.to_owned(),
         };
         Ok(self.made(before, command, &folded.mutation)?)
+    }
+
+    /// Adds a choice below the Goal `element` over its support lines
+    /// (W83), answering the choice's id.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_choice`] refuses; the document and the revision
+    /// are then unchanged.
+    pub fn add_choice(
+        &mut self,
+        view: &View,
+        element: &str,
+    ) -> Result<(String, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::add_choice(&mut self.document, view, element)?;
+        let command = Command::AddChoice {
+            element: element.to_owned(),
+        };
+        let record = self.made(before, command, &added.mutation)?;
+        Ok((added.element, record))
+    }
+
+    /// Removes the choice `element` (W85): its alternatives stay.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::remove_choice`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn remove_choice(&mut self, view: &View, element: &str) -> Result<ChangeRecord, AddError> {
+        let before = self.document.clone();
+        let mutation = commands::remove_choice(&mut self.document, view, element)?;
+        let command = Command::RemoveChoice {
+            element: element.to_owned(),
+        };
+        Ok(self.made(before, command, &mutation)?)
     }
 
     /// Adds a term to the glossary (W40).

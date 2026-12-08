@@ -1,0 +1,162 @@
+// GSN's choice in the pattern editor (pattern plan G5; R37, E14 and W83 to
+// W85 of the mapping record): added from a Goal's menu over its support
+// lines, drawn as a solid diamond with its label beside it and no
+// arrowhead into it, labelled "1 of 3" in Element Properties, and each one
+// undo step; in a case only removed.
+
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'pattern-choice.sacm.xmi';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const canvas = (page: Page) => page.locator('canvas.af-canvas');
+const status = (page: Page) => page.getByTestId('status');
+const revision = async (page: Page) => (await hook(page)).revision;
+
+/** The fixture opened as it is, a pattern file, or as a case: its root not abstract. */
+async function opened(page: Page, asCase = false) {
+  const text = readFileSync(`../testdata/sacm/${SAMPLE}`, 'utf8');
+  const file = asCase ? text.replace(' isAbstract="true"', '') : text;
+  await page.goto('/');
+  await page.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: Buffer.from(file) });
+  await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge))?.revision ?? null).toBe(1);
+  await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge!)).viewport?.scale ?? null).not.toBeNull();
+}
+
+async function nodeCentre(page: Page, id: string) {
+  const box = (await canvas(page).boundingBox())!;
+  const state = await hook(page);
+  const rect = state.diagram!.diagram.nodes.find((node) => node.id === id)!.shape.rect;
+  const view = state.viewport!;
+  return {
+    x: box.x + (rect.x + rect.width / 2) * view.scale + view.offsetX,
+    y: box.y + (rect.y + rect.height / 2) * view.scale + view.offsetY,
+  };
+}
+
+async function menuOf(page: Page, id: string) {
+  const point = await nodeCentre(page, id);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** The choices drawn: each one's id, the Goal above it and its label. */
+async function choices(page: Page) {
+  const { diagram } = await hook(page);
+  return diagram!.diagram.nodes
+    .filter((node) => node.kind === 'choice')
+    .map((node) => ({
+      id: node.id,
+      shape: node.shape.type,
+      above: diagram!.diagram.edges.find((edge) => edge.to === node.id)?.from ?? null,
+      arrowhead: diagram!.diagram.edges.find((edge) => edge.to === node.id)?.arrowhead ?? null,
+      label: node.decorators.flatMap((decorator) => (decorator.type === 'choiceLabel' ? [decorator.label.text] : []))[0] ?? null,
+    }));
+}
+
+test('a choice is added below a goal, labelled 1 of 3, drawn as a diamond, and each step undone', async ({ page }, info) => {
+  await opened(page);
+  expect(await choices(page)).toEqual([{ id: 'Ch1', shape: 'diamond', above: 'G1', arrowhead: 'none', label: '1 of 3' }]);
+
+  // G3's one line goes to evidence: offered, unavailable, with why.
+  let menu = await menuOf(page, 'G3');
+  await expect(menu.getByRole('menuitem', { name: /Add choice/ })).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  // G2 is over G5, G6 and G7: one step makes the choice over them, selected.
+  menu = await menuOf(page, 'G2');
+  await menu.getByRole('menuitem', { name: 'Add choice' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Choice added below G2: its support lines are its alternatives.');
+  const added = (await choices(page)).find((choice) => choice.above === 'G2')!;
+  expect(added).toMatchObject({ shape: 'diamond', arrowhead: 'none', label: null });
+  const { diagram } = await hook(page);
+  const below = diagram!.diagram.edges.filter((edge) => edge.from === added.id).map((edge) => [edge.to, edge.arrowhead]);
+  expect(below.sort()).toEqual([
+    ['G5', 'filled'],
+    ['G6', 'filled'],
+    ['G7', 'filled'],
+  ]);
+
+  // Its label in Element Properties: "1 of 3", the bound 1.
+  await expect(page.getByTestId('element-choice-bound')).toContainText('Any number, from one to all');
+  const label = page.getByTestId('element-choice-label');
+  await expect(label).toHaveValue('');
+  await label.fill('1 of 3');
+  await label.press('Enter');
+  await expect.poll(() => revision(page)).toBe(3);
+  await expect.poll(async () => (await choices(page)).find((choice) => choice.id === added.id)?.label).toBe('1 of 3');
+  await expect(page.getByTestId('element-choice-bound')).toContainText('1');
+  // Its (?) says what the label is.
+  await page.getByTestId('element-choice-label-tip').click();
+  await expect(page.getByText('"m of n" sets the bound to m')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: info.outputPath('choice-diamond-and-properties.png') });
+  await canvas(page).screenshot({ path: info.outputPath('choice-diamond.png') });
+  await page.getByTestId('element-properties').screenshot({ path: info.outputPath('choice-element-properties.png') });
+
+  // A choice is not moved, connected or removed as a node: Remove choice.
+  menu = await menuOf(page, added.id);
+  await expect(menu.getByRole('menuitem', { name: 'Move', exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Connect', exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Mark as uninstantiated' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Remove', exact: true })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'Remove choice' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  // One undo step each: the label, then the choice.
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(4);
+  expect((await choices(page)).find((choice) => choice.id === added.id)?.label).toBeNull();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(5);
+  expect(await choices(page)).toEqual([{ id: 'Ch1', shape: 'diamond', above: 'G1', arrowhead: 'none', label: '1 of 3' }]);
+});
+
+test('a choice is removed from its menu or by Delete, its alternatives kept, and undo brings it back', async ({ page }) => {
+  await opened(page);
+  const menu = await menuOf(page, 'Ch1');
+  await menu.getByRole('menuitem', { name: 'Remove choice' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText('Choice removed: its alternatives stay under the Goal.');
+  expect(await choices(page)).toEqual([]);
+  const { diagram } = await hook(page);
+  const under = diagram!.diagram.edges.filter((edge) => edge.from === 'G1').map((edge) => edge.to);
+  expect(under.sort()).toEqual(['G2', 'G3', 'G4']);
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  expect(await choices(page)).toHaveLength(1);
+  // Delete on the selected choice removes it as Remove choice does.
+  const point = await nodeCentre(page, 'Ch1');
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId('element-choice-label')).toHaveValue('1 of 3');
+  await canvas(page).focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(status(page)).toHaveText('Choice removed: its alternatives stay under the Goal.');
+  expect(await choices(page)).toEqual([]);
+});
+
+test('in a case no choice is added, and one the file has is only removed', async ({ page }) => {
+  await opened(page, true);
+  let menu = await menuOf(page, 'G2');
+  await expect(menu.getByRole('menuitem', { name: /Add choice/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  // Its label: shown with Remove label, not typed.
+  const point = await nodeCentre(page, 'Ch1');
+  await page.mouse.click(point.x, point.y);
+  await expect(page.getByTestId('element-choice-label-case')).toContainText('1 of 3');
+  await expect(page.getByTestId('element-choice-label')).toHaveCount(0);
+  menu = await menuOf(page, 'Ch1');
+  await menu.getByRole('menuitem', { name: 'Remove choice' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  expect(await choices(page)).toEqual([]);
+});

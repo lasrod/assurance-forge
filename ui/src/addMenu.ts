@@ -20,6 +20,7 @@ const KINDS: Record<ElementKind | NodeKind, MessageKey> = {
   justification: 'kindJustification',
   moduleReference: 'kindModuleReference',
   contractReference: 'kindContractReference',
+  choice: 'kindChoice',
   neutral: 'kindNeutral',
   module: 'kindModule',
   contract: 'kindContract',

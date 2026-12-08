@@ -172,6 +172,8 @@ type Said =
   | { kind: 'renumbered'; identifiers: string[] }
   /** A Strategy at an end made the reasoning under its Goal: their identifiers. */
   | { kind: 'strategyFolded'; strategy: string; goal: string }
+  | { kind: 'choiceAdded'; goal: string }
+  | { kind: 'choiceRemoved' }
   /** A term or a category added or removed: its name, or a term's text when it has none. */
   | { kind: 'termAdded'; name: string; newGlossary: boolean }
   | { kind: 'termRemoved'; name: string }
@@ -1622,6 +1624,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }),
     [edit],
   );
+  /**
+   * Adds a choice below the Goal `id`, of identifier `goal`, over its
+   * support lines (W83), as its menu of `revision` offered; the view
+   * selects the choice.
+   */
+  const addChoice = useCallback(
+    (id: string, revision: number, goal: string, onShown: EditShown) =>
+      edit(async (on) => on.addChoice(id, await followingEdits(revision)), 'add', id, 'goal', onShown, { kind: 'choiceAdded', goal }),
+    [edit, followingEdits],
+  );
+  /** Removes the choice `id` (W85), as its menu of `revision` offered; its alternatives stay under the Goal. */
+  const removeChoice = useCallback(
+    (id: string, revision: number, onShown: EditShown) =>
+      edit(async (on) => on.removeChoice(id, await followingEdits(revision)), 'remove', id, 'choice', onShown, { kind: 'choiceRemoved' }),
+    [edit, followingEdits],
+  );
   /** Says why a move cannot be made to the place the user chose. */
   const moveRefused = useCallback((code: string, about: NodeKind | null) => setState({ kind: 'editRefused', code, about }), []);
   /**
@@ -2437,6 +2455,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     repair,
     renumber,
     foldStrategy,
+    addChoice,
+    removeChoice,
     setText,
     setPatternText,
     setLocation,

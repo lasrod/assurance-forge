@@ -99,6 +99,16 @@ pub struct OffDiagramOverlap {
     pub other: String,
 }
 
+/// A choice's label (E14) drawn over another node or crossed by a line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChoiceLabelOverlap {
+    /// The SACM id of the choice.
+    pub node: String,
+    /// The SACM id of the other node it is drawn over, or of the
+    /// relationship whose line crosses it.
+    pub other: String,
+}
+
 /// A module or contract reference's tab (GSN v3 Table 1:4-1) that does not
 /// adjoin its rectangle where the table draws it, lies outside the node's
 /// bounds, or is drawn over the node's text.
@@ -159,6 +169,8 @@ pub struct Report {
     pub public_overlaps: Vec<PublicOverlap>,
     /// Off-diagram decorators drawn over another node or crossed by a line.
     pub off_diagram_overlaps: Vec<OffDiagramOverlap>,
+    /// Choice labels drawn over another node or crossed by a line (E14).
+    pub choice_label_overlaps: Vec<ChoiceLabelOverlap>,
     /// Reference tabs not where Table 1:4-1 draws them.
     pub tabs_misplaced: Vec<TabMisplaced>,
     /// To-be-supported-by-contract decorators not where Table 1:4-1 draws
@@ -193,6 +205,7 @@ impl Report {
             && self.ball_label_crossings.is_empty()
             && self.public_overlaps.is_empty()
             && self.off_diagram_overlaps.is_empty()
+            && self.choice_label_overlaps.is_empty()
             && self.tabs_misplaced.is_empty()
             && self.contracts_misplaced.is_empty()
             && self.connectors_misplaced.is_empty()
@@ -441,6 +454,32 @@ pub fn check(diagram: &Diagram) -> Report {
             for (edge, points) in diagram.edges.iter().zip(&lines) {
                 if drawn.iter().any(|rect| crosses(points, rect)) {
                     report.off_diagram_overlaps.push(OffDiagramOverlap {
+                        node: node.id.clone(),
+                        other: edge.relationship.clone(),
+                    });
+                }
+            }
+        }
+    }
+
+    // A choice's label (E14): on no other node, and under no line.
+    for node in &diagram.nodes {
+        for decorator in &node.decorators {
+            let Decorator::ChoiceLabel { label } = decorator else {
+                continue;
+            };
+            let drawn = label.rough_box();
+            for other in diagram.nodes.iter().filter(|other| other.id != node.id) {
+                if drawn.overlaps(&other.bounds) {
+                    report.choice_label_overlaps.push(ChoiceLabelOverlap {
+                        node: node.id.clone(),
+                        other: other.id.clone(),
+                    });
+                }
+            }
+            for (edge, points) in diagram.edges.iter().zip(&lines) {
+                if crosses(points, &drawn) {
+                    report.choice_label_overlaps.push(ChoiceLabelOverlap {
                         node: node.id.clone(),
                         other: edge.relationship.clone(),
                     });

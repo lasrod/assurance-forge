@@ -19,6 +19,7 @@ pub(crate) fn node_kind(kind: af_gsn::view::NodeKind) -> NodeKind {
         K::Justification => NodeKind::Justification,
         K::ModuleReference => NodeKind::ModuleReference,
         K::ContractReference => NodeKind::ContractReference,
+        K::Choice => NodeKind::Choice,
         K::Neutral => NodeKind::Neutral,
         K::Module => NodeKind::Module,
         K::Contract => NodeKind::Contract,
@@ -106,6 +107,7 @@ fn shape(shape: layout::Shape) -> Shape {
             }
         }
         layout::ShapeKind::Neutral => Shape::Neutral { rect: r },
+        layout::ShapeKind::Diamond => Shape::Diamond { rect: r },
     }
 }
 
@@ -119,6 +121,7 @@ fn text_line(line: &layout::TextLine) -> TextLine {
             layout::TextRole::Package => TextRole::Package,
             layout::TextRole::Acp => TextRole::Acp,
             layout::TextRole::Multiplicity => TextRole::Multiplicity,
+            layout::TextRole::Choice => TextRole::Choice,
             layout::TextRole::Module => TextRole::Module,
             layout::TextRole::OffDiagram => TextRole::OffDiagram,
             layout::TextRole::Interface => TextRole::Interface,
@@ -156,6 +159,9 @@ fn decorator(decorator: &layout::Decorator) -> Option<Decorator> {
             x: *x,
             baseline: *baseline,
             size: *size,
+        },
+        layout::Decorator::ChoiceLabel { label } => Decorator::ChoiceLabel {
+            label: text_line(label),
         },
         layout::Decorator::Public { symbol, tab } => Decorator::Public {
             symbol: rect(*symbol),
@@ -226,6 +232,7 @@ fn arrowhead(arrowhead: layout::Arrowhead) -> Arrowhead {
         layout::Arrowhead::Filled => Arrowhead::Filled,
         layout::Arrowhead::Hollow => Arrowhead::Hollow,
         layout::Arrowhead::Open => Arrowhead::Open,
+        layout::Arrowhead::None => Arrowhead::None,
     }
 }
 

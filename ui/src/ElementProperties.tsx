@@ -25,7 +25,7 @@ import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
 import { applyShortcut } from './shortcuts';
-import { labelShown } from './patternEditor';
+import { choiceLabelShown, labelShown } from './patternEditor';
 import { useFreshness } from './checking';
 import { checkingClass } from './CheckingNote';
 
@@ -223,6 +223,7 @@ const KINDS: Record<NodeKind, MessageKey> = {
   justification: 'kindJustification',
   moduleReference: 'kindModuleReference',
   contractReference: 'kindContractReference',
+  choice: 'kindChoice',
   neutral: 'kindNeutral',
   module: 'kindModule',
   contract: 'kindContract',
@@ -1058,7 +1059,47 @@ function ElementSection({
               </div>
             </>
           )}
-          {away || readOnly ? (
+          {details.kind === 'choice' ? (
+            <>
+              {/* A choice (R37, W84): no identifier or name, only its label,
+                  "m of n", and the bound that label says. In a case the
+                  label is only removed (W65); in a pattern's copy it is read. */}
+              {!readOnly && choiceLabelShown(details) === 'edit' && (
+                <TextProperty
+                  label={t('propertyChoiceLabel')}
+                  value={details.statement ?? ''}
+                  of={revision}
+                  waiting={behind}
+                  onCommit={set('statement')}
+                  hint={t('fieldHint')}
+                  help={<HelpTip label={t('choiceLabelAbout')} text={t('choiceLabelTip')} data-testid="element-choice-label-tip" />}
+                  data-testid="element-choice-label"
+                />
+              )}
+              {!readOnly && choiceLabelShown(details) === 'remove' && (
+                <div className="af-text-property" data-testid="element-choice-label-case">
+                  <span className="af-text-label">{t('propertyChoiceLabel')}</span>
+                  <p className="af-text-value">
+                    {details.statement}
+                    <HelpTip label={t('choiceLabelAbout')} text={t('multiplicityLabelCaseHint')} data-testid="element-choice-label-case-tip" />
+                  </p>
+                  <Button onClick={() => !behind && onText(details.id, 'statement', '', details.kind)} data-testid="element-choice-label-remove">
+                    {t('removeLabel')}
+                  </Button>
+                </div>
+              )}
+              {readOnly && details.statement && (
+                <div className="af-text-property" data-testid="element-choice-label-read">
+                  <span className="af-text-label">{t('propertyChoiceLabel')}</span>
+                  <p className="af-text-value">{details.statement}</p>
+                </div>
+              )}
+              <div className="af-text-property" data-testid="element-choice-bound">
+                <span className="af-text-label">{t('propertyChoiceBound')}</span>
+                <p className="af-text-value">{details.choiceBound === null ? t('choiceBoundAny') : t('choiceBoundOf', { count: details.choiceBound })}</p>
+              </div>
+            </>
+          ) : away || readOnly ? (
             <>
               {/* A citation: what it repeats, and where that is edited (MX14).
                   A node of a pattern's copy: what the pattern says. */}

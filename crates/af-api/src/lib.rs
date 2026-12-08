@@ -881,6 +881,34 @@ impl Core {
                 commands::label_settable(open.session.document(), view, id).err(),
             )
             .map(|refusal| refusal.code().to_owned()),
+            choice_refusal: refused(if described.is_some() {
+                Some(commands::Refusal::NotANode)
+            } else {
+                commands::choice_addable(open.session.document(), view, id).err()
+            })
+            .map(|refusal| refusal.code().to_owned()),
+            choice_removal_refusal: (node.kind == view::NodeKind::Choice)
+                .then(|| {
+                    refused(commands::choice_removable(open.session.document(), view, id).err())
+                })
+                .flatten()
+                .map(|refusal| refusal.code().to_owned()),
+            choice_bound: (node.kind == view::NodeKind::Choice)
+                .then(|| {
+                    let element = open.session.document().get(id)?;
+                    let values = view::choice_label_values(element);
+                    view::choice_label_bound(values.iter().map(String::as_str))
+                })
+                .flatten(),
+            choice_label_refusal: (node.kind == view::NodeKind::Choice)
+                .then(|| {
+                    refused(
+                        (!af_gsn::pattern::is_pattern(open.session.document()))
+                            .then_some(commands::Refusal::PatternOnly),
+                    )
+                })
+                .flatten()
+                .map(|refusal| refusal.code().to_owned()),
             participant: af_gsn::pattern::participant(open.session.document(), id, &self.language),
             instance: af_gsn::pattern::instance_of(open.session.document(), id, &self.language)
                 .map(|instance| contract::ElementInstance {
@@ -893,6 +921,9 @@ impl Core {
                 }),
             participant_refusal: refused(if described.is_some() {
                 Some(commands::Refusal::NotANode)
+            } else if node.kind == view::NodeKind::Choice {
+                // A choice takes its label alone (W84).
+                Some(commands::Refusal::AtChoice)
             } else {
                 commands::description_refusal(open.session.document())
             })
@@ -2040,6 +2071,38 @@ impl Core {
         }
         match open.session.renumber(&open.view, elements) {
             Ok(record) => self.changed(&record, elements.get(1).cloned()),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Adds a choice below the Goal with SACM id `id`, over its support
+    /// lines (W83), as asked at `revision`; the choice is shown selected.
+    pub fn add_choice(&mut self, id: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.add_choice(&open.view, id) {
+            Ok((choice, record)) => self.changed(&record, Some(choice)),
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
+    /// Removes the choice with SACM id `id` (W85), as asked at `revision`:
+    /// its alternatives stay, under the Goal.
+    pub fn remove_choice(&mut self, id: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.remove_choice(&open.view, id) {
+            Ok(record) => self.changed(&record, None),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),
         }
@@ -5222,6 +5285,7 @@ fn view_kind(kind: contract::NodeKind) -> af_gsn::view::NodeKind {
         contract::NodeKind::Justification => Kind::Justification,
         contract::NodeKind::ModuleReference => Kind::ModuleReference,
         contract::NodeKind::ContractReference => Kind::ContractReference,
+        contract::NodeKind::Choice => Kind::Choice,
         contract::NodeKind::Neutral => Kind::Neutral,
         contract::NodeKind::Module => Kind::Module,
         contract::NodeKind::Contract => Kind::Contract,

@@ -84,6 +84,12 @@ const CONTRACT_TAB_HEIGHT: f32 = 4.0;
 /// between rows on each side of its centre: the mark says the argument stops
 /// here unfinished, so it is read at the zoom a whole branch is seen at.
 const DIAMOND: f32 = 16.0;
+/// A choice's diamond (E14): wider than tall, as GSN v3 Figure 1:3-1
+/// draws it.
+const CHOICE_WIDTH: f32 = 36.0;
+const CHOICE_HEIGHT: f32 = 20.0;
+/// Between a choice's diamond and its label.
+const CHOICE_LABEL_GAP: f32 = 6.0;
 /// Between sibling subtrees.
 const H_GAP: f32 = 40.0;
 /// Between rows.
@@ -363,7 +369,10 @@ fn draw(
                 (_, Some(Slot::Below)) => Placement::Below,
                 (_, Some(Slot::Lane(_) | Slot::Neck(_))) => Placement::Beside,
             };
-            edge_geometry(edge, path, placement)
+            // E14: no arrowhead into a choice's diamond.
+            let into_choice = edge.kind == EdgeKind::SupportedBy
+                && matches!(link.to, Target::Node(to) if nodes[to].kind == NodeKind::Choice);
+            edge_geometry(edge, path, placement, into_choice)
         })
         .collect();
 
@@ -857,6 +866,14 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             };
             (kind, NODE_WIDTH, height, lines, text_height)
         }
+        // E14: a solid diamond, its label beside it as a decorator, below.
+        NodeKind::Choice => (
+            ShapeKind::Diamond,
+            CHOICE_WIDTH,
+            CHOICE_HEIGHT,
+            Vec::new(),
+            0.0,
+        ),
         NodeKind::Assumption | NodeKind::Justification if away.is_some() => {
             // A semi-ellipse on a rectangle (Table 1:4-1), drawn as the
             // standard's figure: a shallow arch, a quarter as high as it is
@@ -1110,6 +1127,32 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             width: letter_width,
             height: (ascent + descent) * size,
         });
+    }
+
+    // E14: a choice's label, "m of n", to the right of its diamond, its
+    // middle level with the diamond's (Table 1:3-1, Figure 1:3-1).
+    if node.kind == NodeKind::Choice {
+        if let Some(statement) = node
+            .statement
+            .as_deref()
+            .map(str::trim)
+            .filter(|statement| !statement.is_empty())
+        {
+            let (size, line_height, font) = role_style(TextRole::Choice, style);
+            let width = shaper.width(statement, size, font);
+            let top = centre.y - line_height / 2.0;
+            let label = TextLine {
+                text: statement.to_owned(),
+                role: TextRole::Choice,
+                x: rect.right() + CHOICE_LABEL_GAP,
+                baseline: baseline_in(top, TextRole::Choice),
+                width,
+                size,
+                weight: font.weight(),
+            };
+            footprint = footprint.union(&label.rough_box());
+            decorators.push(Decorator::ChoiceLabel { label });
+        }
     }
 
     // The public decorator (R26), at the top right.
@@ -1386,6 +1429,13 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                 Decorator::Public { symbol, tab } => Decorator::Public {
                     symbol: move_rect(symbol),
                     tab: move_rect(tab),
+                },
+                Decorator::ChoiceLabel { label } => Decorator::ChoiceLabel {
+                    label: TextLine {
+                        x: label.x + origin.x,
+                        baseline: label.baseline + origin.y,
+                        ..label
+                    },
                 },
                 Decorator::Contract { symbol, tabs } => Decorator::Contract {
                     symbol: move_rect(symbol),
@@ -2633,6 +2683,7 @@ fn below_mark(node: &DiagramNode, mut at: Point) -> Point {
                 continue;
             }
             Decorator::Letter { .. }
+            | Decorator::ChoiceLabel { .. }
             | Decorator::Public { .. }
             | Decorator::OffDiagram { .. }
             | Decorator::Connector { .. } => {
@@ -2975,8 +3026,10 @@ fn edge_geometry(
     edge: &af_gsn::view::Edge,
     mut path: Vec<Point>,
     placement: Placement,
+    into_choice: bool,
 ) -> DiagramEdge {
     let (style, arrowhead) = match edge.kind {
+        EdgeKind::SupportedBy if into_choice => (LineStyle::Solid, Arrowhead::None),
         EdgeKind::SupportedBy => (LineStyle::Solid, Arrowhead::Filled),
         EdgeKind::InContextOf => (LineStyle::Solid, Arrowhead::Hollow),
         EdgeKind::Challenge => (LineStyle::Dashed, Arrowhead::Open),
@@ -2993,20 +3046,24 @@ fn edge_geometry(
         y: tip.y - direction.1 * ARROW_LENGTH,
     };
     let (px, py) = (-direction.1, direction.0);
-    let head = [
-        tip,
-        Point {
-            x: base.x + px * ARROW_HALF_WIDTH,
-            y: base.y + py * ARROW_HALF_WIDTH,
-        },
-        Point {
-            x: base.x - px * ARROW_HALF_WIDTH,
-            y: base.y - py * ARROW_HALF_WIDTH,
-        },
-    ];
+    let head = if arrowhead == Arrowhead::None {
+        [tip, tip, tip]
+    } else {
+        [
+            tip,
+            Point {
+                x: base.x + px * ARROW_HALF_WIDTH,
+                y: base.y + py * ARROW_HALF_WIDTH,
+            },
+            Point {
+                x: base.x - px * ARROW_HALF_WIDTH,
+                y: base.y - py * ARROW_HALF_WIDTH,
+            },
+        ]
+    };
     // The line stops at a closed arrowhead's base, so it does not show
-    // through a hollow one.
-    if arrowhead != Arrowhead::Open {
+    // through a hollow one; with none, it runs to the tip.
+    if !matches!(arrowhead, Arrowhead::Open | Arrowhead::None) {
         if let Some(last) = path.last_mut() {
             *last = base;
         }
@@ -3396,10 +3453,11 @@ fn ball_places(
         if view.edges[link.edge].multiplicity.is_none() || edge.points.is_empty() {
             continue;
         }
-        places.circles.push(ball_circle(&edge.points));
+        let line = ball_line(edge);
+        places.circles.push(ball_circle(&line));
         if let Some(text) = ball_label(view, link.edge) {
             let width = shaper.width(&text, size, font);
-            let sides = ball_label_sides(&edge.points, width, (ascent + descent) * size);
+            let sides = ball_label_sides(&line, width, (ascent + descent) * size);
             // Each with the box the check measures, from its baseline.
             places.labels.extend(sides.map(|side| {
                 let baseline = side.y + ascent * size;
@@ -3626,14 +3684,15 @@ fn place_balls(
         if edge.points.is_empty() {
             continue;
         }
-        let (centre, _) = back_from_end(&edge.points, BALL_GAP + BALL_RADIUS);
-        let circle = ball_circle(&edge.points);
+        let line = ball_line(edge).into_owned();
+        let (centre, _) = back_from_end(&line, BALL_GAP + BALL_RADIUS);
+        let circle = ball_circle(&line);
         edge.bounds = edge.bounds.union(&circle);
         let label = ball_label(view, link.edge).map(|text| {
             let width = shaper.width(&text, size, font);
             let height = (ascent + descent) * size;
             // Where the label goes, and where it would go on the other side.
-            let sides = ball_label_sides(&edge.points, width, height);
+            let sides = ball_label_sides(&line, width, height);
             let label_at = |rect: &Rect| TextLine {
                 text: text.clone(),
                 role: TextRole::Multiplicity,
@@ -3679,6 +3738,21 @@ fn place_balls(
         });
     }
     unplaced
+}
+
+/// The line a ball is placed on, ending where its arrowhead's base is: a
+/// line into a choice, which has none (E14), as though it had one, so the
+/// ball stands as far off the diamond as off any node.
+fn ball_line(edge: &DiagramEdge) -> std::borrow::Cow<'_, [Point]> {
+    if edge.arrowhead != Arrowhead::None || edge.points.len() < 2 {
+        return std::borrow::Cow::Borrowed(&edge.points);
+    }
+    let (base, _) = back_from_end(&edge.points, ARROW_LENGTH);
+    let mut points = edge.points.clone();
+    if let Some(last) = points.last_mut() {
+        *last = base;
+    }
+    std::borrow::Cow::Owned(points)
 }
 
 /// The circle of a ball on the line through `points`: just before its

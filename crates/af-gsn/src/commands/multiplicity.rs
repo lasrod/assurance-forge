@@ -195,7 +195,7 @@ fn lower<'d>(
     document: &'d Document,
     view: &View,
     line: Line<'_>,
-) -> Result<(SacmElement<'d>, bool), Refusal> {
+) -> Result<(SacmElement<'d>, bool, bool), Refusal> {
     let edge = view
         .edges
         .iter()
@@ -234,7 +234,9 @@ fn lower<'d>(
         })
         .count();
     let element = document.get(&edge.to).ok_or(Refusal::NotANode)?;
-    Ok((element, lines > 1))
+    // G5-Q1 of the pattern plan: a ball before a choice ranges over all its
+    // alternatives (§2:8.1.6); how SACM carries it is the user's to decide.
+    Ok((element, lines > 1, node.kind == NodeKind::Choice))
 }
 
 /// W55 and PT6: a ball set on an element that is not abstract marks it, so
@@ -259,8 +261,13 @@ fn markable(element: SacmElement<'_>) -> Result<(), Refusal> {
 /// refused with [`Refusal::PatternOnly`] and its None with
 /// [`Refusal::BallOnSeveralParents`], and nothing is removable (W65).
 pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, Refusal> {
-    let (element, several) = lower(document, view, line)?;
+    let (element, several, choice) = lower(document, view, line)?;
     let tagged = !tags(element, MULTIPLICITY_KEY).is_empty();
+    // G5-Q1: none is set before a choice; a tag a file has there may still
+    // be removed.
+    if choice && !tagged {
+        return Err(Refusal::BallBeforeChoice);
+    }
     // W65 (TP20): a case only removes a ball; one is set in a pattern file.
     let case = !crate::pattern::is_pattern(document);
     // In a case the menu answers why nothing is added (AF-EDIT-069), and
@@ -284,6 +291,7 @@ pub fn balls(document: &Document, view: &View, line: Line<'_>) -> Result<Balls, 
                 // None where there is no tag to remove, under several parents.
                 None if several && !tagged => Some(Refusal::BallOnSeveralParents),
                 None => None,
+                Some(_) if choice => Some(Refusal::BallBeforeChoice),
                 Some(_) if case => Some(Refusal::PatternOnly),
                 Some(_) if several => Some(Refusal::BallOnSeveralParents),
                 Some(_) => instance,
@@ -373,9 +381,11 @@ pub fn set_ball(
     line: Line<'_>,
     kind: Option<MultiplicityKind>,
 ) -> Result<TextSet, AddError> {
-    let (element, several) = lower(document, view, line).map_err(AddError::Refused)?;
+    let (element, several, choice) = lower(document, view, line).map_err(AddError::Refused)?;
     let steps = ball_steps(element, kind);
     match kind {
+        // G5-Q1: refused before W65's refusal, as a line that takes no ball.
+        Some(_) if choice => return Err(AddError::Refused(Refusal::BallBeforeChoice)),
         // W65 (TP20): a case only removes a ball. The ball a line already
         // has, on an abstract element, changes nothing, as in a pattern.
         Some(_) if !crate::pattern::is_pattern(document) => {
@@ -447,6 +457,14 @@ pub fn label_removal(document: &Document, view: &View, id: &str) -> Result<bool,
 pub fn label_settable(document: &Document, view: &View, id: &str) -> Result<(), Refusal> {
     if !view.nodes.iter().any(|node| node.id == id) {
         return Err(Refusal::NotANode);
+    }
+    // G5-Q1: no ball, so no label, before a choice.
+    if view
+        .nodes
+        .iter()
+        .any(|node| node.id == id && node.kind == NodeKind::Choice)
+    {
+        return Err(Refusal::BallBeforeChoice);
     }
     // W65 (TP20): a case only removes a label; one is given in a pattern.
     if !crate::pattern::is_pattern(document) {

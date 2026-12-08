@@ -249,6 +249,10 @@ impl Mover {
         if node.kind == NodeKind::Neutral {
             return Err(Refusal::KindUnknown);
         }
+        // W83: a choice stays with the Goal its alternatives support.
+        if node.kind == NodeKind::Choice {
+            return Err(Refusal::AtChoice);
+        }
         let element = document.get(id).ok_or(Refusal::NotANode)?;
         let package = package_of(element)?;
         // A challenge is joined from the node to what it challenges, and a
@@ -276,6 +280,7 @@ impl Mover {
                 // A Strategy at the top level is the reasoning of no
                 // inference: there is none to give a target.
                 NodeKind::Strategy => return Err(Refusal::StrategyAlone),
+                NodeKind::Choice => return Err(Refusal::AtChoice),
                 NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
                     return Err(Refusal::KindUnknown);
                 }
@@ -415,6 +420,8 @@ impl Mover {
             NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
                 return Err(Refusal::KindUnknown);
             }
+            // W83: nothing is moved under a choice.
+            NodeKind::Choice => return Err(Refusal::AtChoice),
             NodeKind::Solution
             | NodeKind::Context
             | NodeKind::Assumption

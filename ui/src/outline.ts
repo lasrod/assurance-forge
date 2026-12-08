@@ -99,6 +99,12 @@ export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'refer
     return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
+    // A choice has no identifier (R37): its label, as the diagram draws it,
+    // else its diamond.
+    if (row.kind === 'choice') {
+      const said = row.statement?.trim() || '◆';
+      return { label: named(said), textValue: said, meta: '' };
+    }
     const bare = bareIdentifier(row);
     const text = saidBeside(bare, row.name, row.statement);
     const label = text.trim() === bare.trim() ? '' : text;

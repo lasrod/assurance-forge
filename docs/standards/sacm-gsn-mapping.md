@@ -97,9 +97,9 @@ because `ArgumentReasoning` extends `ArgumentAsset`.
 | SupportedBy | `AssertedInference` **(endpoints swapped)** | [M] | v2.2 OCL + SACM 11.14 + real files |
 | InContextOf | `AssertedContext` **(endpoints swapped)** | [M] | same |
 | **Context** | *none — preserved* | [N] | See below |
-| **Choice** / ChoiceNode | *none — preserved* | [N] | See below |
+| **Choice** / ChoiceNode | *no SACM 2.3 class*: an `ArgumentReasoning` as the inference's `reasoning`, as a Strategy is, tagged `assuranceForge.gsn.role` = `Choice` (R37, E14, W83 to W85) | [G] | Decided 3 December 2026, [pattern plan](../roadmap/pattern-multiplicity.md) PT10 (b); built as its G5 on 9 December 2026; [below](#choice--no-sacm-equivalent) |
 | **AwayContext** | *none — preserved* | [G] | Contested in the ecores; see below. In a SACM file an `ArtifactReference` citing a Context is read as one (R25, MX7) |
-| Choice "m of n" cardinality | *none* | [G] | GSN v3 concept, no metamodel exists |
+| Choice "m of n" cardinality | *no SACM 2.3 feature*: the label is the choice's statement; "m of n" is a `TaggedValue` `upperBound` = m, named as SACM 2.4's non-normative `Join` names its attribute (R37, W84) | [G] | GSN v3 concept, no metamodel exists. Decided with PT10 (b); built with G5 |
 | Multiplicity and optionality (v3 Table 1:3-1) | *no SACM feature*: the lower element, abstract, tagged `assuranceForge.gsn.multiplicity` = `many` or `optional`, its label an `ImplementationConstraint` of it (R18, E13) | [G] | Decided 3 December 2026, [pattern plan](../roadmap/pattern-multiplicity.md) PT2 to PT5; [below](#multiplicity-and-optionality-r18-e13) |
 | **Off-diagram decorator** (v3 §1:2.2.20) | *none — an SVG export split, not model data* | [N] | Decided 2026-09-19; see below |
 | ACP, Challenge, Defeated (v3) | partial — see gap report | [G] | v3 has no published metamodel. Challenge/Defeat/ACP work on `Claim` and `AssertedRelationship` (both are `Assertion`s) but **not** on `Solution`, `Context` or `Strategy`, which extend `ArgumentAsset` directly and so have neither `metaClaim` nor `assertionDeclaration`. SACM 2.4 is removing both. See `sacm-gsn-metamodel-gaps.md`. Defeat's carrier on a Claim and a relationship: [below](#defeat-defeated-and-a-tag-for-what-it-replaced-decided-2026-12-05) (decided 2026-12-05) |
@@ -123,6 +123,45 @@ a parser cannot.
 v2.2 models it as an `ArgumentAsset` purely *"to enable its connection to
 multiple SupportedBy relationships"*, and the class has no attributes. Its "m of
 n" semantics arrived in GSN v3, which has no metamodel yet.
+
+**The carrier (decided 3 December 2026, built 9 December 2026).** The
+[pattern plan](../roadmap/pattern-multiplicity.md)'s PT10 (b): a choice is
+an `ArgumentReasoning`, the `reasoning` of the one `AssertedInference` from
+its alternatives to the Goal above it, as a Strategy is (E1), with a
+`TaggedValue` `assuranceForge.gsn.role` = `Choice`. Its label, "1 of 3", is
+its statement, and "m of n" also writes `upperBound` = m. The evidence:
+
+- GSN v3 Table 1:3-1: "A solid diamond is the symbol for Choice. The
+  optional label next to the diamond indicates the cardinality … If no
+  label is included then the cardinality can be any value from one to the
+  number of supporting elements." Figure 1:3-1 draws G1 over a diamond
+  labelled "1 of 3" to G2, G3 and G4, the line from G1 into the diamond
+  with no arrowhead.
+- GSN v3 §2:8.1.5: the choice symbol is "used to represent alternative
+  lines of argument used to support a particular goal"; §2:8.1.7 annotates
+  it "e.g. '1 out of n' or '2 out of 3'". Annex 2:A deprecates strategy
+  choice in favour of the solid diamond.
+- SACM 2.3 §11.13: an inference has one `target` and
+  `reasoning:ArgumentReasoning[0..1]`; no class or feature of 2.3 is a
+  choice.
+- SACM 2.4 beta 1 §15.1: a `Join` "can be used in a structure like a
+  Strategy (from GSN)", its attributes tagged values (§15.1.3), and "for
+  Patterns, the Join specifies a set of choices"; an `upperBound` alone is
+  "a single number" (§15.1.1). The `Join` is in the non-normative package,
+  so the names are alignment, not conformance; moving to 2.4 would change
+  the class and keep the names.
+
+A label that is a parameter ("{m} of 3") or any other text stays text, with
+no bound. What another tool reads: a SACM 2.3 tool shows a reasoning whose
+statement is "1 of 3" between G1 and its alternatives, and, if it shows
+tagged values, the role and the bound; one that ignores them reads a
+Strategy so worded, which is what GSN v3's deprecated strategy choice
+was.
+
+Two combinations GSN v3 allows wait for the user's decision, and are
+refused until then, each with its own code (pattern plan G5-Q1 and
+G5-Q2): a ball on the line into a choice (§2:8.1.6, `AF-EDIT-113`), and
+a choice with a Strategy above or below it (`AF-EDIT-112`).
 
 ### AwayContext — contested, left preserved (decided 2026-07-20)
 
@@ -587,6 +626,7 @@ E10) carries only its own code.
 | R34 | In a pattern file (R24), the tokens of each node's texts, and each `Term` whose `isAbstract` is true and whose `value` is one token, held in any `TerminologyPackage` of the file | The pattern's **parameters** (TP5, TP6). A token is `{`, then one character or more that are not a bracket or a line break and not all space, then `}`, matched as written, braces and all (`af_terms::tokens`). A node's tokens are read from its name, every value of its `description` in every language, and the label of the ball on a line into it (R18), for every node the view draws but an away element (R19) and a module or contract reference, whose texts are another module's, and for every claim an ACP shows as its description (R17), whose text is drawn and edited as a node's is. A token is **declared** by the first such term written as it: its definition is the term's (W41, read in the interface language as T3 reads it). Listed in Pattern Properties in the order the diagram first uses each token, each with the nodes that use it, then each parameter no text uses; marked as a parameter in the Glossary tab; an agent's `element` carries a node's tokens with the term and definition of each, and `case_overview` the pattern's parameters. In a case nothing is a parameter: a token there is plain text. What is missing or left over is reported by AF-GSN-027 to 029 ([A pattern's parameters](#a-patterns-parameters)); a description takes no uninstantiated mark (W54 marks a node), so AF-GSN-029 is not raised on one. The pattern's top (AF-GSN-030) is read in its main module, the one its first node is held in, which Use pattern… builds from (TP10): another module, such as an ACP's confidence argument (W34), has a top of its own | Decided (pattern templates plan TP5, TP6, 4 December 2026); built 7 December 2026 (T3). Reading every language, the order of the list, the descriptions read, and the main module as the first node's, are the builder's choice, proposed with T3; which module of a modular pattern is its main one waits on the plan's away elements in a pattern (after the modular plan's M1 to M4) | GSN v3 Table 1:3-2: in an uninstantiated element "the token to be instantiated is contained within curly brackets"; SACM 2.3 §10.11: abstract terms "can be considered placeholders for concrete terms"; §10.9 `value:String[1]`. Angle brackets (Figure 2:8-1, informative) are not a token (TP6). `pattern-file.sacm.xmi` declares `{command}`, with a definition in English and Japanese, used by G2, C2, G3, G4 and Sn1, and reads strictly with no diagnostic |
 | R35 | In a case (not a pattern file, R24), an `AssuranceCasePackage` whose `isAbstract` is true held below the top, the outermost such one among it and its containers | A **pattern package**: the copy of a pattern that Use pattern… made (W80), read only. What it holds is the pattern's: the case's diagram, architecture view, Argument Navigator, problem list checks and numbering count none of it (AF-GSN-009, AF-GSN-011, W10, W15; TP13), its terms are a scope of their own (AF-TERM-002, L3, L5; TP5), none cited as a term context in the case (W44, `AF-EDIT-103`), and the GSN checks run on it alone, AF-GSN-011 aside (TP8), a problem found there offering no repair, a register's as a GSN rule's; the parameter checks (AF-GSN-027 to 032) are its pattern file's, not run again. The Case Explorer lists it under Patterns with its version, it and the packages in it read only (`AF-EDIT-103`) and no module of the case: its own row opens the pattern's diagram (`view::pattern_view`), on which nothing is added, removed or moved, and no export of every module takes it; its own row removes it whole, while no instance names it but a Goal standing for its top, which it unlinks (W82). An element of the case naming one of its elements by `abstractForm` is an instance of it (W81, R36) | Decided (pattern templates plan TP13, TP14, 4 December 2026); built 7 December 2026 (T4, its core), the Case Explorer's rows 8 December 2026. Which packages are its own, the outermost abstract one, is the builder's reading of TP14, proposed with T4 | SACM 2.3 §8.2: `isAbstract` indicates "whether an element is part of a pattern or template", on any element, packages included; §9.2: a package "may contain one or more sub-packages". GSN v3 §1:3.5.4: "uninstantiated identifiers in a template only need to be unique within the template". `crates/af-terms/src/scope.rs`, `crates/af-gsn/tests/use_pattern.rs`, `crates/af-problems/tests/problems.rs` |
 | R36 | In a case, an element whose `isAbstract` is false and whose `abstractForm` names an element of a pattern package (R35), the element not itself in one | An **instance** of that element (W81): Element Properties names the pattern by its name and version, read from the pattern package as R33 reads a pattern file's (TP3, TP4), and the element by its identifier as the pattern's diagram draws it (T1, else its SACM id), which it shows in that diagram, read only. A token the pattern package's parameters declare (R34), left in a text of an instance the view draws, is AF-GSN-033 ([The copy and its instances](#the-copy-and-its-instances)). An `abstractForm` naming an element of the case's own, or of another file (an `href`, which libSACM keeps unresolved, ADR 0040), makes no instance: it is drawn by the other rules and kept | Decided (pattern templates plan, direction item 2, TP12, TP14, the checks; 4 December 2026); built 8 December 2026 (T5). The identifier shown, the link into the pattern's diagram, and an abstract element naming a form being no instance (SACM-ABS-001 reports it), are the builder's choice, proposed with T5 | SACM 2.3 §8.2: `abstractForm` is "an optional reference to another abstract SACMElement to which this concrete SACMElement conforms". `crates/af-gsn/tests/pattern_instances.rs`; through the contract, `crates/af-api/tests/pattern_instances.rs` |
+| R37 | An `ArgumentReasoning` that the other rules draw as a Strategy (R1, E1), not a citation, whose `TaggedValue`s `assuranceForge.gsn.role` all say `Choice` | A **choice**: GSN's solid diamond in the Strategy's place (E14), with no identifier or name drawn. Its label is its statement, in the language shown (T3). A label that is "m of n" or "m out of n", m a whole number from 1 and no more than n where n is one too, says the bound `upperBound` = m (a single number); where the label is in several languages, each value in that form must give the same m, a value in another form, such as a translation, saying nothing. Any other label, a parameter among them, and no label, say no bound: from one to all of the alternatives. The bound tags, `upperBound` and `lowerBound`, must agree with the label: with a bound, exactly one `upperBound` of m and any `lowerBound` m too; with none, neither. Otherwise code AF-VIEW-025, the diamond drawn with its label and the tags kept. A role tag `Choice` on an element the other rules do not draw as a Strategy, or with another role tag beside it, is not drawn as a choice, code AF-VIEW-024: it is drawn by the other rules, the tag kept. A choice under a Strategy, or a Strategy under a choice, is read as the file has it; the editor makes neither (W83). The problem list reports a choice as it reports a Strategy: at an end of a relationship (AF-GSN-007, with no fold offered) and supporting nothing (AF-GSN-008); AF-GSN-009 does not count it, as it shows no identifier | Decided (3 December 2026, pattern plan PT10 b); built 9 December 2026 (G5). Reading lower = upper = m as the label too, and refusing a role tag that disagrees, are the builder's choice, proposed with G5 | GSN v3 Table 1:3-1, Figure 1:3-1, §2:8.1.5, §2:8.1.7 ([above](#choice--no-sacm-equivalent)); SACM 2.3 §11.13; SACM 2.4 beta 1 §15.1.1, §15.1.3. `crates/af-gsn/tests/choice.rs`, `testdata/sacm/pattern-choice.sacm.xmi` |
 
 A recorded type agrees with the element when: Goal is a `Claim` declared
 `asserted` or `needsSupport`; Assumption, `assumed`; Justification, `axiomatic`;
@@ -617,6 +657,7 @@ Context [N]), and the C++ importer maps `gsn:Context` to no SACM type
 | E11 | `metaClaim` of an assertion | An **assurance claim point**: a `metaClaim` of a relationship drawn as `SupportedBy` or `InContextOf` (E1 to E4, not cited, defeated or a counter) that names a `Claim` is drawn as a solid square on the relationship's first edge, halfway along it, labelled with the Claim's identifier (T1), and with `[package name]` after it when the Claim is in another argument package than the relationship. An abstract relationship (uninstantiated, R13) carries one as any other, as a pattern may. A `metaClaim` of a challenge, of a line drawn neutral, of a relationship with no edge, of a Claim, or naming anything but a `Claim` the view draws or keeps as a description (R17), is not drawn, code AF-VIEW-012 on the assertion, naming the element it names. The Claims named are drawn by their own rules, R17 among them | Decided (27 November 2026, ACP plan A1, A2, A4) | GSN v3 Table 1:5-1: ACPs are "applied to 'SupportedBy' and 'InContextOf' relationships"; §1:5.3.3: an inference through a Strategy carries it as a whole, "the placement of an ACP on an individual 'SupportedBy' relationship below the strategy is ambiguous", so on its first edge; §1:5.2.3: "ACP1[Confidence]" when the argument is in a separate module; §1:5.3.2: the identifier "may be a reference to a goal". SACM 2.3 `Assertion.metaClaim` (gap row 5). Not on a Goal, Assumption or Justification, which GSN v3 does not define; not on a Solution or Context, which SACM 2.3 cannot hold (gap row 7) |
 | E12 | `structure` of an `ArgumentReasoning` | Not drawn, code AF-VIEW-013 on the Strategy | Decided | It names the package that details the reasoning (§11.12): modules, a later step |
 | E13 | The one line drawn as `SupportedBy` or `InContextOf` to an element R18 gives a ball | The ball on the line just before its arrowhead, near the lower element, a solid or a hollow circle; a solid ball's label beside it, to the side for a line that runs down or up there and above it for one that runs across, kept off every node. A line through a Strategy carries the ball of the element at its own lower end: the Strategy's, on the line into it, or a premise's, on the line from it | Decided (3 December 2026, pattern plan PT8) | GSN v3 Table 1:3-1 draws the ball on the line at the child's end, the label "next to the ball"; §2:8.1.6 places it "just prior to the sink". One geometry for the canvas and the SVG export (`af-layout`) |
+| E14 | An inference whose `reasoning` R37 reads as a choice | As E1, the choice in the Strategy's place: a solid diamond, wider than high, filled as the undeveloped decorator's lines are; its label to its right, vertically centred, kept off every node. The line from the Goal into the diamond has no arrowhead; each line from the diamond to an alternative has the SupportedBy arrowhead. A ball on an alternative's line is drawn as E13 says | Decided (PT10, built 9 December 2026 with G5). The diamond's size and the label's place are the builder's, proposed with G5 | GSN v3 Table 1:3-1 ("a solid diamond", "the optional label next to the diamond"); Figure 1:3-1 draws the label to the diamond's right and no arrowhead into it. One geometry for the canvas and the SVG export (`af-layout`); `af_layout::check` on the gallery's `pattern-choice` fixture |
 
 An element reached by several relationships is still one node, with an edge for
 each (D4). One `ArgumentReasoning` named by several inferences is one Strategy,
@@ -927,7 +968,7 @@ node drawn neutral:
 
 | Code | Severity | Requirement | Reported |
 |---|---|---|---|
-| AF-GSN-011 | Information | GSN3-PAT-014 | A node that is uninstantiated (R13), or below a ball (R18): once per node. GSN v3 §1:3.1.3: pattern elements are "all removed, or instantiated, in the final, delivered, version of the argument"; the case may still be a pattern, so it is not an error. A choice (G5) is not yet read, and an abstract relationship is no GSN element (AF-VIEW-005). Not raised in a pattern file (R24): a pattern is not the delivered argument (pattern templates plan, The checks) |
+| AF-GSN-011 | Information | GSN3-PAT-014 | A node that is uninstantiated (R13), or below a ball (R18): once per node. GSN v3 §1:3.1.3: pattern elements are "all removed, or instantiated, in the final, delivered, version of the argument"; the case may still be a pattern, so it is not an error. A choice (R37) is pattern notation too, once per choice (G5); an abstract relationship is no GSN element (AF-VIEW-005). Not raised in a pattern file (R24): a pattern is not the delivered argument (pattern templates plan, The checks) |
 | AF-GSN-012 | Warning | GSN3-PAT-001 | A ball on a line to a node that is not uninstantiated: the element below a ball is a class of instances, which the mark says (PT6). A file this editor does not write (W55 marks it). Repaired in a pattern file by W54; in a case by removing the ball (W55's None), which adds no notation (W65) |
 | AF-GSN-013 | Warning | GSN3-PAT-004 | A hollow ball whose element has a label tag naming one of its own implementation constraints: a hollow ball takes no label (Table 1:3-1). A label tag naming no constraint of the element is no label, and the view's AF-VIEW-018 reports it; a constraint no tag names is the element's own rule (PT5), and is not reported. Repaired in a pattern file by setting the hollow ball again (W55), which marks a concrete node; in a case by removing the label alone (W56 with an empty text), the ball and the mark left as the file has them (W65) |
 
@@ -1354,6 +1395,8 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-021 | A citation whose declaration is neither `asCited` nor the kind of the element it cites (R23) |
 | AF-VIEW-022 | A contract reference, drawn; the contract module it names, an `ArgumentPackageBinding` held in an `ArgumentPackageInterface`, an `AssuranceCasePackageInterface` or an `AssuranceCasePackageBinding`, is not drawn (R15), so it does not open (R28). Narrowed with K1: a binding anywhere else is drawn (R30) and opens |
 | AF-VIEW-023 | A to-be-supported-by-contract tag that is not drawn: its element is not drawn as a Goal declared `needsSupport`, it is a counter goal, or a value of the tag is not `true`. The tag is kept as the file has it (R29) |
+| AF-VIEW-024 | A role tag `assuranceForge.gsn.role` = `Choice` on an element not drawn as a choice: it is not an `ArgumentReasoning` drawn as a Strategy, or another role tag of it says something else. It is drawn by the other rules, the tag kept (R37) |
+| AF-VIEW-025 | A choice's `upperBound` or `lowerBound` tags are not what its label says (R37): drawn with its label, the tags kept |
 
 ## Writing GSN as SACM
 
@@ -1802,6 +1845,33 @@ Optional), the label from Element Properties of the node below. Decided on
 
 A second parent is refused for an element that records a ball (W47,
 AF-EDIT-055): the ball is the element's, and GSN means it on one line (PT7).
+### A choice added, labelled and removed
+
+How the editor makes a choice, labels it and removes it: the inverse of
+R37. `af-gsn` (`commands::add_choice`, `commands::set_text` on a choice's
+statement, `commands::remove_choice`) applies each as one
+`sacm::edit::batch`, one undo step, from the Goal's menu (Add choice), the
+choice's Element Properties (Label) and the choice's menu (Remove choice);
+`af-session` runs them as commands (`addChoice`, `setText`,
+`removeChoice`), so `propose` takes them. Decided on 3 December 2026 by
+the [pattern plan](../roadmap/pattern-multiplicity.md) (PT10 b), built as
+its goal G5 on 9 December 2026. Only in a pattern file (W65).
+
+| Rule | Changed | SACM operations | Status | Evidence |
+|---|---|---|---|---|
+| W83 | A choice added below a Goal, over its support lines | The Goal's `SupportedBy` lines all go to Goals, two or more (`AF-EDIT-110` for fewer), each by an `AssertedInference` with no `reasoning` that names the Goal as its `target`: `CreateArgumentReasoning` in the package of the first, a `TaggedValue` `assuranceForge.gsn.role` = `Choice` on it, and `SetReferences` of that inference's `source` to every alternative and its `reasoning` to the choice; the other inferences, one per line as W1 adds them, are deleted (`DeleteElement`), as W39 folds them. One batch. Context lines and challenges stay. The choice is selected, with no label (any number). Refused: a line to a Solution or another kind than a Goal, a neutral or cited line, or a relationship that is not an `AssertedInference` (`AF-EDIT-111`); a line to a Strategy, a Strategy itself, or a Strategy added under a choice (`AF-EDIT-112`, G5-Q2); an inference that holds or carries anything a merge would lose: something refers to it, a `metaClaim`, an ACP, content other than its name, a declaration other than asserted, or a source no line draws (`AF-EDIT-015`); a node that is not a Goal (`AF-EDIT-021`), a choice (`AF-EDIT-114`), an away goal (`AF-EDIT-066`), in a contract module (`AF-EDIT-079`); in a case (`AF-EDIT-069`); XMI metadata naming an inference deleted (`AF-EDIT-089`). A new Goal added under a choice (W1) is one more source of its inference, as under a Strategy; nothing else is added under it (`AF-EDIT-111`) | Decided (PT10 b); built 9 December 2026 (G5). Merging W1's inferences into one, and refusing evidence as an alternative, are the builder's choice, proposed with G5 | GSN v3 §2:8.1.5: "alternative lines of argument used to support a particular goal"; Table 1:3-1 counts "supporting elements". SACM 2.3 §11.13: one inference, one `reasoning`, so the alternatives share an inference, as a Strategy's premises do (E1). Undone in one step and made again from its record (`crates/af-session/tests/session.rs`); written and read back strictly (`crates/af-gsn/tests/choice.rs`) |
+| W84 | A choice's label | The statement, as W17 sets one, in the interface language, the other languages kept; and from the values that result, the bound R37 reads: with m, the first `upperBound` tag set to m (`SetContent`) or made (`CreateTaggedValue`), any other deleted; with none, every `upperBound` deleted. Every `lowerBound` is deleted: the editor writes the upper bound alone, "a single number". An empty text deletes the descriptions and every bound tag. One batch. The identifier and name of a choice are not set (`AF-EDIT-114`). Refused in a case for a text that is not empty (`AF-EDIT-069`, W65); an empty one removes the label there. Refused while XMI metadata names a tag deleted or a value dropped (`AF-EDIT-089`, #802) | Decided (PT10 b: "1 of 3" is `upperBound` = 1; a label that is a parameter stays text, with no bound); built 9 December 2026 (G5). Deriving the bound from the label, never set apart, so that the two cannot disagree, is the builder's choice, proposed with G5 | GSN v3 Table 1:3-1, §2:8.1.7; SACM 2.4 beta 1 §15.1.1. `crates/af-gsn/tests/choice.rs` ("1 of 3", a parameter, an empty label, each written and read back strictly) |
+| W85 | A choice removed | `SetReferences` of `reasoning` to none on each inference that names the choice, then `DeleteElement` of the choice with what it holds. One batch. The alternatives stay, sources of the one inference to the Goal: the same support, as one inference with several sources means as several do (W1, W39). Refused while anything else refers to the choice (`AF-EDIT-015`), in a contract module (`AF-EDIT-079`), and while XMI metadata names it (`AF-EDIT-089`). Taken in a case as in a pattern file (W65). The generic removal (W18) refuses a choice (`AF-EDIT-114`): Remove choice is its removal | Decided (PT10 b, TP19: "a case … offers only its removal"); built 9 December 2026 (G5). Keeping one inference rather than splitting it back into W1's one per line is the builder's choice, proposed with G5 | SACM 2.3 §11.13: `reasoning` is optional, so the inference stands without it. Added then removed, the document reads as before (`crates/af-gsn/tests/choice.rs`); undone in one step (`crates/af-session/tests/session.rs`) |
+
+A choice is not moved, connected, challenged, given an ACP or marked
+uninstantiated, and nothing is moved or connected under it (`AF-EDIT-114`):
+it is the reasoning of the lines below its Goal, not an element of its own
+in GSN. A ball on the line into a choice (§2:8.1.6) is refused
+(`AF-EDIT-113`, G5-Q1); one on an alternative's line is set as W55 says, and
+one a file already has before a choice can be removed with None. Use
+pattern… refuses a pattern that holds a choice (`AF-EDIT-100`) until the
+templates plan's T9 builds it into a use.
+
 ### Pattern notation in a case
 
 The pattern editor and the case editor (pattern templates plan, TP19 to
@@ -2143,6 +2213,11 @@ was refused. Nothing changes.
 | AF-EDIT-106 | A concrete element of the case names an element of the pattern package as its `abstractForm`, an instance (R36), other than a Goal standing for its uninstantiated top, which is unlinked: the package is not removed (W82) |
 | AF-EDIT-107 | The element is no pattern package of the case, the outermost abstract one (R35): it is not removed as one (W82) |
 | AF-EDIT-108 | The pattern package holds a link to an element of another file, or content libSACM keeps without reading it: it is not removed, as W59 refuses a module holding them (W82) |
+| AF-EDIT-110 | A choice ranges over two alternatives or more: the Goal has fewer support lines (W83) |
+| AF-EDIT-111 | A choice ranges over Goals: a support line of the Goal goes to another kind, is neutral or cited, or is no `AssertedInference`; and only a Goal is added under a choice (W83) |
+| AF-EDIT-112 | A choice with a Strategy above or below it: not made until the user decides how SACM carries it (W83; pattern plan G5-Q2) |
+| AF-EDIT-113 | A ball, or its label, on the line into a choice: not made until the user decides how SACM carries it (W55, W56; pattern plan G5-Q1) |
+| AF-EDIT-114 | A choice takes only its label and a new Goal: it is not moved, connected, challenged, marked, named or removed by W18, and nothing is moved or connected under it (W83 to W85) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

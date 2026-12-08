@@ -107,7 +107,7 @@ import { usePatternLibrary, type LibraryEntry } from './patternLibrary';
 import { packageKind } from './i18n/packages';
 import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
-import { ballsOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
+import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
 import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
@@ -180,6 +180,9 @@ const REMOVE_PATTERN = 'remove-pattern';
 const NEW_CONTRACT_MODULE = 'new-contract-module';
 /** The menu item that marks a node uninstantiated, or clears the mark (W54). */
 const UNINSTANTIATED = 'uninstantiated';
+/** The menu items that add a choice below a Goal and remove one (W83, W85; pattern plan G5). */
+const ADD_CHOICE = 'add-choice';
+const REMOVE_CHOICE = 'remove-choice';
 /** The menu item that makes a node public, or private (W67, MX16). */
 const PUBLIC = 'public';
 /** The menu item that marks a Goal to be supported by contract, or clears the mark (W70, MX18). */
@@ -423,6 +426,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       if (state.unlabelled) said.push(t('multiplicityLabelRemoved'));
       return { text: said.join(t('sentenceJoin')) };
     }
+    case 'choiceAdded':
+      return { text: t('choiceAdded', { goal: state.goal }) };
+    case 'choiceRemoved':
+      return { text: t('choiceRemoved') };
     case 'strategyFolded':
       return { text: t('strategyFolded', { strategy: state.strategy, goal: state.goal }) };
     case 'termAdded':
@@ -1566,7 +1573,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { moveTargets, move: moveWith, moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
   const { connectTargets, connect: connectWith } = doc;
-  const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith } = doc;
+  const { foldStrategy: foldStrategyWith, removeResource: removeResourceWith, addChoice: addChoiceWith, removeChoice: removeChoiceWith } = doc;
   const { acpChoices, addAcp: addAcpWith, acpRemoval, removeAcp: removeAcpWith, linkAcp: linkAcpWith } = doc;
   const { lineRemoval, removeLine: removeLineWith } = doc;
   const { multiplicityChoices, setMultiplicity: setMultiplicityWith } = doc;
@@ -1684,6 +1691,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
      * when the mark cannot be changed.
      */
     uninstantiated?: { marked: boolean; identifier: string } | null;
+    /** For a Goal in a pattern file: Add choice, with why it is refused, if it is (W83). */
+    choice?: { refusal: string | null; identifier: string } | null;
+    /** For a choice: Remove choice, with why it is refused, if it is (W85). */
+    choiceRemoval?: { refusal: string | null } | null;
     /** For a node GSN lets an away element repeat, or one public: its public mark (W67, MX16). */
     public?: PublicOffer | null;
     /** A line's menu: the relationship its line is drawn for, and its ends. `parent` is then null. */
@@ -2053,6 +2064,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               // In a case, only to clear it (W65).
               uninstantiated: markOffered(details),
               public: publicOffered(details, argumentPackages),
+              choice: (() => {
+                const offered = choiceOffered(details);
+                return offered && details ? { ...offered, identifier: details.identifier } : null;
+              })(),
+              choiceRemoval: choiceRemovalOffered(details),
             }),
           () => {
             if (request === menuRequest.current) setAddMenu(menu);
@@ -2215,14 +2231,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         : (diagram?.diagram.edges.filter((edge) => edge.acps.some((acp) => acp.claim === id)) ?? []);
       const [line] = lines;
       const selectedLine = diagram ? findEdge(diagram.diagram, id) : null;
+      const choice = diagram?.diagram.nodes.some((node) => node.id === id && node.kind === 'choice') ?? false;
       // Shown by the ACPs of several lines: which goes is chosen from a line's menu.
       if (lines.length > 1) moveRefused('AF-EDIT-032', null);
       // The ACP alone, as the first of its line's menu items (R6).
       else if (line) askRemoveAcp(line.relationship, id, line.from, false);
       else if (selectedLine) askRemoveLine(selectedLine);
+      // A choice is removed as Remove choice removes it (W85), its
+      // alternatives kept: the generic removal refuses it (AF-EDIT-114).
+      else if (choice && diagram) void removeChoiceWith(id, diagram.revision, followEdit);
       else askRemove(id);
     },
-    [diagram, askRemove, askRemoveAcp, askRemoveLine, moveRefused],
+    [diagram, askRemove, askRemoveAcp, askRemoveLine, moveRefused, removeChoiceWith, followEdit],
   );
   // A counter goal, counter evidence or confidence Claim just added, whose
   // name, or an ACP description's text, is to be ready to type once its
@@ -2528,6 +2548,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       // (AF-EDIT-009) and says why it cannot make one (AF-EDIT-077, 078).
       const mark = menu.contract;
       if (menu.parent && mark) setSupportedByContract(menu.parent, !mark.marked, menu.revision, mark.identifier, !mark.marked && mark.undeveloped);
+      return;
+    }
+    if (id === ADD_CHOICE) {
+      // Sent at the menu's revision: the core refuses a change of another
+      // (AF-EDIT-009) and says why it cannot make one (AF-EDIT-110 to 112).
+      const offer = menu.choice;
+      if (menu.parent && offer && offer.refusal === null) void addChoiceWith(menu.parent, menu.revision, offer.identifier, followEdit);
+      return;
+    }
+    if (id === REMOVE_CHOICE) {
+      const offer = menu.choiceRemoval;
+      if (menu.parent && offer && offer.refusal === null) void removeChoiceWith(menu.parent, menu.revision, followEdit);
       return;
     }
     if (id === UNINSTANTIATED) {
@@ -4141,15 +4173,36 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {t(addMenu.public.isPublic ? 'clearPublic' : 'makePublic')}
               </MenuItem>
             )}
-            {addMenu?.parent && !moving && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
+            {addMenu?.parent && !moving && addMenu.choice && (
+              <MenuItem
+                id={ADD_CHOICE}
+                unavailable={addMenu.choice.refusal !== null}
+                reason={addMenu.choice.refusal ? reasonPhrase(addMenu.choice.refusal, addMenu.about, t) : undefined}
+              >
+                {t('addChoice')}
+              </MenuItem>
+            )}
+            {/* A choice is not moved, connected or reviewed: it is the
+                reasoning of the lines below its Goal (AF-EDIT-114). */}
+            {addMenu?.parent && !moving && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
             {/* Offered only where W47 may allow it: not on a Strategy, a
                 node of no known kind, a challenger, or a node under none. */}
-            {addMenu?.parent && !moving && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
+            {addMenu?.parent && !moving && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
-            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && (
+            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
             )}
-            {addMenu?.parent && !moving && (
+            {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
+              <MenuItem
+                id={REMOVE_CHOICE}
+                danger
+                unavailable={addMenu.choiceRemoval.refusal !== null}
+                reason={addMenu.choiceRemoval.refusal ? reasonPhrase(addMenu.choiceRemoval.refusal, 'choice', t) : undefined}
+              >
+                {t('removeChoice')}
+              </MenuItem>
+            )}
+            {addMenu?.parent && !moving && addMenu.about !== 'choice' && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}
               </MenuItem>

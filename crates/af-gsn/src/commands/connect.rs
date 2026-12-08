@@ -171,6 +171,9 @@ impl Connector {
             // A Strategy's second parent would be one reasoning on two
             // inferences, which E1 does not draw as one node.
             NodeKind::Strategy => return Err(Refusal::NotConnectable),
+            // W83: a choice is the reasoning of one inference, as a
+            // Strategy is.
+            NodeKind::Choice => return Err(Refusal::AtChoice),
             _ => {}
         }
         // A counter goal or counter evidence challenges one thing (W32).
@@ -268,6 +271,8 @@ impl Connector {
             NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
                 return Err(Refusal::KindUnknown);
             }
+            // W83: an alternative is added under a choice, not connected.
+            NodeKind::Choice => return Err(Refusal::AtChoice),
             NodeKind::Solution
             | NodeKind::Context
             | NodeKind::Assumption

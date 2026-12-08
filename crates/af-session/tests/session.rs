@@ -1237,3 +1237,108 @@ fn a_patterns_description_is_set_by_commands_undo_restores_and_a_case_refuses() 
     assert!(session.records().is_empty());
     assert!(*session.document() == case);
 }
+
+/// W83 to W85 (pattern plan G5): adding a choice, its label and its removal
+/// are each one command that undo restores exactly, and that runs again
+/// from its record as a proposal runs it; in a case adding one is refused
+/// with AF-EDIT-069 and removing one is still one command.
+#[test]
+fn a_choice_its_label_and_its_removal_are_each_one_command_that_undo_restores() {
+    use af_gsn::commands::{AddError, Refusal, TextField};
+    use af_gsn::view::NodeKind;
+    let original = read_sample("pattern-choice.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 1);
+    let now = view(session.document(), "en");
+    // G2 is over G5, G6 and G7, one inference each: one command makes the choice.
+    let (choice, record) = match session.add_choice(&now, "G2") {
+        Ok(added) => added,
+        Err(error) => panic!("{error:?}"),
+    };
+    assert_eq!(session.revision(), 2);
+    assert_eq!(
+        record.command,
+        Command::AddChoice {
+            element: "G2".to_owned()
+        }
+    );
+    let json = serde_json::to_value(&record.command).unwrap_or_default();
+    assert_eq!(json["command"], "addChoice");
+    let chosen = session.document().clone();
+    let now = view(session.document(), "en");
+    assert!(
+        now.nodes
+            .iter()
+            .any(|node| node.id == choice && node.kind == NodeKind::Choice)
+    );
+    // The label: one command more.
+    let labelled = match session.set_text(&now, &choice, TextField::Statement, "1 of 2", "en") {
+        Ok(Some(record)) => record,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(session.revision(), 3);
+    let after = session.document().clone();
+    assert!(session.undo().is_some());
+    assert!(*session.document() == chosen, "undo of the label");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == original, "undo of the choice");
+    // Run again from their records: the same change.
+    let ran = session.run(&record.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    let ran = session.run(&labelled.command, "en");
+    assert!(matches!(ran, Ok(Some(_))), "{ran:?}");
+    assert!(*session.document() == after);
+    // Removed: one command, undone exactly.
+    let now = view(session.document(), "en");
+    let removed = match session.remove_choice(&now, &choice) {
+        Ok(record) => record,
+        Err(error) => panic!("{error:?}"),
+    };
+    assert_eq!(
+        removed.command,
+        Command::RemoveChoice {
+            element: choice.clone()
+        }
+    );
+    assert!(session.undo().is_some());
+    assert!(*session.document() == after, "undo of the removal");
+
+    // In a case: adding is refused and records nothing; removal is one command.
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-choice.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+        .replacen(r#" isAbstract="true""#, "", 1);
+    let case = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.document().clone(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let mut session = Session::new(case.clone(), 1);
+    let now = view(session.document(), "en");
+    assert!(
+        matches!(
+            session.add_choice(&now, "G2"),
+            Err(AddError::Refused(Refusal::PatternOnly))
+        ),
+        "a case adds no choice"
+    );
+    assert!(
+        session
+            .run(
+                &Command::AddChoice {
+                    element: "G2".to_owned()
+                },
+                "en"
+            )
+            .is_err()
+    );
+    assert!(session.records().is_empty() && *session.document() == case);
+    let removed = session.remove_choice(&now, "Ch1");
+    assert!(removed.is_ok(), "{removed:?}");
+    assert!(session.undo().is_some());
+    assert!(*session.document() == case);
+}
