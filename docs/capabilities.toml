@@ -1224,6 +1224,8 @@ tests = [
   "crates/af-api/tests/new_pattern.rs::accepted_apart_it_opens_as_a_new_pattern_not_saved",
   "crates/af-api/tests/new_pattern.rs::the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_with_one",
   "crates/af-api/tests/new_pattern.rs::the_recovery_copy_keeps_a_new_pattern_in_version_9",
+  "crates/af-api/tests/new_pattern.rs::a_use_by_copy_is_kept_in_version_6_and_an_older_report_is_not_read_with_one",
+  "crates/af-session/tests/use_pattern.rs::a_use_names_a_text_or_a_copy_and_not_both",
   "ui/e2e/pattern-proposal.spec.ts::accepted in the Review tab, a new pattern opens as a new pattern, not saved",
   "ui/e2e/pattern-proposal.spec.ts::accepted and not opened, it stays accepted, and the Review tab opens it",
 ]
