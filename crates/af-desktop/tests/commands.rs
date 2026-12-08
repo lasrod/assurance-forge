@@ -175,6 +175,15 @@ const TOUCHES_FILES: [&str; 8] = [
 /// Types that are a path.
 const PATH_TYPES: [&str; 4] = ["Path", "PathBuf", "OsStr", "OsString"];
 
+/// Types the check knows hold no field a path could hide in, or only what
+/// their type arguments are, which are read too. Any other type that is not
+/// one of the shell's, the core's or the agents' own is refused as unread:
+/// a map or `serde_json::Value` could carry anything.
+const KNOWN: [&str; 20] = [
+    "String", "str", "Option", "Vec", "Box", "bool", "char", "u8", "u16", "u32", "u64", "u128",
+    "usize", "i8", "i16", "i32", "i64", "isize", "f32", "f64",
+];
+
 /// Each `.rs` file under `folder`.
 fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(folder) else {
@@ -419,6 +428,10 @@ struct Reached {
     at: String,
     name: String,
     names: Vec<String>,
+    /// The types named here that the check could not read.
+    unread: Vec<String>,
+    /// Tauri's raw request, whose bytes and headers no type describes.
+    raw: bool,
 }
 
 /// `ty`, named `at` in `module`, and every field of the types it is made
@@ -436,10 +449,20 @@ fn reach(
     let name = at.rsplit('.').next().unwrap_or(at).to_owned();
     let mut paths = Vec::new();
     type_paths(ty, &mut paths);
+    let mut unread = Vec::new();
     for path in &paths {
-        if let Some(defined) = resolve(path, module, definitions)
-            && seen.insert((defined.module.clone(), defined.name.clone()))
-        {
+        let Some(defined) = resolve(path, module, definitions) else {
+            if !path.last().is_some_and(|last| {
+                KNOWN.contains(&last.as_str()) || PATH_TYPES.contains(&last.as_str())
+            }) {
+                unread.push(path.join("::"));
+            }
+            continue;
+        };
+        // `seen` is the types above this one: it stops a type that holds
+        // itself, and lets a type held by two fields be read under each.
+        let key = (defined.module.clone(), defined.name.clone());
+        if seen.insert(key.clone()) {
             for field in &defined.fields {
                 reach(
                     &format!("{at}.{}", field.name),
@@ -450,12 +473,15 @@ fn reach(
                     found,
                 );
             }
+            seen.remove(&key);
         }
     }
     found.push(Reached {
         at: at.to_owned(),
         name,
         names,
+        unread,
+        raw: false,
     });
 }
 
@@ -500,6 +526,15 @@ fn no_command_takes_a_path_from_the_page() {
     for file in &files {
         let module = module_of("af-desktop", &src, file);
         let parsed = parsed(file);
+        let requests_from_tauri = std::fs::read_to_string(file)
+            .unwrap_or_default()
+            .lines()
+            .any(|line| {
+                line.trim_start().starts_with("use tauri::ipc::")
+                    && line
+                        .split(|c: char| !c.is_alphanumeric() && c != '_')
+                        .any(|word| word == "Request")
+            });
         let mut items = Vec::new();
         all_items(&parsed.items, &mut items);
         for item in items {
@@ -537,13 +572,17 @@ fn no_command_takes_a_path_from_the_page() {
                     continue;
                 }
                 let mut reached = Vec::new();
-                if names.last().is_some_and(|name| name == "Request") {
-                    // Tauri's raw request: bytes and headers, which no type
-                    // describes.
+                // Tauri's raw request: named in full, or as `Request` in a
+                // file that takes it from `tauri::ipc`.
+                let raw = names == ["tauri", "ipc", "Request"]
+                    || (names == ["Request"] && requests_from_tauri);
+                if raw {
                     reached.push(Reached {
                         at: parameter.clone(),
                         name: parameter.clone(),
                         names,
+                        unread: Vec::new(),
+                        raw: true,
                     });
                 } else {
                     reach(
@@ -568,7 +607,14 @@ fn no_command_takes_a_path_from_the_page() {
                             each.at, each.names
                         ));
                         continue;
-                    } else if direct && each.names.last().is_some_and(|name| name == "Request") {
+                    } else if !each.unread.is_empty() {
+                        refused.push(format!(
+                            "{command}: {} is of a type the check cannot read ({}): make it one of the shell's, the core's or the agents' own, or name it in KNOWN if it holds no path",
+                            each.at,
+                            each.unread.join(", ")
+                        ));
+                        continue;
+                    } else if direct && each.raw {
                         Some("the raw request")
                     } else if is_text(&each.names)
                         && words(&each.name).any(|word| PLACE.contains(&word))

@@ -28,10 +28,10 @@ struct Client {
     /// structured content `tool` checked and gave back: by the tool's name,
     /// for a test to check what else reached the agent (MF10).
     rest: Vec<(String, Value)>,
-    /// af-mcp's standard error, its log (MF12), as read so far: kept, not
-    /// thrown away, for a test to check that it holds no case's text.
-    log: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
-    logging: Option<std::thread::JoinHandle<()>>,
+    /// af-mcp's standard error, its log (MF12), read whole on a thread of
+    /// its own as it is written, so af-mcp never waits on a full pipe: kept,
+    /// not thrown away, for a test to check that it holds no case's text.
+    logging: Option<std::thread::JoinHandle<Vec<u8>>>,
 }
 
 impl Client {
@@ -57,18 +57,11 @@ impl Client {
             .unwrap_or_else(|error| panic!("setup: {error}"));
         let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
         let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
-        // Read as it is written, so af-mcp never waits on a full pipe.
         let mut stderr = child.stderr.take().unwrap_or_else(|| panic!("stderr"));
-        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let kept = std::sync::Arc::clone(&log);
         let logging = std::thread::spawn(move || {
-            use std::io::Read as _;
-            let mut chunk = [0_u8; 4096];
-            while let Ok(read @ 1..) = stderr.read(&mut chunk) {
-                if let Ok(mut log) = kept.lock() {
-                    log.extend_from_slice(&chunk[..read]);
-                }
-            }
+            let mut log = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut stderr, &mut log);
+            log
         });
         let mut client = Self {
             child,
@@ -78,7 +71,6 @@ impl Client {
             revision,
             initialized: Value::Null,
             rest: Vec::new(),
-            log,
             logging: Some(logging),
         };
         if revision == LEGACY {
@@ -213,13 +205,12 @@ impl Client {
     fn log(mut self) -> String {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Some(logging) = self.logging.take() {
-            let _ = logging.join();
-        }
-        self.log
-            .lock()
-            .map(|log| String::from_utf8_lossy(&log).into_owned())
-            .unwrap_or_default()
+        let log = self
+            .logging
+            .take()
+            .and_then(|logging| logging.join().ok())
+            .unwrap_or_default();
+        String::from_utf8_lossy(&log).into_owned()
     }
 }
 
@@ -3229,7 +3220,8 @@ struct Seen {
     claims: std::collections::BTreeMap<String, (Vec<String>, Vec<String>)>,
     /// The calls naming a description, each refused with AF-REVIEW-040.
     descriptions_refused: usize,
-    /// af-mcp's log lines read, and those that held a case's text (MF12).
+    /// af-mcp's log lines that say a call of a tool, and those of all its
+    /// lines that held a case's text (MF12).
     logged: usize,
     logged_text: Vec<String>,
 }
@@ -3250,7 +3242,14 @@ impl Seen {
     /// timings, and none of a case's text (MF12, #903).
     fn check_log(&mut self, log: &str, what: &str) {
         for line in log.lines() {
-            self.logged += 1;
+            // `af-mcp: <tool>: ok (3 ms)`, or with a refusal's code.
+            let called = line
+                .strip_prefix("af-mcp: ")
+                .and_then(|rest| rest.split_once(": "))
+                .is_some_and(|(tool, _)| af_agent::TOOLS.iter().any(|each| each.name == tool));
+            if called {
+                self.logged += 1;
+            }
             if line.contains(MARKER) {
                 self.logged_text.push(format!("{what}: {line}"));
             }
@@ -3903,11 +3902,12 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         "a case's text outside the fields that carry it (MF10):\n{}",
         seen.leaks.join("\n")
     );
-    // af-mcp's log, on a file and over the link: a line for each call, and
-    // none of a case's text (MF12, #903).
+    // af-mcp's log, on a file and over the link: a line for each call (those
+    // checked, and the reads they are made from), and none of a case's text
+    // (MF12, #903).
     assert!(
-        seen.logged > seen.answered + seen.refused,
-        "{} log lines for {} calls",
+        seen.logged >= seen.answered + seen.refused,
+        "{} calls logged for {} calls checked",
         seen.logged,
         seen.answered + seen.refused
     );
@@ -4006,7 +4006,8 @@ fn next_of(state: &mut u64) -> usize {
 /// drawn from those `ENTRIES` makes from the case as read just before (so a
 /// new tool fails here until it has an entry), in orders drawn from fixed
 /// seeds; after each call every file in the folder is compared with what it
-/// was before the first.
+/// was before the first. The last seed speaks the stateless revision of the
+/// protocol, the others the one with a handshake.
 #[test]
 fn no_sequence_of_af_mcps_tools_on_a_file_changes_the_case() {
     const SAMPLES: [&str; 3] = [
@@ -4014,7 +4015,12 @@ fn no_sequence_of_af_mcps_tools_on_a_file_changes_the_case() {
         "acps.sacm.xmi",
         "pattern-hazards.sacm.xmi",
     ];
-    const SEEDS: [u64; 3] = [0x5EED_0001, 0x5EED_00A2, 0x5EED_0B03];
+    // Each seed on a revision of the protocol: the last on the stateless one.
+    const SEEDS: [(u64, &str); 3] = [
+        (0x5EED_0001, LEGACY),
+        (0x5EED_00A2, LEGACY),
+        (0x5EED_0B03, STATELESS),
+    ];
     let tools: Vec<&'static str> = af_agent::TOOLS.iter().map(|tool| tool.name).collect();
     assert!(tools.len() > 10, "{tools:?}");
     for tool in &tools {
@@ -4025,23 +4031,23 @@ fn no_sequence_of_af_mcps_tools_on_a_file_changes_the_case() {
     }
     let mut called: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut answered: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut reports_written = 0;
     for sample in SAMPLES {
         let case = std::fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testdata/sacm/{sample}")),
         )
         .unwrap_or_else(|error| panic!("setup: {error}"));
         let (review, _, _) = marked_review(sample, case.as_bytes());
-        for seed in SEEDS {
+        for (seed, revision) in SEEDS {
             let folder =
                 text_as_data_folder(&format!("gp11-{sample}-{seed:x}"), sample, &case, &review);
             let before = files_under(&folder);
             assert_eq!(before.get(sample).map(Vec::as_slice), Some(case.as_bytes()));
-            let mut client = Client::start(&[&folder], LEGACY);
+            let mut client = Client::start(&[&folder], revision);
             let mut seen = Seen::default();
             let mut state = seed;
             let mut sequence = vec![format!("open_case {sample}")];
             client.answered("open_case", json!({ "path": sample }));
-            *answered.entry("open_case").or_default() += 1;
             // Each tool three times, in an order of the seed's.
             let mut order: Vec<&str> = tools.iter().chain(&tools).chain(&tools).copied().collect();
             for at in (1..order.len()).rev() {
@@ -4079,23 +4085,28 @@ fn no_sequence_of_af_mcps_tools_on_a_file_changes_the_case() {
             let after = files_under(&folder);
             assert_eq!(after.get(sample), before.get(sample), "{sample} {seed:x}");
             assert!(changed_files(&before, &after).is_empty());
+            let report = af_review::report::name_beside(sample, "json");
+            if after.get(&report) != before.get(&report) {
+                reports_written += 1;
+            }
             let _ = std::fs::remove_dir_all(&folder);
         }
     }
-    // The check is not empty: every tool was called, and those that write
-    // on a file did so, the report among them.
+    // The check is not empty: every tool was called, findings were filed,
+    // and the report beside the case was written where it was compared.
     for tool in &tools {
         assert!(
             called.contains_key(tool),
             "{tool} was never called: {called:?}"
         );
     }
-    for tool in ["open_case", "file_finding", "save_review"] {
+    for tool in ["file_finding", "save_review"] {
         assert!(
             answered.contains_key(tool),
             "{tool} never answered: {answered:?}"
         );
     }
+    assert!(reports_written > 0, "no report was written: {answered:?}");
 }
 
 // ===== Patterns for agents (pattern templates plan, T8; TP15, TP18) =====

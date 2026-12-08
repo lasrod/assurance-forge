@@ -77,6 +77,8 @@ async function closePreview(page: Page) {
   await page.getByTestId('proposal-close').click();
   await expect(banner(page)).toHaveCount(0);
   await expect(statement(page)).toHaveValue(CASE_TEXT);
+  // Waited for: a change marked a render later would be missed by a read.
+  await expect(page.getByTestId('modified')).toBeHidden();
 }
 
 /** Accepts P1, chosen in the Review tab. */

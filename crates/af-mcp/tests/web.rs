@@ -38,9 +38,10 @@ struct Client {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next: u64,
-    /// af-mcp's standard error, its log (MF12), as read so far.
-    log: Arc<Mutex<Vec<u8>>>,
-    logging: Option<std::thread::JoinHandle<()>>,
+    /// af-mcp's standard error, its log (MF12), read whole on a thread of
+    /// its own as it is written, so af-mcp never waits on a full pipe: kept,
+    /// not thrown away, for a test to check that it holds no case's text.
+    logging: Option<std::thread::JoinHandle<Vec<u8>>>,
 }
 
 impl Client {
@@ -72,24 +73,17 @@ impl Client {
             .unwrap_or_else(|error| panic!("setup: {error}"));
         let stdin = child.stdin.take().unwrap_or_else(|| panic!("stdin"));
         let stdout = BufReader::new(child.stdout.take().unwrap_or_else(|| panic!("stdout")));
-        // Read as it is written, so af-mcp never waits on a full pipe.
         let mut stderr = child.stderr.take().unwrap_or_else(|| panic!("stderr"));
-        let log = Arc::new(Mutex::new(Vec::new()));
-        let kept = Arc::clone(&log);
         let logging = std::thread::spawn(move || {
-            let mut chunk = [0_u8; 4096];
-            while let Ok(read @ 1..) = stderr.read(&mut chunk) {
-                if let Ok(mut log) = kept.lock() {
-                    log.extend_from_slice(&chunk[..read]);
-                }
-            }
+            let mut log = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut stderr, &mut log);
+            log
         });
         let mut client = Self {
             child,
             stdin,
             stdout,
             next: 0,
-            log,
             logging: Some(logging),
         };
         let answer = client.send(
@@ -176,13 +170,12 @@ impl Client {
     fn log(mut self) -> String {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Some(logging) = self.logging.take() {
-            let _ = logging.join();
-        }
-        self.log
-            .lock()
-            .map(|log| String::from_utf8_lossy(&log).into_owned())
-            .unwrap_or_default()
+        let log = self
+            .logging
+            .take()
+            .and_then(|logging| logging.join().ok())
+            .unwrap_or_default();
+        String::from_utf8_lossy(&log).into_owned()
     }
 }
 
@@ -653,7 +646,23 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
         );
     }
     // af-mcp's log says the page paired and each call, and none of the
-    // case's text that came over the link (MF12, #903).
+    // case's text that came over the link (MF12, #903): neither a text an
+    // answer carried nor any name or statement of the case file, one word
+    // long or more.
+    let file = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/sacm/prechecks.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let in_file: Vec<String> = file
+        .split("content=\"")
+        .skip(1)
+        .filter_map(|rest| rest.split('"').next())
+        .filter(|text| text.chars().count() >= 4)
+        .map(str::to_owned)
+        .collect();
+    assert!(in_file.len() > 10, "{in_file:?}");
+    case_text.extend(in_file);
     let log = client.log();
     assert!(
         log.contains("paired") && log.contains("element: ok"),
