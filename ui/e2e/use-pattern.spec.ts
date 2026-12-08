@@ -385,8 +385,8 @@ test('A ball under a ball is asked per line of the outer list, previewed and app
   await open.getByRole('radio', { name: 'Include' }).check();
   await expect(apply).toHaveAccessibleDescription('List the instances of C2 for save_case');
   await save.getByTestId('use-pattern-list-C2').fill('overwrite');
-  await save.getByTestId('use-pattern-list-Sn1').fill('one\ntwo\nthree');
-  await expect(save.getByTestId('use-pattern-count-Sn1')).toContainText('3 instances');
+  await save.getByTestId('use-pattern-list-Sn1').fill('one\ntwo\nthree\nfour');
+  await expect(save.getByTestId('use-pattern-count-Sn1')).toContainText('4 instances');
   // The hollow ball is answered per command, none by default.
   await expect(save.getByRole('radio', { name: 'Include' })).not.toBeChecked();
   await expect(save.getByRole('radio', { name: 'Leave out' })).not.toBeChecked();
@@ -394,10 +394,11 @@ test('A ball under a ball is asked per line of the outer list, previewed and app
   await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
 
   // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
-  // G3, 3 × Sn1.
+  // G3, 4 × Sn1. Each command's answers its own: open_case's taken for
+  // both would make 15.
   const picture = page.getByTestId('use-pattern-picture');
-  await expect(picture).toHaveAttribute('data-nodes', '15');
-  await expect(picture).toHaveAttribute('data-added', '14');
+  await expect(picture).toHaveAttribute('data-nodes', '16');
+  await expect(picture).toHaveAttribute('data-added', '15');
   expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
 
   // A line added above keeps each command's answers with it.
@@ -405,11 +406,11 @@ test('A ball under a ball is asked per line of the outer list, previewed and app
   await expect(apply).toHaveAccessibleDescription('List the instances of C2 for new_case');
   await expect(open.getByTestId('use-pattern-list-C2')).toHaveValue('path traversal\nforged case id');
   await dialog(page).getByTestId('use-pattern-list-G2').fill('open_case\nsave_case');
-  await expect(picture).toHaveAttribute('data-nodes', '15');
+  await expect(picture).toHaveAttribute('data-nodes', '16');
 
   await apply.click();
   await expect(dialog(page)).toBeHidden();
-  await expect.poll(() => counts(page)).toEqual({ nodes: 15, edges: 14 });
+  await expect.poll(() => counts(page)).toEqual({ nodes: 16, edges: 15 });
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
 });

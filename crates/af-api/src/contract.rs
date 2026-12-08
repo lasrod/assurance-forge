@@ -214,7 +214,7 @@ pub struct FormBall {
 }
 
 /// The form of a pattern file (`Core::pattern_form`), or why no use can be
-/// made of it: `AF-EDIT-094` to `AF-EDIT-100`.
+/// made of it: `AF-EDIT-094` to `AF-EDIT-100` (`AF-EDIT-099` retired by T7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "kind", rename_all = "camelCase")]

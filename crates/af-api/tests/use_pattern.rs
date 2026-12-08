@@ -768,7 +768,7 @@ fn a_node_of_the_copy_reads_its_properties_read_only() {
 }
 
 /// The 99-command pattern's answers (T7): open_case with two threats, its
-/// files claim and one test; save_case with one threat and three tests.
+/// files claim and one test; save_case with one threat and four tests.
 fn nested_ask(goal: &str) -> PatternUseAsk {
     let rows = |count: usize| vec![Vec::new(); count];
     PatternUseAsk {
@@ -806,7 +806,7 @@ fn nested_ask(goal: &str) -> PatternUseAsk {
             PatternBall::Many {
                 element: "Sn1".to_owned(),
                 within: vec![1],
-                instances: rows(3),
+                instances: rows(4),
             },
             PatternBall::Optional {
                 element: "G4".to_owned(),
@@ -845,8 +845,9 @@ fn a_ball_under_a_ball_is_asked_previewed_and_used_per_outer_instance() {
         panic!("a preview");
     };
     // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
-    // G3, 3 × Sn1.
-    assert_eq!(diagram.nodes.len(), 15);
+    // G3, 4 × Sn1. Each command's answers its own: open_case's taken for
+    // both would make 15.
+    assert_eq!(diagram.nodes.len(), 16);
     assert_eq!(core.revision(), revision);
     // An inner ball answered once for both commands, as T4 asked a ball:
     // refused, the preview as the use.

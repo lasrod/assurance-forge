@@ -377,7 +377,7 @@ fn the_goal_standing_for_the_top_is_unlinked_in_the_removals_step() {
 
 /// The 99-command pattern, with balls under its solid ball (T7), used on
 /// `goal` with two commands: open_case with two threats, its files claim
-/// and one test; save_case with one threat, no files claim and three tests.
+/// and one test; save_case with one threat, no files claim and four tests.
 fn nested_use(goal: &str) -> Command {
     let path = format!(
         "{}/../../testdata/sacm/pattern-file.sacm.xmi",
@@ -423,7 +423,7 @@ fn nested_use(goal: &str) -> Command {
             PatternBall::Many {
                 element: "Sn1".to_owned(),
                 within: vec![1],
-                instances: rows(3),
+                instances: rows(4),
             },
             PatternBall::Optional {
                 element: "G4".to_owned(),
@@ -447,8 +447,9 @@ fn a_use_with_balls_under_a_ball_is_one_undo_step_and_is_made_again() {
         .expect("a change");
     let after = session.document().clone();
     // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
-    // G3, 3 × Sn1.
-    assert_eq!(view(&after, "en").nodes.len(), 15);
+    // G3, 4 × Sn1. Each command's answers its own: open_case's taken for
+    // both would make 15.
+    assert_eq!(view(&after, "en").nodes.len(), 16);
     session.undo().expect("undone");
     assert_eq!(*session.document(), before);
     session.redo().expect("redone");

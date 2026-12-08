@@ -716,7 +716,7 @@ export interface Core {
   declareParameter(token: string, definition: string, newPackageName: string): Promise<EditResult>;
   /**
    * What Use pattern… asks of the pattern file whose text is `text` (W80,
-   * W81): its form, or why no use can be made of it (AF-EDIT-094 to 100).
+   * W81): its form, or why no use can be made of it (AF-EDIT-094 to 100, 099 retired by T7).
    * Nothing need be open.
    */
   patternForm(text: string): Promise<PatternFormResult>;
