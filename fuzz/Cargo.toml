@@ -27,6 +27,8 @@ af-agent = { path = "../crates/af-agent" }
 af-api = { path = "../crates/af-api" }
 af-layout = { path = "../crates/af-layout" }
 af-link = { path = "../crates/af-link" }
+# libSACM's templates, as af-mcp gives a code its meaning (MF15).
+af-mcp = { path = "../crates/af-mcp" }
 libfuzzer-sys = "0.4.13"
 serde_json = "1.0.154"
 

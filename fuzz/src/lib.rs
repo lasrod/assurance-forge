@@ -3,6 +3,8 @@
 //! fails fails again alone. The targets in `fuzz_targets/` call these;
 //! `cargo test` here runs every seed through them.
 
+#![forbid(unsafe_code)]
+
 use std::io::Cursor;
 use std::sync::OnceLock;
 
@@ -150,7 +152,9 @@ pub fn mcp_arguments(data: &[u8]) -> bool {
         return false;
     };
     let mut value = answer.to_value();
-    af_agent::explain_with(&mut value, &|_| None);
+    af_agent::explain_with(&mut value, &|id| {
+        af_mcp::sacm_template(id).map(str::to_owned)
+    });
     true
 }
 
@@ -248,6 +252,21 @@ mod tests {
                 .count(),
             14
         );
+    }
+
+    /// The seeds kept in `seeds/`, which the fuzzer starts from, are those
+    /// the core makes now: a seed made by an older core may be refused at
+    /// the door. `cargo run --example seeds` makes them again.
+    #[test]
+    fn the_seeds_kept_are_those_the_core_makes() {
+        for seed in seeds::all() {
+            let path = format!("seeds/{}/{}", seed.target, seed.name);
+            let kept = std::fs::read(&path).unwrap_or_default();
+            assert!(
+                kept == seed.bytes,
+                "{path} is not what the core makes: run `cargo run --example seeds`"
+            );
+        }
     }
 
     /// The seeds `seed.sh` takes from the repository open too.

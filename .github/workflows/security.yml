@@ -179,6 +179,40 @@ jobs:
       - if: success() || failure()
         run: python3 -m unittest discover -s .github/scripts -v
 
+  fuzz-targets:
+    name: Fuzz targets (build and seeds)
+    # On every change, no fuzzing: the targets still build under
+    # AddressSanitizer, each runs its seeds once with its dictionary, and
+    # `cargo test` in fuzz/ checks that the seeds kept are those the core
+    # makes and that each reaches what its target fuzzes. So a change to
+    # the core's API breaks the pull request, not the weekly run.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: nightly-2026-11-25
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
+      - run: sh fuzz/seed.sh
+      - name: The seeds (cargo test)
+        working-directory: fuzz
+        run: cargo test
+      - name: Build the targets
+        working-directory: fuzz
+        run: cargo fuzz build
+      - name: Run each over its seeds
+        working-directory: fuzz
+        run: |
+          for target in xmi_open review_report recovery_copy mcp_arguments link_lines; do
+            dict=dicts/json.dict
+            if [ "$target" = xmi_open ]; then dict=dicts/xmi.dict; fi
+            cargo fuzz run "$target" "corpus/$target" -- -runs=0 -dict="$dict"
+          done
+
   fuzz:
     name: Fuzzing (${{ matrix.target }})
     # The readers of untrusted input (SR9, SD12 of
@@ -223,7 +257,9 @@ jobs:
           dict=dicts/json.dict
           if [ "$TARGET" = xmi_open ]; then dict=dicts/xmi.dict; fi
           # An input that takes over 30 s, or more than 2 GB, fails too.
-          cargo fuzz run "$TARGET" "corpus/$TARGET" --             -max_total_time="$FUZZ_SECONDS" -timeout=30 -rss_limit_mb=2048             -dict="$dict" -print_final_stats=1 2>&1 | tee fuzz.log
+          cargo fuzz run "$TARGET" "corpus/$TARGET" -- \
+            -max_total_time="$FUZZ_SECONDS" -timeout=30 -rss_limit_mb=2048 \
+            -dict="$dict" -print_final_stats=1 2>&1 | tee fuzz.log
       - name: Say what it did
         if: always()
         working-directory: fuzz
