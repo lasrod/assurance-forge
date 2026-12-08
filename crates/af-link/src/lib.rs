@@ -228,8 +228,15 @@ fn listen(endpoint: &str) -> io::Result<interprocess::local_socket::Listener> {
 /// descriptor string format.
 pub const USER_ONLY: &str = "D:P(A;;GA;;;OW)(A;;GA;;;SY)";
 
-/// Reads one line, of at most [`LINE_MAX`] bytes. `None` at the end.
-fn read_line(reader: &mut BufReader<Stream>) -> io::Result<Option<String>> {
+/// Reads one line, of at most [`LINE_MAX`] bytes, as either side reads
+/// the other's: `None` at the end; `InvalidData` for a line that is longer
+/// or not UTF-8, or that the end cuts short. Public for the fuzz target of
+/// the link's lines (SR9).
+///
+/// # Errors
+///
+/// What reading `reader` failed with, or `InvalidData`.
+pub fn read_line(reader: &mut impl BufRead) -> io::Result<Option<String>> {
     let mut line = String::new();
     let read = reader.by_ref().take(LINE_MAX).read_line(&mut line)?;
     if read == 0 {

@@ -1,0 +1,75 @@
+# The fuzz targets (SR9, SD12 of docs/roadmap/security-1-0.md): the readers
+# of untrusted input, built by cargo-fuzz under AddressSanitizer, its
+# default, so the `unsafe` code of the dependencies they reach runs under a
+# sanitizer. Outside the workspace: they need a nightly toolchain
+# (rust-toolchain.toml here), and the workspace stays on stable.
+#
+#   sh fuzz/seed.sh && cd fuzz && cargo fuzz run <target> corpus/<target> -- -max_total_time=60
+#
+# seed.sh copies the workspace's Cargo.lock here first: the versions fuzzed
+# are those that ship. `cargo test` here runs the seeds through each target.
+#
+# The weekly Security workflow runs each for a fixed time on Linux. An input
+# that once failed is kept as a regular test in the crate it belongs to.
+
+[package]
+name = "af-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+af-agent = { path = "../crates/af-agent" }
+af-api = { path = "../crates/af-api" }
+af-layout = { path = "../crates/af-layout" }
+af-link = { path = "../crates/af-link" }
+# libSACM's templates, as af-mcp gives a code its meaning (MF15).
+af-mcp = { path = "../crates/af-mcp" }
+libfuzzer-sys = "0.4.13"
+serde_json = "1.0.154"
+
+# A workspace of its own: the repository's does not take it in.
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "xmi_open"
+path = "fuzz_targets/xmi_open.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "review_report"
+path = "fuzz_targets/review_report.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "recovery_copy"
+path = "fuzz_targets/recovery_copy.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mcp_arguments"
+path = "fuzz_targets/mcp_arguments.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "link_lines"
+path = "fuzz_targets/link_lines.rs"
+test = false
+doc = false
+bench = false

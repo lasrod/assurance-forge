@@ -3,7 +3,9 @@ name: Security
 # The security checks of docs/security/owasp.md: what the dependencies hold,
 # what the history holds, what the code does, and how the project is run.
 # Each job is a gate but Scorecard and the SBOM, which report. None needs a
-# secret, and none builds or installs the interface.
+# secret, and none builds or installs the interface. Fuzzing runs weekly
+# and by hand only, never on a change (SD12): a change only builds the fuzz
+# targets and runs each over its seeds.
 #
 # Third-party tools are installed by taiki-e/install-action, which checks
 # each download's SHA-256 against its own manifest; gitleaks, which it does
@@ -177,6 +179,107 @@ jobs:
       # Run when the check above fails too, so both are reported.
       - if: success() || failure()
         run: python3 -m unittest discover -s .github/scripts -v
+
+  fuzz-targets:
+    name: Fuzz targets (build and seeds)
+    # On every change, no fuzzing: the targets still build under
+    # AddressSanitizer, each runs its seeds once with its dictionary, and
+    # `cargo test` in fuzz/ checks that the seeds kept are those the core
+    # makes and that each reaches what its target fuzzes. So a change to
+    # the core's API breaks the pull request, not the weekly run.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: nightly-2026-11-25
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
+      - run: sh fuzz/seed.sh
+      - name: The seeds (cargo test)
+        working-directory: fuzz
+        run: cargo test
+      - name: Build the targets
+        working-directory: fuzz
+        run: cargo fuzz build
+      - name: Run each over its seeds
+        working-directory: fuzz
+        run: |
+          for target in xmi_open review_report recovery_copy mcp_arguments link_lines; do
+            dict=dicts/json.dict
+            if [ "$target" = xmi_open ]; then dict=dicts/xmi.dict; fi
+            cargo fuzz run "$target" "corpus/$target" -- -runs=0 -dict="$dict"
+          done
+
+  fuzz:
+    name: Fuzzing (${{ matrix.target }})
+    # The readers of untrusted input (SR9, SD12 of
+    # docs/roadmap/security-1-0.md), each for a fixed time, weekly and by
+    # hand: never on a change. cargo-fuzz builds them under AddressSanitizer,
+    # its default, on the nightly toolchain fuzz/rust-toolchain.toml pins.
+    # A failing input is kept as the job's artifact, to become a regular test
+    # in the crate it belongs to.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [xmi_open, review_report, recovery_copy, mcp_arguments, link_lines]
+    env:
+      TARGET: ${{ matrix.target }}
+      # Seconds each target is fuzzed.
+      FUZZ_SECONDS: 600
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # af-sccg's build script reads the SCCG catalogue from this submodule.
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      # The dated nightly of fuzz/rust-toolchain.toml.
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: nightly-2026-11-25
+      # From crates.io, by Cargo, which checks each crate's checksum, with
+      # cargo-fuzz's own lockfile.
+      - run: cargo install cargo-fuzz --locked --version 0.13.2
+      # The workspace's Cargo.lock, and the seeds.
+      - run: sh fuzz/seed.sh
+      - name: Build the target
+        working-directory: fuzz
+        run: cargo fuzz build "$TARGET"
+      - name: Fuzz it
+        working-directory: fuzz
+        run: |
+          set -o pipefail
+          dict=dicts/json.dict
+          if [ "$TARGET" = xmi_open ]; then dict=dicts/xmi.dict; fi
+          # An input that takes over 30 s, or more than 2 GB, fails too.
+          cargo fuzz run "$TARGET" "corpus/$TARGET" -- \
+            -max_total_time="$FUZZ_SECONDS" -timeout=30 -rss_limit_mb=2048 \
+            -dict="$dict" -print_final_stats=1 2>&1 | tee fuzz.log
+      - name: Say what it did
+        if: always()
+        working-directory: fuzz
+        run: |
+          {
+            echo "### $TARGET"
+            echo '```'
+            grep -E '^(Done|stat::|==[0-9]+==ERROR|SUMMARY)' fuzz.log || echo "no log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-${{ matrix.target }}-${{ github.sha }}
+          path: |
+            fuzz/artifacts/
+            fuzz/fuzz.log
+          if-no-files-found: ignore
+          retention-days: 30
 
   sbom:
     name: SBOM (CycloneDX)

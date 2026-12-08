@@ -307,10 +307,46 @@ step ends with `owasp.md` brought up to date.
       osv-scanner among its jobs, passed on `main` at that commit; Scorecard's
       Vulnerabilities alert (5) is fixed, since 7 December 2026;
       `pnpm --dir ui check` passed locally (633 unit tests).
-- [ ] **SR9. Fuzzing** (SD12). *Checked:* the weekly job run once by
+- [x] **SR9. Fuzzing** (SD12). *Checked:* the weekly job run once by
       `workflow_dispatch` on the branch; each target finds nothing in its
       time or what it finds becomes a test and a fix; Scorecard's Fuzzing
       alert closed.
+      **Built** on 9 December 2026: five `cargo-fuzz` targets in `fuzz/`,
+      a workspace of its own (the root's `exclude`s it) on
+      `nightly-2026-11-25` (`fuzz/rust-toolchain.toml`): `xmi_open`, a
+      case file as a shell opens it (`Core::open`, libSACM's strict read,
+      then the diagram laid out with the test faces, so the shaper reads
+      the case's text, the problem list and the checked write);
+      `review_report` (`Core::open_review` on a case, then the review
+      written again); `recovery_copy` (`Core::read_recovery`, then
+      `Core::restore` and its undo); `mcp_arguments`, a tool call as af-mcp
+      is handed it, read by `af_agent::call` and, for a request of the
+      case, answered on a case with a review as af-mcp answers on a file;
+      `link_lines`, a connection's bytes read a line at a time by
+      `af_link::read_line` (public for it), the first as the greeting, each
+      after it as a call the desktop answers (`AgentSide::reply`) for a
+      client granted reading and filing, and each as af-mcp reads the
+      application's side. Each starts from a core of its own, so a failing
+      input fails alone. Seeds the core makes (`cargo run --example
+      seeds`), the samples and af-review's report fixtures (`seed.sh`, which
+      also copies the workspace's `Cargo.lock`, so the versions fuzzed are
+      those that ship); `cargo test` in `fuzz/` checks that each seed
+      reaches what its target fuzzes and that the seeds kept are those the
+      core makes. The Security workflow's **Fuzzing** job runs each for
+      600 s under AddressSanitizer on Linux, on its weekly schedule and by
+      hand, never on a change; a failing input is the job's artifact. On
+      each change, its **Fuzz targets** job builds them, runs each once
+      over its seeds with its dictionary, and runs `cargo test` in `fuzz/`.
+      **Checked** on 9 December 2026: the job run by `workflow_dispatch` on
+      the branch (run 48114903215, `2f2aac07`); each target ran its 600 s
+      and found nothing: `xmi_open` 132,081 inputs, `review_report`
+      221,513, `recovery_copy` 289,466, `mcp_arguments` 6,360,247,
+      `link_lines` 96,792; no input took a second, at most 633 MB. So no
+      input became a test, and nothing was filed on libSACM. An earlier
+      dispatch found the JSON dictionary refused by libFuzzer, which the
+      change job now catches.
+      **Left, after merge:** Scorecard's Fuzzing alert (6) closing on its
+      first run on `main`.
 - [ ] **SR10. The assessment** (items 2 and 7, SD3, SD4): ASVS 5.0 L2 row
       by row; SSDF; the MCP Top 10; the applicability statements; the AI
       risks and limitations in `owasp.md`'s LLM section. *Checked:*
