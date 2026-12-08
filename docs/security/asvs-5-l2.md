@@ -56,7 +56,7 @@ Counted from the rows below.
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
 | [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 3 | 2 | 5 | 9 |
 | [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 0 | 2 | 6 |
-| [V5 File Handling](#v5-file-handling) | 9 | 1 | 3 | 0 | 5 |
+| [V5 File Handling](#v5-file-handling) | 9 | 2 | 2 | 0 | 5 |
 | [V6 Authentication](#v6-authentication) | 35 | 0 | 0 | 0 | 35 |
 | [V7 Session Management](#v7-session-management) | 18 | 0 | 0 | 0 | 18 |
 | [V8 Authorization](#v8-authorization) | 7 | 3 | 1 | 0 | 3 |
@@ -69,7 +69,7 @@ Counted from the rows below.
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 8 | 7 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **63** | **27** | **15** | **148** |
+| **All** | **253** | **64** | **26** | **15** | **148** |
 
 ## Where the gaps go
 
@@ -79,7 +79,7 @@ Counted from the rows below.
 | #902, a check against HTML and eval sinks and test-only switches (SR6) | V13.4.2, V15.2.3 |
 | #906, the hosting's build and deploy (SR6, #562) | V3.5.4, V13.3.1, V13.4.1 |
 | SR15, the release checkpoint (SD6, SD9) | V15.2.1 |
-| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V5.2.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
+| #920, gaps no step closed | V1.4.2, V2.4.1, V3.4.1, V3.4.3, V4.1.1, V4.4.1, V5.1.1, V11.1.1, V11.2.2, V11.2.3, V11.5.1, V12.1.1, V12.1.2, V12.2.1, V12.2.2, V12.3.1, V12.3.3, V13.4.3, V13.4.4, V14.1.2, V16.3.1 (the once-a-minute line), V16.3.4 |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
 | Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
@@ -184,7 +184,7 @@ link][weblink]).
 | Id | L | Requirement | Status | Evidence, or why |
 |---|---|---|---|---|
 | V5.1.1 | 2 | File types, extensions and sizes documented | partly | [Inputs][tm-inputs] names each file read, its cap and what is refused. Missing: the extensions each expects: #920 |
-| V5.2.1 | 1 | Only files of a size that can be processed | partly | The desktop, af-mcp and af-link read a file at most to its cap and one byte (SD14; [P3][report-p], [FL2][tm-b1]): `a_file_over_its_cap_is_refused_and_one_at_it_read`, `a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused`, `the_shells_read_no_file_whole_but_through_a_cap`. Missing: the web application reads a file chosen or dropped whole (`file.arrayBuffer()` in `ui/src/useDocument.ts`, `ui/src/App.tsx`, `ui/src/patternLibrary.ts`) before libSACM's or the report's cap refuses it; SD14 names only the shells: #920 |
+| V5.2.1 | 1 | Only files of a size that can be processed | met | The desktop, af-mcp and af-link read a file at most to its cap and one byte (SD14; [P3][report-p], [FL2][tm-b1]): `a_file_over_its_cap_is_refused_and_one_at_it_read`, `a_file_that_grows_past_its_cap_after_its_length_was_read_is_refused`, `the_shells_read_no_file_whole_but_through_a_cap`. The interface refuses a file chosen or dropped by its size (`File.size`) before reading it, against the core's caps: a case with SACM-SEC-003, nothing open after it; a report with AF-REPORT-012; a pattern as no pattern (#910; `ui/src/fileCaps.ts`, held equal to the core's by `the_pages_caps_are_the_cores`): `ui/src/fileCaps.test.ts`, `ui/e2e/file-size.spec.ts` |
 | V5.2.2 | 1 | Extension checked and content matches it (L2: every file) | partly | Every file is read strictly by its content ([P2][report-p], [FL6][tm-b1]); the dialogs offer the expected extensions (`CASE_EXTENSIONS`, the file inputs' `accept`). Missing: a file dropped or named on the command line is not refused for its extension; proposed to stay so, the content deciding (AS2) |
 | V5.2.3 | 2 | Archives checked before they are unpacked | not applicable | No archive is read; a `.zip` is only written (the website kit's export) |
 | V5.3.1 | 1 | Uploaded files not executed by the server | not applicable | No server |

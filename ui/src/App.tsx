@@ -123,6 +123,7 @@ import { Welcome } from './Welcome';
 import { ContractTableView } from './ContractTableView';
 import { ZoomBar } from './ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgress';
+import { PATTERN_BYTES_MAX, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
 // places: the open document's answers from the core (useDocument.ts), and the
@@ -3472,12 +3473,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file) return;
-          void file.arrayBuffer().then((buffer) => {
-            // Not UTF-8 is not a pattern file, and is not read in part: the
-            // core refuses the empty text (AF-EDIT-094).
+          void readCapped(file, PATTERN_BYTES_MAX).then((read) => {
+            // Not UTF-8 is not a pattern file, and is not read in part; nor
+            // is a file over a pattern's cap read at all (SD14, #910), as
+            // the desktop reads it: the core refuses the empty text
+            // (AF-EDIT-094).
             let text = '';
             try {
-              text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+              text = read.kind === 'bytes' ? new TextDecoder('utf-8', { fatal: true }).decode(read.bytes) : '';
             } catch {
               text = '';
             }
@@ -3495,8 +3498,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file) return;
-          void file.arrayBuffer().then((buffer) =>
-            openReviewWith((on) => on.openReviewBytes(new Uint8Array(buffer), Date.now()), followEdit),
+          // A report over its cap is refused by its size, unread, as the
+          // core refuses it (AF-REPORT-012; SD14, #910).
+          void readCapped(file, REPORT_BYTES_MAX).then((read) =>
+            openReviewWith(
+              (on) => (read.kind === 'bytes' ? on.openReviewBytes(read.bytes, Date.now()) : Promise.resolve(reportTooLarge(read.size))),
+              followEdit,
+            ),
           );
         }}
       />

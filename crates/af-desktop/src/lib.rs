@@ -4314,6 +4314,30 @@ mod tests {
     }
 
     #[test]
+    fn the_pages_caps_are_the_cores() {
+        // #910: the page refuses a file it is given by its size before
+        // reading it, against these caps, written in `ui/src/fileCaps.ts`
+        // as a product of integers.
+        let source = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ui/src/fileCaps.ts"),
+        )
+        .unwrap_or_default();
+        let cap = |name: &str| -> Option<u64> {
+            let line = source
+                .lines()
+                .find(|line| line.starts_with(&format!("export const {name} = ")))?;
+            let product = line.split(" = ").nth(1)?.trim_end_matches(';');
+            product
+                .split(" * ")
+                .map(|factor| factor.trim().parse::<u64>().ok())
+                .product()
+        };
+        assert_eq!(cap("CASE_BYTES_MAX"), Some(af_api::case_bytes_max()));
+        assert_eq!(cap("REPORT_BYTES_MAX"), Some(af_review::report::BYTES_MAX));
+        assert_eq!(cap("PATTERN_BYTES_MAX"), Some(library::MAX_BYTES));
+    }
+
+    #[test]
     fn a_list_kept_over_its_cap_is_read_as_none() {
         // SD14: the recent files and the library's folders, as when they
         // cannot be read.

@@ -66,6 +66,7 @@ import { reportSent } from './testHook';
 import type { Details } from './ElementProperties';
 import type { OfferedRecovery } from './RecoveryDialog';
 import { newerDiagram } from './freshness';
+import { CASE_BYTES_MAX, caseTooLarge, readCapped } from './fileCaps';
 import type { Language } from './i18n/messages';
 import type { TextOutcome } from './textDraft';
 import exampleUrl from '../../testdata/sacm/assurance-forge-example.sacm.xmi?url';
@@ -649,11 +650,36 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       .catch(() => unreadable(request));
   }, [core, open, unreadable]);
 
+  /**
+   * A file larger than a case is read (SD14): refused by its size, unread,
+   * with SACM-SEC-003 as the core refuses it, and nothing open after it, in
+   * the core too (#910).
+   */
+  const tooLarge = (name: string, size: number, request: number) => {
+    if (request !== latest.current) return;
+    const result = caseTooLarge(size);
+    if (!core) {
+      clear();
+      setState({ kind: 'result', result });
+      return;
+    }
+    void show(
+      core,
+      async () => {
+        sentFor.current = request;
+        await core.close();
+        return { name, result };
+      },
+      request,
+    );
+  };
+
   const openFile = (file: File | undefined) => {
     if (!file) return;
     const request = begin(file.name);
-    file.arrayBuffer().then(
-      (buffer) => void open(file.name, new Uint8Array(buffer), request),
+    // Its size first: a file over the cap is never read whole (#910).
+    readCapped(file, CASE_BYTES_MAX).then(
+      (read) => (read.kind === 'bytes' ? void open(file.name, read.bytes, request) : tooLarge(file.name, read.size, request)),
       () => unreadable(request),
     );
   };
