@@ -835,7 +835,9 @@ term: string,
  */
 occurrence: number, x: number, baseline: number, width: number, size: number, };
 
-export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "choiceLabel", label: TextLine, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], } | { "type": "connector", square: Rect, label: TextLine, 
+export type Cross = { strokes: [[Point, Point], [Point, Point]], };
+
+export type Decorator = { "type": "undeveloped", centre: Point, half: number, } | { "type": "defeated", cross: Cross, } | { "type": "uninstantiated", centre: Point, half: number, } | { "type": "choiceLabel", label: TextLine, } | { "type": "letter", text: string, x: number, baseline: number, size: number, } | { "type": "public", symbol: Rect, tab: Rect, } | { "type": "contract", symbol: Rect, tabs: [Rect, Rect], } | { "type": "connector", square: Rect, label: TextLine, 
 /**
  * The SACM ids of the interfaces, in the order the label names
  * them.
@@ -948,6 +950,11 @@ acps: Array<AcpMark>,
  * the arrowhead, or null (E13).
  */
 multiplicity: MultiplicityMark | null, 
+/**
+ * GSN's defeated decorator on a defeated relationship's first edge,
+ * clear of its ACPs and its ball (Table 1:6-2; DF4), or null.
+ */
+cross: Cross | null, 
 /**
  * The architecture view's further arrowheads (Table 1:4-4): a
  * composite relationship's second chevron, and the heads at the

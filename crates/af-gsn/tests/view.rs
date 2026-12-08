@@ -308,10 +308,14 @@ fn r2_to_r5_and_r7_a_claim_is_drawn_by_its_declaration() {
     assert!(!view.nodes[0].undeveloped);
     assert_eq!(kind_of(&view, "assumed"), NodeKind::Assumption);
     assert_eq!(kind_of(&view, "axiomatic"), NodeKind::Justification);
+    // DF3: defeated, with no record of its kind: neutral, with the cross.
     assert_eq!(kind_of(&view, "defeated"), NodeKind::Neutral);
     assert_eq!(codes_of(&view, "defeated"), [Code::DeclarationHasNoShape]);
+    assert!(view.nodes[4].defeated);
     assert_eq!(kind_of(&view, "cited"), NodeKind::Neutral);
     assert_eq!(codes_of(&view, "cited"), [Code::DeclarationHasNoShape]);
+    assert!(!view.nodes[5].defeated);
+    assert!(view.nodes[..4].iter().all(|node| !node.defeated));
     assert_each_element_once(&document, &view, "declarations");
 }
 
@@ -756,7 +760,7 @@ fn e5_a_counter_relationship_points_at_what_it_challenges() {
 }
 
 #[test]
-fn e5_a_defeated_challenge_is_drawn_as_a_challenge_with_both_codes() {
+fn e5_a_defeated_challenge_is_drawn_as_a_challenge_with_the_cross() {
     let document = case(&[
         claim("goal", ""),
         claim("counter_claim", ""),
@@ -768,11 +772,13 @@ fn e5_a_defeated_challenge_is_drawn_as_a_challenge_with_both_codes() {
         edges(&view),
         [edge("counter_claim", "goal", EdgeKind::Challenge, "i1")]
     );
-    assert_eq!(codes_of(&view, "i1"), [Code::Defeated]);
+    // DF4: AF-VIEW-011 is retired.
+    assert!(codes_of(&view, "i1").is_empty());
+    assert!(view.edges[0].defeated);
 }
 
 #[test]
-fn e5a_and_e9_defeated_and_cited_support_keep_the_gsn_direction_and_the_strategy() {
+fn df4_and_e9_defeated_support_is_drawn_live_and_cited_support_neutral() {
     let document = case(
         &[
             claim("top", ""),
@@ -797,12 +803,21 @@ fn e5a_and_e9_defeated_and_cited_support_keep_the_gsn_direction_and_the_strategy
     assert_eq!(
         edges(&view),
         [
-            edge("top", "r", EdgeKind::Neutral, "defeated"),
-            edge("r", "sub", EdgeKind::Neutral, "defeated"),
+            edge("top", "r", EdgeKind::SupportedBy, "defeated"),
+            edge("r", "sub", EdgeKind::SupportedBy, "defeated"),
             edge("top", "sub", EdgeKind::Neutral, "cited"),
         ]
     );
-    assert_eq!(codes_of(&view, "defeated"), [Code::Defeated]);
+    // DF4: drawn as E1 gives it, every edge defeated, and no code
+    // (AF-VIEW-011 retired).
+    assert!(codes_of(&view, "defeated").is_empty());
+    assert_eq!(
+        view.edges
+            .iter()
+            .map(|edge| edge.defeated)
+            .collect::<Vec<_>>(),
+        [true, true, false]
+    );
     assert_eq!(codes_of(&view, "cited"), [Code::Citation]);
 }
 
@@ -1030,9 +1045,14 @@ fn every_code_whose_condition_holds_is_sent() {
         codes_of(&view, "counter_assumed"),
         [Code::RelationshipDeclarationNotDrawn]
     );
-    assert_eq!(
-        codes_of(&view, "cited_defeated"),
-        [Code::Citation, Code::Defeated]
+    assert_eq!(codes_of(&view, "cited_defeated"), [Code::Citation]);
+    // A cited, defeated line is drawn neutral (E9), with the cross (DF4).
+    assert!(
+        view.edges
+            .iter()
+            .any(|edge| edge.relationship == "cited_defeated"
+                && edge.kind == EdgeKind::Neutral
+                && edge.defeated)
     );
     assert_eq!(
         codes_of(&view, "abstract_meta"),

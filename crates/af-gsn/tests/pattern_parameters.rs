@@ -606,8 +606,8 @@ fn af_gsn_030_another_module_has_a_top_of_its_own() {
 
 #[test]
 fn af_gsn_030_a_defeated_line_reaches_its_node() {
-    // I1, G1's support by G2 through S1, defeated (E5a): drawn below G1 as
-    // a support line is.
+    // I1, G1's support by G2 through S1, defeated: drawn as support, with
+    // the cross (DF4), below G1.
     let path = format!(
         "{}/../../testdata/sacm/pattern-file.sacm.xmi",
         env!("CARGO_MANIFEST_DIR")
@@ -622,7 +622,7 @@ fn af_gsn_030_a_defeated_line_reaches_its_node() {
         shown
             .edges
             .iter()
-            .any(|edge| edge.to == "G2" && edge.kind == EdgeKind::Neutral),
+            .any(|edge| edge.to == "G2" && edge.kind == EdgeKind::SupportedBy && edge.defeated),
         "{:?}",
         shown.edges
     );

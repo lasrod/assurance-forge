@@ -9,7 +9,7 @@
 //! must not produce. Two edges that cross are not: some arguments cannot be
 //! drawn without crossings, so they are counted, not refused.
 
-use crate::model::{Decorator, Diagram, DiagramEdge, DiagramNode, Point, Rect};
+use crate::model::{Cross, Decorator, Diagram, DiagramEdge, DiagramNode, Point, Rect};
 
 /// A line drawn through a node that is not one of its ends.
 #[derive(Clone, Debug, PartialEq)]
@@ -143,6 +143,20 @@ pub struct ConnectorMisplaced {
     pub interfaces: Vec<String>,
 }
 
+/// GSN's defeated decorator (Tables 1:6-1 and 1:6-2; DF3, DF4) not where
+/// it is drawn: on a node, more than one cross, or one whose ends are not
+/// on the shape's outline or whose strokes do not cross at its centre; on
+/// a line, a cross on an edge that is not its relationship's first, a
+/// second cross for one relationship, or one not centred on its line, or
+/// drawn over a node, an assurance claim point's square or label, a ball,
+/// its label or another cross.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrossMisplaced {
+    /// The SACM id of the node, or of the relationship whose line carries
+    /// the cross.
+    pub element: String,
+}
+
 /// What [`check`] found.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
@@ -178,6 +192,8 @@ pub struct Report {
     pub contracts_misplaced: Vec<ContractMisplaced>,
     /// Interface connectors not where the architecture view draws them.
     pub connectors_misplaced: Vec<ConnectorMisplaced>,
+    /// Defeated decorators not where they are drawn.
+    pub crosses_misplaced: Vec<CrossMisplaced>,
     /// Edges the layout placed nothing by ([`crate::Placement::None`]).
     pub unplaced_edges: usize,
     /// The total length of every edge's line, in CSS px.
@@ -209,6 +225,7 @@ impl Report {
             && self.tabs_misplaced.is_empty()
             && self.contracts_misplaced.is_empty()
             && self.connectors_misplaced.is_empty()
+            && self.crosses_misplaced.is_empty()
     }
 }
 
@@ -246,6 +263,16 @@ pub fn check(diagram: &Diagram) -> Report {
                 node: node.id.clone(),
             });
         }
+        if !node_cross_placed(node) {
+            report.crosses_misplaced.push(CrossMisplaced {
+                element: node.id.clone(),
+            });
+        }
+    }
+    for relationship in edge_crosses_misplaced(diagram) {
+        report.crosses_misplaced.push(CrossMisplaced {
+            element: relationship,
+        });
     }
 
     for node in &diagram.nodes {
@@ -718,6 +745,108 @@ fn contract_placed(node: &DiagramNode) -> bool {
         && near(first.width, second.width)
         && near(first.height, second.height)
         && first.width < symbol.width
+}
+
+/// Whether a node's crosses are one at most, from corner to corner of its
+/// shape: each stroke centred on the shape's centre, reaching its outline
+/// at one end at least and not beyond it at either.
+fn node_cross_placed(node: &DiagramNode) -> bool {
+    let crosses: Vec<Cross> = node
+        .decorators
+        .iter()
+        .filter_map(|decorator| match *decorator {
+            Decorator::Defeated { cross } => Some(cross),
+            _ => None,
+        })
+        .collect();
+    let [cross] = crosses.as_slice() else {
+        return crosses.is_empty();
+    };
+    let centre = node.shape.rect.centre();
+    let [[a, b], [c, d]] = cross.strokes;
+    let crossing = |p: Point, q: Point| {
+        let middle = Point {
+            x: (p.x + q.x) / 2.0,
+            y: (p.y + q.y) / 2.0,
+        };
+        (middle.x - centre.x).hypot(middle.y - centre.y) <= 0.5
+    };
+    let within = |end: Point| {
+        let on = node.shape.outline_point(end.x - centre.x, end.y - centre.y);
+        (end.x - centre.x).hypot(end.y - centre.y) <= (on.x - centre.x).hypot(on.y - centre.y) + 0.5
+    };
+    let reaches = |p: Point, q: Point| {
+        node.shape
+            .outline_distance(p)
+            .min(node.shape.outline_distance(q))
+            <= 0.5
+    };
+    [a, b, c, d].into_iter().all(within)
+        && reaches(a, b)
+        && reaches(c, d)
+        && crossing(a, b)
+        && crossing(c, d)
+}
+
+/// The relationships whose crosses on a line are misplaced (DF4).
+fn edge_crosses_misplaced(diagram: &Diagram) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut first: Vec<&str> = Vec::new();
+    let mut crossed: Vec<&str> = Vec::new();
+    for (index, edge) in diagram.edges.iter().enumerate() {
+        let is_first = !first.contains(&edge.relationship.as_str());
+        if is_first {
+            first.push(edge.relationship.as_str());
+        }
+        let Some(cross) = edge.cross else {
+            continue;
+        };
+        let twice = crossed.contains(&edge.relationship.as_str());
+        crossed.push(edge.relationship.as_str());
+        let centre = cross.centre();
+        let on_line = line(edge)
+            .windows(2)
+            .any(|pair| distance_to_segment(centre, pair[0], pair[1]) <= 0.5);
+        let area = cross.bounds();
+        let over_node = diagram.nodes.iter().any(|node| node.covered_by(&area));
+        let over_mark = diagram.edges.iter().enumerate().any(|(other, carrier)| {
+            carrier
+                .acps
+                .iter()
+                .any(|acp| area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box()))
+                || carrier.multiplicity.as_ref().is_some_and(|ball| {
+                    area.overlaps(&Rect {
+                        x: ball.centre.x - ball.radius,
+                        y: ball.centre.y - ball.radius,
+                        width: 2.0 * ball.radius,
+                        height: 2.0 * ball.radius,
+                    }) || ball
+                        .label
+                        .as_ref()
+                        .is_some_and(|label| area.overlaps(&label.rough_box()))
+                })
+                || (other != index
+                    && carrier
+                        .cross
+                        .is_some_and(|another| area.overlaps(&another.bounds())))
+        });
+        if !is_first || twice || !on_line || over_node || over_mark {
+            found.push(edge.relationship.clone());
+        }
+    }
+    found
+}
+
+/// How far `point` is from the segment `a`–`b`.
+fn distance_to_segment(point: Point, a: Point, b: Point) -> f32 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let length = dx * dx + dy * dy;
+    let t = if length > 0.0 {
+        (((point.x - a.x) * dx + (point.y - a.y) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (point.x - a.x - t * dx).hypot(point.y - a.y - t * dy)
 }
 
 /// Whether the line runs more than a pixel inside the box `area`.

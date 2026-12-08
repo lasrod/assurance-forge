@@ -114,10 +114,12 @@ pub fn evidence(document: &Document, view: &View) -> Vec<Finding> {
 /// supported in the module it cites, and nothing goes under it here
 /// (§1:4.3.2, AF-GSN-014; MX20, "reviewed where it belongs").
 pub fn cse(view: &View) -> Vec<Finding> {
+    // A defeated line (DF4) supports nothing, as when it was drawn neutral
+    // before the challenges plan's G5.
     let supported: HashSet<&str> = view
         .edges
         .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy)
+        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
         .map(|edge| edge.from.as_str())
         .collect();
     view.nodes

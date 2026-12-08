@@ -76,6 +76,11 @@ pub fn supported_by_contract_change(
             element.assertion_declaration(),
             None | Some(AssertionDeclaration::Asserted | AssertionDeclaration::NeedsSupport)
         );
+    // DF8: the declaration of a defeated Goal says `defeated` until the
+    // defeat is cleared.
+    if node.kind == NodeKind::Goal && node.defeated {
+        return Err(Refusal::Defeated);
+    }
     if node.kind != NodeKind::Goal || !free {
         return Err(Refusal::NotAContractGoal);
     }

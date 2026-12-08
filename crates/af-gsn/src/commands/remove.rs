@@ -16,7 +16,7 @@ use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CrossPackageReferencePolicy, DeleteElement,
     ReferenceDeletePolicy, RemoveReference,
 };
-use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
+use sacm::model::{AbstractClass, AssertionDeclaration, Document, ElementId, ReferenceEnd};
 
 use super::named::unnamed;
 use super::{AddError, Refusal, package_of, placeholder};
@@ -491,6 +491,14 @@ impl Plan {
                     .any(|acp| acp.relationship == holder.id().as_str());
                 if end == ReferenceEnd::Source && carries {
                     return Err(Refusal::Entangled);
+                }
+                // DF8: what is defeated is the relationship with all its
+                // sources; one taken out would leave a defeat nobody
+                // declared.
+                if end == ReferenceEnd::Source
+                    && holder.assertion_declaration() == Some(AssertionDeclaration::Defeated)
+                {
+                    return Err(Refusal::Defeated);
                 }
                 if holder.kind().is_a(AbstractClass::AssertedRelationship)
                     && (end == ReferenceEnd::Source || drawn_acp)

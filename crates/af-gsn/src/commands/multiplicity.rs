@@ -205,7 +205,8 @@ fn lower<'d>(
         .ok_or(Refusal::NotANode)?;
     // GSN v3 §1:3.2.2: "decorators on all existing GSN relation types". A
     // challenge is no such relation, and a line drawn neutral is none GSN
-    // names (a cited or defeated relationship, E5a, E9).
+    // names (a cited relationship, E9). A defeated line is drawn as its
+    // relationship, with the cross (DF4), and takes a ball as any.
     if edge.to_relationship || !matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf) {
         return Err(Refusal::NotABallPlace);
     }

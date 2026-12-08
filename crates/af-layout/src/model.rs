@@ -370,6 +370,57 @@ pub struct TermMark {
     pub size: f32,
 }
 
+/// GSN's defeated decorator (GSN v3 §1:6.2.4, Tables 1:6-1 and 1:6-2): a
+/// cross, two strokes, each drawn from its first point to its second. Over
+/// a node, from corner to corner of its shape, each end on the outline;
+/// on a line, on its relationship's first edge, each stroke at 45° to the
+/// line, clear of an ACP's square and a ball.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cross {
+    pub strokes: [[Point; 2]; 2],
+}
+
+impl Cross {
+    /// The box the two strokes span.
+    pub fn bounds(&self) -> Rect {
+        let points = self.strokes.iter().flatten();
+        let (mut left, mut top) = (f32::INFINITY, f32::INFINITY);
+        let (mut right, mut bottom) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for point in points {
+            left = left.min(point.x);
+            top = top.min(point.y);
+            right = right.max(point.x);
+            bottom = bottom.max(point.y);
+        }
+        Rect {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+        }
+    }
+
+    /// Where the two strokes cross.
+    pub fn centre(&self) -> Point {
+        let [[a, b], _] = self.strokes;
+        Point {
+            x: (a.x + b.x) / 2.0,
+            y: (a.y + b.y) / 2.0,
+        }
+    }
+
+    pub(crate) fn moved(self, by: Point) -> Cross {
+        Cross {
+            strokes: self.strokes.map(|stroke| {
+                stroke.map(|p| Point {
+                    x: p.x + by.x,
+                    y: p.y + by.y,
+                })
+            }),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Decorator {
     /// A hollow diamond, centred below the node.
@@ -378,6 +429,9 @@ pub enum Decorator {
     /// undeveloped diamond about the same `centre`, its base through
     /// `centre`. With [`Decorator::Undeveloped`] it is the combined mark.
     Uninstantiated { centre: Point, half: f32 },
+    /// GSN's defeated decorator over the node (Table 1:6-1; DF3, DF7): drawn
+    /// over its shape and its text, after both.
+    Defeated { cross: Cross },
     /// A choice's label (E14; GSN v3 Table 1:3-1: "the optional label next
     /// to the diamond"), to the right of the diamond, its middle level with
     /// the diamond's.
@@ -585,12 +639,17 @@ pub struct DiagramEdge {
     /// GSN's ball of multiplicity or optionality on the line, near its
     /// arrowhead (E13).
     pub multiplicity: Option<MultiplicityMark>,
+    /// GSN's defeated decorator (Table 1:6-2; DF4): on a defeated
+    /// relationship's first edge only, clear of its ACPs' squares and of a
+    /// ball. `None` on any other edge.
+    pub cross: Option<Cross>,
     /// The arrowheads drawn besides `head`, only in the architecture view
     /// (GSN v3 Table 1:4-4): the second chevron of a composite
     /// relationship, and the heads at the `from` end of a link with a
     /// relationship running back. Empty in an argument view.
     pub heads: Vec<Head>,
-    /// Everything drawn for the edge: its line, arrowheads, ACPs and ball.
+    /// Everything drawn for the edge: its line, arrowheads, ACPs, ball and
+    /// cross.
     pub bounds: Rect,
 }
 

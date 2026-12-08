@@ -376,7 +376,7 @@ pub fn tokens_left(document: &Document, view: &View) -> Vec<PatternFinding> {
 /// The tops of the pattern's main module in `view`, in its order, each
 /// once: the nodes of the module its first node is held in that no line
 /// reaches, and that challenge nothing, since a challenge stands beside
-/// what it challenges (E5). A defeated or cited line (E5a, E9) reaches its
+/// what it challenges (E5). A cited line (E9) reaches its
 /// node as a support or context line does: it is drawn below its
 /// conclusion. The main module is the one Use pattern… builds from (TP10);
 /// another module, such as an ACP's confidence argument (W34), has a top

@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Defeat, as the challenges plan's G5 reads and draws it (DF3, DF4, DF7, DF8 of docs/roadmap/milestone-2-challenges.md). Written by hand on 9 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_defeat">
+  <name content="DefeatedBrakingCase" />
+  <description xmi:id="d_case"><content><value lang="en" content="A braking argument after its challenges: defeated goals, an assumption, a justification and lines, each drawn with GSN's cross, and away goals of defeated goals in a second module." /><value lang="ja" content="反論を経た制動の論証: 反駁済みのゴール、前提、正当化、線をそれぞれ GSN の × 印で描き、反駁済みのゴールの外部ゴールを第 2 のモジュールに置く。" /></content></description>
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking system is acceptably safe." /><value lang="ja" content="制動システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <!-- A context whose line is defeated (DF4, InContextOf). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1">
+      <name content="WinterConditions" />
+      <description xmi:id="d_C1"><content><value lang="en" content="Operation on roads above -10 °C." /><value lang="ja" content="-10 °C を上回る路面での運用。" /></content></description>
+    </argumentElement>
+    <!-- A defeated assumption, its kind in the tag (DF3). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="defeated">
+      <name content="DriversAttentive" />
+      <taggedValue xmi:id="tv_A1"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="assumed" /></content></taggedValue>
+      <description xmi:id="d_A1"><content><value lang="en" content="Drivers keep their attention on the road." /><value lang="ja" content="運転者は道路に注意を払い続ける。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="OverFunctions" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each braking function." /><value lang="ja" content="各制動機能についての論証。" /></content></description>
+    </argumentElement>
+    <!-- A defeated justification, its kind in the tag (DF3). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="defeated">
+      <name content="FunctionsComplete" />
+      <taggedValue xmi:id="tv_J1"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="axiomatic" /></content></taggedValue>
+      <description xmi:id="d_J1"><content><value lang="en" content="The functions listed are all the braking system has." /><value lang="ja" content="挙げた機能は制動システムの機能のすべてである。" /></content></description>
+    </argumentElement>
+    <!-- A defeated goal, asserted before (DF3), which a counter goal challenges. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2" assertionDeclaration="defeated">
+      <name content="ServiceBrakeSafe" />
+      <taggedValue xmi:id="tv_G2"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+      <description xmi:id="d_G2"><content><value lang="en" content="The service brake stops the vehicle within the required distance." /><value lang="ja" content="常用ブレーキは要求距離内で車両を停止させる。" /></content></description>
+    </argumentElement>
+    <!-- A defeated goal that was undeveloped: the mark with the cross (DF8). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3" assertionDeclaration="defeated">
+      <name content="ParkingBrakeSafe" />
+      <taggedValue xmi:id="tv_G3"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="needsSupport" /></content></taggedValue>
+      <description xmi:id="d_G3"><content><value lang="en" content="The parking brake holds the vehicle on a 20 % slope." /><value lang="ja" content="駐車ブレーキは 20 % の勾配で車両を保持する。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6">
+      <name content="AbsSafe" />
+      <description xmi:id="d_G6"><content><value lang="en" content="The anti-lock function keeps the wheels from locking." /><value lang="ja" content="アンチロック機能は車輪のロックを防ぐ。" /></content></description>
+    </argumentElement>
+    <!-- Evidence on a solid ball, its line defeated: the cross clear of the ball (DF4). -->
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1">
+      <name content="AbsTrials" />
+      <taggedValue xmi:id="tv_Sn1"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Trials on each road surface." /><value lang="ja" content="路面ごとの試験。" /></content></description>
+    </argumentElement>
+    <!-- A defeated goal with no tag but a recorded GSN type (DF3, R1). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4" assertionDeclaration="defeated">
+      <name content="EmergencyBrakeSafe" />
+      <taggedValue xmi:id="tv_G4"><key><value content="sacm.import.extensionType" /></key><content><value content="{http://acwg.org/3.0/gsn}Goal" /></content></taggedValue>
+      <description xmi:id="d_G4"><content><value lang="en" content="Emergency braking engages within 150 ms." /><value lang="ja" content="緊急ブレーキは 150 ms 以内に作動する。" /></content></description>
+    </argumentElement>
+    <!-- A defeated claim with neither: its kind unknown (DF3, AF-VIEW-002). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5" assertionDeclaration="defeated">
+      <name content="HillHoldSafe" />
+      <description xmi:id="d_G5"><content><value lang="en" content="Hill hold releases only when the driver pulls away." /><value lang="ja" content="坂道発進補助は運転者が発進するときにだけ解除される。" /></content></description>
+    </argumentElement>
+    <!-- The counter goals and counter evidence. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG1">
+      <name content="WetStopsLonger" />
+      <description xmi:id="d_CG1"><content><value lang="en" content="On wet roads the stopping distance exceeds the requirement." /><value lang="ja" content="濡れた路面では停止距離が要求を超える。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG2">
+      <name content="TrialsOnDryOnly" />
+      <description xmi:id="d_CG2"><content><value lang="en" content="The trials covered dry roads only." /><value lang="ja" content="試験は乾いた路面だけを扱った。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG3">
+      <name content="AbsLocksOnIce" />
+      <description xmi:id="d_CG3"><content><value lang="en" content="The wheels lock on ice." /><value lang="ja" content="氷上では車輪がロックする。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CSn1">
+      <name content="LatencyReport" />
+      <description xmi:id="d_CSn1"><content><value lang="en" content="Bench report: engagement took 210 ms." /><value lang="ja" content="台上試験報告: 作動に 210 ms かかった。" /></content></description>
+    </argumentElement>
+    <!-- An assurance claim point on a defeated line: the cross clear of its square (DF4). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="ACP1">
+      <name content="RequirementTraced" />
+      <taggedValue xmi:id="tv_ACP1"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="description" /></content></taggedValue>
+      <description xmi:id="d_ACP1"><content><value lang="en" content="The emergency braking requirement is traced to the hazard log." /><value lang="ja" content="緊急ブレーキの要求はハザードログまで追跡されている。" /></content></description>
+    </argumentElement>
+    <!-- The relationships. -->
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1" assertionDeclaration="defeated">
+      <name content="X1" />
+      <taggedValue xmi:id="tv_X1"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="A1" target="G1">
+      <name content="X2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X3" source="J1" target="S1">
+      <name content="X3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 G6" target="G1" reasoning="S1">
+      <name content="I1" />
+    </argumentElement>
+    <!-- A defeated inference with no Strategy, an ACP on it and a challenge of it. -->
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G4" target="G1" assertionDeclaration="defeated" metaClaim="ACP1">
+      <name content="I2" />
+      <taggedValue xmi:id="tv_I2"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I3" source="G5" target="G1">
+      <name content="I3" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G6" assertionDeclaration="defeated">
+      <name content="E1" />
+      <taggedValue xmi:id="tv_E1"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH1" source="CG1" target="G2" isCounter="true">
+      <name content="CH1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="CH2" source="CSn1" target="I2" isCounter="true">
+      <name content="CH2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH3" source="CG2" target="E1" isCounter="true">
+      <name content="CH3" />
+    </argumentElement>
+    <!-- A defeated challenge: drawn as a challenge, with the cross (DF4). -->
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="CH4" source="CG3" target="G6" isCounter="true" assertionDeclaration="defeated">
+      <name content="CH4" />
+      <taggedValue xmi:id="tv_CH4"><key><value content="assuranceForge.gsn.declaration" /></key><content><value content="asserted" /></content></taggedValue>
+    </argumentElement>
+  </argumentPackage>
+  <!-- Away goals of defeated goals show the cross (DF7). -->
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="V1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_V1"><content><value lang="en" content="The vehicle is acceptably safe." /><value lang="ja" content="車両は許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AG2" isCitation="true" citedElement="G2" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AG3" isCitation="true" citedElement="G3" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="VI1" source="AG2 AG3" target="V1">
+      <name content="VI1" />
+    </argumentElement>
+    <!-- An away assumption of the defeated assumption: a dome with the cross (DF7). -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AA1" isCitation="true" citedElement="A1" assertionDeclaration="asCited">
+      <name content="" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="VX1" source="AA1" target="V1">
+      <name content="VX1" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

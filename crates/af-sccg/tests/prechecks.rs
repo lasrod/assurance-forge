@@ -141,6 +141,35 @@ fn a_claim_supported_by_a_node_drawn_neutral_is_no_ev1_candidate() {
 }
 
 #[test]
+fn a_claim_whose_evidence_line_is_defeated_is_an_ev1_candidate() {
+    // G1's evidence line is defeated (DF4): drawn as support with the
+    // cross, it reaches no evidence. G2's is live.
+    let document = parse(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1" assertionDeclaration="defeated"><name content="E1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G2"><name content="E2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#,
+    );
+    let found = candidates(&document);
+    assert!(
+        found.contains(&("check-evidence-trace".to_owned(), "G1".to_owned())),
+        "{found:?}"
+    );
+    assert!(
+        !found.contains(&("check-evidence-trace".to_owned(), "G2".to_owned())),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn a_name_that_is_the_identifier_is_not_read_for_markers() {
     // "Current" in the identifier is no mutable source: read, it would
     // fire EV.8, which nothing else here does (precise, located, no

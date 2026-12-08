@@ -1119,6 +1119,7 @@ fn the_uninstantiated_mark_is_set_and_drawn_and_undo_takes_it_back() {
                     Decorator::Undeveloped { centre, .. }
                     | Decorator::Uninstantiated { centre, .. } => Some((centre.x, centre.y)),
                     Decorator::Letter { .. }
+                    | Decorator::Defeated { .. }
                     | Decorator::Public { .. }
                     | Decorator::Contract { .. }
                     | Decorator::Connector { .. }

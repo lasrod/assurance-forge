@@ -597,6 +597,7 @@ fn a_challenge_of_a_relationship_is_drawn_with_it_wherever_its_challenger_is() {
             kind,
             relationship: relationship.to_owned(),
             multiplicity: None,
+            defeated: false,
         };
     use af_gsn::view::EdgeKind::{Challenge, SupportedBy};
     for supporting_first in [true, false] {
@@ -656,6 +657,7 @@ fn where_a_loop_of_support_starts_the_tree_is_not_cut_at_though_supported() {
         kind: af_gsn::view::EdgeKind::SupportedBy,
         relationship: relationship.to_owned(),
         multiplicity: None,
+        defeated: false,
     };
     let view = View {
         nodes: ["G1", "G2"].map(node).to_vec(),

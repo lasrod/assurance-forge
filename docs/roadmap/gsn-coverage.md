@@ -112,8 +112,8 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 |---|---|---|---|---|---|
 | Counter goal, counter evidence (§1:6.2.2) | Built | W30, W31, R9; `challenge.rs` | `isCounter` on `AssertedInference`, `AssertedEvidence` (gap row 4) | Supported (AF-DIA-001, 002) | [Challenges plan](milestone-2-challenges.md), done |
 | Challenges, of an element, a relationship or a challenge (Table 1:6-2) | Built, and moved | E5, W29, W32; `challenge.rs`, `view.rs` `e5_…` | As above | Supported (AF-DIA-003, 004) | Done |
-| Defeated, on a Goal, Assumption or Justification | Kept: drawn neutral, AF-VIEW-002; not set | R7 | `defeated` (gap row 1; SACM 2.4 beta 1 replaces it with `isDefeated`) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-decided) DF2, DF3, G5 to G8, decided (5 December 2026) |
-| Defeated, on SupportedBy or InContextOf | Kept: drawn neutral in its direction, AF-VIEW-011, no cross | E5a | `defeated` on the relationship (gap row 2) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-decided) DF1, DF4, G5 to G8, decided (5 December 2026) |
+| Defeated, on a Goal, Assumption or Justification | Drawn with the cross, as the declaration it replaced or its recorded type (neutral, AF-VIEW-002, with neither); not set | R7; `crates/af-gsn/tests/defeat.rs` | `defeated` (gap row 1; SACM 2.4 beta 1 replaces it with `isDefeated`) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-decided) DF2, DF3, G5 to G8, decided (5 December 2026) |
+| Defeated, on SupportedBy or InContextOf | Drawn as the line it is, with the cross on its first edge; not set | E5a; `crates/af-layout/tests/defeat.rs` | `defeated` on the relationship (gap row 2) | Not built (AF-DIA-005) | [Challenges plan](milestone-2-challenges.md#defeat-decided) DF1, DF4, G5 to G8, decided (5 December 2026) |
 | Defeated, on a Strategy, Solution or Context | Blocked | — | None: gap row 3 | Not built (AF-DIA-006) | [Blocked](#blocked-by-sacm-23): the user decides later |
 | In doubt | Nothing to build: GSN v3 defines Defeated as its one status (§1:6.2.4); "in doubt" is what an unresolved challenge means (§1:6.3.8) | — | n/a | Not built (AF-DIA-007) | None needed |
 
@@ -153,7 +153,7 @@ which the modular plan keeps as they are (MX12).
 | Contract modules, architecture view | Contract modules read and drawn (K1), made and edited (K2); the architecture view built (K3) | [Contracts and architecture plan](modular-contracts.md) (decided) |
 | A goal of the local argument made or linked as an ACP's confidence argument | Read | ACP plan A9, A10, G7 (decided) |
 | Risk and confidence arguments told apart (AF-ACP-010) | Not built | ACP plan A11, G8 (decided) |
-| Defeated decorator on claims and relationships | Kept | Challenges plan, Defeat, G5 to G8 (decided) |
+| Defeated decorator on claims and relationships | Drawn (G5, 9 December 2026); marking and clearing not built | Challenges plan, Defeat, G6 to G8 (decided) |
 | Pattern definitions, templates, instantiation | A pattern file, its description and parameters built (T1 to T3), and its use in a case (T4); the library and a ball under a ball not built | [Pattern templates plan](pattern-templates.md), decided; template arguments (§1:3.5) after it |
 | Statement form checked | Not built | [Statement form plan](gsn-statement-form.md) (decided) |
 | GSN Metamodel files read | Not built | [GSN Metamodel files plan](gsn-metamodel-files.md) (decided) |
@@ -193,7 +193,7 @@ the standards feedback is tracked in issue #200.
    5 December 2026 that it comes here, after modular M4 to M6 (DX24). The
    SVG export (X1, 5 December 2026) and its split with the off-diagram
    decorator (X2, 6 December 2026) are built.
-5. **The defeated decorator** (challenges plan, G5 to G8); its carrier
+5. **The defeated decorator** (challenges plan, G5 drawn on 9 December 2026, G6 to G8 next); its carrier
    decided by the user on 5 December 2026 (DF2). The challenges are built and defeat is half of what they are
    for. SACM 2.4 beta 1 moves defeat to `isDefeated`, and the decided
    carrier moves with it.

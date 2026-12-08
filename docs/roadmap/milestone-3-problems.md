@@ -115,7 +115,7 @@ sources that report through them):
 | AF-GLOS-001 | Glossary | Warning | Two or more terms have the same text (L2), so an occurrence of it (L3) could be any of them. One problem per text | Every term with that text |
 | AF-GLOS-002 | Glossary | Information | A term has no definition in any language: its `description` is empty or absent (L2, PL12) | The term, by its label, else its id |
 | AF-GLOS-003 | Glossary | Information | A node's statement, in any of its languages, has an acronym that no term's text is and no occurrence (L3) covers: a run of two or more ASCII capital letters, digits, `_` and `-`, with at least one letter, not beginning or ending with `_` or `-`, and with no other letter or digit on either side, Han, hiragana and katakana excepted | The node, and the word |
-| AF-REG-004 | Claims and evidence | Information | A node drawn as a Goal has no `SupportedBy` line from it and is not marked undeveloped: a claim with no evidence and no argument below it. A challenge, and context, are not support | The Goal |
+| AF-REG-004 | Claims and evidence | Information | A node drawn as a Goal has no `SupportedBy` line from it and is not marked undeveloped: a claim with no evidence and no argument below it. A challenge, and context, are not support, nor is a defeated line (DF4 of the challenges plan, 9 December 2026) | The Goal |
 
 - AF-REG-001 is a warning, not information: the file says the node is
   evidence, and it is evidence for nothing, which cannot be what was meant.

@@ -561,6 +561,7 @@ function edge(relationship: string, points: { x: number; y: number }[], tip: { x
     head: [tip, { x: tip.x - 5, y: tip.y - 10 }, { x: tip.x + 5, y: tip.y - 10 }],
     acps: [],
     multiplicity: null,
+    cross: null,
     heads: [],
     bounds: { x: Math.min(...xs) - 5, y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs) + 10, height: Math.max(...ys) - Math.min(...ys) },
   };
@@ -600,6 +601,51 @@ describe('a choice (E14)', () => {
     // The line alone: one stroke and one fill fewer than with a head.
     expect(bare.strokes.length).toBe(headed.strokes.length - 1);
     expect(bare.fills.length).toBe(headed.fills.length - 1);
+  });
+});
+
+describe('the defeated cross (DF3, DF4)', () => {
+  const unit = { scale: 1, offsetX: 0, offsetY: 0 };
+  const at = { width: 800, height: 600, dpr: 1 };
+  const cross = {
+    strokes: [
+      [{ x: 0, y: 0 }, { x: 200, y: 80 }],
+      [{ x: 200, y: 0 }, { x: 0, y: 80 }],
+    ] as [[{ x: number; y: number }, { x: number; y: number }], [{ x: number; y: number }, { x: number; y: number }]],
+  };
+
+  it('draws two strokes over a defeated node, near and far, in the line colour', () => {
+    const plain = node('G1', 0);
+    const defeated: DiagramNode = { ...plain, decorators: [{ type: 'defeated', cross }] };
+    for (const scale of [1, 0.3]) {
+      const view = { ...unit, scale };
+      const without = recorder();
+      draw(without.context, { nodes: [plain], edges: [], bounds: plain.bounds }, view, palette, families, at);
+      const with_ = recorder();
+      draw(with_.context, { nodes: [defeated], edges: [], bounds: plain.bounds }, view, palette, families, at);
+      expect(with_.strokes.length).toBe(without.strokes.length + 2);
+      expect(with_.strokes.slice(-2)).toEqual([palette.line, palette.line]);
+      expect(with_.widths.slice(-2).map((width) => width * scale)).toEqual([1.5, 1.5]);
+    }
+  });
+
+  it("draws two strokes across a defeated line, in the line's colour", () => {
+    const line = edge('i', [{ x: 100, y: 0 }, { x: 100, y: 100 }], { x: 100, y: 100 });
+    const defeated: DiagramEdge = {
+      ...line,
+      cross: {
+        strokes: [
+          [{ x: 95, y: 45 }, { x: 105, y: 55 }],
+          [{ x: 105, y: 45 }, { x: 95, y: 55 }],
+        ],
+      },
+    };
+    const without = recorder();
+    draw(without.context, { nodes: [], edges: [line], bounds: line.bounds }, unit, palette, families, at);
+    const with_ = recorder();
+    draw(with_.context, { nodes: [], edges: [defeated], bounds: line.bounds }, unit, palette, families, at);
+    expect(with_.strokes.length).toBe(without.strokes.length + 2);
+    expect(with_.strokes.slice(-2)).toEqual([palette.line, palette.line]);
   });
 });
 

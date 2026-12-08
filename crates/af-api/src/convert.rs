@@ -3,8 +3,8 @@
 use af_layout as layout;
 
 use crate::contract::{
-    AcpMark, Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, EdgeKind, ElementKind, Head,
-    LineStyle, MultiplicityKind, MultiplicityMark, NodeKind, Point, Rect, Shape, TextLine,
+    AcpMark, Arrowhead, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, EdgeKind, ElementKind,
+    Head, LineStyle, MultiplicityKind, MultiplicityMark, NodeKind, Point, Rect, Shape, TextLine,
     TextRole,
 };
 
@@ -160,6 +160,9 @@ fn decorator(decorator: &layout::Decorator) -> Option<Decorator> {
             baseline: *baseline,
             size: *size,
         },
+        layout::Decorator::Defeated { cross: drawn } => Decorator::Defeated {
+            cross: cross(drawn),
+        },
         layout::Decorator::ChoiceLabel { label } => Decorator::ChoiceLabel {
             label: text_line(label),
         },
@@ -215,6 +218,7 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
             radius: ball.radius,
             label: ball.label.as_ref().map(text_line),
         }),
+        cross: edge.cross.as_ref().map(cross),
         heads: edge
             .heads
             .iter()
@@ -224,6 +228,12 @@ fn edge(edge: &layout::DiagramEdge) -> DiagramEdge {
             })
             .collect(),
         bounds: rect(edge.bounds),
+    }
+}
+
+fn cross(cross: &layout::Cross) -> Cross {
+    Cross {
+        strokes: cross.strokes.map(|stroke| stroke.map(point)),
     }
 }
 

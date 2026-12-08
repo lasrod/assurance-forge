@@ -444,6 +444,12 @@ impl Mover {
             {
                 return Err(Refusal::ContractGoalSupported);
             }
+            NodeKind::Goal if self.role == Role::Support && node.undeveloped && node.defeated => {
+                // DF8: developing it would write the declaration of a
+                // defeated Goal, which says `defeated` until the defeat is
+                // cleared.
+                return Err(Refusal::Defeated);
+            }
             NodeKind::Goal => self.role == Role::Support && node.undeveloped,
             NodeKind::Strategy => {
                 // The line kept is a support line, which a Strategy takes

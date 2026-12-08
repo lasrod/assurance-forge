@@ -740,6 +740,7 @@ fn edge(link: &af_gsn::architecture::Link, mut points: Vec<Point>) -> DiagramEdg
         placement: Placement::Below,
         acps: Vec::new(),
         multiplicity: None,
+        cross: None,
         heads: more,
         bounds,
     }
