@@ -165,18 +165,33 @@ test('the Guidelines tab files on the node shown only once it is the one selecte
   // for the revision, the click on G2, the reads of the page between) took
   // longer than that, and G2's details had come before the first look (#913).
   const navigatorTree = await page.getByRole('tree', { name: 'Argument Navigator' }).elementHandle();
-  const meanwhile = page.evaluate(async (tree) => {
-    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    while (!(window.__assuranceForgeSent ?? []).some((call) => call.lane === 'second' && call.method === 'problems')) await frame();
-    tree!.querySelector<HTMLElement>('[role=treeitem][data-value="G2"]')!.click();
-    while (window.__assuranceForge?.selected !== 'G2') await frame();
-    const button = document.querySelector<HTMLElement>('[data-testid="guideline-file"]')!;
-    const shown = { text: button.textContent, unavailable: button.getAttribute('aria-disabled') };
-    button.click();
-    await frame();
-    await frame();
-    return { ...shown, dialogs: document.querySelectorAll('[role=dialog]').length };
-  }, navigatorTree);
+  const meanwhile = page.evaluate(
+    async ({ tree, wait }) => {
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      const until = async (what: string, holds: () => boolean) => {
+        const end = performance.now() + wait;
+        while (!holds()) {
+          if (performance.now() > end) throw new Error(`waited ${wait} ms for ${what}`);
+          await frame();
+        }
+      };
+      await until('the first check of revision 2', () => window.__assuranceForge?.revision === 2 && (window.__assuranceForgeSent ?? []).some((call) => call.lane === 'second' && call.method === 'problems'));
+      // As a click does: the focus leaves the name field for the row.
+      const g2 = tree!.querySelector<HTMLElement>('[role=treeitem][data-value="G2"]')!;
+      g2.focus();
+      g2.click();
+      await until('G2 selected', () => window.__assuranceForge?.selected === 'G2');
+      const button = document.querySelector<HTMLElement>('[data-testid="guideline-file"]')!;
+      const shown = { text: button.textContent, unavailable: button.getAttribute('aria-disabled') };
+      button.click();
+      await frame();
+      await frame();
+      return { ...shown, dialogs: document.querySelectorAll('[role=dialog]').length };
+    },
+    { tree: navigatorTree, wait: 20 * SLOW },
+  );
+  // Handled now, so that a failure before it is awaited is not unhandled; awaited below.
+  meanwhile.catch(() => undefined);
   // A change, so the checks of revision 2 hold the core.
   const name = page.getByTestId('element-name');
   await name.fill('Renamed');
