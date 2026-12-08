@@ -358,7 +358,7 @@ step ends with `owasp.md` brought up to date.
       253 rows (70 at Level 1, 183 at Level 2), the count of ASVS's own
       chapter tables at its tag `v5.0.0_release`, which its CSV and JSON
       exports match; a script compared the page's ids with the standard's,
-      none missing or extra. 63 met, 27 partly, 15 not yet, 148 not
+      none missing or extra. 62 met, 28 partly, 15 not yet, 148 not
       applicable; each met names a test, a CI job, a decision or a section,
       every name found in the repository. In `owasp.md`: each chapter
       linked to its rows, SSDF 1.1 by practice, the OWASP MCP Top 10

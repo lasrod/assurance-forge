@@ -54,7 +54,7 @@ Counted from the rows below.
 |---|---|---|---|---|---|
 | [V1 Encoding and Sanitization](#v1-encoding-and-sanitization) | 27 | 14 | 1 | 0 | 12 |
 | [V2 Validation and Business Logic](#v2-validation-and-business-logic) | 11 | 9 | 1 | 0 | 1 |
-| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 4 | 1 | 5 | 9 |
+| [V3 Web Frontend Security](#v3-web-frontend-security) | 19 | 3 | 2 | 5 | 9 |
 | [V4 API and Web Service](#v4-api-and-web-service) | 10 | 2 | 0 | 2 | 6 |
 | [V5 File Handling](#v5-file-handling) | 9 | 1 | 3 | 0 | 5 |
 | [V6 Authentication](#v6-authentication) | 35 | 0 | 0 | 0 | 35 |
@@ -69,7 +69,7 @@ Counted from the rows below.
 | [V15 Secure Coding and Architecture](#v15-secure-coding-and-architecture) | 13 | 8 | 2 | 0 | 3 |
 | [V16 Security Logging and Error Handling](#v16-security-logging-and-error-handling) | 16 | 7 | 8 | 0 | 1 |
 | [V17 WebRTC](#v17-webrtc) | 7 | 0 | 0 | 0 | 7 |
-| **All** | **253** | **63** | **27** | **15** | **148** |
+| **All** | **253** | **62** | **28** | **15** | **148** |
 
 ## Where the gaps go
 
@@ -83,7 +83,7 @@ Counted from the rows below.
 | #921, af-mcp's log written unescaped | V16.4.1 |
 | Kept as they are by a decision | V8.2.2 (SD10 for filing; reading out of scope under SECURITY.md); V16.2.1, V16.2.4, V16.3.1, V16.3.2, V16.3.3 (SD13; for the web link's pairing, its plan, SD20) |
 | Proposed to be kept as they are ([below](#decisions-proposed-by-this-page)) | V5.2.2 (AS2), V13.3.1 (AS3), V14.3.3 (AS4; SR13 documents it), V16.4.2 (AS5) |
-| Waiting on the user's decision of WL3 | V3.5.1's residual, V15.2.3 in part |
+| Waiting on the user's decision of WL3 | V3.5.1, V15.2.3 in part |
 
 ## V1 Encoding and Sanitization
 
@@ -95,7 +95,7 @@ Counted from the rows below.
 | V1.2.2 | 1 | URLs built from data are encoded; only safe schemes | met | The one URL made from a case's text, an evidence location in the interactive export, is a link only for `https:`, `http:` or `mailto:` as the browser's parser reads it, `rel="noopener noreferrer"`; anything else is text (DX15). [EX2][tm-b9]: `ui/src/viewer/locations.test.ts`, `ui/e2e/reader-evidence.spec.ts` |
 | V1.2.3 | 1 | JavaScript and JSON built with encoding | met | The one place JSON is put into a script's context, the interactive page's data block, is escaped so it can neither end the block nor open a comment (DX14): `data_block_escapes_exactly_what_dx14_names_and_reads_back_the_same`. Elsewhere JSON is written by `serde_json` or `JSON.stringify` |
 | V1.2.4 | 1 | Database queries parameterized | not applicable | No database and no query language. Browser storage (IndexedDB, localStorage) is read and written by key through its API |
-| V1.2.5 | 1 | No OS command injection | met | No shell. The shells start two programs: `icacls.exe` by its full path with its arguments as a list (af-link, the record's access list, SR5), and the system's opener for a file the package carries, which the page names by a choice, never a path (DI11, `open_agent_file`). af-mcp starts none. `no_command_takes_a_path_from_the_page`, `the_pipe_and_the_record_are_the_users_alone` |
+| V1.2.5 | 1 | No OS command injection | met | No shell. The shells start two programs: `icacls.exe` from `%SystemRoot%\System32` (falling back to `C:\Windows`), with its arguments as a list (af-link, the record's access list, SR5; a process that sets af-desktop's environment is the user's, out of scope under SECURITY.md), and the system's opener for a file the package carries, which the page names by a choice, never a path (DI11, `open_agent_file`). af-mcp starts none. `no_command_takes_a_path_from_the_page`, `the_pipe_and_the_record_are_the_users_alone` |
 | V1.2.6 | 2 | No LDAP injection | not applicable | No LDAP |
 | V1.2.7 | 2 | No XPath injection | not applicable | No XPath or XQuery: libSACM reads XMI as a tree |
 | V1.2.8 | 2 | LaTeX processors configured safely | not applicable | No LaTeX |
@@ -149,11 +149,11 @@ protocol, not over HTTP. Neither sets a cookie.
 | V3.3.4 | 2 | Cookies `HttpOnly` where scripts need not read them | not applicable | No cookies |
 | V3.4.1 | 1 | HSTS on every response, a year, subdomains | not yet | The web build is not deployed; SD16 sends HSTS (SR6, [GP8][tm-gaps]). SD16 does not name the year's `max-age` or `includeSubDomains`: #920 |
 | V3.4.2 | 1 | CORS `Access-Control-Allow-Origin` fixed or allowlisted | not applicable | Nothing the project serves sets `Access-Control-Allow-Origin`. The web link's WebSocket checks `Origin` itself (V4.4.2) |
-| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). Missing: `base-uri 'none'` on the desktop (SD15, SR6); `object-src 'none'` on both, which neither SD15 nor SD16 names (#920); the web build has no CSP (SD16, SR6) |
+| V3.4.3 | 2 | CSP with `object-src 'none'`, `base-uri 'none'` and an allowlist | partly | The desktop's CSP is an allowlist (`default-src 'self'`, no remote source, no `'unsafe-eval'`), held by the **Desktop configuration** job, but for `style-src 'unsafe-inline'`, for React's and DATUM's element styles ([PG1][tm-b2]). Missing: `base-uri 'none'` on the desktop (SD15, SR6); `object-src 'none'` on both, which neither SD15 nor SD16 names, and `base-uri 'none'` on the web build, which SD16 does not name (#920); the web build has no CSP (SD16, SR6) |
 | V3.4.4 | 2 | `X-Content-Type-Options: nosniff` | not yet | The web build's headers: SD16, SR6 |
 | V3.4.5 | 2 | A referrer policy | not yet | The web build's headers: SD16, SR6 |
 | V3.4.6 | 2 | CSP `frame-ancestors` on every response | not yet | The desktop's (SD15) and the web build's (SD16): SR6, [GP7, GP8][tm-gaps] |
-| V3.5.1 | 1 | Cross-origin requests not relying on preflight are checked | met | The one entry another origin can reach, the web link, checks `Origin` and `Host`, then the pairing code (WL3, WL5): `only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in`, `a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped`. Residual: the development server's origins are allowed ([WB1][tm-b6]; WL3, proposed), the code still needed |
+| V3.5.1 | 1 | Cross-origin requests not relying on preflight are checked | partly | The one entry another origin can reach, the web link, checks `Origin` and `Host`, then the pairing code (WL3, WL5): `only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in`, `a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped`. Missing: the shipped af-mcp also allows the development server's origins, so any page served on that local port passes the `Origin` check and needs only the code ([WB1][tm-b6]); WL3, proposed, waits on the user |
 | V3.5.2 | 1 | Functionality relying on preflight cannot be called without it | not applicable | Nothing relies on CORS preflight |
 | V3.5.3 | 1 | Sensitive functions not on safe HTTP methods | not applicable | No HTTP request performs a sensitive function. The web link's one HTTP request is the WebSocket opening `GET` RFC 6455 requires, which grants nothing until the pairing code is proved (WL5) |
 | V3.5.4 | 2 | Separate applications on separate hostnames | not yet | Decided: `app.` and `daily.` on hosts of their own (SD20, #562); not built. #906 checks that each origin serves only its build |
@@ -350,7 +350,7 @@ nothing.
 | V11.3.3 | 2 | Encrypted data protected against change | not applicable | Nothing is encrypted by the project |
 | V11.4.1 | 1 | Only approved hash functions for cryptographic uses | met | SHA-256 and HMAC-SHA-256 (`sha2`, `hmac`; `a_proof_is_hmac_sha256_of_the_label_and_both_nonces`, with RFC 4231's test case 2). SHA-1 only inside the WebSocket opening RFC 6455 requires (`tungstenite`), and `DefaultHasher` only to notice a file changed on disk (S5); neither protects anything ([cryptography][tm-crypto]) |
 | V11.4.2 | 2 | Passwords stored with a password hashing function | not applicable | No passwords |
-| V11.4.3 | 2 | Integrity hashes collision-resistant, 256 bits | met | A case's state is named by SHA-256 (RR4): `the_digest_is_sha256_in_hex`, `rr4_what_comes_back_is_checked_against_the_case_as_it_is`. The 64-bit `DefaultHasher` guards against another program's change, not an adversary (S5) |
+| V11.4.3 | 2 | Integrity hashes collision-resistant, 256 bits | met | A case's state is named by SHA-256 of its strict XMI (`af_review::report::digest`, RR4; checked against the case by `rr4_what_comes_back_is_checked_against_the_case_as_it_is`), and the recovery copy's base likewise (`the_digest_is_sha256_in_hex`, of the recovery copy's digest). The 64-bit `DefaultHasher` guards against another program's change, not an adversary (S5) |
 | V11.4.4 | 2 | Keys from passwords by a key-stretching KDF | not applicable | No key is derived from a password. The pairing code is 80 random bits used as HMAC's key, not a password a person chose |
 | V11.5.1 | 2 | Non-guessable values from a CSPRNG, 128 bits | partly | af-link's token, 256 bits from `getrandom`; the web link's nonces, 256 bits ([cryptography][tm-crypto]). Missing: the pairing code has 80 bits ('is 16 symbols of Crockford’s base 32, shown in four groups', `ui/src/core/webAgents.test.ts`; WL5, proposed): #920 |
 | V11.6.1 | 2 | Approved public-key algorithms | not applicable | No public-key cryptography of the project's; TLS will be the host's |
