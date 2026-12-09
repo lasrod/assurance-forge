@@ -7,8 +7,10 @@ import { releaseExitedBrowserPipes } from './e2e/browserPipes';
 const port = Number(process.env.AF_E2E_PORT) || 4174;
 
 // A WebKit process left by the browser on Windows can hold its pipes open
-// after the browser exits, and the worker then never exits (#916).
-releaseExitedBrowserPipes(webkit.executablePath());
+// after the browser exits, and the worker then never exits (#916). Windows
+// only, where it was seen; and WebKit's path is asked for there alone, since
+// Playwright throws on a platform it has no WebKit for.
+if (process.platform === 'win32') releaseExitedBrowserPipes(webkit.executablePath());
 
 // The browser checks run against the production build made with `--mode e2e`,
 // which adds the test hook (src/testHook.ts) and nothing else.

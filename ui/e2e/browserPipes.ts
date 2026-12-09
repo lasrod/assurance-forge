@@ -32,7 +32,7 @@ type Spawn = (this: ChildProcess, options: { file?: string }) => unknown;
 
 interface Watched {
   child: ChildProcess;
-  exited: { code: number | null; signal: NodeJS.Signals | null } | null;
+  exited: { code: number | null; signal: NodeJS.Signals | null; at: Date } | null;
   closed: boolean;
 }
 
@@ -41,10 +41,22 @@ const say = (line: string) => process.stderr.write(`[e2e #916] ${line}\n`);
 const samePath = (a: string, b: string) =>
   process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
 
-/** The processes started by `pid` and still running, one line each; on Windows only, where an orphan keeps its parent's id. */
-function leftBehind(pid: number): Promise<string> {
+/**
+ * The processes `pid` started before `before` and still running, one line
+ * each, and with `stop` each one stopped; on Windows only, where an orphan
+ * keeps its parent's id. `before` keeps out the children of a new process
+ * given the same id once `pid` has exited.
+ */
+function leftBehind(pid: number, before: Date, stop: boolean): Promise<string> {
   if (process.platform !== 'win32') return Promise.resolve('(listed on Windows only)');
-  const script = `Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object { "$($_.Name) pid=$($_.ProcessId) threads=$($_.ThreadCount)" }`;
+  const stopping = stop
+    ? `try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $line += ' (stopped)' } catch { $line += " (not stopped: $($_.Exception.Message))" }`
+    : '';
+  const script = [
+    `$before = [DateTime]::Parse('${before.toISOString()}', $null, 'RoundtripKind')`,
+    `Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | Where-Object { $_.CreationDate.ToUniversalTime() -lt $before } | ForEach-Object {`,
+    `$line = "$($_.Name) pid=$($_.ProcessId) threads=$($_.ThreadCount)"; ${stopping}; $line }`,
+  ].join('\n');
   return new Promise((done) => {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20_000, windowsHide: true }, (error, stdout) => {
       const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
@@ -64,7 +76,8 @@ export function releaseExitedBrowserPipes(executable: string): void {
   const spawn = prototype.spawn;
   prototype.spawn = function (this: ChildProcess, options) {
     const result = spawn.call(this, options);
-    if (options?.file && samePath(options.file, executable)) {
+    // A launch that failed has no pid, and ends with `error` alone.
+    if (this.pid !== undefined && options?.file && samePath(options.file, executable)) {
       const entry: Watched = { child: this, exited: null, closed: false };
       watched.add(entry);
       this.once('close', () => {
@@ -72,14 +85,16 @@ export function releaseExitedBrowserPipes(executable: string): void {
         watched.delete(entry);
       });
       this.once('exit', (code, signal) => {
-        entry.exited = { code, signal };
+        entry.exited = { code, signal, at: new Date() };
         setTimeout(() => {
           if (entry.closed) return;
           say(
             `browser pid=${this.pid} exited (code ${code}, signal ${signal}) but its pipes were still open ${GRACE_MS / 1000} s later: closing them so the worker can exit.`,
           );
           for (const stream of this.stdio) stream?.destroy();
-          void leftBehind(this.pid!).then((list) => say(`left running by pid=${this.pid}: ${list}`));
+          // What it left would hold the browser's profile and run on, night
+          // after night on the nightly run's machine: stopped, if it can be.
+          void leftBehind(this.pid!, entry.exited!.at, true).then((list) => say(`left running by pid=${this.pid}: ${list}`));
         }, GRACE_MS).unref();
       });
     }
@@ -93,7 +108,7 @@ export function releaseExitedBrowserPipes(executable: string): void {
     setTimeout(() => {
       for (const { child, exited } of watched) {
         const state = exited ? `exited (code ${exited.code}, signal ${exited.signal}), pipes still open` : 'has not exited';
-        void leftBehind(child.pid!).then((list) => say(`worker stopping ${STOP_REPORT_MS / 1000} s ago: browser pid=${child.pid} ${state}; started by it and running: ${list}`));
+        void leftBehind(child.pid!, exited?.at ?? new Date(), false).then((list) => say(`worker stopping ${STOP_REPORT_MS / 1000} s ago: browser pid=${child.pid} ${state}; started by it and running: ${list}`));
       }
     }, STOP_REPORT_MS).unref();
   });
