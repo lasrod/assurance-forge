@@ -1095,9 +1095,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           now,
         )
       : null;
-  // What the status bar says, said once more for a screen reader as the
-  // state changes (WCAG 4.1.3): not each count or minute, and not
-  // finished, which the Notice says; and a cancel, with what stays.
+  // What the status bar's review button says, said for a screen reader as
+  // the state changes (WCAG 4.1.3): not each count or minute, and not
+  // finished, which the Notice says. A cancel is the status line's.
   const [reviewAnnounced, setReviewAnnounced] = useState('');
   const reviewStateSaid = useRef<string | null>(null);
   const reviewStateKey = reviewAsk && reviewState ? `${reviewAsk.id} ${reviewState.state}` : null;
@@ -1129,8 +1129,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const result = await doc.changeReview((on) => on.withdrawReviewRequest(id, Date.now()));
     if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
     else {
+      // The status line says it, a polite region itself.
       doc.say({ kind: 'reviewCancelled', id, findings });
-      setReviewAnnounced(t('reviewCancelledStatus', { id, count: findings }));
     }
   };
   /** Dismiss, once every node is checked. The shell is then told none. */
@@ -3594,10 +3594,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       announcing.current = true;
       setOpenAnnounced(openingSaid);
     } else if (!opening && announcing.current) {
+      // How it ended is the status line's to say, a polite region itself.
       announcing.current = false;
-      setOpenAnnounced(status.text);
+      setOpenAnnounced('');
     }
-  }, [openingSaid, opening, status.text]);
+  }, [openingSaid, opening]);
   const connected = connectedAgent(agents, now);
   // The add menu is named after what it adds to: "Goal G3", or "Add" on the empty canvas.
   const menuNode = addMenu?.parent ? diagram?.diagram.nodes.find((node) => node.id === addMenu.parent) : undefined;
@@ -4772,6 +4773,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             last edit's (UT3). Kept mounted, as its live region must be in the
             page before its text; empty while a file opens. */}
         <StatusBarMessage
+          // A new edit's message is news even in the same words ("Name changed." twice).
+          messageKey={`${status.text}|${doc.history?.revision ?? ''}`}
           action={
             !(openingShown.progress && doc.opening) && statusUndo !== null
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
@@ -4779,11 +4782,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               : undefined
           }
         >
-          {openingShown.progress && doc.opening ? null : (
-            // Nothing to say, as beside the Welcome screen: not even its sign.
-            <Status tone={status.tone} className={status.text ? undefined : 'af-status-quiet'} data-testid="status">
+          {(openingShown.progress && doc.opening) || !status.text ? null : status.tone ? (
+            // An error says so by its sign as well as its words; a message
+            // that is only news is plain text, unlike the standing states.
+            <Status tone={status.tone} data-testid="status">
               {status.text}
             </Status>
+          ) : (
+            <span data-testid="status">{status.text}</span>
           )}
         </StatusBarMessage>
         {/* The open's start and its end, said politely (P7). */}

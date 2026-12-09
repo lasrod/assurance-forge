@@ -551,6 +551,9 @@
   }
 
   .af-element-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--datum-space-8);
     margin-block: var(--datum-space-8);
   }
 
@@ -1521,11 +1524,6 @@
     margin-inline-end: 0.25em;
   }
 
-  /* The status line with nothing to say. */
-  .af-status-quiet {
-    display: none;
-  }
-
   /* Words for a screen reader that the screen shows by a sign. */
   .af-visually-hidden {
     position: absolute;
@@ -1582,14 +1580,10 @@
     align-items: center;
   }
 
+  /* Prose: the control 4px under the label's line, clear of a (?)'s hit
+     area, as DATUM's field has it. */
   .af-text-property[data-multiline] {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-
-  /* Prose whose label has a (?): the control 4px under the label's line,
-     clear of the (?)'s hit area, as DATUM's field has it. */
-  .af-text-property[data-multiline][data-help] {
     gap: var(--datum-space-4);
   }
 
@@ -1603,7 +1597,8 @@
   /* The interface's label rows are above their control, or centred on it by
      the grid at the labels' own size: none is moved down to a field's first
      line, as DATUM moves a label in a grid that aligns to the start. */
-  .af-field-label-row {
+  .af-text-property > .af-field-label-row,
+  .af-pattern-parameters > .af-field-label-row {
     padding-block-start: 0;
   }
 

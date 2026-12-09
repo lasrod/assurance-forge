@@ -198,8 +198,9 @@ test('Cancel review acts at once while nothing is picked up, and says so', async
   await expect(strip(page)).toHaveCount(0);
   await expect(reviewStatus(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Review R1 cancelled. 0 findings kept.');
-  // Said for a screen reader too, and focus is not lost to the page.
-  await expect(page.getByTestId('review-announced')).toHaveText('Review R1 cancelled. 0 findings kept.');
+  // Said for a screen reader by the status line, a polite region, once; and focus is not lost to the page.
+  await expect(page.getByTestId('status').locator('xpath=ancestor::*[@role="status"][1]')).toHaveText('Review R1 cancelled. 0 findings kept.');
+  await expect(page.getByTestId('review-announced')).not.toHaveText('Review R1 cancelled. 0 findings kept.');
   await expect.poll(() => focusKept(page)).toBe(true);
   // Refused to the agent all the same.
   const refused = await call(page, 'review_packet', { node: 'G3' });

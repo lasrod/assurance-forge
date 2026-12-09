@@ -77,7 +77,8 @@ test.describe('an unavailable menu item (UT5)', () => {
     await page.keyboard.press(' ');
     await expect(shown).toBeVisible();
     // The focus moving to the next item closes it; that one is unavailable too, and says why after a rest.
-    // (While the keyboard leads, the pointer resting on another item does not move the focus.)
+    // By the keyboard: a pointer that jumps onto another item while the keyboard leads does not
+    // move the focus (React Aria's menus), though one that moves across the menu does.
     const next = page.getByRole('menuitem', { name: 'Interactive Diagram…' });
     await page.keyboard.press('ArrowDown');
     await expect(next).toBeFocused();
