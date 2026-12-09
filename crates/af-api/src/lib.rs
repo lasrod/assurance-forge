@@ -1647,30 +1647,7 @@ impl Core {
         // supports.
         let described: Vec<String> = removal
             .as_ref()
-            .map(|removal| {
-                removal
-                    .described
-                    .iter()
-                    .filter_map(|relationship| {
-                        let target = document.get(relationship.as_str())?.target()?.as_str();
-                        // A challenge of a line: the node that line leaves.
-                        let node = view
-                            .edges
-                            .iter()
-                            .find(|edge| edge.relationship == target)
-                            .map_or(target, |edge| edge.from.as_str());
-                        view.nodes
-                            .iter()
-                            .find(|drawn| drawn.id == node)
-                            .map(|drawn| drawn.identifier.clone())
-                    })
-                    .fold(Vec::new(), |mut named: Vec<String>, identifier| {
-                        if !named.contains(&identifier) {
-                            named.push(identifier);
-                        }
-                        named
-                    })
-            })
+            .map(|removal| described_identifiers(document, view, &removal.described))
             .unwrap_or_default();
         let (nodes, acps, publications, refusal) = match removal {
             Ok(removal) => (
@@ -1922,6 +1899,11 @@ impl Core {
                         .nodes
                         .into_iter()
                         .map(|target| MoveTarget {
+                            described: described_identifiers(
+                                open.session.document(),
+                                &open.view,
+                                &target.described,
+                            ),
                             id: target.node,
                             refusal: target.refusal.map(code),
                             develops: target.develops,
@@ -1983,6 +1965,11 @@ impl Core {
                         .nodes
                         .into_iter()
                         .map(|target| MoveTarget {
+                            described: described_identifiers(
+                                open.session.document(),
+                                &open.view,
+                                &target.described,
+                            ),
                             id: target.node,
                             refusal: target.refusal.map(code),
                             develops: target.develops,
@@ -5943,6 +5930,41 @@ fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
 /// removes against `case`, as `case_view` draws it (PP4): the nodes (by
 /// SACM id) and lines (by relationship id) it adds and changes, and the
 /// nodes it removes. A proposal open, and one an agent previews (DL9).
+/// The relationships `described`, which keep a description written for
+/// the premises they had (#929, #937), by the identifier of the node each
+/// is to, each once: for a challenge of a line, the node that line leaves.
+fn described_identifiers(
+    document: &sacm::model::Document,
+    view: &View,
+    described: &[String],
+) -> Vec<String> {
+    let mut named: Vec<String> = Vec::new();
+    for relationship in described {
+        let Some(target) = document
+            .get(relationship.as_str())
+            .and_then(|element| element.target().map(|target| target.as_str().to_owned()))
+        else {
+            continue;
+        };
+        let node = view
+            .edges
+            .iter()
+            .find(|edge| edge.relationship == target)
+            .map_or(target.as_str(), |edge| edge.from.as_str());
+        let identifier = view
+            .nodes
+            .iter()
+            .find(|drawn| drawn.id == node)
+            .map(|drawn| drawn.identifier.clone());
+        if let Some(identifier) = identifier
+            && !named.contains(&identifier)
+        {
+            named.push(identifier);
+        }
+    }
+    named
+}
+
 pub(crate) fn proposal_changes(
     case: &sacm::model::Document,
     shown: &sacm::model::Document,

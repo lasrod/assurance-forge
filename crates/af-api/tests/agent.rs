@@ -4033,3 +4033,66 @@ fn df10_a_rows_line_is_the_one_that_places_it() {
     assert!(line(&base, "G4"));
     assert!(!line(&tree_lines(&live), "G4"));
 }
+
+/// The case `testdata/sacm/<name>`, open.
+fn opened_on(name: &str) -> Core {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+#[test]
+fn a_proposal_says_which_relationships_keep_a_description_written_for_other_premises() {
+    // #936: removing G3 keeps I1 with G2 alone and its description, which
+    // the application's status line says (#929). The agent is told too,
+    // by the preview and by the proposal filed, with the code's meaning.
+    let mut core = opened_on("removal-described.sacm.xmi");
+    let state = state(&mut core);
+    let kept = vec![af_agent::DescriptionKept {
+        code: "AF-REVIEW-042".to_owned(),
+        relationship: "I1".to_owned(),
+        to: "G1".to_owned(),
+    }];
+    for preview in [true, false] {
+        let remove = serde_json::json!([{ "command": "remove", "element": "G3" }]);
+        let Ok(Answer::Proposed(proposed)) = propose(&mut core, remove, preview, &state) else {
+            panic!("proposed");
+        };
+        assert_eq!(proposed.described, kept, "preview {preview}");
+        // It is said with what the code means.
+        let mut said = serde_json::to_value(&proposed).unwrap_or_default();
+        af_agent::explain(&mut said);
+        assert!(
+            said["described"][0]["meaning"]
+                .as_str()
+                .is_some_and(|meaning| meaning.contains("description")),
+            "{said}"
+        );
+    }
+    // A move out of it, and a connection into it, are said so too; a
+    // change that leaves every premise where it was says nothing.
+    let moved = serde_json::json!([{ "command": "move", "element": "G3", "to": "G4" }]);
+    let Ok(Answer::Proposed(proposed)) = propose(&mut core, moved, true, &state) else {
+        panic!("move");
+    };
+    assert_eq!(proposed.described, kept);
+    let text = serde_json::json!([{
+        "command": "setText", "element": "G2", "field": "Statement",
+        "text": "Hardware faults are detected.", "language": "en"
+    }]);
+    let Ok(Answer::Proposed(proposed)) = propose(&mut core, text, true, &state) else {
+        panic!("text");
+    };
+    assert!(proposed.described.is_empty());
+    assert!(
+        !serde_json::to_string(&proposed)
+            .unwrap_or_default()
+            .contains("described"),
+        "said only when there is one"
+    );
+}

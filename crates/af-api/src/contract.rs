@@ -1717,12 +1717,17 @@ pub struct MoveTarget {
     pub id: String,
     /// Why the moved node cannot go under it (`AF-EDIT-001` to `AF-EDIT-004`,
     /// `AF-EDIT-018` to `AF-EDIT-020`, `AF-EDIT-025`; and, from the
-    /// operations the move would make there, `AF-EDIT-005`, `AF-EDIT-015` or
-    /// `AF-EDIT-017`), or null when it can. The frontend
-    /// words it.
+    /// operations the move would make there, `AF-EDIT-005`, `AF-EDIT-015`,
+    /// `AF-EDIT-017`, `AF-EDIT-116` or `AF-EDIT-120`), or null when it can.
+    /// The frontend words it.
     pub refusal: Option<String>,
     /// Moving there also clears this Goal's undeveloped decorator.
     pub develops: bool,
+    /// The relationships that stay, gain or lose the node as a premise
+    /// there, and keep their description, written for the premises they
+    /// had (W25, #937): by the identifier of what each is to, each once, as
+    /// a removal's `described`. Empty when refused.
+    pub described: Vec<String>,
 }
 
 /// Where the node `id` may be given another parent, at `revision` (W47 to

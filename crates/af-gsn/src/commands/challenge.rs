@@ -363,6 +363,8 @@ pub(crate) fn counter_targets(document: &Document, view: &View, counter: &Counte
                 Challenged::Node(&node.id),
             ),
             develops: false,
+            // A challenge is moved whole, its one source with it (W32).
+            described: Vec::new(),
         })
         .collect();
     let places = view

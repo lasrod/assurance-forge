@@ -78,6 +78,47 @@ pub const PROPOSAL_AFTER_EDITED: &str = "AF-REVIEW-034";
 /// proposal of commands named where a new pattern's is wanted is refused so
 /// too. The proposal is the argument.
 pub const PROPOSAL_PATTERN: &str = "AF-REVIEW-041";
+/// Not a refusal: a relationship the proposal gives other premises, by a
+/// removal, a move, a connection or an add, keeps its description, which
+/// was written for the premises it had and may still name one taken out
+/// (W18, W25; #929, #936). What the application's status line says of a
+/// removal, said to an agent.
+pub const DESCRIPTION_KEPT: &str = "AF-REVIEW-042";
+
+/// The relationships of `case` that `made` keeps with other premises and a
+/// description (W25, #936): each as its SACM id and that of what it is to,
+/// in the order of `made`. A relationship whose premises are the same, in
+/// any order, is not one.
+pub fn kept_descriptions(case: &Document, made: &Document) -> Vec<(String, String)> {
+    fn premises(element: sacm::model::SacmElement<'_>) -> Vec<String> {
+        let mut ids: Vec<String> = element
+            .sources()
+            .iter()
+            .map(|id| id.as_str().to_owned())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+    made.elements()
+        .filter(|element| {
+            element
+                .kind()
+                .is_a(sacm::model::AbstractClass::AssertedRelationship)
+                && element.descriptions().next().is_some()
+        })
+        .filter_map(|element| {
+            let before = case.get(element.id().as_str())?;
+            if premises(before) == premises(element) {
+                return None;
+            }
+            Some((
+                element.id().as_str().to_owned(),
+                element.target()?.as_str().to_owned(),
+            ))
+        })
+        .collect()
+}
 
 /// Whether a proposal is open, accepted or rejected (PP1). Flattened into
 /// the proposal, whose own `by` is who made it: who decided is written as

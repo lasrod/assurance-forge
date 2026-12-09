@@ -14,7 +14,7 @@ use sacm::model::{
 };
 
 use super::named::unnamed;
-use super::{AddError, Refusal, TextSet, changeable, deletable, package_of};
+use super::{AddError, Refusal, TextSet, deletable, narrowable, package_of};
 use crate::view::{EdgeKind, NodeKind, View};
 
 /// W26: why the undeveloped mark of the node `id` cannot be set to
@@ -207,7 +207,8 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
         // #799: nor one XMI metadata names, which libSACM would refuse.
         unnamed(document, [held.id()])?;
     } else {
-        changeable(document, held.id())?;
+        // As W18 and W37 take a premise out (#937).
+        narrowable(document, held.id())?;
     }
     // The node may already be context of the target as well: a context line
     // the diagram draws, so that the node stays joined where it is seen. One

@@ -1371,12 +1371,9 @@ fn plan(
                 // place as a Strategy's does (W20, R16): the first Goal
                 // takes it, as under a Strategy.
                 let placeholder = held_place(document, view, &inference);
-                let carries = view
-                    .acps
-                    .iter()
-                    .any(|acp| acp.relationship == inference.as_str());
-                if placeholder.is_none() && carries {
-                    return Err(Refusal::Entangled);
+                // W25, as under a Strategy (#937).
+                if placeholder.is_none() {
+                    changeable(document, &inference)?;
                 }
                 if let Some((_, tag)) = &placeholder {
                     named::unnamed(document, [tag])?;
@@ -1402,14 +1399,11 @@ fn plan(
                 let inference = one_inference(document, view, id).ok_or(Refusal::NoOneInference)?;
                 let placeholder = held_place(document, view, &inference);
                 // W25: a new premise would change what an ACP on the
-                // inference is about, "A and B support C" not being "A
-                // supports C". The first Goal takes a held place, adding none.
-                let carries = view
-                    .acps
-                    .iter()
-                    .any(|acp| acp.relationship == inference.as_str());
-                if placeholder.is_none() && carries {
-                    return Err(Refusal::Entangled);
+                // inference, a challenge of it or its declaration is about,
+                // "A and B support C" not being "A supports C" (#937). The
+                // first Goal takes a held place, adding none.
+                if placeholder.is_none() {
+                    changeable(document, &inference)?;
                 }
                 // W3 deletes the held place's tag, which is not deleted
                 // while XMI metadata names it (#799).
@@ -1486,11 +1480,11 @@ pub(crate) fn held_place(
     Some((source, tag))
 }
 
-/// W25: a source may be added to, or taken out of, the relationship `id`
-/// only when nothing makes a claim about it: nothing refers to it (a
-/// challenge of it, a group) and it refers to no meta-claim. A challenge
-/// of, or a claim about, "A and B support C" is not one of "A supports C".
-pub(crate) fn changeable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
+/// W25: nothing makes a claim about the relationship `id`: it is not
+/// defeated, nothing refers to it (a challenge of it, a group) and it
+/// refers to no meta-claim. A challenge of, or a claim about, "A and B
+/// support C" is not one of "A supports C", nor of "A supports D".
+fn unclaimed(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     // DF8: what is defeated is "A and B support C" as it stands; a source
     // added, taken out or given another target would carry the defeat to
@@ -1505,12 +1499,43 @@ pub(crate) fn changeable(document: &Document, id: &ElementId) -> Result<(), Refu
     Ok(())
 }
 
+/// W25: a source may be added to, or taken out of, the relationship `id`,
+/// which stays, only when it then says of its sources only what it said of
+/// them before: nothing makes a claim about it, and it declares nothing
+/// but support ([`plain`]), as W37 and W18 ask (#929, #937). An `assumed`
+/// declaration of "A and B support C" is not one of "A supports C", nor of
+/// "A, B and D support C".
+pub(crate) fn changeable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
+    unclaimed(document, id)?;
+    let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
+    if !plain(element) {
+        return Err(Refusal::Entangled);
+    }
+    Ok(())
+}
+
+/// W25, as W18 asks it (#929, #937): a source may be taken out of the
+/// relationship `id`, which stays, only as [`changeable`] says; a challenge
+/// of it refuses with its own code (AF-EDIT-120), as a removal's does, since
+/// the line would then say less than what was challenged.
+pub(crate) fn narrowable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
+    let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
+    if element.assertion_declaration() != Some(AssertionDeclaration::Defeated)
+        && document.referrers(id.as_str()).iter().any(|referrer| {
+            referrer.end() == ReferenceEnd::Target && referrer.holder().is_counter()
+        })
+    {
+        return Err(Refusal::PremiseLineChallenged);
+    }
+    changeable(document, id)
+}
+
 /// W25: the relationship `id` may be given another target, the whole line
-/// moving, only when its sources may change and it holds nothing but its
-/// name: a description of "A supports B" is not carried to "A supports C"
-/// unseen.
+/// moving with its sources, only when nothing makes a claim about it and
+/// it holds nothing but its name: a description of "A supports B" is not
+/// carried to "A supports C" unseen. Its declaration goes with it (W25).
 pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
-    changeable(document, id)?;
+    unclaimed(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     if element.children().next().is_some() {
         return Err(Refusal::Entangled);
@@ -1529,6 +1554,26 @@ pub(crate) fn deletable(document: &Document, id: &ElementId) -> Result<(), Refus
         return Err(Refusal::Entangled);
     }
     Ok(())
+}
+
+/// The relationships among `relationships` that hold a description, each
+/// once, in their order: one that stays and gains or loses a source keeps
+/// it (W25), and it was written for the sources it had, so it is said
+/// (#929, #937).
+pub(crate) fn described<'a>(
+    document: &Document,
+    relationships: impl IntoIterator<Item = &'a ElementId>,
+) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for id in relationships {
+        let holds = document
+            .get(id.as_str())
+            .is_some_and(|element| element.descriptions().next().is_some());
+        if holds && !found.iter().any(|known| known == id.as_str()) {
+            found.push(id.as_str().to_owned());
+        }
+    }
+    found
 }
 
 /// W25: the relationship `element` says nothing but that its sources

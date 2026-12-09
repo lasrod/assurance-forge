@@ -722,7 +722,7 @@ impl Core {
             steps.push(step);
         }
         let language = self.language.clone();
-        let (made, added, changed, removed, created, unpublished, reached) = {
+        let (made, added, changed, removed, created, unpublished, reached, described) = {
             let open = self
                 .open
                 .as_ref()
@@ -843,7 +843,27 @@ impl Core {
                     .and_then(|id| open.review.finding(id))
                     .map(|finding| finding.node.clone()),
             );
-            (made, added, changed, removed, created, unpublished, reached)
+            // #936: what the status line says of a removal in the
+            // application, said to the agent of whatever its commands do.
+            let described: Vec<af_agent::DescriptionKept> =
+                af_review::kept_descriptions(on, made.document())
+                    .into_iter()
+                    .map(|(relationship, to)| af_agent::DescriptionKept {
+                        code: af_review::DESCRIPTION_KEPT.to_owned(),
+                        relationship,
+                        to,
+                    })
+                    .collect();
+            (
+                made,
+                added,
+                changed,
+                removed,
+                created,
+                unpublished,
+                reached,
+                described,
+            )
         };
         self.not_stopped(&context, &reached)?;
         let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
@@ -856,6 +876,7 @@ impl Core {
                 removed,
                 created,
                 unpublished,
+                described,
                 pattern: None,
             }));
         }
@@ -884,6 +905,7 @@ impl Core {
                 removed,
                 created,
                 unpublished,
+                described,
                 pattern: None,
             })),
             contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
@@ -1128,6 +1150,7 @@ impl Core {
             removed: Vec::new(),
             created: Vec::new(),
             unpublished: Vec::new(),
+            described: Vec::new(),
             pattern: summary.clone(),
         };
         if asked.preview == Some(true) {

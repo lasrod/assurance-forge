@@ -141,9 +141,9 @@ type Said =
    */
   | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
-  | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null }
+  | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null; described: string[] }
   /** A node given another parent: the identifiers of both. */
-  | { kind: 'connected'; connected: NodeKind; identifier: string; to: string }
+  | { kind: 'connected'; connected: NodeKind; identifier: string; to: string; described: string[] }
   /** A counter goal or counter evidence moved: what it challenges now. */
   | { kind: 'challengeMoved'; identifier: string; to: string }
   /**
@@ -1469,6 +1469,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         identifier: moved.identifier,
         to: toIdentifier,
         ball: to === null ? targets.canvasBall : null,
+        // A line that gains or loses it as a premise keeps its description (#937).
+        described: to === null ? [] : (targets.nodes.find((target) => target.id === to)?.described ?? []),
       }),
     [edit],
   );
@@ -1512,6 +1514,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         connected: connected.kind,
         identifier: connected.identifier,
         to: toIdentifier,
+        // The line it joins as a premise keeps its description (#937).
+        described: targets.nodes.find((target) => target.id === to)?.described ?? [],
       }),
     [edit],
   );

@@ -667,10 +667,11 @@ fn w25_a_move_does_not_change_or_lose_what_a_relationship_says() {
         ]
         .concat(),
     );
-    // One of several leaves a challenged relationship.
+    // One of several leaves a challenged relationship: refused as a
+    // removal refuses it (AF-EDIT-120, #937).
     assert_eq!(
         refused(&mut document, "m", Target::Node("g")),
-        Refusal::Entangled
+        Refusal::PremiseLineChallenged
     );
     // A Goal is not added to, or taken from, a challenged Strategy's inference.
     assert_eq!(
@@ -679,7 +680,7 @@ fn w25_a_move_does_not_change_or_lose_what_a_relationship_says() {
     );
     assert_eq!(
         refused(&mut document, "only", Target::Node("g2")),
-        Refusal::Entangled
+        Refusal::PremiseLineChallenged
     );
     // A declared relationship is kept when it is given a new end, and not
     // deleted where it would have to be: under a Strategy, or at the top.

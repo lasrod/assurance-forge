@@ -33,6 +33,10 @@ pub struct ConnectTarget {
     pub refusal: Option<Refusal>,
     /// Connecting there also clears this Goal's undeveloped decorator (W11).
     pub develops: bool,
+    /// The relationship that gains the node as a source and keeps its
+    /// description, written for the sources it had (W25, W50, #937): said,
+    /// so it is not kept unseen. Empty when refused.
+    pub described: Vec<String>,
 }
 
 /// Where a node may be connected.
@@ -81,13 +85,24 @@ pub fn connect_targets(
                 .and_then(|develops| {
                     connector
                         .steps(document, view, &strategies, &node.id, develops)
-                        .and_then(|steps| names.unnamed(deleted_by(&steps)))
-                        .map(|()| develops)
+                        .and_then(|(steps, premises)| {
+                            names.unnamed(deleted_by(&steps))?;
+                            Ok((develops, super::described(document, &premises)))
+                        })
                 });
-            ConnectTarget {
-                node: node.id.clone(),
-                refusal: answer.err(),
-                develops: answer.is_ok_and(|develops| develops),
+            match answer {
+                Ok((develops, described)) => ConnectTarget {
+                    node: node.id.clone(),
+                    refusal: None,
+                    develops,
+                    described,
+                },
+                Err(refusal) => ConnectTarget {
+                    node: node.id.clone(),
+                    refusal: Some(refusal),
+                    develops: false,
+                    described: Vec::new(),
+                },
             }
         })
         .collect();
@@ -115,7 +130,7 @@ pub fn connect_node(
     let develops = connector
         .onto(document, &Nodes::of(view), &under, &strategies, to)
         .map_err(AddError::Refused)?;
-    let steps = connector
+    let (steps, _) = connector
         .steps(document, view, &strategies, to, develops)
         .map_err(AddError::Refused)?;
     // #799: the place a Strategy held is not deleted while XMI metadata
@@ -313,7 +328,8 @@ impl Connector {
         Ok(develops)
     }
 
-    /// W49, W50: the operations of the connection, in order.
+    /// W49, W50: the operations of the connection, in order, and the
+    /// relationship that stays and gains the node as a source.
     fn steps(
         &self,
         document: &Document,
@@ -321,17 +337,19 @@ impl Connector {
         strategies: &Strategies,
         to: &str,
         develops: bool,
-    ) -> Result<Vec<edit::Operation>, Refusal> {
+    ) -> Result<(Vec<edit::Operation>, Vec<ElementId>), Refusal> {
         let to = document.get(to).ok_or(Refusal::NotANode)?.id().clone();
         let mut steps: Vec<edit::Operation> = Vec::new();
+        let mut premises: Vec<ElementId> = Vec::new();
         let to_strategy = match (self.role, self.kind) {
             (Role::Support, NodeKind::Goal) => strategies.one.get(to.as_str()),
             _ => None,
         };
         if let Some(inference) = to_strategy {
-            // W50: a claim about "A and B support C" is not one about "A, B
-            // and D support C".
+            // W50: a claim about "A and B support C", or its declaration,
+            // is not one about "A, B and D support C" (#937).
             changeable(document, inference)?;
+            premises.push(inference.clone());
             steps.push(
                 AddReference::new(inference.clone(), ReferenceEnd::Source, self.id.clone()).into(),
             );
@@ -365,7 +383,7 @@ impl Connector {
         if develops {
             steps.push(SetAssertionDeclaration::new(to, AssertionDeclaration::Asserted).into());
         }
-        Ok(steps)
+        Ok((steps, premises))
     }
 }
 

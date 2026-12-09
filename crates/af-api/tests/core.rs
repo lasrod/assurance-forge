@@ -4263,3 +4263,29 @@ fn defeat_is_marked_and_cleared_from_the_core_one_undo_step_each() {
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert_eq!(written(&mut core), before);
 }
+
+#[test]
+fn a_move_says_which_relationship_keeps_a_description_and_refuses_a_declared_one() {
+    // #937: G3 moved out of I1 leaves its description written for G2 and
+    // G3, which the place offered says by the node I1 supports; G6 is not
+    // moved out of I2, declared assumed, as a removal of it is refused.
+    let mut core = core("en");
+    core.open(&testdata("sacm/removal-described.sacm.xmi"));
+    let targets = core.move_targets("G3").unwrap_or_else(|| panic!("open"));
+    let to = |targets: &af_api::contract::MoveTargets, id: &str| {
+        targets
+            .nodes
+            .iter()
+            .find(|target| target.id == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let g4 = to(&targets, "G4");
+    assert_eq!((g4.refusal, g4.described), (None, vec!["G1".to_owned()]));
+    let declared = core.move_targets("G6").unwrap_or_else(|| panic!("open"));
+    let g1 = to(&declared, "G1");
+    assert_eq!(
+        (g1.refusal.as_deref(), g1.described),
+        (Some("AF-EDIT-015"), Vec::new())
+    );
+}
