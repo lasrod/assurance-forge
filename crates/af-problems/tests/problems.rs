@@ -598,30 +598,25 @@ fn an_ev8_candidate_for_a_location_on_a_branch_names_the_branch_and_the_location
     .unwrap_or_else(|error| panic!("setup: {error:?}"))
     .into_document();
     let found = problems(&[], &document, &view(&document, "en"), Options::default());
-    let ev8: Vec<(&[String], &[(String, af_problems::Value)])> = found
+    let ev8: Vec<&Problem> = found
         .iter()
         .filter(|problem| {
             problem.source == Source::Guidelines && problem.code == "check-evidence-state-fixed"
         })
-        .map(|problem| (problem.elements.as_slice(), problem.arguments.as_slice()))
         .collect();
     let text = |value: &str| af_problems::Value::Text(value.to_owned());
+    assert_eq!(ev8.len(), 2, "{found:#?}");
+    assert_eq!(ev8[0].elements, ["Sn1"]);
     assert_eq!(
-        ev8,
+        ev8[0].arguments,
         [
+            ("branch".to_owned(), text("main")),
             (
-                ["Sn1".to_owned()].as_slice(),
-                [
-                    ("branch".to_owned(), text("main")),
-                    (
-                        "location".to_owned(),
-                        text("https://github.com/o/r/blob/main/tests/braking.rs#L12")
-                    ),
-                ]
-                .as_slice()
+                "location".to_owned(),
+                text("https://github.com/o/r/blob/main/tests/braking.rs#L12")
             ),
-            (["Sn2".to_owned()].as_slice(), [].as_slice()),
-        ],
-        "{found:#?}"
+        ]
     );
+    assert_eq!(ev8[1].elements, ["Sn2"]);
+    assert_eq!(ev8[1].arguments, []);
 }
