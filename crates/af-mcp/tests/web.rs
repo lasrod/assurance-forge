@@ -24,13 +24,80 @@ const ORIGIN: &str = "http://localhost:4199";
 const CODE: &str = "K7QM-4TXD-9PWR-H2FB";
 const READ: &str = "K7QM4TXD9PWRH2FB";
 
-/// A port of each test's own, apart from the default and the browser
-/// tests': one the system has just given and taken back.
-fn port() -> u16 {
-    std::net::TcpListener::bind(("127.0.0.1", 0))
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .unwrap_or_else(|error| panic!("setup: {error}"))
+/// The ports the tests listen on: below the ephemeral range of each system
+/// as it is set by default (Linux's from 32768, Windows' and macOS's from
+/// 49152), so no port the system gives, to a `bind` of port 0 or to a
+/// connection, is one of them. A Linux host that widens it is checked by
+/// `each_test_holds_a_port_no_other_test_or_run_is_given`.
+const PORTS: std::ops::Range<u32> = 20_000..32_000;
+/// Where each run starts in [`PORTS`], apart from another run's.
+const STRIDE: u32 = 64;
+/// A claim older than this is of a run that ended without removing it: the
+/// web tests take seconds.
+const STALE: Duration = Duration::from_secs(600);
+
+/// A port held for one test, apart from the default and the browser tests'
+/// (#978): while it is, no other test, of this run or of another (a second
+/// checkout), is given it, as a file in the temporary folder names it, made
+/// new. Removed as the test ends.
+struct Port {
+    claim: std::path::PathBuf,
+}
+
+impl Drop for Port {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.claim);
+    }
+}
+
+/// A port of the test's own and the claim that holds it. A port the system
+/// had just given and taken back could be given again, to another test or
+/// process, before af-mcp bound it at `pair`, which then refused it
+/// (AF-MCP-019). These are counted out from a place of the range of the
+/// process's own, each claimed by a file made new, which only one test of
+/// any run can make, and stepped over while another program listens on it
+/// or holds it.
+fn port() -> (u16, Port) {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let claims = std::env::temp_dir().join("af-mcp-web-test-ports");
+    std::fs::create_dir_all(&claims).unwrap_or_else(|error| panic!("setup: {error}"));
+    // Where IPv6 is not there to bind on, it is not asked.
+    let ipv6 = std::net::TcpListener::bind(("::", 0)).is_ok();
+    let span = PORTS.end - PORTS.start;
+    let start = std::process::id() % (span / STRIDE) * STRIDE;
+    for _ in 0..span {
+        let at = PORTS.start + (start + NEXT.fetch_add(1, Ordering::Relaxed)) % span;
+        let port = u16::try_from(at).unwrap_or_else(|_| panic!("setup: {at}"));
+        let claim = claims.join(port.to_string());
+        let stale = std::fs::metadata(&claim)
+            .and_then(|claimed| claimed.modified())
+            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > STALE));
+        if stale {
+            let _ = std::fs::remove_file(&claim);
+        }
+        if std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&claim)
+            .is_err()
+        {
+            continue;
+        }
+        let held = Port { claim };
+        // Free: bound on no address, as a program listening on every
+        // address would still let 127.0.0.1 alone be bound on some systems.
+        // Bound to see, not connected to: a connection to a port nothing
+        // listens on takes seconds to be refused on Windows.
+        let free = ["127.0.0.1", "0.0.0.0", "::"]
+            .iter()
+            .filter(|address| **address != "::" || ipv6)
+            .all(|address| std::net::TcpListener::bind((*address, port)).is_ok());
+        if free {
+            return (port, held);
+        }
+    }
+    panic!("setup: no port free from {} to {}", PORTS.start, PORTS.end);
 }
 
 struct Client {
@@ -389,8 +456,38 @@ fn listens(port: u16) -> bool {
 }
 
 #[test]
+fn each_test_holds_a_port_no_other_test_or_run_is_given() {
+    // #978: a port the system gave could be given again before af-mcp
+    // bound it. Below the ephemeral range, and claimed, it is not.
+    let held: Vec<(u16, Port)> = (0..8).map(|_| port()).collect();
+    let mut given: Vec<u16> = held.iter().map(|(port, _)| *port).collect();
+    assert!(
+        given.iter().all(|port| PORTS.contains(&u32::from(*port))),
+        "{given:?}"
+    );
+    given.sort_unstable();
+    given.dedup();
+    assert_eq!(given.len(), held.len(), "{given:?}");
+    // Each is claimed while held, so no other run is given it; then let go.
+    let (port, claim) = &held[0];
+    assert!(claim.claim.exists(), "{port}");
+    let gone = claim.claim.clone();
+    drop(held);
+    assert!(!gone.exists());
+    // Where the system's own range is read (Linux), it is below it.
+    if let Ok(range) = std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range") {
+        let low: u32 = range
+            .split_whitespace()
+            .next()
+            .and_then(|low| low.parse().ok())
+            .unwrap_or_else(|| panic!("{range}"));
+        assert!(PORTS.end <= low, "the system gives ports from {low}");
+    }
+}
+
+#[test]
 fn nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     let status = client.answered("status", json!({}));
     assert_eq!(status["mode"], "none");
@@ -410,7 +507,7 @@ fn nothing_listens_before_pair_and_a_code_that_is_not_one_is_refused() {
 
 #[test]
 fn the_port_taken_is_said() {
-    let port = port();
+    let (port, _held) = port();
     let _taken =
         std::net::TcpListener::bind(("127.0.0.1", port)).unwrap_or_else(|error| panic!("{error}"));
     let mut client = Client::start(port, None);
@@ -422,7 +519,7 @@ fn the_port_taken_is_said() {
 
 #[test]
 fn only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     client.answered("pair", json!({ "code": CODE }));
     let host = format!("127.0.0.1:{port}");
@@ -471,7 +568,7 @@ fn only_an_allowed_origin_to_the_loopback_host_at_the_root_is_let_in() {
 
 #[test]
 fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     client.answered("pair", json!({ "code": CODE }));
     // A page with another code finds af-mcp's proof wrong, and proves
@@ -506,7 +603,7 @@ fn a_wrong_code_is_refused_and_after_five_wrong_proofs_dropped() {
 
 #[test]
 fn a_code_no_page_used_in_time_expires() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, Some(1));
     client.answered("pair", json!({ "code": CODE }));
     std::thread::sleep(Duration::from_millis(1500));
@@ -520,7 +617,7 @@ fn a_code_no_page_used_in_time_expires() {
 
 #[test]
 fn one_page_at_a_time_and_the_page_dials_again_with_its_code() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, Some(1));
     // The page dials while `pair` waits for it, within the code's second.
     let dialled = std::thread::spawn(move || {
@@ -552,7 +649,7 @@ fn one_page_at_a_time_and_the_page_dials_again_with_its_code() {
 
 #[test]
 fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     let paired = std::thread::spawn(move || {
         // The page dials while the agent's pair waits for it.
@@ -714,7 +811,7 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
 fn over_the_web_link_a_client_with_no_name_files_as_an_agent() {
     // #965: a client whose clientInfo name is empty files a finding, a mark
     // and a proposal on the page as an agent's, and its why stays its own.
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::as_client(port, &[], json!({ "name": "", "version": "1.0.0" }));
     let paired = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(300));
@@ -787,7 +884,7 @@ fn over_the_web_link_a_client_with_no_name_files_as_an_agent() {
 
 #[test]
 fn a_read_the_connection_closed_during_goes_on_once_the_page_dials_again() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     let paired = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(300));
@@ -807,7 +904,7 @@ fn a_read_the_connection_closed_during_goes_on_once_the_page_dials_again() {
 
 #[test]
 fn a_change_the_connection_closed_during_is_never_sent_again() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     let paired = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(300));
@@ -847,7 +944,7 @@ fn a_change_the_connection_closed_during_is_never_sent_again() {
 
 #[test]
 fn a_new_code_lets_the_page_paired_with_the_last_go() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     let paired = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(300));
@@ -877,7 +974,7 @@ fn a_new_code_lets_the_page_paired_with_the_last_go() {
 
 #[test]
 fn a_connection_that_never_finishes_its_handshake_is_shut_in_time() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     client.answered("pair", json!({ "code": CODE }));
     // A request written a byte a second, never finished.
@@ -925,7 +1022,7 @@ fn closed_within(stream: &mut TcpStream, wait: Duration) -> bool {
 fn four_handshakes_are_held_at_once_and_a_fifth_closed_unread() {
     // #905: four connections in their handshake, saying nothing; the fifth
     // is closed at once, and the four are not.
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     client.answered("pair", json!({ "code": CODE }));
     let connect =
@@ -969,7 +1066,7 @@ fn hello_of(length: usize) -> String {
 fn a_message_of_the_limit_is_read_and_one_longer_closes_the_connection() {
     // #905: 16 MiB, af-link's line.
     const MESSAGE_MAX: usize = 16 * 1024 * 1024;
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     client.answered("pair", json!({ "code": CODE }));
     let mut over = dial(port);
@@ -991,7 +1088,7 @@ fn a_message_of_the_limit_is_read_and_one_longer_closes_the_connection() {
 fn a_page_silent_past_the_limit_is_taken_as_gone_and_one_that_pings_is_not() {
     // #905: 45 seconds, shortened here to 2 (SILENCE_VARIABLE): a page put
     // to sleep does not hold the link; a page that pings stays.
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::shortened(port, &[(af_mcp::web::SILENCE_VARIABLE, 2)]);
     client.answered("pair", json!({ "code": CODE }));
     let mut pinging = dial(port);
@@ -1042,7 +1139,7 @@ fn a_page_silent_past_the_limit_is_taken_as_gone_and_one_that_pings_is_not() {
 
 #[test]
 fn over_the_web_link_an_agent_reads_the_library_the_page_told() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     let paired = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(300));
@@ -1153,7 +1250,7 @@ fn over_the_web_link_an_agent_reads_the_library_the_page_told() {
 
 #[test]
 fn au7_over_the_web_link_review_changes_waits_for_the_page() {
-    let port = port();
+    let (port, _held) = port();
     let mut client = Client::start(port, None);
     let paired = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(300));
