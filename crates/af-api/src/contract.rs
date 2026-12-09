@@ -265,6 +265,25 @@ pub enum PatternFormResult {
     Refused { code: String },
 }
 
+/// What Instantiate… on a node asks (`Core::instantiate_form`; pattern
+/// templates plan, T10; TP17): the Goal the branch hangs from, and the form
+/// of the pattern the branch makes, whose elements keep the case's ids; or
+/// why it cannot be instantiated: `AF-EDIT-011`, `AF-EDIT-102`,
+/// `AF-EDIT-123` to `AF-EDIT-125`, or what Use pattern… refuses of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum InstantiateFormResult {
+    Form {
+        /// The SACM id of the Goal the branch hangs from: the dialog's Goal.
+        goal: String,
+        form: Box<PatternForm>,
+    },
+    Refused {
+        code: String,
+    },
+}
+
 /// What the Patterns panel shows of a pattern file in the library
 /// (`Core::pattern_summary`; pattern templates plan, TP9): its name,
 /// identifier, version and intent, read from its bytes as a case is read;
@@ -363,6 +382,13 @@ pub struct PatternUseAsk {
     /// Whether the Goal takes the pattern's top statement, its tokens
     /// replaced; it keeps its own otherwise.
     pub take_statement: bool,
+    /// Instantiate… (pattern templates plan, T10; TP17): the pattern is the
+    /// branch drawn under `goal` in the case, as `Core::instantiate_form`
+    /// read it, which the use moves into a pattern package of its own and
+    /// uses there. The pattern's text is then empty, and `takeStatement`
+    /// is not read: the Goal keeps its statement.
+    #[serde(default)]
+    pub instantiate: bool,
 }
 
 /// The answer for one choice in a use (T9), `element` the SACM id in the
@@ -4005,6 +4031,7 @@ pub fn typescript() -> String {
         FormChoice::decl(&cfg),
         FormAlternative::decl(&cfg),
         PatternFormResult::decl(&cfg),
+        InstantiateFormResult::decl(&cfg),
         PatternSummary::decl(&cfg),
         PatternSummaryResult::decl(&cfg),
         LibraryPattern::decl(&cfg),

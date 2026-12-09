@@ -1279,6 +1279,24 @@ tests = [
 docs = ["docs/roadmap/pattern-templates.md", "docs/standards/sacm-gsn-mapping.md"]
 
 [[capability]]
+id = "AF-PAT-107"
+title = "Instantiating a pattern drawn in a case"
+description = "Instantiate… on pattern notation drawn inside a case, or the Goal above it, moves the branch into a pattern package of the case and opens Use pattern…'s dialog on that Goal: the answers given, the instances are built where the branch was, the move and the use one undo step; an agent proposes it."
+status = "available"
+milestone = "later"
+tests = [
+  "crates/af-gsn/tests/instantiate.rs::the_goal_offered_is_the_one_above_the_pattern",
+  "crates/af-gsn/tests/instantiate.rs::the_branch_is_asked_as_the_99_command_pattern_is",
+  "crates/af-gsn/tests/instantiate.rs::the_99_command_argument_drawn_in_a_case_is_instantiated_with_a_list_of_commands",
+  "crates/af-gsn/tests/instantiate.rs::every_refusal_leaves_the_document_as_it_was",
+  "crates/af-session/tests/instantiate.rs::the_move_and_the_use_are_one_undo_step_and_made_again_from_the_record",
+  "crates/af-api/tests/instantiate.rs::the_branch_is_asked_previewed_and_instantiated_as_one_undo_step",
+  "crates/af-api/tests/instantiate.rs::an_agent_proposes_instantiate_which_is_accepted_as_any_proposal",
+  "ui/e2e/instantiate.spec.ts::Instantiate… on pattern notation in a case asks its balls on the Goal above and builds the instances as one undo step",
+]
+docs = ["docs/roadmap/pattern-templates.md", "docs/standards/sacm-gsn-mapping.md"]
+
+[[capability]]
 id = "AF-PAT-105"
 title = "A pattern's use checked in the case"
 description = "Element Properties of an instance names its pattern, version and element; a token left in an instance is a warning; a pattern's copy is removed only while no instance names it."

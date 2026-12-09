@@ -187,6 +187,10 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
       const pattern = patternNamed(called, capped(version, PATTERN_VERSION_MOST), t);
       return a ? t('proposalChangeUsePattern', { pattern, node: node(a) }) : t('proposalChangeUsePatternTop', { pattern });
     }
+    case 'instantiate':
+      // The pattern drawn in the case at the node named (T10): its branch
+      // becomes a pattern of the case, used where it was.
+      return t('proposalChangeInstantiate', { node: node(a) });
     case 'removePattern': {
       // The copy by its pattern's name and version, as the core reads them
       // from the case (W82), quoted as a use's are.
@@ -225,7 +229,7 @@ function patternNamed(name: string, version: string, t: T): string {
  * other change quotes the words it writes.
  */
 function quotesOf(change: ProposalChange, t: T): string[] {
-  if (change.command === 'usePattern') {
+  if (change.command === 'usePattern' || change.command === 'instantiate') {
     return [...change.patternValues, ...change.patternInstances.flat()].map(({ token, value }) =>
       t('proposalPatternAnswer', { token: clean(token), value: clean(value) }),
     );

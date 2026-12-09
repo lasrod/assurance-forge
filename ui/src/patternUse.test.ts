@@ -149,6 +149,7 @@ describe('the use asked', () => {
       ],
       choices: [],
       takeStatement: false,
+      instantiate: false,
     });
     expect(askOf(form, answers, null)?.takeStatement).toBe(true);
   });

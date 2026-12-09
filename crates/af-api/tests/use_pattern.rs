@@ -67,6 +67,7 @@ fn ask(goal: Option<&str>) -> PatternUseAsk {
         ],
         choices: Vec::new(),
         take_statement: true,
+        instantiate: false,
     }
 }
 
@@ -820,6 +821,7 @@ fn nested_ask(goal: &str) -> PatternUseAsk {
         ],
         choices: Vec::new(),
         take_statement: true,
+        instantiate: false,
     }
 }
 

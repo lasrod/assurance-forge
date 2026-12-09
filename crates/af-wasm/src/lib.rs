@@ -1360,6 +1360,13 @@ impl WasmCore {
         json(&self.core.pattern_form(text))
     }
 
+    /// What Instantiate… on the node `id` asks (pattern templates plan,
+    /// T10): `InstantiateFormResult` as JSON. Nothing changes.
+    #[wasm_bindgen(js_name = instantiateForm)]
+    pub fn instantiate_form(&self, id: &str) -> Result<String, JsError> {
+        json(&self.core.instantiate_form(id))
+    }
+
     /// What the Patterns panel shows of the pattern file whose text is
     /// `text` (TP9): `PatternSummaryResult` as JSON. Nothing open changes.
     #[wasm_bindgen(js_name = patternSummary)]

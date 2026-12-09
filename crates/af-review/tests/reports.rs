@@ -532,11 +532,18 @@ fn every_command() -> Vec<Command> {
         Command::ClearDeclaration {
             relationship: s("I1"),
         },
+        Command::Instantiate {
+            element: s("G2"),
+            values: Vec::new(),
+            balls: Vec::new(),
+            choices: Vec::new(),
+            language: s("en"),
+        },
     ]
 }
 
 /// How many commands a proposal may hold.
-const RUNNABLE: usize = 45;
+const RUNNABLE: usize = 46;
 
 /// The place of `command` among them; Undo, Redo, Restore and Accept have
 /// none. No `_` arm: a new command must be placed.
@@ -587,6 +594,7 @@ fn listed(command: &Command) -> usize {
         Command::RemoveChoice { .. } => 42,
         Command::SetDefeated { .. } => 43,
         Command::ClearDeclaration { .. } => 44,
+        Command::Instantiate { .. } => 45,
         Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
             usize::MAX
         }

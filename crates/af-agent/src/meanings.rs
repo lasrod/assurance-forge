@@ -638,6 +638,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. Remove the ACP first, if the line's confidence argument is to change.",
     ),
     (
+        "AF-EDIT-123",
+        "instantiate finds no pattern notation to instantiate: the branch below the Goal it hangs from holds no uninstantiated node, no multiplicity or optionality ball and no choice. Pattern notation in a case is instantiated from a node that holds it, or the Goal above it.",
+    ),
+    (
+        "AF-EDIT-124",
+        "instantiate finds no Goal to hang the pattern from: there is no concrete Goal above the pattern notation (one not uninstantiated, with no ball on the line into it, and no pattern notation above it), or a node on the way up has more than one parent, so which branch is meant is not known. Ask on the Goal above the pattern instead.",
+    ),
+    (
+        "AF-EDIT-125",
+        "instantiate would move a branch the rest of the case names: a node of it has a parent outside it (a second parent), or an element outside it refers to one of its elements. Remove that line or reference first, or instantiate from a Goal whose branch is its own.",
+    ),
+    (
         "AF-EDIT-020",
         "The place is in another argument package, and no line is made between packages by a move, a connection or a challenge: to use an element of another module, add an away element citing it (addAway).",
     ),

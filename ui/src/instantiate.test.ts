@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+
+import type { Diagram } from './core/Core';
+import { instantiateOffered, isPatternNotation } from './instantiate';
+
+// The 99-command argument drawn in a case (testdata/sacm/pattern.sacm.xmi),
+// as far as the menu reads it: G1 over S1 over G2, uninstantiated on a solid
+// ball, with C1 beside S1; and a second Goal, G9, with nothing below it.
+const node = (id: string, kind: string, uninstantiated = false) => ({
+  id,
+  kind,
+  decorators: uninstantiated ? [{ type: 'uninstantiated', centre: { x: 0, y: 0 }, half: 1 }] : [],
+});
+const edge = (from: string, to: string, ball = false) => ({
+  relationship: `${from}-${to}`,
+  from,
+  to,
+  toRelationship: false,
+  multiplicity: ball ? { kind: 'many' } : null,
+});
+const diagram = {
+  nodes: [node('G1', 'goal'), node('S1', 'strategy'), node('C1', 'context'), node('G2', 'goal', true), node('G9', 'goal')],
+  edges: [edge('G1', 'S1'), edge('S1', 'C1'), edge('S1', 'G2', true)],
+} as unknown as Diagram;
+
+describe('Instantiate…', () => {
+  it('is offered on pattern notation and on a Goal above it', () => {
+    expect(isPatternNotation(diagram, 'G2')).toBe(true);
+    expect(isPatternNotation(diagram, 'G1')).toBe(false);
+    expect(instantiateOffered(diagram, 'G2')).toBe(true);
+    expect(instantiateOffered(diagram, 'G1')).toBe(true);
+  });
+
+  it('is not offered where nothing is pattern notation', () => {
+    // A Strategy is not where a branch hangs from; the core says which Goal.
+    expect(instantiateOffered(diagram, 'S1')).toBe(false);
+    expect(instantiateOffered(diagram, 'C1')).toBe(false);
+    expect(instantiateOffered(diagram, 'G9')).toBe(false);
+  });
+});

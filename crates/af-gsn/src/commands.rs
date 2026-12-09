@@ -92,6 +92,7 @@ mod fold;
 mod free_id;
 #[cfg(test)]
 mod generated;
+mod instantiate;
 mod module;
 mod module_reference;
 mod move_node;
@@ -131,6 +132,7 @@ pub use declaration::{
 pub(crate) use defeat::challenged_targets;
 pub use defeat::{defeat_change, set_defeated};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
+pub use instantiate::{Instantiation, branch_pattern, instantiate, instantiate_top};
 pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};
 pub use module_reference::{ReferenceChoice, add_module_reference, referable, reference_choice};
 pub use move_node::{MoveTarget, MoveTargets, Moved, move_node, move_targets};
@@ -600,6 +602,19 @@ pub enum Refusal {
     /// part of its own confidence argument (W48, W22, #954), as AF-EDIT-034
     /// refuses a link (W36).
     ConfidenceOfItself,
+    /// AF-EDIT-123: Instantiate… (pattern templates plan, T10; TP17): the
+    /// Goal's branch holds no pattern notation (an uninstantiated node, a
+    /// ball or a choice), so there is nothing to instantiate.
+    InstantiateNothing,
+    /// AF-EDIT-124: Instantiate… finds no Goal to instantiate the pattern
+    /// notation on: no concrete Goal above it whose line in carries no ball
+    /// and that nothing of the pattern is above, or a node on the way up has
+    /// more than one parent, so which branch is meant is not known.
+    InstantiateNoGoal,
+    /// AF-EDIT-125: Instantiate… would move a branch that the rest of the
+    /// case names: a line into it from outside (a second parent), or an
+    /// element outside it that refers to one of its elements.
+    InstantiateBranchShared,
 }
 
 impl Refusal {
@@ -720,6 +735,9 @@ impl Refusal {
             Refusal::PremiseLineChallenged => "AF-EDIT-120",
             Refusal::DeclarationCited => "AF-EDIT-121",
             Refusal::ConfidenceOfItself => "AF-EDIT-122",
+            Refusal::InstantiateNothing => "AF-EDIT-123",
+            Refusal::InstantiateNoGoal => "AF-EDIT-124",
+            Refusal::InstantiateBranchShared => "AF-EDIT-125",
         }
     }
 }
@@ -759,6 +777,12 @@ pub enum AddError {
     /// cannot hold (`EditError::UnrepresentableCharacter`), which the user
     /// typed; any other refusal is a bug in these rules.
     Edit(BatchError),
+}
+
+impl From<BatchError> for AddError {
+    fn from(error: BatchError) -> Self {
+        AddError::Edit(error)
+    }
 }
 
 impl fmt::Display for AddError {

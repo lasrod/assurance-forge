@@ -160,6 +160,12 @@ statement: string | null, };
 
 export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
 
+export type InstantiateFormResult = { "kind": "form", 
+/**
+ * The SACM id of the Goal the branch hangs from: the dialog's Goal.
+ */
+goal: string, form: PatternForm, } | { "kind": "refused", code: string, };
+
 export type PatternSummary = { name: string | null, identifier: string | null, version: string | null, 
 /**
  * In the interface language, as a statement is.
@@ -236,7 +242,15 @@ choices: Array<PatternChoice>,
  * Whether the Goal takes the pattern's top statement, its tokens
  * replaced; it keeps its own otherwise.
  */
-takeStatement: boolean, };
+takeStatement: boolean, 
+/**
+ * Instantiate… (pattern templates plan, T10; TP17): the pattern is the
+ * branch drawn under `goal` in the case, as `Core::instantiate_form`
+ * read it, which the use moves into a pattern package of its own and
+ * uses there. The pattern's text is then empty, and `takeStatement`
+ * is not read: the Goal keeps its statement.
+ */
+instantiate: boolean, };
 
 export type PatternValue = { token: string, value: string, };
 

@@ -2776,6 +2776,16 @@ fn pattern_form(
     Ok(lock(&state)?.core.pattern_form(&text))
 }
 
+/// What Instantiate… on the node `id` asks (pattern templates plan, T10):
+/// the Goal the branch hangs from and the form of the pattern it makes.
+#[tauri::command]
+fn instantiate_form(
+    id: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::InstantiateFormResult, String> {
+    Ok(lock(&state)?.core.instantiate_form(&id))
+}
+
 /// What the use of the pattern whose file text is `text` would leave (W80):
 /// the dialog's preview. Nothing of the case changes.
 #[tauri::command]
@@ -3073,6 +3083,7 @@ pub fn run(args: Args) -> i32 {
             set_pattern_text,
             declare_parameter,
             pattern_form,
+            instantiate_form,
             use_pattern,
             pattern_preview,
             pick_pattern_file,

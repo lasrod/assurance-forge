@@ -10,8 +10,8 @@ The recommendations are good"), adding that patterns must be creatable over
 MCP too ("We also need to be able to create patterns over MCP"), which TP18
 answers. On 4 December 2026 the user also separated pattern editing from case
 editing ("We want a pattern editor and an assurance case editor"), and
-decided TP19 to TP21 as recommended the same day. T1 is built (5 December
-2026); the other goals are not.
+decided TP19 to TP21 as recommended the same day. T1 to T10 are built,
+the last on 9 December 2026.
 The [mapping record](../standards/sacm-gsn-mapping.md) gets each row with the
 goal that builds it, and what is decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
@@ -608,8 +608,38 @@ checked in the running application, and adds its mapping rows and codes.
       no reasoning, and the dialog's checkboxes are the builder's choice,
       proposed with T9. Tested in `af-gsn`, `af-session`, `af-api`,
       `af-mcp` and `ui/e2e/use-pattern-choice.spec.ts` (Chromium).
-- [ ] **T10. A pattern drawn inside a case** instantiated through a pattern
+- [x] **T10. A pattern drawn inside a case** instantiated through a pattern
       package (TP17): the security case's 99 commands.
+      *Built on 9 December 2026* as W90 of the mapping record, with
+      AF-EDIT-123 to 125. **Instantiate…** is offered in a case on a node
+      of pattern notation (uninstantiated, a choice, or below a ball) and on
+      a Goal whose branch holds one. `af_gsn::commands::instantiate` finds
+      the Goal the branch hangs from, the nearest concrete Goal above every
+      node of notation on the way up, and as one batch and one undo step
+      moves what is below it into a new pattern package of the case, with a
+      copy of the Goal as its top, then uses the package on the Goal as a
+      use of a copy does (T8): the instances are built where the branch was,
+      the Goal keeping its statement. `branch_pattern` reads the form from
+      the branch on a copy of the case, the moved elements keeping their
+      ids, so the dialog, which is Use pattern…'s opened on that Goal with
+      no other file to choose, answers them by the case's own ids.
+      `af-session` runs it as a command (`instantiate`), so `propose` takes
+      it. Refused, the document as it was: a branch with no notation
+      (AF-EDIT-123), no Goal to hang it from, or a fork on the way up
+      (AF-EDIT-124), a branch the rest of the case names (AF-EDIT-125), and
+      whatever Use pattern… refuses of it, the move taken back with the use.
+      Proved on the 99-command argument drawn in a case
+      (`pattern.sacm.xmi`, #670), instantiated with a list of commands and
+      written and read back strictly with no diagnostic. The pattern
+      package's name and identifier (the Goal's GSN identifier, then `-2`
+      and on where one is taken), its version `1`, the Goal offered, the
+      Goal's own context left with it unless it is notation, and the moved
+      elements keeping their ids are the builder's choice, proposed with
+      T10. The security case itself (`docs/assurance/security-1-0.sacm`) is
+      generated (SR14): drawing its 99 commands as a pattern and
+      instantiating it is G6 of the pattern plan, for its generator.
+      Tested in `af-gsn`, `af-session`, `af-api` and
+      `ui/e2e/instantiate.spec.ts` (Chromium).
 
 ## Out of scope
 
