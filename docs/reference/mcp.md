@@ -311,6 +311,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
+- AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
 
 ### `argument_tree`
 
@@ -601,6 +602,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
+- AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
 
 ### `file_finding`
 

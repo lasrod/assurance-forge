@@ -191,7 +191,7 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[],
+        particular: &[codes::LINKED_ELEMENT],
     },
     Access {
         tool: "argument_tree",
@@ -296,7 +296,7 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::REVIEW_STOPPED],
+        particular: &[codes::REVIEW_STOPPED, codes::LINKED_ELEMENT],
     },
     Access {
         tool: "file_finding",
