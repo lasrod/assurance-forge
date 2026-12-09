@@ -5,7 +5,7 @@
 
 use std::collections::BTreeSet;
 
-use af_agent::access::{ACCESS, TO_THE_PAGE};
+use af_agent::access::{ACCESS, RETIRED, TO_THE_PAGE};
 use af_agent::{TOOLS, meaning};
 
 #[test]
@@ -25,11 +25,12 @@ fn every_code_a_tool_is_refused_with_has_a_meaning() {
 }
 
 #[test]
-fn every_af_mcp_code_is_a_tools_refusal_or_said_to_the_page() {
+fn every_af_mcp_code_is_a_tools_refusal_said_to_the_page_or_retired() {
     let refused: BTreeSet<&str> = ACCESS
         .iter()
         .flat_map(|access| access.refusals())
         .chain(TO_THE_PAGE.iter().copied())
+        .chain(RETIRED.iter().copied())
         .collect();
     let missing: Vec<&str> = af_agent::meanings::MEANINGS
         .iter()
@@ -37,7 +38,7 @@ fn every_af_mcp_code_is_a_tools_refusal_or_said_to_the_page() {
         .filter(|code| code.starts_with("AF-MCP-") && !refused.contains(code))
         .collect();
     assert!(missing.is_empty(), "no tool is refused with {missing:?}");
-    for code in TO_THE_PAGE {
+    for code in TO_THE_PAGE.iter().chain(RETIRED) {
         assert!(
             ACCESS
                 .iter()

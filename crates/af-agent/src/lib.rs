@@ -50,9 +50,12 @@ pub mod codes {
     /// The review has findings or marks not saved: another case is not
     /// opened over them unless they are to be discarded.
     pub const REVIEW_NOT_SAVED: &str = "AF-MCP-016";
-    /// `propose` with `after` naming the proposal the user has open in the
-    /// application, or one built on it (AU4). Until AU5 it refused filing
-    /// while a proposal was open; filing now goes on against the case.
+    /// Retired: no longer sent (#974). It refused `propose` with `after`
+    /// naming the proposal the user had open in the application, or one
+    /// built on it (AU4), and until AU5 any filing while a proposal was
+    /// open. Such a proposal is now taken, made on the open one as it is
+    /// then, and held stale with AF-REVIEW-034 if the user edits that one
+    /// after. Kept, with its meaning, for an answer of an earlier build.
     pub const PROPOSAL_IN_APP: &str = "AF-MCP-015";
     /// Several applications are running with Agents (MCP) on: none is
     /// chosen (DL4).
@@ -523,7 +526,9 @@ pub struct ProposeRequest {
     /// An open proposal this one is built on (AU4): its commands run on the
     /// case as that one leaves it, and may name what that one created by
     /// the ids `review` gives it now. It is accepted with that one, as a
-    /// chain, or after it; if that one is rejected, this one is stale.
+    /// chain, or after it; if that one is rejected, this one is stale. One
+    /// the user has open in the application is built on as it is now; if
+    /// the user edits it after, this one is stale until made again.
     pub after: Option<String>,
     /// A new pattern: the whole text of a pattern file, SACM 2.3 XMI whose
     /// every root is an abstract AssuranceCasePackage (TP18 b). With it,
@@ -1067,8 +1072,8 @@ pub struct Proposal {
     /// when it was filed (AU3): name it by `is` in a later proposal.
     pub renamed: Vec<Renamed>,
     /// Why the case's last change left it stale (AU2), when it did:
-    /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030, AF-REVIEW-031 or
-    /// AF-REVIEW-033.
+    /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030, AF-REVIEW-031,
+    /// AF-REVIEW-033 or AF-REVIEW-034.
     pub stale_reason: Option<Reason>,
     /// The proposal it is built on, if one (AU4).
     pub after: Option<String>,
@@ -1940,7 +1945,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Give why: what it answers and what it rests on, which the user reads beside the changes. With after, an open proposal's id, it is built on that one: its commands run on the case as that one leaves it and may name what it created (by the ids review gives now), and it is accepted with it or after it. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to group modules in a module of modules, propose addModuleInside naming it (a package holds either nodes or modules, never both); to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to mark a goal, assumption or justification, or a line (the relationship with line naming its first edge), that a challenge has defeated, propose setDefeated with defeated true, and false to clear it; to set a line's declaration (assumed, axiomatic or needsSupport, which element gives as a line's declaration and the diagram does not draw) back to asserted, propose clearDeclaration naming its relationship; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Give why: what it answers and what it rests on, which the user reads beside the changes. With after, an open proposal's id, it is built on that one, even while the user has it open: its commands run on the case as that one leaves it now and may name what it created (by the ids review gives now), and it is accepted with it or after it; if the user then edits that one, this one is held stale (AF-REVIEW-034) until the user makes it again. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to group modules in a module of modules, propose addModuleInside naming it (a package holds either nodes or modules, never both); to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to mark a goal, assumption or justification, or a line (the relationship with line naming its first edge), that a challenge has defeated, propose setDefeated with defeated true, and false to clear it; to set a line's declaration (assumed, axiomatic or needsSupport, which element gives as a line's declaration and the diagram does not draw) back to asserted, propose clearDeclaration naming its relationship; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 

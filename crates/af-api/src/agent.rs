@@ -1000,27 +1000,10 @@ impl Core {
                 .answerable(asked.answers.as_deref())
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
-            // Built on another (AU4): on the case as that one leaves it. Not
-            // on the one the user has open, which may change as they look.
-            // The one named, or one it is built on, open in the application.
-            let open_in_chain = asked.after.as_deref().and_then(|after| {
-                let shown = open.review.open_proposal()?;
-                let mut at = Some(after.to_owned());
-                for _ in 0..=open.review.proposals().len() {
-                    let this = at?;
-                    if this == shown {
-                        return Some(this);
-                    }
-                    at = open.review.proposal(&this).and_then(|p| p.after.clone());
-                }
-                None
-            });
-            if open_in_chain.is_some() {
-                return Err(refused(
-                    codes::PROPOSAL_IN_APP,
-                    open_in_chain.into_iter().collect(),
-                ));
-            }
+            // Built on another (AU4): on the case as that one leaves it. On
+            // the one the user has open too, as it is now: an edit of it
+            // after this holds this stale until made again (AF-REVIEW-034;
+            // #974, which retired AF-MCP-015 for it).
             let review_refusal =
                 |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
             // SF4: an element of a linked file is cited only as the away

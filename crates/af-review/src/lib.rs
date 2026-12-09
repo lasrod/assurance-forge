@@ -363,6 +363,12 @@ pub struct Review {
     /// change to them is an edit, at the time the close is given.
     #[serde(skip)]
     opened_steps: Vec<af_session::Step>,
+    /// The proposals built on the open one while it was open (#974), each
+    /// with the open one's commands when it was made: a close holds one
+    /// stale only when they changed since, not since the opening. Not
+    /// kept.
+    #[serde(skip)]
+    built_while_open: Vec<(String, Vec<af_session::Step>)>,
     /// Not kept: a review read back is taken through [`Review::restore`].
     #[serde(skip)]
     revision: u32,

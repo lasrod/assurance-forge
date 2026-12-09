@@ -78,7 +78,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-015",
-        "The proposal named in after is the one the user has open in Assurance Forge, whose id is the argument, and may change as they look: a proposal is built on it once they close it. Filing findings, marks and other proposals goes on while it is open, against the case.",
+        "No longer sent: an earlier build refused propose with after naming the proposal the user had open in Assurance Forge (the argument). Now such a proposal is taken, built on that one as it is when filed; if the user edits it after, the proposal is held stale with AF-REVIEW-034 until they make it again. Propose it again with after.",
     ),
     (
         "AF-MCP-016",

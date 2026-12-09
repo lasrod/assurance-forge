@@ -877,7 +877,7 @@ fn an_agent_builds_a_proposal_on_another_over_the_link() {
         .map(|all| all.iter().map(|each| each["after"].clone()).collect())
         .unwrap_or_default();
     assert_eq!(after, [Value::Null, json!("P1")], "{review}");
-    // Not on the proposal the user has open, which may change as they look.
+    // On the proposal the user has open too, as it is now (#974).
     {
         let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(matches!(
@@ -885,15 +885,42 @@ fn an_agent_builds_a_proposal_on_another_over_the_link() {
             af_api::contract::EditResult::Shown { .. }
         ));
     }
-    let (code, arguments) = refused(call(
+    let third = answer(call(
         &mut link,
         "s1",
         "propose",
         json!({ "state": state, "commands": [solution], "after": "P1" }),
     ));
+    assert_eq!(third["proposal"], "P3", "{third}");
+    // The user edits P1 and closes it: P3 is held stale until made again.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        let goal = goal.as_str().unwrap_or_default().to_owned();
+        assert!(matches!(
+            desktop.core_mut().set_text(
+                &goal,
+                af_api::contract::TextField::Statement,
+                "Reworded in P1."
+            ),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+        assert!(matches!(
+            desktop.core_mut().close_proposal(0.0),
+            af_api::contract::EditResult::Shown { .. }
+        ));
+    }
+    let review = answer(call(&mut link, "s1", "review", json!({})));
+    let p3 = review["proposals"]
+        .as_array()
+        .and_then(|all| all.iter().find(|each| each["id"] == "P3"))
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(p3["state"], "stale", "{review}");
+    assert_eq!(p3["stale_reason"]["code"], "AF-REVIEW-034", "{review}");
     assert_eq!(
-        (code.as_str(), arguments),
-        ("AF-MCP-015", vec!["P1".to_owned()])
+        p3["stale_reason"]["arguments"],
+        json!(["P3", "P1"]),
+        "{review}"
     );
 }
 
