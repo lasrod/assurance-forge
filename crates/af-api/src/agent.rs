@@ -1688,6 +1688,8 @@ impl Core {
             // A node challenged with nothing found (CR6) is a mark too.
             marks: crate::count(open.review.marks().len() + open.review.challenge_marks().len()),
             proposals: crate::count(open.review.proposals().len()),
+            language: self.language.clone(),
+            languages: af_terms::text::languages(open.session.document()),
             pattern: summary_of(open.session.document(), &open.view, &self.language),
         })
     }

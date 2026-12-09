@@ -5533,3 +5533,117 @@ fn on_a_file_there_is_no_library() {
     drop(client);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// G4's statement in each language of the bilingual sample (#806).
+const G4_ENGLISH: &str = "The vehicle is safe to operate.";
+const G4_JAPANESE: &str = "車両は安全に運用できる。";
+
+#[test]
+fn a_case_is_read_in_the_language_asked_or_in_its_own() {
+    let folder = scratch("language", &["oasc-ja.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+
+    // Without a language, in the case's own, the first it holds; the
+    // answer lists the others, so the agent can ask for one.
+    let opened = client.answered("open_case", json!({ "path": "oasc-ja.sacm.xmi" }));
+    assert_eq!(opened["language"], "en", "{opened}");
+    assert_eq!(opened["languages"], json!(["en", "ja"]), "{opened}");
+    let overview = client.answered("case_overview", json!({}));
+    assert_eq!(overview["language"], "en", "{overview}");
+    assert_eq!(overview["languages"], json!(["en", "ja"]), "{overview}");
+    let element = client.answered("element", json!({ "id": "G4" }));
+    assert_eq!(element["statement"], G4_ENGLISH, "{element}");
+
+    // One the case holds no text in is refused by its code, with the
+    // languages it does hold; the case open stays as it was.
+    assert_eq!(
+        client.refused(
+            "open_case",
+            json!({ "path": "oasc-ja.sacm.xmi", "language": "sv" })
+        ),
+        (
+            "AF-MCP-031".to_owned(),
+            vec!["sv".to_owned(), "en".to_owned(), "ja".to_owned()]
+        )
+    );
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    assert_eq!(state, opened["of"]["state"]);
+
+    // In Japanese, asked as a region of it: the tree, the element and the
+    // packet are Japanese, and the English is not there.
+    let opened = client.answered(
+        "open_case",
+        json!({ "path": "oasc-ja.sacm.xmi", "language": "ja-JP" }),
+    );
+    assert_eq!(opened["language"], "ja", "{opened}");
+    assert_eq!(
+        client.answered("case_overview", json!({}))["language"],
+        "ja"
+    );
+    let element = client.answered("element", json!({ "id": "G4" }));
+    assert_eq!(element["statement"], G4_JAPANESE, "{element}");
+    let tree = client.answered("argument_tree", json!({ "from": "G4", "depth": 1 }));
+    assert_eq!(tree["rows"][0]["statement"], G4_JAPANESE, "{tree}");
+    let packet = client.answered("review_packet", json!({ "node": "G4" }));
+    let read = packet.to_string();
+    assert!(read.contains(G4_JAPANESE), "{read}");
+    assert!(!read.contains(G4_ENGLISH), "{read}");
+
+    // A finding written in Japanese is saved as written.
+    let pass = &packet["packet"]["passes"][0];
+    let problem = "どの運用条件で安全かが示されていない。";
+    client.answered(
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": problem
+        }),
+    );
+    // Another language is read only once the review is saved.
+    assert_eq!(
+        client
+            .refused(
+                "open_case",
+                json!({ "path": "oasc-ja.sacm.xmi", "language": "en" })
+            )
+            .0,
+        "AF-MCP-016"
+    );
+    client.answered("save_review", json!({}));
+    let report = std::fs::read_to_string(folder.join("oasc-ja.review.json")).unwrap_or_default();
+    assert!(report.contains(problem), "{report}");
+    let opened = client.answered(
+        "open_case",
+        json!({ "path": "oasc-ja.sacm.xmi", "language": "en" }),
+    );
+    assert_eq!(opened["review"], "oasc-ja.review.json");
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["findings"][0]["problem"], problem, "{review}");
+    let element = client.answered("element", json!({ "id": "G4" }));
+    assert_eq!(element["statement"], G4_ENGLISH, "{element}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_case_whose_own_language_is_not_english_is_read_in_it() {
+    // The bilingual sample with its tags swapped: it holds `ja` first, and
+    // its values tagged `ja` are the English ones. A reader fixed at `en`
+    // would read the Japanese.
+    let folder = scratch("own-language", &[]);
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm/oasc-ja.sacm.xmi");
+    let swapped = std::fs::read_to_string(&sample)
+        .unwrap_or_default()
+        .replace("lang=\"en\"", "lang=\"xx\"")
+        .replace("lang=\"ja\"", "lang=\"en\"")
+        .replace("lang=\"xx\"", "lang=\"ja\"");
+    assert!(std::fs::write(folder.join("swapped.sacm.xmi"), swapped).is_ok());
+    let mut client = Client::start(&[&folder], LEGACY);
+    let opened = client.answered("open_case", json!({ "path": "swapped.sacm.xmi" }));
+    assert_eq!(opened["language"], "ja", "{opened}");
+    assert_eq!(opened["languages"], json!(["ja", "en"]), "{opened}");
+    let element = client.answered("element", json!({ "id": "G4" }));
+    assert_eq!(element["statement"], G4_ENGLISH, "{element}");
+    let _ = std::fs::remove_dir_all(&folder);
+}

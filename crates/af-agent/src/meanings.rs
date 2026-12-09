@@ -140,6 +140,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-030",
         "The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge.",
     ),
+    (
+        "AF-MCP-031",
+        "The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first. The case open was not changed. Open it with one of those as language, or without language to read it in its own.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

@@ -987,13 +987,14 @@
     {
       "id": "AF-AI-007",
       "title": "Your own AI agent reads a case over MCP",
-      "description": "The user's own AI agent opens a case file in the folders the user allows and reads it over MCP, with no API key in Assurance Forge.",
+      "description": "The user's own AI agent opens a case file in the folders the user allows and reads it over MCP, in the case's own language or another its texts are held in, with no API key in Assurance Forge.",
       "status": "available",
       "milestone": 5,
       "tests": [
         "crates/af-mcp/tests/stdio.rs::both_revisions_list_the_tools_with_their_schemas",
         "crates/af-mcp/tests/stdio.rs::a_path_out_of_the_allowed_folders_is_refused",
-        "crates/af-api/tests/agent.rs::the_overview_and_an_element_name_their_case"
+        "crates/af-api/tests/agent.rs::the_overview_and_an_element_name_their_case",
+        "crates/af-mcp/tests/stdio.rs::a_case_is_read_in_the_language_asked_or_in_its_own"
       ],
       "docs": [
         "docs/roadmap/review-and-agents.md"

@@ -18,6 +18,8 @@ af-layout = { path = "../af-layout" }
 af-link = { path = "../af-link" }
 af-review = { path = "../af-review" }
 af-sccg = { path = "../af-sccg" }
+# The languages a case holds, and which one a tag asks for (#806).
+af-terms = { path = "../af-terms" }
 # The official SDK, pinned (MF2). chrono is left out (RUSTSEC-2026-0543).
 # libSACM's catalogue of codes and templates, for what each means (MF15).
 sacm = "0.7.0"

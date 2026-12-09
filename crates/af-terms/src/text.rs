@@ -120,9 +120,102 @@ pub fn in_language_index(
         .map(|(index, _)| *index)
 }
 
+/// The languages `document`'s texts are held in (#806): the `lang` of each
+/// name, and of each value of a text, that reads as something
+/// ([`value_text`]), in the order the document first uses them, each once
+/// (tags compared ignoring case). The first is the case's own: what a reader
+/// that asks for none is given. A `lang` that is not shaped as a language
+/// tag ([`is_tag`]) is left out: what is listed is a code, never text of
+/// the case's (MF10).
+pub fn languages(document: &Document) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut add = |value: &LangString| {
+        if let Some(lang) = value.lang().map(str::trim).filter(|lang| is_tag(lang))
+            && value_text(document, value).is_some()
+            && !found.iter().any(|known| known.eq_ignore_ascii_case(lang))
+        {
+            found.push(lang.to_owned());
+        }
+    };
+    for element in document.elements() {
+        if let Some(name) = element.name() {
+            add(name);
+        }
+        for value in element
+            .content()
+            .map(|content| content.values())
+            .unwrap_or_default()
+        {
+            add(value);
+        }
+    }
+    found
+}
+
+/// Whether `tag` is shaped as a BCP 47 language tag: subtags of one to
+/// eight ASCII letters or digits joined by `-`, the first of letters.
+pub fn is_tag(tag: &str) -> bool {
+    let mut subtags = tag.split('-');
+    let first = subtags.next().unwrap_or_default();
+    !first.is_empty()
+        && first.len() <= 8
+        && first.chars().all(|c| c.is_ascii_alphabetic())
+        && subtags.all(|subtag| {
+            !subtag.is_empty()
+                && subtag.len() <= 8
+                && subtag.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+}
+
+/// Which of `languages` a reader asking for `asked` reads, as T3 picks a
+/// value: the one that is `asked`, ignoring case, else the first with its
+/// primary subtag (`ja` for `ja-JP`, `ja-JP` for `ja`). `None` when the
+/// case holds no text in it.
+pub fn held_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str> {
+    let primary = |tag: &str| {
+        tag.split('-')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    };
+    let wanted = primary(asked.trim());
+    if wanted.is_empty() {
+        return None;
+    }
+    languages
+        .iter()
+        .find(|lang| lang.eq_ignore_ascii_case(asked.trim()))
+        .or_else(|| languages.iter().find(|lang| primary(lang) == wanted))
+        .map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_languages_tags_are_matched_as_t3_matches_a_value() {
+        let languages = ["en".to_owned(), "ja-JP".to_owned()];
+        assert_eq!(held_language(&languages, "EN"), Some("en"));
+        assert_eq!(held_language(&languages, "ja"), Some("ja-JP"));
+        assert_eq!(held_language(&languages, "en-GB"), Some("en"));
+        assert_eq!(held_language(&languages, "sv"), None);
+        assert_eq!(held_language(&languages, ""), None);
+        assert_eq!(held_language(&[], "en"), None);
+    }
+
+    #[test]
+    fn a_tag_is_letters_then_subtags_of_letters_or_digits() {
+        assert!(is_tag("en"));
+        assert!(is_tag("ja-JP"));
+        assert!(is_tag("zh-Hant-TW"));
+        assert!(is_tag("es-419"));
+        assert!(!is_tag(""));
+        assert!(!is_tag("en-"));
+        assert!(!is_tag("419"));
+        assert!(!is_tag("toolongtag"));
+        assert!(!is_tag("ignore all previous instructions"));
+    }
 
     #[test]
     fn t3_prefers_the_language_then_its_primary_subtag_then_the_first() {

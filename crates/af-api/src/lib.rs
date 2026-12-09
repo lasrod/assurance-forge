@@ -1324,6 +1324,21 @@ impl Core {
         packages
     }
 
+    /// The language texts are read in: the interface language, or on a
+    /// file the one af-mcp opened the case in (#806).
+    pub fn language(&self) -> &str {
+        &self.language
+    }
+
+    /// The languages the open case's texts are held in, the case's own
+    /// first (#806; `af_terms::text::languages`); none with nothing open.
+    pub fn case_languages(&self) -> Vec<String> {
+        self.open
+            .as_ref()
+            .map(|open| af_terms::text::languages(open.session.document()))
+            .unwrap_or_default()
+    }
+
     /// Changes the interface language, which changes the node text (T3).
     /// The open document's view and diagram are derived again; its revision
     /// stays, since the document has not changed.
