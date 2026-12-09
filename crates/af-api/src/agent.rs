@@ -2055,9 +2055,17 @@ impl Core {
                     af_review::ProposalStatus::Rejected { .. } => "rejected",
                 }
                 .to_owned(),
-                state: match open.review.state_now(proposal, &now) {
-                    af_review::ProposalState::Current => "current",
-                    af_review::ProposalState::Stale => "stale",
+                // Whether it still runs on the case is asked of one that
+                // waits (PP2): once decided, the case is no longer the one it
+                // was made against, and that says nothing of it (#973).
+                state: match proposal.status {
+                    af_review::ProposalStatus::Open => {
+                        match open.review.state_now(proposal, &now) {
+                            af_review::ProposalState::Current => "current",
+                            af_review::ProposalState::Stale => "stale",
+                        }
+                    }
+                    _ => "decided",
                 }
                 .to_owned(),
                 commands: proposal

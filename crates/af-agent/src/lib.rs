@@ -1007,7 +1007,9 @@ pub struct Proposal {
     pub answers: Option<String>,
     /// `open`, `accepted` or `rejected`.
     pub status: String,
-    /// `current` or `stale` (PP2).
+    /// While it waits, `current` or `stale` (PP2); `decided` once accepted
+    /// or rejected, when whether it would still run on the case is no
+    /// longer asked.
     pub state: String,
     /// Each change by its command's name.
     pub commands: Vec<String>,
