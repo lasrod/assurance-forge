@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use af_agent::{Call, Cases, Of, Opened, Refusal, Request, Saved, Status, codes};
-use af_api::contract::{OpenResult, ReviewOpened, ReviewWrite};
+use af_api::contract::{self as contract, LinkedState, OpenResult, ReviewOpened, ReviewWrite};
 use af_api::{AgentContext, Core};
 use af_layout::Style;
 use rmcp::ServerHandler;
@@ -492,6 +492,52 @@ impl Server {
         Err(Refusal::new(code, vec![argument.to_owned()]))
     }
 
+    /// Hands `core` each file the case at `path` cites by `href`, found
+    /// from the case's folder (modular-files plan SF2): read only when,
+    /// resolved, it is inside an allowed folder, never through a link out
+    /// of one (MF3, SF6). The user allowed those folders; a file anywhere
+    /// else is recorded as not read, with the code of why, and nothing of
+    /// it is read.
+    fn link_files(&self, core: &mut Core, path: &Path) {
+        let Some(folder) = path.parent() else {
+            return;
+        };
+        for file in core.linked_files() {
+            if file.state != LinkedState::Unread {
+                continue;
+            }
+            let Some(target) = af_api::linked_path(folder, &file.document) else {
+                continue;
+            };
+            let code = match std::fs::canonicalize(&target) {
+                Ok(resolved) if self.allowed_holds(&resolved) => {
+                    match af_files::read_capped(&resolved, af_api::case_bytes_max()) {
+                        Ok(af_files::Capped::Bytes(bytes)) => {
+                            core.link_file(&file.document, &bytes);
+                            continue;
+                        }
+                        Ok(af_files::Capped::TooLarge(_)) | Err(_) => contract::LINKED_UNREADABLE,
+                    }
+                }
+                Ok(_) => contract::LINKED_NOT_ALLOWED,
+                // Nothing there: missing only when where it would be is
+                // inside an allowed folder; anywhere else is not allowed.
+                Err(_) => {
+                    let inside = target
+                        .parent()
+                        .and_then(|parent| std::fs::canonicalize(parent).ok())
+                        .is_some_and(|parent| self.allowed_holds(&parent));
+                    if inside {
+                        contract::LINKED_MISSING
+                    } else {
+                        contract::LINKED_NOT_ALLOWED
+                    }
+                }
+            };
+            core.link_failed(&file.document, code);
+        }
+    }
+
     fn allowed_holds(&self, resolved: &Path) -> bool {
         self.allowed
             .iter()
@@ -672,6 +718,9 @@ impl Server {
             // never a case's text (MF10).
             OpenResult::Refused(refusal) => return Err(not_a_case(vec![refusal.code])),
         };
+        // The files it cites by `href`, beside it (modular-files plan SF2):
+        // read only inside a folder this server is allowed (SF6).
+        self.link_files(&mut core, &path);
         // Named and placed by the path given, as the desktop names and
         // places it: a link's report is beside the link (RR7).
         let name = path
@@ -1211,7 +1260,72 @@ impl From<rmcp::model::Implementation> for Client {
 
 #[cfg(test)]
 mod tests {
-    use super::{LOGGED_ERROR_CHARACTERS, logged, logged_within, read_report};
+    use super::{LOGGED_ERROR_CHARACTERS, Server, logged, logged_within, read_report};
+    use af_api::contract::LinkedState;
+
+    #[test]
+    fn a_linked_file_is_read_only_inside_an_allowed_folder() {
+        // Modular-files plan SF2, SF6: beside the case, inside the folder
+        // allowed, it is read; outside it, or missing, it is not, and the
+        // core says why.
+        let root = std::env::temp_dir().join(format!("af-mcp-linked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let allowed = root.join("allowed");
+        let outside = root.join("outside");
+        assert!(std::fs::create_dir_all(&allowed).is_ok());
+        assert!(std::fs::create_dir_all(&outside).is_ok());
+        let samples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm");
+        let case =
+            std::fs::read_to_string(samples.join("linked-case.sacm.xmi")).unwrap_or_default();
+        let steering = std::fs::read(samples.join("linked-steering.sacm.xmi")).unwrap_or_default();
+        // The same module beside the case, and outside the folder allowed.
+        assert!(std::fs::write(allowed.join("linked-steering.sacm.xmi"), &steering).is_ok());
+        assert!(std::fs::write(outside.join("linked-absent.sacm.xmi"), &steering).is_ok());
+        let case = case.replace(
+            "linked-absent.sacm.xmi#",
+            "../outside/linked-absent.sacm.xmi#",
+        );
+        let case = case.replacen(
+            "<citedElement href=\"linked-steering.sacm.xmi#SG9\" />",
+            "<citedElement href=\"missing.sacm.xmi#SG9\" />",
+            1,
+        );
+        assert!(std::fs::write(allowed.join("linked-case.sacm.xmi"), case).is_ok());
+
+        let mut server = Server::new(std::slice::from_ref(&allowed), "test");
+        let asked = af_agent::OpenCase {
+            path: "linked-case.sacm.xmi".to_owned(),
+            discard_review: None,
+        };
+        assert!(server.open_case(&asked, None, 0.0).is_ok());
+        let states: Vec<(String, LinkedState, Option<String>)> = server
+            .core
+            .linked_files()
+            .into_iter()
+            .map(|file| (file.document, file.state, file.code))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                (
+                    "linked-steering.sacm.xmi".to_owned(),
+                    LinkedState::Read,
+                    None
+                ),
+                (
+                    "missing.sacm.xmi".to_owned(),
+                    LinkedState::Failed,
+                    Some("AF-LINKED-001".to_owned())
+                ),
+                (
+                    "../outside/linked-absent.sacm.xmi".to_owned(),
+                    LinkedState::Failed,
+                    Some("AF-LINKED-002".to_owned())
+                ),
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_clients_text_is_logged_quoted_escaped_and_cut() {

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_steering">
+  <name content="SteeringModule" />
+  <description xmi:id="d_case"><content><value lang="en" content="A steering module published in a file of its own (GSN v3 §2:9.7.1), with its interface. linked-case.sacm.xmi cites it." /><value lang="ja" content="独立したファイルとして公開された操舵モジュールとそのインターフェース (GSN v3 §2:9.7.1)。linked-case.sacm.xmi がこれを引用する。" /></content></description>
+  <argumentPackage xmi:id="pkg_steering">
+    <name content="Steering" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="SG1">
+      <name content="SteeringSafe" />
+      <description xmi:id="d_SG1"><content><value lang="en" content="The steering system is acceptably safe." /><value lang="ja" content="操舵システムは許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="SG2" assertionDeclaration="needsSupport">
+      <name content="LaneKeeping" />
+      <description xmi:id="d_SG2"><content><value lang="en" content="Lane keeping holds the vehicle within its lane." /><value lang="ja" content="車線維持は車両を車線内に保つ。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="SA1" assertionDeclaration="assumed">
+      <name content="RoadMarked" />
+      <description xmi:id="d_SA1"><content><value lang="en" content="Lanes are marked on the roads driven." /><value lang="ja" content="走行する道路には車線が引かれている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="SSn1">
+      <name content="SteeringTestReport" />
+      <description xmi:id="d_SSn1"><content><value lang="en" content="Steering test report." /><value lang="ja" content="操舵試験報告書。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="SC1">
+      <name content="SteeringConditions" />
+      <description xmi:id="d_SC1"><content><value lang="en" content="Speeds up to 130 km/h." /><value lang="ja" content="時速 130 km までの速度。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_steering" source="SG2" target="SG1">
+      <name content="inf_steering" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_steering" source="SSn1" target="SG1">
+      <name content="ev_steering" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_steering" source="SA1 SC1" target="SG1">
+      <name content="ctx_steering" />
+    </argumentElement>
+    <!-- Its interface publishes SG2, which the vehicle cites through it (MX9). -->
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_steering" implements="pkg_steering">
+      <name content="SteeringInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_SG2" isCitation="true" citedElement="SG2" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

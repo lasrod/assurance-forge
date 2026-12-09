@@ -415,6 +415,9 @@ over one file only and over several files edited together.
 
 - **Finding a linked file** (SF2): the `href`'s document part is a URI relative
   to the open file (XMI 2.5.1 §7.10.2). An absolute one is kept as it is.
+  Built on 9 December 2026 (the plan's SF-1): an absolute one, or one with a
+  scheme, is never read (AF-LINKED-004); a relative one is read, with the
+  user's consent, from the open file's folder, its percent-escapes decoded.
 - **Reading through** (SF3, R21's replacement): an away element whose `href`
   names an element of a linked file is read as R19 to R23 read one in this
   file. A linked file that is missing, unreadable or lacks the id keeps R21's

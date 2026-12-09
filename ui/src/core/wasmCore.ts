@@ -102,6 +102,8 @@ const FORWARDED: Record<Forwarded, true> = {
   addAcp: true,
   linkAcp: true,
   add: true,
+  linkedFiles: true,
+  linkFile: true,
   awayChoices: true,
   addAway: true,
   addModuleReference: true,
@@ -306,6 +308,8 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     initialFile: async () => null,
     openDialog: null,
     pickPatternFile: null,
+    // A page knows no folder: the user picks or drops each linked file (SF2).
+    readLinkedFile: null,
     // The recent files stay on the page, in its IndexedDB, and open
     // through the worker: their bytes are copied to it, kept here.
     recent,

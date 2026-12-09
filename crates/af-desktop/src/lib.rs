@@ -507,6 +507,56 @@ impl Desktop {
         }
     }
 
+    /// The files the open case cites by `href`, each with the path it
+    /// names from the case's folder (modular-files plan SF2); none for a
+    /// case with no folder, which the user picks instead.
+    pub fn linked_files(&self) -> Vec<af_api::contract::LinkedFile> {
+        let folder = self.file.as_ref().and_then(|file| file.path.parent());
+        let mut files = self.core.linked_files();
+        if let Some(folder) = folder {
+            for file in &mut files {
+                file.path = af_api::linked_path(folder, &file.document)
+                    .map(|path| path.display().to_string());
+            }
+        }
+        files
+    }
+
+    /// Reads the file the open case cites as `document` from the case's
+    /// folder and hands it to the core (SF2): asked only once the user has
+    /// chosen to read it. One that is not there, or cannot be read, is
+    /// recorded as not read, with the code of why.
+    pub fn read_linked_file(&mut self, document: &str) -> af_api::contract::LinkResult {
+        use af_api::contract::{self, LinkResult};
+        let refused = |code: &str| LinkResult::Refused {
+            code: code.to_owned(),
+            cause: None,
+        };
+        // Only a file the case itself cites, by a reference read from the
+        // file: the page chooses among them, and names no path (TM2).
+        let cited = self
+            .core
+            .linked_files()
+            .iter()
+            .any(|file| file.document == document);
+        if !cited {
+            return refused(contract::LINKED_NOT_CITED);
+        }
+        let Some(folder) = self.file.as_ref().and_then(|file| file.path.parent()) else {
+            return refused(contract::LINKED_NO_FOLDER);
+        };
+        let Some(path) = af_api::linked_path(folder, document) else {
+            return refused(contract::LINKED_NOT_RELATIVE);
+        };
+        let code = match read_case(&path) {
+            Ok(Capped::Bytes(bytes)) => return self.core.link_file(document, &bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => contract::LINKED_MISSING,
+            Ok(Capped::TooLarge(_)) | Err(_) => contract::LINKED_UNREADABLE,
+        };
+        self.core.link_failed(document, code);
+        refused(code)
+    }
+
     /// Reads the file at `path` and opens it. A file that opens becomes the
     /// most recent one.
     ///
@@ -1020,6 +1070,45 @@ fn open(
         desktop.open_unplaced_watched(&bytes, name, &mut watch)
     })
 }
+
+/// The files the open case cites by `href` (modular-files plan SF2), each
+/// with the path it names from the case's folder, which the page shows the
+/// user before they choose to read it.
+#[tauri::command]
+fn linked_files(state: Shared<'_>) -> Result<Vec<af_api::contract::LinkedFile>, String> {
+    Ok(lock(&state)?.linked_files())
+}
+
+/// Reads the file the open case cites as `document` from the case's
+/// folder, once the user has chosen to on the page (SF2), and hands its
+/// bytes to the core, which holds it read-only.
+#[tauri::command]
+fn read_linked_file(
+    document: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::LinkResult, String> {
+    Ok(lock(&state)?.read_linked_file(&document))
+}
+
+/// Bytes the user picked or dropped on the page as the file the open case
+/// cites as `document`: for a case with no folder (SF2, as the browser).
+#[tauri::command]
+fn link_file(
+    request: Request<'_>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::LinkResult, String> {
+    let bytes = raw(&request)?;
+    let document = request
+        .headers()
+        .get(LINKED_DOCUMENT_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .and_then(percent_decoded)
+        .ok_or("linked-document")?;
+    Ok(lock(&state)?.core.link_file(&document, &bytes))
+}
+
+/// The header the page names a linked file's document part in.
+const LINKED_DOCUMENT_HEADER: &str = "x-linked-document";
 
 /// The page cancels the open it numbered `ticket` (RS8): the open refuses
 /// itself at its next phase, with AF-OPEN-004. Run on the main thread
@@ -3079,6 +3168,9 @@ pub fn run(args: Args) -> i32 {
             remove_category,
             away_choices,
             add_away,
+            linked_files,
+            read_linked_file,
+            link_file,
             add_module_reference,
             add_module,
             add_module_inside,

@@ -14,6 +14,35 @@ viewCodes: number,
  */
 pattern: PatternFile | null, } | { "result": "refused" } & Refusal;
 
+export type LinkedFile = { 
+/**
+ * The `href`'s document part as written, such as `steering.sacm`: a URI
+ * relative to the case's folder.
+ */
+document: string, 
+/**
+ * How many citations of the case name it.
+ */
+citations: number, state: LinkedState, 
+/**
+ * When it is `failed`, why: an `AF-LINKED-*` code.
+ */
+code: string | null, 
+/**
+ * For [`LINKED_NOT_SACM`], the reader's code (`SACM-*`).
+ */
+cause: string | null, 
+/**
+ * Where the desktop reads it: the path the document part names from
+ * the case's folder, which the user sees before choosing to read it.
+ * Only the desktop fills it, for a case with a folder.
+ */
+path: string | null, };
+
+export type LinkedState = "unread" | "read" | "failed";
+
+export type LinkResult = { "result": "read", document: string, elements: number, } | { "result": "refused", code: string, cause: string | null, };
+
 export type OpenPhase = "AF-OPEN-001" | "AF-OPEN-002" | "AF-OPEN-003";
 
 export type PatternFile = { name: string | null, identifier: string | null, version: string | null, alias: string | null, intent: string | null, motivation: string | null, participants: string | null, collaboration: string | null, applicability: string | null, consequences: string | null, implementation: string | null, examples: string | null, knownUses: string | null, relatedPatterns: string | null, 

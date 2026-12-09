@@ -40,6 +40,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "a dropped or chosen file's bytes, and its name in a header for agents to see (DL13); opened unplaced, with no path, so Save asks where",
     ),
     (
+        "link_file",
+        "request",
+        "a linked file's bytes the user picked or dropped, and in a header the document part the case cites it by, which the core accepts only when the case cites it (modular-files plan SF2); no file is read or written from it",
+    ),
+    (
         "open_review_bytes",
         "request",
         "a review report's bytes the page read; nothing is written beside a file from it",

@@ -38,7 +38,7 @@ test('Ctrl+O opens the file chooser', async ({ page }) => {
   expect(await chooser).toBeTruthy();
 });
 
-test('View holds the panels, Agents (MCP)… and Appearance; File holds New Case, New Pattern…, Open…, Open Recent, Save, the review items, Export and Close', async ({ page }) => {
+test('View holds the panels, Agents (MCP)… and Appearance; File holds New Case, New Pattern…, Open…, Open Recent, Save, Linked Files…, the review items, Export and Close', async ({ page }) => {
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
@@ -53,6 +53,7 @@ test('View holds the panels, Agents (MCP)… and Appearance; File holds New Case
     /^Open…/,
     /^Open Recent/,
     /^Save/,
+    'Linked Files…',
     'Open Review…',
     'Save Review',
     'Export Review as Markdown…',

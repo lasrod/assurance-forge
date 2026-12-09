@@ -251,6 +251,10 @@ type Said =
   | { kind: 'markSet'; node: string; pass: string }
   | { kind: 'markRemoved'; node: string; pass: string }
   | { kind: 'markTaken'; node: string; pass: string }
+  /** A linked file read, or not, by the user's choice (SF2 of docs/roadmap/modular-files.md). */
+  | { kind: 'linkedRead'; document: string }
+  | { kind: 'linkedNotRead'; document: string; code: string; cause: string | null }
+  | { kind: 'linkedWrongName'; document: string; chosen: string }
   /** What an agent filed in the review (milestone 5, step 2, DL8). */
   | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
   /** A review request recorded for the user's own agent (DL16). */

@@ -984,6 +984,21 @@ impl WasmCore {
         json(&self.core.add_module_inside(inside, name))
     }
 
+    /// The files the open case cites by `href` (modular-files plan SF2), as
+    /// JSON: an array of `LinkedFile`. The browser knows no folder, so none
+    /// has a path: the user picks each.
+    #[wasm_bindgen(js_name = linkedFiles)]
+    pub fn linked_files(&self) -> Result<String, JsError> {
+        json(&self.core.linked_files())
+    }
+
+    /// The bytes of a file the user picked or dropped as the one the open
+    /// case cites as `document` (SF2). `LinkResult` as JSON.
+    #[wasm_bindgen(js_name = linkFile)]
+    pub fn link_file(&mut self, document: &str, bytes: &[u8]) -> Result<String, JsError> {
+        json(&self.core.link_file(document, bytes))
+    }
+
     /// `AwayChoices` as JSON: the away elements the add menu offers under
     /// the node `parent` (W60, W61); `None` when nothing is open.
     #[wasm_bindgen(js_name = awayChoices)]

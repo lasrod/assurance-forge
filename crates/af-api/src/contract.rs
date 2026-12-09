@@ -2184,6 +2184,86 @@ pub enum ReviewWrite {
     Refused { code: String },
 }
 
+/// A file the open case cites by `href` (`docs/roadmap/modular-files.md`,
+/// SF2): read beside it, read-only, once the user chooses to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedFile {
+    /// The `href`'s document part as written, such as `steering.sacm`: a URI
+    /// relative to the case's folder.
+    pub document: String,
+    /// How many citations of the case name it.
+    pub citations: u32,
+    pub state: LinkedState,
+    /// When it is `failed`, why: an `AF-LINKED-*` code.
+    pub code: Option<String>,
+    /// For [`LINKED_NOT_SACM`], the reader's code (`SACM-*`).
+    pub cause: Option<String>,
+    /// Where the desktop reads it: the path the document part names from
+    /// the case's folder, which the user sees before choosing to read it.
+    /// Only the desktop fills it, for a case with a folder.
+    pub path: Option<String>,
+}
+
+/// Whether a linked file has been read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum LinkedState {
+    /// Not yet: the user has not chosen to read it in this opening.
+    Unread,
+    /// Read, and held read-only.
+    Read,
+    /// Not read, by the code beside it.
+    Failed,
+}
+
+/// What handing in a linked file's bytes did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum LinkResult {
+    /// Read: it holds `elements` elements.
+    Read { document: String, elements: u32 },
+    /// Not read: an `AF-LINKED-*` code, and for [`LINKED_NOT_SACM`] the
+    /// reader's code.
+    Refused { code: String, cause: Option<String> },
+}
+
+/// AF-LINKED-001: no file is where the reference names, from the case's
+/// folder.
+pub const LINKED_MISSING: &str = "AF-LINKED-001";
+/// AF-LINKED-002: the file is outside the folders af-mcp was allowed.
+pub const LINKED_NOT_ALLOWED: &str = "AF-LINKED-002";
+/// AF-LINKED-003: the system refused to read the file, or it is larger
+/// than a case is read (SD14).
+pub const LINKED_UNREADABLE: &str = "AF-LINKED-003";
+/// AF-LINKED-004: the reference is not relative to the case's folder (an
+/// absolute path, a drive, or a scheme such as `https:`): it is kept as it
+/// is and never read.
+pub const LINKED_NOT_RELATIVE: &str = "AF-LINKED-004";
+/// AF-LINKED-005: the case open cites no file by that name, or nothing is
+/// open.
+pub const LINKED_NOT_CITED: &str = "AF-LINKED-005";
+/// AF-LINKED-006: the case has no folder (a file dropped or a new case), so
+/// the desktop cannot find the file beside it: the user picks it instead.
+pub const LINKED_NO_FOLDER: &str = "AF-LINKED-006";
+/// AF-LINKED-007: the file is not SACM 2.3 that a strict read accepts; the
+/// reader's code is its cause.
+pub const LINKED_NOT_SACM: &str = "AF-LINKED-007";
+
+/// Every `AF-LINKED-*` code, in order.
+pub const LINKED_CODES: [&str; 7] = [
+    LINKED_MISSING,
+    LINKED_NOT_ALLOWED,
+    LINKED_UNREADABLE,
+    LINKED_NOT_RELATIVE,
+    LINKED_NOT_CITED,
+    LINKED_NO_FOLDER,
+    LINKED_NOT_SACM,
+];
+
 /// What opening a review report did (RR6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
@@ -4067,6 +4147,9 @@ pub fn typescript() -> String {
     let cfg = ts_rs::Config::new();
     let declarations = [
         OpenResult::decl(&cfg),
+        LinkedFile::decl(&cfg),
+        LinkedState::decl(&cfg),
+        LinkResult::decl(&cfg),
         OpenPhase::decl(&cfg),
         PatternFile::decl(&cfg),
         PatternParameter::decl(&cfg),

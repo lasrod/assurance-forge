@@ -1849,10 +1849,17 @@
     {
       "id": "AF-MOD-105",
       "title": "Modules in separate files",
-      "description": "A module published in a file of its own is opened read-only beside the case, whose away elements cite it.",
-      "status": "planned",
+      "description": "A module published in a file of its own is opened read-only beside the case, whose away elements cite it. Built: the files a case cites are listed, and each is read only once the user chooses: from the case's folder in the desktop application, picked or dropped in the browser, and by an agent only inside the folders it is allowed. Still to come: drawing the away elements that read through to them.",
+      "status": "in-progress",
       "milestone": "later",
-      "tests": [],
+      "tests": [
+        "crates/af-api/tests/linked_files.rs::a_case_lists_the_files_it_cites_each_unread_until_a_shell_hands_it_in",
+        "crates/af-api/tests/linked_files.rs::an_absolute_reference_is_listed_as_not_read_and_never_read",
+        "crates/af-desktop/tests/linked_files.rs::a_linked_file_is_read_from_the_cases_folder_once_asked",
+        "crates/af-desktop/tests/linked_files.rs::a_path_the_case_does_not_cite_is_never_read",
+        "crates/af-mcp/src/lib.rs::a_linked_file_is_read_only_inside_an_allowed_folder",
+        "ui/e2e/linked-files.spec.ts::a case that cites other files says so, and reads one only once the user picks it"
+      ],
       "docs": [
         "docs/roadmap/modular-files.md"
       ]
