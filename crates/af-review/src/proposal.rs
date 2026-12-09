@@ -52,6 +52,16 @@ pub const COMMAND_REFUSED: &str = "AF-REVIEW-028";
 /// case nor given by an earlier command's `created`: its place from 1, and
 /// the id (DL9).
 pub const ELEMENT_UNKNOWN: &str = "AF-REVIEW-029";
+/// A command of a proposal names `$name`, a local name, that no earlier
+/// command of it gave with `as` (#999): its place from 1, and the name as
+/// given, with its `$`.
+pub const LOCAL_NAME_UNKNOWN: &str = "AF-REVIEW-052";
+/// Two commands of a proposal give the same local name with `as` (#999):
+/// the second's place from 1, and the name.
+pub const LOCAL_NAME_TWICE: &str = "AF-REVIEW-053";
+/// A command of a proposal gives a local name with `as` and creates nothing
+/// for it to stand for (#999): its place from 1, and the name.
+pub const LOCAL_NAME_NOTHING: &str = "AF-REVIEW-054";
 /// Made again after the case changed, the proposal meets the change: the
 /// case created, changed or deleted a node, line or element that one of its
 /// commands names or now changes or deletes (AU2). The proposal, and that
@@ -729,6 +739,133 @@ impl Review {
         language: &str,
     ) -> Result<(Session, Vec<Vec<String>>), Refusal> {
         Self::made_kept(case, steps, language).map(|(session, created, _)| (session, created))
+    }
+
+    /// `steps` with their local names resolved (#999): `names` gives, for
+    /// each step, the name its command's `as` gave, if any. Each command is
+    /// run in turn on the case it will be made on (the case now, or the case
+    /// at the state `then` the agent read; on what `after` leaves there when
+    /// given), a name standing for the first element its command creates,
+    /// the node an add adds. An id `$name` is then the id that element has,
+    /// and a named step with no `created` is given what it creates there;
+    /// one with `created`, which an agent copied, keeps it, and the name is
+    /// the id given there for that element. So the steps are as an agent
+    /// that previewed each and copied the ids would give them, and are
+    /// made, filed and made again on the case as those are. Steps without a
+    /// name or a `$` are given back as they are.
+    ///
+    /// # Errors
+    ///
+    /// [`LOCAL_NAME_TWICE`], [`LOCAL_NAME_UNKNOWN`] and
+    /// [`LOCAL_NAME_NOTHING`], the first in the order of the steps;
+    /// [`COMMAND_REFUSED`] for a named step whose `created` does not pair
+    /// with what it creates; and what [`Review::leaves`] refuses for
+    /// `after`. A command the rules refuse is not: the steps are given back
+    /// resolved as far as it, for [`Review::made`] to refuse it in full.
+    pub fn named(
+        &self,
+        mut steps: Vec<Step>,
+        names: &[Option<String>],
+        after: Option<&str>,
+        then: Option<&Document>,
+        case: &Document,
+        language: &str,
+    ) -> Result<Vec<Step>, Refusal> {
+        let local = |id: &String| id.starts_with('$');
+        let any = names.iter().any(Option::is_some)
+            || steps
+                .iter()
+                .any(|step| step.command.ids().iter().any(local));
+        if !any {
+            return Ok(steps);
+        }
+        let base = match (then, after) {
+            (None, None) => case.clone(),
+            (None, Some(after)) => self
+                .leaves(after, case, language)?
+                .pop()
+                .map_or_else(|| case.clone(), |(_, document)| document),
+            (Some(then), None) => then.clone(),
+            (Some(then), Some(after)) => self
+                .left_then(after, then, language)
+                .map_or_else(|| then.clone(), |(left, _)| left),
+        };
+        let mut session = Session::unbounded(base, 0);
+        // Each name, `$` and all, to the id the steps are given for it: the
+        // id its command creates, or the id the agent gave for that in the
+        // command's `created`, which `made` takes as it.
+        let mut named: HashMap<String, String> = HashMap::new();
+        // Each id an agent gave in a `created`, to the id its element has
+        // here, as `made` pairs them: to run the commands as it will.
+        let mut paired: HashMap<String, String> = HashMap::new();
+        for (index, step) in steps.iter_mut().enumerate() {
+            let place = (index + 1).to_string();
+            if let Some(unknown) = step
+                .command
+                .ids()
+                .into_iter()
+                .find(|id| local(id) && !named.contains_key(id))
+            {
+                return Err(Refusal::new(LOCAL_NAME_UNKNOWN, vec![place, unknown]));
+            }
+            let kept = step.command.with_ids(&named);
+            let command = kept.with_ids(&paired);
+            // Refused, it is left to [`Review::made`], which says why in
+            // full: the commands before it run there as they ran here.
+            let Ok(record) = session.run(&command, language) else {
+                step.command = kept;
+                return Ok(steps);
+            };
+            let given = record
+                .as_ref()
+                .map(|record| record.given.clone())
+                .unwrap_or_default();
+            let name = names.get(index).and_then(Option::as_ref);
+            // What stands for the element a name names: the id the step
+            // gives for its first.
+            let mut first = given.first().cloned();
+            if step.created.is_empty() {
+                if name.is_some() {
+                    step.created.clone_from(&given);
+                }
+            } else {
+                match record
+                    .as_ref()
+                    .and_then(|record| record.pairing(&step.created))
+                {
+                    Some(made) => {
+                        first = given
+                            .first()
+                            .and_then(|id| made.iter().position(|each| each == id))
+                            .and_then(|at| step.created.get(at).cloned());
+                        for (was, is) in step.created.iter().zip(made) {
+                            if was != is {
+                                paired.insert(was.clone(), is.clone());
+                            }
+                        }
+                    }
+                    // Ids that do not pair stand for nothing a name could:
+                    // refused as `made` refuses them when a later command
+                    // names one.
+                    None if name.is_some() => {
+                        return Err(Refusal::new(COMMAND_REFUSED, vec![place]));
+                    }
+                    None => {}
+                }
+            }
+            if let Some(name) = name {
+                let key = format!("${name}");
+                if named.contains_key(&key) {
+                    return Err(Refusal::new(LOCAL_NAME_TWICE, vec![place, name.clone()]));
+                }
+                let Some(first) = first else {
+                    return Err(Refusal::new(LOCAL_NAME_NOTHING, vec![place, name.clone()]));
+                };
+                named.insert(key, first);
+            }
+            step.command = kept;
+        }
+        Ok(steps)
     }
 
     /// [`Review::made`], with the place in `steps`, from 0, of each step

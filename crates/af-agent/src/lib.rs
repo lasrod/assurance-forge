@@ -431,7 +431,9 @@ pub struct CiteRequest {
 /// One command of a proposal, written as a review report keeps it (RR2):
 /// `command`, its name, with exactly the fields the command has, and
 /// optionally `created`, the ids it creates as a preview gave them, by which
-/// a later command names a new element. Read strictly by the core.
+/// a later command names a new element, and `as`, a local name for the
+/// first of them, which a later command names as `$name` (#999). Read
+/// strictly by the core.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProposedCommand(pub serde_json::Map<String, Value>);
@@ -488,7 +490,15 @@ impl JsonSchema for ProposedCommand {
                     serde_json::json!({
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here; an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took."
+                        "description": "The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here, or by a local name (`as`); an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took."
+                    }),
+                );
+                fields.insert(
+                    "as".to_owned(),
+                    serde_json::json!({
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                        "description": "A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for."
                     }),
                 );
                 variant["required"] = Value::Array(required);
@@ -1457,15 +1467,21 @@ pub struct Proposed {
     pub changed: Vec<String>,
     pub removed: Vec<String>,
     /// The SACM ids each command created, in order, an add's node first.
-    /// To name a new element in a later command, copy a command's list here
-    /// into its `created` and use the id: it then stands for what that
-    /// command makes. The place a Strategy holds for its first Goal is not
+    /// To name a new element in a later command, give its command a local
+    /// name with `as` and use `$name` (`named` below), or copy a command's
+    /// list here into its `created` and use the id: it then stands for what
+    /// that command makes. The place a Strategy holds for its first Goal is not
     /// drawn and is not given by its add: the Goal added next under the
     /// Strategy takes it, and gives it. A `usePattern` gives nothing its
     /// pattern package holds, and the package itself last, whether it made
     /// it or took the one the case holds: `removePattern` and a later
     /// `usePattern`'s `copy` name it so.
     pub created: Vec<Vec<String>>,
+    /// Each local name a command gave with `as`, to the SACM id of the
+    /// element it stands for: the first its command created, the node an
+    /// add adds (#999).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub named: std::collections::BTreeMap<String, String>,
     /// The away elements AF-GSN-016 newly reports once it is made: each
     /// cites what its module does not publish, and did not before. Chiefly
     /// what a first public mark narrows: making the first element of a
@@ -1945,7 +1961,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         ProposeRequest,
         Proposed,
-        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Give why: what it answers and what it rests on, which the user reads beside the changes. With after, an open proposal's id, it is built on that one, even while the user has it open: its commands run on the case as that one leaves it now and may name what it created (by the ids review gives now), and it is accepted with it or after it; if the user then edits that one, this one is held stale (AF-REVIEW-034) until the user makes it again. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to group modules in a module of modules, propose addModuleInside naming it (a package holds either nodes or modules, never both); to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to mark a goal, assumption or justification, or a line (the relationship with line naming its first edge), that a challenge has defeated, propose setDefeated with defeated true, and false to clear it; to set a line's declaration (assumed, axiomatic or needsSupport, which element gives as a line's declaration and the diagram does not draw) back to asserted, propose clearDeclaration naming its relationship; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
+        "Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Give why: what it answers and what it rests on, which the user reads beside the changes. With after, an open proposal's id, it is built on that one, even while the user has it open: its commands run on the case as that one leaves it now and may name what it created (by the ids review gives now), and it is accepted with it or after it; if the user then edits that one, this one is held stale (AF-REVIEW-034) until the user makes it again. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. To build a branch in one call, give a command that creates a node a local name with as (as: g1) and name that node in later commands of the same proposal as $g1, wherever they take an element's id: a Strategy, its Goals and their Solutions with their texts, with no preview; named in the answer gives each name's id. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to group modules in a module of modules, propose addModuleInside naming it (a package holds either nodes or modules, never both); to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to mark a goal, assumption or justification, or a line (the relationship with line naming its first edge), that a challenge has defeated, propose setDefeated with defeated true, and false to clear it; to set a line's declaration (assumed, axiomatic or needsSupport, which element gives as a line's declaration and the diagram does not draw) back to asserted, propose clearDeclaration naming its relationship; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file."
     ),
 ];
 

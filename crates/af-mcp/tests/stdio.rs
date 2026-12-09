@@ -1764,6 +1764,107 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
 }
 
 #[test]
+fn a_branch_of_three_levels_is_proposed_in_one_call_with_local_names() {
+    // #999: a Strategy, two Goals under it and a Solution under each, with
+    // their texts, in one propose: each level names the one before by the
+    // local name its command gave, with no preview per level.
+    let folder = scratch("local-names", &[]);
+    let dir = instances("local-names");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let add = |parent: &str, kind: &str, name: &str| json!({ "command": "add", "parent": parent, "kind": kind, "package": null, "as": name });
+    let text = |element: &str, text: &str| {
+        json!({ "command": "setText", "element": element, "field": "Statement",
+                "text": text, "language": "en" })
+    };
+    let commands = json!([
+        add("G3", "Strategy", "s1"),
+        text("$s1", "Argument over each braking function."),
+        add("$s1", "Goal", "g1"),
+        text("$g1", "Service braking is commanded only by the driver."),
+        add("$s1", "Goal", "g2"),
+        text("$g2", "Parking braking is commanded only by the driver."),
+        add("$g1", "Solution", "e1"),
+        text("$e1", "Service brake test report."),
+        add("$g2", "Solution", "e2"),
+        text("$e2", "Parking brake test report."),
+    ]);
+    // The preview names each node's id.
+    let preview = client.answered(
+        "propose",
+        json!({ "commands": commands, "state": state, "preview": true }),
+    );
+    let named = preview["named"].clone();
+    for (place, name) in [(0, "s1"), (2, "g1"), (4, "g2"), (6, "e1"), (8, "e2")] {
+        assert!(named[name].is_string(), "{name}: {preview}");
+        assert_eq!(
+            named[name], preview["created"][place][0],
+            "{name}: {preview}"
+        );
+    }
+    // Filed, the same; accepted, the branch is on the case.
+    let filed = client.answered("propose", json!({ "commands": commands, "state": state }));
+    assert_eq!(filed["named"], named, "{filed}");
+    let proposal = filed["proposal"].as_str().unwrap_or_default().to_owned();
+    assert!(!matches!(
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .accept_proposal(&proposal, None, None, 1.0),
+        af_api::contract::EditResult::Refused { .. }
+    ));
+    let id = |name: &str| named[name].as_str().unwrap_or_default().to_owned();
+    let tree = client.answered("argument_tree", json!({ "from": id("s1"), "depth": 2 }));
+    let rows: Vec<(u64, String, String)> = tree["rows"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|row| {
+            (
+                row["level"].as_u64().unwrap_or_default(),
+                row["node"]["id"].as_str().unwrap_or_default().to_owned(),
+                row["text"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(rows.len(), 5, "{tree}");
+    assert_eq!(rows[0].1, id("s1"), "{tree}");
+    let levels: Vec<(u64, &str)> = rows
+        .iter()
+        .map(|(level, id, _)| (*level, id.as_str()))
+        .collect();
+    for (level, name) in [(2, "g1"), (2, "g2"), (3, "e1"), (3, "e2")] {
+        assert!(
+            levels.contains(&(level, id(name).as_str())),
+            "{name}: {tree}"
+        );
+    }
+    assert!(
+        rows.iter()
+            .any(|(_, at, said)| *at == id("e2") && said.contains("Parking brake test report.")),
+        "{tree}"
+    );
+    // A name used before its `as` is refused, its code with its meaning.
+    let (refused, said) = client.tool(
+        "propose",
+        json!({ "commands": [text("$g9", "Never named.")], "state": state }),
+    );
+    assert!(refused, "{said}");
+    assert!(said.to_string().contains("AF-REVIEW-052"), "{said}");
+    assert!(
+        said.to_string()
+            .contains("no earlier command of the same proposal gave with as"),
+        "{said}"
+    );
+    drop(client);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_module_added_renamed_or_removed_reaches_propose() {
     // The commands of the Case Explorer's modules (W57 to W59) reach
     // propose, which needs the application.

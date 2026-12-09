@@ -221,7 +221,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-029",
-        "A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, copy the creating command's created from a preview.",
+        "A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, give the creating command a local name with as and name it $name, or copy the creating command's created from a preview.",
     ),
     (
         "AF-REVIEW-030",
@@ -287,6 +287,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-051",
         "The challenge (the first argument) is recorded in the case already, as the counter goal whose id is the second argument, which is still there.",
+    ),
+    (
+        "AF-REVIEW-052",
+        "A command of the proposal (its place from 1 is the first argument) names a local name (the second argument, with its $) that no earlier command of the same proposal gave with as. Give the as on the command that creates the element, before the commands that name it, and check the spelling. Nothing was proposed.",
+    ),
+    (
+        "AF-REVIEW-053",
+        "Two commands of the proposal give the same local name with as (the second one's place from 1 is the first argument, and the name the second). Each name stands for one element: give each its own. Nothing was proposed.",
+    ),
+    (
+        "AF-REVIEW-054",
+        "The command of the proposal at the place given (the first argument) gives a local name (the second argument) with as, and creates nothing for it to stand for. Give as only on a command that creates an element, such as an add. Nothing was proposed.",
     ),
     (
         "AF-REVIEW-035",

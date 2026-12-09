@@ -910,12 +910,14 @@ tests = [
 [[capability]]
 id = "AF-AI-009"
 title = "An agent proposes changes"
-description = "An agent files a proposal made of the editor's own commands, which the user previews and accepts or rejects."
+description = "An agent files a proposal made of the editor's own commands, which the user previews and accepts or rejects. A branch of several levels is one proposal: each node a command creates may be given a local name that later commands of it use."
 status = "available"
 milestone = 5
 tests = [
   "crates/af-api/tests/agent.rs::a_proposal_is_previewed_then_filed_with_its_client_and_the_case_stays",
   "crates/af-agent/tests/tools.rs::propose_takes_the_editors_commands_as_their_types_describe_them",
+  "crates/af-api/tests/local_names.rs::a_branch_of_three_levels_is_proposed_in_one_call_and_the_preview_names_each_id",
+  "crates/af-mcp/tests/stdio.rs::a_branch_of_three_levels_is_proposed_in_one_call_with_local_names",
   "ui/e2e/agents.spec.ts::a proposal an agent files is announced, and View chooses it in the Review tab, previewing it",
 ]
 
