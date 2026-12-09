@@ -56,7 +56,7 @@ describe('the refusals of a file over its cap', () => {
     });
     if (refused.result !== 'refused') throw new Error('refused');
     expect(wordRefusal(refused, 'en')).toBe(
-      'The file passes a limit of what this version reads: its size, its depth, or how many elements, namespaces or attributes it has. (size: 33554433, max: 33554432) [SACM-SEC-003]',
+      'The file passes a limit of what this version reads: its size, depth, elements, namespaces, attributes, or what reading it reports. (size: 33554433, max: 33554432) [SACM-SEC-003]',
     );
     expect(wordRefusal(refused, 'ja')).toMatch(/^ファイルがこのバージョンで読める上限.*\(size: 33554433, max: 33554432\) \[SACM-SEC-003\]$/);
   });

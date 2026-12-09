@@ -14,7 +14,7 @@ af-registers = { path = "../af-registers" }
 af-review = { path = "../af-review" }
 af-sccg = { path = "../af-sccg" }
 af-terms = { path = "../af-terms" }
-sacm = "0.5.3"
+sacm = "0.6.0"
 
 [lints]
 workspace = true

@@ -1052,7 +1052,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "SACM-SEC-003",
-        "The file passes a limit of what this version reads: its size, its depth, or how many elements, namespaces or attributes it has.",
+        "The file passes a limit of what this version reads: its size, depth, elements, namespaces, attributes, or what reading it reports.",
+    ),
+    (
+        "SACM-SEC-004",
+        "libSACM's check of the case stopped at its limit on what it lists, so the case has more findings than are listed: fix those listed and look again.",
     ),
     (
         "SACM-XMI-001",

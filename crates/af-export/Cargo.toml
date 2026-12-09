@@ -34,7 +34,7 @@ af-terms = { path = "../af-terms" }
 # Reads the SVG back (the tree already has it, through sacm).
 roxmltree = "0.21.2"
 # Reads the samples in tests.
-sacm = "0.5.3"
+sacm = "0.6.0"
 # Reads the subsets back with the font parser the layout's shaper (harfrust)
 # reads the faces with, at the version harfrust uses: its tables, not the
 # shaper's choice among them.

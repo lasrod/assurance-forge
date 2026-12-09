@@ -5,49 +5,29 @@
 //! metadata (an `xmi:Difference`'s `container`, an `xmi:Add`'s `addition`,
 //! an `xmi:Replace`'s `replacement`) names is accepted, and that reference
 //! or metadata then names the new element: what the file says changes
-//! unseen. The ids libSACM generates skip such ids (LIB-COMPAT-026), but
-//! its test of a free id is not public in sacm 0.5.3. A copy keeps an
-//! element's id exactly when it is free in that sense, which `CopyElements`
-//! documents: an `NCName` that no element, part, preserved content or XMI
-//! metadata holds and that no reference names. So the test here asks
-//! libSACM what a copy of an empty package with that id would be given,
-//! without changing the document.
+//! unseen. The ids libSACM generates skip such ids (LIB-COMPAT-026), and
+//! since sacm 0.6.0 it says whether an id is free in that sense
+//! (`Document::is_id_free`, LIB-API-029), which this asks. Before 0.6.0 it
+//! was asked by previewing a copy of an empty package with that id, which
+//! keeps an id exactly when it is an `NCName` and free.
 
-use sacm::edit::{self, CopyElements, CreateArgumentPackage};
-use sacm::model::{Document, ElementId, LangString};
+use sacm::model::Document;
 
 /// Whether `id` is free in `document`: no element, part, preserved content
 /// or XMI metadata holds it, and no reference, typed or preserved, nor any
-/// IDREF of XMI metadata names it. `None` when libSACM refuses the test:
-/// for an `id` that is no `NCName`, which an operation given it is refused
-/// for too. (A copy of a bare package as a root is refused for no reason
-/// of the document's in sacm 0.5.3.)
-pub(super) fn is_free(document: &Document, id: &str) -> Option<bool> {
-    let mut probe = Document::new();
-    edit::apply(
-        &mut probe,
-        CreateArgumentPackage::root(LangString::default()).with_id(id),
-    )
-    .ok()?;
-    let copy = CopyElements::root(&probe, [id]).ok()?;
-    let preview = edit::preview(document, &copy.into()).ok()?;
-    Some(
-        preview
-            .mutation()
-            .created_ids()
-            .first()
-            .map(ElementId::as_str)
-            == Some(id),
-    )
+/// IDREF of XMI metadata names it (`Document::is_id_free`). Its form is not
+/// checked: an operation given an `id` that is no `NCName` is refused by
+/// libSACM, as it was when this was asked of a copy.
+fn is_free(document: &Document, id: &str) -> bool {
+    document.is_id_free(id)
 }
 
 /// The first of `candidates` that is free ([`is_free`]) and that `refused`
-/// does not refuse. `None` when libSACM cannot tell whether one is free,
-/// or once more than `refusals` free candidates have been refused: the
-/// caller counts what `refused` can refuse, such as the modules' names, so
-/// that the search ends. The
-/// candidates passed over as not free are finitely many, each held or named
-/// by something in the document.
+/// does not refuse. `None` once more than `refusals` free candidates have
+/// been refused: the caller counts what `refused` can refuse, such as the
+/// modules' names, so that the search ends. The candidates passed over as
+/// not free are finitely many, each held or named by something in the
+/// document.
 pub(super) fn first_free(
     document: &Document,
     candidates: impl IntoIterator<Item = String>,
@@ -56,7 +36,7 @@ pub(super) fn first_free(
 ) -> Option<String> {
     let mut passed = 0usize;
     for candidate in candidates {
-        if !is_free(document, &candidate)? {
+        if !is_free(document, &candidate) {
             continue;
         }
         if !refused(&candidate) {
