@@ -7,7 +7,7 @@
 // from the glossary shown.
 
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal, TextField } from './core/Core';
-import { kindName } from './addMenu';
+import { heldLineName, kindName } from './addMenu';
 import { PATTERN_TOPICS } from './patternEditor';
 import type { MessageKey } from './i18n/messages';
 
@@ -114,6 +114,10 @@ function wordsWith(change: ProposalChange, t: T, termName: TermName, node: NodeW
     case 'setDefeated':
       // A line is named by its relationship, then the nodes it runs from and to.
       return c ? t('proposalChangeDefeatedLine', { from: node(b), to: node(c) }) : t('proposalChangeDefeated', { node: node(a) });
+    case 'clearDeclaration':
+      // The line's relationship, then the node its lines leave and its
+      // premises, named as a refusal names it (W89, #940).
+      return t('proposalChangeClearDeclaration', { line: heldLineName({ from: node(b), to: change.elements.slice(2).map(node) }, t) });
     case 'setMultiplicity':
       // The line's relationship, and the nodes it runs from and to (W55).
       return t(change.multiplicity === 'many' ? 'proposalChangeMultiplicityMany' : change.multiplicity === 'optional' ? 'proposalChangeMultiplicityOptional' : 'proposalChangeMultiplicityNone', {

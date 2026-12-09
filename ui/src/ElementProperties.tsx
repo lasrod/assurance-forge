@@ -12,11 +12,11 @@
 // only (TP14): nothing there edits, files, proposes or asks for a review.
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
-import type { ArtifactField, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
+import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
 import { Button, Checkbox, Consequence, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
-import { citerNames, publicOffered, reasonPhrase, refusalText } from './addMenu';
+import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
@@ -212,7 +212,39 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  */
 export type Details =
   | { type: 'element'; element: ElementDetails; revision: number }
-  | { type: 'relationship'; relationship: RelationshipDetails; edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> & Partial<Pick<DiagramEdge, 'multiplicity'>> };
+  | {
+      type: 'relationship';
+      relationship: RelationshipDetails;
+      edge: Pick<DiagramEdge, 'from' | 'to' | 'toRelationship'> & Partial<Pick<DiagramEdge, 'multiplicity'>>;
+      /** The revision the details are of, which Clear declaration is asked at (W89). */
+      revision?: number;
+    };
+
+/**
+ * Clears the declaration of the relationship `relationship` (W89, #940), as
+ * its details at `revision` show it: `line` names it in the status, and
+ * `anchor`, the node its lines leave, is kept in place.
+ */
+export type OnClearDeclaration = (
+  relationship: string,
+  revision: number,
+  line: { from: string; to: string[]; declaration: Declaration },
+  anchor: string | null,
+) => void;
+
+const DECLARATIONS: Record<Declaration, MessageKey> = {
+  asserted: 'declarationAsserted',
+  needsSupport: 'declarationNeedsSupport',
+  assumed: 'declarationAssumed',
+  axiomatic: 'declarationAxiomatic',
+  defeated: 'declarationDefeated',
+  asCited: 'declarationAsCited',
+};
+
+/** A declaration in words (#940): never its SACM literal. */
+export function declarationWords(declaration: Declaration, t: T): string {
+  return t(DECLARATIONS[declaration]);
+}
 
 const KINDS: Record<NodeKind, MessageKey> = {
   goal: 'kindGoal',
@@ -1356,12 +1388,40 @@ function ElementSection({
   );
 }
 
-function RelationshipSection({ selected, t }: { selected: Extract<Details, { type: 'relationship' }>; t: T }) {
+function RelationshipSection({
+  selected,
+  t,
+  onClearDeclaration,
+  openLine,
+  onOpenLine,
+}: {
+  selected: Extract<Details, { type: 'relationship' }>;
+  t: T;
+  onClearDeclaration?: OnClearDeclaration;
+  /** The line whose section was last open, kept while its details are fetched again after an edit. */
+  openLine: string | null;
+  onOpenLine: (line: string | null) => void;
+}) {
   const none = t('propertyNone');
   const details = selected.relationship;
   const { from, to } = lineEnds(selected, t);
   const ball = selected.edge.multiplicity ?? null;
   const ends = (list: RelationshipEnd[]) => (list.length > 0 ? list.map((end) => endLabel(end, t)).join(', ') : null);
+  // #940: the declaration GSN draws no notation for (E6, AF-VIEW-008),
+  // shown here and cleared here (W89). Asserted is the default, cleared
+  // already; a defeated or cited one is refused, and says why.
+  const declaration = details.declaration;
+  const declared = (declaration !== null && declaration !== 'asserted') || details.replaced !== null;
+  const clearOffered = declaration !== null && declaration !== 'asserted' && onClearDeclaration !== undefined && selected.revision !== undefined;
+  const [asking, setAsking] = useState(false);
+  const clearButton = useRef<HTMLButtonElement>(null);
+  // Another line selected, or another revision: the question is not carried to it.
+  useEffect(() => setAsking(false), [details.id, selected.revision]);
+  // The line as a refusal names it: the node its lines leave, and those they go to.
+  const upper = details.reasoning ?? details.target;
+  const lineName = upper
+    ? heldLineName({ from: upper.identifier ?? upper.id, to: details.sources.map((end) => end.identifier ?? end.id) }, t)
+    : details.id;
   return (
     <div data-testid="relationship-properties">
       {/* The line that is selected, as its arrow points. */}
@@ -1377,8 +1437,14 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
         </PropertyGrid>
       </Section>
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
-          GSN is what the user works in, so it starts closed. */}
-      <Section title={t('sectionRelationship')} defaultOpen={false}>
+          GSN is what the user works in, so it starts closed; but open for a line declared other than asserted,
+          whose declaration is shown nowhere else (#940). */}
+      <Section
+        key={details.id}
+        title={t('sectionRelationship')}
+        defaultOpen={declared || openLine === details.id}
+        onToggle={(event) => onOpenLine(event.currentTarget.open ? details.id : null)}
+      >
         <PropertyGrid data-values="text" className="af-properties" data-testid="sacm-relationship">
           <PropertyRow label={t('propertySacmClass')} value={details.class} mono />
           <PropertyRow label={t('propertySacmId')} value={details.id} mono />
@@ -1386,10 +1452,60 @@ function RelationshipSection({ selected, t }: { selected: Extract<Details, { typ
           <PropertyRow label={t('propertyTarget')} value={details.target && endLabel(details.target, t)} missingLabel={none} mono />
           <PropertyRow label={t('propertySources')} value={ends(details.sources)} missingLabel={none} mono />
           {details.reasoning && <PropertyRow label={t('propertyReasoning')} value={endLabel(details.reasoning, t)} mono />}
+          {declaration && (
+            <PropertyRow
+              label={t('propertyDeclaration')}
+              value={
+                <>
+                  {declarationWords(declaration, t)}
+                  <HelpTip label={t('propertyDeclarationAbout')} text={t('propertyDeclarationTip')} data-testid="line-declaration-tip" />
+                </>
+              }
+              data-testid="line-declaration"
+            />
+          )}
+          {details.replaced && <PropertyRow label={t('propertyDeclarationReplaced')} value={declarationWords(details.replaced, t)} data-testid="line-declaration-replaced" />}
+          {details.isAbstract && <PropertyRow label={t('propertyLineAbstract')} value={t('propertyYes')} />}
+          {details.cited && <PropertyRow label={t('propertyLineCited')} value={t('propertyYes')} />}
+          {details.description && <PropertyRow label={t('propertyLineDescription')} value={details.description} data-testid="line-description" />}
           {details.codes.length > 0 && (
             <PropertyRow label={t('propertyCodes')} value={details.codes.map((code) => code.code).join(', ')} mono />
           )}
         </PropertyGrid>
+        {clearOffered && (
+          <div className="af-line-declaration-clear">
+            <Button
+              ref={clearButton}
+              unavailable={details.clearRefusal !== null}
+              reason={details.clearRefusal !== null ? reasonPhrase(details.clearRefusal, null, t) : undefined}
+              onClick={() => setAsking(true)}
+              data-testid="line-declaration-clear"
+            >
+              {t('clearDeclaration')}
+            </Button>
+            <Consequence
+              open={asking}
+              anchor={clearButton}
+              confirm={{
+                label: t('clearDeclaration'),
+                keepLabel: t('clearDeclarationKeep'),
+                onConfirm: () => {
+                  setAsking(false);
+                  if (selected.revision === undefined || !upper) return;
+                  onClearDeclaration?.(
+                    details.id,
+                    selected.revision,
+                    { from: upper.identifier ?? upper.id, to: details.sources.map((end) => end.identifier ?? end.id), declaration },
+                    upper.id,
+                  );
+                },
+              }}
+              onDismiss={() => setAsking(false)}
+            >
+              {asking && t('clearDeclarationConsequence', { line: lineName, declaration: declarationWords(declaration, t) })}
+            </Consequence>
+          </div>
+        )}
       </Section>
     </div>
   );
@@ -1408,6 +1524,7 @@ export function ElementProperties({
   evidence,
   guidelines,
   language,
+  onClearDeclaration,
 }: {
   details: Details | null;
   /** What is selected: details of another element are shown, inert, until its own come. */
@@ -1428,7 +1545,12 @@ export function ElementProperties({
   /** The SCCG catalogue, for the selected node's profile (SG5). */
   guidelines: GuidelinesShown;
   language: Language;
+  /** Clears a selected line's declaration (W89, #940); absent where nothing is edited. */
+  onClearDeclaration?: OnClearDeclaration;
 }) {
+  // A cleared declaration's section stays open: the details come again
+  // after the edit, and the section with them (#940).
+  const [openLine, setOpenLine] = useState<string | null>(null);
   if (!details) return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
   return details.type === 'element' ? (
     <ElementSection
@@ -1447,6 +1569,6 @@ export function ElementProperties({
       behind={behindSelection(details, selected)}
     />
   ) : (
-    <RelationshipSection selected={details} t={t} />
+    <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />
   );
 }

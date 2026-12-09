@@ -23,6 +23,8 @@ import type {
   AcpKind,
   AddChoice,
   DefeatChoice,
+  Declaration,
+  HeldLine,
   Core,
   DiagramAt,
   EditResult,
@@ -65,6 +67,7 @@ import { StartError } from './core/start';
 import { DROPPED, withLanes, type Derived as DerivedName, type DerivedAnswer, type Laned } from './core/lanes';
 import { reportSent } from './testHook';
 import type { Details } from './ElementProperties';
+import type { HeldChange } from './addMenu';
 import type { OfferedRecovery } from './RecoveryDialog';
 import { newerDiagram } from './freshness';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from './fileCaps';
@@ -216,8 +219,14 @@ type Said =
   | { kind: 'patternRemoved'; name: string }
   | { kind: 'undone' }
   | { kind: 'redone' }
-  /** A refusal; `citedBy`, the away elements that refuse a removal (AF-EDIT-068). */
-  | { kind: 'editRefused'; code: string; about: NodeKind | null; citedBy?: RemovalCiter[] }
+  /**
+   * A refusal; `citedBy`, the away elements that refuse a removal
+   * (AF-EDIT-068); `held`, the line a change is refused for and what it
+   * holds, with the change (AF-EDIT-015, #940).
+   */
+  | { kind: 'editRefused'; code: string; about: NodeKind | null; citedBy?: RemovalCiter[]; held?: { line: HeldLine; change: HeldChange } }
+  /** A line's declaration cleared (W89, #940): the line by its ends, and what it was declared. */
+  | { kind: 'declarationCleared'; from: string; to: string[]; declaration: Declaration }
   | { kind: 'saved'; name: string; downloaded: boolean }
   | { kind: 'saveRefused'; code: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
@@ -363,6 +372,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The diagram on screen, for an edit to say what it replaced.
   const diagramRef = useRef(diagram);
   diagramRef.current = diagram;
+  const outlineRef = useRef(outline);
+  outlineRef.current = outline;
   /** Nothing is open on the page: the welcome page shows. */
   const clear = useCallback(() => {
     shown.current = null;
@@ -1257,6 +1268,24 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit, followingEdits],
   );
   /**
+   * Sets the declaration of the relationship `relationship` back to
+   * asserted (W89, #940), from the properties of `revision`. `line` names
+   * it in the status, by its ends, with what it was declared; the view
+   * keeps `from`, the node its lines leave, in place.
+   */
+  const clearDeclaration = useCallback(
+    (relationship: string, revision: number, line: { from: string; to: string[]; declaration: Declaration }, anchor: string | null, onShown: EditShown) =>
+      edit(
+        async (on) => on.clearDeclaration(relationship, await followingEdits(revision)),
+        'mark',
+        anchor,
+        null,
+        onShown,
+        { kind: 'declarationCleared', ...line },
+      ),
+    [edit, followingEdits],
+  );
+  /**
    * Challenges the node `at`, or with `line` that line of the relationship
    * `at`, with a new element of `kind`, from the menu of `revision`: a
    * counter goal or counter evidence, which the status names.
@@ -1290,7 +1319,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // elements that cite what it would delete (W63), each in its module.
       if (answer.refusal !== null) {
         const citedBy = answer.citedBy.length > 0 ? answer.citedBy : undefined;
-        setState({ kind: 'editRefused', code: answer.refusal, about: null, citedBy });
+        // #940: the line a declaration refuses it for, by name.
+        const identifier = outlineRef.current.find((row) => row.id === id)?.identifier ?? id;
+        const held = answer.held ? { line: answer.held, change: { kind: 'remove' as const, identifier } } : undefined;
+        setState({ kind: 'editRefused', code: answer.refusal, about: null, citedBy, held });
         return null;
       }
       return answer;
@@ -1399,7 +1431,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return null;
       }
       if (answer.refusal !== null) {
-        setState({ kind: 'editRefused', code: answer.refusal, about: null });
+        // #940: the line's own declaration, by name.
+        const held = answer.held ? { line: answer.held, change: { kind: 'removeLine' as const } } : undefined;
+        setState({ kind: 'editRefused', code: answer.refusal, about: null, held });
         return null;
       }
       return answer;
@@ -1511,7 +1545,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return null;
       }
       // A connection goes under a node: never to the top level.
-      return { ...answer, canvas: 'AF-EDIT-049', canvasBall: null, canvasDescribed: [], lines: [] };
+      return { ...answer, canvas: 'AF-EDIT-049', canvasBall: null, canvasDescribed: [], canvasHeld: null, lines: [] };
     } catch {
       return null;
     }
@@ -1726,7 +1760,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [edit, followingEdits],
   );
   /** Says why a move cannot be made to the place the user chose. */
-  const moveRefused = useCallback((code: string, about: NodeKind | null) => setState({ kind: 'editRefused', code, about }), []);
+  const moveRefused = useCallback(
+    (code: string, about: NodeKind | null, held?: { line: HeldLine; change: HeldChange }) => setState({ kind: 'editRefused', code, about, held }),
+    [],
+  );
   /**
    * Sets the identifier, name or statement of the node `id`, of kind `about`.
    * Answers what the core made of it: a refusal is also said in the status.
@@ -2530,6 +2567,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     challenge,
     defeatChoice,
     setDefeated,
+    clearDeclaration,
     acpChoices,
     multiplicityChoices,
     setMultiplicity,
@@ -2799,7 +2837,7 @@ export function useDetails(core: Core | null, selected: string | null, diagram: 
     // A node by its id; else one edge, whose relationship the core describes.
     const edge = diagram.diagram.nodes.some((node) => node.id === selected) ? null : findEdge(diagram.diagram, selected);
     const read: Promise<Details | null> = edge
-      ? core.relationship(edge.relationship).then((relationship) => relationship && { type: 'relationship', relationship, edge })
+      ? core.relationship(edge.relationship).then((relationship) => relationship && { type: 'relationship', relationship, edge, revision: diagram.revision })
       : core.element(selected).then((element) => element && { type: 'element', element, revision: diagram.revision });
     read.then(
       (next) => {

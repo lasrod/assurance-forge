@@ -239,7 +239,7 @@ fn af_gsn_014_each_line_from_an_away_goal_is_an_error_repaired_by_removing_it() 
     assert!(
         matches!(
             repairs(&document, &view, &developed[0]).as_slice(),
-            [Repair::RemoveLine { relationship, from, to, refusal: None }]
+            [Repair::RemoveLine { relationship, from, to, refusal: None, .. }]
                 if relationship == "under" && from == "away" && to == "below"
         ),
         "{:?}",

@@ -505,6 +505,22 @@ tests = [
 ]
 
 [[capability]]
+id = "AF-ENG-109"
+title = "A line's declaration, named and cleared"
+description = "A line declared assumed, axiomatic or needing support shows its declaration, and its description, in Element Properties, and nowhere on the diagram. A removal, move, connection, add or repair refused for what a line declares names that line and its declaration, and Clear declaration sets it back to asserted, after a confirmation, in one undo step, so the change can then be made. An agent reads a line's declaration, is told which line refused its proposal, and proposes clearing it."
+status = "available"
+milestone = 2
+tests = [
+  "crates/af-gsn/tests/line_declaration.rs::each_change_of_premises_refused_for_what_a_line_holds_names_the_line",
+  "crates/af-gsn/tests/line_declaration.rs::w89_a_declaration_is_cleared_in_one_batch_and_reads_back_strictly",
+  "crates/af-gsn/tests/line_declaration.rs::w89_what_is_not_cleared_is_refused_and_left_as_it_was",
+  "crates/af-api/tests/core.rs::a_refused_change_names_the_declared_line_and_its_properties_clear_it",
+  "crates/af-api/tests/agent.rs::an_agent_reads_a_lines_declaration_is_told_which_line_refuses_and_proposes_clearing_it",
+  "ui/e2e/line-declaration.spec.ts::a refused removal names the declared line, whose properties clear the declaration",
+]
+docs = ["docs/standards/sacm-gsn-mapping.md#a-lines-declaration-shown-named-and-cleared"]
+
+[[capability]]
 id = "AF-PLAT-107"
 title = "Recovery copy"
 description = "While changes are not saved, a copy of the case is kept, and after a crash opening the file offers it back as one change that undo takes back."

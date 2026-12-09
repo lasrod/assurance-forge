@@ -573,6 +573,13 @@ export interface Core {
    * has changed since. One undo step.
    */
   setDefeated(at: string, line: LineEnds | null, defeated: boolean, revision: number): Promise<EditResult>;
+  /**
+   * Sets the declaration of the relationship `relationship`, a line's,
+   * back to asserted (W89, #940), from the properties of `revision`:
+   * refused (AF-EDIT-009) when the document has changed since. One undo
+   * step. Its details' `clearRefusal` says whether it can be.
+   */
+  clearDeclaration(relationship: string, revision: number): Promise<EditResult>;
   /** The assurance claim points the line `line` of `relationship` may take, and the identifier the next one takes; null when nothing is open. */
   acpChoices(relationship: string, line: LineEnds): Promise<AcpChoices | null>;
   /**

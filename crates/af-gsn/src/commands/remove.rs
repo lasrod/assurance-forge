@@ -615,7 +615,11 @@ fn keeps_its_meaning(
     {
         return Err(Refusal::PremiseLineChallenged);
     }
-    if !referrers.is_empty() || !relationship.meta_claims().is_empty() || !plain(relationship) {
+    if !referrers.is_empty() || !relationship.meta_claims().is_empty() {
+        return Err(Refusal::Entangled);
+    }
+    if !plain(relationship) {
+        super::declaration::note(relationship, false);
         return Err(Refusal::Entangled);
     }
     Ok(())

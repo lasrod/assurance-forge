@@ -4180,3 +4180,71 @@ fn the_proposal_open_says_which_relationships_keep_a_description_as_the_agent_is
     let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
     assert!(proposing.described.is_empty());
 }
+
+#[test]
+fn an_agent_reads_a_lines_declaration_is_told_which_line_refuses_and_proposes_clearing_it() {
+    // #940: G4's line to G5 and G6 (I2) is declared assumed. element says
+    // so of the line; a removal of G6 is refused naming I2 and what it
+    // holds; clearDeclaration, then the removal, is proposed.
+    let mut core = opened_on("removal-described.sacm.xmi");
+    let state = state(&mut core);
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G4".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    let declared: Vec<Option<&str>> = element
+        .below
+        .iter()
+        .map(|line| line.declaration.as_deref())
+        .collect();
+    assert_eq!(declared, [Some("assumed"), Some("assumed")]);
+    let Answer::Element(element) = answer(
+        &mut core,
+        Request::Element(af_agent::ElementRequest {
+            id: "G1".to_owned(),
+        }),
+    ) else {
+        panic!("element");
+    };
+    assert!(element.below.iter().all(|line| line.declaration.is_none()));
+
+    let remove = serde_json::json!([{ "command": "remove", "element": "G6" }]);
+    let refused = propose(&mut core, remove, true, &state)
+        .err()
+        .unwrap_or_else(|| panic!("proposed"));
+    assert_eq!(refused.code, "AF-REVIEW-028");
+    assert_eq!(refused.arguments, ["1", "AF-EDIT-015", "I2", "assumed"]);
+
+    let cleared = serde_json::json!([
+        { "command": "clearDeclaration", "relationship": "I2" },
+        { "command": "remove", "element": "G6" },
+    ]);
+    let Ok(Answer::Proposed(proposed)) = propose(&mut core, cleared, true, &state) else {
+        panic!("proposed");
+    };
+    assert_eq!(proposed.changed, ["I2"], "{proposed:?}");
+    assert_eq!(proposed.removed, ["G6"], "{proposed:?}");
+
+    // Filed, its change names the line as a refusal does: its relationship,
+    // the node its lines leave and its premises.
+    let clear = serde_json::json!([{ "command": "clearDeclaration", "relationship": "I2" }]);
+    let Ok(Answer::Proposed(_)) = propose(&mut core, clear, false, &state) else {
+        panic!("filed");
+    };
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    let change = &review
+        .proposals
+        .last()
+        .unwrap_or_else(|| panic!("a proposal"))
+        .changes[0];
+    let named: Vec<&str> = change
+        .elements
+        .iter()
+        .map(|element| element.id.as_str())
+        .collect();
+    assert_eq!(named, ["I2", "G4", "G5", "G6"], "{change:?}");
+}

@@ -1991,6 +1991,7 @@ fn a_cycle_offers_its_lines_and_one_removed_breaks_it() {
                 from,
                 to,
                 refusal: None,
+                ..
             } => Some((relationship.clone(), from.clone(), to.clone())),
             _ => None,
         })
@@ -4525,4 +4526,78 @@ fn an_add_under_a_strategy_and_a_repair_say_which_relationship_keeps_a_descripti
             described: vec!["G3".to_owned()],
         }]
     );
+}
+
+#[test]
+fn a_refused_change_names_the_declared_line_and_its_properties_clear_it() {
+    // #940: G6 is one premise of I2, which G4 is declared to assume. Its
+    // removal and its move are refused for that line, which they name; the
+    // line's properties show its declaration, which is cleared in one
+    // undo step, and the removal is then made.
+    use af_api::contract::{Declaration, HeldLine, LineHolding};
+    let mut core = core("en");
+    core.open(&testdata("sacm/removal-described.sacm.xmi"));
+    let named = Some(HeldLine {
+        relationship: "I2".to_owned(),
+        holding: LineHolding::Assumed,
+        from: "G4".to_owned(),
+        to: vec!["G5".to_owned(), "G6".to_owned()],
+    });
+    let removal = core.removal("G6").unwrap_or_else(|| panic!("open"));
+    assert_eq!(
+        (removal.refusal.as_deref(), removal.held.clone()),
+        (Some("AF-EDIT-015"), named.clone())
+    );
+    let moving = core.move_targets("G6").unwrap_or_else(|| panic!("open"));
+    let g1 = moving
+        .nodes
+        .iter()
+        .find(|target| target.id == "G1")
+        .unwrap_or_else(|| panic!("G1"));
+    assert_eq!(g1.held, named);
+    assert_eq!(moving.canvas_held, named);
+    // A place refused for anything else names no line.
+    assert!(
+        moving
+            .nodes
+            .iter()
+            .filter(|target| target.refusal.as_deref() != Some("AF-EDIT-015"))
+            .all(|target| target.held.is_none())
+    );
+
+    let line = core.relationship("I2").unwrap_or_else(|| panic!("I2"));
+    assert_eq!(line.declaration, Some(Declaration::Assumed));
+    assert_eq!(
+        (line.replaced, line.clear_refusal, line.description),
+        (None, None, None)
+    );
+    // I1 is described, and asserted.
+    let described = core.relationship("I1").unwrap_or_else(|| panic!("I1"));
+    assert_eq!(described.declaration, Some(Declaration::Asserted));
+    assert_eq!(
+        described.description.as_deref(),
+        Some("Hardware and software faults together are all the faults.")
+    );
+
+    let at = core.revision();
+    assert!(matches!(
+        core.clear_declaration("I2", at + 1),
+        EditResult::Refused { ref code } if code == "AF-EDIT-009"
+    ));
+    assert!(matches!(
+        core.clear_declaration("I2", at),
+        EditResult::Applied { .. }
+    ));
+    let cleared = core.relationship("I2").unwrap_or_else(|| panic!("I2"));
+    assert_eq!(cleared.declaration, Some(Declaration::Asserted));
+    assert!(matches!(
+        core.clear_declaration("I2", at + 1),
+        EditResult::Unchanged
+    ));
+    let removal = core.removal("G6").unwrap_or_else(|| panic!("open"));
+    assert_eq!((removal.refusal, removal.held), (None, None));
+    // One undo step puts the declaration back.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    let undone = core.relationship("I2").unwrap_or_else(|| panic!("I2"));
+    assert_eq!(undone.declaration, Some(Declaration::Assumed));
 }

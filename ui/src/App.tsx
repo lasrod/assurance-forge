@@ -17,11 +17,11 @@ import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
 import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
 import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
-import { behindSelection, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
+import { behindSelection, declarationWords, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
 import { ModuleDialog, freshModuleName, type ModuleAsk } from './ModuleDialog';
@@ -423,6 +423,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
           { identifier: state.identifier },
         ),
       };
+    case 'declarationCleared':
+      return { text: t('declarationCleared', { line: heldLineName(state, t), declaration: declarationWords(state.declaration, t) }) };
     case 'defeatSet':
       if (state.line)
         return { text: t(state.defeated ? 'markedLineDefeated' : 'clearedLineDefeat', { from: state.line.from, to: state.line.to }) };
@@ -502,7 +504,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('redone') };
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
-      const reason = state.code.startsWith('AF-REVIEW-') ? reviewRefusal(state.code, [], t) : refusalText(state.code, state.about, t, state.citedBy && citerNames(state.citedBy, t));
+      // #940: refused for what a line holds, the line and its declaration by name.
+      const reason = state.code.startsWith('AF-REVIEW-')
+        ? reviewRefusal(state.code, [], t)
+        : state.held
+          ? heldText(state.held.line, state.held.change, t)
+          : refusalText(state.code, state.about, t, state.citedBy && citerNames(state.citedBy, t));
       return { text: t('editRefused', { reason }), tone: 'error' };
     }
     case 'saved':
@@ -1604,7 +1611,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { addModule: addModuleWith, addModuleInside: addModuleInsideWith, renameModule: renameModuleWith, removeModule: removeModuleWith, removePattern: removePatternWith } = doc;
   const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
-  const { defeatChoice, setDefeated: setDefeatedWith } = doc;
+  const { defeatChoice, setDefeated: setDefeatedWith, clearDeclaration: clearDeclarationWith } = doc;
   /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
   const setUndeveloped = useCallback(
     async (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract = false): Promise<MarkOutcome> => {
@@ -1832,7 +1839,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (refusal !== null) {
         // The kind a leaf's refusal names is the place's, not the node's moved.
         const kind = to ? (diagram?.diagram.nodes.find((node) => node.id === to)?.kind ?? null) : null;
-        moveRefused(refusal, kind);
+        // #940: refused for what a line holds, the line by name.
+        const line = to === null ? current.targets.canvasHeld : (place?.held ?? null);
+        const identifier = outline.find((row) => row.id === current.targets.id)?.identifier ?? current.targets.id;
+        moveRefused(refusal, kind, line ? { line, change: { kind: current.connect ? 'connect' : 'move', identifier } } : undefined);
         return;
       }
       const toIdentifier = to ? (outline.find((row) => row.id === to)?.identifier ?? to) : null;
@@ -3772,6 +3782,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onOpenModule={(pkg) => focusWhenShown(pkg, showPackage(pkg))}
                       terms={selectedTerms}
                       evidence={selectedEvidence}
+                      onClearDeclaration={(relationship, revision, line, anchor) =>
+                        void clearDeclarationWith(relationship, revision, line, anchor, followEdit)
+                      }
                       guidelines={{
                         catalogue: guidelines,
                         onOpen: openGuideline,
@@ -4140,6 +4153,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onAction={(id) => chooseMenu(String(id))}
           >
             {addMenu && addItems(addMenu.choices, t).map((item) => <MenuItem key={item.kind} id={item.kind}>{item.label}</MenuItem>)}
+            {/* #940: a Goal a declared line refuses, offered unavailable with why. */}
+            {addMenu &&
+              !moving &&
+              heldAddItems(addMenu.choices, t).map((item) => (
+                <MenuItem key={`held-${item.kind}`} id={`held-${item.kind}`} unavailable reason={item.reason}>
+                  {item.label}
+                </MenuItem>
+              ))}
             {(addMenu?.parent || addMenu?.awayParent) &&
               !moving &&
               awayItems(addMenu.away?.kinds ?? [], t).map((item) => (

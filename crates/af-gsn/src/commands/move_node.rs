@@ -43,6 +43,10 @@ pub struct MoveTarget {
     /// keep their description, written for the sources they had (W25,
     /// #937): said, so it is not kept unseen. Empty when refused.
     pub described: Vec<String>,
+    /// With [`Refusal::Entangled`], the line it is refused for and what it
+    /// holds, when that is a declaration or another thing W25 keeps from
+    /// other premises (#940).
+    pub held: Option<super::HeldLine>,
 }
 
 /// Where a node may be moved.
@@ -57,6 +61,9 @@ pub struct MoveTargets {
     /// moved to the top level, and keep their description (W25, #937), as
     /// a place's `described`. Empty when refused.
     pub canvas_described: Vec<String>,
+    /// With [`Refusal::Entangled`] for the top level, the line it is
+    /// refused for, as a place's `held` (#940).
+    pub canvas_held: Option<super::HeldLine>,
     /// Every node of the view, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a challenger, every line of the view, in its order (W32); empty
@@ -94,43 +101,48 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
     // worked out for it too, so a line W25 would not change, or a place W20
     // could not hold, is refused here and not only once the move is made.
     let answer = |target: Target<'_>| {
-        mover
-            .onto(document, &index, &under, &strategies, target)
-            .and_then(|develops| {
-                mover
-                    .steps(document, view, &strategies, target, develops)
-                    .and_then(|(steps, premises)| {
-                        names.unnamed(deleted(&steps))?;
-                        Ok((develops, super::described(document, &premises)))
-                    })
-            })
+        super::held_by(|| {
+            mover
+                .onto(document, &index, &under, &strategies, target)
+                .and_then(|develops| {
+                    mover
+                        .steps(document, view, &strategies, target, develops)
+                        .and_then(|(steps, premises)| {
+                            names.unnamed(deleted(&steps))?;
+                            Ok((develops, super::described(document, &premises)))
+                        })
+                })
+        })
     };
     let nodes = view
         .nodes
         .iter()
         .map(|node| match answer(Target::Node(&node.id)) {
-            Ok((develops, described)) => MoveTarget {
+            (Ok((develops, described)), _) => MoveTarget {
                 node: node.id.clone(),
                 refusal: None,
                 develops,
                 described,
+                held: None,
             },
-            Err(refusal) => MoveTarget {
+            (Err(refusal), held) => MoveTarget {
                 node: node.id.clone(),
                 refusal: Some(refusal),
                 develops: false,
                 described: Vec::new(),
+                held,
             },
         })
         .collect();
-    let (canvas, canvas_described) = match answer(Target::Canvas) {
-        Ok((_, described)) => (None, described),
-        Err(refusal) => (Some(refusal), Vec::new()),
+    let (canvas, canvas_described, canvas_held) = match answer(Target::Canvas) {
+        (Ok((_, described)), _) => (None, described, None),
+        (Err(refusal), held) => (Some(refusal), Vec::new(), held),
     };
     Ok(MoveTargets {
         canvas,
         canvas_ball: ball_going(document, view, id),
         canvas_described,
+        canvas_held,
         nodes,
         lines: Vec::new(),
     })

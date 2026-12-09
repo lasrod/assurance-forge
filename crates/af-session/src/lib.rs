@@ -412,6 +412,10 @@ pub enum Command {
         line: Option<(String, String)>,
         defeated: bool,
     },
+    /// Set the declaration of the relationship `relationship`, a line's,
+    /// back to `asserted` (W89, #940): not one declared `defeated` (DF8)
+    /// or `asCited`.
+    ClearDeclaration { relationship: String },
     /// Add an assurance claim point of `kind` to the line from `from` to
     /// `to` of `relationship`; a confidence argument's package is named
     /// `packageName`.
@@ -636,6 +640,9 @@ impl Command {
             | Command::FoldStrategy { element }
             | Command::AddChoice { element }
             | Command::RemoveChoice { element }
+            | Command::ClearDeclaration {
+                relationship: element,
+            }
             | Command::SetTermText { element, .. }
             | Command::RemoveTerm { element }
             | Command::SetCategoryName { element, .. }
@@ -1103,6 +1110,9 @@ impl Session {
             Command::FoldStrategy { element } => Some(gsn(self.fold_strategy(&view, element))?),
             Command::AddChoice { element } => Some(gsn(self.add_choice(&view, element))?.1),
             Command::RemoveChoice { element } => Some(gsn(self.remove_choice(&view, element))?),
+            Command::ClearDeclaration { relationship } => {
+                gsn(self.clear_declaration(&view, relationship))?
+            }
             Command::AddTerm {
                 package,
                 new_package_name,
@@ -1882,6 +1892,29 @@ impl Session {
             at: id.to_owned(),
             line,
             defeated,
+        };
+        Ok(Some(self.made(before, command, &mutation)?))
+    }
+
+    /// Sets the declaration of the relationship `relationship` back to
+    /// `asserted` (W89). `None` when it was that already.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::clear_declaration`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn clear_declaration(
+        &mut self,
+        view: &View,
+        relationship: &str,
+    ) -> Result<Option<ChangeRecord>, AddError> {
+        let before = self.document.clone();
+        let set = commands::clear_declaration(&mut self.document, view, relationship)?;
+        let TextSet::Changed(mutation) = set else {
+            return Ok(None);
+        };
+        let command = Command::ClearDeclaration {
+            relationship: relationship.to_owned(),
         };
         Ok(Some(self.made(before, command, &mutation)?))
     }

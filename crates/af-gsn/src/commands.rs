@@ -43,6 +43,9 @@
 //! to-be-supported-by-contract mark (W70).
 //! [`defeat_change`] and [`set_defeated`] mark a node or a line defeated and
 //! clear the defeat (W87, W88; DF1, DF2, DF5, DF6 of the challenges plan).
+//! [`declaration_change`] and [`clear_declaration`] set a line's
+//! declaration back to `asserted` (W89, #940); [`held_by`] names the line
+//! a change of premises was refused for (AF-EDIT-015).
 //! [`set_pattern_text`] sets a topic of a pattern's description (W77), and
 //! [`set_text`] with [`TextField::Participant`] an element's participant
 //! text (W78): only in a pattern file ([`description_refusal`], AF-EDIT-090).
@@ -83,6 +86,7 @@ mod choice;
 mod connect;
 mod contract;
 mod contract_module;
+mod declaration;
 mod defeat;
 mod fold;
 mod free_id;
@@ -121,6 +125,9 @@ pub use choice::{ChoicePlan, add_choice, choice_addable, choice_removable, remov
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use contract_module::{Participant, add_contract_module, contract_participants};
+pub use declaration::{
+    HeldLine, Holding, clear_declaration, declaration_change, held_by, line_declaration, watched,
+};
 pub(crate) use defeat::challenged_targets;
 pub use defeat::{defeat_change, set_defeated};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
@@ -583,6 +590,10 @@ pub enum Refusal {
     /// challenged: a challenge of "A and B support C" is not one of "B
     /// supports C" (W18, #929).
     PremiseLineChallenged,
+    /// AF-EDIT-121: the line is declared `asCited`, or is a citation: its
+    /// declaration is the cited relationship's, and is not cleared here
+    /// (W89, #940).
+    DeclarationCited,
 }
 
 impl Refusal {
@@ -701,6 +712,7 @@ impl Refusal {
             Refusal::NotChallenged => "AF-EDIT-118",
             Refusal::DefeatUnrecorded => "AF-EDIT-119",
             Refusal::PremiseLineChallenged => "AF-EDIT-120",
+            Refusal::DeclarationCited => "AF-EDIT-121",
         }
     }
 }
@@ -717,6 +729,9 @@ pub struct Choice {
     /// description, written for the premises it had (W3, W25, #944): said,
     /// as a move's `described`. Empty when refused.
     pub described: Vec<String>,
+    /// With [`Refusal::Entangled`], the line it is refused for, as a
+    /// move's (#940).
+    pub held: Option<HeldLine>,
 }
 
 /// What an add made.
@@ -1055,10 +1070,11 @@ pub fn choices_in(
     ElementKind::ALL
         .iter()
         .map(|&kind| {
-            let plan = plan(document, view, target, kind, home);
+            let (plan, held) = held_by(|| plan(document, view, target, kind, home));
             Choice {
                 kind,
                 refusal: plan.as_ref().err().copied(),
+                held,
                 develops: plan.as_ref().is_ok_and(|plan| plan.develops),
                 described: plan
                     .map(|plan| plan.described(document))
@@ -1536,6 +1552,7 @@ pub(crate) fn changeable(document: &Document, id: &ElementId) -> Result<(), Refu
     unclaimed(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     if !plain(element) {
+        declaration::note(element, false);
         return Err(Refusal::Entangled);
     }
     Ok(())
@@ -1565,6 +1582,7 @@ pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Re
     unclaimed(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     if element.children().next().is_some() {
+        declaration::note(element, true);
         return Err(Refusal::Entangled);
     }
     Ok(())
@@ -1578,6 +1596,7 @@ pub(crate) fn deletable(document: &Document, id: &ElementId) -> Result<(), Refus
     retargetable(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
     if !plain(element) {
+        declaration::note(element, false);
         return Err(Refusal::Entangled);
     }
     Ok(())

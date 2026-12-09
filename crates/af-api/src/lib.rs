@@ -1074,11 +1074,12 @@ impl Core {
         let copy_view = copy_view(open.session.document(), id, &self.language);
         let view = copy_view.as_ref().unwrap_or(&open.view);
         let edge = view.edges.iter().find(|edge| edge.relationship == id)?;
-        let element = open
-            .session
-            .document()
+        let document = open.session.document();
+        let element = document
             .elements()
             .find(|element| element.id().as_str() == id)?;
+        // #940: shown in its properties, where it is cleared (W89).
+        let declared = commands::line_declaration(document, id);
         let end = |id: &str| {
             let node = view.nodes.iter().find(|node| node.id == id);
             RelationshipEnd {
@@ -1107,6 +1108,24 @@ impl Core {
             sources,
             reasoning: element.reasoning().map(|reasoning| end(reasoning.as_str())),
             codes: codes(view, id),
+            declaration: declared.and_then(|(declared, _)| convert::declaration(declared)),
+            replaced: declared
+                .and_then(|(_, replaced)| replaced)
+                .and_then(convert::declaration),
+            is_abstract: element.is_abstract(),
+            cited: element.is_citation(),
+            description: element
+                .descriptions()
+                .next()
+                .and_then(|description| description.content())
+                .and_then(|content| {
+                    af_terms::text::in_language(document, content.values(), &self.language)
+                })
+                .map(str::to_owned),
+            // Cleared on the case's view: a line of a pattern's copy is not.
+            clear_refusal: commands::declaration_change(document, &open.view, id)
+                .err()
+                .map(|refusal| refusal.code().to_owned()),
         })
     }
 
@@ -1301,6 +1320,8 @@ impl Core {
                 develops: choice.develops,
                 // A Goal under a Strategy joins its inference (#944).
                 described: names.of(document, &open.view, &choice.described),
+                // #940: the line a declaration refuses it for.
+                held: convert::held_line(document, &open.view, choice.held),
             })
         })
         .collect();
@@ -1396,6 +1417,25 @@ impl Core {
         }
     }
 
+    /// Sets the declaration of the relationship `relationship`, a line's,
+    /// back to `asserted` (W89, #940), as asked at `revision`: asked at
+    /// another, it is refused (AF-EDIT-009). `Unchanged` when it was that
+    /// already. Its properties say whether it can be (`clearRefusal`).
+    pub fn clear_declaration(&mut self, relationship: &str, revision: u32) -> EditResult {
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN);
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE);
+        }
+        match open.session.clear_declaration(&open.view, relationship) {
+            Ok(Some(record)) => self.changed(&record, None),
+            Ok(None) => EditResult::Unchanged,
+            Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
+            Err(commands::AddError::Edit(error)) => not_made(&error),
+        }
+    }
+
     /// Which challengers, a Goal and a Solution, may challenge `at`: the node
     /// with that SACM id, or with `line` the line from one node to another of
     /// the relationship with that id (W29, W30). `None` when nothing is open.
@@ -1411,6 +1451,7 @@ impl Core {
                         develops: false,
                         // A challenge joins no premise.
                         described: Vec::new(),
+                        held: None,
                     })
                 })
                 .collect();
@@ -1670,7 +1711,9 @@ impl Core {
         let open = self.open.as_ref()?;
         let view = &open.view;
         let document = open.session.document();
-        let removal = commands::removal(document, view, id);
+        // #940: the line a declaration refuses it for.
+        let (removal, held) = commands::held_by(|| commands::removal(document, view, id));
+        let held = convert::held_line(document, view, held);
         // MX16: the modules whose emptied interface goes with it, which
         // then share everything again, by their identifiers (MX5).
         let shared_again: Vec<String> = removal
@@ -1753,6 +1796,7 @@ impl Core {
             publications,
             shared_again,
             described,
+            held,
         })
     }
 
@@ -1932,18 +1976,20 @@ impl Core {
         let code = |refusal: commands::Refusal| refusal.code().to_owned();
         // Every place may name the same relationship: each is named once.
         let mut names = DescribedNames::default();
-        let (refusal, canvas, canvas_ball, canvas_described, nodes, lines) =
+        let (refusal, canvas, canvas_ball, canvas_described, canvas_held, nodes, lines) =
             match commands::move_targets(document, &open.view, id) {
                 Ok(targets) => (
                     None,
                     targets.canvas.map(code),
                     targets.canvas_ball.map(convert::ball_gone),
                     names.of(document, &open.view, &targets.canvas_described),
+                    convert::held_line(document, &open.view, targets.canvas_held),
                     targets
                         .nodes
                         .into_iter()
                         .map(|target| MoveTarget {
                             described: names.of(document, &open.view, &target.described),
+                            held: convert::held_line(document, &open.view, target.held),
                             id: target.node,
                             refusal: target.refusal.map(code),
                             develops: target.develops,
@@ -1965,6 +2011,7 @@ impl Core {
                     None,
                     None,
                     Vec::new(),
+                    None,
                     Vec::new(),
                     Vec::new(),
                 ),
@@ -1976,6 +2023,7 @@ impl Core {
             canvas,
             canvas_ball,
             canvas_described,
+            canvas_held,
             nodes,
             lines,
         })
@@ -2018,6 +2066,11 @@ impl Core {
                                 open.session.document(),
                                 &open.view,
                                 &target.described,
+                            ),
+                            held: convert::held_line(
+                                open.session.document(),
+                                &open.view,
+                                target.held,
                             ),
                             id: target.node,
                             refusal: target.refusal.map(code),
@@ -2135,29 +2188,33 @@ impl Core {
             from,
             to,
         };
-        let (acps, ball, refusal) =
-            match commands::line_removal(open.session.document(), view, line) {
-                Ok(removal) => (
-                    removal
-                        .acps
-                        .iter()
-                        .filter_map(|(relationship, claim)| {
-                            view.acps.iter().find(|acp| {
-                                acp.relationship == *relationship && acp.claim == *claim
-                            })
-                        })
-                        .map(|acp| acp.label.clone())
-                        .collect(),
-                    removal.ball.map(convert::ball_gone),
-                    None,
-                ),
-                Err(refusal) => (Vec::new(), None, Some(refusal.code().to_owned())),
-            };
+        // #940: the line's own declaration, when that refuses it.
+        let (removal, held) =
+            commands::held_by(|| commands::line_removal(open.session.document(), view, line));
+        let held = convert::held_line(open.session.document(), view, held);
+        let (acps, ball, refusal) = match removal {
+            Ok(removal) => (
+                removal
+                    .acps
+                    .iter()
+                    .filter_map(|(relationship, claim)| {
+                        view.acps
+                            .iter()
+                            .find(|acp| acp.relationship == *relationship && acp.claim == *claim)
+                    })
+                    .map(|acp| acp.label.clone())
+                    .collect(),
+                removal.ball.map(convert::ball_gone),
+                None,
+            ),
+            Err(refusal) => (Vec::new(), None, Some(refusal.code().to_owned())),
+        };
         Some(LineRemoval {
             revision: self.revision,
             acps,
             refusal,
             ball,
+            held,
         })
     }
 

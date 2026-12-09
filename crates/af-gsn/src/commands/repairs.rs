@@ -47,6 +47,9 @@ pub enum Repair {
         from: String,
         to: String,
         refusal: Option<Refusal>,
+        /// With [`Refusal::Entangled`], the line it is refused for and what
+        /// it holds (#940).
+        held: Option<super::HeldLine>,
     },
     /// Clear the undeveloped mark of the Goal `element` (W26), or why it
     /// cannot be cleared.
@@ -406,11 +409,13 @@ fn remove_line(
         from,
         to,
     };
+    let (removable, held) = super::held_by(|| line_removable(document, view, line));
     Repair::RemoveLine {
         relationship: relationship.to_owned(),
         from: from.to_owned(),
         to: to.to_owned(),
-        refusal: line_removable(document, view, line).err(),
+        refusal: removable.err(),
+        held,
     }
 }
 

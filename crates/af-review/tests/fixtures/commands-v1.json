@@ -414,5 +414,12 @@
       "G1",
       "G2"
     ]
+  },
+  {
+    "command": "clearDeclaration",
+    "created": [
+      "new44"
+    ],
+    "relationship": "I1"
   }
 ]

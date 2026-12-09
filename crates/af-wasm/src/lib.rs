@@ -347,6 +347,17 @@ impl WasmCore {
         )
     }
 
+    /// Sets the declaration of the relationship `relationship` back to
+    /// `asserted` (W89), as asked at `revision`. `EditResult` as JSON.
+    #[wasm_bindgen(js_name = clearDeclaration)]
+    pub fn clear_declaration(
+        &mut self,
+        relationship: &str,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(&self.core.clear_declaration(relationship, revision))
+    }
+
     /// `AddChoices` as JSON: which challengers may challenge the node `at`,
     /// or, with `from` and `to`, the line between those nodes of the
     /// relationship `at`; `None` when nothing is open.

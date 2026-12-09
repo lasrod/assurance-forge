@@ -6,7 +6,7 @@
 import type {
   AcpChoice,
   AcpGoal,
-  AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, NodeKind, PublicNarrowing, RemovalCiter } from './core/Core';
+  AcpKind, AddChoice, AwayChoice, ElementDetails, ElementKind, HeldLine, LineHolding, NodeKind, PublicNarrowing, RemovalCiter } from './core/Core';
 import { isMessageKey, type MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -42,6 +42,56 @@ export function refusalText(code: string, kind: NodeKind | null, t: T, names?: s
   if (code === 'AF-EDIT-068' && names) return t('citedByAwayNamed', { names });
   if (code === 'AF-EDIT-072' && names) return t('publicCitedByAwayNamed', { names });
   return t(code, { kind: kind ? t(KINDS[kind]) : '' });
+}
+
+/** The change a line refuses (AF-EDIT-015, #940): what `heldText` says would change it. */
+export type HeldChange = { kind: 'remove' | 'move' | 'connect'; identifier: string } | { kind: 'add' | 'removeLine' };
+
+const HOLDINGS: Record<LineHolding, MessageKey> = {
+  assumed: 'heldAssumed',
+  axiomatic: 'heldAxiomatic',
+  needsSupport: 'heldNeedsSupport',
+  asCited: 'heldAsCited',
+  abstract: 'heldAbstract',
+  cited: 'heldCited',
+  described: 'heldDescribed',
+};
+
+/** What a line holds, in the few words an unavailable menu item gives. */
+const HELD_REASONS: Record<LineHolding, MessageKey> = {
+  assumed: 'menuReasonHeldAssumed',
+  axiomatic: 'menuReasonHeldAxiomatic',
+  needsSupport: 'menuReasonHeldNeedsSupport',
+  asCited: 'menuReasonHeldAsCited',
+  abstract: 'menuReasonHeldAbstract',
+  cited: 'menuReasonHeldCited',
+  described: 'menuReasonHeldDescribed',
+};
+
+/** `items` as a list in words: "G5 and G6", "G5, G6 and G7". */
+function listed(items: readonly string[], t: T): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(t('heldList'))}${t('heldListLast')}${items[items.length - 1]}`;
+}
+
+/** A line by its ends, as the refusal names it: "G4's line to G5 and G6". */
+export function heldLineName(held: Pick<HeldLine, 'from' | 'to'>, t: T): string {
+  return t('heldLine', { from: held.from, to: listed(held.to, t) });
+}
+
+/**
+ * Why `change` is refused for the line `held` (AF-EDIT-015, #940): the line,
+ * what it holds and what the change would do to it; for a declaration that
+ * can be cleared, where. In place of the code's general words.
+ */
+export function heldText(held: HeldLine, change: HeldChange, t: T): string {
+  const changed =
+    'identifier' in change
+      ? t(change.kind === 'remove' ? 'heldChangeRemove' : change.kind === 'move' ? 'heldChangeMove' : 'heldChangeConnect', { identifier: change.identifier })
+      : t(change.kind === 'add' ? 'heldChangeAdd' : 'heldChangeRemoveLine');
+  const said = t(HOLDINGS[held.holding], { line: heldLineName(held, t), change: changed, from: held.from });
+  const clearable = held.holding === 'assumed' || held.holding === 'axiomatic' || held.holding === 'needsSupport';
+  return clearable ? `${said}${t('sentenceJoin')}${t('heldClear')}` : said;
 }
 
 /**
@@ -192,6 +242,20 @@ export function awayItems(choices: readonly AwayChoice[], t: T): AddItem[] {
   return choices
     .filter((choice) => choice.refusal === null || choice.contextRefusal === null)
     .map((choice) => ({ kind: choice.kind, label: t('addAwayKind', { kind: t(KINDS[choice.kind]) }) }));
+}
+
+/**
+ * The kinds refused for what a line holds (AF-EDIT-015, #940): a Goal under
+ * a Strategy whose line is declared. Offered unavailable, with why in a few
+ * words (UT4, UT5), where any other refused kind is left out: the user may
+ * clear the declaration.
+ */
+export function heldAddItems(choices: readonly AddChoice[], t: T): (AddItem & { reason: string })[] {
+  return choices.flatMap((choice) =>
+    choice.refusal !== null && choice.held
+      ? [{ kind: choice.kind, label: t('addKind', { kind: t(KINDS[choice.kind]) }), reason: t(HELD_REASONS[choice.held.holding]) }]
+      : [],
+  );
 }
 
 /** The menu's items for `choices`: the kinds that can be added, in the core's order. */

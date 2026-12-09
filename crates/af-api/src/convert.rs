@@ -556,6 +556,74 @@ pub(crate) fn problem(
     }
 }
 
+/// The line a change was refused for, `held`, as the contract names it
+/// (#940): by the identifier of the node its lines leave, its Strategy or
+/// its target, and of those they go to, as the diagram draws them.
+pub(crate) fn held_line(
+    document: &sacm::model::Document,
+    view: &af_gsn::view::View,
+    held: Option<af_gsn::commands::HeldLine>,
+) -> Option<crate::contract::HeldLine> {
+    use crate::contract::LineHolding;
+    use af_gsn::commands::Holding;
+    let held = held?;
+    let element = document.get(held.relationship.as_str())?;
+    let identifier = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(af_gsn::view::Node::shown_identifier)
+    };
+    let from = element
+        .reasoning()
+        .and_then(|reasoning| identifier(reasoning.as_str()))
+        .or_else(|| {
+            element
+                .target()
+                .and_then(|target| identifier(target.as_str()))
+        })?;
+    let mut to: Vec<String> = Vec::new();
+    for source in element.sources() {
+        if let Some(name) = identifier(source.as_str())
+            && !to.contains(&name)
+        {
+            to.push(name);
+        }
+    }
+    Some(crate::contract::HeldLine {
+        relationship: held.relationship.as_str().to_owned(),
+        holding: match held.holding {
+            Holding::Assumed => LineHolding::Assumed,
+            Holding::Axiomatic => LineHolding::Axiomatic,
+            Holding::NeedsSupport => LineHolding::NeedsSupport,
+            Holding::AsCited => LineHolding::AsCited,
+            Holding::Abstract => LineHolding::Abstract,
+            Holding::Cited => LineHolding::Cited,
+            Holding::Described => LineHolding::Described,
+        },
+        from,
+        to,
+    })
+}
+
+/// A relationship's declaration, as the contract names it.
+/// `None` for a literal a later libSACM adds, which is not named.
+pub(crate) fn declaration(
+    declaration: sacm::model::AssertionDeclaration,
+) -> Option<crate::contract::Declaration> {
+    use crate::contract::Declaration;
+    use sacm::model::AssertionDeclaration;
+    Some(match declaration {
+        AssertionDeclaration::Asserted => Declaration::Asserted,
+        AssertionDeclaration::NeedsSupport => Declaration::NeedsSupport,
+        AssertionDeclaration::Assumed => Declaration::Assumed,
+        AssertionDeclaration::Axiomatic => Declaration::Axiomatic,
+        AssertionDeclaration::Defeated => Declaration::Defeated,
+        AssertionDeclaration::AsCited => Declaration::AsCited,
+        _ => return None,
+    })
+}
+
 /// A repair of a GSN problem, as the contract offers it.
 pub(crate) fn repair(
     repair: af_gsn::commands::Repair,
@@ -582,11 +650,13 @@ pub(crate) fn repair(
             from,
             to,
             refusal,
+            held,
         } => crate::contract::ProblemRepair::RemoveLine {
             relationship,
             from,
             to,
             refusal: code(refusal),
+            held: held_line(document, view, held),
         },
         Repair::Renumber {
             nodes,
@@ -931,6 +1001,32 @@ pub(crate) fn proposal(
                 elements: match &step.command {
                     Command::Add { parent, .. } => parent.iter().cloned().map(element).collect(),
                     Command::UsePattern { goal, .. } => goal.iter().cloned().map(element).collect(),
+                    // A line by its relationship, then the node its lines
+                    // leave (its Strategy, or else its conclusion) and its
+                    // premises, as a refusal names it, from the first of
+                    // the documents that holds it (#940).
+                    Command::ClearDeclaration { relationship } => {
+                        let ends = documents
+                            .iter()
+                            .find_map(|document| {
+                                let line = document.get(relationship)?;
+                                let from = line.reasoning().or(line.target())?;
+                                Some(
+                                    std::iter::once(from.as_str().to_owned())
+                                        .chain(
+                                            line.sources()
+                                                .iter()
+                                                .map(|source| source.as_str().to_owned()),
+                                        )
+                                        .collect::<Vec<_>>(),
+                                )
+                            })
+                            .unwrap_or_default();
+                        std::iter::once(relationship.clone())
+                            .chain(ends)
+                            .map(element)
+                            .collect()
+                    }
                     command => command.ids().into_iter().map(element).collect(),
                 },
                 created: step.created.clone(),

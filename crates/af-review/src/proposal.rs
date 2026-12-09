@@ -44,7 +44,9 @@ pub const PROPOSING: &str = "AF-REVIEW-018";
 /// the rules' code if they gave one (DL9); for AF-EDIT-068, then the ids
 /// of the away elements that cite what the removal would delete (W63), and
 /// for AF-EDIT-072 those that cite the interface citations clearing a
-/// public mark would remove (W67).
+/// public mark would remove (W67); for AF-EDIT-015 refused for what a line
+/// holds, the relationship's id and what it holds, such as `assumed`
+/// (#940).
 pub const COMMAND_REFUSED: &str = "AF-REVIEW-028";
 /// A command of a proposal filed whole names an element neither in the
 /// case nor given by an earlier command's `created`: its place from 1, and
@@ -627,8 +629,21 @@ impl Review {
                 ));
             }
             let command = step.command.with_ids(&ids);
-            let record = session.run(&command, language).map_err(|error| {
+            // #940: the line a change of premises is refused for.
+            let (run, held) = af_gsn::commands::watched(|| session.run(&command, language));
+            let record = run.map_err(|error| {
                 let mut refusal = refused(index, Some(error));
+                // #940: refused for what a line holds, a declaration among
+                // them, it names that relationship and what it holds.
+                if refusal.arguments.get(1).map(String::as_str)
+                    == Some(af_gsn::commands::Refusal::Entangled.code())
+                    && let Some(held) = held
+                {
+                    refusal
+                        .arguments
+                        .push(held.relationship.as_str().to_owned());
+                    refusal.arguments.push(held.holding.as_str().to_owned());
+                }
                 // W63 (MX13): a removal refused for the away elements that
                 // cite what it would delete names them, after the code.
                 if let af_session::Command::Remove { element } = &command {
