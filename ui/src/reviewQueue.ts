@@ -1,23 +1,28 @@
 // The Review tab's one list (FI9, PP9 as amended): what waits on the user
 // first, a proposal that answers a finding under that finding, and what is
 // done behind Show done. Kind is a filter, not a place. A derived view of the
-// review: nothing here is kept.
+// review: nothing here is kept. Challenges (CR10 of the challenge round) are
+// a filter too, their done grouped by how each ended.
 
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
+import { challengeState, CHALLENGE_STATES, DOUBTS, findingOpen, isChallenge, type ChallengeState } from './challenges';
 import { touching } from './proposalWords';
 import { nodeChecks, type NodeChecked } from './reviewRequest';
 
 /** Which items the list shows. */
-export type ReviewFilter = 'all' | 'proposals' | 'findings' | 'agents' | 'checked';
+export type ReviewFilter = 'all' | 'proposals' | 'findings' | 'challenges' | 'agents' | 'checked';
 
-/** How findings are ordered: by element in the argument's order, or by guideline. */
-export type ReviewOrder = 'node' | 'guideline';
+/** How findings are ordered: by element in the argument's order, by guideline, or by kind of doubt (CR10). */
+export type ReviewOrder = 'node' | 'guideline' | 'doubt';
 
 /** A row of the list: a finding or a proposal, at level 1, or 2 under the finding it answers. */
 export type QueueItem = { kind: 'finding'; finding: ReviewFinding; level: 1 } | { kind: 'proposal'; proposal: ReviewProposal; level: 1 | 2 };
 
-/** A finding waits on the user while open and its node is in the case. */
-export const findingWaits = (finding: ReviewFinding) => finding.status.status === 'open' && finding.state.state !== 'orphaned';
+/**
+ * A finding waits on the user while open and its node is in the case: a
+ * challenge recorded whose counter goal is gone is open again (CR7).
+ */
+export const findingWaits = (finding: ReviewFinding) => findingOpen(finding) && finding.state.state !== 'orphaned';
 
 /**
  * Whether an agent's word that a finding still applies (MF18) is shown: on an
@@ -50,22 +55,37 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   const filed = new Map(review.findings.map((finding, index) => [finding.id, index]));
   const onNode = only === null ? null : new Set(touching(review.proposals, review.findings, only).map((proposal) => proposal.id));
   const findingShown = (finding: ReviewFinding) =>
-    (showDone || findingWaits(finding)) && (filter !== 'agents' || finding.client !== null) && (only === null || finding.node.id === only);
+    (showDone || findingWaits(finding)) &&
+    (filter !== 'agents' || finding.client !== null) &&
+    (filter !== 'challenges' || isChallenge(finding)) &&
+    (only === null || finding.node.id === only);
   const proposalShown = (proposal: ReviewProposal) =>
     (showDone || proposalWaits(proposal)) &&
     (filter !== 'agents' || proposal.client !== null) &&
     (onNode === null || onNode.has(proposal.id) || touchesDecided(proposal, only, review.findings));
-  const key = (finding: ReviewFinding): [number | string, number] =>
-    order === 'node' ? [place.get(finding.node.id) ?? Number.MAX_SAFE_INTEGER, filed.get(finding.id) ?? 0] : [finding.guidelines[0] ?? '', filed.get(finding.id) ?? 0];
+  const at = (finding: ReviewFinding) => place.get(finding.node.id) ?? Number.MAX_SAFE_INTEGER;
+  // By kind of doubt, in the order the kinds are offered, a finding with none last; then by element.
+  const doubtRank = (finding: ReviewFinding) => (finding.doubt ? DOUBTS.indexOf(finding.doubt) : DOUBTS.length);
+  const key = (finding: ReviewFinding): Array<number | string> =>
+    order === 'node'
+      ? [at(finding), filed.get(finding.id) ?? 0]
+      : order === 'doubt'
+        ? [doubtRank(finding), at(finding), filed.get(finding.id) ?? 0]
+        : [finding.guidelines[0] ?? '', filed.get(finding.id) ?? 0];
   const sorted = (findings: ReviewFinding[]) =>
     [...findings].sort((a, b) => {
-      const [x, i] = key(a);
-      const [y, j] = key(b);
-      if (x !== y) return typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true });
-      return i - j;
+      const x = key(a);
+      const y = key(b);
+      for (let index = 0; index < x.length; index += 1) {
+        const [p, q] = [x[index]!, y[index]!];
+        if (p === q) continue;
+        return typeof p === 'number' && typeof q === 'number' ? p - q : String(p).localeCompare(String(q), 'en', { numeric: true });
+      }
+      return 0;
     });
   const findings = filter === 'proposals' ? [] : sorted(review.findings.filter(findingShown));
-  const proposals = filter === 'findings' ? [] : review.proposals.filter(proposalShown);
+  // A kind of finding asked for lists findings alone.
+  const proposals = filter === 'findings' || filter === 'challenges' ? [] : review.proposals.filter(proposalShown);
   // Flat when one kind is asked for; nested under its finding otherwise.
   const nest = filter === 'all' || filter === 'agents';
   // A proposal is under the finding it answers when both wait or both are
@@ -102,7 +122,32 @@ function touchesDecided(proposal: ReviewProposal, node: string | null, findings:
 /** How many of each kind wait on the user, for the filters' labels: on the node `only` alone when given, as the list shows them. */
 export function waitingCounts(review: Review | null, only: string | null = null): Record<Exclude<ReviewFilter, 'checked'>, number> {
   const count = (filter: ReviewFilter) => queue(review, { filter, showDone: false, order: 'node', nodeOrder: [], only }).length;
-  return { all: count('all'), findings: count('findings'), proposals: count('proposals'), agents: count('agents') };
+  return { all: count('all'), findings: count('findings'), challenges: count('challenges'), proposals: count('proposals'), agents: count('agents') };
+}
+
+/** A group of the Challenges filter with Show done (CR10): where its challenges stand, and its rows. */
+export interface ChallengeGroup {
+  /** Where they stand; `gone` for those open whose element is no longer in the case (FI4). */
+  state: ChallengeState | 'gone';
+  rows: QueueItem[];
+}
+
+/**
+ * The Challenges filter's rows with Show done, grouped by where each stands
+ * (CR10): open, fixed, refuted and recorded, each listed with its count even
+ * when none; those open whose element is gone, and withdrawn, only when
+ * one is. In the list's order within each.
+ */
+export function challengeGroups(rows: readonly QueueItem[]): ChallengeGroup[] {
+  const groups: ChallengeGroup[] = [...CHALLENGE_STATES, 'gone' as const].map((state) => ({ state, rows: [] }));
+  for (const row of rows) {
+    if (row.kind !== 'finding') continue;
+    // Open with its element gone, it waits on no one (FI4): a group of its own.
+    const ended = challengeState(row.finding);
+    const state = ended === 'open' && row.finding.state.state === 'orphaned' ? 'gone' : ended;
+    groups.find((group) => group.state === state)?.rows.push(row);
+  }
+  return groups.filter((group) => (group.state !== 'withdrawn' && group.state !== 'gone') || group.rows.length > 0);
 }
 
 /** How many items Show done would add. */
@@ -135,7 +180,7 @@ export interface Coverage {
 
 /** Whether what counts towards a node's check holds a mark, or an open finding, made before the node last changed. */
 export function changedSince(node: Pick<NodeChecked, 'marks' | 'findings'>): boolean {
-  return node.marks.some((mark) => mark.state.state === 'stale') || node.findings.some((finding) => finding.status.status === 'open' && finding.state.state === 'stale');
+  return node.marks.some((mark) => mark.state.state === 'stale') || node.findings.some((finding) => findingOpen(finding) && finding.state.state === 'stale');
 }
 
 /**
@@ -154,7 +199,7 @@ export function coverage(
   const findings = review?.findings.filter((finding) => inCase.has(finding.node.id) && finding.state.state !== 'orphaned') ?? [];
   const nodes = new Map([...nodeChecks(review, passesOf).entries()].filter(([node]) => inCase.has(node)));
   const checks = [...nodes.values()].map((node) => node.check);
-  const withFindings = new Set(findings.filter((finding) => finding.status.status === 'open').map((finding) => finding.node.id));
+  const withFindings = new Set(findings.filter(findingOpen).map((finding) => finding.node.id));
   return {
     elements: nodeOrder.length,
     checked: loading && checks.includes('unknown') ? null : checks.filter((check) => check === 'checked').length,

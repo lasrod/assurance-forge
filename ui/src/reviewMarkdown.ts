@@ -9,6 +9,13 @@ import type { MessageKey } from './i18n/messages';
 import { proposalWords, type TermName } from './proposalWords';
 import { stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from './agentNames';
+import { findingOpen } from './challenges';
+
+const DOUBT_TAGS: Record<NonNullable<ReviewFinding['doubt']>, MessageKey> = {
+  rebutting: 'doubtRebuttingTag',
+  undercutting: 'doubtUndercuttingTag',
+  undermining: 'doubtUnderminingTag',
+};
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -99,7 +106,20 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   const finding = (each: ReviewFinding) => {
     const said = stillAppliesShown(each) ? each.stillApplies : null;
-    const status = each.status.status === 'open' ? t('mdOpen') : each.status.status === 'withdrawn' ? t('mdWithdrawn') : t('mdResolved');
+    // A challenge says its kind of doubt and how it ended, open again once its counter goal is gone (CR7).
+    const ended = each.status.status === 'resolved' ? each.status.outcome : undefined;
+    const status = [
+      each.recordedGone
+        ? t('challengeOpenAgainTag')
+        : findingOpen(each)
+          ? t('mdOpen')
+          : each.status.status === 'withdrawn'
+            ? t('mdWithdrawn')
+            : ended
+              ? t(ended === 'fixed' ? 'challengeFixedTag' : ended === 'refuted' ? 'challengeRefutedTag' : 'challengeRecordedTag')
+              : t('mdResolved'),
+      ...(each.doubt ? [t(DOUBT_TAGS[each.doubt])] : []),
+    ].join(', ');
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
     // Tagged as the Review tab's list tags it.
     const again = said ? `, ${t('mdCitedAgain')}` : '';

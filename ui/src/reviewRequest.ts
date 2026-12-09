@@ -5,7 +5,8 @@
 // hands it to the shell; an agent reads it with `review_request` when the
 // user asks it to in its chat. Assurance Forge calls no AI itself (RA1).
 
-import type { OutlineRow, Review, ReviewAsk, ReviewScope } from './core/Core';
+import { findingOpen, isChallenge } from './challenges';
+import type { OutlineRow, RequestKind, Review, ReviewAsk, ReviewScope } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -91,9 +92,15 @@ export interface RequestProgress {
   filed: boolean;
   /** When the latest of those was filed; null with none. */
   lastFiled: number | null;
+  /**
+   * For a challenge request (CR10 of the challenge round): the challenges
+   * open on its nodes, whenever filed, which wait on the user; 0 for a
+   * review request.
+   */
+  open: number;
 }
 
-type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'> & Partial<Pick<Review, 'requests'>>;
+type Progressed = Pick<Review, 'findings' | 'marks' | 'requestNodes'> & Partial<Pick<Review, 'requests' | 'challenged'>>;
 
 /** Where a node's check stands: every pass filed, some, or its passes not known yet. */
 export type NodeCheck = 'checked' | 'being' | 'unknown';
@@ -149,7 +156,9 @@ export function nodeChecks(
 ): Map<string, NodeChecked> {
   // When each node was last asked for.
   const since = new Map<string, number>();
-  const notCancelled = (review?.requests ?? []).filter((request) => request.status.status !== 'withdrawn');
+  // A challenge request asks for a challenge, not a review: it starts no
+  // node's review again (CR3 of the challenge round).
+  const notCancelled = (review?.requests ?? []).filter((request) => request.status.status !== 'withdrawn' && request.kind !== 'challenge');
   for (const request of [...notCancelled, ...asked]) {
     for (const node of request.nodes) since.set(node, Math.max(since.get(node) ?? request.at, request.at));
   }
@@ -196,7 +205,8 @@ export function nodeChecks(
  * was made. The passes come from the core with the review (`requestNodes`):
  * until it has said them, a node is not counted.
  */
-export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Progressed | null): RequestProgress {
+export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Progressed | null, kind: RequestKind = 'review'): RequestProgress {
+  if (kind === 'challenge') return challengeProgress(ask, review);
   // Only a node with a profile is reviewed.
   const passes = new Map((review?.requestNodes ?? []).filter((node) => node.profile !== null).map((node) => [node.id, node]));
   let findings = 0;
@@ -225,6 +235,48 @@ export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Pr
     findings,
     filed: lastFiled !== null,
     lastFiled,
+    open: 0,
+  };
+}
+
+/**
+ * How far the challenge request `ask` has come (CR6, CR10 of the challenge
+ * round): of its nodes that can be challenged (a profile with SU.1, as the
+ * core says with `requestNodes[].challenged`), those challenged, by a
+ * challenge filed or cited since or marked as challenged with nothing
+ * found; what was filed on them since; and the challenges open on them.
+ * A node is challenged or not: none is being checked.
+ */
+function challengeProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Progressed | null): RequestProgress {
+  const said = new Map((review?.requestNodes ?? []).filter((node) => node.challenged !== undefined).map((node) => [node.id, node.challenged === true]));
+  const nodes = ask.nodes.filter((node) => said.has(node));
+  const of = new Set(nodes);
+  let findings = 0;
+  let lastFiled: number | null = null;
+  const filed = (node: string, at: number) => {
+    if (at < ask.at || !of.has(node)) return;
+    lastFiled = Math.max(lastFiled ?? at, at);
+  };
+  for (const mark of review?.challenged ?? []) filed(mark.node.id, mark.at);
+  let open = 0;
+  for (const finding of review?.findings ?? []) {
+    if (!isChallenge(finding) || !of.has(finding.node.id)) continue;
+    if (findingOpen(finding) && finding.state.state !== 'orphaned') open += 1;
+    if (finding.status.status === 'withdrawn') continue;
+    if (finding.filedAt >= ask.at) findings += 1;
+    filed(finding.node.id, finding.filedAt);
+    if (finding.stillApplies) filed(finding.node.id, finding.stillApplies.at);
+  }
+  const checked = new Set(nodes.filter((node) => said.get(node) === true));
+  return {
+    nodes,
+    checked,
+    being: new Set(),
+    done: nodes.length > 0 && checked.size === nodes.length,
+    findings,
+    filed: lastFiled !== null,
+    lastFiled,
+    open,
   };
 }
 

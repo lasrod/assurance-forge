@@ -3304,7 +3304,8 @@ pub struct ReviewRequestNode {
     /// For a challenge request (CR6 of the challenge round): whether the
     /// node is checked, marked as challenged with nothing found or
     /// challenged by a finding filed since the request; absent for a
-    /// review request, whose nodes are checked by their passes.
+    /// review request, whose nodes are checked by their passes, and for a
+    /// node whose profile has no SU.1, which is not challenged.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub challenged: Option<bool>,

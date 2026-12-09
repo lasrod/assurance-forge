@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
 import { checkedByNode, coverage, doneCount, queue, waitingCounts, type QueueOptions } from './reviewQueue';
+import { challengeGroups } from './reviewQueue';
 import { requestProgress } from './reviewRequest';
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
@@ -126,12 +127,12 @@ describe('counts', () => {
       [finding('F1', 'G1'), finding('F2', 'G1', { client: 'a', status: { status: 'resolved', at: 0, by: null, note: null } })],
       [proposal('P1', { client: 'a' }), proposal('P2', { status: { status: 'rejected', at: 0, by: null, note: null } })],
     );
-    expect(waitingCounts(shown)).toEqual({ all: 2, findings: 1, proposals: 1, agents: 1 });
+    expect(waitingCounts(shown)).toEqual({ all: 2, findings: 1, challenges: 0, proposals: 1, agents: 1 });
     expect(doneCount(shown)).toBe(2);
-    expect(waitingCounts(null)).toEqual({ all: 0, findings: 0, proposals: 0, agents: 0 });
+    expect(waitingCounts(null)).toEqual({ all: 0, findings: 0, challenges: 0, proposals: 0, agents: 0 });
     // On one element, as the list shows it.
-    expect(waitingCounts(shown, 'G9')).toEqual({ all: 0, findings: 0, proposals: 0, agents: 0 });
-    expect(waitingCounts(shown, 'G1')).toEqual({ all: 1, findings: 1, proposals: 0, agents: 0 });
+    expect(waitingCounts(shown, 'G9')).toEqual({ all: 0, findings: 0, challenges: 0, proposals: 0, agents: 0 });
+    expect(waitingCounts(shown, 'G1')).toEqual({ all: 1, findings: 1, challenges: 0, proposals: 0, agents: 0 });
   });
 });
 
@@ -147,12 +148,68 @@ describe('a finding its agent withdrew (#997)', () => {
       ],
       [],
     );
-    expect(waitingCounts(shown)).toEqual({ all: 1, findings: 1, proposals: 0, agents: 0 });
+    expect(waitingCounts(shown)).toEqual({ all: 1, findings: 1, challenges: 0, proposals: 0, agents: 0 });
     expect(doneCount(shown)).toBe(3);
     const ids = (showDone: boolean) =>
       queue(shown, { filter: 'all', showDone, order: 'node', nodeOrder: ['G1'], only: null }).map((row) => (row.kind === 'finding' ? row.finding.id : row.proposal.id));
     expect(ids(false)).toEqual(['F2']);
     expect(ids(true)).toEqual(['F2', 'F3', 'F1', 'F4']);
+  });
+});
+
+describe('challenges (CR4, CR7, CR10 of the challenge round)', () => {
+  const resolved = (outcome: 'fixed' | 'refuted' | 'recorded', more = {}) => ({ status: { status: 'resolved', at: 0, by: null, note: null, outcome, ...more } }) as Partial<ReviewFinding>;
+  const shown = review(
+    [
+      finding('F1', 'G1', { doubt: 'undermining', client: 'a' }),
+      finding('F2', 'G2', { doubt: 'rebutting' }),
+      finding('F3', 'G1'),
+      finding('F4', 'G2', { doubt: 'undercutting', ...resolved('fixed') }),
+      finding('F5', 'G3', { doubt: 'rebutting', ...resolved('refuted', { note: 'Covered by T7.' }) }),
+      finding('F6', 'G3', { doubt: 'undermining', ...resolved('recorded', { counterGoal: 'CG1' }) }),
+      // Recorded, its counter goal gone since: open again.
+      finding('F7', 'G1', { doubt: 'rebutting', ...resolved('recorded', { counterGoal: 'CG2' }), recordedGone: true }),
+    ],
+    [proposal('P1'), proposal('P2', { answers: 'F2' })],
+  );
+  const options: QueueOptions = { ...all, filter: 'challenges' };
+  const ids = (items: ReturnType<typeof queue>) => items.map((item) => (item.kind === 'finding' ? item.finding.id : item.proposal.id));
+
+  it('lists only challenges, no proposal, and counts those open: one recorded whose counter goal is gone among them', () => {
+    expect(ids(queue(shown, options))).toEqual(['F1', 'F7', 'F2']);
+    expect(waitingCounts(shown)).toMatchObject({ challenges: 3, findings: 4 });
+    // Open again, it waits under Findings as well.
+    expect(ids(queue(shown, { ...all, filter: 'findings' }))).toEqual(['F1', 'F3', 'F7', 'F2']);
+  });
+
+  it('orders by kind of doubt, those without one last', () => {
+    expect(ids(queue(shown, { ...options, order: 'doubt' }))).toEqual(['F7', 'F2', 'F1']);
+    expect(ids(queue(shown, { ...all, filter: 'findings', order: 'doubt' }))).toEqual(['F7', 'F2', 'F1', 'F3']);
+  });
+
+  it('groups what Show done lists by how each ended, each always shown but Withdrawn and Element gone', () => {
+    const grouped = challengeGroups(queue(shown, { ...options, showDone: true }));
+    expect(grouped.map((group) => [group.state, ids(group.rows)])).toEqual([
+      ['open', ['F1', 'F7', 'F2']],
+      ['fixed', ['F4']],
+      ['refuted', ['F5']],
+      ['recorded', ['F6']],
+    ]);
+    const more = review(
+      [
+        finding('F1', 'G1', { doubt: 'rebutting', status: { status: 'withdrawn', at: 1 } }),
+        finding('F2', 'G9', { doubt: 'rebutting', state: { state: 'orphaned' } }),
+      ],
+      [],
+    );
+    expect(challengeGroups(queue(more, { ...options, showDone: true })).map((group) => [group.state, ids(group.rows)])).toEqual([
+      ['open', []],
+      ['fixed', []],
+      ['refuted', []],
+      ['recorded', []],
+      ['withdrawn', ['F1']],
+      ['gone', ['F2']],
+    ]);
   });
 });
 

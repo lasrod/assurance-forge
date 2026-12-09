@@ -743,6 +743,16 @@ impl Desktop {
         })
     }
 
+    /// The findings exported from the open case beside it,
+    /// `<case>.findings.<extension>` (CR9 of the challenge round); `None`
+    /// for a case with no path.
+    pub fn findings_beside(&self, extension: &str) -> Option<PathBuf> {
+        self.file.as_ref().map(|file| {
+            file.path
+                .with_file_name(findings_name(&file_name(&file.path), extension))
+        })
+    }
+
     /// Saves the review as a report to `path`, whole or not at all (RR7),
     /// at `saved_at` (milliseconds since 1970), as it was at `review_revision`
     /// with the case at `revision` when the page asked: a review that has
@@ -1563,6 +1573,17 @@ pub fn review_name(case: &str, extension: &str) -> String {
     af_review::report::name_beside(case, extension)
 }
 
+/// The findings exported from the case named `case` (CR9 of the challenge
+/// round): its name without its SACM extension, then `.findings.` and
+/// `extension`, as the page names them (`ui/src/reviewFile.ts`).
+pub fn findings_name(case: &str, extension: &str) -> String {
+    let beside = review_name(case, extension);
+    let stem = beside
+        .strip_suffix(&format!(".review.{extension}"))
+        .unwrap_or(&beside);
+    format!("{stem}.findings.{extension}")
+}
+
 /// File ▸ Save of the document at `revision`: to the file it was read from
 /// or last saved to; Save As… when there is none (S6). `name` is the file
 /// name the page shows, which the save dialog then starts with.
@@ -1696,6 +1717,38 @@ fn open_review_beside(at: f64, state: Shared<'_>) -> Result<Option<ReviewOpened>
         return Ok(None);
     };
     desktop.open_review_from(&path, at).map(Some)
+}
+
+/// Export Findings… (CR9 of the challenge round): `text`, which the page
+/// made of what the Review tab lists, to a file the user names, beside the
+/// case by default, whole or not at all: Markdown with `format` `md`, CSV
+/// with `csv`; any other is an error of the call, before any dialog.
+#[tauri::command]
+async fn save_findings(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    text: String,
+    format: String,
+    state: Shared<'_>,
+) -> Result<SaveResult, String> {
+    let (kind, extension) = match format.as_str() {
+        "md" => ("Markdown", "md"),
+        "csv" => ("CSV", "csv"),
+        other => return Err(format!("no format {other}: md or csv")),
+    };
+    let start = lock(&state)?.findings_beside(extension);
+    let name = format!("findings.{extension}");
+    let Some(path) = choose_path(&app, &window, start, &name, (kind, &[extension])) else {
+        return Ok(SaveResult::Cancelled);
+    };
+    if write_whole(&path, text.as_bytes()).is_err() {
+        return Ok(save_refused(NOT_WRITABLE));
+    }
+    Ok(SaveResult::Saved {
+        revision: 0,
+        name: file_name(&path),
+        relinked: None,
+    })
 }
 
 /// File ▸ Export Review as Markdown…: `text`, which the page made, to a
@@ -2573,6 +2626,70 @@ fn ask_review(
 }
 
 #[tauri::command]
+fn ask_challenge(
+    scope: af_api::contract::ReviewScope,
+    nodes: Vec<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .ask_challenge(scope, nodes, by.as_deref(), at))
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn file_challenge(
+    node: String,
+    guidelines: Vec<String>,
+    problem: String,
+    repair: Option<String>,
+    doubt: af_api::contract::Doubt,
+    reviewer: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.file_challenge(
+        &node,
+        &guidelines,
+        &problem,
+        repair.as_deref(),
+        doubt,
+        reviewer.as_deref(),
+        at,
+    ))
+}
+
+#[tauri::command]
+fn resolve_challenge(
+    id: String,
+    ending: af_api::contract::ChallengeEnding,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .resolve_challenge(&id, ending, by.as_deref(), note.as_deref(), at))
+}
+
+#[tauri::command]
+fn record_challenge(
+    id: String,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::RecordResult, String> {
+    Ok(lock(&state)?
+        .core
+        .record_challenge(&id, by.as_deref(), note.as_deref(), at, revision))
+}
+
+#[tauri::command]
 fn withdraw_review_request(
     id: String,
     at: f64,
@@ -3263,6 +3380,10 @@ pub fn run(args: Args) -> i32 {
             mark_nothing_found,
             remove_mark,
             ask_review,
+            ask_challenge,
+            file_challenge,
+            resolve_challenge,
+            record_challenge,
             withdraw_review_request,
             dismiss_review_request,
             start_proposal,
@@ -3313,6 +3434,7 @@ pub fn run(args: Args) -> i32 {
             review_beside,
             open_review_beside,
             save_review_markdown,
+            save_findings,
             export_svg,
             export_page,
             connect_targets,

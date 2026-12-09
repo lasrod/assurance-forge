@@ -700,6 +700,84 @@ impl WasmCore {
         json(&self.core.ask_review(scope, nodes, by.as_deref(), at))
     }
 
+    /// Asks the user's own agent to challenge `nodes` (CR3 of the challenge
+    /// round), as `askReview` asks for a review. `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = askChallenge)]
+    pub fn ask_challenge(
+        &mut self,
+        scope: &str,
+        nodes: Vec<String>,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let scope = word(scope)?;
+        json(&self.core.ask_challenge(scope, nodes, by.as_deref(), at))
+    }
+
+    /// Files a challenge on `node`: a finding with its kind of doubt,
+    /// `rebutting`, `undercutting` or `undermining` (CR4). `ReviewResult`
+    /// as JSON.
+    #[wasm_bindgen(js_name = fileChallenge)]
+    #[allow(clippy::too_many_arguments)]
+    pub fn file_challenge(
+        &mut self,
+        node: &str,
+        guidelines: Vec<String>,
+        problem: &str,
+        repair: Option<String>,
+        doubt: &str,
+        reviewer: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let doubt = word(doubt)?;
+        json(&self.core.file_challenge(
+            node,
+            &guidelines,
+            problem,
+            repair.as_deref(),
+            doubt,
+            reviewer.as_deref(),
+            at,
+        ))
+    }
+
+    /// Resolves the challenge `id` as `fixed` or `refuted` (CR7).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = resolveChallenge)]
+    pub fn resolve_challenge(
+        &mut self,
+        id: &str,
+        ending: &str,
+        by: Option<String>,
+        note: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let ending = word(ending)?;
+        json(
+            &self
+                .core
+                .resolve_challenge(id, ending, by.as_deref(), note.as_deref(), at),
+        )
+    }
+
+    /// Records the challenge `id` in the case as a counter goal, one undo
+    /// step (CR7), from the case of `revision`. `RecordResult` as JSON.
+    #[wasm_bindgen(js_name = recordChallenge)]
+    pub fn record_challenge(
+        &mut self,
+        id: &str,
+        by: Option<String>,
+        note: Option<String>,
+        at: f64,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .record_challenge(id, by.as_deref(), note.as_deref(), at, revision),
+        )
+    }
+
     /// Withdraws the active review request `id` (DL16). `ReviewResult` as
     /// JSON.
     #[wasm_bindgen(js_name = withdrawReviewRequest)]
@@ -1649,4 +1727,11 @@ impl WasmCore {
             identifier_line_height,
         });
     }
+}
+
+/// One of the contract's words, such as a scope or a kind of doubt, read as
+/// its type.
+fn word<T: serde::de::DeserializeOwned>(word: &str) -> Result<T, JsError> {
+    serde_json::from_value(serde_json::Value::String(word.to_owned()))
+        .map_err(|error| JsError::new(&error.to_string()))
 }

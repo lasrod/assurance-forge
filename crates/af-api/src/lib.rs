@@ -4387,8 +4387,17 @@ impl Core {
                                     .or_insert_with(|| af_sccg::profile_of(catalogue, role))
                             });
                             contract::ReviewRequestNode {
-                                challenged: (request.kind == af_review::RequestKind::Challenge)
-                                    .then(|| open.review.challenge_checked(request, id)),
+                                // Only a node whose profile has SU.1 is
+                                // challenged (CR5, CR6): any other is not
+                                // counted in a challenge request.
+                                challenged: (request.kind == af_review::RequestKind::Challenge
+                                    && profile.is_some_and(|profile| {
+                                        profile
+                                            .guideline_ids
+                                            .iter()
+                                            .any(|id| id == af_review::CHALLENGE_GUIDELINE)
+                                    }))
+                                .then(|| open.review.challenge_checked(request, id)),
                                 id: id.clone(),
                                 profile: profile.map(|profile| profile.id.clone()),
                                 passes: profile

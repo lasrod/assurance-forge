@@ -232,6 +232,8 @@ type Said =
   | { kind: 'saveRefused'; code: string; document?: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
+  | { kind: 'findingsExported'; name: string; downloaded: boolean }
+  | { kind: 'findingsExportRefused'; code: string }
   | { kind: 'reviewSaveRefused'; code: string }
   /** The diagram exported as SVG (X1 of the diagram export plan), as the interactive page (X3) or as the website kit (X5), `as` says: the file's name. */
   | { kind: 'svgExported'; name: string; downloaded: boolean; as: 'picture' | 'page' | 'kit' }
@@ -260,6 +262,10 @@ type Said =
   | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
   /** A review request recorded for the user's own agent (DL16). */
   | { kind: 'reviewAsked'; id: string }
+  /** A challenge request recorded (CR3 of the challenge round). */
+  | { kind: 'challengeAsked'; id: string }
+  /** A challenge recorded in the case as the counter goal `identifier` (CR7), one undo step. */
+  | { kind: 'challengeRecorded'; finding: string; identifier: string }
   /** The web page's pairing code copied, for the user's agent (WL11). */
   | { kind: 'pairingCopied' }
   | { kind: 'setupCopied'; client: string; copied: boolean }
@@ -269,10 +275,11 @@ type Said =
   | { kind: 'requestCopied'; copied: boolean }
   /** Agents (MCP) turned on from the review request (R10). */
   | { kind: 'agentsTurnedOn' }
+  | { kind: 'agentChallengesNotSet' }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
   /** The review request cancelled in the Review tab (DL16, RP4), with the findings filed for it, kept (RP9). */
-  | { kind: 'reviewCancelled'; id: string; findings: number }
+  | { kind: 'reviewCancelled'; id: string; findings: number; challenge?: boolean }
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
   | { kind: 'reviewRequestRefused'; text: string }
   | { kind: 'recoveryDiscarded' }
@@ -1015,7 +1022,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // recovery restored are not edits Undo takes back alone.
       const undoable = followable || said?.kind === 'proposalAccepted';
       const say = (next: DocumentState) => setState(undoable ? { ...next, made: result.revision } : next);
-      if (said) say(said);
+      // A challenge recorded names the counter goal it made, read with it.
+      if (said?.kind === 'challengeRecorded') say({ ...said, identifier: details?.identifier ?? said.identifier });
+      else if (said) say(said);
       else if (what === 'proposal') {
         if (result.result === 'shown' && result.proposal) say({ kind: 'proposalShown', id: result.proposal });
       } else if (what === 'add') {
@@ -1336,6 +1345,38 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // The view keeps what is challenged in place: the node, or the line's upper end.
       void edit((on) => on.challenge(at, line, kind, revision), 'challenge', line ? line.from : at, about, onShown),
     [edit],
+  );
+  /**
+   * Records the challenge `id` in the case (CR7 of the challenge round): a
+   * counter goal on its node `at`, one undo step, from the case of `revision`,
+   * by `by` with an optional note. Shown as an edit is, the status naming
+   * the counter goal. Answers the refusal, its code and arguments, or null.
+   */
+  const recordChallenge = useCallback(
+    async (id: string, at: string | null, by: string | null, note: string | null, revision: number, onShown: EditShown): Promise<{ code: string; arguments: string[] } | null> => {
+      let refused: { code: string; arguments: string[] } | null = null;
+      const outcome = await edit(
+        async (on) => {
+          const result = await on.recordChallenge(id, by, note, Date.now(), await followingEdits(revision));
+          if (result.result === 'refused') {
+            // Said where it was asked, in the Review tab: nothing changed.
+            refused = { code: result.code, arguments: result.arguments };
+            return { result: 'unchanged' };
+          }
+          return { result: 'applied', revision: result.revision, element: result.counterGoal, created: result.created, changed: result.changed, deleted: result.deleted };
+        },
+        // The view keeps the challenged node in place, as Add Counter Goal does.
+        'challenge',
+        at,
+        null,
+        onShown,
+        { kind: 'challengeRecorded', finding: id, identifier: '' },
+      );
+      if (outcome === 'refused' && refused === null) refused = { code: REVIEW_NOT_ANSWERED, arguments: [] };
+      if (outcome === 'applied') setReviewStale(true);
+      return refused;
+    },
+    [edit, followingEdits],
   );
   /**
    * What removing the node `id` would delete, with the revision it is of;
@@ -2242,6 +2283,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [fileName],
   );
+  /** Export Findings… (CR9 of the challenge round): `text`, made of what the Review tab lists, saved or downloaded. */
+  const saveFindings = useCallback(
+    async (text: string, format: 'md' | 'csv'): Promise<void> => {
+      const on = coreRef.current;
+      if (!on || fileName === null) return;
+      let result: SaveResult;
+      try {
+        result = await on.saveFindings(fileName, text, format);
+      } catch {
+        result = { result: 'refused', code: 'AF-SAVE-007' };
+      }
+      if (result.result === 'cancelled') return;
+      if (result.result === 'refused') setState({ kind: 'findingsExportRefused', code: result.code });
+      else setState({ kind: 'findingsExported', name: result.name, downloaded: on.saveReviewAs === null });
+    },
+    [fileName],
+  );
   /** An export the core makes, saved or downloaded by `make`, said in the status bar as what it is (`as`). */
   const exported = useCallback(
     async (make: (on: Core, file: string) => Promise<SaveResult>, as: 'picture' | 'page' | 'kit' = 'picture'): Promise<void> => {
@@ -2612,6 +2670,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     moveChallenge,
     challengeChoices,
     challenge,
+    recordChallenge,
     defeatChoice,
     setDefeated,
     clearDeclaration,
@@ -2690,6 +2749,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     save,
     saveReview,
     saveReviewMarkdown,
+    saveFindings,
     exportSvg,
     exportPage,
     openReview,

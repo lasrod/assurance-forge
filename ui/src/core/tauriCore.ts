@@ -50,6 +50,7 @@ import type {
   Rebasing,
   Review,
   ReviewResult,
+  RecordResult,
   TermUses,
   SaveResult,
   PatternFormResult,
@@ -158,6 +159,11 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     markNothingFound: (node, pass, by, at) => invoke<ReviewResult>('mark_nothing_found', { node, pass, by, at }),
     removeMark: (node, pass) => invoke<ReviewResult>('remove_mark', { node, pass }),
     askReview: (scope, nodes, by, at) => invoke<ReviewResult>('ask_review', { scope, nodes, by, at }),
+    askChallenge: (scope, nodes, by, at) => invoke<ReviewResult>('ask_challenge', { scope, nodes, by, at }),
+    fileChallenge: (node, guidelines, problem, repair, doubt, reviewer, at) =>
+      invoke<ReviewResult>('file_challenge', { node, guidelines, problem, repair, doubt, reviewer, at }),
+    resolveChallenge: (id, ending, by, note, at) => invoke<ReviewResult>('resolve_challenge', { id, ending, by, note, at }),
+    recordChallenge: (id, by, note, at, revision) => invoke<RecordResult>('record_challenge', { id, by, note, at, revision }),
     withdrawReviewRequest: (id, at) => invoke<ReviewResult>('withdraw_review_request', { id, at }),
     dismissReviewRequest: (id, at) => invoke<ReviewResult>('dismiss_review_request', { id, at }),
     startProposal: (answers, by, at) => invoke<EditResult>('start_proposal', { answers, by, at }),
@@ -274,6 +280,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       open: (at) => invoke<ReviewOpened | null>('open_review_beside', { at }),
     },
     saveReviewMarkdown: (_caseName, text) => invoke<SaveResult>('save_review_markdown', { text }),
+    saveFindings: (_caseName, text, format) => invoke<SaveResult>('save_findings', { text, format }),
     exportSvg: (request) => invoke<SaveResult>('export_svg', { request }),
     exportPage: (request) => invoke<SaveResult>('export_page', { request }),
     // The shell holds the window's close while changes are not saved

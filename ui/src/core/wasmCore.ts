@@ -6,7 +6,7 @@
 
 import { fakeAgents } from './fakeAgents';
 import { createWebAgents, type AgentReplied, type WebAgents } from './webAgents';
-import { reviewName } from '../reviewFile';
+import { findingsName, reviewName } from '../reviewFile';
 import { OPEN_CANCELLED, type AgentsLink, type Core, type OpenPhase, type OpenPhaseHeard, type OpenResult, type SaveResult } from './Core';
 import { createWebRecent } from './webRecent';
 import { createWebPatterns } from './webPatterns';
@@ -57,6 +57,10 @@ const FORWARDED: Record<Forwarded, true> = {
   markNothingFound: true,
   removeMark: true,
   askReview: true,
+  askChallenge: true,
+  fileChallenge: true,
+  resolveChallenge: true,
+  recordChallenge: true,
   withdrawReviewRequest: true,
   dismissReviewRequest: true,
   startProposal: true,
@@ -287,6 +291,11 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     saveReviewMarkdown: async (caseName, text): Promise<SaveResult> => {
       const name = reviewName(caseName, 'md');
       download(text, name);
+      return { result: 'saved', revision: 0, name };
+    },
+    saveFindings: async (caseName, text, format): Promise<SaveResult> => {
+      const name = findingsName(caseName, format);
+      download(text, name, format === 'csv' ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8');
       return { result: 'saved', revision: 0, name };
     },
     // The core makes the file in the worker; the page downloads it. Nothing

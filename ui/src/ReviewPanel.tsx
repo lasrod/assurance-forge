@@ -6,11 +6,17 @@
 // the tab's bar, beside its id, so that it stays in sight while the detail
 // scrolls (RT9). Choosing a proposal that waits previews it on the diagram;
 // choosing anything else goes back to the case. As the Glossary and
-// Guidelines tabs, one pane at a time in a narrow dock.
+// Guidelines tabs, one pane at a time in a narrow dock. Challenges (CR10 of
+// the challenge round) are a filter, their done grouped by how each ended;
+// a challenge ends fixed, refuted with a reason, or recorded in the case as
+// a counter goal (CR7), and one recorded whose counter goal is gone is open
+// again.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
-import { Button, ChevronDown, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
+import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
+import { Button, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
+import { findingOpen, isChallenge } from './challenges';
+import { DOUBT_LABELS } from './FindingDialog';
 import { firstLine } from './ElementProperties';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
@@ -19,7 +25,22 @@ import { RecordedAs } from './ReviewerDialog';
 import { agentName } from './agentNames';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
-import { changedSince, checkedByNode, coverage, doneCount, findingWaits, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
+import {
+  challengeGroups,
+  changedSince,
+  checkedByNode,
+  coverage,
+  doneCount,
+  findingWaits,
+  proposalWaits,
+  queue,
+  stillAppliesShown,
+  waitingCounts,
+  type ChallengeGroup,
+  type QueueItem,
+  type ReviewFilter,
+  type ReviewOrder,
+} from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -68,6 +89,10 @@ export interface ReviewActions {
   /** Opens the finding in the dialog; answers why it cannot, in words, or null. */
   edit: (finding: ReviewFinding) => string | null;
   resolve: (id: string, note: string) => Promise<string | null>;
+  /** Resolves a challenge as fixed or refuted, a refutation with its reason (CR7). */
+  resolveChallenge: (id: string, ending: ChallengeEnding, note: string) => Promise<string | null>;
+  /** Records a challenge in the case: a counter goal on its node, one undo step (CR7). */
+  recordChallenge: (id: string, note: string) => Promise<string | null>;
   reopen: (id: string) => Promise<string | null>;
   confirm: (id: string) => Promise<string | null>;
   remove: (id: string) => Promise<string | null>;
@@ -80,6 +105,11 @@ export interface ReviewActions {
    */
   propose: ((finding: ReviewFinding | null) => void) | null;
   proposals: ProposalActions;
+  /**
+   * Export Findings… (CR9 of the challenge round): the findings the list
+   * shows, in its order, with what it shows in words, as Markdown or CSV.
+   */
+  exportFindings?: (findings: readonly ReviewFinding[], shown: readonly string[], format: 'md' | 'csv') => void;
 }
 
 /** What the tab is told of the case and the catalogue, to say things in words. */
@@ -92,6 +122,8 @@ export interface ReviewWords {
   statement: (node: string) => string | null;
   /** A term or category's name in the glossary shown, for a change in words. */
   termName: TermName;
+  /** A node as the interface names it ("Goal G7"), or null when the case does not draw it: a counter goal recorded (CR7). */
+  nodeName?: (node: string) => string | null;
 }
 
 /** The first node a proposal names that the diagram draws, by its id: the one selected when the proposal is chosen. */
@@ -122,6 +154,30 @@ export function madeKey(reviewer: string | null, client: string | null): Message
 
 /** A row's key in the list: its kind and id. */
 export const itemKey = (kind: 'finding' | 'proposal', id: string) => `${kind}:${id}`;
+
+/** A kind of doubt in a word, in a row of the list (CR4). */
+export const DOUBT_TAGS: Record<Doubt, MessageKey> = {
+  rebutting: 'doubtRebuttingTag',
+  undercutting: 'doubtUndercuttingTag',
+  undermining: 'doubtUnderminingTag',
+};
+
+/** How a challenge ended, in a word (CR7). */
+export const OUTCOME_TAGS: Record<ChallengeOutcome, MessageKey> = {
+  fixed: 'challengeFixedTag',
+  refuted: 'challengeRefutedTag',
+  recorded: 'challengeRecordedTag',
+};
+
+/** A group of the Challenges filter with Show done, with its count (CR10). */
+const GROUP_HEADINGS: Record<ChallengeGroup['state'], MessageKey> = {
+  open: 'challengeGroupOpen',
+  fixed: 'challengeGroupFixed',
+  refuted: 'challengeGroupRefuted',
+  recorded: 'challengeGroupRecorded',
+  withdrawn: 'challengeGroupWithdrawn',
+  gone: 'challengeGroupGone',
+};
 
 /** Why a finding is stale, in words (FI4). */
 function changeText(change: FindingChange, t: T): string {
@@ -168,8 +224,16 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
 export function findingTag(finding: ReviewFinding, t: T): string | null {
   if (finding.state.state === 'orphaned') return t('reviewOrphanedTag');
   const said = stillAppliesShown(finding);
+  const status = finding.status;
   const parts = [
-    finding.status.status === 'resolved' ? t('reviewResolvedTag') : finding.status.status === 'withdrawn' ? t('reviewWithdrawnTag') : null,
+    // Recorded, its counter goal gone: open again (CR7).
+    finding.recordedGone
+      ? t('challengeOpenAgainTag')
+      : status.status === 'resolved'
+        ? t(status.outcome ? OUTCOME_TAGS[status.outcome] : 'reviewResolvedTag')
+        : status.status === 'withdrawn'
+          ? t('reviewWithdrawnTag')
+          : null,
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
     finding.state.state === 'stale' ? t('reviewStaleTag') : null,
     said ? t('reviewStillAppliesTag') : null,
@@ -229,8 +293,12 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
   return offers;
 }
 
-/** What is asked of the item chosen in place: a finding's note to resolve it, a proposal's why, or whether to remove it. */
-type Asking = 'resolve' | 'why' | 'remove' | null;
+/**
+ * What is asked of the item chosen in place: a finding's note to resolve it,
+ * a challenge's ending and note (CR7), a proposal's why, or whether to
+ * remove it.
+ */
+type Asking = 'resolve' | 'challenge' | 'why' | 'remove' | null;
 
 export function ReviewPanel({
   review,
@@ -315,12 +383,15 @@ export function ReviewPanel({
   // refused: of that item only, so forgotten as another is chosen.
   const [asked, setAsked] = useState<{ key: string | null; asking: Asking; refusal: string | null }>({ key: null, asking: null, refusal: null });
   const [note, setNote] = useState('');
+  // How the challenge chosen ends, while that is asked (CR7).
+  const [ending, setEnding] = useState<ChallengeOutcome>('fixed');
   const asking = asked.key === chosen ? asked.asking : null;
   const refusal = asked.key === chosen ? asked.refusal : null;
   const ask = (what: Asking) => {
     if (what !== null && !acting) return;
     setAsked({ key: chosen, asking: what, refusal: null });
-    if (what === 'resolve') setNote('');
+    if (what === 'resolve' || what === 'challenge') setNote('');
+    if (what === 'challenge') setEnding('fixed');
     // A proposal's why is changed from what it says now (AU8).
     if (what === 'why') setNote(proposals.find((each) => itemKey('proposal', each.id) === chosen)?.why ?? '');
   };
@@ -434,7 +505,7 @@ export function ReviewPanel({
     if (!picked) return;
     if (!findingWaits(picked)) setShowDone(true);
     setSelectedOnly(false);
-    if (filter === 'proposals' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
+    if (filter === 'proposals' || filter === 'checked' || (filter === 'agents' && picked.client === null) || (filter === 'challenges' && !isChallenge(picked))) setFilter('all');
     choose(itemKey('finding', id), false);
     setPane('detail');
   };
@@ -443,7 +514,7 @@ export function ReviewPanel({
     if (!picked) return;
     if (!proposalWaits(picked)) setShowDone(true);
     setSelectedOnly(false);
-    if (filter === 'findings' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
+    if (filter === 'findings' || filter === 'challenges' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
     choose(itemKey('proposal', id), false);
     setPane('detail');
   };
@@ -451,6 +522,32 @@ export function ReviewPanel({
   const fresh = (key: string) => (unseen.has(key) ? t('reviewNewTag') : null);
   const listed = (parts: Array<string | null>) => parts.filter((part): part is string => part !== null).join(' · ');
 
+  /** A row of the list as the list shows it. */
+  const rowItem = (row: QueueItem) =>
+    row.kind === 'finding'
+      ? {
+          value: itemKey('finding', row.finding.id),
+          label: `${row.finding.id} · ${nodeName(row.finding)} — ${firstLine(row.finding.problem)}`,
+          meta: listed([
+            fresh(itemKey('finding', row.finding.id)),
+            row.finding.doubt ? t(DOUBT_TAGS[row.finding.doubt]) : null,
+            row.finding.guidelines.join(', '),
+            row.finding.client ? t('reviewAgentTag', { client: agentName(row.finding.client, t) }) : null,
+            findingTag(row.finding, t),
+          ]),
+        }
+      : {
+          value: itemKey('proposal', row.proposal.id),
+          level: row.level,
+          label: `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`,
+          meta: listed([
+            fresh(itemKey('proposal', row.proposal.id)),
+            proposalTag(row.proposal, open, t, proposalsChecking),
+            row.level === 1 && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
+            row.proposal.by,
+            row.proposal.client ? t('reviewAgentTag', { client: agentName(row.proposal.client, t) }) : null,
+          ]),
+        };
   const items =
     filter === 'checked'
       ? checked.map((each) => {
@@ -467,32 +564,30 @@ export function ReviewPanel({
             ]),
           };
         })
-      : rows.map((row) =>
-          row.kind === 'finding'
-            ? {
-                value: itemKey('finding', row.finding.id),
-                label: `${row.finding.id} · ${nodeName(row.finding)} — ${firstLine(row.finding.problem)}`,
-                meta: listed([
-                  fresh(itemKey('finding', row.finding.id)),
-                  row.finding.guidelines.join(', '),
-                  row.finding.client ? t('reviewAgentTag', { client: agentName(row.finding.client, t) }) : null,
-                  findingTag(row.finding, t),
-                ]),
-              }
-            : {
-                value: itemKey('proposal', row.proposal.id),
-                level: row.level,
-                label: `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`,
-                meta: listed([
-                  fresh(itemKey('proposal', row.proposal.id)),
-                  proposalTag(row.proposal, open, t, proposalsChecking),
-                  row.level === 1 && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
-                  row.proposal.by,
-                  row.proposal.client ? t('reviewAgentTag', { client: agentName(row.proposal.client, t) }) : null,
-                ]),
-              },
-        );
+      : rows.map(rowItem);
+  // With Show done, the Challenges filter groups its rows by how each ended (CR10).
+  const groups = filter === 'challenges' && showDone ? challengeGroups(rows) : null;
   const value = items.some((item) => item.value === chosen) ? chosen : null;
+  // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
+  const listedFindings: ReviewFinding[] =
+    filter === 'checked' ? [] : (groups ? groups.flatMap((group) => group.rows) : rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
+  // The filter as the bar names it, counting the findings written: with Show done, more than wait.
+  const written = listedFindings.length;
+  const filterLabels: Record<ReviewFilter, string> = {
+    all: t('reviewFilterAll', { count: written }),
+    proposals: t('reviewFilterProposals', { count: written }),
+    findings: t('reviewFilterFindings', { count: written }),
+    challenges: t('reviewFilterChallenges', { count: written }),
+    agents: t('reviewFilterAgents', { count: written }),
+    checked: t('reviewFilterChecked', { checked: checkedCount, elements: covered.elements }),
+  };
+  const orderLabels: Record<ReviewOrder, MessageKey> = { node: 'reviewByNode', guideline: 'reviewByGuideline', doubt: 'reviewByDoubt' };
+  const listedWords = [
+    t('findingsShownFilter', { filter: filterLabels[filter] }),
+    t(orderLabels[order]),
+    ...(showDone ? [t('findingsShownDone')] : []),
+    ...(only !== null ? [t('findingsShownOnly', { element: words.nodeName?.(only) ?? only })] : []),
+  ];
   const empty = findings.length === 0 && proposals.length === 0 && (review?.marks.length ?? 0) === 0;
 
   // Checked against the case as it is, and previewed when it still applies (RT4).
@@ -518,9 +613,16 @@ export function ReviewPanel({
     const held = checking || paused;
     return (
       <>
-        {chosenFinding.status.status === 'open' ? (
+        {findingOpen(chosenFinding) ? (
           <>
-            <Button variant="primary" data-testid="review-resolve-start" unavailable={held} reason={pausedReason} onClick={() => !paused && ask('resolve')}>
+            {/* A challenge ends one of three ways, asked in place (CR7). */}
+            <Button
+              variant="primary"
+              data-testid="review-resolve-start"
+              unavailable={held}
+              reason={pausedReason}
+              onClick={() => !paused && ask(isChallenge(chosenFinding) ? 'challenge' : 'resolve')}
+            >
               {t('reviewResolveStart')}
             </Button>
             {!gone && (
@@ -645,6 +747,13 @@ export function ReviewPanel({
       onCancel={() => ask(null)}
       checking={checking}
       onResolve={() => finding && run(() => actions.resolve(finding.id, note))}
+      ending={ending}
+      onEnding={setEnding}
+      challengedNode={finding ? elementName(finding.node, language) : ''}
+      onEnd={() => {
+        if (!finding) return;
+        run(() => (ending === 'recorded' ? actions.recordChallenge(finding.id, note) : actions.resolveChallenge(finding.id, ending, note)));
+      }}
       onWhy={() => proposal && run(() => actions.proposals.setWhy(proposal.id, note))}
       onRemove={() => {
         if (finding) run(() => actions.remove(finding.id));
@@ -663,6 +772,7 @@ export function ReviewPanel({
             { value: 'all', label: t('reviewFilterAll', { count: counts.all }) },
             { value: 'proposals', label: t('reviewFilterProposals', { count: counts.proposals }) },
             { value: 'findings', label: t('reviewFilterFindings', { count: counts.findings }) },
+            { value: 'challenges', label: t('reviewFilterChallenges', { count: counts.challenges }) },
             { value: 'agents', label: t('reviewFilterAgents', { count: counts.agents }) },
             { value: 'checked', label: t('reviewFilterChecked', { checked: checkedCount, elements: covered.elements }) },
           ]}
@@ -697,8 +807,32 @@ export function ReviewPanel({
             <MenuSection title={t('reviewOrder')} label={t('reviewOrder')} selection="single" selected={[order]} onSelectionChange={(next) => next[0] && setOrder(next[0] as ReviewOrder)}>
               <MenuItem id="node">{t('reviewByNode')}</MenuItem>
               <MenuItem id="guideline">{t('reviewByGuideline')}</MenuItem>
+              <MenuItem id="doubt">{t('reviewByDoubt')}</MenuItem>
             </MenuSection>
           </Menu>
+          {actions.exportFindings && (
+            // What the list shows, as it shows it (CR9); a list of checked elements or of proposals has no finding to write.
+            <Menu
+              label={t('findingsExport')}
+              trigger={
+                <Button variant="ghost" icon={<ChevronDown />} data-testid="review-export">
+                  {t('findingsExport')}
+                </Button>
+              }
+            >
+              {(['md', 'csv'] as const).map((format) => (
+                <MenuItem
+                  key={format}
+                  id={`export-${format}`}
+                  unavailable={listedFindings.length === 0}
+                  reason={listedFindings.length === 0 ? t('findingsExportNone') : undefined}
+                  onAction={() => listedFindings.length > 0 && actions.exportFindings?.(listedFindings, listedWords, format)}
+                >
+                  {t(format === 'md' ? 'findingsExportMarkdown' : 'findingsExportCsv')}
+                </MenuItem>
+              ))}
+            </Menu>
+          )}
           <Button data-testid="review-propose-new" unavailable={paused} reason={pausedReason} onClick={() => actions.propose?.(null)}>
             {t('proposalNew')}
           </Button>
@@ -751,6 +885,20 @@ export function ReviewPanel({
                   )}
                 </div>
               )
+            ) : groups ? (
+              // Each group with its count, a list of its own (CR10).
+              groups.map((group) => {
+                const heading = t(GROUP_HEADINGS[group.state], { count: group.rows.length });
+                const groupItems = group.rows.map(rowItem);
+                return (
+                  <section key={group.state} className="af-review-group" data-testid="review-challenge-group" data-state={group.state} aria-label={heading}>
+                    <h4 className="af-review-group-heading datum-meta">{heading}</h4>
+                    {groupItems.length > 0 && (
+                      <ListBox label={heading} items={groupItems} value={groupItems.some((item) => item.value === chosen) ? chosen : null} onChange={(key) => choose(key, !selectedOnly)} />
+                    )}
+                  </section>
+                );
+              })
             ) : (
               <ListBox
                 label={t('review')}
@@ -815,8 +963,9 @@ export function ReviewPanel({
 
 /**
  * What the bar's actions ask of the item chosen, at the top of its detail:
- * the note a finding is resolved with, with who it is recorded as (RT10),
- * or whether to remove it; and why what was done was refused.
+ * the note a finding is resolved with, with who it is recorded as (RT10);
+ * for a challenge, how it ended too, each ending's meaning behind its (?)
+ * (CR7); or whether to remove it; and why what was done was refused.
  */
 function ItemAsks({
   asking,
@@ -830,6 +979,10 @@ function ItemAsks({
   onName,
   onCancel,
   onResolve,
+  ending,
+  onEnding,
+  challengedNode,
+  onEnd,
   onWhy,
   onRemove,
   checking,
@@ -845,6 +998,13 @@ function ItemAsks({
   onName: () => void;
   onCancel: () => void;
   onResolve: () => void;
+  /** How the challenge chosen ends (CR7). */
+  ending: ChallengeOutcome;
+  onEnding: (ending: ChallengeOutcome) => void;
+  /** The challenge's node, as the interface names it: where recording puts the counter goal. */
+  challengedNode: string;
+  /** Ends the challenge as `ending` says. */
+  onEnd: () => void;
   onWhy: () => void;
   onRemove: () => void;
   /** The review is being read again: what is asked waits for it (RS10). */
@@ -854,6 +1014,8 @@ function ItemAsks({
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (asking === 'resolve' || asking === 'why') noteField.current?.focus();
+    // The ending is chosen first; its radio is the form's first stop.
+    if (asking === 'challenge') top.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
     // Asked at the top of a detail scrolled down: brought into sight.
     if (asking !== null || refusal !== null) top.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking, refusal]);
@@ -872,6 +1034,49 @@ function ItemAsks({
           <Button onClick={onCancel}>{t('cancel')}</Button>
           <Button type="submit" variant="primary" unavailable={checking} data-testid="review-resolve">
             {t('reviewResolve')}
+          </Button>
+          <RecordedAs name={reviewer} t={t} onChange={onName} />
+        </form>
+      )}
+      {asking === 'challenge' && (
+        <form
+          className="af-finding-resolve af-challenge-resolve"
+          data-testid="review-challenge-resolve"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!(ending === 'refuted' && note.trim() === '')) onEnd();
+          }}
+        >
+          <ChoiceGroup<ChallengeOutcome>
+            legend={t('challengeEnding')}
+            name={`challenge-ending-${id}`}
+            value={ending}
+            onChange={onEnding}
+            choices={[
+              { value: 'fixed', label: t('challengeEndFixed'), tip: { label: t('challengeEndFixedAbout'), text: t('challengeEndFixedTip') } },
+              { value: 'refuted', label: t('challengeEndRefuted'), tip: { label: t('challengeEndRefutedAbout'), text: t('challengeEndRefutedTip') } },
+              { value: 'recorded', label: t('challengeEndRecorded'), tip: { label: t('challengeEndRecordedAbout'), text: t('challengeEndRecordedTip', { node: challengedNode }) } },
+            ]}
+            data-testid="review-challenge-ending"
+          />
+          <Field
+            ref={noteField}
+            label={t(ending === 'refuted' ? 'challengeRefutedNote' : 'reviewResolveNote')}
+            value={note}
+            autoComplete="off"
+            onChange={(event) => onNote(event.target.value)}
+            data-testid="review-resolve-note"
+          />
+          <Button onClick={onCancel}>{t('cancel')}</Button>
+          {/* A refutation without a reason is a doubt set aside (CR7): it waits for one, saying so when tried. */}
+          <Button
+            type="submit"
+            variant="primary"
+            unavailable={checking || (ending === 'refuted' && note.trim() === '')}
+            reason={ending === 'refuted' && note.trim() === '' ? t('challengeRefutedNoteNeeded') : undefined}
+            data-testid="review-challenge-end"
+          >
+            {t(ending === 'fixed' ? 'challengeResolveFixed' : ending === 'refuted' ? 'challengeResolveRefuted' : 'challengeResolveRecorded')}
           </Button>
           <RecordedAs name={reviewer} t={t} onChange={onName} />
         </form>
@@ -935,8 +1140,10 @@ function FindingDetail({
   const statement = gone ? null : words.statement(finding.node.id);
   const answering = (review?.proposals ?? []).filter((each) => each.answers === finding.id);
   const tag = findingTag(finding, t);
+  const recorded = finding.status.status === 'resolved' ? finding.status.counterGoal : undefined;
+  const counterGoal = recorded ? (words.nodeName?.(recorded) ?? recorded) : '';
   return (
-    <article className="af-finding" data-testid="review-finding">
+    <article className="af-finding" data-testid="review-finding" data-doubt={finding.doubt}>
       <h3>
         {finding.id}{' '}
         {gone ? (
@@ -968,6 +1175,11 @@ function FindingDetail({
         ))}
       </ul>
       {finding.pass && <p className="datum-meta">{t('reviewFoundIn', { check: words.passName(finding.profile, finding.pass) })}</p>}
+      {finding.doubt && (
+        <p className="datum-meta" data-testid="review-finding-doubt" data-doubt={finding.doubt}>
+          {t('reviewDoubtLine', { doubt: t(DOUBT_LABELS[finding.doubt]) })}
+        </p>
+      )}
       <p className="af-finding-text" data-testid="review-finding-problem">
         {finding.problem}
       </p>
@@ -1037,8 +1249,8 @@ function FindingDetail({
         </p>
       )}
       {finding.status.status === 'resolved' && (
-        <p data-testid="review-finding-resolved">
-          {t(finding.status.by ? 'reviewResolvedBy' : 'reviewResolvedAnonymous', {
+        <p data-testid="review-finding-resolved" data-outcome={finding.status.outcome}>
+          {t(resolvedKey(finding.status.outcome, finding.status.by !== null), {
             reviewer: finding.status.by ?? '',
             time: new Date(finding.status.at).toLocaleString(language),
           })}
@@ -1046,6 +1258,25 @@ function FindingDetail({
             <>
               {' '}
               <span className="af-finding-text">{finding.status.note}</span>
+            </>
+          )}
+        </p>
+      )}
+      {recorded && (
+        // The counter goal it is in the case (CR7); once gone, it is open again.
+        <p data-testid="review-finding-counter-goal">
+          {t('challengeCounterGoal')}:{' '}
+          {finding.recordedGone ? (
+            <span className="datum-mono">{counterGoal}</span>
+          ) : (
+            <ReferenceLink mono onClick={() => onShow(recorded)}>
+              {counterGoal}
+            </ReferenceLink>
+          )}
+          {finding.recordedGone && (
+            <>
+              {' '}
+              <span data-testid="review-finding-open-again">{t('challengeRecordedGone')}</span>
             </>
           )}
         </p>
@@ -1065,6 +1296,20 @@ function FindingDetail({
       )}
     </article>
   );
+}
+
+/** How a resolved finding ended, in words: a challenge by its ending (CR7), with who resolved it when named. */
+function resolvedKey(outcome: ChallengeOutcome | undefined, named: boolean): MessageKey {
+  switch (outcome) {
+    case 'fixed':
+      return named ? 'challengeFixedBy' : 'challengeFixedAnonymous';
+    case 'refuted':
+      return named ? 'challengeRefutedBy' : 'challengeRefutedAnonymous';
+    case 'recorded':
+      return named ? 'challengeRecordedBy' : 'challengeRecordedAnonymous';
+    default:
+      return named ? 'reviewResolvedBy' : 'reviewResolvedAnonymous';
+  }
 }
 
 /** The proposal previewed, and the relationships it gives other premises that keep their description (#945). */

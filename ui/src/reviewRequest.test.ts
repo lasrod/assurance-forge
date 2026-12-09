@@ -143,6 +143,58 @@ describe('what a request covers, and how far it has come (DL16)', () => {
   });
 });
 
+describe('how far a challenge request has come (CR6, CR10 of the challenge round)', () => {
+  const element = (id: string) => ({ id, identifier: id, kind: 'goal' as const });
+  const challenge = (id: string, node: string, filedAt: number, more: Partial<Review['findings'][number]> = {}) =>
+    ({ id, node: element(node), filedAt, pass: null, doubt: 'rebutting', status: { status: 'open' }, state: { state: 'current' }, profile: null, stillApplies: null, ...more }) as Review['findings'][number];
+  const challenged = (node: string, at: number) => ({ node: element(node), at, pass: null, state: { state: 'current' }, profile: null }) as Review['marks'][number];
+  // What the core says of each node: challenged or not; C1 has no SU.1 and is not counted.
+  const requestNodes: Review['requestNodes'] = [
+    { id: 'G2', profile: 'claim_review', passes: [], challenged: true },
+    { id: 'Sn1', profile: 'evidence_review', passes: [], challenged: false },
+    { id: 'C1', profile: 'context_review', passes: [] },
+  ];
+  const ask = { nodes: ['G2', 'Sn1', 'C1'], at: 1000 };
+
+  it('counts the nodes the core says can be challenged, those challenged, and the challenges open on them', () => {
+    const progress = requestProgress(
+      ask,
+      {
+        requestNodes,
+        marks: [],
+        challenged: [challenged('Sn1', 900)],
+        findings: [
+          challenge('F1', 'G2', 1100),
+          // Open, though filed before the request: it still waits.
+          challenge('F2', 'Sn1', 500),
+          challenge('F3', 'Sn1', 1200, { status: { status: 'resolved', at: 1300, by: null, note: 'No.', outcome: 'refuted' } }),
+          challenge('F4', 'G2', 1150, { status: { status: 'resolved', at: 1300, by: null, note: null, outcome: 'recorded', counterGoal: 'CG1' }, recordedGone: true }),
+          challenge('F5', 'G2', 1150, { state: { state: 'orphaned' } }),
+          challenge('F6', 'C1', 1100),
+          // No doubt: a finding, not a challenge.
+          { ...challenge('F7', 'G2', 1100), doubt: undefined },
+        ],
+      },
+      'challenge',
+    );
+    expect(progress.nodes).toEqual(['G2', 'Sn1']);
+    expect([...progress.checked]).toEqual(['G2']);
+    expect([...progress.being]).toEqual([]);
+    expect(progress.done).toBe(false);
+    // F1, F4 and F3: G2's and Sn1's since the request; F5's node is gone but it was filed.
+    expect(progress.findings).toBe(4);
+    // F1, F2 and F4 (open again); F5's element is gone.
+    expect(progress.open).toBe(3);
+    expect(progress.lastFiled).toBe(1200);
+  });
+
+  it('is done once every node is challenged; as a review it counts no challenge open', () => {
+    const all = requestNodes.map((node) => (node.challenged === undefined ? node : { ...node, challenged: true }));
+    expect(requestProgress(ask, { requestNodes: all, marks: [], findings: [] }, 'challenge').done).toBe(true);
+    expect(requestProgress(ask, { requestNodes, marks: [], findings: [challenge('F1', 'G2', 1100)] }).open).toBe(0);
+  });
+});
+
 describe('the state of a review request, derived from the review and what agents did on it (RP1, RP3, step 2)', () => {
   const ask = { id: 'R2', nodes: ['G2', 'Sn1'], at: 10_000 };
   const requestNodes: Review['requestNodes'] = [

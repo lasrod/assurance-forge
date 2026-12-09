@@ -24,6 +24,7 @@ import type {
   Rebasing,
   Review,
   ReviewResult,
+  RecordResult,
   GlossaryUses,
   TermUses,
   AddChoices,
@@ -80,6 +81,7 @@ type OnThePage =
   | 'pickPatternFile'
   | 'readLinkedFile'
   | 'saveReviewMarkdown'
+  | 'saveFindings'
   | 'exportSvg'
   | 'exportPage'
   | 'save'
@@ -274,6 +276,11 @@ export function createWasmCalls(
     markNothingFound: async (node, pass, by, at) => answered<ReviewResult>(core.markNothingFound(node, pass ?? undefined, by ?? undefined, at)),
     removeMark: async (node, pass) => answered<ReviewResult>(core.removeMark(node, pass ?? undefined)),
     askReview: async (scope, nodes, by, at) => answered<ReviewResult>(core.askReview(scope, nodes, by ?? undefined, at)),
+    askChallenge: async (scope, nodes, by, at) => answered<ReviewResult>(core.askChallenge(scope, nodes, by ?? undefined, at)),
+    fileChallenge: async (node, guidelines, problem, repair, doubt, reviewer, at) =>
+      answered<ReviewResult>(core.fileChallenge(node, guidelines, problem, repair ?? undefined, doubt, reviewer ?? undefined, at)),
+    resolveChallenge: async (id, ending, by, note, at) => answered<ReviewResult>(core.resolveChallenge(id, ending, by ?? undefined, note ?? undefined, at)),
+    recordChallenge: async (id, by, note, at, revision) => answered<RecordResult>(core.recordChallenge(id, by ?? undefined, note ?? undefined, at, revision)),
     withdrawReviewRequest: async (id, at) => answered<ReviewResult>(core.withdrawReviewRequest(id, at)),
     dismissReviewRequest: async (id, at) => answered<ReviewResult>(core.dismissReviewRequest(id, at)),
     startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),

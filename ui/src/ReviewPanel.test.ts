@@ -120,6 +120,21 @@ describe('a finding its agent amended or withdrew (#997)', () => {
   });
 });
 
+describe('a challenge ended (CR7)', () => {
+  const t = (key: string) => key;
+  const recorded = { status: 'resolved', at: 1, by: null, note: null, outcome: 'recorded', counterGoal: 'CG1' } as const;
+
+  it('is tagged by how it ended, and open again once its counter goal is gone', () => {
+    const challenge = (more: Partial<ReviewFinding>) => finding('F1', 'G3', 'SU.1', { doubt: 'rebutting', ...more });
+    expect(findingTag(challenge({ status: { status: 'resolved', at: 1, by: null, note: null, outcome: 'fixed' } }), t as never)).toBe('challengeFixedTag');
+    expect(findingTag(challenge({ status: { status: 'resolved', at: 1, by: null, note: 'No.', outcome: 'refuted' } }), t as never)).toBe('challengeRefutedTag');
+    expect(findingTag(challenge({ status: recorded }), t as never)).toBe('challengeRecordedTag');
+    expect(findingTag(challenge({ status: recorded, recordedGone: true }), t as never)).toBe('challengeOpenAgainTag');
+    // A finding resolved before the round: resolved, as before.
+    expect(findingTag(finding('F2', 'G3', 'CL.1', { status: { status: 'resolved', at: 1, by: null, note: null } }), t as never)).toBe('reviewResolvedTag');
+  });
+});
+
 describe('choosing an item shows it on the diagram or goes back to the case (RT9)', () => {
   const proposals = [
     proposal('P1'),

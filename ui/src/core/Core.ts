@@ -9,6 +9,9 @@ import type {
   Agents as ShellAgents,
   ReviewAsk,
   ReviewScope,
+  ChallengeEnding,
+  Doubt,
+  RecordResult,
   AcpChoices,
   AcpKind,
   AddChoices,
@@ -425,6 +428,22 @@ export interface Core {
   removeMark(node: string, pass: string | null): Promise<ReviewResult>;
   /** Asks the user's own agent to review `nodes` (DL16): a review request, replacing the one active; its id is the result's `finding`. */
   askReview(scope: ReviewScope, nodes: string[], by: string | null, at: number): Promise<ReviewResult>;
+  /**
+   * Asks the user's own agent to challenge `nodes` (CR3 of the challenge
+   * round), as `askReview` asks for a review: one request is active at a
+   * time, of either kind.
+   */
+  askChallenge(scope: ReviewScope, nodes: string[], by: string | null, at: number): Promise<ReviewResult>;
+  /** Files a challenge on `node`: a finding with its kind of doubt (CR4). */
+  fileChallenge(node: string, guidelines: string[], problem: string, repair: string | null, doubt: Doubt, reviewer: string | null, at: number): Promise<ReviewResult>;
+  /** Resolves the challenge `id` as fixed or refuted, a refutation with its note (CR7). */
+  resolveChallenge(id: string, ending: ChallengeEnding, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  /**
+   * Records the challenge `id` in the case (CR7): a counter goal on its
+   * node, its statement the finding's problem, as one undo step, from the
+   * case of `revision`; the finding names it.
+   */
+  recordChallenge(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /** Withdraws the active review request `id` (DL16). */
   withdrawReviewRequest(id: string, at: number): Promise<ReviewResult>;
   /** Dismisses the active review request `id`, every node checked (DL16). */
@@ -874,6 +893,12 @@ export interface Core {
   readonly reviewBeside: { exists(): Promise<boolean>; open(at: number): Promise<ReviewOpened | null> } | null;
   /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made, as `<case>.review.md`. */
   saveReviewMarkdown(caseName: string, text: string): Promise<SaveResult>;
+  /**
+   * Export Findings… (CR9 of the challenge round): `text`, which the page
+   * made of what the Review tab lists, as `<case>.findings.md` or `.csv`,
+   * saved where the user chooses in the desktop and downloaded in the browser.
+   */
+  saveFindings(caseName: string, text: string, format: 'md' | 'csv'): Promise<SaveResult>;
   /**
    * File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
    * file the core makes for `request`, saved where the user chooses in the

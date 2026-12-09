@@ -5,11 +5,13 @@
 // statements to copy; the repair is the reviewer's, never applied (SCCG).
 // The picker is named by its profile, and the one-check rule is shown by the
 // other checks becoming unavailable, with a (?) on each (DF1, DF2 of
-// docs/roadmap/ui-text.md).
+// docs/roadmap/ui-text.md). A finding filed may say its kind of doubt, which
+// makes it a challenge (CR4 of the challenge round); an edit keeps it.
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Guideline, GuidelineProfile, Guidelines } from './core/Core';
-import { Button, Checkbox, Dialog, Field, HelpTip } from './design';
+import { DOUBTS } from './challenges';
+import type { Doubt, Guideline, GuidelineProfile, Guidelines } from './core/Core';
+import { Button, Checkbox, Dialog, Field, HelpTip, Select } from './design';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -31,6 +33,16 @@ export interface Filing {
   /** The id of the finding edited; none when one is filed. */
   edit?: string;
 }
+
+/** A kind of doubt's name (CR4), as the dialog offers it. */
+export const DOUBT_LABELS: Record<Doubt, MessageKey> = {
+  rebutting: 'doubtRebutting',
+  undercutting: 'doubtUndercutting',
+  undermining: 'doubtUndermining',
+};
+
+/** The guideline a challenge applies, cited when a kind of doubt is chosen with none (CR4). */
+const CHALLENGE_GUIDELINE = 'SU.1';
 
 /** Why a finding was not filed: the core's code, and its words (FI3). */
 export interface FindingRefusal {
@@ -97,6 +109,16 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedPattern');
     case 'AF-REVIEW-043':
       return t('reviewRefusedWhyAgents');
+    case 'AF-REVIEW-046':
+      return t('reviewRefusedRefutedNote');
+    case 'AF-REVIEW-047':
+      return t('reviewRefusedNotChallengeable', { node: args[1] ?? '' });
+    case 'AF-REVIEW-049':
+      return t('reviewRefusedChallengeOpen', { id: args[0] ?? '' });
+    case 'AF-REVIEW-050':
+      return t('reviewRefusedEnding', { id: args[0] ?? '' });
+    case 'AF-REVIEW-051':
+      return t('reviewRefusedRecorded', { id: args[0] ?? '', counterGoal: args[1] ?? '' });
     default:
       return t('reviewRefusedUnavailable');
   }
@@ -134,16 +156,19 @@ export function FindingDialog({
   /** Who a finding filed is recorded as, and a way to change it (RT10); an edit keeps who filed it. */
   recorded?: ReactNode;
   onCancel: () => void;
-  /** Files it; answers why it was not filed, or null. */
-  onFile: (guidelines: string[], problem: string, repair: string) => Promise<FindingRefusal | null>;
+  /** Files it, a challenge with its kind of doubt; answers why it was not filed, or null. */
+  onFile: (guidelines: string[], problem: string, repair: string, doubt: Doubt | null) => Promise<FindingRefusal | null>;
 }) {
   const open = filing !== null;
   // Started from the filing: the caller gives each filing a key of its own,
   // so a new one is a new form.
   const [chosen, setChosen] = useState<string[]>(filing?.guidelines ?? []);
+  // SU.1 chosen by giving a kind of doubt, not by the user, since.
+  const [cited, setCited] = useState(false);
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState(filing?.problem ?? '');
   const [repair, setRepair] = useState(filing?.repair ?? '');
+  const [doubt, setDoubt] = useState<Doubt | null>(null);
   const [refusal, setRefusal] = useState<FindingRefusal | null>(null);
   const problemField = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
@@ -172,13 +197,14 @@ export function FindingDialog({
   const file = () => {
     if (!ready) return;
     setBusy(true);
-    void onFile(chosen, problem, repair).then((why) => {
+    void onFile(chosen, problem, repair, filing.edit ? null : doubt).then((why) => {
       setBusy(false);
       setRefusal(why);
     });
   };
   const toggle = (id: string, on: boolean) => {
     setRefusal(null);
+    setCited(false);
     setChosen((before) => (on ? [...before.filter((each) => each !== id), id] : before.filter((each) => each !== id)));
   };
   // The published repair statements of what is chosen, each once.
@@ -283,6 +309,32 @@ export function FindingDialog({
             })}
           </div>
         </div>
+        {/* A kind of doubt makes it a challenge (CR4); what each means is behind the (?). */}
+        {!filing.edit && (
+          <div className="af-finding-doubt" data-testid="finding-doubt">
+            <Select<Doubt | 'none'>
+              label={t('reviewDoubt')}
+              options={[{ value: 'none', label: t('doubtNone') }, ...DOUBTS.map((value) => ({ value, label: t(DOUBT_LABELS[value]) }))]}
+              value={doubt ?? 'none'}
+              onChange={(value) => {
+                const next = value === 'none' ? null : value;
+                setDoubt(next);
+                setRefusal(null);
+                // A challenge cites SU.1 where nothing else is chosen yet and the profile has it;
+                // backed out of, untouched since, it is taken back.
+                if (next && chosen.length === 0 && profile.guidelineIds.includes(CHALLENGE_GUIDELINE)) {
+                  setChosen([CHALLENGE_GUIDELINE]);
+                  setCited(true);
+                } else if (!next && cited) {
+                  setChosen([]);
+                  setCited(false);
+                }
+              }}
+              className="af-finding-doubt-select"
+            />
+            <HelpTip label={t('reviewDoubtAbout')} text={t('reviewDoubtTip')} data-testid="finding-doubt-tip" />
+          </div>
+        )}
         <Field
           multiline
           id={problemId}
