@@ -17,7 +17,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, BallGone, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
@@ -32,6 +32,7 @@ import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
+import { LinkedFilesDialog, linkedFileName, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
@@ -125,7 +126,7 @@ import { Welcome } from './Welcome';
 import { ContractTableView } from './ContractTableView';
 import { ZoomBar } from './ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgress';
-import { PATTERN_BYTES_MAX, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './fileCaps';
+import { CASE_BYTES_MAX, PATTERN_BYTES_MAX, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
 // places: the open document's answers from the core (useDocument.ts), and the
@@ -577,6 +578,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
     case 'markTaken':
       return { text: t('markTakenStatus', { node: state.node, pass: state.pass }) };
+    case 'linkedRead':
+      return { text: t('linkedReadDone', { name: state.document }) };
+    case 'linkedNotRead':
+      return { text: t('linkedNotRead', { name: state.document, reason: linkedReason(state, t) }), tone: 'error' };
+    case 'linkedWrongName':
+      return { text: t('linkedWrongName', { name: linkedFileName(state.document), chosen: state.chosen }), tone: 'error' };
     case 'agentFiled':
       return {
         text:
@@ -858,6 +865,59 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // reviews…, kept per user, and shown where it is recorded.
   const [reviewer, setReviewerName] = useState(loadReviewer);
   const [naming, setNaming] = useState(false);
+  // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md):
+  // listed again for each file opened and each revision, as an edit may cite
+  // another; the dialog is open while `linkedShown`.
+  const [linked, setLinked] = useState<LinkedFile[]>([]);
+  const [linkedShown, setLinkedShown] = useState(false);
+  const linkedAt = diagram?.revision ?? null;
+  useEffect(() => {
+    if (!core || linkedAt === null) {
+      setLinked([]);
+      return;
+    }
+    let current = true;
+    core.linkedFiles().then(
+      (files) => {
+        if (current) setLinked(files);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [core, opened, linkedAt]);
+  const linkedUnread = linked.filter((file) => file.state === 'unread').length;
+  const relisted = async () => {
+    if (core) setLinked(await core.linkedFiles());
+  };
+  const linkedAnswer = async (document: string, result: LinkResult) => {
+    if (result.result === 'read') doc.say({ kind: 'linkedRead', document });
+    else doc.say({ kind: 'linkedNotRead', document, code: result.code, cause: result.cause });
+    await relisted();
+  };
+  // The desktop reads it from the case's folder, the path the row shows.
+  const readLinked = (document: string) => {
+    const read = core?.readLinkedFile;
+    if (!read) return;
+    void read(document).then((result) => linkedAnswer(document, result));
+  };
+  // A file picked or dropped: only one of the name the case cites (SF2),
+  // read whole up to a case's cap.
+  const pickLinked = (document: string, file: File) => {
+    if (!core) return;
+    if (file.name !== linkedFileName(document)) {
+      doc.say({ kind: 'linkedWrongName', document, chosen: file.name });
+      return;
+    }
+    // Too large or unreadable: recorded, so the row says why (AF-LINKED-003).
+    const unreadable = () =>
+      core.linkFailed(document, 'AF-LINKED-003').then(() => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-003', cause: null }));
+    void readCapped(file, CASE_BYTES_MAX).then(
+      (read) => (read.kind === 'bytes' ? core.linkFile(document, read.bytes).then((result) => linkedAnswer(document, result)) : unreadable()),
+      unreadable,
+    );
+  };
   const setReviewer = (name: string) => {
     setReviewerName(name);
     saveReviewer(name);
@@ -2713,6 +2773,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
+    // A file dropped on the Linked files dialog is for its rows, never the case.
+    if (linkedShown) return;
     const file = event.dataTransfer.files[0];
     if (file) guard(() => doc.openFile(file));
   };
@@ -3538,6 +3600,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onSaveReview={() => void saveReviewWith(false)}
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
+        onLinkedFiles={hasFile && linked.length > 0 ? () => setLinkedShown(true) : null}
         onExportReview={review ? exportReview : null}
         onExportSvg={openExportSvg}
         onExportPage={() => setExportingPage('page')}
@@ -4507,6 +4570,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           />
         )}
         {hasFile && (
+          <LinkedFilesDialog
+            files={linkedShown ? linked : null}
+            t={t}
+            reads={core?.readLinkedFile != null}
+            onRead={readLinked}
+            onPick={pickLinked}
+            onClose={() => setLinkedShown(false)}
+          />
+        )}
+        {hasFile && (
           <RecoveryDialog
             offered={doc.recovery}
             time={doc.recovery ? new Date(doc.recovery.writtenAt).toLocaleString(language) : ''}
@@ -4663,6 +4736,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           {reviewAnnounced}
         </span>
         <StatusBarSpacer />
+        {hasFile && linkedUnread > 0 && (
+          // The files the case cites, not read until the user chooses (SF2).
+          <StatusAction onClick={() => setLinkedShown(true)} data-testid="linked-status">
+            {t('linkedStatus', { count: linkedUnread })}
+          </StatusAction>
+        )}
         {hasFile && shownCopy && (
           // A pattern's copy shown (TP14): its diagram is read only.
           <Status data-testid="pattern-copy-shown">{t('canvasPattern', { name: shownCopy.name?.trim() || shownCopy.id })}</Status>

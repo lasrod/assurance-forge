@@ -1,0 +1,169 @@
+import { useRef, useState, type DragEvent } from 'react';
+import { Button, Dialog, HelpTip } from './design';
+import type { LinkedFile } from './core/Core';
+import type { MessageKey } from './i18n/messages';
+
+type T = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/**
+ * The name of the file an `href`'s document part names: its last segment,
+ * its percent-escapes decoded (`modules/steering%20v2.sacm` names
+ * `steering v2.sacm`). The browser matches a file the user picks by it
+ * (SF2 of docs/roadmap/modular-files.md).
+ */
+export function linkedFileName(document: string): string {
+  // As the desktop finds it (`af_api::linked_path`): the query left out,
+  // split as written, then the last segment decoded once.
+  const path = document.split('?')[0] ?? '';
+  const last = path.split(/[/\\]/).filter((segment) => segment !== '' && segment !== '.').pop() ?? path;
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+}
+
+/** A row's state, in words: read, not read, or not read and why. */
+export function linkedState(file: LinkedFile, t: T): string {
+  if (file.state === 'read') return t('linkedRead');
+  if (file.state === 'unread') return t('linkedUnread');
+  return t('linkedFailed', { reason: linkedReason(file, t) });
+}
+
+/** Why a file was not read, from its `AF-LINKED-*` code, with the reader's own beneath it. */
+export function linkedReason(file: Pick<LinkedFile, 'code' | 'cause'>, t: T): string {
+  const code = file.code ?? '';
+  return code.startsWith('AF-LINKED-') ? t(code as MessageKey, { cause: file.cause ?? '' }) : code;
+}
+
+/** Whether the user may ask for a file again: any but one the core never reads (AF-LINKED-004). */
+export function linkedAskable(file: LinkedFile): boolean {
+  return file.state !== 'read' && file.code !== 'AF-LINKED-004';
+}
+
+/**
+ * The files the open case cites by `href`, each read only when the user
+ * chooses (SF1 b, SF2 of docs/roadmap/modular-files.md): in the desktop,
+ * Read takes it from the path shown, beside the case; in the browser, and
+ * for a case with no folder, the user picks the file or drops it on its row,
+ * and only a file of the name the case cites is read. Nothing is read
+ * without that choice, and nothing is remembered to the next opening.
+ */
+export function LinkedFilesDialog({
+  files,
+  t,
+  reads,
+  onRead,
+  onPick,
+  onClose,
+}: {
+  /** The files listed, or null when the dialog is closed. */
+  files: LinkedFile[] | null;
+  t: T;
+  /** Whether the shell reads a file from the case's folder (the desktop). */
+  reads: boolean;
+  onRead: (document: string) => void;
+  onPick: (document: string, file: File) => void;
+  onClose: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const drop = (document: string) => (event: DragEvent) => {
+    event.preventDefault();
+    // A file dropped here is for this row, not an open of a case.
+    event.stopPropagation();
+    setOver(null);
+    const file = event.dataTransfer.files[0];
+    if (file) onPick(document, file);
+  };
+  return (
+    <Dialog
+      title={t('linkedTitle')}
+      titleTip={<HelpTip label={t('linkedAbout')} text={t('linkedTip')} data-testid="linked-tip" />}
+      open={files !== null}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      actions={(close) => (
+        <Button variant="primary" onClick={close} data-testid="linked-close">
+          {t('close')}
+        </Button>
+      )}
+    >
+      <input
+        ref={input}
+        type="file"
+        accept=".sacm,.xmi,.xml"
+        hidden
+        data-testid="linked-file-input"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (file && picking !== null) onPick(picking, file);
+          setPicking(null);
+        }}
+      />
+      {/* A drop anywhere here is never an open of a case (the workspace's). */}
+      <ul
+        className="af-linked-files"
+        data-testid="linked-files"
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
+        {(files ?? []).map((file) => {
+          const name = linkedFileName(file.document);
+          const fromFolder = reads && file.path !== null;
+          return (
+            <li
+              key={file.document}
+              className={over === file.document ? 'af-linked-file af-linked-file-over' : 'af-linked-file'}
+              data-testid="linked-file"
+              data-document={file.document}
+              data-state={file.state}
+              onDragOver={(event) => {
+                if (fromFolder || !linkedAskable(file)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setOver(file.document);
+              }}
+              onDragLeave={() => setOver(null)}
+              onDrop={fromFolder || !linkedAskable(file) ? undefined : drop(file.document)}
+            >
+              <div className="af-linked-file-text">
+                <span className="af-linked-file-name">{file.document}</span>
+                {file.path && <span className="datum-meta af-linked-file-path">{file.path}</span>}
+                <span className="datum-meta">
+                  {t('linkedCitations', { count: file.citations })} · <span data-testid="linked-state">{linkedState(file, t)}</span>
+                </span>
+              </div>
+              {linkedAskable(file) &&
+                (fromFolder ? (
+                  <Button aria-label={t('linkedReadLabel', { name: file.document })} onClick={() => onRead(file.document)} data-testid="linked-read">
+                    {t('linkedReadAction')}
+                  </Button>
+                ) : (
+                  <Button
+                    aria-label={t('linkedChooseLabel', { name })}
+                    onClick={() => {
+                      setPicking(file.document);
+                      input.current?.click();
+                    }}
+                    data-testid="linked-choose"
+                  >
+                    {t('linkedChoose')}
+                  </Button>
+                ))}
+            </li>
+          );
+        })}
+      </ul>
+    </Dialog>
+  );
+}

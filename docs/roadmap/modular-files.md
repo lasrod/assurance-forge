@@ -71,9 +71,30 @@ cross-file references but opens no file.
 
 ## The goals
 
-- [ ] **SF-1.** The shells' way to ask for a linked file, in the desktop and
+- [x] **SF-1.** The shells' way to ask for a linked file, in the desktop and
       the web application, with the user's consent each time; af-mcp's
-      folder rule.
+      folder rule. Built on 9 December 2026: `Core::linked_files` lists
+      each document part the case cites by `href`, with whether it is read
+      in this opening; `Core::link_file` reads bytes a shell hands in
+      strictly and holds them read-only, and `Core::link_failed` records
+      why a shell has none, with AF-LINKED-001 to 007. Only a relative
+      reference is read (an absolute one, AF-LINKED-004, never is). The
+      desktop reads from the case's folder only a file the case cites, by
+      the path it shows the user first (TM2); a case with no folder, and
+      the browser, take a file the user picks or drops on its row, and
+      only of the name the case cites. File ▸ Linked Files… and the status
+      bar's count of files not read open the list; nothing is read without
+      a click, and nothing is kept to the next opening. af-mcp reads a
+      linked file only when, resolved, it is inside an allowed folder
+      (AF-LINKED-002 otherwise). Fixture: `testdata/sacm/linked-case.sacm.xmi`
+      and `linked-steering.sacm.xmi`. Tests in
+      `crates/af-api/tests/linked_files.rs`,
+      `crates/af-desktop/tests/linked_files.rs`, af-mcp's
+      `a_linked_file_is_read_only_inside_an_allowed_folder` and
+      `ui/e2e/linked-files.spec.ts`. The choices the plan left open were
+      proposed with it, for the user to confirm: the list behind a status
+      and a menu item rather than asked on open; a picked file's name must
+      match; only relative references read.
 - [ ] **SF-2.** Reading through (SF3): away elements by `href` drawn as
       away elements; the codes for a missing file or element; a fixture of
       two files.

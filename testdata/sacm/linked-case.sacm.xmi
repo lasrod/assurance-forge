@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_vehicle">
+  <name content="VehicleAssuranceCase" />
+  <description xmi:id="d_case"><content><value lang="en" content="A vehicle argument that cites the steering module of linked-steering.sacm.xmi by href (modules in separate files)." /><value lang="ja" content="linked-steering.sacm.xmi の操舵モジュールを href で引用する車両の論証 (別ファイルのモジュール)。" /></content></description>
+  <argumentPackage xmi:id="pkg_vehicle">
+    <name content="Vehicle" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="VehicleSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The vehicle is acceptably safe to drive on public roads." /><value lang="ja" content="車両は、公道を走行するうえで許容できる程度に安全である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="OverSubsystems" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each subsystem module." /><value lang="ja" content="各サブシステムのモジュールについての論証。" /></content></description>
+    </argumentElement>
+    <!-- Away elements of the linked file: a goal directly, a goal through its interface, an assumption, a solution and a context. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_SG1" isCitation="true" assertionDeclaration="asCited">
+      <name content="" />
+      <citedElement href="linked-steering.sacm.xmi#SG1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_SG2" isCitation="true" assertionDeclaration="asCited">
+      <name content="" />
+      <citedElement href="linked-steering.sacm.xmi#api_SG2" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_SA1" isCitation="true" assertionDeclaration="asCited">
+      <name content="" />
+      <citedElement href="linked-steering.sacm.xmi#SA1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_SSn1" isCitation="true">
+      <name content="" />
+      <citedElement href="linked-steering.sacm.xmi#SSn1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_SC1" isCitation="true">
+      <name content="" />
+      <citedElement href="linked-steering.sacm.xmi#SC1" />
+    </argumentElement>
+    <!-- Not away elements: an id the linked file does not hold, and a file that is not there. -->
+    <argumentElement xmi:type="sacm:Claim" xmi:id="cites_no_element" isCitation="true" assertionDeclaration="asCited">
+      <name content="CitesNoElement" />
+      <citedElement href="linked-steering.sacm.xmi#SG9" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="cites_no_file" isCitation="true" assertionDeclaration="asCited">
+      <name content="CitesNoFile" />
+      <citedElement href="linked-absent.sacm.xmi#AG1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_vehicle" source="away_SG1 away_SG2 cites_no_element cites_no_file" target="G1" reasoning="S1">
+      <name content="inf_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_vehicle" source="away_SA1 away_SC1" target="G1">
+      <name content="ctx_vehicle" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_vehicle" source="away_SSn1" target="G1">
+      <name content="ev_vehicle" />
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

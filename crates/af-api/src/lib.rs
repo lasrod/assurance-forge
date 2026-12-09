@@ -56,6 +56,8 @@ use contract::{
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
 mod agent;
+mod linked;
+pub use linked::{is_relative as linked_is_relative, linked_path};
 mod convert;
 mod recovery;
 #[cfg(test)]
@@ -165,6 +167,9 @@ struct Open {
     /// What each af-mcp session filed in the review it is doing, by its
     /// session (MF17).
     sessions: agent::Sessions,
+    /// The files the case cites by `href`, as the shells handed them in in
+    /// this opening (modular-files plan SF2): never kept to the next.
+    linked: linked::LinkedFiles,
 }
 
 /// What the core makes from the document shown and keeps until it changes
@@ -486,6 +491,7 @@ impl Core {
             review,
             proposed: None,
             sessions: agent::Sessions::default(),
+            linked: linked::LinkedFiles::default(),
         });
         if lay_out && self.engine.is_some() {
             watch.phase(contract::OpenPhase::LayingOut);
@@ -1307,6 +1313,61 @@ impl Core {
             // The problem list stays until the document or the review
             // changes, as it did; what it is made from again goes.
             open.kept = Kept::default();
+        }
+    }
+
+    /// The files the open case cites by `href` (modular-files plan SF2), in
+    /// the order the case first cites them, each with whether it has been
+    /// read in this opening. Empty when nothing is open or it cites none.
+    /// The shells ask the user before reading any of them.
+    pub fn linked_files(&self) -> Vec<contract::LinkedFile> {
+        self.open
+            .as_ref()
+            .map(|open| open.linked.list(open.case().document()))
+            .unwrap_or_default()
+    }
+
+    /// Reads `bytes`, handed in by a shell once the user chose to, as the
+    /// file the open case cites as `document` (an `href`'s document part,
+    /// as [`Core::linked_files`] gives it): strictly, as a case is opened,
+    /// and held read-only beside the case (SF1 b). Never edited or
+    /// written. Refused for a file the case does not cite by a relative
+    /// reference, or for bytes that are not SACM 2.3.
+    pub fn link_file(&mut self, document: &str, bytes: &[u8]) -> contract::LinkResult {
+        let Some(open) = self.open.as_mut() else {
+            return contract::LinkResult::Refused {
+                code: contract::LINKED_NOT_CITED.to_owned(),
+                cause: None,
+            };
+        };
+        let case = open
+            .proposed
+            .as_ref()
+            .map_or(&open.session, |proposed| &proposed.case);
+        open.linked.link(case.document(), document, bytes)
+    }
+
+    /// Records that the shell has no bytes for the file the case cites as
+    /// `document`, by `code` (an `AF-LINKED-*` code): not there, outside
+    /// the folders allowed, or not readable. False when the case does not
+    /// cite it by a relative reference.
+    pub fn link_failed(&mut self, document: &str, code: &str) -> bool {
+        let Some(open) = self.open.as_mut() else {
+            return false;
+        };
+        let case = open
+            .proposed
+            .as_ref()
+            .map_or(&open.session, |proposed| &proposed.case);
+        open.linked.fail(case.document(), document, code)
+    }
+
+    /// Forgets the linked files read in this opening, so each is asked for
+    /// again: the shell's when the case's folder changes (a Save As
+    /// elsewhere), where a relative reference names another file.
+    pub fn forget_linked_files(&mut self) {
+        if let Some(open) = self.open.as_mut() {
+            open.linked.forget();
         }
     }
 

@@ -28,6 +28,8 @@ import type {
   AddChoices,
   DefeatChoice,
   AwayChoices,
+  LinkedFile,
+  LinkResult,
   ContractParticipants,
   ContractTable,
   Core,
@@ -75,6 +77,7 @@ type OnThePage =
   | 'initialFile'
   | 'openDialog'
   | 'pickPatternFile'
+  | 'readLinkedFile'
   | 'saveReviewMarkdown'
   | 'exportSvg'
   | 'exportPage'
@@ -329,6 +332,9 @@ export function createWasmCalls(
     linkAcp: async (relationship, line, claim, revision) =>
       answered<EditResult>(core.linkAcp(relationship, line.from, line.to, claim, revision)),
     add: async (parent, kind, revision) => answered<EditResult>(core.add(parent ?? undefined, kind, revision)),
+    linkedFiles: async () => parse<LinkedFile[]>(core.linkedFiles()) ?? [],
+    linkFailed: async (document, code) => core.linkFailed(document, code),
+    linkFile: async (document, bytes) => answered<LinkResult>(core.linkFile(document, bytes)),
     awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
     addAway: async (parent, kind, cites, asContext, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, revision)),
     addModuleReference: async (parent, module, asContext, revision) =>

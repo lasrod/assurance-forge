@@ -2017,4 +2017,45 @@
   .af-contract-count {
     font-weight: normal;
   }
+
+  /* Linked files (SF2 of docs/roadmap/modular-files.md): one row a file,
+     its name, where it is and whether it is read, its action at the end. */
+  .af-linked-files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--datum-space-4);
+  }
+
+  .af-linked-file {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--datum-space-8);
+    padding-block: var(--datum-space-4);
+    padding-inline: var(--datum-space-4);
+    border: 1px solid transparent;
+  }
+
+  .af-linked-file-over {
+    border-color: var(--datum-status-info);
+  }
+
+  .af-linked-file-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .af-linked-file > button {
+    flex: none;
+  }
+
+  .af-linked-file-name,
+  .af-linked-file-path {
+    overflow-wrap: anywhere;
+  }
 }

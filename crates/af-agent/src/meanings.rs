@@ -1040,6 +1040,35 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-VIEW-019",
         "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
     ),
+    // A file the case cites by href, read beside it (modular-files plan SF2).
+    (
+        "AF-LINKED-001",
+        "A file the case cites is not there: no file is at the path its reference names from the case's folder, so it was not read.",
+    ),
+    (
+        "AF-LINKED-002",
+        "A file the case cites is outside the folders this server was allowed, so it was not read. The user allows folders in the client's setup.",
+    ),
+    (
+        "AF-LINKED-003",
+        "A file the case cites could not be read: the system refused it, or it is larger than a case is read.",
+    ),
+    (
+        "AF-LINKED-004",
+        "The case cites a file by a reference that is not relative to its folder (an absolute path or a scheme such as https:), which is kept as it is and never read.",
+    ),
+    (
+        "AF-LINKED-005",
+        "The case open does not cite that file, or nothing is open, so nothing was read.",
+    ),
+    (
+        "AF-LINKED-006",
+        "The case has no folder (it was dropped or is new), so a file it cites cannot be found beside it; the user chooses the file instead.",
+    ),
+    (
+        "AF-LINKED-007",
+        "A file the case cites is not SACM 2.3 that a strict read accepts, so it was not read; the reader's code is its cause.",
+    ),
     (
         "AF-VIEW-020",
         "The element cites an element of another file, which is not opened, so it is drawn neutral.",

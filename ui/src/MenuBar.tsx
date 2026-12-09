@@ -39,6 +39,8 @@ interface MenuBarProps {
   onSaveReview: () => void;
   onSaveReviewAs: (() => void) | null;
   onOpenReview: () => void;
+  /** The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md); null when it cites none. */
+  onLinkedFiles: (() => void) | null;
   /** Null until the review has been read: there is nothing to export yet. */
   onExportReview: (() => void) | null;
   /** File ▸ Export ▸ Diagram as SVG… (X1), while a file is open; `exportReason` says why it is unavailable, if it is (a proposal shown). */
@@ -94,6 +96,7 @@ export function MenuBar({
   onSaveReview,
   onSaveReviewAs,
   onOpenReview,
+  onLinkedFiles,
   onExportReview,
   onExportSvg,
   exportReason,
@@ -167,6 +170,16 @@ export function MenuBar({
             {t('saveAs')}
           </MenuItem>
         )}
+        <MenuSeparator />
+        <MenuItem
+          id="linkedFiles"
+          textValue={t('linkedMenu')}
+          unavailable={!onLinkedFiles}
+          reason={canClose && !onLinkedFiles ? t('linkedNone') : undefined}
+          onAction={() => onLinkedFiles?.()}
+        >
+          {t('linkedMenu')}
+        </MenuItem>
         <MenuSeparator />
         <MenuItem id="openReview" unavailable={!canClose} onAction={onOpenReview}>
           {t('openReview')}

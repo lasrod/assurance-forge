@@ -14,6 +14,8 @@ import type {
   AddChoices,
   DefeatChoice,
   AwayChoices,
+  LinkedFile,
+  LinkResult,
   ContractParticipants,
   ContractTable,
   DiagramAt,
@@ -533,6 +535,26 @@ export interface Core {
    * the document has changed since.
    */
   add(parent: string | null, kind: ElementKind, revision: number): Promise<EditResult>;
+  /**
+   * The files the open case cites by `href` (modular-files plan SF2), each
+   * with whether it has been read in this opening. The desktop gives each
+   * the path it names from the case's folder; the browser knows none.
+   * Empty when nothing is open.
+   */
+  linkedFiles(): Promise<LinkedFile[]>;
+  /**
+   * Hands the core the bytes of a file the user picked or dropped as the
+   * one the case cites as `document`; read strictly and held read-only.
+   */
+  linkFile(document: string, bytes: Uint8Array): Promise<LinkResult>;
+  /** Records that the page has no bytes for the file the case cites as `document`, by `code` (AF-LINKED-003). */
+  linkFailed(document: string, code: string): Promise<boolean>;
+  /**
+   * The desktop's: reads the file the case cites as `document` from the
+   * case's folder, once the user chose to (SF2). Null in the browser, which
+   * reads only a file the user picks.
+   */
+  readonly readLinkedFile: ((document: string) => Promise<LinkResult>) | null;
   /**
    * The away goal, assumption and justification the add menu offers under
    * the node `parent`, each with the code of why it cannot be added, and
