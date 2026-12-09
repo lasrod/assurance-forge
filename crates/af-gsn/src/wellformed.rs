@@ -1246,6 +1246,13 @@ fn outside_contract(
     away: &crate::view::Away,
     contract: &str,
 ) -> bool {
+    // One read through to a linked file names a module of that file, which
+    // no binding of this file can name as a participant: whether a linked
+    // module takes part in a contract is not decided (module files plan),
+    // so it is not counted as citing what none publishes.
+    if away.file.is_some() {
+        return false;
+    }
     let Some(binding) = document.get(contract) else {
         return false;
     };
@@ -1382,9 +1389,26 @@ pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
     let Some(away) = node.away.as_ref() else {
         return Vec::new();
     };
+    if away.file.is_some() {
+        return away.differs.clone();
+    }
     let (Some(own), Some(cited)) = (document.get(&node.id), document.get(&away.cites)) else {
         return Vec::new();
     };
+    differing(document, own, document, cited, node)
+}
+
+/// Which texts of `own`, an away element of `document`, differ from those
+/// drawn on `node` and from `cited`'s statement in `cited_in`: this
+/// document, or the linked file it is read through to (module files plan
+/// SF3).
+pub(crate) fn differing(
+    document: &Document,
+    own: SacmElement<'_>,
+    cited_in: &Document,
+    cited: SacmElement<'_>,
+    node: &Node,
+) -> Vec<OwnText> {
     let given = |text: Option<&str>| {
         text.map(str::trim)
             .filter(|text| !text.is_empty())
@@ -1414,7 +1438,7 @@ pub fn differing_texts(document: &Document, node: &Node) -> Vec<OwnText> {
     let statement_differs = values(own).iter().any(|value| {
         given(af_terms::text::value_text(document, value)).is_some_and(|text| {
             let language = value.lang().unwrap_or_default();
-            let (_, drawn, _) = drawn_texts(document, cited, node.kind, language);
+            let (_, drawn, _) = drawn_texts(cited_in, cited, node.kind, language);
             given(drawn.as_deref()) != Some(text)
         })
     });

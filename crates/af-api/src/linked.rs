@@ -249,6 +249,19 @@ impl LinkedFiles {
         }
         linked
     }
+
+    /// The GSN view of `document`, a state of the case open (the case, a
+    /// proposal or what one leaves), read through to the files read as
+    /// last drawn: every view af-api makes of the case is this one, so
+    /// that what it compares and what an agent reads agree with what is
+    /// shown.
+    pub(crate) fn view(
+        &self,
+        document: &sacm::model::Document,
+        language: &str,
+    ) -> af_gsn::view::View {
+        af_gsn::view::view_linked(document, language, &self.linked())
+    }
 }
 
 /// Whether `document` cites `part` by a relative reference, or the code of

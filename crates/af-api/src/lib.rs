@@ -1351,7 +1351,15 @@ impl Core {
             .as_ref()
             .map_or(&open.session, |proposed| &proposed.case);
         let result = open.linked.link(case.document(), document, bytes);
-        self.read_through();
+        // Drawn again only when it was recorded, read or not SACM: a file
+        // the case does not cite changes nothing.
+        let recorded = !matches!(
+            &result,
+            contract::LinkResult::Refused { code, .. } if code != contract::LINKED_NOT_SACM
+        );
+        if recorded {
+            self.read_through();
+        }
         result
     }
 
@@ -2941,7 +2949,7 @@ impl Core {
         // Read back before it is given out, as the case's write is (S1): a
         // report that would not open again is never marked saved.
         let reads = af_sccg::built_in().is_ok_and(|catalogue| {
-            let view = af_gsn::view::view(case, &self.language);
+            let view = open.linked.view(case, &self.language);
             af_review::report::read(
                 &bytes,
                 af_review::Case {
@@ -3527,7 +3535,7 @@ impl Core {
         // the review, and any proposal open, as they are.
         let read = {
             let case = open.case().document();
-            let view = af_gsn::view::view(case, &self.language);
+            let view = open.linked.view(case, &self.language);
             af_review::report::read(
                 bytes,
                 af_review::Case {
@@ -4023,7 +4031,7 @@ impl Core {
         let case_view = open
             .proposed
             .as_ref()
-            .map(|proposed| view::view(proposed.case.document(), &self.language));
+            .map(|proposed| open.linked.view(proposed.case.document(), &self.language));
         let against = open.case().document();
         // What the proposals others are built on leave, so an element one
         // of those created is named in the changes of one built on it (AU4).
@@ -4046,7 +4054,7 @@ impl Core {
                 let (_, document) = left.pop()?;
                 Some((
                     after.clone(),
-                    (view::view(&document, &self.language), document),
+                    (open.linked.view(&document, &self.language), document),
                 ))
             })
             .collect();
@@ -4671,7 +4679,7 @@ impl Core {
         let built_on = proposal
             .and_then(|proposal| proposal.after.as_deref())
             .and_then(|after| open.review.leaves(after, case, &self.language).ok());
-        let case_view = view::view(case, &self.language);
+        let case_view = open.linked.view(case, &self.language);
         // #945: what the agent's answer lists (#936), for the review in the
         // application: each relationship it gives other premises that keeps
         // its description, against what it starts from.
@@ -4687,7 +4695,7 @@ impl Core {
             .and_then(|left| left.last().map(|(_, base)| (left, base)))
         {
             Some((left, base)) => {
-                let base_view = view::view(base, &self.language);
+                let base_view = open.linked.view(base, &self.language);
                 let (added, changed, removed) =
                     proposal_changes(base, shown, &open.view, &base_view);
                 let (their_added, their_changed, their_removed) =

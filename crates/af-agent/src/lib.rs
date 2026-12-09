@@ -1174,7 +1174,10 @@ pub struct Names {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Away {
     /// The SACM id of the element it repeats, read through interface
-    /// citations: `element` and `review_packet` take it.
+    /// citations: `element` and `review_packet` take it. For one read
+    /// through to a linked file (`file`), that file's id behind its name
+    /// and `#` (`steering.sacm#SG1`), which they do not take: the linked
+    /// file is read-only here.
     pub cites: String,
     /// The SACM id of the module it names: the argument package that holds
     /// the element cited, or the interface the citation goes through.
@@ -1183,6 +1186,11 @@ pub struct Away {
     /// module's name, or its id when it has none or another package shares
     /// it. The case's text, data.
     pub module_name: String,
+    /// The linked file that holds the element it repeats, as the case's
+    /// `href` names it, for an away element read through to another file
+    /// (module files plan SF3); absent for one of this file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
 }
 
 /// What a piece of evidence cites directly (V3, V4; §12.7).

@@ -223,6 +223,7 @@ fn away(away: &af_gsn::view::Away) -> af_agent::Away {
         cites: away.cites.clone(),
         module: away.module.clone(),
         module_name: away.module_name.clone(),
+        file: away.file.clone(),
     }
 }
 
@@ -767,7 +768,7 @@ impl Core {
         let proposed = open.proposed.as_mut()?;
         std::mem::swap(&mut open.session, &mut proposed.case);
         open.kept = crate::Kept::default();
-        let view = crate::view::view(open.session.document(), &language);
+        let view = open.linked.view(open.session.document(), &language);
         Some((
             std::mem::replace(&mut open.view, view),
             open.problems.take(),
@@ -1058,8 +1059,8 @@ impl Core {
                 }
             };
             let on = base.as_ref().unwrap_or(case);
-            let on_view = base.as_ref().map(|base| crate::view::view(base, &language));
-            let shown_view = crate::view::view(made.document(), &language);
+            let on_view = base.as_ref().map(|base| open.linked.view(base, &language));
+            let shown_view = open.linked.view(made.document(), &language);
             let on_view = on_view.as_ref().unwrap_or(&open.view);
             let (added, changed, removed) =
                 crate::proposal_changes(on, made.document(), &shown_view, on_view);

@@ -7,6 +7,7 @@
 //! AF-VIEW-020.
 
 use af_gsn::view::{Away, Code, Linked, NodeKind, View, view, view_linked};
+use af_gsn::wellformed::{self, OwnText};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -56,6 +57,7 @@ fn away(cites: &str, module: &str, module_name: &str) -> Option<Away> {
         module_name: module_name.to_owned(),
         package: format!("{STEERING}#pkg_steering"),
         file: Some(STEERING.to_owned()),
+        differs: Vec::new(),
     })
 }
 
@@ -219,4 +221,89 @@ fn sf3_an_id_of_the_linked_file_never_names_an_element_of_this_one() {
         Some("The steering system is acceptably safe.")
     );
     assert_eq!(away.map(|away| away.cites), Some(format!("{STEERING}#G1")));
+}
+
+#[test]
+fn sf3_an_away_elements_own_text_is_checked_against_the_linked_file() {
+    // AF-GSN-015 (MX4): an away element whose own name or statement differs
+    // from what it cites in the linked file is said, as one of this file's
+    // is; the view draws the cited texts, so it is said nowhere else.
+    let steering = sample(STEERING);
+    let steering_view = view(&steering, "en");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    let own = |case: &Document| {
+        let drawn = view_linked(case, "en", &linked);
+        let node = drawn
+            .nodes
+            .iter()
+            .find(|node| node.id == "away_SG1")
+            .unwrap_or_else(|| panic!("no away_SG1"))
+            .clone();
+        let found = wellformed::check(case, &drawn).into_iter().any(|finding| {
+            finding.rule == wellformed::Rule::AwayTextDiffers && finding.nodes == ["away_SG1"]
+        });
+        (wellformed::differing_texts(case, &node), found)
+    };
+    assert_eq!(own(&sample("linked-case.sacm.xmi")), (Vec::new(), false));
+
+    let text = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/linked-case.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_default()
+    .replace(
+        "<name content=\"\" />\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+        "<name content=\"BrakesSafe\" />\n      <description xmi:id=\"d_away_SG1\"><content><value lang=\"en\" content=\"The brakes are safe.\" /></content></description>\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+    );
+    let case = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    assert_eq!(own(&case), (vec![OwnText::Name, OwnText::Statement], true));
+}
+
+#[test]
+fn sf3_a_contract_modules_away_element_of_a_linked_file_is_not_said_outside_the_contract() {
+    // Whether a module of a linked file takes part in a contract is not
+    // decided: an away element of a contract module read through to one
+    // names a module no binding of this file can name, so AF-GSN-024 does
+    // not count it as citing what no participant publishes.
+    let text = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/contract.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_default()
+    .replace(
+        "xmi:id=\"away_provided\" isCitation=\"true\" citedElement=\"api_BG1\" assertionDeclaration=\"asCited\">",
+        "xmi:id=\"away_provided\" isCitation=\"true\" assertionDeclaration=\"asCited\">\n      <citedElement href=\"linked-steering.sacm.xmi#SG1\" />",
+    );
+    let case = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let steering = sample(STEERING);
+    let steering_view = view(&steering, "en");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    let drawn = view_linked(&case, "en", &linked);
+    let (_, _, _, away) = node(&drawn, "away_provided");
+    assert_eq!(away.and_then(|away| away.file).as_deref(), Some(STEERING));
+    let outside: Vec<Vec<String>> = wellformed::check(&case, &drawn)
+        .into_iter()
+        .filter(|finding| finding.rule == wellformed::Rule::AwayOutsideContract)
+        .map(|finding| finding.nodes)
+        .collect();
+    assert!(
+        !outside
+            .iter()
+            .any(|nodes| nodes.contains(&"away_provided".to_owned())),
+        "{outside:?}"
+    );
 }

@@ -866,11 +866,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [reviewer, setReviewerName] = useState(loadReviewer);
   const [naming, setNaming] = useState(false);
   // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md):
-  // listed again for each file opened and each revision, as an edit may cite
-  // another; the dialog is open while `linkedShown`.
+  // listed again for each file opened, each revision, as an edit may cite
+  // another, and each layout, as a Save As elsewhere forgets those read;
+  // the dialog is open while `linkedShown`.
   const [linked, setLinked] = useState<LinkedFile[]>([]);
   const [linkedShown, setLinkedShown] = useState(false);
-  const linkedAt = diagram?.revision ?? null;
+  const linkedAt = diagram ? `${diagram.revision}:${diagram.layout}` : null;
   useEffect(() => {
     if (!core || linkedAt === null) {
       setLinked([]);

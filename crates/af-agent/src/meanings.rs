@@ -1071,7 +1071,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-020",
-        "The element cites an element of another file, which is not read (the user has not chosen to read it, or its reference is not relative to the case's folder), so it is drawn neutral.",
+        "The element cites an element of another file, which is not read here (the user has not chosen to read the file, its reference is not relative to the case's folder, or the reference is made by an interface citation of this file or from within a linked file), so it is drawn neutral.",
     ),
     (
         "AF-VIEW-021",

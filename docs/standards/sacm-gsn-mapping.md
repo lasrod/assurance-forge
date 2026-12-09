@@ -424,6 +424,9 @@ over one file only and over several files edited together.
   neutral drawing, with AF-VIEW-020 or a code that says which. Built on
   9 December 2026 (the plan's SF-2): R21 now reads it, with AF-VIEW-026 for a
   file that could not be read and AF-VIEW-027 for an id it does not hold.
+  AF-GSN-015 compares its own texts with the linked file's element; AF-GSN-024
+  does not count one in a contract module, as whether a linked module takes
+  part in a contract is not decided.
 - **Writing a citation** (SF4) into a linked file: `AddReference::new_href`
   with a URI relative to the open file.
 - **Saving elsewhere** (SF8): on the desktop, each relative `href` is
@@ -1406,7 +1409,7 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-017 | A multiplicity tag on an element several `SupportedBy` or `InContextOf` lines reach: which line it decorates cannot be told, so no ball is drawn (R18) |
 | AF-VIEW-018 | A multiplicity label tag that is not drawn: no solid ball is drawn for the element, or the tag names no one implementation constraint of it with text to show (R18) |
 | AF-VIEW-019 | A citation that is no away element: it names nothing, an element the view does not draw, an element of a kind no away element repeats, an ordinary away element, or a chain of interface citations that returns or leaves the package it publishes (R22) |
-| AF-VIEW-020 | A citation of an element of another file, by `href`, which is not read: the user has not chosen to read it in this opening, or the reference is not relative to the case's folder (R21) |
+| AF-VIEW-020 | A citation of an element of another file, by `href`, which is not read here: the user has not chosen to read the file in this opening, the reference is not relative to the case's folder, or it is made by an interface citation of this file or from within a linked file (R21) |
 | AF-VIEW-021 | A citation whose declaration is neither `asCited` nor the kind of the element it cites (R23) |
 | AF-VIEW-022 | A contract reference, drawn; the contract module it names, an `ArgumentPackageBinding` held in an `ArgumentPackageInterface`, an `AssuranceCasePackageInterface` or an `AssuranceCasePackageBinding`, is not drawn (R15), so it does not open (R28). Narrowed with K1: a binding anywhere else is drawn (R30) and opens |
 | AF-VIEW-023 | A to-be-supported-by-contract tag that is not drawn: its element is not drawn as a Goal declared `needsSupport`, it is a counter goal, or a value of the tag is not `true`. The tag is kept as the file has it (R29) |

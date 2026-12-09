@@ -400,6 +400,11 @@ pub struct Away {
     /// are that file's ids behind its document part and `#`
     /// (`steering.sacm#SG1`), which name no element of this file.
     pub file: Option<String>,
+    /// For one read through to a linked file, which of its own texts differ
+    /// from the element it cites (AF-GSN-015, MX4): only the view has both
+    /// files. Empty in this file, where
+    /// [`crate::wellformed::differing_texts`] reads them.
+    pub differs: Vec<crate::wellformed::OwnText>,
 }
 
 /// A term context (T4): a Context that names one term of the glossary.
@@ -1904,7 +1909,14 @@ fn away(
         module_name,
         package: qualify(home.id().as_str()),
         file: qualified.map(str::to_owned),
+        differs: Vec::new(),
     });
+    if let Some((_, read)) = &file {
+        let differs = crate::wellformed::differing(document, element, read.document, cited, node);
+        if let Some(away) = node.away.as_mut() {
+            away.differs = differs;
+        }
+    }
 }
 
 /// What a citation repeats, read through: the element, the first interface
