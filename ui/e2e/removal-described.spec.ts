@@ -73,6 +73,15 @@ test('moving a premise out of a described inference keeps its description and sa
   await expect(status(page)).toHaveText(
     'Goal G3 moved under G4. The relationship to G1 keeps its description, which was written for the premises it had before.',
   );
+  // To the top level too, where its line is left behind.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  await (await menuOf(page, 'G3')).getByRole('menuitem', { name: 'Move…' }).click();
+  await page.locator('.af-move-banner').getByRole('button', { name: 'Move G3 to the top level' }).click();
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(status(page)).toHaveText(
+    'Goal G3 moved to the top level. The relationship to G1 keeps its description, which was written for the premises it had before.',
+  );
 });
 
 test('a premise of a declared inference is not moved out of it, and the status says why', async ({ page }) => {

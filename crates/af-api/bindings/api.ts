@@ -1583,6 +1583,12 @@ canvas: string | null,
  */
 canvasBall: BallGone | null, 
 /**
+ * The relationships that lose the node as a premise when it is moved
+ * to the top level and keep their description, as a place's
+ * `described` (#937).
+ */
+canvasDescribed: Array<string>, 
+/**
  * Every node of the diagram, in its order.
  */
 nodes: Array<MoveTarget>, 

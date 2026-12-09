@@ -1912,6 +1912,10 @@ pub struct MoveTargets {
     /// The ball on the node's line, which goes with the line when the node
     /// is moved to the top level (W21, W55), or null.
     pub canvas_ball: Option<BallGone>,
+    /// The relationships that lose the node as a premise when it is moved
+    /// to the top level and keep their description, as a place's
+    /// `described` (#937).
+    pub canvas_described: Vec<String>,
     /// Every node of the diagram, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a counter goal or counter evidence, every line of the diagram, in

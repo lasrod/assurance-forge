@@ -323,6 +323,9 @@ fn a_description_is_kept_and_said_where_a_premise_comes_or_goes() {
         to_h.map(|t| t.described.clone()),
         Some(vec!["r".to_owned()])
     );
+    // To the top level too, where its line is left behind.
+    assert_eq!(targets.canvas, None);
+    assert_eq!(targets.canvas_described, vec!["r".to_owned()]);
     let mut moved = document.clone();
     move_node(&mut moved, &shown, "b", Target::Node("h")).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(sources(&moved, "r"), ["a"]);

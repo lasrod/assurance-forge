@@ -4282,6 +4282,10 @@ fn a_move_says_which_relationship_keeps_a_description_and_refuses_a_declared_one
     };
     let g4 = to(&targets, "G4");
     assert_eq!((g4.refusal, g4.described), (None, vec!["G1".to_owned()]));
+    assert_eq!(
+        (targets.canvas.as_deref(), targets.canvas_described.clone()),
+        (None, vec!["G1".to_owned()])
+    );
     let declared = core.move_targets("G6").unwrap_or_else(|| panic!("open"));
     let g1 = to(&declared, "G1");
     assert_eq!(

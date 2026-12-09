@@ -391,6 +391,7 @@ pub(crate) fn counter_targets(document: &Document, view: &View, counter: &Counte
     MoveTargets {
         canvas: Some(Refusal::ChallengeStays),
         canvas_ball: None,
+        canvas_described: Vec::new(),
         nodes,
         lines: places,
     }

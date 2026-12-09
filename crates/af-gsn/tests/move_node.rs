@@ -680,7 +680,7 @@ fn w25_a_move_does_not_change_or_lose_what_a_relationship_says() {
     );
     assert_eq!(
         refused(&mut document, "only", Target::Node("g2")),
-        Refusal::PremiseLineChallenged
+        Refusal::Entangled
     );
     // A declared relationship is kept when it is given a new end, and not
     // deleted where it would have to be: under a Strategy, or at the top.

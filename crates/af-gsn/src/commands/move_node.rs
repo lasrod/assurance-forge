@@ -53,6 +53,10 @@ pub struct MoveTargets {
     /// The ball on the node's line, which goes with the line when the node
     /// is moved to the top level, with its label (W21, W55).
     pub canvas_ball: Option<BallGone>,
+    /// The relationships that stay, lose the node as a source when it is
+    /// moved to the top level, and keep their description (W25, #937), as
+    /// a place's `described`. Empty when refused.
+    pub canvas_described: Vec<String>,
     /// Every node of the view, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a challenger, every line of the view, in its order (W32); empty
@@ -119,9 +123,14 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
             },
         })
         .collect();
+    let (canvas, canvas_described) = match answer(Target::Canvas) {
+        Ok((_, described)) => (None, described),
+        Err(refusal) => (Some(refusal), Vec::new()),
+    };
     Ok(MoveTargets {
-        canvas: answer(Target::Canvas).err(),
+        canvas,
         canvas_ball: ball_going(document, view, id),
+        canvas_described,
         nodes,
         lines: Vec::new(),
     })
@@ -555,7 +564,13 @@ impl Mover {
                 }
             },
             Link::UnderStrategy { inference, sole } => {
-                narrowable(document, inference)?;
+                // The last Goal leaves a held place (W20), not fewer
+                // premises: AF-EDIT-120 speaks of one of several.
+                if *sole {
+                    changeable(document, inference)?;
+                } else {
+                    narrowable(document, inference)?;
+                }
                 premises.push(inference.clone());
                 if *sole {
                     // W20: the Strategy keeps its inference.

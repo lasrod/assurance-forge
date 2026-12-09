@@ -1470,7 +1470,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         to: toIdentifier,
         ball: to === null ? targets.canvasBall : null,
         // A line that gains or loses it as a premise keeps its description (#937).
-        described: to === null ? [] : (targets.nodes.find((target) => target.id === to)?.described ?? []),
+        described: to === null ? targets.canvasDescribed : (targets.nodes.find((target) => target.id === to)?.described ?? []),
       }),
     [edit],
   );
@@ -1498,7 +1498,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         return null;
       }
       // A connection goes under a node: never to the top level.
-      return { ...answer, canvas: 'AF-EDIT-049', canvasBall: null, lines: [] };
+      return { ...answer, canvas: 'AF-EDIT-049', canvasBall: null, canvasDescribed: [], lines: [] };
     } catch {
       return null;
     }
