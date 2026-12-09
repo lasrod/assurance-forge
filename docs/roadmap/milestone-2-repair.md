@@ -118,6 +118,7 @@ rows each repair writes are recorded with their evidence in
 | AF-GSN-030 | The pattern's top is not exactly one Goal | None: which node goes is the author's |
 | AF-GSN-031, AF-GSN-032 | The pattern has no identifier or version; its description no intent, applicability or consequences | None: the text is the author's, set in Pattern Properties (W77) |
 | AF-GSN-033 | A token its pattern declares left in an instance (T5) | None: the value is the author's, typed in place of the token |
+| AF-GSN-034 | A node or line marked defeated that no challenge targets (challenges plan G7) | None: a challenge added, or the defeat cleared (W88) where the file records what it replaced, is the author's choice |
 
 ## The pieces
 

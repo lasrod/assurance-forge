@@ -299,7 +299,10 @@ fn found<'v>(
         // Support between modules (CA12, K4): which line, citation,
         // reference or support goes is the authors' of the modules to say.
         | Rule::CycleAcrossModules
-        | Rule::ContractTopSupported => Vec::new(),
+        | Rule::ContractTopSupported
+        // A defeat no challenge targets (DF6, G7): a challenge added, or
+        // the defeat cleared (W88), is the author's to choose.
+        | Rule::DefeatUnchallenged => Vec::new(),
         // W65 (TP20): in a case, the ball goes, with its label.
         Rule::BallOnInstantiated if !pattern => {
             match (finding.relationship.as_deref(), finding.nodes.as_slice()) {

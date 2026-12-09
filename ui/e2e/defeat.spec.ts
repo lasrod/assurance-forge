@@ -2,7 +2,8 @@
 // defeated decorator, a cross over a defeated node and one across a
 // defeated line's first edge, in the core's one geometry, and a defeated
 // Claim whose kind the file does not record said in the Problems panel in
-// English and Japanese. Screenshots for the pull request go to
+// English and Japanese, and a defeat no challenge targets a warning there
+// (G7, DF6). Screenshots for the pull request go to
 // test-results/defeat/, which is not committed.
 
 import { expect, test, type Page } from '@playwright/test';
@@ -93,8 +94,27 @@ test('a defeated claim of no recorded kind is said in the Problems panel', async
   await page.getByTestId('problem-counts').getByRole('button').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(rows.filter({ hasText: /G5 is drawn neutral: it is defeated with no record of its kind/ })).toHaveCount(1);
-  // AF-VIEW-011 is retired: no defeated line is reported, by name or code.
-  await expect(rows.filter({ hasText: /\b(X1|E1|I2|CH4)\b|AF-VIEW-011/ })).toHaveCount(0);
+  // AF-VIEW-011 is retired: no defeated line is reported as not drawn.
+  await expect(rows.filter({ hasText: /AF-VIEW-011/ })).toHaveCount(0);
+});
+
+test('a defeat no challenge targets is a warning in the Problems panel', async ({ page }) => {
+  // G7 (DF6): each defeated node, then each defeated line, that no challenge
+  // targets; G2, I2 and E1 are challenged, and an away element shows a
+  // defeat without being defeated on its own (DF7).
+  await opened(page, '&lang=en');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
+  const unchallenged = rows.filter({ hasText: /is marked defeated, but no challenge targets it\./ });
+  await expect(unchallenged).toHaveCount(7);
+  await expect(rows.filter({ hasText: 'Assumption A1 is marked defeated, but no challenge targets it.' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'The line from Goal G1 to Context C1 is marked defeated, but no challenge targets it.' })).toHaveCount(1);
+  await expect(unchallenged.filter({ hasText: /\b(G2|AG2|AG3|AA1)\b/ })).toHaveCount(0);
+  // The challenged lines I2 and E1 are not reported.
+  await expect(unchallenged.filter({ hasText: /The line from Goal G1 to Goal G4|The line from Goal G6 to Solution Sn1/ })).toHaveCount(0);
+  // A warning, under the defeated decorator's requirement.
+  await expect(unchallenged.first()).toContainText('AF-GSN-034');
+  await expect(unchallenged.first()).toContainText('GSN3-DIA-007');
 });
 
 test('the Problems panel says it in Japanese', async ({ page, browserName }) => {
@@ -102,5 +122,6 @@ test('the Problems panel says it in Japanese', async ({ page, browserName }) => 
   await page.getByTestId('problem-counts').getByRole('button').click();
   const rows = page.getByRole('listbox', { name: '問題' }).getByRole('option');
   await expect(rows.filter({ hasText: /G5 は反駁済みで元の要素の種類がファイルに記録されていない/ })).toHaveCount(1);
+  await expect(rows.filter({ hasText: /反駁済みですが、これを対象とする異議がありません。/ })).toHaveCount(7);
   if (browserName === 'chromium') await page.screenshot({ path: 'test-results/defeat/defeat-ja-problems.png' });
 });

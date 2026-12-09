@@ -157,6 +157,13 @@ pub enum Rule {
     /// not supported elsewhere than in the contract" (§2:9.4.3). A goal
     /// marked to be supported by contract is AF-GSN-020's.
     ContractTopSupported,
+    /// AF-GSN-034: a node or a line marked defeated that no challenge
+    /// targets: "defeat is the outcome of a valid challenge" (GSN v3
+    /// §1:6.3.7, §1:6.3.11; DF6 of the challenges plan,
+    /// `docs/roadmap/milestone-2-challenges.md`). A file from another tool
+    /// may say so; the editor marks only what a challenge targets (W87).
+    /// Not an away element, which shows the defeat of what it cites (DF7).
+    DefeatUnchallenged,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -172,7 +179,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 26] = [
+    pub const ALL: [Rule; 27] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -199,6 +206,7 @@ impl Rule {
         Rule::AwayOutsideContract,
         Rule::CycleAcrossModules,
         Rule::ContractTopSupported,
+        Rule::DefeatUnchallenged,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -230,6 +238,7 @@ impl Rule {
             Rule::AwayOutsideContract => "AF-GSN-024",
             Rule::CycleAcrossModules => "AF-GSN-025",
             Rule::ContractTopSupported => "AF-GSN-026",
+            Rule::DefeatUnchallenged => "AF-GSN-034",
         }
     }
 
@@ -278,6 +287,9 @@ impl Rule {
             // The conformance matrix's cross-module contract and dependency
             // rules, circular module dependency among them.
             Rule::CycleAcrossModules | Rule::ContractTopSupported => "GSN3-MOD-014",
+            // The defeated decorator (Tables 1:6-1, 1:6-2), applied where
+            // a valid challenge has defeated what it targets (§1:6.3.7).
+            Rule::DefeatUnchallenged => "GSN3-DIA-007",
         }
     }
 
@@ -295,7 +307,8 @@ impl Rule {
             | Rule::LabelOnHollowBall
             | Rule::AwayTextDiffers
             | Rule::AwayNotPublished
-            | Rule::AwayOutsideContract => Severity::Warning,
+            | Rule::AwayOutsideContract
+            | Rule::DefeatUnchallenged => Severity::Warning,
             Rule::PatternNotation => Severity::Info,
             _ => Severity::Error,
         }
@@ -312,7 +325,8 @@ impl Rule {
 pub struct Finding {
     pub rule: Rule,
     /// The SACM ids of the nodes it is about. For a relationship, the node
-    /// the arrow leaves and the one it points at; for a cycle or a shared
+    /// the arrow leaves and the one it points at, or only the first for a
+    /// challenge of a line (AF-GSN-034); for a cycle or a shared
     /// identifier, every node, in document order.
     pub nodes: Vec<String>,
     /// The SACM id of the relationship it is about, if it is about one.
@@ -391,22 +405,25 @@ impl OwnText {
 /// Where the argument `view` reads from `document` breaks the GSN rules: per
 /// relationship, then per node, then identifiers, then the Pattern
 /// Extension's (per node, then per line), then away elements' own texts,
-/// then cycles, each in document order.
+/// then the Modular Extension's, then defeats no challenge targets (per
+/// node, then per line), then cycles, each in document order.
 pub fn check(document: &Document, view: &View) -> Vec<Finding> {
-    check_in(document, view, !crate::pattern::is_pattern(document))
+    check_in(document, view, !crate::pattern::is_pattern(document), true)
 }
 
 /// [`check`] for `view`, the view of a pattern package of a case
 /// ([`crate::view::pattern_view`]; TP8, TP14): checked on its own, as a
 /// pattern file is, so AF-GSN-011 is not raised in it (§1:3.1.3 is about
 /// the delivered argument), and its identifiers are counted apart (TP13).
+/// AF-GSN-034 is not asked there: the case's challenges are not in its view.
 pub fn check_pattern(document: &Document, view: &View) -> Vec<Finding> {
-    check_in(document, view, false)
+    check_in(document, view, false, false)
 }
 
 /// The checks of `view`; AF-GSN-011 raised only when `notation` says that
-/// pattern notation is out of place: in the delivered argument.
-fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
+/// pattern notation is out of place: in the delivered argument; AF-GSN-034
+/// only when `whole`, `view` drawing every challenge of what it draws.
+fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Vec<Finding> {
     let kinds: HashMap<&str, NodeKind> = view
         .nodes
         .iter()
@@ -703,6 +720,47 @@ fn check_in(document: &Document, view: &View, notation: bool) -> Vec<Finding> {
     // cites it, the goal being supported in its own module (§1:4.3.2).
     let tops = contract_tops(document, view);
     findings.extend(contract_tops_supported(view, &tops));
+
+    // AF-GSN-034: once per defeated node, then once per defeated line,
+    // that no challenge targets (DF6), as the menu asks before it marks
+    // one (W87). A line names the ends of its first edge, where its cross
+    // is drawn (DF4); a challenge of a line, only its challenger. Not in a
+    // pattern package's view, which leaves out a challenge from the case.
+    let challenged = if whole {
+        crate::commands::challenged_targets(document, view)
+    } else {
+        HashSet::new()
+    };
+    for node in view
+        .nodes
+        .iter()
+        .filter(|node| whole && node.defeated && node.away.is_none())
+    {
+        if !challenged.contains(&node.id) {
+            findings.push(Finding {
+                rule: Rule::DefeatUnchallenged,
+                nodes: vec![node.id.clone()],
+                relationship: None,
+            });
+        }
+    }
+    let mut defeated_lines: HashSet<&str> = HashSet::new();
+    for edge in view.edges.iter().filter(|edge| whole && edge.defeated) {
+        if !defeated_lines.insert(edge.relationship.as_str())
+            || challenged.contains(&edge.relationship)
+        {
+            continue;
+        }
+        let mut nodes = vec![edge.from.clone()];
+        if !edge.to_relationship {
+            nodes.push(edge.to.clone());
+        }
+        findings.push(Finding {
+            rule: Rule::DefeatUnchallenged,
+            nodes,
+            relationship: Some(edge.relationship.clone()),
+        });
+    }
 
     // AF-GSN-001: cycles of support (P4).
     findings.extend(cycles(view).into_iter().map(|nodes| Finding {
