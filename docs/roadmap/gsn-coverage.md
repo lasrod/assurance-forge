@@ -209,7 +209,8 @@ the standards feedback is tracked in issue #200.
    M10; what a contract module holds decided (CA4). K1 to K4 are built
    (6 December 2026), K5 on 7 December 2026.
 10. **GSN Metamodel files, read-only** (GF-1); the import (GF-2) after
-    libSACM's LIB-EDIT-016 (GM1, decided). **Modules in separate files**
+    libSACM#170, reading preserved content by value (GM1, decided; GM6's
+    LIB-EDIT-016 is in sacm 0.7.0). **Modules in separate files**
     as linked, read-only files (SF-1 to SF-4; SF1, decided).
 11. **Statement form** (ST1, decided): the SCCG issue (SS-1) costs little
     and can go at any time; the pre-check when SCCG publishes it.
