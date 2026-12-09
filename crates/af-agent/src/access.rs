@@ -1,0 +1,355 @@
+//! What each tool needs before it is answered, and where it is answered:
+//! on a case file, over the desktop link, over the web link (MF3, DL3,
+//! DL6, DL7, DL11, WL7). af-mcp's reference page
+//! (`docs/reference/mcp.md`, made by `cargo xtask mcp-reference`) reads it,
+//! and tests hold it to what the code does: af-api's `tests/access.rs` to
+//! the application's side of both links (`af_api::agents::AgentSide`),
+//! af-mcp's `tests/access.rs` to the file mode.
+//!
+//! It records; it decides nothing. What a call needs is decided where it
+//! is answered, and a change there that this does not follow fails those
+//! tests.
+
+use crate::codes;
+
+/// What the user must allow in the application before a tool is answered
+/// over a link (DL6, DL7, DL14). On a case file nothing is asked: the
+/// folders the user gave af-mcp (`--allow`) are what it may read (MF3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grant {
+    /// Nothing: the tool reads no case.
+    None,
+    /// Reading the case open, per client and per case (DL6).
+    Read,
+    /// Reading, then filing findings, marks and proposals in its review,
+    /// per client (DL7).
+    File,
+    /// As [`Grant::File`], but reading alone with `preview`, which files
+    /// nothing (`propose`, DL9).
+    FileUnlessPreview,
+}
+
+/// Whether a tool is answered in a mode, or refused there with a code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Answered,
+    Refused(&'static str),
+}
+
+/// What one tool needs, and where it is answered.
+#[derive(Clone, Copy, Debug)]
+pub struct Access {
+    pub tool: &'static str,
+    pub grant: Grant,
+    /// It reads the user's pattern library, which the user shares only
+    /// with reading, when they include it (TP15, #900): a key of it is
+    /// refused (AF-MCP-026) and none is listed until they do.
+    pub library: bool,
+    /// It needs a case open: refused with AF-MCP-001 when none is.
+    pub case: bool,
+    /// With af-mcp on a case file and no application (step 1).
+    pub file: Mode,
+    /// Over the link to the desktop application (step 2) or to the web
+    /// page (step 3): both are answered by `af_api::agents::AgentSide`
+    /// (WL1), and af-mcp refuses the same tools before either (DL11, WL7).
+    pub link: Mode,
+    /// af-mcp answers it itself, in every mode: it is never sent over a
+    /// link.
+    pub own: bool,
+    /// The codes particular to the tool that af-mcp or the application's
+    /// side refuses it with, beside those the fields above give and those
+    /// every tool can meet ([`Access::refusals`]). The core's own codes,
+    /// which a refusal of the core passes on (MF9), are not listed.
+    pub particular: &'static [&'static str],
+}
+
+impl Access {
+    /// Every code af-mcp or the application's side can refuse the tool
+    /// with, in order: those its fields give, those every tool can meet,
+    /// and its own. Not the core's (MF9).
+    pub fn refusals(&self) -> Vec<&'static str> {
+        let mut said = vec![codes::ARGUMENT];
+        if self.case {
+            said.push(codes::NO_CASE);
+        }
+        match self.grant {
+            Grant::None => {}
+            Grant::Read => said.extend([codes::ASKED_TO_READ, codes::NOT_NOW]),
+            Grant::File | Grant::FileUnlessPreview => {
+                said.extend([codes::ASKED_TO_READ, codes::ASKED_TO_FILE, codes::NOT_NOW])
+            }
+        }
+        if self.library {
+            said.push(codes::LIBRARY_NOT_SHARED);
+        }
+        for mode in [self.file, self.link] {
+            if let Mode::Refused(code) = mode {
+                said.push(code);
+            }
+        }
+        // Several applications: every call but `status` is refused, and
+        // af-mcp's own are answered before one is looked for (DL4).
+        if !self.own && self.tool != "status" {
+            said.push(codes::SEVERAL);
+        }
+        // Sent over a link that may close during the call (DL3, WL8).
+        if !self.own && self.link == Mode::Answered {
+            said.push(codes::LINK_CLOSED);
+        }
+        said.extend(self.particular);
+        said.sort_unstable();
+        said.dedup();
+        said
+    }
+}
+
+/// The `AF-MCP-*` codes no tool is refused with: af-mcp and the web page
+/// say them to each other as the page connects (WL5, WL6), and the page
+/// tells its user.
+pub const TO_THE_PAGE: &[&str] = &[codes::NOT_PAIRED, codes::CODE_MISMATCH, codes::ANOTHER_PAGE];
+
+const ANSWERED: Mode = Mode::Answered;
+
+/// af-mcp's refusal of a review report it cannot write beside the case,
+/// the code a person's Save Review meets too.
+const NOT_WRITABLE: &str = "AF-SAVE-005";
+
+/// Each tool of [`crate::TOOLS`], in its order.
+pub const ACCESS: &[Access] = &[
+    Access {
+        tool: "status",
+        grant: Grant::None,
+        library: false,
+        case: false,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[],
+    },
+    Access {
+        tool: "cases",
+        grant: Grant::None,
+        library: false,
+        case: false,
+        file: ANSWERED,
+        link: Mode::Refused(codes::APPLICATION_DECIDES),
+        own: false,
+        particular: &[codes::NOT_ALLOWED],
+    },
+    Access {
+        tool: "open_case",
+        grant: Grant::None,
+        library: false,
+        case: false,
+        file: ANSWERED,
+        link: Mode::Refused(codes::APPLICATION_DECIDES),
+        own: false,
+        particular: &[
+            codes::NOT_ALLOWED,
+            codes::NOT_A_CASE,
+            codes::REVIEW_NOT_SAVED,
+        ],
+    },
+    Access {
+        tool: "case_overview",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[],
+    },
+    Access {
+        tool: "element",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[],
+    },
+    Access {
+        tool: "argument_tree",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::CURSOR],
+    },
+    Access {
+        tool: "problems",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::CURSOR],
+    },
+    // With no case open, af-mcp answers with the pattern files of its
+    // folders alone.
+    Access {
+        tool: "patterns",
+        grant: Grant::Read,
+        library: true,
+        case: false,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[],
+    },
+    // By `path`, af-mcp reads the file itself, in every mode, with no
+    // grant and no case (MF3): the application is allowed no folder.
+    Access {
+        tool: "pattern",
+        grant: Grant::Read,
+        library: true,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[
+            codes::NOT_ALLOWED,
+            codes::NOT_A_CASE,
+            codes::LIBRARY_UNKNOWN,
+        ],
+    },
+    Access {
+        tool: "review",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::CURSOR],
+    },
+    Access {
+        tool: "review_changes",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::CURSOR],
+    },
+    Access {
+        tool: "review_request",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: Mode::Refused(codes::ONLY_IN_APPLICATION),
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::NOT_THE_LATEST_REQUEST],
+    },
+    Access {
+        tool: "guidelines",
+        grant: Grant::None,
+        library: false,
+        case: false,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[],
+    },
+    Access {
+        tool: "review_packet",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::REVIEW_STOPPED],
+    },
+    Access {
+        tool: "file_finding",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
+    },
+    Access {
+        tool: "mark_nothing_found",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
+    },
+    Access {
+        tool: "cite_finding",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        particular: &[
+            codes::STATE_CHANGED,
+            codes::NOT_PRIOR,
+            codes::REVIEW_STOPPED,
+        ],
+    },
+    Access {
+        tool: "save_review",
+        grant: Grant::None,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: Mode::Refused(codes::APPLICATION_DECIDES),
+        own: false,
+        particular: &[codes::NOT_ALLOWED, codes::REPORT_CHANGED, NOT_WRITABLE],
+    },
+    Access {
+        tool: "pair",
+        grant: Grant::None,
+        library: false,
+        case: false,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: true,
+        particular: &[codes::WEB_PORT_TAKEN],
+    },
+    // Nothing is asked on a file, so no ask has an outcome there.
+    Access {
+        tool: "outcome",
+        grant: Grant::None,
+        library: false,
+        case: false,
+        file: Mode::Refused(codes::ARGUMENT),
+        link: ANSWERED,
+        own: false,
+        particular: &[],
+    },
+    Access {
+        tool: "propose",
+        grant: Grant::FileUnlessPreview,
+        library: false,
+        case: true,
+        file: Mode::Refused(codes::NEEDS_APPLICATION),
+        link: ANSWERED,
+        own: false,
+        particular: &[
+            codes::STATE_CHANGED,
+            codes::PROPOSAL_IN_APP,
+            codes::REVIEW_STOPPED,
+        ],
+    },
+];
+
+/// What the tool `name` needs, and where it is answered.
+pub fn access(name: &str) -> Option<&'static Access> {
+    ACCESS.iter().find(|access| access.tool == name)
+}

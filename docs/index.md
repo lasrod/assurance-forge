@@ -29,6 +29,7 @@ added, with undo and redo; saving comes next.
 | Terminology | [Milestone 3, step 1: terminology](roadmap/milestone-3-terminology.md) |
 | The shape of the new code | [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md) |
 | How GSN is expressed in SACM | [SACM to GSN mapping](standards/sacm-gsn-mapping.md) |
+| What an agent may do over MCP | [What af-mcp lets an agent do](reference/mcp.md) |
 | What the C++ version can do | [Capability matrix](reference/cpp-capability-matrix.md) |
 
 ## What is on this site

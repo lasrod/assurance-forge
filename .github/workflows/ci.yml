@@ -120,10 +120,12 @@ jobs:
 
   # The capability file the website reads (issue #561): every available row
   # cites a test that exists, a planned row none, ids are unique, and
-  # docs/capabilities.json is what docs/capabilities.toml makes. It builds
-  # crates/xtask alone, so it takes seconds, and runs on a change to docs/,
-  # which holds the file and the pages it cites, to the tests it may cite
-  # (crates/, ui/e2e/, ui/src/, ui/website/) or to the tool.
+  # docs/capabilities.json is what docs/capabilities.toml makes; and the
+  # MCP reference page is what af-agent makes. It builds crates/xtask and
+  # af-agent with what it needs, so it takes a minute or less, and runs on a
+  # change to docs/, which holds the files and the pages they cite, to the
+  # tests it may cite (crates/, ui/e2e/, ui/src/, ui/website/), to af-agent
+  # (crates/) or to the tool. Its name is a required check: keep it.
   capabilities:
     name: Capabilities (cited tests, JSON current)
     needs: changes
@@ -136,6 +138,11 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo xtask capabilities --check
+      # docs/reference/mcp.md, what af-mcp lets an agent do, is what the
+      # code makes (af-agent, which xtask builds for it): a change to a tool,
+      # a schema, a command, a code's meaning or the instructions fails here
+      # until `cargo xtask mcp-reference` is run and the page committed.
+      - run: cargo xtask mcp-reference --check
 
   # The security assurance case (SR14): it is what its generator makes, and
   # each Solution locates a file of the repository and the test, job, table

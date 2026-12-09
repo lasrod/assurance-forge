@@ -7,15 +7,22 @@
 //! before, after checking them (milestone 5, step 4): in `<out-dir>`,
 //! `target/distribution` unless given, the `.mcpb` and `claude-code/`, a
 //! marketplace holding the plugin. Nothing is published.
+//!
+//! `cargo xtask mcp-reference` writes `docs/reference/mcp.md`, what af-mcp
+//! lets an agent do, from `af-agent`; with `--check` it writes nothing and
+//! fails when the page is not the one the code makes. Each field, type or
+//! command the code does not describe is printed as a gap.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
 use xtask::distribution;
+use xtask::mcp_reference;
 
 const USAGE: &str = "usage: cargo xtask capabilities [--check]
-       cargo xtask distribution <af-mcp> [<out-dir>]";
+       cargo xtask distribution <af-mcp> [<out-dir>]
+       cargo xtask mcp-reference [--check]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -27,6 +34,8 @@ fn main() -> ExitCode {
             distribution(Path::new(binary), &root().join("target/distribution"))
         }
         ["distribution", binary, out] => distribution(Path::new(binary), Path::new(out)),
+        ["mcp-reference"] => mcp_reference(false),
+        ["mcp-reference", "--check"] => mcp_reference(true),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
@@ -72,6 +81,35 @@ fn capabilities(only_check: bool) -> ExitCode {
         eprintln!("{OUTPUT} written");
     }
     eprintln!("{SOURCE}: {} capabilities checked", rows.len());
+    ExitCode::SUCCESS
+}
+
+fn mcp_reference(only_check: bool) -> ExitCode {
+    let path = root().join(mcp_reference::OUTPUT);
+    let page = mcp_reference::render();
+    eprint!("{}", mcp_reference::gap_lines(&page.gaps));
+    let current = std::fs::read_to_string(&path)
+        .is_ok_and(|on_disk| on_disk.replace("\r\n", "\n") == page.text);
+    if only_check {
+        if !current {
+            eprintln!(
+                "{}: not what the code makes: run `cargo xtask mcp-reference` and commit it",
+                mcp_reference::OUTPUT
+            );
+            return ExitCode::FAILURE;
+        }
+    } else if !current {
+        if let Err(e) = std::fs::write(&path, &page.text) {
+            eprintln!("{}: {e}", mcp_reference::OUTPUT);
+            return ExitCode::FAILURE;
+        }
+        eprintln!("{} written", mcp_reference::OUTPUT);
+    }
+    eprintln!(
+        "{}: current, {} gap(s) in the code's descriptions",
+        mcp_reference::OUTPUT,
+        page.gaps.len()
+    );
     ExitCode::SUCCESS
 }
 

@@ -13,6 +13,7 @@
 //! Text read from a case is data: it is in fields of an answer, never in a
 //! tool's description, a prompt or an instruction (MF10).
 
+pub mod access;
 pub mod grants;
 pub mod link;
 pub mod meanings;
@@ -237,6 +238,8 @@ pub struct WhichRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct OpenCase {
+    /// The case file, by its path: opened only when, resolved, it is inside
+    /// a folder af-mcp was allowed (MF3); `cases` lists those there.
     pub path: String,
     /// Open it even though the review open has changes not saved, which
     /// are then lost; refused otherwise (AF-MCP-016).
@@ -247,6 +250,7 @@ pub struct OpenCase {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ElementRequest {
+    /// The SACM id of the node, or of an ACP's description (R17).
     pub id: String,
 }
 
@@ -275,7 +279,12 @@ pub struct TreeRequest {
     pub from: Option<String>,
     /// Levels below the start, 1 to 6 (default 3).
     pub depth: Option<u32>,
+    /// Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than
+    /// 200 is refused (AF-MCP-011), not cut down.
     pub limit: Option<u32>,
+    /// The `next` of the page before, to go on from it; absent for the
+    /// first page. A cursor of another tool or `state` is refused
+    /// (AF-MCP-012).
     pub cursor: Option<String>,
 }
 
@@ -287,7 +296,12 @@ pub struct ProblemsRequest {
     pub severity: Option<Vec<String>>,
     /// The sources, as the problem list names them; all when absent.
     pub source: Option<Vec<String>>,
+    /// Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than
+    /// 200 is refused (AF-MCP-011), not cut down.
     pub limit: Option<u32>,
+    /// The `next` of the page before, to go on from it; absent for the
+    /// first page. A cursor of another tool or `state` is refused
+    /// (AF-MCP-012).
     pub cursor: Option<String>,
 }
 
@@ -295,7 +309,12 @@ pub struct ProblemsRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReviewRequest {
+    /// Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than
+    /// 200 is refused (AF-MCP-011), not cut down.
     pub limit: Option<u32>,
+    /// The `next` of the page before, to go on from it; absent for the
+    /// first page. A cursor of another tool or `state` is refused
+    /// (AF-MCP-012).
     pub cursor: Option<String>,
 }
 
@@ -310,6 +329,9 @@ pub const MAX_WAIT: u32 = 50;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ReviewChangesRequest {
+    /// The review's place, as `review` or the last `review_changes` gave it
+    /// as `since`. One of another review, opening or answerer is refused
+    /// (AF-MCP-012).
     pub since: String,
     /// Seconds to wait for a change, at most 50; none or 0 answers at once.
     pub wait: Option<u32>,
@@ -323,7 +345,13 @@ pub struct GuidelinesRequest {
     /// Up to 10 guidelines, each whole. Without ids, each guideline has
     /// the fields a review packet gives it (MF14).
     pub ids: Option<Vec<String>>,
+    /// The id of an SCCG review profile: only its guidelines, and with
+    /// `ids`, only those of them. One the catalogue has not is refused
+    /// (AF-REVIEW-002).
     pub profile: Option<String>,
+    /// The id of a pass of `profile`: only that pass's guidelines. Refused
+    /// without `profile` (AF-MCP-011), and when the profile has no such
+    /// pass (AF-REVIEW-027).
     pub pass: Option<String>,
 }
 
@@ -331,7 +359,11 @@ pub struct GuidelinesRequest {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PacketRequest {
+    /// The SACM id of the node to review.
     pub node: String,
+    /// What the user wants the review to look at, in their words: the
+    /// packet carries it as SCCG's `USER_REVIEW_INTENT` package, after the
+    /// profile's. Blank is none.
     pub intent: Option<String>,
     /// One pass of the node's profile (#807): the packet then holds only
     /// that pass, with its instruction, and only its guidelines. Its
@@ -353,8 +385,12 @@ pub struct FileFinding {
     pub packet: String,
     /// The pass it was found in; absent where the profile has none.
     pub pass: Option<String>,
+    /// The ids of the guidelines it cites, each in the pass named of the
+    /// node's profile, checked against the packet (RA4, PK9).
     pub guidelines: Vec<String>,
+    /// What is wrong (RA3).
     pub problem: String,
+    /// The repair, if the reviewer proposes one (RA3).
     pub repair: Option<String>,
     /// The reviewer's name, if the agent's user gave one.
     pub reviewer: Option<String>,
@@ -364,8 +400,11 @@ pub struct FileFinding {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct MarkRequest {
+    /// The `packet` reference `review_packet` gave.
     pub packet: String,
+    /// The pass that found nothing; absent where the profile has none.
     pub pass: Option<String>,
+    /// The reviewer's name, if the agent's user gave one.
     pub reviewer: Option<String>,
 }
 

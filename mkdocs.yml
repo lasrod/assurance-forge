@@ -101,6 +101,7 @@ nav:
     - GSN metamodel gaps: standards/sacm-gsn-metamodel-gaps.md
   - Reference:
     - The capability file: reference/capabilities.md
+    - "What af-mcp lets an agent do": reference/mcp.md
   - C++ version:
     - Capability matrix: reference/cpp-capability-matrix.md
     - GSN v3 conformance matrix: reference/cpp-gsn-v3-conformance-matrix.md

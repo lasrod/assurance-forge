@@ -189,6 +189,11 @@ workspace before pushing.
   that alters the shape of the code, including its "Built" column.
 - A change that makes a capability available updates `docs/capabilities.toml`
   and runs `cargo xtask capabilities`, which writes the JSON the website reads.
+- A change to what an agent sees over MCP (a tool, its schema or
+  description, a command `propose` takes, a code's meaning, the prompts or
+  the instructions, in `af-agent` or `af-session`) runs
+  `cargo xtask mcp-reference`, which writes `docs/reference/mcp.md`; CI fails
+  while the page is not what the code makes.
 - Do not edit `external/` or `examples/`; they are submodules.
 - The C++ application is on the `cpp` branch. Use it as a reference for
   behaviour, not as code to port line by line.
