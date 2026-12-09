@@ -608,6 +608,75 @@ with findings and duplicates, a finding filed and the problem list 6%
 (3% less), and the line menu 6%, 0.91 to 0.97 ms (the same). The rebase as a whole, and that case's open and problem list,
 are the same. The memory held is the same to the byte.
 
+### libSACM 0.7.0, measured
+
+On 9 December 2026 Assurance Forge moved from libSACM 0.6.0 to 0.7.0. It
+adds a limit and an edit: a read counts 240 bytes for each element
+preserved content keeps and 96 for each attribute
+(`SACM-SEC-003/kept-content`, LIB-SEC-023), and
+`edit::DiscardPreservedContent` (LIB-EDIT-016) removes an element's
+preserved content, which Assurance Forge does not use yet. What libSACM
+reads, writes and reports is unchanged here: every file in `testdata/sacm`
+(50) and the bench's twelve generated cases and its probe, opened by the
+core and written by its checked save, give the same bytes and the same
+problem list on each version, and read strictly and tolerantly by each
+version they give the same diagnostics, validation findings and bytes
+written.
+
+The native bench without `--fonts`, on the user's Mac (Apple M2, 8 cores,
+macOS 26): both versions built once, at `3637075a` (0.6.0, `main`) and
+`ddf4a196` (0.7.0 alone on it), then run in turn on the cases of the 0.6.0
+run (`--reuse --runs-large 5`), four pairs, the second two with 0.7.0
+first. The first pair is not counted: its 0.6.0 run started at a load of
+19.7, straight after the builds. Each value is, for each version, the
+median of its three runs counted, each itself the median of 5 times, in
+milliseconds. During the last two pairs the load average over a minute
+was 1.8 to 3.2 (median 2.2), the bench itself the only busy process; the
+0.7.0 run of the second pair was disturbed on its last cases, which the
+median over three leaves out.
+
+| Case | Operation | 0.6.0 | 0.7.0 |
+|---|---|--:|--:|
+| 2,000 nodes, plain | Open | 29.5 | 29.5 |
+| | Add | 3.46 | 3.46 |
+| | Text set | 2.17 | 2.18 |
+| | Undo | 1.88 | 1.90 |
+| | Redo | 1.88 | 1.88 |
+| | Removal preview of the top Goal | 12.9 | 13.7 |
+| | Problem list | 12.1 | 12.1 |
+| | Checked write | 35.1 | 35.1 |
+| | An edit and the page's reads | 26.3 | 26.3 |
+| 5,000 nodes, plain | Open | 78.2 | 79.4 |
+| | Add | 11.1 | 11.5 |
+| | Text set | 6.81 | 7.03 |
+| | Undo | 5.81 | 6.01 |
+| | Redo | 5.77 | 5.98 |
+| | Removal preview of the top Goal | 34.7 | 37.5 |
+| | Problem list | 50.8 | 51.8 |
+| | Checked write | 91.2 | 93.3 |
+| | Recovery copy | 92.0 | 93.4 |
+| | An edit and the page's reads | 91.4 | 93.8 |
+| 5,000 nodes, 50 proposals | Open, with its review report | 102 | 105 |
+| | The rebase, one proposal a slice | 2,690 | 2,800 |
+| | Its longest slice | 56.2 | 56.7 |
+
+**Slower: the removal preview of the top Goal**, 5 to 12% on every case
+and in every pair (34.7 to 37.5 ms at 5,000 nodes, 12.9 to 13.7 at
+2,000). libSACM 0.7.0 reworked the delete's plan, which the preview runs,
+to share it with the discard. The preview of a single node's removal,
+under 2.5 ms, is 1% less to 6% more.
+
+**The same otherwise.** Of the 322 operations over half a millisecond
+across the 16 cases, 289 are within 5% either way, rounded. Of the other
+33, 16 are the previews of the top Goal's removal above. Thirteen are on
+the 5,000-node case with 50 proposals, 5 to 10%: a text set, undo, redo
+and the add, the review, and the registers, menus and removal preview
+under 5 ms. That case moved as much between 0.5.3 and 0.6.0. The other
+four, each 6 to 7%, are under 12 ms: the outline of the 5,000-node
+Japanese case, the add menu of the 5,000-node glossary, the diagram as
+JSON of the 5,000-node findings case, and the removal preview of the
+2,000-node Japanese case. The memory held is the same to the byte.
+
 ### Measured in the browser (P2)
 
 `pnpm --dir ui verify` (`ui/e2e/capture/timing.spec.ts`), on 4 December
