@@ -126,6 +126,7 @@ const en = {
   awayTip: 'It repeats an element of another module.',
   awayModule: 'Module',
   awayModules: 'Modules',
+  awayLinkedModules: 'In {file}',
   awayAllModules: 'All modules',
   awayFilter: 'Filter',
   awayFilterHint: 'Identifier, name or statement',
@@ -1655,6 +1656,15 @@ const en = {
   'AF-SAVE-005': 'The file could not be written. It may be read-only or in use.',
   'AF-SAVE-006': 'The case changed while it was being saved. Save again.',
   'AF-SAVE-006InPattern': 'The pattern changed while it was being saved. Save again.',
+  'AF-SAVE-008': 'No file is at {document} from this file’s folder now, so its reference cannot be rewritten for the new folder. Nothing was written.',
+  'AF-SAVE-009': '{document} cannot be named by a relative path from the new folder: it may be on another drive. Nothing was written.',
+  'AF-SAVE-010': 'The file chosen is {document}, which this file cites. A linked file is never written.',
+  'AF-SAVE-011': 'Saving to another folder rewrites the references to other files: close the proposal, then save.',
+  savedRelinked: 'Saved {name}, with its references to other files rewritten to name the same files from its new folder: {list}.',
+  relinkedPair: '{from} → {to}',
+  linkedSaveTitle: 'Files this file cites',
+  linkedSaveIntro: 'This file cites these files by a path from its folder. Keep them in the same place from the file saved:',
+  linkedSaveConfirm: 'Save',
   'AF-REPORT-001': 'The file is not a review report.',
   'AF-REPORT-002': 'The report is of a version this application does not read ({0}).',
   'AF-REPORT-003': 'The report is not well formed, at {0}.',
@@ -1714,6 +1724,7 @@ const en = {
   'AF-LINKED-005': 'this file does not cite it',
   'AF-LINKED-006': 'this file has no folder: choose the file',
   'AF-LINKED-007': 'it is not SACM 2.3 that Assurance Forge reads ({cause})',
+  'AF-LINKED-008': 'it is this file itself',
 };
 
 /** Every message's name, the English singulars' included. */
@@ -1875,6 +1886,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   awayTip: '別のモジュールの要素を繰り返し示します。',
   awayModule: 'モジュール',
   awayModules: 'モジュール一覧',
+  awayLinkedModules: '{file} 内',
   awayAllModules: 'すべてのモジュール',
   awayFilter: '絞り込み',
   awayFilterHint: '識別子、名前、記述',
@@ -3368,6 +3380,15 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-SAVE-005': 'ファイルに書き込めませんでした。読み取り専用か、使用中の可能性があります。',
   'AF-SAVE-006': '保存中にケースが変更されました。もう一度保存してください。',
   'AF-SAVE-006InPattern': '保存中にパターンが変更されました。もう一度保存してください。',
+  'AF-SAVE-008': 'このファイルのフォルダーから見た {document} にファイルがないため、新しいフォルダーからの参照に書き換えられません。何も書き込んでいません。',
+  'AF-SAVE-009': '{document} は、新しいフォルダーからの相対パスで指せません (別のドライブにある可能性があります)。何も書き込んでいません。',
+  'AF-SAVE-010': '選んだファイルは、このファイルが引用する {document} です。リンクしたファイルには書き込みません。',
+  'AF-SAVE-011': '別のフォルダーへの保存では、他のファイルへの参照を書き換えるため、提案を閉じてから保存してください。',
+  savedRelinked: '{name} を保存し、他のファイルへの参照を、新しいフォルダーから同じファイルを指すように書き換えました: {list}。',
+  relinkedPair: '{from} → {to}',
+  linkedSaveTitle: 'このファイルが引用するファイル',
+  linkedSaveIntro: 'このファイルは、次のファイルをフォルダーからのパスで引用しています。保存したファイルから同じ位置に置いてください:',
+  linkedSaveConfirm: '保存',
   'AF-REPORT-001': 'このファイルはレビューレポートではありません。',
   'AF-REPORT-002': 'このアプリケーションが読めないバージョンのレポートです ({0})。',
   'AF-REPORT-003': 'レポートの形式が正しくありません ({0})。',
@@ -3425,6 +3446,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   'AF-LINKED-005': 'このファイルはこれを引用していません',
   'AF-LINKED-006': 'このファイルにはフォルダーがありません。ファイルを選んでください',
   'AF-LINKED-007': 'Assurance Forge が読める SACM 2.3 ではありません ({cause})',
+  'AF-LINKED-008': 'このファイル自身です',
 };
 
 /** Every message, by language: for the tests of their length and their singulars (UT11, #780). */

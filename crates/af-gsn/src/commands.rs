@@ -118,7 +118,10 @@ pub use acp::{
     ACP_KINDS, ACP_PREFIX, AcpChoices, AcpGoal, AcpKind, acp_choices, acp_node_refusal, add_acp,
     link_acp,
 };
-pub use away::{AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, away_choices};
+pub use away::{
+    AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, away_choices,
+    away_choices_linked,
+};
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,
 };

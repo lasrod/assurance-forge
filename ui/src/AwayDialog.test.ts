@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AwayChoice, AwayChoices } from './core/Core';
-import { ALL_MODULES, awayCountText, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, interfaceHint } from './AwayDialog';
+import { ALL_MODULES, awayCountText, awayModuleName, awayFilter, awayFirstModule, awayJoin, awayModuleOptions, awayModuleRows, awayModules, interfaceHint } from './AwayDialog';
 import { awayItems } from './addMenu';
 import { translate } from './i18n/messages';
 
@@ -24,8 +24,9 @@ const choices: AwayChoices = {
       interface: false,
       referable: true,
       holdsModules: false,
+      file: null,
     },
-    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false, referable: true, holdsModules: false },
+    { id: 'c', identifier: 'Steering', elements: [{ id: 'cg', kind: 'goal', identifier: 'CG1', name: null, statement: 'The watchdog stops a runaway' }], interface: false, referable: true, holdsModules: false, file: null },
   ],
   reference: { refusal: null, contextRefusal: null },
 };
@@ -77,7 +78,7 @@ describe('the modules an away element may cite (MX7)', () => {
       ['Steering', []],
     ]);
     // Each row knows its module, for the Module column of every module's table.
-    expect(awayModules(choices, 'goal')[1]!.rows[0]!.module).toEqual({ id: 'c', identifier: 'Steering' });
+    expect(awayModules(choices, 'goal')[1]!.rows[0]!.module).toEqual({ id: 'c', identifier: 'Steering', file: null });
   });
 
   it('start on the first module with something to cite, and on every module when none has', () => {
@@ -104,19 +105,19 @@ describe('the modules an away element may cite (MX7)', () => {
   it('leave out a module of modules with nothing of its own, whose modules are listed each by itself (MX21 a)', () => {
     const nested: AwayChoices = {
       ...choices,
-      modules: [{ id: 's', identifier: 'System', elements: [], interface: false, referable: true, holdsModules: true }, ...choices.modules],
+      modules: [{ id: 's', identifier: 'System', elements: [], interface: false, referable: true, holdsModules: true, file: null }, ...choices.modules],
     };
     expect(awayModules(nested, 'goal').map((module) => module.identifier)).toEqual(['Braking', 'Steering']);
     // One that mixes them, as a file may, is listed with its own elements.
     const mixed: AwayChoices = {
       ...choices,
-      modules: [{ ...choices.modules[0]!, holdsModules: true }, ...choices.modules.slice(1)],
+      modules: [{ ...choices.modules[0]!, holdsModules: true, file: null }, ...choices.modules.slice(1)],
     };
     expect(awayModules(mixed, 'goal').map((module) => module.identifier)).toEqual(['Braking', 'Steering']);
   });
 
   it('include a module with nothing to cite at all, as the core lists a new one, saying so', () => {
-    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false, referable: true, holdsModules: false }] };
+    const withEmpty: AwayChoices = { ...choices, modules: [...choices.modules, { id: 'e', identifier: 'Empty', elements: [], interface: false, referable: true, holdsModules: false, file: null }] };
     const modules = awayModules(withEmpty, 'goal');
     expect(modules.map((module) => [module.identifier, ids(module.rows)])).toEqual([
       ['Braking', ['BG1', 'BG2']],
@@ -180,5 +181,30 @@ describe('how an away element is joined (§1:4.3.8)', () => {
     expect(awayJoin(choice('goal', null, null))).toEqual({ asContext: false, choosable: true });
     expect(awayJoin(choice('goal', 'AF-EDIT-012', null))).toEqual({ asContext: true, choosable: false });
     expect(awayJoin(choice('goal', null, 'AF-EDIT-013'))).toEqual({ asContext: false, choosable: false });
+  });
+});
+
+describe('a module of a linked file (module files plan SF4)', () => {
+  const steering = {
+    id: 'linked-steering.sacm.xmi#pkg_steering',
+    identifier: 'Steering',
+    elements: [{ id: 'linked-steering.sacm.xmi#SG2', kind: 'goal' as const, identifier: 'SG2', name: 'LaneKeeping', statement: 'Lane keeping holds the vehicle' }],
+    interface: true,
+    referable: false,
+    holdsModules: false,
+    file: 'linked-steering.sacm.xmi',
+  };
+  const linked: AwayChoices = { ...choices, modules: [...choices.modules, steering] };
+
+  it('is listed beside this file’s modules, under its file, and named with it', () => {
+    const modules = awayModules(linked, 'goal');
+    const options = awayModuleOptions(modules, 'goal', en);
+    expect(options.map((option) => option.label)).toEqual(['All modules', 'Modules', 'In linked-steering.sacm.xmi']);
+    expect(options[2]).toMatchObject({ options: [{ value: steering.id, label: 'Steering, in linked-steering.sacm.xmi', detail: '1 goal' }] });
+    expect(awayModuleOptions(modules, 'goal', ja)[2]?.label).toBe('linked-steering.sacm.xmi 内');
+    const rows = awayModuleRows(modules, ALL_MODULES);
+    expect(rows.map((row) => awayModuleName(row.module, en))).toEqual(['Braking', 'Braking', 'Steering', 'Steering, in linked-steering.sacm.xmi']);
+    // The element is cited by its qualified id, which the core takes as an href.
+    expect(awayModuleRows(modules, steering.id).map((row) => row.element.id)).toEqual(['linked-steering.sacm.xmi#SG2']);
   });
 });

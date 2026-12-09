@@ -1,6 +1,6 @@
 // An away goal, solution, context, assumption or justification added from a
 // node's menu (W60 to W62, W66; modular plan MX6, MX7): an element of another
-// module of this case,
+// module of this case, or of a linked file read (module files plan SF4),
 // of the kind chosen, from a table of a module's elements or of every
 // module's; for an away goal, whether it supports the node or is its context
 // (GSN v3 §1:4.3.8), chosen as the module reference dialog's join is (R5 of
@@ -31,7 +31,8 @@ export interface AwayAsk {
 /** An element the away element may cite, with the module that holds it. */
 export interface AwayRow {
   element: AwayCandidate;
-  module: { id: string; identifier: string };
+  /** `file`: the linked file that holds it, or null for this file's (SF4). */
+  module: { id: string; identifier: string; file: string | null };
 }
 
 /** A module of the case, with the rows of its elements of the kind: none when it holds none. */
@@ -41,6 +42,8 @@ export interface AwayModuleRows {
   rows: AwayRow[];
   /** It has an interface: only what the interface publishes is listed (MX6, GSN v3 §2:9.6.7). */
   interface: boolean;
+  /** The linked file that holds it, by the case's reference, or null for a module of this file (SF4). */
+  file: string | null;
 }
 
 /** The module select's entry for every module at once. Not a SACM id: those are XML names, with no colon. */
@@ -55,7 +58,7 @@ export const ALL_MODULES = ':all';
  */
 export function awayModules(choices: AwayChoices, kind: ElementKind): AwayModuleRows[] {
   return choices.modules.filter((module) => !module.holdsModules || module.elements.length > 0).map((module) => {
-    const holder = { id: module.id, identifier: module.identifier };
+    const holder = { id: module.id, identifier: module.identifier, file: module.file };
     return {
       ...holder,
       rows: module.elements.filter((element) => element.kind === kind).map((element) => ({ element, module: holder })),
@@ -109,27 +112,34 @@ export function awayCountText(t: T, kind: ElementKind, total: number, shown: num
   return shown === null ? t('awayCount', { count: total, kinds: noun(t, kind, total) }) : t('awayShown', { shown, total, kinds: noun(t, kind, total) });
 }
 
+/** A module as the dialog names it: a linked file's with the file (SF4). */
+export function awayModuleName(module: { identifier: string; file: string | null }, t: T): string {
+  return module.file === null ? module.identifier : t('awayInFile', { module: module.identifier, file: module.file });
+}
+
 /**
  * The module select's entries: every module, set apart after it, the
- * modules each with its count; one with nothing of the kind is there, and
+ * modules of this file each with its count, then those of each linked file
+ * read under its name (SF4); one with nothing of the kind is there, and
  * says so, and cannot be chosen.
  */
 export function awayModuleOptions(modules: readonly AwayModuleRows[], kind: ElementKind, t: T): SelectItem<string>[] {
   const total = modules.reduce((sum, module) => sum + module.rows.length, 0);
+  // A linked file's module names its file: the group's name is not shown.
+  const option = (module: AwayModuleRows) =>
+    module.rows.length > 0
+      ? { value: module.id, label: awayModuleName(module, t), detail: awayCountText(t, kind, module.rows.length) }
+      : {
+          value: module.id,
+          label: awayModuleName(module, t),
+          unavailable: t(module.interface ? 'awayNonePublished' : 'awayNone', { kinds: noun(t, kind, 0) }),
+        };
+  const own = modules.filter((module) => module.file === null);
+  const files = [...new Set(modules.flatMap((module) => (module.file === null ? [] : [module.file])))];
   return [
     { value: ALL_MODULES, label: t('awayAllModules'), detail: awayCountText(t, kind, total) },
-    {
-      label: t('awayModules'),
-      options: modules.map((module) =>
-        module.rows.length > 0
-          ? { value: module.id, label: module.identifier, detail: awayCountText(t, kind, module.rows.length) }
-          : {
-              value: module.id,
-              label: module.identifier,
-              unavailable: t(module.interface ? 'awayNonePublished' : 'awayNone', { kinds: noun(t, kind, 0) }),
-            },
-      ),
-    },
+    ...(own.length > 0 || files.length === 0 ? [{ label: t('awayModules'), options: own.map(option) }] : []),
+    ...files.map((file) => ({ label: t('awayLinkedModules', { file }), options: modules.filter((module) => module.file === file).map(option) })),
   ];
 }
 
@@ -188,7 +198,7 @@ function columnsOf(t: T, everyModule: boolean): TableColumn<AwayRow>[] {
       truncate: true,
       rowHeader: true,
     },
-    ...(everyModule ? [{ id: 'module', header: t('awayModule'), share: 2, minWidth: '6rem', cell: (row: AwayRow) => row.module.identifier, truncate: true }] : []),
+    ...(everyModule ? [{ id: 'module', header: t('awayModule'), share: 2, minWidth: '6rem', cell: (row: AwayRow) => awayModuleName(row.module, t), truncate: true }] : []),
     { id: 'name', header: t('awayName'), share: 2, minWidth: '7rem', cell: (row) => row.element.name?.trim() ?? '', truncate: true },
     {
       id: 'statement',
@@ -334,7 +344,7 @@ function AwayDialogBody({
         </div>
         <div className="af-away-table" data-testid="away-elements">
           <Table
-            label={everyModule ? t('awayTableAll', { kind: one }) : t('awayTable', { kind: one, module: shownModule?.identifier ?? '' })}
+            label={everyModule ? t('awayTableAll', { kind: one }) : t('awayTable', { kind: one, module: shownModule ? awayModuleName(shownModule, t) : '' })}
             columns={columns}
             rows={rows}
             getRowId={rowId}

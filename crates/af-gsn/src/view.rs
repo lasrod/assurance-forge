@@ -669,6 +669,31 @@ impl<'d> Linked<'d> {
     pub fn failed(&mut self, part: &str) {
         self.files.insert(part.to_owned(), None);
     }
+
+    /// Each file read, by its document part, in the order of the parts:
+    /// what the away dialog offers beside this file's modules (SF4).
+    pub fn read_files(&self) -> Vec<(&str, &LinkedDocument<'d>)> {
+        let mut found: Vec<(&str, &LinkedDocument<'d>)> = self
+            .files
+            .iter()
+            .filter_map(|(part, read)| Some((part.as_str(), read.as_ref()?)))
+            .collect();
+        found.sort_by_key(|(part, _)| *part);
+        found
+    }
+
+    /// The file read that the qualified id `qualified` (`part#id`) names,
+    /// with the id in it, as [`Away::cites`] qualifies one: `None` for an
+    /// id of this file, or of a file not read.
+    pub fn qualified<'q>(
+        &self,
+        qualified: &'q str,
+    ) -> Option<(&str, &LinkedDocument<'d>, &'q str)> {
+        self.files.iter().find_map(|(part, read)| {
+            let id = qualified.strip_prefix(part.as_str())?.strip_prefix('#')?;
+            Some((part.as_str(), read.as_ref()?, id))
+        })
+    }
 }
 
 /// [`view`], with the files the case cites by `href` read beside it (module

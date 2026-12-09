@@ -231,3 +231,78 @@ fn sf2_once_a_linked_file_is_read_its_away_elements_read_through_to_it() {
         ))
     );
 }
+
+/// The XMI the core writes of the open case.
+fn written(core: &mut Core) -> String {
+    match core.write() {
+        af_api::contract::WriteResult::Written { xmi, .. } => xmi,
+        af_api::contract::WriteResult::Refused { code } => panic!("not written: {code}"),
+    }
+}
+
+#[test]
+fn sf4_the_away_dialog_offers_a_linked_files_module_and_cites_it_by_href_as_one_step() {
+    use af_api::contract::{EditResult, ElementKind};
+    let mut core = opened("linked-case.sacm.xmi");
+    // Not offered until the file is read.
+    let before = core.away_choices("G1").expect("open");
+    assert!(before.modules.iter().all(|module| module.file.is_none()));
+    core.link_file(
+        "linked-steering.sacm.xmi",
+        &sample("linked-steering.sacm.xmi"),
+    );
+    let choices = core.away_choices("G1").expect("open");
+    let module = choices
+        .modules
+        .iter()
+        .find(|module| module.file.as_deref() == Some("linked-steering.sacm.xmi"))
+        .expect("the linked file's module");
+    assert_eq!(module.identifier, "Steering");
+    let candidates: Vec<(&str, &str, Option<&str>)> = module
+        .elements
+        .iter()
+        .map(|element| {
+            (
+                element.id.as_str(),
+                element.identifier.as_str(),
+                element.statement.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        candidates,
+        [(
+            "linked-steering.sacm.xmi#SG2",
+            "SG2",
+            Some("Lane keeping holds the vehicle within its lane.")
+        )]
+    );
+
+    let saved = written(&mut core);
+    let revision = choices.revision;
+    let EditResult::Applied {
+        revision: after,
+        element: Some(away),
+        ..
+    } = core.add_away(
+        "G1",
+        ElementKind::Goal,
+        "linked-steering.sacm.xmi#SG2",
+        false,
+        revision,
+    )
+    else {
+        panic!("not added");
+    };
+    assert_eq!(after, revision + 1);
+    let xmi = written(&mut core);
+    assert!(
+        xmi.contains("<citedElement href=\"linked-steering.sacm.xmi#SG2\" />"),
+        "{xmi}"
+    );
+    // Read through to the linked file at once.
+    assert!(codes(&core, &away).is_empty());
+    // One undo step takes it back.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(written(&mut core), saved);
+}

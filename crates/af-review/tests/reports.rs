@@ -545,8 +545,8 @@ fn every_command() -> Vec<Command> {
 /// How many commands a proposal may hold.
 const RUNNABLE: usize = 46;
 
-/// The place of `command` among them; Undo, Redo, Restore and Accept have
-/// none. No `_` arm: a new command must be placed.
+/// The place of `command` among them; Undo, Redo, Restore, Relink and
+/// Accept have none. No `_` arm: a new command must be placed.
 fn listed(command: &Command) -> usize {
     match command {
         Command::Add { .. } => 0,
@@ -595,9 +595,11 @@ fn listed(command: &Command) -> usize {
         Command::SetDefeated { .. } => 43,
         Command::ClearDeclaration { .. } => 44,
         Command::Instantiate { .. } => 45,
-        Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
-            usize::MAX
-        }
+        Command::Restore
+        | Command::Relink { .. }
+        | Command::Accept { .. }
+        | Command::Undo { .. }
+        | Command::Redo { .. } => usize::MAX,
     }
 }
 

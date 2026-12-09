@@ -516,6 +516,11 @@ impl Server {
                 continue;
             };
             let code = match std::fs::canonicalize(&target) {
+                // The case's own file is never read beside it as another
+                // (#970).
+                Ok(resolved) if std::fs::canonicalize(path).is_ok_and(|own| own == resolved) => {
+                    contract::LINKED_OWN_FILE
+                }
                 Ok(resolved) if self.allowed_holds(&resolved) => {
                     match af_files::read_capped(&resolved, af_api::case_bytes_max()) {
                         Ok(af_files::Capped::Bytes(bytes)) => {

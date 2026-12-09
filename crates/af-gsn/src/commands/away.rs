@@ -19,7 +19,7 @@ use sacm::edit::{
     SetAssertionDeclaration, SetFlag, SetReferences,
 };
 use sacm::model::{
-    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, Flag, LangString,
+    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, Flag, Href, LangString,
     ReferenceEnd, SacmElement,
 };
 
@@ -30,7 +30,8 @@ use super::{AddError, Added, Parent, Plan, Refusal, Target, argument_package, pl
 use crate::ElementKind;
 use crate::interfaces::{Interfaced, has_interface, interface_citations};
 use crate::view::{
-    EdgeKind, Node, NodeKind, PLACEHOLDER_KEY, View, is_contract_module, module_identifier,
+    EdgeKind, Linked, LinkedDocument, Node, NodeKind, PLACEHOLDER_KEY, View, is_contract_module,
+    module_identifier,
 };
 
 /// The kinds an away element repeats (MX7), in the order the add menu
@@ -86,6 +87,11 @@ pub struct AwayModule {
     /// its contained modules', each listed by itself. Listed for a module
     /// reference to name.
     pub holds_modules: bool,
+    /// The linked file that holds it, by the `href`'s document part (module
+    /// files plan SF4), or `None` for a module of this file. Then `package`
+    /// and `elements` are that file's ids behind its document part and `#`,
+    /// as [`crate::view::Away::cites`] qualifies them.
+    pub file: Option<String>,
 }
 
 /// What the add menu offers of away elements under a node.
@@ -106,26 +112,47 @@ pub struct AwayChoices {
 
 /// The away kinds that can go under the node `parent`, where `view` is the
 /// whole case's view of `document`, and the elements of other modules each
-/// may cite.
+/// may cite: this file's, then those of each linked file read (`linked`,
+/// module files plan SF4), outside a contract module.
 pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoices {
+    away_choices_linked(document, view, &Linked::default(), parent)
+}
+
+/// [`away_choices`], with the modules of the linked files read, `linked`
+/// (SF4).
+pub fn away_choices_linked(
+    document: &Document,
+    view: &View,
+    linked: &Linked<'_>,
+    parent: &str,
+) -> AwayChoices {
     // W72: in a contract module, what its participants' interfaces publish
-    // (CA6); elsewhere, what other modules hold (MX6).
+    // (CA6); elsewhere, what other modules hold (MX6), in this file and in
+    // the linked files read (SF4).
     let modules: Vec<AwayModule> = match contract_of(document, view, parent) {
         Some(contract) => participant_modules(document, view, &contract, &above(view, parent)),
         None => match place(document, view, parent, ElementKind::Context, Join::Context) {
-            Ok(plan) => modules(document, view, &plan.package, &above(view, parent)),
+            Ok(plan) => {
+                let above = above(view, parent);
+                let mut found = modules(document, view, &plan.package, &above);
+                found.extend(linked_modules(linked, &above));
+                found
+            }
             Err(_) => Vec::new(),
         },
     };
     let offered = |kind: ElementKind| {
-        modules
-            .iter()
-            .flat_map(|module| &module.elements)
-            .any(|id| {
-                view.nodes
+        modules.iter().any(|module| {
+            module.elements.iter().any(|id| {
+                let (nodes, id) = match linked.qualified(id) {
+                    Some((_, read, id)) if module.file.is_some() => (&read.view.nodes, id),
+                    _ => (&view.nodes, id.as_str()),
+                };
+                nodes
                     .iter()
-                    .any(|node| node.id == *id && node.kind.element_kind() == Some(kind))
+                    .any(|node| node.id == id && node.kind.element_kind() == Some(kind))
             })
+        })
     };
     let kinds = AWAY_KINDS
         .iter()
@@ -183,22 +210,60 @@ pub fn add_away(
     cites: &str,
     as_context: bool,
 ) -> Result<Added, AddError> {
+    add_away_linked(
+        document,
+        view,
+        &Linked::default(),
+        parent,
+        kind,
+        cites,
+        as_context,
+    )
+}
+
+/// [`add_away`], where `view` is read through to the linked files `linked`
+/// and `cites` may name an element of a linked file read, qualified as
+/// `part#id` (SF4): the away element cites the element `id` of the file
+/// read as `part` by the `href` `part#id`, its document part as the case
+/// already writes it, relative to the open file (`AddReference::new_href`),
+/// with [`Refusal::AwayNotPublished`] for one its interface does not
+/// publish (MX6 c).
+///
+/// # Errors
+///
+/// As [`add_away`].
+pub fn add_away_linked(
+    document: &mut Document,
+    view: &View,
+    linked: &Linked<'_>,
+    parent: &str,
+    kind: ElementKind,
+    cites: &str,
+    as_context: bool,
+) -> Result<Added, AddError> {
     if !AWAY_KINDS.contains(&kind) {
         return Err(AddError::Refused(Refusal::AwayNotOfKind));
     }
     let join = join(kind, as_context);
     let plan = place(document, view, parent, kind, join).map_err(AddError::Refused)?;
-    // W72 (CA6): in a contract module, through the participant interface
-    // that publishes it, as R20 reads one; elsewhere the element itself.
-    let cited = if document
+    let contract = document
         .get(plan.package.as_str())
-        .is_some_and(|package| package.kind() == SacmKind::ArgumentPackageBinding)
-    {
-        participant_citation(document, view, &plan.package, cites, kind)
-            .map_err(AddError::Refused)?
+        .is_some_and(|package| package.kind() == SacmKind::ArgumentPackageBinding);
+    // W72 (CA6): in a contract module, through the participant interface
+    // that publishes it, as R20 reads one; elsewhere the element itself, of
+    // this file or, by `href`, of a linked file read (SF4). An id of this
+    // file is taken before a qualified one: an `href` is never needed for
+    // an element the case holds.
+    let cited = if contract {
+        Cited::Id(
+            participant_citation(document, view, &plan.package, cites, kind)
+                .map_err(AddError::Refused)?,
+        )
+    } else if let (None, Some((part, read, id))) = (document.get(cites), linked.qualified(cites)) {
+        Cited::Href(linked_citable(read, part, id, kind).map_err(AddError::Refused)?)
     } else {
         citable(document, view, &plan.package, cites, kind).map_err(AddError::Refused)?;
-        ElementId::from(cites)
+        Cited::Id(ElementId::from(cites))
     };
     // W60: a repetition of what the parent supports would argue in a circle.
     if above(view, parent).contains(cites) {
@@ -297,20 +362,49 @@ pub fn add_away(
     })
 }
 
+/// What an away element names as its `citedElement`: an element of this
+/// file by its id, or one of a linked file by an `href` (SF4).
+pub(super) enum Cited {
+    Id(ElementId),
+    Href(Href),
+}
+
+impl From<&ElementId> for Cited {
+    fn from(id: &ElementId) -> Self {
+        Cited::Id(id.clone())
+    }
+}
+
 /// W60, W66 (MX2, MX3): `away` cites `cited`; a `Claim` declared
-/// `asCited`, an `ArtifactReference` with no declaration to give.
+/// `asCited`, an `ArtifactReference` with no declaration to give. An
+/// element of a linked file is cited by its `href` alone (SF4).
 pub(super) fn cite(
     tx: &mut edit::Batch<'_>,
     away: &ElementId,
-    cited: &ElementId,
+    cited: &Cited,
     claim: bool,
 ) -> Result<(), BatchError> {
     tx.apply(SetFlag::new(away.clone(), Flag::IsCitation, true))?;
-    tx.apply(SetReferences::new(
-        away.clone(),
-        ReferenceEnd::CitedElement,
-        [cited.clone()],
-    ))?;
+    match cited {
+        Cited::Id(id) => {
+            tx.apply(SetReferences::new(
+                away.clone(),
+                ReferenceEnd::CitedElement,
+                [id.clone()],
+            ))?;
+        }
+        Cited::Href(href) => {
+            tx.apply(SetReferences::clear(
+                away.clone(),
+                ReferenceEnd::CitedElement,
+            ))?;
+            tx.apply(AddReference::new_href(
+                away.clone(),
+                ReferenceEnd::CitedElement,
+                href.clone(),
+            ))?;
+        }
+    }
     if claim {
         tx.apply(SetAssertionDeclaration::new(
             away.clone(),
@@ -526,9 +620,45 @@ fn participant_modules(
                 interface: true,
                 referable: false,
                 holds_modules: crate::view::holds_modules(document.get(package.as_str())?),
+                file: None,
             })
         })
         .collect()
+}
+
+/// SF4 with MX6, MX7, MX9: the `href` an away element of `kind` writes to
+/// repeat the element `id` of the linked file `read`, read as `part`: the
+/// element itself, as [`citable`] allows one of this file. A linked file's
+/// module is always another module than the parent's (R22), and with an
+/// interface only what an interface publishes is cited (MX6 c).
+fn linked_citable(
+    read: &LinkedDocument<'_>,
+    part: &str,
+    id: &str,
+    kind: ElementKind,
+) -> Result<Href, Refusal> {
+    let element = read.document.get(id).ok_or(Refusal::AwayNotOfKind)?;
+    let in_module = argument_package(element).is_some_and(|package| {
+        read.document
+            .get(package.as_str())
+            .is_some_and(|package| is_case_module(read.document, package))
+    });
+    if !in_module {
+        return Err(Refusal::AwayNotElsewhere);
+    }
+    let node = read
+        .view
+        .nodes
+        .iter()
+        .find(|node| node.id == id)
+        .ok_or(Refusal::AwayNotOfKind)?;
+    if !repeatable(read.view, element, node) || node.kind.element_kind() != Some(kind) {
+        return Err(Refusal::AwayNotOfKind);
+    }
+    if !node.public && has_interface(read.document, id) {
+        return Err(Refusal::AwayNotPublished);
+    }
+    Href::new(&format!("{part}#{id}")).map_err(|_| Refusal::AwayNotOfKind)
 }
 
 /// MX6, MX7, MX9: whether the element `cites` may be repeated by an away
@@ -720,7 +850,53 @@ fn modules(
             interface,
             referable: super::referable(document, home, package.id().as_str()),
             holds_modules: crate::view::holds_modules(package),
+            file: None,
         });
+    }
+    found
+}
+
+/// SF4: the argument packages of each linked file read, in the order of
+/// their document parts, each as [`modules`] lists one of this file, by
+/// that file's own view: its ids qualified as `part#id`, and with an
+/// interface only what an interface publishes (MX6 c). None of them is
+/// the parent's, and a module reference does not name one: a module of
+/// another file is reached only by an away element.
+fn linked_modules(linked: &Linked<'_>, above: &HashSet<&str>) -> Vec<AwayModule> {
+    let mut found = Vec::new();
+    for (part, read) in linked.read_files() {
+        let document = read.document;
+        let interfaced = Interfaced::of(document);
+        let qualify = |id: &str| format!("{part}#{id}");
+        for package in document
+            .elements()
+            .filter(|element| is_case_module(document, *element))
+        {
+            let elements: Vec<String> = read
+                .view
+                .nodes
+                .iter()
+                .filter(|node| {
+                    document.get(&node.id).is_some_and(|element| {
+                        argument_package(element).as_ref() == Some(package.id())
+                            && repeatable(read.view, element, node)
+                            && !above.contains(qualify(&node.id).as_str())
+                            && (node.public || !interfaced.holds(document, &node.id))
+                    })
+                })
+                .map(|node| qualify(&node.id))
+                .collect();
+            found.push(AwayModule {
+                package: qualify(package.id().as_str()),
+                identifier: module_identifier(document, package.id().as_str())
+                    .unwrap_or_else(|| package.id().as_str().to_owned()),
+                elements,
+                interface: interfaced.covers(document, package.id().as_str()),
+                referable: false,
+                holds_modules: crate::view::holds_modules(package),
+                file: Some(part.to_owned()),
+            });
+        }
     }
     found
 }

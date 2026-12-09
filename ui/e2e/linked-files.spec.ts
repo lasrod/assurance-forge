@@ -106,7 +106,7 @@ async function readSteering(page: Page) {
   const chooser = page.waitForEvent('filechooser');
   await row(page, 'linked-steering.sacm.xmi').getByTestId('linked-choose').click();
   await (await chooser).setFiles(LINKED);
-  await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText('Read');
+  await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText(/^(Read|読み込み済み)$/);
   await page.getByTestId('linked-close').click();
 }
 
@@ -168,4 +168,91 @@ test('read through in Japanese', async ({ page }) => {
   const goal = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'away_SG1')!;
   await zoomInOn(page, goal.away!.symbol);
   await page.locator('canvas.af-canvas').screenshot({ path: `${SHOTS}/web-linked-drawn-near-ja.png` });
+});
+
+/** Opens a node's menu by a right-click on its centre, as drawn. */
+async function menuOf(page: Page, id: string) {
+  const box = (await page.locator('canvas.af-canvas').boundingBox())!;
+  const state = await hook(page);
+  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
+  const view = state.viewport!;
+  await page.mouse.click(box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY, {
+    button: 'right',
+  });
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+// SF-3 (SF4): the away dialog lists the modules of a linked file read
+// beside this file's, under its name, with only what its interface
+// publishes (MX6); the element chosen is cited by an `href`.
+async function citeLinked(page: Page, language: 'en' | 'ja') {
+  {
+    const words =
+      language === 'en'
+        ? { add: 'Add Away Goal…', group: 'In linked-steering.sacm.xmi', all: 'All modules', module: 'Steering, in linked-steering.sacm.xmi' }
+        : { add: '外部ゴールを追加…', group: 'linked-steering.sacm.xmi 内', all: 'すべてのモジュール', module: 'linked-steering.sacm.xmi の Steering' };
+    await opened(page, language);
+    await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+    // Not offered before the file is read: this case has no other module of its own.
+    const before = await menuOf(page, 'G1');
+    await expect(before.getByRole('menuitem', { name: words.add })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(before).toBeHidden();
+    const dialog = page.getByTestId('away-dialog');
+
+    await readSteering(page);
+    await (await menuOf(page, 'G1')).getByRole('menuitem', { name: words.add }).click();
+    await expect(dialog).toBeVisible();
+    // Its one published goal, SG2, the first chosen.
+    const rows = dialog.locator('tbody [role="row"]');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.nth(0)).toContainText('SG2');
+    await dialog.getByTestId('away-module').getByRole('button').click();
+    const options = page.getByRole('listbox');
+    await expect(options.getByRole('group', { name: words.group })).toBeVisible();
+    await expect(options.getByRole('option')).toHaveText([new RegExp(`^${words.all}`), new RegExp(words.module)]);
+    await page.screenshot({ path: `test-results/sf3/away-dialog-linked-${language}.png` });
+    await page.keyboard.press('Escape');
+    await expect(options).toBeHidden();
+    await page.getByTestId('away-confirm').click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await hook(page)).revision).toBe(2);
+
+    // Drawn from the linked file at once, as an away goal of its module.
+    const added = (await hook(page)).selected!;
+    await expect.poll(() => awayModule(page, added)).toBe('Steering');
+    await expect(page.getByTestId('element-away-file')).toHaveText(words.module);
+    // One undo step takes it back.
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await hook(page)).revision).toBe(3);
+    expect((await hook(page)).diagram!.diagram.nodes.some((node) => node.id === added)).toBe(false);
+  }
+}
+
+test("the away dialog lists a linked file's module, and cites its element by href", async ({ page }) => citeLinked(page, 'en'));
+
+test('the away dialog in Japanese', async ({ page }) => citeLinked(page, 'ja'));
+
+test('the browser names the files cited by a relative path before its first save, once', async ({ page }) => {
+  await opened(page);
+  await page.keyboard.press('Control+s');
+  const dialog = page.getByRole('dialog', { name: 'Files this file cites' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId('linked-save-files').getByRole('listitem')).toHaveText(['linked-steering.sacm.xmi', 'linked-absent.sacm.xmi']);
+  await page.screenshot({ path: 'test-results/sf3/web-save-linked.png' });
+  // Cancelled, nothing is saved.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('status')).not.toContainText('Downloaded');
+  // Confirmed, the case is downloaded; the next save does not ask again.
+  await page.keyboard.press('Control+s');
+  const download = page.waitForEvent('download');
+  await dialog.getByTestId('linked-save-confirm').click();
+  expect((await download).suggestedFilename()).toBe(SAMPLE);
+  const again = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  expect((await again).suggestedFilename()).toBe(SAMPLE);
+  await expect(dialog).toBeHidden();
 });

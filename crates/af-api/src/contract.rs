@@ -1537,6 +1537,12 @@ pub struct AwayModule {
     /// its contained modules', each listed by itself. The away dialog
     /// leaves out one with nothing to cite; a module reference may name it.
     pub holds_modules: bool,
+    /// The linked file that holds it, by the `href`'s document part, or
+    /// null for a module of this file (module files plan SF4). Then `id`
+    /// and each element's `id` are that file's ids behind its document part
+    /// and `#` (`linked-steering.sacm.xmi#SG2`), which `addAway` takes as
+    /// `cites`, and the away element cites it by that `href`.
+    pub file: Option<String>,
 }
 
 /// Whether a module reference can go under a node (W68; GSN v3 Table
@@ -2260,9 +2266,13 @@ pub const LINKED_NO_FOLDER: &str = "AF-LINKED-006";
 /// AF-LINKED-007: the file is not SACM 2.3 that a strict read accepts; the
 /// reader's code is its cause.
 pub const LINKED_NOT_SACM: &str = "AF-LINKED-007";
+/// AF-LINKED-008: the file is the case's own (#970): a case citing its
+/// own elements by `href` names them by id, and its own file is never read
+/// beside it as another.
+pub const LINKED_OWN_FILE: &str = "AF-LINKED-008";
 
 /// Every `AF-LINKED-*` code, in order.
-pub const LINKED_CODES: [&str; 7] = [
+pub const LINKED_CODES: [&str; 8] = [
     LINKED_MISSING,
     LINKED_NOT_ALLOWED,
     LINKED_UNREADABLE,
@@ -2270,6 +2280,7 @@ pub const LINKED_CODES: [&str; 7] = [
     LINKED_NOT_CITED,
     LINKED_NO_FOLDER,
     LINKED_NOT_SACM,
+    LINKED_OWN_FILE,
 ];
 
 /// What opening a review report did (RR6).
@@ -2323,15 +2334,47 @@ pub enum WriteResult {
 pub enum SaveResult {
     /// The document at `revision` is saved, as the file `name`.
     #[serde(rename_all = "camelCase")]
-    Saved { revision: u32, name: String },
+    Saved {
+        revision: u32,
+        name: String,
+        /// The document parts of the case's `href`s that a save to another
+        /// folder rewrote so that each names the same file from there
+        /// (module files plan SF8), which the save's confirmation lists;
+        /// absent when none was.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        relinked: Option<Vec<Relinked>>,
+    },
     /// Nothing was saved, and the file on disk is as it was. `code` is an
     /// `AF-SAVE-*` code: those of [`WriteResult`], the file changed on disk
     /// since it was opened or saved (`AF-SAVE-004`), the system refused to
     /// write it (`AF-SAVE-005`), or the document changed while it was being
-    /// saved (`AF-SAVE-006`).
-    Refused { code: String },
+    /// saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
+    /// the case cites by a relative `href` is not there to be named from the
+    /// new folder (`AF-SAVE-008`), cannot be named from it (`AF-SAVE-009`),
+    /// is the file chosen (`AF-SAVE-010`), or a proposal is open
+    /// (`AF-SAVE-011`).
+    Refused {
+        code: String,
+        /// The `href`'s document part the refusal is about, for those of a
+        /// save to another folder.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        document: Option<String>,
+    },
     /// The user cancelled the save dialog.
     Cancelled,
+}
+
+/// One document part of the case's `href`s that a save to another folder
+/// rewrote (module files plan SF8): `from` as it was written, `to` naming
+/// the same file from the new folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Relinked {
+    pub from: String,
+    pub to: String,
 }
 
 /// What the core gave when the shell asked to keep a recovery copy (plan
@@ -4306,6 +4349,7 @@ pub fn typescript() -> String {
         ReviewOpened::decl(&cfg),
         WriteResult::decl(&cfg),
         SaveResult::decl(&cfg),
+        Relinked::decl(&cfg),
         RecoveryCopy::decl(&cfg),
         FoundRecovery::decl(&cfg),
         KeepResult::decl(&cfg),

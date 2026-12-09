@@ -32,7 +32,7 @@ import { ProblemsPanel, problemName, shown } from './ProblemsPanel';
 import { wordProblem } from './i18n/problems';
 import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
-import { LinkedFilesDialog, linkedFileName, linkedReason } from './LinkedFilesDialog';
+import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
@@ -517,10 +517,15 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('editRefused', { reason }), tone: 'error' };
     }
     case 'saved':
+      // SF8: a save to another folder says which references it rewrote.
+      if (state.relinked && state.relinked.length > 0) {
+        const list = state.relinked.map((each) => t('relinkedPair', { from: each.from, to: each.to })).join(', ');
+        return { text: t('savedRelinked', { name: state.name, list }) };
+      }
       return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
     case 'saveRefused': {
-      const known = /^AF-SAVE-00[1-7]$/.test(state.code);
-      return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey) : state.code }), tone: 'error' };
+      const known = /^AF-SAVE-(00[1-9]|01[01])$/.test(state.code);
+      return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey, { document: state.document ?? '' }) : state.code }), tone: 'error' };
     }
     case 'reviewSaved':
       return {
@@ -910,6 +915,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (!core) return;
     if (file.name !== linkedFileName(document)) {
       doc.say({ kind: 'linkedWrongName', document, chosen: file.name });
+      return;
+    }
+    // The case's own file is never read beside it as another (#970).
+    if (linkedIsOwnFile(document, fileName)) {
+      void core.linkFailed(document, 'AF-LINKED-008').then(() => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-008', cause: null }));
       return;
     }
     // Too large or unreadable: recorded, so the row says why (AF-LINKED-003).
@@ -3298,8 +3308,25 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     [ask, guard, settledHistory],
   );
   const { save: saveWith } = doc;
-  const save = useCallback(() => void saveWith(false), [saveWith]);
-  const saveAs = useCallback(() => void saveWith(true), [saveWith]);
+  // SF8: the browser knows no folders, so a save rewrites no reference: once
+  // each opening, before the first save, it names the files the case cites
+  // by a path from its folder, which must stay where those name them, and
+  // the user confirms. The desktop rewrites them on a save elsewhere.
+  const [linkedSave, setLinkedSave] = useState<{ files: string[]; then: () => void } | null>(null);
+  const linkedSaveAsked = useRef<number | null>(null);
+  const linkedNow = useRef(linked);
+  linkedNow.current = linked;
+  const askingWeb = core !== null && core.saveAs === null;
+  const linkedGate = useCallback(
+    (then: () => void) => {
+      const files = linkedNow.current.filter((file) => file.code !== 'AF-LINKED-004').map((file) => file.document);
+      if (!askingWeb || files.length === 0 || linkedSaveAsked.current === opened) then();
+      else setLinkedSave({ files, then });
+    },
+    [askingWeb, opened],
+  );
+  const save = useCallback(() => linkedGate(() => void saveWith(false)), [linkedGate, saveWith]);
+  const saveAs = useCallback(() => linkedGate(() => void saveWith(true)), [linkedGate, saveWith]);
 
   // The desktop window's close, which the shell holds for the page (P4): asked
   // from the history read after the calls on their way, so an edit queued or
@@ -4468,9 +4495,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onSave={() => {
               const then = unsaved;
               setUnsaved(null);
-              void saveWith(false).then((saved) => {
-                if (saved) then?.();
-              });
+              linkedGate(
+                () =>
+                  void saveWith(false).then((saved) => {
+                    if (saved) then?.();
+                  }),
+              );
             }}
           />
         )}
@@ -4579,6 +4609,19 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onRead={readLinked}
             onPick={pickLinked}
             onClose={() => setLinkedShown(false)}
+          />
+        )}
+        {hasFile && (
+          <LinkedSaveDialog
+            files={linkedSave?.files ?? null}
+            t={t}
+            onCancel={() => setLinkedSave(null)}
+            onSave={() => {
+              const then = linkedSave?.then;
+              linkedSaveAsked.current = opened;
+              setLinkedSave(null);
+              then?.();
+            }}
           />
         )}
         {hasFile && (

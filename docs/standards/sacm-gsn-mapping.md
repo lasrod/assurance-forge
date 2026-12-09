@@ -428,11 +428,22 @@ over one file only and over several files edited together.
   does not count one in a contract module, as whether a linked module takes
   part in a contract is not decided.
 - **Writing a citation** (SF4) into a linked file: `AddReference::new_href`
-  with a URI relative to the open file.
+  with a URI relative to the open file. Built on 9 December 2026 (the
+  plan's SF-3, W60 and W66 extended): the away element is the same `Claim`
+  declared `asCited` or `ArtifactReference` as W60 and W66 write, with
+  `isCitation`, and its `citedElement` is the `href` `part#id` alone, where
+  `part` is the document part the case already cites the file by and `id`
+  the element of that file, never its interface's citation of it. It reads
+  back by R21 as SF-2 reads one. Only an element of a module of a file
+  read, of the kind, and with an interface one it publishes (MX6), is cited.
 - **Saving elsewhere** (SF8): on the desktop, each relative `href` is
   rewritten so that it names the same file from the new folder, or the save
   is refused when it cannot. The web application rewrites nothing, and Save As
-  names the files that must sit beside the case.
+  names the files that must sit beside the case. Built on 9 December 2026:
+  only an `href`'s document part changes, its type and fragment kept, in
+  every end (`SetReferences` with the end's ids and hrefs); one a proxy or
+  an expression holds, which no edit rewrites, refuses the save
+  (AF-SAVE-009) rather than being left to name another file.
 - **Review and recovery** (SF6) record each linked file's SHA-256; a proposal
   is current only while they match, as well as the open file's (RR4).
 

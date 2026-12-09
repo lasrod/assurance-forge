@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkedFile } from './core/Core';
-import { linkedAskable, linkedFileName, linkedReason, linkedState } from './LinkedFilesDialog';
+import { linkedAskable, linkedFileName, linkedIsOwnFile, linkedReason, linkedState } from './LinkedFilesDialog';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -48,5 +48,16 @@ describe('a linked file (SF2 of docs/roadmap/modular-files.md)', () => {
     expect(linkedAskable(file('failed', 'AF-LINKED-001'))).toBe(true);
     expect(linkedAskable(file('read'))).toBe(false);
     expect(linkedAskable(file('failed', 'AF-LINKED-004'))).toBe(false);
+  });
+});
+
+describe('the case’s own file (#970)', () => {
+  it('is a single segment of the open file’s name, its escapes decoded', () => {
+    expect(linkedIsOwnFile('case.sacm.xmi', 'case.sacm.xmi')).toBe(true);
+    expect(linkedIsOwnFile('./my%20case.sacm', 'my case.sacm')).toBe(true);
+    expect(linkedIsOwnFile('steering.sacm.xmi', 'case.sacm.xmi')).toBe(false);
+    // Another folder's file of the same name: the browser cannot tell, and reads it.
+    expect(linkedIsOwnFile('modules/case.sacm.xmi', 'case.sacm.xmi')).toBe(false);
+    expect(linkedIsOwnFile('case.sacm.xmi', null)).toBe(false);
   });
 });

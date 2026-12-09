@@ -307,3 +307,100 @@ fn sf3_a_contract_modules_away_element_of_a_linked_file_is_not_said_outside_the_
         "{outside:?}"
     );
 }
+
+/// SF4: the away dialog lists a linked file's module beside this file's,
+/// by that file's own view, with only what its interface publishes (MX6
+/// c); an element of it is cited by an `href` relative to the open file,
+/// which writes strictly, reads back and reads through.
+#[test]
+fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
+    use af_gsn::ElementKind;
+    use af_gsn::commands::{AddError, Refusal, add_away_linked, away_choices_linked};
+    use sacm::model::ReferenceEnd;
+
+    let mut case = sample("linked-case.sacm.xmi");
+    let steering = sample(STEERING);
+    let steering_view = view(&steering, "en");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    let shown = view_linked(&case, "en", &linked);
+
+    let choices = away_choices_linked(&case, &shown, &linked, "G1");
+    let module = choices
+        .modules
+        .iter()
+        .find(|module| module.file.as_deref() == Some(STEERING))
+        .expect("the linked file's module is offered");
+    assert_eq!(module.package, format!("{STEERING}#pkg_steering"));
+    assert_eq!(module.identifier, "Steering");
+    assert!(module.interface && !module.referable);
+    // SG1, SA1, SSn1 and SC1 are not published by its interface.
+    assert_eq!(module.elements, [format!("{STEERING}#SG2")]);
+    // Not offered without the file read, nor of this file's own modules.
+    assert!(
+        away_choices_linked(&case, &shown, &Linked::default(), "G1")
+            .modules
+            .iter()
+            .all(|module| module.file.is_none())
+    );
+
+    // MX6 c: an element its interface does not publish is refused.
+    let refused = |cites: &str, kind: ElementKind| {
+        let mut copy = case.clone();
+        match add_away_linked(&mut copy, &shown, &linked, "G1", kind, cites, false) {
+            Err(AddError::Refused(refusal)) => {
+                assert_eq!(copy, case, "nothing changed for {cites}");
+                refusal
+            }
+            other => panic!("{cites}: {other:?}"),
+        }
+    };
+    assert_eq!(
+        refused(&format!("{STEERING}#SG1"), ElementKind::Goal),
+        Refusal::AwayNotPublished
+    );
+    assert_eq!(
+        refused(&format!("{STEERING}#SA1"), ElementKind::Goal),
+        Refusal::AwayNotOfKind
+    );
+    assert_eq!(
+        refused(&format!("{STEERING}#SG9"), ElementKind::Goal),
+        Refusal::AwayNotOfKind
+    );
+
+    let added = add_away_linked(
+        &mut case,
+        &shown,
+        &linked,
+        "G1",
+        ElementKind::Goal,
+        &format!("{STEERING}#SG2"),
+        false,
+    )
+    .expect("added");
+    let away = case.get(added.element.as_str()).expect("the away element");
+    assert!(away.cited_element().is_none(), "no id of this file");
+    let hrefs: Vec<&str> = away
+        .hrefs(ReferenceEnd::CitedElement)
+        .iter()
+        .map(|href| href.as_str())
+        .collect();
+    assert_eq!(hrefs, [format!("{STEERING}#SG2")]);
+
+    // Written strictly, read back, it still reads through to SG2.
+    let written = xmi::write(&case, &xmi::WriteOptions::default().with_mode(Mode::Strict))
+        .expect("written strictly");
+    let read = xmi::read(
+        written.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .expect("read back")
+    .into_document();
+    assert_eq!(read, case);
+    let drawn = view_linked(&read, "en", &linked);
+    let (kind, identifier, _, away) = node(&drawn, &added.element);
+    assert_eq!(kind, NodeKind::Goal);
+    assert_eq!(identifier, "SG2");
+    assert_eq!(away, self::away("SG2", "pkg_steering", "Steering"));
+    assert!(codes(&drawn, &added.element).is_empty());
+}

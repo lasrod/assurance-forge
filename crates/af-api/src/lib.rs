@@ -57,7 +57,7 @@ pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
 mod agent;
 mod linked;
-pub use linked::{is_relative as linked_is_relative, linked_path};
+pub use linked::{href_documents, is_relative as linked_is_relative, linked_path, uri_of};
 mod convert;
 mod recovery;
 #[cfg(test)]
@@ -1919,7 +1919,10 @@ impl Core {
         let open = self.open.as_ref()?;
         let view = &open.view;
         let document = open.session.document();
-        let choices = commands::away_choices(document, view, parent);
+        // With the modules of the linked files read beside this file's
+        // (module files plan SF4).
+        let linked = open.linked.linked();
+        let choices = commands::away_choices_linked(document, view, &linked, parent);
         let code =
             |refusal: Option<commands::Refusal>| refusal.map(|refusal| refusal.code().to_owned());
         let mut names = DescribedNames::default();
@@ -1945,9 +1948,20 @@ impl Core {
                     elements: module
                         .elements
                         .iter()
-                        .filter_map(|id| view.nodes.iter().find(|node| node.id == *id))
-                        .map(|node| contract::AwayCandidate {
-                            id: node.id.clone(),
+                        .filter_map(|id| {
+                            // An element of a linked file as its own view
+                            // draws it, by its qualified id (SF4).
+                            let (nodes, local) = match linked.qualified(id) {
+                                Some((_, read, local)) if module.file.is_some() => {
+                                    (&read.view.nodes, local)
+                                }
+                                _ => (&view.nodes, id.as_str()),
+                            };
+                            let node = nodes.iter().find(|node| node.id == local)?;
+                            Some((id, node))
+                        })
+                        .map(|(id, node)| contract::AwayCandidate {
+                            id: id.clone(),
                             kind: convert::node_kind(node.kind),
                             identifier: node.identifier.clone(),
                             name: node.name.clone(),
@@ -1959,6 +1973,7 @@ impl Core {
                     interface: module.interface,
                     referable: module.referable,
                     holds_modules: module.holds_modules,
+                    file: module.file,
                 })
                 .collect(),
             reference: contract::ReferenceChoice {
@@ -2018,9 +2033,11 @@ impl Core {
             return refused(OUT_OF_DATE);
         }
         let kind = convert::gsn_element_kind(kind);
+        // An element of a linked file read is cited by `href` (SF4).
+        let linked = open.linked.linked();
         match open
             .session
-            .add_away(&open.view, parent, kind, cites, as_context)
+            .add_away_linked(&open.view, &linked, parent, kind, cites, as_context)
         {
             Ok((added, record)) => self.changed(&record, Some(added.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
@@ -3628,6 +3645,74 @@ impl Core {
             }
             Err(code) => write_refused(code),
         }
+    }
+
+    /// [`Core::write`], with each `href` whose document part is a `from` of
+    /// `documents` rewritten to name its `to` (module files plan SF8): what
+    /// the desktop writes to another folder, so that each `href` names the
+    /// same file from there. The case itself is not changed until
+    /// [`Core::mark_saved_relinked`]. Refused with AF-SAVE-011 while a
+    /// proposal is open, and with AF-SAVE-009 when the file written still
+    /// holds an `href` to a `from` that no edit rewrites (a proxy's, or an
+    /// expression's).
+    pub fn write_relinked(&mut self, documents: &[contract::Relinked]) -> WriteResult {
+        let revision = self.revision;
+        let Some(open) = self.open.as_mut() else {
+            return write_refused(SAVE_NOTHING_OPEN);
+        };
+        if open.proposed.is_some() {
+            return write_refused(SAVE_RELINK_IN_PROPOSAL);
+        }
+        let documents = relinked_of(documents);
+        let mut document = open.session.document().clone();
+        if af_session::relinked(&mut document, &documents).is_err() {
+            return write_refused(SAVE_LINKED_NOT_NAMED);
+        }
+        match checked_xmi(&document) {
+            Ok(xmi) => {
+                let left = href_documents(&xmi).into_iter().any(|part| {
+                    documents.iter().any(|each| each.from == part)
+                        && !documents.iter().any(|each| each.to == part)
+                });
+                if left {
+                    return write_refused(SAVE_LINKED_NOT_NAMED);
+                }
+                open.written = Some((revision, recovery::digest(xmi.as_bytes())));
+                WriteResult::Written { revision, xmi }
+            }
+            Err(code) => write_refused(code),
+        }
+    }
+
+    /// The shell has saved what [`Core::write_relinked`] gave at `revision`
+    /// for `documents`: the case's `href`s are rewritten as written, as one
+    /// command undo takes back, the linked files read are kept under their
+    /// new document parts, and the document is saved. `false`, and nothing
+    /// changed, when the document has changed since or a proposal is open.
+    pub fn mark_saved_relinked(&mut self, revision: u32, documents: &[contract::Relinked]) -> bool {
+        let documents = relinked_of(documents);
+        let record = match self.open.as_mut() {
+            Some(open) if revision == self.revision && open.proposed.is_none() => {
+                match open.session.relink(&documents) {
+                    Ok(record) => {
+                        open.linked.rename(&documents);
+                        record
+                    }
+                    Err(_) => return false,
+                }
+            }
+            _ => return false,
+        };
+        if let Some(record) = record {
+            self.changed(&record, None);
+            if let Some(open) = self.open.as_mut() {
+                open.written = open
+                    .written
+                    .take()
+                    .map(|(_, digest)| (self.revision, digest));
+            }
+        }
+        self.mark_saved(self.revision)
     }
 
     /// The shell has saved what [`Core::write`] gave at `revision`: the
@@ -5453,6 +5538,20 @@ const EXPORT_SPLIT_MODULES: &str = "AF-EXPORT-010";
 const SAVE_NOT_WRITTEN: &str = "AF-SAVE-002";
 /// AF-SAVE-003: what was written does not read back as the document.
 const SAVE_NOT_READ_BACK: &str = "AF-SAVE-003";
+/// AF-SAVE-008: a save to another folder is refused: a file the case cites
+/// by a relative `href` is not there from its folder now, so the shell
+/// cannot tell what to name it from the new one (module files plan SF8).
+pub const SAVE_LINKED_NOT_THERE: &str = "AF-SAVE-008";
+/// AF-SAVE-009: a save to another folder is refused: a relative `href`
+/// cannot name the same file from the new folder (another drive, or an
+/// `href` no edit rewrites).
+pub const SAVE_LINKED_NOT_NAMED: &str = "AF-SAVE-009";
+/// AF-SAVE-010: the file chosen is one the case cites: a linked file is
+/// never written (SF5).
+pub const SAVE_OVER_LINKED: &str = "AF-SAVE-010";
+/// AF-SAVE-011: a save that rewrites the case's `href`s waits until no
+/// proposal is open: the rewrite is a change to the case.
+pub const SAVE_RELINK_IN_PROPOSAL: &str = "AF-SAVE-011";
 
 /// AF-RECOVER-001: nothing is open.
 const RECOVER_NOTHING_OPEN: &str = "AF-RECOVER-001";
@@ -5852,6 +5951,17 @@ pub(crate) fn problem_list(
 
 /// `document` as XMI by the strict save, read back as `document` (S1), or
 /// the `AF-SAVE-*` code of why not.
+/// The contract's rewrites as the session takes them.
+fn relinked_of(documents: &[contract::Relinked]) -> Vec<af_session::Relinked> {
+    documents
+        .iter()
+        .map(|each| af_session::Relinked {
+            from: each.from.clone(),
+            to: each.to.clone(),
+        })
+        .collect()
+}
+
 fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str> {
     let xmi = xmi::write(document, &WriteOptions::default()).map_err(|_| SAVE_NOT_WRITTEN)?;
     if reads_back_as(&xmi, document) {

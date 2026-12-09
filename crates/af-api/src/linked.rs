@@ -130,7 +130,89 @@ pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path
     Some(path)
 }
 
+/// The document part of every `href` the XMI `xmi` holds, as written, in
+/// the order first written, each once: of every end, proxy and expression,
+/// as a save writes them (module files plan SF8), so that a save to another
+/// folder finds every one it must rewrite. An `href` of this document (an
+/// empty document part) is left out.
+pub fn href_documents(xmi: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut rest = xmi;
+    while let Some(at) = rest.find(" href=\"") {
+        rest = &rest[at + 7..];
+        let Some(end) = rest.find('"') else {
+            break;
+        };
+        let value = unescape(&rest[..end]);
+        rest = &rest[end..];
+        // A type, `sacm:<Class>`, and one space, may come first.
+        let uri = value.rsplit(' ').next().unwrap_or_default();
+        let part = uri.split('#').next().unwrap_or_default();
+        if !part.is_empty() && !found.iter().any(|seen| seen == part) {
+            found.push(part.to_owned());
+        }
+    }
+    found
+}
+
+/// An XML attribute's value with its predefined entities read.
+fn unescape(value: &str) -> String {
+    value
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// The relative reference that names a file by `segments`, the names on
+/// its way from a folder (`..` to go up), as an `href`'s document part
+/// (module files plan SF8): joined by `/`, each escaped where a name holds
+/// what a URI reference would read otherwise (`%`, `#`, `?`, a space or a
+/// control character). `None` for no segment, or one holding `/`, `\` or
+/// `:`, which no relative reference names.
+pub fn uri_of(segments: &[String]) -> Option<String> {
+    if segments.is_empty() {
+        return None;
+    }
+    let mut uri = String::new();
+    for (at, segment) in segments.iter().enumerate() {
+        if segment.is_empty() || segment.contains(['/', '\\', ':']) {
+            return None;
+        }
+        if at > 0 {
+            uri.push('/');
+        }
+        for c in segment.chars() {
+            if matches!(c, '%' | '#' | '?' | '"' | '<' | '>') || c.is_whitespace() || c.is_control()
+            {
+                let mut bytes = [0; 4];
+                for byte in c.encode_utf8(&mut bytes).bytes() {
+                    uri.push_str(&format!("%{byte:02X}"));
+                }
+            } else {
+                uri.push(c);
+            }
+        }
+    }
+    Some(uri)
+}
+
 impl LinkedFiles {
+    /// The files read or tried kept under the document parts a save to
+    /// another folder rewrote them to (SF8): each is the same file.
+    pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) {
+        let mut renamed = BTreeMap::new();
+        for (part, file) in std::mem::take(&mut self.files) {
+            let to = documents
+                .iter()
+                .find(|each| each.from == part)
+                .map_or(part, |each| each.to.clone());
+            renamed.insert(to, file);
+        }
+        self.files = renamed;
+    }
+
     /// Each file `document` cites, with what it gave so far.
     pub(crate) fn list(&self, document: &Document) -> Vec<LinkedFile> {
         cited(document)
@@ -278,8 +360,39 @@ fn cites(document: &Document, part: &str) -> Result<(), &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_relative, linked_path};
+    use super::{href_documents, is_relative, linked_path, segments, uri_of};
     use std::path::Path;
+
+    #[test]
+    fn every_href_of_a_file_is_found_with_its_document_part() {
+        let xmi = r##"<a><citedElement href="b%20c.sacm#x" /><participantPackage href="sacm:ArgumentPackageInterface ../d.sacm#api"/>
+            <argumentPackage href="e&amp;f.sacm#p"/><citedElement href="b%20c.sacm#y" /><x href="#xpointer(/)"/></a>"##;
+        assert_eq!(href_documents(xmi), ["b%20c.sacm", "../d.sacm", "e&f.sacm"]);
+    }
+
+    #[test]
+    fn a_path_from_a_folder_is_written_as_a_reference_that_names_it_again() {
+        let names = |list: &[&str]| {
+            list.iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        for path in [
+            names(&["..", "..", "src", "steering v2.sacm"]),
+            names(&["a#b?c%d.sacm"]),
+            names(&["日本語.sacm"]),
+        ] {
+            let uri = uri_of(&path).expect("a reference");
+            assert!(is_relative(&uri), "{uri}");
+            assert_eq!(segments(&uri), Some(path), "{uri}");
+        }
+        assert_eq!(
+            uri_of(&names(&["..", "steering v2.sacm"])).as_deref(),
+            Some("../steering%20v2.sacm")
+        );
+        assert_eq!(uri_of(&[]), None);
+        assert_eq!(uri_of(&names(&["C:", "x.sacm"])), None);
+    }
 
     #[test]
     fn a_relative_reference_names_a_path_from_the_cases_folder() {
