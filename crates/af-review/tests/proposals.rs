@@ -868,3 +868,154 @@ fn sf6_made_again_those_built_on_it_keep_their_linked_files() {
     }
     assert_eq!(state(&review, "P3"), linked_stale("P3"));
 }
+
+/// #988: a proposal removed with others built on it (AU4). Those built
+/// directly on it are built on none, held stale naming it, and made again on
+/// the case; one built on them keeps what it is built on. The report and the
+/// recovery copy read back, which they did not while one named the removed
+/// proposal.
+#[test]
+fn au4_removed_those_built_on_it_are_built_on_none_and_the_review_reads_back() {
+    use af_review::report;
+    let case = parse();
+    let mut review = Review::new();
+    let mut on = Session::unbounded(case.clone(), 0);
+    for (index, (element, text)) in [
+        ("G1", "The brake is safe enough."),
+        ("G2", "Loss of braking is detected."),
+        ("Sn1", "Brake test report, issue 2."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut made = Session::unbounded(on.document().clone(), 0);
+        set_statement(&mut made, element, text);
+        let after = (index > 0).then(|| format!("P{index}"));
+        review
+            .propose(&case, &made, None, None, None, after.as_deref(), None, 1.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        on = made;
+    }
+    let state = |review: &Review, id: &str| {
+        let proposal = review.proposal(id).unwrap_or_else(|| panic!("{id}"));
+        (
+            proposal.after.clone(),
+            review.proposal_state(proposal, &case),
+            review
+                .stale_reason(proposal, &case)
+                .map(|held| (held.code, held.arguments)),
+        )
+    };
+    let held = |id: &str, on: &str| {
+        Some((
+            "AF-REVIEW-033".to_owned(),
+            vec![id.to_owned(), on.to_owned()],
+        ))
+    };
+    review
+        .remove_proposal("P1")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        state(&review, "P2"),
+        (None, ProposalState::Stale, held("P2", "P1"))
+    );
+    assert_eq!(
+        state(&review, "P3"),
+        (
+            Some("P2".to_owned()),
+            ProposalState::Stale,
+            held("P3", "P2")
+        )
+    );
+    assert!(review.after_in_order());
+
+    // The report and the recovery copy read back: the copy keeps why, the
+    // report what each is built on and that it is stale.
+    let view = view(&case, "en");
+    let at = Case {
+        document: &case,
+        view: &view,
+        catalogue: catalogue(),
+    };
+    let bytes = report::write(&review, &case, "brake.sacm.xmi", "1", 10.0);
+    let read = report::read(&bytes, at).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let mut reopened = Review::new();
+    reopened.restore(read, &case);
+    let mut restored = Review::new();
+    restored.restore(review.kept(&case, 10.0), &case);
+    for id in ["P2", "P3"] {
+        assert_eq!(state(&restored, id), state(&review, id), "{id}");
+        let (after, stale, _) = state(&review, id);
+        assert_eq!(state(&reopened, id).0, after, "{id}");
+        assert_eq!(state(&reopened, id).1, stale, "{id}");
+    }
+
+    // Made again, P2 runs on the case, and P3 is made again on it.
+    review
+        .remake("P2", &case, "en", 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(state(&review, "P2"), (None, ProposalState::Current, None));
+    assert_eq!(
+        state(&review, "P3"),
+        (Some("P2".to_owned()), ProposalState::Current, None)
+    );
+}
+
+/// #988: a proposal removed while the rebase is half done (RS6). One built
+/// on it, made again on what it left and waiting to be taken in, stays
+/// stale: taken in, it would be current on the case, built on none, though
+/// it was made on the removed one.
+#[test]
+fn au4_removed_mid_rebase_those_built_on_it_stay_stale() {
+    let case = parse();
+    let mut review = Review::new();
+    let mut on = Session::unbounded(case.clone(), 0);
+    for (index, (element, text)) in [
+        ("G1", "The brake is safe enough."),
+        ("G2", "Loss of braking is detected."),
+        ("G1", "The brake is safe enough in rain."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut made = Session::unbounded(on.document().clone(), 0);
+        set_statement(&mut made, element, text);
+        let after = (index > 0).then(|| format!("P{index}"));
+        review
+            .propose(&case, &made, None, None, None, after.as_deref(), None, 1.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        on = made;
+    }
+    // The case changes where none of them does: each waits to be made
+    // again, P1 and P2 made, P3 not yet, so none is taken in.
+    let mut changed = Session::unbounded(case.clone(), 0);
+    set_statement(&mut changed, "Sn1", "Brake test report, issue 2.");
+    let changed = changed.document().clone();
+    review.case_changed(None);
+    for _ in 0..4 {
+        review.rebase_next(&changed, "en");
+    }
+    assert!(review.waits("P2") && review.waits("P3"), "setup");
+    review
+        .remove_proposal("P1")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review.settle_all(&changed, "en");
+    for (id, on) in [("P2", "P1"), ("P3", "P2")] {
+        let proposal = review.proposal(id).unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(
+            review.proposal_state(proposal, &changed),
+            ProposalState::Stale,
+            "{id}"
+        );
+        assert_eq!(
+            review
+                .stale_reason(proposal, &changed)
+                .map(|held| (held.code, held.arguments)),
+            Some((
+                "AF-REVIEW-033".to_owned(),
+                vec![id.to_owned(), on.to_owned()]
+            )),
+            "{id}"
+        );
+    }
+}
