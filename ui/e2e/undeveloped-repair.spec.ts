@@ -178,10 +178,13 @@ test('the mark and the repair are worded in Japanese', async ({ page }) => {
   // (#957, in WebKit on CI, whose answer can arrive before check() looks).
   await option(page, 'なし').click();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  expect(await marked(page, 'cl_sub_2')).toBe(false);
   await expect(status(page)).toHaveText('cl_sub_2 の未展開の印を外しました。');
   await expect(mark(page)).toHaveCount(0);
   await page.getByTestId('problem-counts').getByRole('button').click();
   await page.getByRole('option').filter({ hasText: 'AF-GSN-004' }).click();
   await page.getByTestId('problem-repair').getByRole('button').click();
+  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  expect(await line(page, 'cl_sub_1', 'cl_assumption_1')).toBe('inContextOf');
   await expect(status(page)).toContainText('を文脈としてつなぎました。');
 });
