@@ -5110,6 +5110,7 @@ dependencies = [
 name = "xtask"
 version = "0.4.0-dev"
 dependencies = [
+ "af-agent",
  "serde",
  "serde_json",
  "syn 3.0.10",

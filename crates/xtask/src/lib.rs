@@ -1,7 +1,10 @@
 //! Repository checks and tasks, run with `cargo xtask` (the alias is in
-//! `.cargo/config.toml`). Each reads files of the repository and builds
-//! nothing else, so CI can run it in seconds: the capability file, and the
-//! bundle and plugin that carry an af-mcp built before (`distribution`).
+//! `.cargo/config.toml`). Each reads files of the repository, so CI can run
+//! it in a minute or less: the capability file, the bundle and plugin that
+//! carry an af-mcp built before (`distribution`), and the MCP reference
+//! page, made from `af-agent`, the one crate of the workspace xtask builds
+//! (`mcp_reference`).
 
 pub mod capabilities;
 pub mod distribution;
+pub mod mcp_reference;
