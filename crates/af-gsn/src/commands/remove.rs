@@ -16,10 +16,12 @@ use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CrossPackageReferencePolicy, DeleteElement,
     ReferenceDeletePolicy, RemoveReference,
 };
-use sacm::model::{AbstractClass, AssertionDeclaration, Document, ElementId, ReferenceEnd};
+use sacm::model::{
+    AbstractClass, AssertionDeclaration, Document, ElementId, ReferenceEnd, SacmElement,
+};
 
 use super::named::unnamed;
-use super::{AddError, Refusal, package_of, placeholder};
+use super::{AddError, Refusal, package_of, placeholder, plain};
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -42,6 +44,10 @@ pub struct Removal {
     /// nothing, which go with them, so their modules share everything
     /// again (MX16, decided 6 December 2026).
     pub interfaces: Vec<String>,
+    /// The relationships that stay, lose a source and keep their
+    /// description, which may still speak of what went (#929): said, so it
+    /// is not kept unseen. In the order the removal finds them.
+    pub described: Vec<String>,
 }
 
 /// What a removal made.
@@ -71,6 +77,7 @@ pub fn removal(document: &Document, view: &View, id: &str) -> Result<Removal, Re
         acps: plan.acps,
         publications: plan.publications,
         interfaces: plan.interfaces,
+        described: plan.described,
     })
 }
 
@@ -178,6 +185,8 @@ struct Plan {
     /// the package its placeholder goes into.
     held: Vec<(ElementId, ElementId)>,
     parent: Option<String>,
+    /// As [`Removal::described`].
+    described: Vec<String>,
 }
 
 /// The away elements that stay and cite a node the removal of `id` would
@@ -436,7 +445,19 @@ impl Plan {
         // W19: what refers to what goes. A relationship that stays loses the
         // source; anything else, which the diagram does not draw, refuses.
         let mut scrubbed: Vec<(ElementId, ReferenceEnd, ElementId)> = Vec::new();
+        let mut keeping: Vec<String> = Vec::new();
         let mut held_within: HashSet<String> = HashSet::new();
+        // Whether `element` goes: it, or what holds it, is deleted.
+        let goes = |element: SacmElement<'_>| {
+            let mut within = Some(element);
+            while let Some(ancestor) = within {
+                if all.contains(ancestor.id().as_str()) {
+                    return true;
+                }
+                within = ancestor.parent();
+            }
+            false
+        };
         for element_id in &deleted {
             let Some(element) = document.get(element_id.as_str()) else {
                 continue;
@@ -456,16 +477,7 @@ impl Plan {
             }
             for referrer in document.referrers(element_id.as_str()) {
                 let holder = referrer.holder();
-                let mut within = Some(holder);
-                let mut goes = false;
-                while let Some(ancestor) = within {
-                    if all.contains(ancestor.id().as_str()) {
-                        goes = true;
-                        break;
-                    }
-                    within = ancestor.parent();
-                }
-                if goes {
+                if goes(holder) {
                     continue;
                 }
                 // A relationship that stays loses the source, or the ACP
@@ -483,6 +495,15 @@ impl Plan {
                         element_id.as_str().to_owned(),
                     ));
                 }
+                // DF8: what is defeated is the relationship with all its
+                // sources; one taken out would leave a defeat nobody
+                // declared. Said first, as `changeable` says it: the defeat
+                // is what the user clears.
+                if end == ReferenceEnd::Source
+                    && holder.assertion_declaration() == Some(AssertionDeclaration::Defeated)
+                {
+                    return Err(Refusal::Defeated);
+                }
                 // A source taken out of a relationship with an ACP would
                 // change what the ACP is about (W25): refused.
                 let carries = view
@@ -492,13 +513,20 @@ impl Plan {
                 if end == ReferenceEnd::Source && carries {
                     return Err(Refusal::Entangled);
                 }
-                // DF8: what is defeated is the relationship with all its
-                // sources; one taken out would leave a defeat nobody
-                // declared.
+                // #929: a source is taken out of a relationship that stays
+                // only when "B supports C" says no more than "A and B
+                // support C" did of it: nothing claims anything about it
+                // and it declares nothing but support. Its description
+                // stays with it, as W25 keeps one with an inference that
+                // loses a premise, and is listed, so it is not kept unseen.
                 if end == ReferenceEnd::Source
-                    && holder.assertion_declaration() == Some(AssertionDeclaration::Defeated)
+                    && holder.kind().is_a(AbstractClass::AssertedRelationship)
                 {
-                    return Err(Refusal::Defeated);
+                    keeps_its_meaning(document, holder, &goes)?;
+                    let id = holder.id().as_str().to_owned();
+                    if holder.descriptions().next().is_some() && !keeping.contains(&id) {
+                        keeping.push(id);
+                    }
                 }
                 if holder.kind().is_a(AbstractClass::AssertedRelationship)
                     && (end == ReferenceEnd::Source || drawn_acp)
@@ -555,8 +583,42 @@ impl Plan {
                 .collect(),
             held,
             parent,
+            described: keeping,
         })
     }
+}
+
+/// Whether `relationship`, which stays and loses a source, says of what is
+/// left only what it said of all its sources (#929): W37's question, but
+/// for what it holds, which stays with it (W25). What refers to it and
+/// `goes` with the removal does not count.
+///
+/// # Errors
+///
+/// [`Refusal::PremiseLineChallenged`] when a challenge that stays targets
+/// it (AF-EDIT-120), as W37 refuses a challenged line (AF-EDIT-038); [`Refusal::Entangled`] when anything else that
+/// stays refers to it, it has a `metaClaim`, or it is declared other than
+/// asserted, abstract or cited (AF-EDIT-015).
+fn keeps_its_meaning(
+    document: &Document,
+    relationship: SacmElement<'_>,
+    goes: &dyn Fn(SacmElement<'_>) -> bool,
+) -> Result<(), Refusal> {
+    let referrers: Vec<_> = document
+        .referrers(relationship.id().as_str())
+        .into_iter()
+        .filter(|referrer| !goes(referrer.holder()))
+        .collect();
+    if referrers
+        .iter()
+        .any(|referrer| referrer.end() == ReferenceEnd::Target && referrer.holder().is_counter())
+    {
+        return Err(Refusal::PremiseLineChallenged);
+    }
+    if !referrers.is_empty() || !relationship.meta_claims().is_empty() || !plain(relationship) {
+        return Err(Refusal::Entangled);
+    }
+    Ok(())
 }
 
 /// `nodes`, the nodes a removal of `id` takes, listed from the node chosen

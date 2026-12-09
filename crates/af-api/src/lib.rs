@@ -1631,6 +1631,35 @@ impl Core {
             .as_ref()
             .map(|removal| shared_again(document, &removal.interfaces))
             .unwrap_or_default();
+        // #929: the lines that keep a description, by the node each
+        // supports.
+        let described: Vec<String> = removal
+            .as_ref()
+            .map(|removal| {
+                removal
+                    .described
+                    .iter()
+                    .filter_map(|relationship| {
+                        let target = document.get(relationship.as_str())?.target()?.as_str();
+                        // A challenge of a line: the node that line leaves.
+                        let node = view
+                            .edges
+                            .iter()
+                            .find(|edge| edge.relationship == target)
+                            .map_or(target, |edge| edge.from.as_str());
+                        view.nodes
+                            .iter()
+                            .find(|drawn| drawn.id == node)
+                            .map(|drawn| drawn.identifier.clone())
+                    })
+                    .fold(Vec::new(), |mut named: Vec<String>, identifier| {
+                        if !named.contains(&identifier) {
+                            named.push(identifier);
+                        }
+                        named
+                    })
+            })
+            .unwrap_or_default();
         let (nodes, acps, publications, refusal) = match removal {
             Ok(removal) => (
                 {
@@ -1700,6 +1729,7 @@ impl Core {
             cited_by,
             publications,
             shared_again,
+            described,
         })
     }
 

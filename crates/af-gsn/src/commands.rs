@@ -576,6 +576,10 @@ pub enum Refusal {
     /// declaration it replaced (DF1, DF2's tag), as in a file from another
     /// tool: which declaration to restore is not known.
     DefeatUnrecorded,
+    /// AF-EDIT-120: a line the removal would take a premise out of is
+    /// challenged: a challenge of "A and B support C" is not one of "B
+    /// supports C" (W18, #929).
+    PremiseLineChallenged,
 }
 
 impl Refusal {
@@ -693,6 +697,7 @@ impl Refusal {
             Refusal::NotDefeatable => "AF-EDIT-117",
             Refusal::NotChallenged => "AF-EDIT-118",
             Refusal::DefeatUnrecorded => "AF-EDIT-119",
+            Refusal::PremiseLineChallenged => "AF-EDIT-120",
         }
     }
 }
@@ -1519,15 +1524,21 @@ pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Re
 pub(crate) fn deletable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     retargetable(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
-    let plain = element
-        .assertion_declaration()
-        .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
-        && !element.is_abstract()
-        && !element.is_citation();
-    if !plain {
+    if !plain(element) {
         return Err(Refusal::Entangled);
     }
     Ok(())
+}
+
+/// W25: the relationship `element` says nothing but that its sources
+/// support its target: declared `asserted` (or not declared), not abstract
+/// and not a citation.
+pub(crate) fn plain(element: SacmElement<'_>) -> bool {
+    element
+        .assertion_declaration()
+        .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
+        && !element.is_abstract()
+        && !element.is_citation()
 }
 
 /// The nodes of a view by their SACM id, made once for the many places a
