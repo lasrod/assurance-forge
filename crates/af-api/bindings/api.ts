@@ -2471,7 +2471,13 @@ node: string,
 /**
  * The pass; null where the profile has no passes.
  */
-pass: string | null, };
+pass: string | null, 
+/**
+ * True for the mark of a node challenged with nothing found (CR6 of
+ * the challenge round), which a challenge filed, edited, reopened or
+ * confirmed on it takes away; absent for a pass's.
+ */
+challenge?: boolean, };
 
 export type PacketResult = { "result": "packet", revision: number, packet: ReviewPacket, } | { "result": "refused", code: string, arguments: Array<string>, };
 

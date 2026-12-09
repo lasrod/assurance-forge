@@ -235,7 +235,8 @@ fn pk7_the_result_names_the_marks_a_finding_took_away() {
         unmarked,
         [Unmarked {
             node: "G2".to_owned(),
-            pass: Some("wording".to_owned())
+            pass: Some("wording".to_owned()),
+            challenge: None,
         }]
     );
     // A change that takes none away names none.

@@ -4515,9 +4515,9 @@ impl Core {
             contract::ChallengeEnding::Fixed => af_review::challenge::Ending::Fixed,
             contract::ChallengeEnding::Refuted => af_review::challenge::Ending::Refuted,
         };
-        self.reviewed(|review, _| {
+        self.reviewed(|review, case| {
             review
-                .resolve_challenge(id, ending, by, note, at)
+                .resolve_challenge(case.view, id, ending, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
         })
     }
@@ -4576,7 +4576,6 @@ impl Core {
             .recorded(&open.view, id, &added.element, by, note, at);
         open.problems = None;
         open.sessions.as_filed(&open.review);
-        let review_revision = open.review.revision();
         match self.changed(&record, Some(added.element.clone())) {
             EditResult::Applied {
                 revision,
@@ -4586,7 +4585,9 @@ impl Core {
                 ..
             } => contract::RecordResult::Recorded {
                 revision,
-                review_revision,
+                // Read after the change: the open proposals made again on
+                // the case may have moved the review on (AU2).
+                review_revision: self.open.as_ref().map_or(0, |open| open.review.revision()),
                 counter_goal: added.element,
                 created,
                 changed,
@@ -5120,6 +5121,12 @@ impl Core {
             .iter()
             .map(|mark| (mark.node.clone(), mark.pass.clone()))
             .collect();
+        let challenged: Vec<String> = open
+            .review
+            .challenge_marks()
+            .iter()
+            .map(|mark| mark.node.clone())
+            .collect();
         match change(&mut open.review, case) {
             Ok(finding) => {
                 if open.review.revision() != before {
@@ -5137,7 +5144,28 @@ impl Core {
                             .iter()
                             .any(|mark| mark.node == *node && mark.pass == *pass)
                     })
-                    .map(|(node, pass)| contract::Unmarked { node, pass })
+                    .map(|(node, pass)| contract::Unmarked {
+                        node,
+                        pass,
+                        challenge: None,
+                    })
+                    // The marks of CR6 a challenge took away, or removed.
+                    .chain(
+                        challenged
+                            .into_iter()
+                            .filter(|node| {
+                                !open
+                                    .review
+                                    .challenge_marks()
+                                    .iter()
+                                    .any(|mark| mark.node == *node)
+                            })
+                            .map(|node| contract::Unmarked {
+                                node,
+                                pass: None,
+                                challenge: Some(true),
+                            }),
+                    )
                     .collect();
                 contract::ReviewResult::Done {
                     revision: open.review.revision(),

@@ -496,9 +496,7 @@ impl Review {
             ));
         }
         if let Some(open) = self.findings.iter().find(|finding| {
-            finding.node == node
-                && finding.pass.as_deref() == pass
-                && finding.status == Status::Open
+            finding.node == node && finding.pass.as_deref() == pass && finding.is_open_in(case.view)
         }) {
             return Err(Refusal::new(PASS_HAS_FINDINGS, vec![open.id.clone()]));
         }

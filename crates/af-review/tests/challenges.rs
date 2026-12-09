@@ -127,7 +127,7 @@ fn cr4_a_finding_says_its_kind_of_doubt_and_keeps_it() {
     assert_eq!(review.finding("F2").and_then(|finding| finding.doubt), None);
     // Once resolved, a challenge is not made a plain finding, nor the other
     // way round: the way it ended would not fit.
-    ok(review.resolve_challenge("F1", Ending::Fixed, None, None, 4.0));
+    ok(review.resolve_challenge(&shown, "F1", Ending::Fixed, None, None, 4.0));
     assert_eq!(
         code(review.edit(
             case(&document, &shown),
@@ -291,7 +291,7 @@ fn cr6_a_node_challenged_with_nothing_found_is_marked_so() {
             .any(|mark| mark.node == "S1")
     );
     // Resolved, the node is marked again.
-    ok(review.resolve_challenge("F1", Ending::Fixed, None, None, 4.0));
+    ok(review.resolve_challenge(&shown, "F1", Ending::Fixed, None, None, 4.0));
     ok(review.mark_challenged(at, "G1", None, 5.0));
     // Removed by the reviewer; one not there is no mark.
     ok(review.remove_challenge_mark("Sn1"));
@@ -408,13 +408,13 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
     );
     // Nor a plain finding as a challenge.
     assert_eq!(
-        code(review.resolve_challenge("F2", Ending::Fixed, None, None, 3.0)).0,
+        code(review.resolve_challenge(&shown, "F2", Ending::Fixed, None, None, 3.0)).0,
         OUTCOME_NOT_OF_FINDING
     );
     // A refutation without a reason is a doubt set aside, not eliminated.
     for note in [None, Some("  ")] {
         assert_eq!(
-            code(review.resolve_challenge("F1", Ending::Refuted, Some("Bo"), note, 3.0)),
+            code(review.resolve_challenge(&shown, "F1", Ending::Refuted, Some("Bo"), note, 3.0)),
             (REFUTED_WITHOUT_NOTE, vec!["F1".to_owned()])
         );
     }
@@ -423,6 +423,7 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
         Some(Status::Open)
     );
     ok(review.resolve_challenge(
+        &shown,
         "F1",
         Ending::Refuted,
         Some("Bo"),
@@ -440,7 +441,7 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
     );
     // Fixed needs no note.
     ok(review.reopen("F1"));
-    ok(review.resolve_challenge("F1", Ending::Fixed, None, None, 5.0));
+    ok(review.resolve_challenge(&shown, "F1", Ending::Fixed, None, None, 5.0));
     assert!(matches!(
         review.finding("F1").map(|finding| &finding.status),
         Some(Status::Resolved {
@@ -561,6 +562,12 @@ fn cr7_a_recorded_challenge_is_open_again_while_its_counter_goal_is_gone() {
             RECORDED_ALREADY,
             vec!["F1".to_owned(), added.element.clone()]
         )
+    );
+    // Nor resolved another way while it is there, which would leave the
+    // counter goal named by no finding.
+    assert_eq!(
+        code(review.resolve_challenge(&recorded, "F1", Ending::Refuted, None, Some("No."), 2.5)).0,
+        RECORDED_ALREADY
     );
     // Undone, the counter goal is gone: the finding is open again, worked
     // out from the case; redone, it is recorded again.

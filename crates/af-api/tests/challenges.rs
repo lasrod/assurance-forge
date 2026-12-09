@@ -7,8 +7,8 @@
 //! copy and a report of the build before them still read.
 
 use af_api::contract::{
-    ChallengeEnding, ChallengeOutcome, Doubt, EditResult, FindingStatus, OpenResult, RecordResult,
-    RequestKind, ReviewFinding, ReviewOpened, ReviewResult, ReviewScope,
+    ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingStatus, OpenResult,
+    RecordResult, RequestKind, ReviewFinding, ReviewOpened, ReviewResult, ReviewScope,
 };
 use af_api::{Core, FoundRecovery, RecoveryCopy};
 use af_layout::Style;
@@ -89,6 +89,11 @@ fn listed(core: &mut Core) -> Vec<String> {
         .collect()
 }
 
+/// The review's revision now.
+fn review_now(core: &Core) -> Option<u32> {
+    core.review().map(|review| review.revision)
+}
+
 fn statement(core: &Core, id: &str) -> Option<String> {
     core.element(id).and_then(|element| element.statement)
 }
@@ -104,18 +109,35 @@ fn cr7_a_challenge_recorded_is_a_counter_goal_undo_takes_back() {
             Doubt::Undercutting,
         );
         assert_eq!(finding(&core, &id).doubt, Some(Doubt::Undercutting));
+        // An open proposal adding a Goal: the counter goal takes the id it
+        // was given, so it is made again with another and the review moves.
+        assert!(matches!(
+            core.start_proposal(None, Some("Ana"), AT),
+            EditResult::Shown { .. }
+        ));
+        assert!(matches!(
+            core.add(Some("S1"), ElementKind::Goal, core.revision()),
+            EditResult::Applied { .. }
+        ));
+        assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+        let review_before = review_now(&core);
         let revision = core.revision();
         let recorded = core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision);
         let RecordResult::Recorded {
             counter_goal,
             created,
             revision: after,
+            review_revision,
             ..
         } = recorded
         else {
             panic!("{node}: {recorded:?}");
         };
         assert_eq!(after, revision + 1);
+        // The review's revision answered is the one it is at after the
+        // change, open proposals made again included.
+        assert_eq!(review_now(&core), Some(review_revision));
+        assert_ne!(review_before, Some(review_revision), "{node}");
         assert!(created.contains(&counter_goal));
         // Its statement is the finding's problem, for the user to edit.
         assert_eq!(
@@ -245,7 +267,34 @@ fn cr3_cr6_cr7_a_challenge_request_its_marks_and_its_endings() {
         done(core.mark_challenged("G4", Some("Ana"), AT + 1.0)),
         Ok(None)
     );
-    let id = filed(&mut core, "G2", "Wear is not argued.", Doubt::Rebutting);
+    // A mark on G2, which the challenge filed on it takes away: the answer
+    // says so.
+    assert_eq!(done(core.mark_challenged("G2", None, AT + 1.0)), Ok(None));
+    let filing = core.file_challenge(
+        "G2",
+        &su1(),
+        "Wear is not argued.",
+        Some("Show it."),
+        Doubt::Rebutting,
+        Some("Ana"),
+        AT,
+    );
+    let ReviewResult::Done {
+        finding: Some(id),
+        unmarked,
+        ..
+    } = filing
+    else {
+        panic!("{filing:?}");
+    };
+    assert_eq!(
+        unmarked,
+        [af_api::contract::Unmarked {
+            node: "G2".to_owned(),
+            pass: None,
+            challenge: Some(true),
+        }]
+    );
     let review = core.review().unwrap_or_else(|| panic!("review"));
     assert_eq!(
         review

@@ -291,17 +291,20 @@ impl Review {
     /// # Errors
     ///
     /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no
-    /// such finding, `AF-REVIEW-050` for one with no kind of doubt, and
-    /// `AF-REVIEW-046` for a refutation with no note.
+    /// such finding, `AF-REVIEW-050` for one with no kind of doubt,
+    /// `AF-REVIEW-051` for one recorded whose counter goal is a node of
+    /// `view`, the case as it is (it would stay in the case named by no
+    /// finding), and `AF-REVIEW-046` for a refutation with no note.
     pub fn resolve_challenge(
         &mut self,
+        view: &View,
         id: &str,
         ending: Ending,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
-        self.not_proposing(PROPOSING)?;
+        self.recordable(view, id)?;
         let index = self.challenge_index(id)?;
         let outcome = match ending {
             Ending::Fixed => Outcome::Fixed,

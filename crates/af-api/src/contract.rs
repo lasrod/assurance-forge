@@ -3464,6 +3464,12 @@ pub struct Unmarked {
     pub node: String,
     /// The pass; null where the profile has no passes.
     pub pass: Option<String>,
+    /// True for the mark of a node challenged with nothing found (CR6 of
+    /// the challenge round), which a challenge filed, edited, reopened or
+    /// confirmed on it takes away; absent for a pass's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub challenge: Option<bool>,
 }
 
 /// A node's review packet (PK1), or why there is none.

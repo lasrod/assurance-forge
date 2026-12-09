@@ -1343,7 +1343,14 @@ fn challenged() -> (Review, Session) {
             .file(at, "Sn1", su1(Doubt::Undermining), Some("Ana"), 15.0)
             .map(|_| ())?;
         review
-            .resolve_challenge("F3", Ending::Refuted, Some("Bo"), Some("Tested."), 16.0)
+            .resolve_challenge(
+                &shown,
+                "F3",
+                Ending::Refuted,
+                Some("Bo"),
+                Some("Tested."),
+                16.0,
+            )
             .map(|_| ())?;
         review
             .recorded(&shown, "F4", "CG1", Some("Dee"), None, 17.0)

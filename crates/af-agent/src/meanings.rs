@@ -262,7 +262,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The challenge round (docs/roadmap/challenge-round.md, CR3 to CR7).
     (
         "AF-REVIEW-045",
-        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with its kind of doubt.",
+        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with its kind of doubt. Where file_finding takes no kind of doubt, tell the user that this version files no challenge from an agent.",
     ),
     (
         "AF-REVIEW-046",
