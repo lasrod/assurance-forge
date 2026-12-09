@@ -528,6 +528,78 @@ fn au4_a_copy_holds_one_built_on_the_open_one_edited_since_stale() {
 }
 
 #[test]
+fn au4_built_on_a_started_proposal_dropped_unchanged_is_built_on_none() {
+    let mut core = opened();
+    let started = match core.start_proposal(None, None, AT) {
+        EditResult::Shown {
+            proposal: Some(id), ..
+        } => id,
+        other => panic!("{other:?}"),
+    };
+    let more = serde_json::json!([{ "command": "setText", "element": "G1", "field": "Statement",
+        "text": "More.", "language": "en" }]);
+    let (p2, _) = propose(&mut core, &more, Some(&started)).unwrap_or_else(|r| panic!("{r:?}"));
+    // The copy leaves out the started one, which holds no command, and is
+    // read back with P2 built on none (#974).
+    let copy = match core.recovery_copy("case.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    let restored = of(&again, &p2);
+    assert_eq!((restored.state, restored.after), (ProposalState::Current, None));
+    // Closed unchanged, the started one is dropped: P2 is built on none,
+    // and the report reads back.
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    let made = of(&core, &p2);
+    assert_eq!((made.state, made.after), (ProposalState::Current, None));
+    let json = match core.write_review("case.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    let mut read = opened();
+    assert!(!matches!(
+        read.open_review(json.as_bytes(), AT),
+        af_api::contract::ReviewOpened::Refused { .. }
+    ));
+}
+
+#[test]
+fn au4_built_while_open_on_one_built_on_it_is_held_when_it_changed_since() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    // P3 is built on P2 while P1 is open and reworded; the user then takes
+    // the rewording back: P1 is as it was opened, so P2 stands, but P3 was
+    // made on P1 reworded (#974).
+    assert!(matches!(core.open_proposal(&p1), EditResult::Shown { .. }));
+    assert!(matches!(
+        core.set_text(&goal, TextField::Statement, "Reworded in P1."),
+        EditResult::Applied { .. }
+    ));
+    let more = serde_json::json!([{ "command": "setText", "element": "G1", "field": "Statement",
+        "text": "More.", "language": "en" }]);
+    let (p3, _) = propose(&mut core, &more, Some(&p2)).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(!matches!(core.undo(), EditResult::Refused { .. }));
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert_eq!(of(&core, &p2).state, ProposalState::Current);
+    assert_eq!(
+        held(&core, &p3),
+        ("AF-REVIEW-034".to_owned(), strings(&[&p3, &p2]))
+    );
+    assert!(matches!(
+        core.remake_proposal(&p3, AT),
+        ReviewResult::Done { .. }
+    ));
+    assert_eq!(of(&core, &p3).state, ProposalState::Current);
+}
+
+#[test]
 fn au4_a_copy_and_a_report_keep_what_each_is_built_on() {
     let mut core = opened();
     let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");

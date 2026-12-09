@@ -885,13 +885,15 @@ impl Review {
         }
         self.last_proposal = self.last_proposal.saturating_add(1);
         let id = format!("P{}", self.last_proposal);
-        // Built on the one the user has open, it is made on that one as it
-        // is now (#974): an edit after this holds it stale at the close.
+        // Built on the one the user has open, or on one built on it, it is
+        // made on that one as it is now (#974): an edit after this holds it
+        // stale at the close.
         if let Some(after) = after
-            && self.open.as_deref() == Some(after)
+            && let Some(open) = self.open.clone()
+            && self.chain_reaches(after, &open)
         {
             let then = self
-                .proposal(after)
+                .proposal(&open)
                 .map(|proposal| proposal.steps.clone())
                 .unwrap_or_default();
             self.built_while_open.push((id.clone(), then));
@@ -1110,20 +1112,16 @@ impl Review {
         let mut changed = true;
         let mut held = false;
         if !kept {
+            let steps = self.proposal(&id).map(|p| p.steps.clone()).unwrap_or_default();
+            self.dropped_under(&id, &steps, &opened, &built);
             self.proposals.retain(|proposal| proposal.id != id);
         } else if let Some(index) = self.proposals.iter().position(|proposal| proposal.id == id) {
-            let steps = &self.proposals[index].steps;
-            changed = *steps != opened;
-            // Those built on it were made on what it left: stale until
-            // made again on it as it is now (AU4), never run on what it
-            // became. One an agent built on it while it was open was made
-            // on it as it was then (#974).
-            let made_on_other = self.made_on_other(&id, steps, &opened, &built);
+            let steps = self.proposals[index].steps.clone();
+            changed = steps != opened;
             if changed {
                 self.proposals[index].edited_at = Some(at);
             }
-            held = !made_on_other.is_empty();
-            self.held_built_on_only(&id, Some(&made_on_other), PROPOSAL_AFTER_EDITED, true);
+            held = self.hold_made_on_other(&id, &steps, &opened, &built);
         }
         self.revision += 1;
         // Closed as it was opened: only which one is open changed.
@@ -1449,6 +1447,83 @@ impl Review {
         }
     }
 
+    /// Those built on the open proposal `id`, whose commands are now
+    /// `steps`, that were made on other commands of it, held stale with
+    /// AF-REVIEW-034 until made again, and those built on them (AU4): they
+    /// were made on what it left, never run on what it became. One built
+    /// directly on it before it was opened was made on `opened`; one an
+    /// agent built on it, or on one built on it, while it was open, on its
+    /// commands then, in `built` (#974). Gives whether one was held.
+    fn hold_made_on_other(
+        &mut self,
+        id: &str,
+        steps: &[Step],
+        opened: &[Step],
+        built: &[(String, Vec<Step>)],
+    ) -> bool {
+        let direct = self.made_on_other(id, steps, opened, built);
+        let mut held = !direct.is_empty();
+        self.held_built_on_only(id, Some(&direct), PROPOSAL_AFTER_EDITED, true);
+        for (filed, then) in built {
+            if then.as_slice() == steps {
+                continue;
+            }
+            let Some(after) = self
+                .proposal(filed)
+                .filter(|proposal| proposal.status == ProposalStatus::Open)
+                .and_then(|proposal| proposal.after.clone())
+                .filter(|after| after != id)
+            else {
+                continue;
+            };
+            self.held_built_on_only(
+                &after,
+                Some(std::slice::from_ref(filed)),
+                PROPOSAL_AFTER_EDITED,
+                true,
+            );
+            held = true;
+        }
+        held
+    }
+
+    /// The open proposal `id`, whose commands are `steps`, is dropped as it
+    /// changes nothing (PP8): those built directly on it are built on none,
+    /// made on the case as it left it; one made on other commands of it,
+    /// and one built on it while it was open on commands since taken back,
+    /// is held stale first, as [`Review::hold_made_on_other`] holds them
+    /// (#974).
+    fn dropped_under(
+        &mut self,
+        id: &str,
+        steps: &[Step],
+        opened: &[Step],
+        built: &[(String, Vec<Step>)],
+    ) {
+        self.hold_made_on_other(id, steps, opened, built);
+        for proposal in &mut self.proposals {
+            if proposal.after.as_deref() == Some(id) {
+                proposal.after = None;
+            }
+        }
+    }
+
+    /// Whether the chain from proposal `from` up the proposals each is
+    /// built on reaches `to`, `from` itself included.
+    fn chain_reaches(&self, from: &str, to: &str) -> bool {
+        let mut at = Some(from.to_owned());
+        for _ in 0..=self.proposals.len() {
+            let Some(this) = at else {
+                return false;
+            };
+            if this == to {
+                return true;
+            }
+            at = self.proposal(&this).and_then(|p| p.after.clone());
+        }
+        false
+    }
+
     /// The undecided proposals built directly on the open proposal `id`,
     /// whose commands are now `steps`, that were made on other commands of
     /// it (AU4, #974): one made before it was opened when `steps` are not
@@ -1687,16 +1762,26 @@ impl Review {
         let mut kept = self.clone();
         // Those built on the open one that its close would hold stale are
         // held so in the copy too (AU4, #974).
+        // One started and holding no command is left out, as its close
+        // would drop it: those built on it are built on none in the copy.
         if let Some(open) = self.open.as_deref()
             && let Some(proposal) = self.proposal(open)
         {
-            let made_on_other = self.made_on_other(
-                open,
-                &proposal.steps,
-                &self.opened_steps,
-                &self.built_while_open,
-            );
-            kept.held_built_on_only(open, Some(&made_on_other), PROPOSAL_AFTER_EDITED, true);
+            if self.holds(proposal) {
+                kept.hold_made_on_other(
+                    open,
+                    &proposal.steps,
+                    &self.opened_steps,
+                    &self.built_while_open,
+                );
+            } else {
+                kept.dropped_under(
+                    open,
+                    &proposal.steps,
+                    &self.opened_steps,
+                    &self.built_while_open,
+                );
+            }
         }
         kept.proposals.retain(|proposal| self.holds(proposal));
         for proposal in &mut kept.proposals {
