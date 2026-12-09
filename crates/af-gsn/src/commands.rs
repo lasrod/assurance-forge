@@ -244,8 +244,8 @@ pub enum Refusal {
     /// cannot be its own confidence argument (W36).
     AcpOfItself,
     /// AF-EDIT-035: an ACP names a goal that exists only when it is the top
-    /// goal of another argument package (W36).
-    NotATopGoalElsewhere,
+    /// goal of an argument package (W36).
+    NotATopGoal,
     /// AF-EDIT-036: the line from a Goal to its Strategy is removed only
     /// with the Strategy: an inference keeps its target (W37).
     StrategyLine,
@@ -615,7 +615,7 @@ impl Refusal {
             Refusal::NotAnAcp => "AF-EDIT-031",
             Refusal::AlreadyAnAcp => "AF-EDIT-033",
             Refusal::AcpOfItself => "AF-EDIT-034",
-            Refusal::NotATopGoalElsewhere => "AF-EDIT-035",
+            Refusal::NotATopGoal => "AF-EDIT-035",
             Refusal::StrategyLine => "AF-EDIT-036",
             Refusal::KindFromLine => "AF-EDIT-037",
             Refusal::LineChallenged => "AF-EDIT-038",

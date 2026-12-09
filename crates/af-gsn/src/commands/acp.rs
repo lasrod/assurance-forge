@@ -1,16 +1,16 @@
-//! Adding an assurance claim point (ACP) to a line, as a description or as a
-//! confidence argument in a new argument package (W33 and W34 in
-//! `docs/standards/sacm-gsn-mapping.md`; A1 to A4 of
-//! `docs/roadmap/milestone-2-acps.md`).
+//! Adding an assurance claim point (ACP) to a line, as a description, as a
+//! goal in the line's own module, or as a confidence argument in a new
+//! argument package (W33 and W34 in `docs/standards/sacm-gsn-mapping.md`; A1
+//! to A4 and A9 of `docs/roadmap/milestone-2-acps.md`).
 //!
 //! An ACP is one `sacm::edit::batch`: the confidence `Claim`, numbered `ACP1`,
 //! `ACP2`…, made as an add makes a Goal (W9, W10), in the line's argument
 //! package or in a new one beside it; and the relationship's `metaClaim`
 //! gains it, which E11 reads back as the ACP.
 //!
-//! An ACP may also name a goal that exists: the top goal of another argument
+//! An ACP may also name a goal that exists: the top goal of an argument
 //! package, such as a confidence argument kept when its ACP was removed
-//! (W36; A8). Then only the relationship's `metaClaim` changes.
+//! (W36; A8, A9). Then only the relationship's `metaClaim` changes.
 
 use std::collections::HashSet;
 
@@ -21,7 +21,7 @@ use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, Refe
 
 use super::{AddError, Added, Identifiers, Line, Refusal, argument_package, new_node, package_of};
 use crate::ElementKind;
-use crate::view::{ACP_DESCRIPTION, ACP_KEY, EdgeKind, NodeKind, View, acp_label};
+use crate::view::{ACP_DESCRIPTION, ACP_GOAL, ACP_KEY, EdgeKind, NodeKind, View, acp_label};
 
 /// The prefix of a confidence Claim's identifier (A4).
 pub const ACP_PREFIX: &str = "ACP";
@@ -34,13 +34,16 @@ pub enum AcpKind {
     /// A `Claim` in the line's package holding the text, drawn only as the
     /// ACP (R17): GSN v3 §1:5.2.3's "paragraph of accompanying text".
     Description,
+    /// A `Claim` in the line's package, a top goal beside the argument the
+    /// line is in (A9): §1:5.2.3's "goal in the local argument".
+    LocalGoal,
     /// A new argument package whose top goal is the `Claim`: §1:5.2.3's "goal
     /// in a separate module".
     Argument,
 }
 
-/// The two kinds, in the menu's order.
-pub const ACP_KINDS: [AcpKind; 2] = [AcpKind::Description, AcpKind::Argument];
+/// The three kinds, in the menu's order, which is §1:5.2.3's.
+pub const ACP_KINDS: [AcpKind; 3] = [AcpKind::Description, AcpKind::LocalGoal, AcpKind::Argument];
 
 /// What the line's menu offers: the identifier the next ACP takes, each
 /// kind with why it cannot be added, or `None`, and the goals that exist an
@@ -53,7 +56,7 @@ pub struct AcpChoices {
 }
 
 /// A goal that exists, which an ACP of the line may name (W36): the top
-/// goal of another argument package.
+/// goal of an argument package, the line's own among them (A9).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcpGoal {
     /// The SACM id of its `Claim`.
@@ -74,10 +77,10 @@ fn own(refusal: Refusal) -> Refusal {
 }
 
 /// W33 and W36: the ACPs the line may take. Where the line refuses an ACP,
-/// both new kinds and every goal carry that reason; otherwise each kind may
-/// still be refused where it would go (MX21 a): a description in a package
-/// that holds modules, a confidence argument's package beside a module that
-/// holds an argument.
+/// every new kind and every goal carry that reason; otherwise each kind may
+/// still be refused where it would go (MX21 a): a description or a local
+/// goal in a package that holds modules, a confidence argument's package
+/// beside a module that holds an argument.
 pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoices {
     let planned = plan(document, view, line);
     let refusal = planned.as_ref().err().copied();
@@ -99,12 +102,12 @@ pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoic
     }
 }
 
-/// W36: the top goals of the argument packages other than the line's, in
-/// document order, with why the line's ACP cannot name one: what refuses
-/// the line (`refusal`), the goal already being an ACP of it
+/// W36: the top goals of the argument packages, the line's own among them
+/// (A9), in document order, with why the line's ACP cannot name one: what
+/// refuses the line (`refusal`), the goal already being an ACP of it
 /// (AF-EDIT-033), or the line being part of the goal's own argument
 /// (AF-EDIT-034), which would make that argument its own confidence
-/// argument.
+/// argument. The top goal of the argument the line is in is that.
 ///
 /// A top goal is a Goal the view draws that no `SupportedBy`, `InContextOf`
 /// or neutral line reaches, that challenges nothing, and that is not a
@@ -118,7 +121,6 @@ fn acp_goals(
     let Some(relationship) = document.get(line.relationship) else {
         return Vec::new();
     };
-    let home = argument_package(relationship);
     let named: HashSet<&str> = relationship
         .meta_claims()
         .iter()
@@ -149,10 +151,9 @@ fn acp_goals(
             let claim = document
                 .get(node.id.as_str())
                 .filter(|claim| claim.kind() == SacmKind::Claim && !claim.is_citation())?;
-            let package = argument_package(claim)?;
-            if home.as_ref() == Some(&package) {
-                return None;
-            }
+            // In an argument package: not one an interface or a contract
+            // module holds.
+            argument_package(claim)?;
             let refusal = refusal.or_else(|| {
                 if named.contains(node.id.as_str()) {
                     Some(Refusal::AlreadyAnAcp)
@@ -239,12 +240,14 @@ fn plan(document: &Document, view: &View, line: Line<'_>) -> Result<Plan, Refusa
 }
 
 /// MX21 (a): why a new ACP of `kind` cannot go where `plan` puts it: a
-/// description's Claim into the line's package when that holds modules too
-/// (AF-EDIT-086); a confidence argument's package beside it, into a package
-/// that holds an argument (AF-EDIT-087).
+/// description's or a local goal's Claim into the line's package when that
+/// holds modules too (AF-EDIT-086); a confidence argument's package beside
+/// it, into a package that holds an argument (AF-EDIT-087).
 fn holder_refusal(document: &Document, plan: &Plan, kind: AcpKind) -> Option<Refusal> {
     match kind {
-        AcpKind::Description => super::takes_nodes(document, &plan.package).err(),
+        AcpKind::Description | AcpKind::LocalGoal => {
+            super::takes_nodes(document, &plan.package).err()
+        }
         AcpKind::Argument => {
             let holder = document
                 .get(plan.package.as_str())
@@ -257,7 +260,8 @@ fn holder_refusal(document: &Document, plan: &Plan, kind: AcpKind) -> Option<Ref
 
 /// W34: adds an ACP of `kind` to `line`, as one batch. The confidence
 /// `Claim` is the element answered. A confidence argument's package is named
-/// `package_name`, which the interface words; a description makes none.
+/// `package_name`, which the interface words; a description and a local
+/// goal make none.
 ///
 /// # Errors
 ///
@@ -289,7 +293,7 @@ pub fn add_acp(
     let mut made: Option<String> = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match kind {
-            AcpKind::Description => plan.package.clone(),
+            AcpKind::Description | AcpKind::LocalGoal => plan.package.clone(),
             AcpKind::Argument => {
                 let name = LangString::new(package_name);
                 let created = tx.apply(match holder.clone() {
@@ -301,11 +305,18 @@ pub fn add_acp(
         };
         let claim = new_node(tx, &package, ElementKind::Goal, identifier.clone())?;
         // R17: a description, marked so, which the view shows as the ACP.
-        if kind == AcpKind::Description {
+        // A9: a local goal, marked as made for its ACP, which removing the
+        // ACP may delete with it (A10); a goal linked to it is not.
+        let mark = match kind {
+            AcpKind::Description => Some(ACP_DESCRIPTION),
+            AcpKind::LocalGoal => Some(ACP_GOAL),
+            AcpKind::Argument => None,
+        };
+        if let Some(mark) = mark {
             tx.apply(CreateTaggedValue::new(
                 claim.clone(),
                 LangString::new(ACP_KEY),
-                LangString::new(ACP_DESCRIPTION),
+                LangString::new(mark),
             ))?;
         }
         let mut claims = named.clone();
@@ -328,8 +339,8 @@ pub fn add_acp(
     Ok(Added { element, mutation })
 }
 
-/// W36: names the goal `claim`, the top goal of another argument package, as
-/// an ACP of `line`: the relationship's `metaClaim` gains it, after any it
+/// W36: names the goal `claim`, the top goal of an argument package, as an
+/// ACP of `line`: the relationship's `metaClaim` gains it, after any it
 /// names. Nothing else changes.
 ///
 /// # Errors
@@ -348,7 +359,7 @@ pub fn link_acp(
     let goal = acp_goals(document, view, line, None)
         .into_iter()
         .find(|goal| goal.claim == claim)
-        .ok_or(AddError::Refused(Refusal::NotATopGoalElsewhere))?;
+        .ok_or(AddError::Refused(Refusal::NotATopGoal))?;
     if let Some(refusal) = goal.refusal {
         return Err(AddError::Refused(refusal));
     }
@@ -359,7 +370,7 @@ pub fn link_acp(
     let named = document
         .get(claim)
         .map(|element| element.id().clone())
-        .ok_or(AddError::Refused(Refusal::NotATopGoalElsewhere))?;
+        .ok_or(AddError::Refused(Refusal::NotATopGoal))?;
     claims.push(named);
     edit::batch(document, |tx| -> Result<(), BatchError> {
         tx.apply(SetReferences::new(

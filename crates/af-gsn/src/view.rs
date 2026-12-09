@@ -543,6 +543,11 @@ pub(crate) const PLACEHOLDER_VALUE: &str = "subGoal";
 /// description (W34).
 pub const ACP_KEY: &str = "assuranceForge.gsn.acp";
 pub const ACP_DESCRIPTION: &str = "description";
+/// A9: the same tag's value on a goal of the line's own package the editor
+/// made as an ACP's confidence argument (W34's "goal in this module"), which
+/// removing the ACP may delete with it (W35, A10). The view draws it as any
+/// Goal: only `description` makes a Claim a description.
+pub const ACP_GOAL: &str = "goal";
 /// R18: the tag of an element at the lower end of a line with a ball, and
 /// its two values.
 pub const MULTIPLICITY_KEY: &str = "assuranceForge.gsn.multiplicity";

@@ -1414,6 +1414,7 @@ impl Core {
                 .map(|(kind, refusal)| AcpChoice {
                     kind: match kind {
                         commands::AcpKind::Description => AcpKind::Description,
+                        commands::AcpKind::LocalGoal => AcpKind::LocalGoal,
                         commands::AcpKind::Argument => AcpKind::Argument,
                     },
                     refusal: refusal.map(|refusal| refusal.code().to_owned()),
@@ -1568,6 +1569,7 @@ impl Core {
         };
         let kind = match kind {
             AcpKind::Description => commands::AcpKind::Description,
+            AcpKind::LocalGoal => commands::AcpKind::LocalGoal,
             AcpKind::Argument => commands::AcpKind::Argument,
         };
         match open.session.add_acp(&open.view, line, kind, package_name) {
@@ -1577,8 +1579,8 @@ impl Core {
         }
     }
 
-    /// Names the goal `claim`, the top goal of another argument package, as
-    /// an ACP of the line from `from` to `to` of `relationship` (W36), as
+    /// Names the goal `claim`, the top goal of an argument package, as an
+    /// ACP of the line from `from` to `to` of `relationship` (W36), as
     /// the menu of `revision` offered: one asked for at another revision is
     /// refused (AF-EDIT-009). Nothing is selected: the goal stays where it
     /// is.
@@ -1876,8 +1878,10 @@ impl Core {
             label,
             description: removal.description.and_then(|id| listed.node(id.as_str())),
             argument: removal.argument.map(|argument| ConfidenceArgument {
-                name: document
-                    .get(argument.package.as_str())
+                name: argument
+                    .package
+                    .as_deref()
+                    .and_then(|package| document.get(package))
                     .and_then(|package| package.name())
                     .and_then(|name| name.content())
                     .filter(|name| !name.trim().is_empty())

@@ -798,7 +798,7 @@ centre: Point, radius: number,
  */
 label: TextLine | null, };
 
-export type AcpKind = "description" | "argument";
+export type AcpKind = "description" | "localGoal" | "argument";
 
 export type AcpChoice = { kind: AcpKind, 
 /**
@@ -1476,11 +1476,13 @@ interface: string, };
 
 export type ConfidenceArgument = { 
 /**
- * The SACM id of the package.
+ * The SACM id of its package, which goes with it; null for a goal of
+ * the line's own package, whose package stays (A10).
  */
-package: string, 
+package: string | null, 
 /**
- * The package's name; null when it has none, or a blank one.
+ * The package's name; null when it has none, or a blank one, or for a
+ * goal of the line's own package.
  */
 name: string | null, 
 /**
@@ -1505,8 +1507,9 @@ label: string,
  */
 description: RemovalNode | null, 
 /**
- * The confidence argument in a package of its own, which the user keeps
- * or deletes with the ACP; null when the Claim is in the line's package.
+ * The confidence argument, which the user keeps or deletes with the
+ * ACP: in a package of its own, or a goal of the line's package made for
+ * the ACP (A10); null for any other Claim in the line's package.
  */
 argument: ConfidenceArgument | null, 
 /**

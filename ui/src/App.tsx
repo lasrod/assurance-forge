@@ -2937,11 +2937,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [diagram]);
   /**
-   * After an ACP is added: a description's text is ready to type; a
-   * confidence argument's package is shown, with its goal selected and its
-   * name ready to type.
+   * After an ACP is added: a description's text is ready to type; a goal in
+   * this module is selected where it is drawn, with its name ready to type,
+   * as a node added is; a confidence argument's package is shown, with its
+   * goal selected and its name ready to type.
    */
   const acpAdded = (kind: AcpKind): EditShown => (before, next, anchor, added) => {
+    if (kind === 'localGoal') {
+      challenged(before, next, anchor, added);
+      return;
+    }
     followEdit(before, next, anchor, null);
     if (!added) return;
     if (kind === 'description') {

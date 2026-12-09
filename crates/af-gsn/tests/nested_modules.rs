@@ -367,16 +367,14 @@ fn no_node_is_added_to_a_package_that_holds_modules() {
         from: "SG1",
         to: "SG2",
     };
-    assert_eq!(
-        refused(add_acp(
-            &mut document,
-            &shown,
-            line,
-            AcpKind::Description,
-            "Confidence"
-        )),
-        Refusal::HoldsModules
-    );
+    // A description, or a goal in this module (A9), is a node of it.
+    for kind in [AcpKind::Description, AcpKind::LocalGoal] {
+        assert_eq!(
+            refused(add_acp(&mut document, &shown, line, kind, "Confidence")),
+            Refusal::HoldsModules,
+            "{kind:?}"
+        );
+    }
     assert_eq!(document, before);
     // Its own nodes are still changed and removed: the author moves the
     // argument out of the mix.
