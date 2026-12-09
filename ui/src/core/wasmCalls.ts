@@ -5,6 +5,7 @@
 
 import type { WasmCore } from '../wasm/af_wasm';
 import type {
+  LibraryPattern,
   AgentAnswer,
   ReviewAsk,
   ShellAgents,
@@ -129,6 +130,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   answerAgent(id: string, answer: AgentAnswer): Promise<void>;
   /** The review request, the node selected and the case's name, for `review_request` and the answers (DL16). */
   tellAgents(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
+  /** The library's patterns, for an agent's `patterns` and `pattern` over the web link (TP15, #900). */
+  tellAgentsPatterns(patterns: LibraryPattern[]): Promise<void>;
 }
 
 /**
@@ -430,5 +433,6 @@ export function createWasmCalls(
     answerAgent: async (id, answer) => core.answerAgent(id, answer),
     tellAgents: async (asked, selected, caseName) =>
       core.tellAgents(asked ? JSON.stringify(asked) : undefined, selected ?? undefined, caseName ?? undefined),
+    tellAgentsPatterns: async (patterns) => core.tellAgentsPatterns(JSON.stringify(patterns)),
   };
 }

@@ -185,6 +185,9 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       told = { asked: asked ? structuredClone(asked) : null, selected };
       await core?.tell(asked, selected, caseName ?? null);
     },
+    tellPatterns: async (patterns) => {
+      await core?.tellPatterns(patterns);
+    },
     listen: async (onChanged, onFiled) => {
       // The shell's listening is a round trip, as Tauri's is; a test may make it a slow one.
       await new Promise((resolve) => setTimeout(resolve, window.__assuranceForgeAgentsListenDelay ?? 50));

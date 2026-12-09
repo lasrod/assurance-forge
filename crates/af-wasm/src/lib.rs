@@ -228,6 +228,18 @@ impl WasmCore {
         Ok(())
     }
 
+    /// The patterns of the library the page shows (`LibraryPattern`s as a
+    /// JSON list), with their texts as it read them (TP15, #900): what an
+    /// agent's `patterns` and `pattern` read over the web link. Each
+    /// replaces what was told before.
+    #[wasm_bindgen(js_name = tellAgentsPatterns)]
+    pub fn tell_agents_patterns(&mut self, patterns: &str) -> Result<(), JsError> {
+        let patterns: Vec<af_api::contract::LibraryPattern> =
+            serde_json::from_str(patterns).map_err(|_| JsError::new("core-serialize"))?;
+        self.core.set_pattern_library(patterns);
+        Ok(())
+    }
+
     /// `OpenResult` as JSON, the open in its phases (RS9): `on_phase` is
     /// called with each phase's code as it starts, and the diagram is laid
     /// out as the last, so `diagram` then gives it at once.

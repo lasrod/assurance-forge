@@ -1057,8 +1057,9 @@ impl Core {
         }
     }
 
-    /// `patterns`: the patterns used in the case, each by its copy (TP15;
-    /// T8). af-mcp adds the files of its folders.
+    /// `patterns`: the patterns used in the case, each by its copy, and
+    /// those of the library the page told, each by its key (TP15; T8,
+    /// #900). af-mcp adds the files of its folders.
     fn agent_patterns(&self, of: Of) -> af_agent::Patterns {
         let in_case = self
             .open
@@ -1076,26 +1077,47 @@ impl Core {
                     .collect()
             })
             .unwrap_or_default();
+        let library = self
+            .library
+            .iter()
+            .filter_map(|kept| {
+                let pattern = read_pattern_file(&kept.text)?;
+                let mut entry = listed(
+                    None,
+                    None,
+                    af_gsn::pattern::pattern(&pattern, &self.language),
+                );
+                entry.library = Some(kept.key.clone());
+                entry.source = Some(kept.source.clone());
+                Some(entry)
+            })
+            .collect();
         af_agent::Patterns {
             of: Some(of),
             in_case,
+            library,
             files: Vec::new(),
             more: false,
         }
     }
 
     /// `pattern` of a copy the case holds (TP15; T8): what a use of it asks,
-    /// by the copy's own ids. A path is af-mcp's to read: refused here, as
-    /// the application is allowed no folder (MF3).
+    /// by the copy's own ids; or of a pattern of the library the page told,
+    /// by its key, with its text (#900). A path is af-mcp's to read:
+    /// refused here, as the application is allowed no folder (MF3).
     fn agent_pattern(
         &self,
         of: Of,
         asked: &af_agent::PatternRequest,
     ) -> Result<af_agent::PatternRead, Refusal> {
-        let copy = match (&asked.copy, &asked.path) {
-            (Some(copy), None) => copy,
-            (_, Some(_)) => return Err(refused(codes::NOT_ALLOWED, Vec::new())),
-            (None, None) => return Err(refused(codes::ARGUMENT, vec!["copy".to_owned()])),
+        let copy = match (&asked.copy, &asked.path, &asked.library) {
+            (_, Some(_), _) => return Err(refused(codes::NOT_ALLOWED, Vec::new())),
+            (Some(_), None, Some(_)) => {
+                return Err(refused(codes::ARGUMENT, vec!["library".to_owned()]));
+            }
+            (None, None, Some(key)) => return self.library_pattern(key),
+            (Some(copy), None, None) => copy,
+            (None, None, None) => return Err(refused(codes::ARGUMENT, vec!["copy".to_owned()])),
         };
         let open = self
             .open
@@ -1111,6 +1133,22 @@ impl Core {
         let mut read = pattern_read(&taken, &self.language)?;
         read.of = Some(of);
         read.copy = Some(copy.clone());
+        Ok(read)
+    }
+
+    /// `pattern` of the library's pattern `key` (TP15, #900): what a use of
+    /// it asks, and its text, which `usePattern` carries as a file's.
+    fn library_pattern(&self, key: &str) -> Result<af_agent::PatternRead, Refusal> {
+        let kept = self
+            .library
+            .iter()
+            .find(|kept| kept.key == key)
+            .ok_or_else(|| refused(codes::LIBRARY_UNKNOWN, vec![key.to_owned()]))?;
+        let pattern = read_pattern_file(&kept.text)
+            .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
+        let mut read = pattern_read(&pattern, &self.language)?;
+        read.library = Some(kept.key.clone());
+        read.text = Some(kept.text.clone());
         Ok(read)
     }
 
@@ -2234,6 +2272,74 @@ fn pattern_summary(
     summary_of(pattern, &view, language)
 }
 
+/// A pattern of the library the page told (TP15, #900): its key, where it
+/// comes from, and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Kept {
+    pub key: String,
+    pub source: String,
+    pub text: String,
+}
+
+/// The largest text kept as a pattern of the library, as af-mcp reads none
+/// larger from a folder and the page none from a file (SD14).
+const LIBRARY_TEXT_MAX: usize = 4 * 1024 * 1024;
+
+/// Whether `source` is one the page names: `shipped`, `picked`, or
+/// `folder` and its place from 1.
+fn known_source(source: &str) -> bool {
+    match source.strip_prefix("folder") {
+        Some(number) => {
+            !number.is_empty()
+                && !number.starts_with('0')
+                && number.len() <= 4
+                && number.chars().all(|c| c.is_ascii_digit())
+        }
+        None => matches!(source, "shipped" | "picked"),
+    }
+}
+
+/// Whether `name` is a file's name alone: not empty, no folder in it.
+fn bare_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
+}
+
+/// The library's patterns keyed `source/name` (TP15, #900), a name repeated
+/// in one source `~2`, `~3`… after it, in the order the page gave them; one
+/// of an unknown source, with a name that is not bare, or over its cap, is
+/// left out.
+pub(crate) fn keyed(patterns: Vec<crate::contract::LibraryPattern>) -> Vec<Kept> {
+    let mut kept: Vec<Kept> = Vec::new();
+    for pattern in patterns {
+        if !known_source(&pattern.source)
+            || !bare_name(&pattern.name)
+            || pattern.text.len() > LIBRARY_TEXT_MAX
+        {
+            continue;
+        }
+        let base = format!("{}/{}", pattern.source, pattern.name);
+        let mut key = base.clone();
+        let mut repeat = 1;
+        while kept.iter().any(|other| other.key == key) {
+            repeat += 1;
+            key = format!("{base}~{repeat}");
+        }
+        kept.push(Kept {
+            key,
+            source: pattern
+                .source
+                .trim_end_matches(|c: char| c.is_ascii_digit())
+                .to_owned(),
+            text: pattern.text,
+        });
+    }
+    kept
+}
+
 /// A pattern as `patterns` lists it: by its copy or its path, with its
 /// name, identifier, version and intent.
 fn listed(
@@ -2248,6 +2354,8 @@ fn listed(
     af_agent::PatternListed {
         copy,
         path,
+        library: None,
+        source: None,
         intent,
         name: file.as_ref().and_then(|file| file.name.clone()),
         identifier: file.as_ref().and_then(|file| file.identifier.clone()),
@@ -2316,6 +2424,7 @@ fn pattern_read(
         of: None,
         copy: None,
         path: None,
+        library: None,
         pattern: pattern_summary(pattern, language).unwrap_or(af_agent::PatternSummary {
             name: form.name.clone(),
             identifier: Some(form.identifier.clone()),

@@ -938,3 +938,69 @@ fn a_page_silent_past_the_limit_is_taken_as_gone_and_one_that_pings_is_not() {
         "closed after {after:?}"
     );
 }
+
+#[test]
+fn over_the_web_link_an_agent_reads_the_library_the_page_told() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    assert_eq!(
+        client.answered("pair", json!({ "code": CODE }))["page"],
+        "connected"
+    );
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let lock = || {
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    // The page tells its core the library it read, by source and file name
+    // (TP15, #900), as `tellAgentsPatterns` does in its worker.
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ui/src/patterns/argument-over-each-item.sacm"),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    lock()
+        .core
+        .set_pattern_library(vec![af_api::contract::LibraryPattern {
+            source: "shipped".to_owned(),
+            name: "argument-over-each-item.sacm".to_owned(),
+            text: text.clone(),
+        }]);
+    // Read only once the user lets the agent read the case.
+    let (code, asked) = client.refused("patterns", json!({}));
+    assert_eq!(code, "AF-MCP-004");
+    lock()
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::Once)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let patterns = client.answered("patterns", json!({}));
+    assert_eq!(patterns["of"]["mode"], "application", "{patterns}");
+    assert_eq!(
+        patterns["library"],
+        json!([{
+            "library": "shipped/argument-over-each-item.sacm",
+            "source": "shipped",
+            "name": "Argument over each item",
+            "identifier": "argument-over-each-item",
+            "version": "1.0",
+            "intent": patterns["library"][0]["intent"]
+        }]),
+        "{patterns}"
+    );
+    assert!(patterns["library"][0]["intent"].is_string());
+    let read = client.answered(
+        "pattern",
+        json!({ "library": "shipped/argument-over-each-item.sacm" }),
+    );
+    assert_eq!(read["library"], "shipped/argument-over-each-item.sacm");
+    assert_eq!(read["text"].as_str(), Some(text.as_str()));
+    assert!(
+        read["balls"]
+            .as_array()
+            .is_some_and(|balls| !balls.is_empty())
+    );
+}

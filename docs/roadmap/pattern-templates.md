@@ -564,8 +564,18 @@ checked in the running application, and adds its mapping rows and codes.
       version 9, only when it holds a new pattern. Building a pattern by
       proposals (TP18 (a)) needed nothing new: a pattern file open is
       edited by proposals as a case is. The library the application shows
-      is not read over the desktop or web link yet: the interface would
-      tell the core the library in both shells, split off as #900.
+      was split off as #900, built on 9 December 2026: the page reads the
+      library as it starts, the Patterns tab shown or not, and tells the
+      core each pattern's source, file name and text, never a path, in
+      both shells (`tell_agents_patterns`, `tellAgentsPatterns`); over the
+      desktop or the web link `patterns` lists them as `library`, each by
+      a key such as `shipped/argument-over-each-item.sacm` with its
+      `source`, and `pattern { library }` reads one with its text, which
+      `usePattern` carries as a file's. On a file af-mcp has no library: a
+      key is refused with AF-MCP-025, as is one the library no longer
+      holds. The key's form, reading the library while the tab is closed,
+      and the library being read only while a case is open, as every
+      case tool is (DL6), are the builder's choices, proposed with #900.
 - [x] **T9. Choice in the dialog**, once the pattern plan's G5 has built
       choice. Built on 9 December 2026 (W86). Use pattern… asks a choice
       as it asks a hollow ball: its alternatives by identifier and

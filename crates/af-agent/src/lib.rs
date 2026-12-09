@@ -102,6 +102,11 @@ pub mod codes {
     /// with `review_request` and the user asked again since, the new
     /// request being the second argument, until the session takes it.
     pub const REVIEW_STOPPED: &str = "AF-MCP-024";
+    /// `pattern`: no pattern of the application's library has the key
+    /// given, which is the argument. The library changed since `patterns`
+    /// listed it, or there is no application: on a file af-mcp has no
+    /// library (TP15, #900).
+    pub const LIBRARY_UNKNOWN: &str = "AF-MCP-025";
 }
 
 /// At most this many rows in one page (MF6).
@@ -234,7 +239,7 @@ pub struct ElementRequest {
 }
 
 /// `pattern`: one pattern an agent may use (TP15; pattern templates plan,
-/// T8), by one of `copy` and `path`.
+/// T8), by one of `copy`, `path` and `library`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PatternRequest {
@@ -244,6 +249,10 @@ pub struct PatternRequest {
     /// A pattern file in a folder this server was allowed, by its path as
     /// `patterns` lists it (MF3).
     pub path: Option<String>,
+    /// A pattern of the library the application shows, by its key as
+    /// `patterns` lists it (TP15, #900): over the desktop or the web link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
 }
 
 /// `argument_tree`: the outline from a node (or the top), to a depth, paged.
@@ -514,11 +523,11 @@ pub enum Request {
     MarkNothingFound(MarkRequest),
     CiteFinding(CiteRequest),
     Propose(ProposeRequest),
-    /// `patterns`: the patterns used in the case (TP15); af-mcp adds the
-    /// files in its folders.
+    /// `patterns`: the patterns used in the case and the library the page
+    /// told (TP15, #900); af-mcp adds the files in its folders.
     Patterns,
-    /// `pattern`: one pattern's form; the core reads a `copy`, af-mcp a
-    /// `path`.
+    /// `pattern`: one pattern's form; the core reads a `copy` or a
+    /// `library` key, af-mcp a `path`.
     Pattern(PatternRequest),
     /// `review_request`, with what the application holds and the request
     /// the agent named (DL16, DL17).
@@ -1370,6 +1379,16 @@ pub struct PatternListed {
     /// takes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// For a pattern of the application's library: its key, which `pattern`
+    /// takes as `library`, such as `shipped/argument-over-each-item.sacm`
+    /// (TP15, #900). Never a path: the application names no folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// For a pattern of the library: where it comes from, `shipped` (with
+    /// the application), `folder` (one the user added, desktop) or `picked`
+    /// (files the user added, browser).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1389,6 +1408,12 @@ pub struct Patterns {
     pub of: Option<Of>,
     /// The patterns used in the case open, each by its copy.
     pub in_case: Vec<PatternListed>,
+    /// The patterns of the library the application shows (its Patterns
+    /// tab), each by its key, when af-mcp reaches the application over the
+    /// desktop or the web link (TP15, #900). Absent on a file, and when the
+    /// application has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub library: Vec<PatternListed>,
     /// The pattern files in the folders this server was allowed, by path.
     pub files: Vec<PatternListed>,
     /// The folders hold more case files than were looked at (as `cases`
@@ -1490,6 +1515,9 @@ pub struct PatternRead {
     pub copy: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// For a pattern of the application's library: its key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
     pub pattern: PatternSummary,
     /// The SACM id of the pattern's top Goal, and its statement, tokens and
     /// all: what the Goal a use is made on stands for, and takes with
@@ -1505,8 +1533,8 @@ pub struct PatternRead {
     /// with none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<FormChoice>,
-    /// For a file: its whole text, `usePattern`'s `pattern`. A copy is
-    /// named by `copy` instead.
+    /// For a file or a pattern of the library: its whole text,
+    /// `usePattern`'s `pattern`. A copy is named by `copy` instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
@@ -1686,14 +1714,14 @@ pub const TOOLS: &[Tool] = &[
         true,
         Nothing,
         Patterns,
-        "The GSN patterns you may use with propose's usePattern: those used in the case open, each by copy (the SACM id of its pattern package), and the pattern files in the folders this server was allowed, by path. Each with its name, identifier, version and intent."
+        "The GSN patterns you may use with propose's usePattern: those used in the case open, each by copy (the SACM id of its pattern package); with the application open, the patterns of its library (its Patterns tab), each by library (a key) with its source (shipped, folder or picked); and the pattern files in the folders this server was allowed, by path. Each with its name, identifier, version and intent."
     ),
     tool!(
         "pattern",
         true,
         PatternRequest,
         PatternRead,
-        "One pattern, by copy or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
+        "One pattern, by copy, library or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file or a pattern of the library, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
     ),
     tool!(
         "review",

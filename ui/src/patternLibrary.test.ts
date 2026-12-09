@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LibraryFile, LibrarySource, PatternSummary, PatternSummaryResult } from './core/Core';
-import { entryKey, libraryGroups, marked, unread, type Read } from './patternLibrary';
+import { agentPatterns, entryKey, libraryGroups, marked, unread, type Read } from './patternLibrary';
 
 function summary(identifier: string | null, version: string | null, content: string, counts = { errors: 0, warnings: 0, infos: 0 }): PatternSummary {
   return { name: identifier, identifier, version, intent: null, problems: [], counts, unusable: null, content };
@@ -48,6 +48,34 @@ describe('libraryGroups', () => {
       unversioned: [],
       'unversioned too': [],
     });
+  });
+});
+
+describe('agentPatterns', () => {
+  it('tells agents each pattern by its source and file name, folders numbered as listed, never a path', () => {
+    const folder = (id: string, ...files: LibraryFile[]): LibrarySource => ({ id, kind: 'folder', location: id, found: true, files });
+    // A desktop file's id is its path; only its name is told.
+    const inFolder = (folderPath: string, name: string): LibraryFile => ({ id: `${folderPath}/${name}`, name, stamp: '1' });
+    const one = folder('C:/team/patterns', inFolder('C:/team/patterns', 'hazards.sacm'), inFolder('C:/team/patterns', 'case.sacm'));
+    const two = folder('D:/mine', inFolder('D:/mine', 'hazards.sacm'));
+    const reads = new Map<string, PatternSummaryResult>([
+      [entryKey('shipped', file('a.sacm')), { kind: 'summary', summary: summary('a', '1', 'x') }],
+      [entryKey('folder:C:/team/patterns', one.files[0]!), { kind: 'summary', summary: summary('h', '1', 'y') }],
+      [entryKey('folder:C:/team/patterns', one.files[1]!), { kind: 'refused', code: 'AF-EDIT-094' }],
+      [entryKey('folder:D:/mine', two.files[0]!), { kind: 'summary', summary: summary('h', '2', 'z') }],
+      [entryKey('picked:picked', file('b')), { kind: 'summary', summary: summary('b', '1', 'w') }],
+    ]);
+    const groups = libraryGroups([file('a.sacm')], [one, two, picked(file('b'))], (key) => reads.get(key));
+    const texts = new Map(groups.flatMap((group) => group.entries).map((entry) => [entry.key, `text of ${entry.file.name}`]));
+    // A pattern whose text is not at hand is left out.
+    texts.delete(entryKey('picked:picked', file('b')));
+    const told = agentPatterns(groups, (key) => texts.get(key));
+    expect(told).toEqual([
+      { source: 'shipped', name: 'a.sacm', text: 'text of a.sacm' },
+      { source: 'folder1', name: 'hazards.sacm', text: 'text of hazards.sacm' },
+      { source: 'folder2', name: 'hazards.sacm', text: 'text of hazards.sacm' },
+    ]);
+    expect(JSON.stringify(told)).not.toMatch(/[A-Z]:\/|\\|\/mine|\/team/);
   });
 });
 

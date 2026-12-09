@@ -199,16 +199,22 @@ impl Server {
             if asked.copy.is_some() {
                 return Err(Refusal::new(codes::ARGUMENT, vec!["copy".to_owned()]));
             }
+            if asked.library.is_some() {
+                return Err(Refusal::new(codes::ARGUMENT, vec!["library".to_owned()]));
+            }
             return to_value(&self.pattern_file(path)?);
         }
-        // The patterns used in the case, by whichever answers for it, and
-        // the pattern files of the allowed folders, af-mcp's (TP15).
+        // The patterns used in the case and the application's library, by
+        // whichever answers for it, and the pattern files of the allowed
+        // folders, af-mcp's (TP15, #900). A pattern of the library is read
+        // by whichever answers too: on a file, none is known.
         if matches!(call, Call::Ask(Request::Patterns)) {
             let in_case = match self.dispatch(name, arguments, call, client, at) {
                 Ok(answer) => answer,
                 Err(refusal) if refusal.code == codes::NO_CASE => to_value(&af_agent::Patterns {
                     of: None,
                     in_case: Vec::new(),
+                    library: Vec::new(),
                     files: Vec::new(),
                     more: false,
                 })?,

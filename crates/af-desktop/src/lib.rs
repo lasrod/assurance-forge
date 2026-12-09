@@ -2126,6 +2126,18 @@ fn tell_agents(
     Ok(())
 }
 
+/// The patterns of the library the page shows, with their texts (TP15,
+/// #900): what an agent reads over the link. The page names no folder and
+/// no path; nothing is read or written here.
+#[tauri::command]
+fn tell_agents_patterns(
+    state: Shared<'_>,
+    patterns: Vec<af_api::contract::LibraryPattern>,
+) -> Result<(), String> {
+    lock(&state)?.tell_agents_patterns(patterns);
+    Ok(())
+}
+
 /// The user's answer to the question `id` (DL6, DL7).
 #[tauri::command]
 fn answer_agent(
@@ -2916,6 +2928,7 @@ pub fn run(args: Args) -> i32 {
             open_agent_file,
             set_agents,
             tell_agents,
+            tell_agents_patterns,
             answer_agent,
             review,
             rebase_next,

@@ -89,6 +89,14 @@ impl Desktop {
         self.agents.side.tell(asked, selected);
     }
 
+    /// The patterns of the library the page shows, with their texts, as it
+    /// read them (TP15, #900): what an agent's `patterns` and `pattern`
+    /// read over the link. Each replaces what was told before. No path:
+    /// the core keys them by where they come from and their names.
+    pub fn tell_agents_patterns(&mut self, patterns: Vec<af_api::contract::LibraryPattern>) {
+        self.core.set_pattern_library(patterns);
+    }
+
     /// The agents as the page shows them (DL5, DL10).
     pub fn agents(&self) -> Agents {
         self.agents.side.agents(

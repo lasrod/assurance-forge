@@ -207,6 +207,38 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   expect((await hook(page)).revision).toBe(1);
 });
 
+test('an agent reads the library the Patterns tab lists, by key, without the tab shown (TP15, #900)', async ({ page, baseURL }) => {
+  const port = await freePort();
+  agent = await Agent.start(port, [new URL(baseURL!).origin]);
+  await opened(page, port);
+  const dialog = await agentsDialog(page);
+  await turn(dialog, true);
+  await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
+  expect(await agent.answered('pair', { code: await shownCode(page) })).toEqual({ page: 'connected', port });
+  await dialog.getByTestId('agents-close').click();
+  // Read once the user lets the agent read the case.
+  const asked = await agent.refused('patterns');
+  expect(asked.code).toBe('AF-MCP-004');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Once' }).click();
+  expect(await agent.answered('outcome', { request: asked.arguments[0] })).toMatchObject({ outcome: 'allowed' });
+  // The Patterns tab was never shown: the page read the library as it started.
+  const key = 'shipped/argument-over-each-item.sacm';
+  await expect
+    .poll(async () => ((await agent!.answered('patterns')).library as { library: string }[] | undefined)?.map((each) => each.library))
+    .toEqual([key]);
+  const patterns = await agent.answered('patterns');
+  expect(patterns.library).toEqual([
+    expect.objectContaining({ library: key, source: 'shipped', identifier: 'argument-over-each-item', version: '1.0', name: 'Argument over each item' }),
+  ]);
+  // Read by its key, with the file's text, which usePattern carries.
+  const read = await agent.answered('pattern', { library: key });
+  expect(read).toMatchObject({ library: key, top: expect.any(String) });
+  expect(read.text).toContain('assuranceForge.pattern.identifier');
+  expect(JSON.stringify(patterns)).not.toMatch(/[A-Za-z]:[\\/]|\/src\/patterns/);
+  // Nothing an agent reads changes the case.
+  expect((await hook(page)).revision).toBe(1);
+});
+
 test('the page dials while on, and stops when turned off', async ({ page, baseURL }) => {
   const port = await freePort();
   agent = await Agent.start(port, [new URL(baseURL!).origin]);

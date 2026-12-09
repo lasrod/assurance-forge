@@ -1116,3 +1116,56 @@ fn a_full_log_that_cannot_be_moved_is_written_on() {
     assert!(text.len() > full && text.contains("AF-SEC-003"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_agent_reads_the_library_the_page_told_over_the_link() {
+    let open = open("library");
+    let mut link = open.link();
+    let text = std::fs::read_to_string(format!(
+        "{}/../../ui/src/patterns/argument-over-each-item.sacm",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    // The page tells the library it read, by source and file name, as the
+    // Tauri command `tell_agents_patterns` does (TP15, #900).
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents_patterns(vec![af_api::contract::LibraryPattern {
+            source: "shipped".to_owned(),
+            name: "argument-over-each-item.sacm".to_owned(),
+            text: text.clone(),
+        }]);
+    // Read once the user lets the client read the case.
+    let (code, asked) = refused(call(&mut link, "s1", "patterns", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    let patterns = answer(call(&mut link, "s1", "patterns", json!({})));
+    assert_eq!(
+        patterns["library"][0]["library"], "shipped/argument-over-each-item.sacm",
+        "{patterns}"
+    );
+    assert_eq!(patterns["library"][0]["source"], "shipped");
+    assert_eq!(
+        patterns["library"][0]["identifier"],
+        "argument-over-each-item"
+    );
+    let read = answer(call(
+        &mut link,
+        "s1",
+        "pattern",
+        json!({ "library": "shipped/argument-over-each-item.sacm" }),
+    ));
+    assert_eq!(read["text"].as_str(), Some(text.as_str()));
+    // A key the library does not hold.
+    let (code, arguments) = refused(call(
+        &mut link,
+        "s1",
+        "pattern",
+        json!({ "library": "folder1/gone.sacm" }),
+    ));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-025", vec!["folder1/gone.sacm".to_owned()])
+    );
+}

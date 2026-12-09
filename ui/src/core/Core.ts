@@ -60,6 +60,7 @@ import type {
   PatternSummaryResult,
   PatternPreview,
   PatternUseAsk,
+  LibraryPattern,
 } from '../../../crates/af-api/bindings/api';
 
 export type * from '../../../crates/af-api/bindings/api';
@@ -272,6 +273,8 @@ export interface AgentsLink {
   listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
   /** The user's active review request and the node selected now, for an agent's `review_request` (DL16); in the browser, the case's name as the page shows it, which answers name it by (the desktop knows its own). */
   tell(asked: ReviewAsk | null, selected: string | null, caseName?: string | null): Promise<void>;
+  /** The patterns of the library the Patterns tab lists, with their texts, for an agent's `patterns` and `pattern` (TP15, #900): by where each comes from and its file's name, never a path. Each replaces what was told before. */
+  tellPatterns(patterns: LibraryPattern[]): Promise<void>;
 }
 
 /**

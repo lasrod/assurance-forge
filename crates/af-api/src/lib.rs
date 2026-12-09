@@ -111,6 +111,10 @@ pub struct Core {
     /// one a call, as the shell asks ([`Core::rebase_next`]), rather than
     /// inside the change (RS6 of `docs/roadmap/responsiveness.md`).
     rebase_in_slices: bool,
+    /// The library the page shows, as it last told it, each pattern by its
+    /// key: what an agent reads over the link (TP15, #900). Kept from one
+    /// file to the next.
+    library: Vec<agent::Kept>,
 }
 
 struct Open {
@@ -259,7 +263,19 @@ impl Core {
             open: None,
             problem_options: af_problems::Options::default(),
             rebase_in_slices: false,
+            library: Vec::new(),
         }
+    }
+
+    /// The patterns of the library the page shows, for agents to read
+    /// (`patterns` and `pattern`; TP15, #900), in place of what it told
+    /// before. Each is keyed `source/name`, `~2`, `~3`… after a name
+    /// repeated in one source. A source that is not `shipped`, `picked` or
+    /// `folder` and its number, and a name that is empty or holds a folder,
+    /// leave the pattern out: the page names no place on disk. Whether each
+    /// text is a pattern is read when an agent asks.
+    pub fn set_pattern_library(&mut self, patterns: Vec<contract::LibraryPattern>) {
+        self.library = agent::keyed(patterns);
     }
 
     /// Makes the open proposals again after each change of the case one a

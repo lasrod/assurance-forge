@@ -8,7 +8,7 @@
 // core's worker answers each as the desktop answers it (`af_api::agents`):
 // the same grants, the same questions, the same news of what an agent filed.
 
-import type { AgentFiled, ReviewAsk } from '../../../crates/af-api/bindings/api';
+import type { AgentFiled, LibraryPattern, ReviewAsk } from '../../../crates/af-api/bindings/api';
 import type { AgentAnswer, Agents, AgentsLink, AgentsPairing, ShellAgents } from './Core';
 
 /** The port af-mcp listens on for the page (WL4): af-mcp's `web::DEFAULT_PORT`. */
@@ -77,6 +77,8 @@ export interface WorkerAgents {
   set(on: boolean, always: string[]): Promise<void>;
   answer(id: string, answer: AgentAnswer): Promise<void>;
   tell(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
+  /** The library's patterns, for `patterns` and `pattern` (#900). */
+  tellPatterns(patterns: LibraryPattern[]): Promise<void>;
 }
 
 /** What the link needs of a WebSocket: the browser's, or a stand-in in the tests. */
@@ -320,6 +322,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       return state();
     },
     tell: (asked, selected, caseName) => worker.tell(asked, selected, caseName ?? null),
+    tellPatterns: (patterns) => worker.tellPatterns(patterns),
     listen: async (onChanged, onFiled) => {
       changes.add(onChanged);
       filings.add(onFiled);
