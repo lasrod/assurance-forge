@@ -48,6 +48,7 @@ pub fn challenge_choices(document: &Document, view: &View, at: Challenged<'_>) -
             kind,
             refusal: plan_new(document, view, &lines, at, kind).err(),
             develops: false,
+            described: Vec::new(),
         })
         .collect()
 }

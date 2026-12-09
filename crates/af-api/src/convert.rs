@@ -559,7 +559,9 @@ pub(crate) fn problem(
 /// A repair of a GSN problem, as the contract offers it.
 pub(crate) fn repair(
     repair: af_gsn::commands::Repair,
+    document: &sacm::model::Document,
     view: &af_gsn::view::View,
+    names: &mut crate::DescribedNames,
 ) -> crate::contract::ProblemRepair {
     use af_gsn::commands::Repair;
     let code = |refusal: Option<af_gsn::commands::Refusal>| {
@@ -569,9 +571,11 @@ pub(crate) fn repair(
         Repair::MakeContext {
             element,
             relationship,
+            described,
         } => crate::contract::ProblemRepair::MakeContext {
             element,
             relationship,
+            described: names.of(document, view, &described),
         },
         Repair::RemoveLine {
             relationship,

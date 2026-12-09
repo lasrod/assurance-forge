@@ -8,10 +8,11 @@
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{
-    AddError, Refusal, Target, add, connect_node, connect_targets, move_node, move_targets,
-    repair_join, repairable,
+    AddError, Refusal, Repair, Target, add, choices, connect_node, connect_targets, move_node,
+    move_targets, repair_described, repair_join, repairable, repairs,
 };
 use af_gsn::view::view;
+use af_gsn::wellformed::{Finding, Rule};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
 
@@ -369,4 +370,90 @@ fn a_description_is_kept_and_said_where_a_premise_comes_or_goes() {
             .filter(|t| t.node != "s")
             .all(|t| t.described.is_empty())
     );
+}
+
+#[test]
+fn a_description_is_kept_and_said_where_a_goal_is_added_or_a_context_repaired() {
+    // #944: an add under a Strategy (W3) and a repair (W27) keep the
+    // description too, and say so as a move does.
+    let document = argument(true, "a", "", DESCRIBED, "");
+    let shown = view(&document, "en");
+    let goal = |document: &Document, shown| {
+        choices(document, shown, Target::Node("s"))
+            .into_iter()
+            .find(|choice| choice.kind == ElementKind::Goal)
+            .map(|choice| (choice.refusal, choice.described))
+    };
+    assert_eq!(goal(&document, &shown), Some((None, vec!["r".to_owned()])));
+    // Nothing else under it joins `r`: a context goes beside it.
+    assert!(
+        choices(&document, &shown, Target::Node("s"))
+            .iter()
+            .filter(|choice| choice.kind != ElementKind::Goal)
+            .all(|choice| choice.described.is_empty())
+    );
+    let mut added = document.clone();
+    add(&mut added, &shown, Target::Node("s"), ElementKind::Goal).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(sources(&added, "r").len(), 2);
+    assert!(
+        added
+            .get("r")
+            .is_some_and(|r| r.descriptions().next().is_some())
+    );
+    // A plain inference says nothing.
+    let plain = argument(true, "a", "", "", "");
+    let shown = view(&plain, "en");
+    assert_eq!(goal(&plain, &shown), Some((None, Vec::new())));
+
+    // W27: the Assumption `a`, joined with `b` by the described support
+    // line `r`, is taken out of it; `r` stays with `b`.
+    let joined = |inner: &str, premises: &str| {
+        case(&format!(
+            r#"{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="r" source="{premises}" target="g"><name content="r"/>{inner}</argumentElement>"#,
+            [
+                element("Claim", "g", ""),
+                element("Claim", "a", r#" assertionDeclaration="assumed""#),
+                element("Claim", "b", ""),
+            ]
+            .concat(),
+        ))
+    };
+    let document = joined(DESCRIBED, "a b");
+    let shown = view(&document, "en");
+    assert_eq!(
+        repair_described(&document, &shown, "a", "r"),
+        Ok(vec!["r".to_owned()])
+    );
+    let finding = Finding {
+        rule: Rule::ContextualSupports,
+        nodes: vec!["a".to_owned()],
+        relationship: Some("r".to_owned()),
+    };
+    assert_eq!(
+        repairs(&document, &shown, &finding),
+        [Repair::MakeContext {
+            element: "a".to_owned(),
+            relationship: "r".to_owned(),
+            described: vec!["r".to_owned()],
+        }]
+    );
+    let mut repaired = document.clone();
+    repair_join(&mut repaired, &shown, "a", "r").unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(sources(&repaired, "r"), ["b"]);
+    assert!(
+        repaired
+            .get("r")
+            .is_some_and(|r| r.descriptions().next().is_some())
+    );
+    // Alone in it, the relationship goes, and nothing keeps a description
+    // (one that holds a description is not deleted, W25); a plain one says
+    // nothing.
+    for (document, name) in [(joined("", "a"), "alone"), (joined("", "a b"), "plain")] {
+        let shown = view(&document, "en");
+        assert_eq!(
+            repair_described(&document, &shown, "a", "r"),
+            Ok(Vec::new()),
+            "{name}"
+        );
+    }
 }

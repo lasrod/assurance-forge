@@ -150,6 +150,9 @@ struct Plan {
     /// A live `AssertedContext` from the node to the target the file already
     /// has: the repair only takes the support line away.
     joined: Option<ElementId>,
+    /// The relationship, when it stays, loses the node as a premise and
+    /// keeps its description (W25, #944).
+    described: Vec<String>,
 }
 
 /// W27: the Context, Assumption or Justification `id` joined by the
@@ -239,6 +242,13 @@ fn plan(document: &Document, view: &View, id: &str, relationship: &str) -> Resul
         package: package_of(held)?,
         name: held.name().cloned().unwrap_or_default(),
         joined,
+        // It stays, without the node, and keeps its description, written
+        // for the premises it had: said, as a removal says it (#929, #944).
+        described: if sole {
+            Vec::new()
+        } else {
+            super::described(document, [held.id()])
+        },
     })
 }
 
@@ -257,7 +267,24 @@ pub fn repairable(
     id: &str,
     relationship: &str,
 ) -> Result<(), Refusal> {
-    plan(document, view, id, relationship).map(|_| ())
+    repair_described(document, view, id, relationship).map(|_| ())
+}
+
+/// [`repairable`], answering the relationship that stays, loses the node
+/// `id` as a premise and keeps its description, written for the premises
+/// it had (W25, #944): empty when the relationship goes with the repair or
+/// holds no description.
+///
+/// # Errors
+///
+/// As [`repairable`].
+pub fn repair_described(
+    document: &Document,
+    view: &View,
+    id: &str,
+    relationship: &str,
+) -> Result<Vec<String>, Refusal> {
+    plan(document, view, id, relationship).map(|plan| plan.described)
 }
 
 /// W27: joins the node `id` by an `AssertedContext` in place of the

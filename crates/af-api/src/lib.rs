@@ -1259,8 +1259,10 @@ impl Core {
         }
         // A Goal from the canvas goes into the package shown (W9), and none
         // into a contract module shown (W74).
+        let document = open.session.document();
+        let mut names = DescribedNames::default();
         let choices = commands::choices_in(
-            open.session.document(),
+            document,
             &open.view,
             target(parent),
             open.package.as_deref(),
@@ -1271,6 +1273,8 @@ impl Core {
                 kind: convert::element_kind(choice.kind)?,
                 refusal: choice.refusal.map(|refusal| refusal.code().to_owned()),
                 develops: choice.develops,
+                // A Goal under a Strategy joins its inference (#944).
+                described: names.of(document, &open.view, &choice.described),
             })
         })
         .collect();
@@ -1379,6 +1383,8 @@ impl Core {
                         kind: convert::element_kind(choice.kind)?,
                         refusal: choice.refusal.map(|refusal| refusal.code().to_owned()),
                         develops: false,
+                        // A challenge joins no premise.
+                        described: Vec::new(),
                     })
                 })
                 .collect();
@@ -1729,9 +1735,11 @@ impl Core {
     pub fn away_choices(&self, parent: &str) -> Option<contract::AwayChoices> {
         let open = self.open.as_ref()?;
         let view = &open.view;
-        let choices = commands::away_choices(open.session.document(), view, parent);
+        let document = open.session.document();
+        let choices = commands::away_choices(document, view, parent);
         let code =
             |refusal: Option<commands::Refusal>| refusal.map(|refusal| refusal.code().to_owned());
+        let mut names = DescribedNames::default();
         Some(contract::AwayChoices {
             revision: self.revision,
             kinds: choices
@@ -1742,6 +1750,8 @@ impl Core {
                         kind: convert::element_kind(choice.kind)?,
                         refusal: code(choice.refusal),
                         context_refusal: code(choice.context_refusal),
+                        // An away goal under a Strategy joins its inference (#944).
+                        described: names.of(document, view, &choice.described),
                     })
                 })
                 .collect(),
@@ -4410,7 +4420,17 @@ impl Core {
             .and_then(|proposal| proposal.after.as_deref())
             .and_then(|after| open.review.leaves(after, case, &self.language).ok());
         let case_view = view::view(case, &self.language);
-        let (added, changed, removed, after) = match built_on
+        // #945: what the agent's answer lists (#936), for the review in the
+        // application: each relationship it gives other premises that keeps
+        // its description, against what it starts from.
+        let kept = |from: &sacm::model::Document| {
+            let relationships: Vec<String> = af_review::kept_descriptions(from, shown)
+                .into_iter()
+                .map(|(relationship, _)| relationship)
+                .collect();
+            DescribedNames::default().of(shown, &open.view, &relationships)
+        };
+        let (added, changed, removed, after, described) = match built_on
             .as_ref()
             .and_then(|left| left.last().map(|(_, base)| (left, base)))
         {
@@ -4432,12 +4452,12 @@ impl Core {
                     changed: theirs(their_changed),
                     removed: their_removed,
                 };
-                (added, changed, removed, Some(after))
+                (added, changed, removed, Some(after), kept(base))
             }
             None => {
                 let (added, changed, removed) =
                     proposal_changes(case, shown, &open.view, &case_view);
-                (added, changed, removed, None)
+                (added, changed, removed, None, kept(case))
             }
         };
         Some(contract::Proposing {
@@ -4448,6 +4468,7 @@ impl Core {
             added,
             changed,
             removed,
+            described,
             after,
         })
     }
@@ -5460,6 +5481,8 @@ pub(crate) fn problem_list(
     let mut counts = DiagnosticCounts::default();
     // What the repairs read of the case, made once for the whole list (H4).
     let repairs = commands::Repairs::new(document, view);
+    // A relationship a repair leaves with its description, named once (#944).
+    let mut names = DescribedNames::default();
     let found = |finding: &Finding| {
         // As before: each finding's read the case again.
         #[cfg(test)]
@@ -5536,13 +5559,13 @@ pub(crate) fn problem_list(
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)
                     .into_iter()
-                    .map(|repair| convert::repair(repair, view))
+                    .map(|repair| convert::repair(repair, document, view, &mut names))
                     .collect();
             }
             if let Some(checked) = checked {
                 problem.repairs = commands::pattern_repairs(document, view, &checked)
                     .into_iter()
-                    .map(|repair| convert::repair(repair, view))
+                    .map(|repair| convert::repair(repair, document, view, &mut names))
                     .collect();
             }
             if let Some(resource) = uncited {
@@ -5940,14 +5963,14 @@ fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
 /// up once: a Move… menu asks it of every place, which may all name the
 /// same one (H4 of `docs/roadmap/responsiveness.md`).
 #[derive(Default)]
-struct DescribedNames {
+pub(crate) struct DescribedNames {
     known: std::collections::HashMap<String, Option<String>>,
 }
 
 impl DescribedNames {
     /// The relationships `described` by the identifier of the node each is
     /// to, each once: for a challenge of a line, the node that line leaves.
-    fn of(
+    pub(crate) fn of(
         &mut self,
         document: &sacm::model::Document,
         view: &View,
@@ -5972,7 +5995,8 @@ impl DescribedNames {
                     view.nodes
                         .iter()
                         .find(|drawn| drawn.id == node)
-                        .map(|drawn| drawn.identifier.clone())
+                        // As the whole case's view shows it (M11): `[Module]G1`.
+                        .map(|drawn| drawn.shown_identifier())
                 })
                 .clone();
             if let Some(identifier) = identifier

@@ -7,7 +7,7 @@ import { translate } from './i18n/messages';
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
 
-const choice = (kind: AwayChoice['kind'], refusal: string | null, contextRefusal: string | null): AwayChoice => ({ kind, refusal, contextRefusal });
+const choice = (kind: AwayChoice['kind'], refusal: string | null, contextRefusal: string | null): AwayChoice => ({ kind, refusal, contextRefusal, described: [] });
 
 const choices: AwayChoices = {
   revision: 3,

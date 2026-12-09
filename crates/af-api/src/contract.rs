@@ -1297,6 +1297,11 @@ pub struct AddChoice {
     /// Adding it also clears the parent Goal's undeveloped decorator (W11),
     /// which the diagram then shows; the menu has no notes.
     pub develops: bool,
+    /// A Goal under a Strategy or a choice: the relationship it becomes one
+    /// more premise of, when that keeps its description, written for the
+    /// premises it had (W3, W25, #944), by the identifier of what it is to,
+    /// as a move's `described`. Empty when refused.
+    pub described: Vec<String>,
 }
 
 /// The add menu for a node, or for the empty canvas, at `revision`.
@@ -1346,6 +1351,11 @@ pub struct AwayChoice {
     /// For an away goal, why it cannot be added as context instead (GSN v3
     /// §1:4.3.8), or null; for the others the same as `refusal`.
     pub context_refusal: Option<String>,
+    /// An away goal joined by support under a Strategy: the relationship it
+    /// becomes one more premise of, when that keeps its description (W60,
+    /// W3, W25, #944), as an add's `described`. Empty when `refusal` is
+    /// not null.
+    pub described: Vec<String>,
 }
 
 /// An element an away element may repeat (MX7), as the dialog lists it.
@@ -2206,11 +2216,15 @@ pub struct Problem {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ProblemRepair {
     /// Join `element`, which `relationship` joins by a support line, as
-    /// context in its place: `Core::repair_join` (W27).
+    /// context in its place: `Core::repair_join` (W27). `described`: when
+    /// `relationship` stays without it and keeps its description, written
+    /// for the premises it had, the identifier of what it is to (W25,
+    /// #944), as a removal's `described`.
     #[serde(rename_all = "camelCase")]
     MakeContext {
         element: String,
         relationship: String,
+        described: Vec<String>,
     },
     /// Remove the line from `from` to `to` of `relationship`:
     /// `Core::line_removal` and `Core::remove_line` (W37).
@@ -3324,6 +3338,12 @@ pub struct Proposing {
     pub changed: Vec<String>,
     /// The nodes it removes, as the case draws them.
     pub removed: Vec<ProblemElement>,
+    /// The relationships it gives other premises that keep their
+    /// description, written for the premises they had (#945): by the
+    /// identifier of the node each is to, each once, as a removal's
+    /// `described`. What an agent's `propose` lists as AF-REVIEW-042
+    /// (`af_review::kept_descriptions`, #936).
+    pub described: Vec<String>,
     /// Built on others (AU4): what they change, shown as theirs. Its own
     /// changes above are against what they leave.
     pub after: Option<ProposingAfter>,

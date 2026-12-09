@@ -149,3 +149,32 @@ fn element_properties_edit_the_identifier_itself_per_module() {
     let problems = core.problems().expect("open").problems;
     assert!(problems.iter().all(|problem| problem.code != "AF-GSN-009"));
 }
+
+#[test]
+fn a_kept_description_names_the_node_as_the_whole_case_shows_it() {
+    // #944: the relationship an add under a Strategy gives one more premise
+    // keeps its description, and the menu names the node it supports as the
+    // whole case tells the two modules' G1 apart.
+    let text = String::from_utf8(testdata("sacm/modules-numbered-per-module.sacm.xmi"))
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let name = r#"<name content="v_inf_functions" />"#;
+    assert_eq!(text.matches(name).count(), 1, "setup");
+    let described = text.replace(
+        name,
+        &format!(
+            r#"{name}<description xmi:id="d_v_inf"><content><value lang="en" content="The two functions."/></content></description>"#
+        ),
+    );
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    assert!(matches!(
+        core.open(described.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let menu = core.add_choices(Some("v_S1")).expect("open");
+    let goal = menu
+        .choices
+        .iter()
+        .find(|choice| choice.kind == af_api::contract::ElementKind::Goal)
+        .expect("a Goal");
+    assert_eq!(goal.described, ["[Vehicle]G1"]);
+}

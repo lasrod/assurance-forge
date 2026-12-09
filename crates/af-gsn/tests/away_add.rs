@@ -832,6 +832,7 @@ fn the_add_menu_offers_the_kinds_and_the_elements_of_other_modules() {
         kind,
         refusal: None,
         context_refusal: None,
+        described: Vec::new(),
     };
     assert_eq!(
         choices.kinds,
@@ -1211,4 +1212,37 @@ fn w60_an_away_goal_repeating_what_its_parent_stands_under_is_refused() {
         );
     }
     assert_eq!(bytes(&document), before);
+}
+
+#[test]
+fn an_away_goal_under_a_strategy_says_its_inference_keeps_its_description() {
+    // #944: an away goal joined by support under a Strategy is one more
+    // premise of its inference (W60, W3), which keeps its description.
+    let mut written = bytes(&case());
+    let name = r#"<name content="i_s""#;
+    assert_eq!(written.matches(name).count(), 1, "setup: i_s's name");
+    let at = written.find(name).unwrap_or_default();
+    let end = at + written[at..].find('>').unwrap_or_default() + 1;
+    written.insert_str(
+        end,
+        r#"<description xmi:id="d_i_s"><content><value lang="en" content="Each subsystem."/></content></description>"#,
+    );
+    let document = strict(written.as_bytes()).document().clone();
+    let shown = view(&document, "en");
+    let s = away_choices(&document, &shown, "s");
+    assert_eq!(s.kinds[0].kind, ElementKind::Goal);
+    assert_eq!(s.kinds[0].refusal, None);
+    assert_eq!(s.kinds[0].described, ["i_s"]);
+    // As context, or elsewhere, nothing gains a premise.
+    assert!(s.kinds[1..].iter().all(|kind| kind.described.is_empty()));
+    let top = away_choices(&document, &shown, "top");
+    assert!(top.kinds.iter().all(|kind| kind.described.is_empty()));
+    // Unchanged without the description.
+    let plain = case();
+    let shown = view(&plain, "en");
+    assert!(
+        away_choices(&plain, &shown, "s").kinds[0]
+            .described
+            .is_empty()
+    );
 }

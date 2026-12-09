@@ -339,10 +339,16 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('unreadable'), tone: 'error' };
     case 'relayoutFailed':
       return { text: t('relayoutFailed'), tone: 'error' };
-    case 'added':
-      return state.module
-        ? { text: t('awayAdded', { kind: kindName(state.added, t), identifier: state.identifier, module: state.module }) }
-        : { text: t('added', { kind: kindName(state.added, t), identifier: state.identifier }) };
+    case 'added': {
+      const said = [
+        state.module
+          ? t('awayAdded', { kind: kindName(state.added, t), identifier: state.identifier, module: state.module })
+          : t('added', { kind: kindName(state.added, t), identifier: state.identifier }),
+      ];
+      // The line it joins as a premise keeps its description (#944).
+      if (state.described && state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'acpAdded':
       return { text: t('acpAdded', { identifier: state.identifier }) };
     case 'acpLinked':
@@ -484,8 +490,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('patternRemoved', { name: state.name }) };
     case 'renumbered':
       return { text: t('renumbered', { identifiers: state.identifiers.join(', ') }) };
-    case 'repaired':
-      return { text: t('repaired', { kind: state.repaired ? kindName(state.repaired, t) : '', identifier: state.identifier }).trim() };
+    case 'repaired': {
+      const said = [t('repaired', { kind: state.repaired ? kindName(state.repaired, t) : '', identifier: state.identifier }).trim()];
+      // The line it leaves keeps its description (#944).
+      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'undone':
       return { text: t('undone') };
     case 'redone':
@@ -2632,7 +2642,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       });
       return;
     }
-    add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded());
+    // A Goal under a Strategy joins its inference, whose description it keeps (#944).
+    const described = menu.choices.find((choice) => choice.kind === id)?.described ?? [];
+    add(menu.parent, id as ElementKind, menu.revision, menu.about, followAdded(), described);
   };
 
   useEffect(() => {
@@ -3973,6 +3985,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
                       proposalsChecking={proposalsFreshness === 'checking'}
+                      described={proposingShown ? { id: proposingShown.id, identifiers: proposingShown.described } : null}
                       request={
                         reviewAsk && reviewProgress ? (
                           <ReviewRequestStrip
@@ -4442,7 +4455,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             t={t}
             onCancel={() => setAwayAsk(null)}
             onDone={async (ask, cites, asContext) => {
-              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded());
+              // An away goal by support under a Strategy joins its inference (#944).
+              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described);
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
               setAwayAsk(null);
               return null;

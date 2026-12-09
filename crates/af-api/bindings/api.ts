@@ -1048,7 +1048,14 @@ refusal: string | null,
  * Adding it also clears the parent Goal's undeveloped decorator (W11),
  * which the diagram then shows; the menu has no notes.
  */
-develops: boolean, };
+develops: boolean, 
+/**
+ * A Goal under a Strategy or a choice: the relationship it becomes one
+ * more premise of, when that keeps its description, written for the
+ * premises it had (W3, W25, #944), by the identifier of what it is to,
+ * as a move's `described`. Empty when refused.
+ */
+described: Array<string>, };
 
 export type AddChoices = { revision: number, 
 /**
@@ -1090,7 +1097,14 @@ refusal: string | null,
  * For an away goal, why it cannot be added as context instead (GSN v3
  * §1:4.3.8), or null; for the others the same as `refusal`.
  */
-contextRefusal: string | null, };
+contextRefusal: string | null, 
+/**
+ * An away goal joined by support under a Strategy: the relationship it
+ * becomes one more premise of, when that keeps its description (W60,
+ * W3, W25, #944), as an add's `described`. Empty when `refusal` is
+ * not null.
+ */
+described: Array<string>, };
 
 export type AwayCandidate = { 
 /**
@@ -1938,7 +1952,7 @@ node: string, uses: Array<TermUse>, };
 
 export type TermUse = { term: string, start: number, end: number, };
 
-export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, described: Array<string>, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.
@@ -2443,6 +2457,14 @@ added: Array<string>, changed: Array<string>,
  * The nodes it removes, as the case draws them.
  */
 removed: Array<ProblemElement>, 
+/**
+ * The relationships it gives other premises that keep their
+ * description, written for the premises they had (#945): by the
+ * identifier of the node each is to, each once, as a removal's
+ * `described`. What an agent's `propose` lists as AF-REVIEW-042
+ * (`af_review::kept_descriptions`, #936).
+ */
+described: Array<string>, 
 /**
  * Built on others (AU4): what they change, shown as theirs. Its own
  * changes above are against what they leave.

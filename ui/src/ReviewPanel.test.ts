@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
-import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
+import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalDescribed, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
 import { queue, stillAppliesShown } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
@@ -171,5 +171,20 @@ describe('a proposal being made again on the case after a change (RS6)', () => {
   it('is not being checked once made again, nor when decided', () => {
     expect(proposalChecking(proposal('P1'), true)).toBe(false);
     expect(proposalChecking(proposal('P1', { checking: true, status: { status: 'rejected', at: 0, by: null, note: null } }), true)).toBe(false);
+  });
+});
+
+describe('a relationship a proposal gives other premises keeps its description (#945)', () => {
+  const kept = { id: 'P1', identifiers: ['G1'] };
+
+  it('is said in the detail of the proposal previewed, while it waits', () => {
+    expect(proposalDescribed(proposal('P1'), kept)).toEqual(['G1']);
+  });
+
+  it('is not said of another, of none previewed, or once decided', () => {
+    expect(proposalDescribed(proposal('P2'), kept)).toEqual([]);
+    expect(proposalDescribed(proposal('P1'), null)).toEqual([]);
+    expect(proposalDescribed(proposal('P1', { status: { status: 'accepted', at: 1, by: null, revision: 2 } }), kept)).toEqual([]);
+    expect(proposalDescribed(proposal('P1', { status: { status: 'rejected', at: 1, by: null, note: null } }), kept)).toEqual([]);
   });
 });

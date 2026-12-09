@@ -114,8 +114,12 @@ type Said =
   | { kind: 'result'; result: OpenResult }
   /** The user cancelled the open of `name` (RS8): nothing is open. */
   | { kind: 'openCancelled'; name: string }
-  /** A node added; for an away element, the module its compartment names (MX5). */
-  | { kind: 'added'; added: NodeKind; identifier: string; module?: string }
+  /**
+   * A node added; for an away element, the module its compartment names
+   * (MX5); the relationship it joined as a premise that keeps its description,
+   * by the identifier of what it is to (W3, #944).
+   */
+  | { kind: 'added'; added: NodeKind; identifier: string; module?: string; described?: string[] }
   /** A counter goal or counter evidence added: a challenge. */
   | { kind: 'challenged'; added: NodeKind; identifier: string }
   /** An assurance claim point added: its identifier. */
@@ -174,7 +178,8 @@ type Said =
    * that marked it uninstantiated, and whether its label went with it.
    */
   | { kind: 'multiplicitySet'; multiplicity: MultiplicityKind | null; identifier: string; marked: boolean; unlabelled: boolean }
-  | { kind: 'repaired'; repaired: NodeKind | null; identifier: string }
+  /** A join repaired (W27); the relationship it left that keeps its description (#944). */
+  | { kind: 'repaired'; repaired: NodeKind | null; identifier: string; described: string[] }
   /** Nodes that shared an identifier renumbered: the identifiers they were given. */
   | { kind: 'renumbered'; identifiers: string[] }
   /** A Strategy at an end made the reasoning under its Goal: their identifiers. */
@@ -867,6 +872,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       about: NodeKind | null,
       onShown: EditShown,
       said?: DocumentState,
+      /** An add's: the relationship it joins as a premise that keeps its description (#944). */
+      described: string[] = [],
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
       if (!on || shown.current === null) return 'refused';
@@ -960,7 +967,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       else if (what === 'proposal') {
         if (result.result === 'shown' && result.proposal) say({ kind: 'proposalShown', id: result.proposal });
       } else if (what === 'add') {
-        if (details) say({ kind: 'added', added: details.kind, identifier: details.identifier, module: details.away?.module });
+        if (details) say({ kind: 'added', added: details.kind, identifier: details.identifier, module: details.away?.module, described });
       } else if (what === 'challenge') {
         if (details) say({ kind: 'challenged', added: details.kind, identifier: details.identifier });
       } else if (what === 'acp') {
@@ -1052,10 +1059,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Adds an element of `kind` under `parent` (null: at the top level), from
    * the add menu of `revision`; the core refuses it if that is not current.
+   * `described`: the menu's, the relationship it joins that keeps its
+   * description (#944), which the status says.
    */
   const add = useCallback(
-    (parent: string | null, kind: ElementKind, revision: number, about: NodeKind | null, onShown: EditShown) =>
-      void edit((on) => on.add(parent, kind, revision), 'add', parent, about, onShown),
+    (parent: string | null, kind: ElementKind, revision: number, about: NodeKind | null, onShown: EditShown, described: string[] = []) =>
+      void edit((on) => on.add(parent, kind, revision), 'add', parent, about, onShown, undefined, described),
     [edit],
   );
   /**
@@ -1090,6 +1099,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       revision: number,
       about: NodeKind | null,
       onShown: EditShown,
+      /** The relationship an away goal joins by support that keeps its description (#944). */
+      described: string[] = [],
     ): Promise<{ outcome: TextOutcome; code: string | null }> => {
       let code: string | null = null;
       const outcome = await edit(
@@ -1102,6 +1113,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         parent,
         about,
         onShown,
+        undefined,
+        described,
       );
       return { outcome, code };
     },
@@ -1652,7 +1665,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const repair = useCallback(
     (
-      offered: { element: string; relationship: string },
+      offered: { element: string; relationship: string; described?: string[] },
       revision: number,
       about: { kind: NodeKind | null; identifier: string },
       onShown: EditShown,
@@ -1661,6 +1674,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         kind: 'repaired',
         repaired: about.kind,
         identifier: about.identifier,
+        // The relationship it leaves keeps its description (#944).
+        described: offered.described ?? [],
       }),
     [edit, followingEdits],
   );

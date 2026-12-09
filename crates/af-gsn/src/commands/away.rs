@@ -45,7 +45,7 @@ pub const AWAY_KINDS: [ElementKind; 5] = [
 ];
 
 /// One away kind the add menu lists for a node.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AwayChoice {
     pub kind: ElementKind,
     /// Why it cannot be added joined as its kind is joined (an away goal by
@@ -56,6 +56,11 @@ pub struct AwayChoice {
     /// (GSN v3 §1:4.3.8), or `None`; the same as `refusal` for the others,
     /// which are joined only as their kind is.
     pub context_refusal: Option<Refusal>,
+    /// The relationship an away goal joined by support under a Strategy
+    /// becomes one more premise of, when it keeps its description, written
+    /// for the premises it had (W3, W60, W25, #944), as an add's
+    /// [`super::Choice::described`]. Empty when `refusal` is not `None`.
+    pub described: Vec<String>,
 }
 
 /// An argument package whose elements an away element under the node may
@@ -126,13 +131,23 @@ pub fn away_choices(document: &Document, view: &View, parent: &str) -> AwayChoic
         .iter()
         .map(|&kind| {
             let joined = |context: bool| {
-                let refusal = place(document, view, parent, kind, join(kind, context)).err();
-                refusal.or_else(|| (!offered(kind)).then_some(Refusal::AwayNotElsewhere))
+                place(document, view, parent, kind, join(kind, context)).and_then(|plan| {
+                    if offered(kind) {
+                        Ok(plan)
+                    } else {
+                        Err(Refusal::AwayNotElsewhere)
+                    }
+                })
+            };
+            let (refusal, described) = match joined(false) {
+                Ok(plan) => (None, plan.described(document)),
+                Err(refusal) => (Some(refusal), Vec::new()),
             };
             AwayChoice {
                 kind,
-                refusal: joined(false),
-                context_refusal: joined(true),
+                refusal,
+                context_refusal: joined(true).err(),
+                described,
             }
         })
         .collect();
