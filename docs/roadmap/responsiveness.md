@@ -566,7 +566,7 @@ strictly.
 
 The native bench without `--fonts`, on the user's Mac (Apple M2, 8 cores,
 macOS): both versions built once, at `b9de0bba` (0.5.3) and `fce37c42`
-(0.6.0 alone), then run in turn on the same cases (`--reuse`, the cases of
+(0.6.0 alone on it, before this branch was rebased onto serde 1.0.230), then run in turn on the same cases (`--reuse`, the cases of
 the 0.5.2 run), each 5 times at every size (`--runs-large 5`). A first
 pair is not counted: its 0.5.3 run was disturbed, a third slower on one
 whole case, and the 0.6.0 run after it was not. Each value is the median
