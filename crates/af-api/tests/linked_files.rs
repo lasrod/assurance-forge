@@ -123,6 +123,8 @@ fn a_file_the_case_does_not_cite_is_refused_and_nothing_is_recorded() {
         }
     );
     assert!(!core.link_failed("other.sacm.xmi", "AF-LINKED-001"));
+    // Nor a code that is not a linked file's.
+    assert!(!core.link_failed("linked-absent.sacm.xmi", "anything"));
     assert_eq!(core.linked_files().len(), 2);
 
     // Nothing open: nothing is cited.

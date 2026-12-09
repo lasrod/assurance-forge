@@ -848,6 +848,12 @@ impl Desktop {
             }
         }
         self.save_as_only = false;
+        // In another folder, a relative reference names another file: the
+        // linked files read from the old one are asked for again (SF2).
+        let folder = |file: &FileOnDisk| file.path.parent().map(Path::to_path_buf);
+        if self.file.as_ref().and_then(folder) != path.parent().map(Path::to_path_buf) {
+            self.core.forget_linked_files();
+        }
         self.file = Some(FileOnDisk {
             path: path.to_owned(),
             content: digest(xmi.as_bytes()),
@@ -1105,6 +1111,13 @@ fn link_file(
         .and_then(percent_decoded)
         .ok_or("linked-document")?;
     Ok(lock(&state)?.core.link_file(&document, &bytes))
+}
+
+/// The page has no bytes for the file the open case cites as `document`:
+/// one the user picked that is too large or unreadable (AF-LINKED-003).
+#[tauri::command]
+fn link_failed(document: String, code: String, state: Shared<'_>) -> Result<bool, String> {
+    Ok(lock(&state)?.core.link_failed(&document, &code))
 }
 
 /// The header the page names a linked file's document part in.
@@ -3171,6 +3184,7 @@ pub fn run(args: Args) -> i32 {
             linked_files,
             read_linked_file,
             link_file,
+            link_failed,
             add_module_reference,
             add_module,
             add_module_inside,

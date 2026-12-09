@@ -104,6 +104,7 @@ const FORWARDED: Record<Forwarded, true> = {
   add: true,
   linkedFiles: true,
   linkFile: true,
+  linkFailed: true,
   awayChoices: true,
   addAway: true,
   addModuleReference: true,

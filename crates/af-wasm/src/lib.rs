@@ -992,6 +992,13 @@ impl WasmCore {
         json(&self.core.linked_files())
     }
 
+    /// Records that the page has no bytes for the file the open case cites
+    /// as `document`, by `code` (AF-LINKED-003: too large or unreadable).
+    #[wasm_bindgen(js_name = linkFailed)]
+    pub fn link_failed(&mut self, document: &str, code: &str) -> bool {
+        self.core.link_failed(document, code)
+    }
+
     /// The bytes of a file the user picked or dropped as the one the open
     /// case cites as `document` (SF2). `LinkResult` as JSON.
     #[wasm_bindgen(js_name = linkFile)]

@@ -333,6 +333,7 @@ export function createWasmCalls(
       answered<EditResult>(core.linkAcp(relationship, line.from, line.to, claim, revision)),
     add: async (parent, kind, revision) => answered<EditResult>(core.add(parent ?? undefined, kind, revision)),
     linkedFiles: async () => parse<LinkedFile[]>(core.linkedFiles()) ?? [],
+    linkFailed: async (document, code) => core.linkFailed(document, code),
     linkFile: async (document, bytes) => answered<LinkResult>(core.linkFile(document, bytes)),
     awayChoices: async (parent) => parse<AwayChoices>(core.awayChoices(parent)),
     addAway: async (parent, kind, cites, asContext, revision) => answered<EditResult>(core.addAway(parent, kind, cites, asContext, revision)),

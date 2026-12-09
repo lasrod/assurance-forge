@@ -22,6 +22,9 @@ describe('a linked file (SF2 of docs/roadmap/modular-files.md)', () => {
     expect(linkedFileName('..\\shared\\x.sacm')).toBe('x.sacm');
     // An escape that is not UTF-8 is kept as written.
     expect(linkedFileName('%FF.sacm')).toBe('%FF.sacm');
+    // The query is no part of the name; an escaped ? is.
+    expect(linkedFileName('steering.sacm?v=2')).toBe('steering.sacm');
+    expect(linkedFileName('a%3Fb.sacm')).toBe('a?b.sacm');
   });
 
   it('says whether it is read, and why not, in both languages', () => {

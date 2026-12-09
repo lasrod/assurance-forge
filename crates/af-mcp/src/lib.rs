@@ -521,12 +521,14 @@ impl Server {
                 }
                 Ok(_) => contract::LINKED_NOT_ALLOWED,
                 // Nothing there: missing only when where it would be is
-                // inside an allowed folder; anywhere else is not allowed.
+                // inside an allowed folder, by the nearest folder on its way
+                // that is there; anywhere else is not allowed.
                 Err(_) => {
                     let inside = target
-                        .parent()
-                        .and_then(|parent| std::fs::canonicalize(parent).ok())
-                        .is_some_and(|parent| self.allowed_holds(&parent));
+                        .ancestors()
+                        .skip(1)
+                        .find_map(|folder| std::fs::canonicalize(folder).ok())
+                        .is_some_and(|folder| self.allowed_holds(&folder));
                     if inside {
                         contract::LINKED_MISSING
                     } else {
@@ -1287,7 +1289,7 @@ mod tests {
         );
         let case = case.replacen(
             "<citedElement href=\"linked-steering.sacm.xmi#SG9\" />",
-            "<citedElement href=\"missing.sacm.xmi#SG9\" />",
+            "<citedElement href=\"modules/missing.sacm.xmi#SG9\" />",
             1,
         );
         assert!(std::fs::write(allowed.join("linked-case.sacm.xmi"), case).is_ok());
@@ -1313,7 +1315,7 @@ mod tests {
                     None
                 ),
                 (
-                    "missing.sacm.xmi".to_owned(),
+                    "modules/missing.sacm.xmi".to_owned(),
                     LinkedState::Failed,
                     Some("AF-LINKED-001".to_owned())
                 ),

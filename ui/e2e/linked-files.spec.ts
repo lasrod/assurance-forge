@@ -75,6 +75,12 @@ test('a file dropped on its row is read, and File ▸ Linked Files… opens the 
   await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText('Read');
   // The case open is still the case: the drop opened nothing.
   expect((await hook(page)).revision).toBe(1);
+  // Nor does a drop on a row already read, which takes none, or between rows.
+  await row(page, 'linked-steering.sacm.xmi').dispatchEvent('drop', { dataTransfer: transfer });
+  await page.getByTestId('linked-files').dispatchEvent('drop', { dataTransfer: transfer });
+  await page.waitForTimeout(300);
+  expect((await hook(page)).revision).toBe(1);
+  await expect(page.getByRole('dialog', { name: 'Linked files' })).toBeVisible();
 });
 
 test('the list in Japanese', async ({ page }) => {

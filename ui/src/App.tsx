@@ -909,12 +909,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       doc.say({ kind: 'linkedWrongName', document, chosen: file.name });
       return;
     }
+    // Too large or unreadable: recorded, so the row says why (AF-LINKED-003).
+    const unreadable = () =>
+      core.linkFailed(document, 'AF-LINKED-003').then(() => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-003', cause: null }));
     void readCapped(file, CASE_BYTES_MAX).then(
-      (read) =>
-        read.kind === 'bytes'
-          ? core.linkFile(document, read.bytes).then((result) => linkedAnswer(document, result))
-          : linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-003', cause: null }),
-      () => linkedAnswer(document, { result: 'refused', code: 'AF-LINKED-003', cause: null }),
+      (read) => (read.kind === 'bytes' ? core.linkFile(document, read.bytes).then((result) => linkedAnswer(document, result)) : unreadable()),
+      unreadable,
     );
   };
   const setReviewer = (name: string) => {
@@ -2772,6 +2772,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
+    // A file dropped on the Linked files dialog is for its rows, never the case.
+    if (linkedShown) return;
     const file = event.dataTransfer.files[0];
     if (file) guard(() => doc.openFile(file));
   };

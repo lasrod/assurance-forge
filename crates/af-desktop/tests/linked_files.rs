@@ -47,6 +47,38 @@ fn a_linked_file_is_read_from_the_cases_folder_once_asked() {
 }
 
 #[test]
+fn saved_to_another_folder_its_linked_files_are_asked_for_again() {
+    let (mut desktop, _) = Desktop::start(&Args::default());
+    let folder = std::env::temp_dir().join(format!("af-desktop-linked-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    assert!(std::fs::create_dir_all(&folder).is_ok());
+    assert!(
+        desktop
+            .open_path(&samples().join("linked-case.sacm.xmi"))
+            .is_ok(),
+        "setup"
+    );
+    assert!(matches!(
+        desktop.read_linked_file("linked-steering.sacm.xmi"),
+        LinkResult::Read { .. }
+    ));
+    let revision = desktop.core_mut().revision();
+    let saved = desktop.save_to(&folder.join("linked-case.sacm.xmi"), revision, true);
+    assert!(
+        matches!(saved, af_api::contract::SaveResult::Saved { .. }),
+        "{saved:?}"
+    );
+    let listed = desktop.linked_files();
+    assert_eq!(listed[0].state, LinkedState::Unread);
+    let expected = folder.join("linked-steering.sacm.xmi");
+    assert_eq!(
+        listed[0].path.as_deref(),
+        Some(expected.display().to_string().as_str())
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn a_path_the_case_does_not_cite_is_never_read() {
     let (mut desktop, _) = Desktop::start(&Args::default());
     assert!(

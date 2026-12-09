@@ -212,6 +212,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     add: (parent, kind, revision) => invoke<EditResult>('add', { parent, kind, revision }),
     linkedFiles: () => invoke<LinkedFile[]>('linked_files'),
     // The bytes the user picked, with the document part the case cites them by in a header.
+    linkFailed: (document, code) => invoke<boolean>('link_failed', { document, code }),
     linkFile: (document, bytes) => invoke<LinkResult>('link_file', bytes, { headers: { 'x-linked-document': encodeURIComponent(document) } }),
     // Read from the case's folder by the shell, once the user chose to (SF2).
     readLinkedFile: (document) => invoke<LinkResult>('read_linked_file', { document }),

@@ -54,8 +54,10 @@ pub(crate) fn cited(document: &Document) -> Vec<(String, u32)> {
 
 /// Whether `document`, an `href`'s document part, is a reference relative
 /// to the case's folder (SF2): no scheme (`file:`, `https:`), not rooted
-/// (`/`, `\`), no drive (`C:`). Only such a file is read; an absolute one is
-/// kept as it is and never read, and nothing is fetched over a network.
+/// (`/`, `\`), no drive (`C:`), and no segment that, decoded, names a drive
+/// or holds a separator (`sub/C:/x`, `C%3A%5Cx`), so it can only name a file
+/// from that folder. Only such a file is read; any other is kept as it is
+/// and never read, and nothing is fetched over a network.
 pub fn is_relative(document: &str) -> bool {
     if document.is_empty() || document.starts_with(['/', '\\']) {
         return false;
@@ -63,27 +65,39 @@ pub fn is_relative(document: &str) -> bool {
     // RFC 3986 §3.1: a scheme is a letter, then letters, digits, `+`, `-`
     // or `.`, before the first `:`. A drive letter reads as one too.
     let before = document.split(['/', '\\', '?', '#']).next().unwrap_or("");
-    match before.split_once(':') {
-        None => true,
-        Some((scheme, _)) => {
-            let mut chars = scheme.chars();
-            !(chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-                && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')))
-        }
-    }
+    let scheme = before.split_once(':').is_some_and(|(scheme, _)| {
+        let mut chars = scheme.chars();
+        chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+            && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    !scheme && segments(document).is_some_and(|segments| !segments.is_empty())
 }
 
-/// The path the document part `document` names from `folder`, the case's
-/// folder: its percent-escapes decoded (XMI holds the URI as written,
-/// `a%20b.sacm`), its `/` separators the system's. `None` for a reference
-/// that is not relative ([`is_relative`]), or whose escapes are not UTF-8.
-/// Nothing is read or checked on disk: the shell does that, and af-mcp
-/// checks the path, resolved, is inside a folder it is allowed.
-pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path::PathBuf> {
-    if !is_relative(document) {
-        return None;
+/// The segments of the document part `document`, as names on disk: split at
+/// `/` and `\` as written, the query left out, each segment's escapes then
+/// decoded once (XMI holds the URI as written, `a%20b.sacm`), and `.` and
+/// empty segments dropped. `None` when an escape is not UTF-8, or a segment
+/// decoded holds `:`, `/` or `\`, which could name a drive or another
+/// folder than the reference says.
+pub(crate) fn segments(document: &str) -> Option<Vec<String>> {
+    // A query is no part of a file's name.
+    let path = document.split('?').next().unwrap_or_default();
+    let mut found = Vec::new();
+    for raw in path.split(['/', '\\']) {
+        let segment = decode(raw)?;
+        if segment.contains([':', '/', '\\']) {
+            return None;
+        }
+        if !(segment.is_empty() || segment == ".") {
+            found.push(segment);
+        }
     }
-    let bytes = document.as_bytes();
+    Some(found)
+}
+
+/// `text` with each `%XX` read as the byte it names, as UTF-8.
+fn decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while at < bytes.len() {
@@ -96,15 +110,21 @@ pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path
             at += 1;
         }
     }
-    let decoded = String::from_utf8(decoded).ok()?;
-    // A query is no part of a file's name.
-    let decoded = decoded.split('?').next().unwrap_or_default();
+    String::from_utf8(decoded).ok()
+}
+
+/// The path the document part `document` names from `folder`, the case's
+/// folder: its [`segments`] joined, `..` kept. `None` for a reference that
+/// is not relative ([`is_relative`]). Nothing is read or checked on disk:
+/// the shell does that, and af-mcp checks the path, resolved, is inside a
+/// folder it is allowed.
+pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path::PathBuf> {
+    if !is_relative(document) {
+        return None;
+    }
     let mut path = folder.to_path_buf();
-    for segment in decoded.split(['/', '\\']) {
-        match segment {
-            "" | "." => {}
-            _ => path.push(segment),
-        }
+    for segment in segments(document)? {
+        path.push(segment);
     }
     Some(path)
 }
@@ -184,7 +204,7 @@ impl LinkedFiles {
     /// the shells' `AF-LINKED-*`). False, and nothing recorded, for a file
     /// `document` does not cite by a relative reference.
     pub(crate) fn fail(&mut self, document: &Document, part: &str, code: &str) -> bool {
-        if cites(document, part).is_err() {
+        if cites(document, part).is_err() || !contract::LINKED_CODES.contains(&code) {
             return false;
         }
         self.files.insert(
@@ -195,6 +215,11 @@ impl LinkedFiles {
             },
         );
         true
+    }
+
+    /// Forgets every file read or tried: each is asked for again.
+    pub(crate) fn forget(&mut self) {
+        self.files.clear();
     }
 
     /// The documents read, by document part: what reading through (SF3)
@@ -239,6 +264,19 @@ mod tests {
         assert_eq!(linked_path(folder, "./x.sacm"), Some(folder.join("x.sacm")));
         assert_eq!(linked_path(folder, "https://example.org/x.sacm"), None);
         assert_eq!(linked_path(folder, "%FF.sacm"), None);
+        // A drive or a separator inside a segment never leaves the folder.
+        assert_eq!(linked_path(folder, "sub/C:/x.sacm"), None);
+        assert_eq!(linked_path(folder, "C%3A%5Cx.sacm"), None);
+        assert_eq!(linked_path(folder, "x%2Fy.sacm"), None);
+        // The query is dropped before decoding, so an escaped `?` is a name.
+        assert_eq!(
+            linked_path(folder, "steering.sacm?v=2"),
+            Some(folder.join("steering.sacm"))
+        );
+        assert_eq!(
+            linked_path(folder, "a%3Fb.sacm"),
+            Some(folder.join("a?b.sacm"))
+        );
         assert_eq!(linked_path(folder, "x%2.sacm"), None);
     }
 

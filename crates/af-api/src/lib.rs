@@ -1362,6 +1362,15 @@ impl Core {
         open.linked.fail(case.document(), document, code)
     }
 
+    /// Forgets the linked files read in this opening, so each is asked for
+    /// again: the shell's when the case's folder changes (a Save As
+    /// elsewhere), where a relative reference names another file.
+    pub fn forget_linked_files(&mut self) {
+        if let Some(open) = self.open.as_mut() {
+            open.linked.forget();
+        }
+    }
+
     /// The add menu for the node with SACM id `parent`, or for the empty
     /// canvas when `None`: the six kinds, each with its refusal code when it
     /// cannot be added there. `None` when nothing is open.

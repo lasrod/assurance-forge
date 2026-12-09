@@ -12,7 +12,10 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * (SF2 of docs/roadmap/modular-files.md).
  */
 export function linkedFileName(document: string): string {
-  const last = document.split(/[/\\]/).pop() ?? document;
+  // As the desktop finds it (`af_api::linked_path`): the query left out,
+  // split as written, then the last segment decoded once.
+  const path = document.split('?')[0] ?? '';
+  const last = path.split(/[/\\]/).filter((segment) => segment !== '' && segment !== '.').pop() ?? path;
   try {
     return decodeURIComponent(last);
   } catch {
@@ -101,7 +104,19 @@ export function LinkedFilesDialog({
           setPicking(null);
         }}
       />
-      <ul className="af-linked-files" data-testid="linked-files">
+      {/* A drop anywhere here is never an open of a case (the workspace's). */}
+      <ul
+        className="af-linked-files"
+        data-testid="linked-files"
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      >
         {(files ?? []).map((file) => {
           const name = linkedFileName(file.document);
           const fromFolder = reads && file.path !== null;

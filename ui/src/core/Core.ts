@@ -547,6 +547,8 @@ export interface Core {
    * one the case cites as `document`; read strictly and held read-only.
    */
   linkFile(document: string, bytes: Uint8Array): Promise<LinkResult>;
+  /** Records that the page has no bytes for the file the case cites as `document`, by `code` (AF-LINKED-003). */
+  linkFailed(document: string, code: string): Promise<boolean>;
   /**
    * The desktop's: reads the file the case cites as `document` from the
    * case's folder, once the user chose to (SF2). Null in the browser, which
