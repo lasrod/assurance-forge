@@ -235,6 +235,18 @@ impl Proposal {
                 )
             })
     }
+
+    /// Whether it holds what a build before T9 cannot read: a use of a
+    /// pattern that answers a choice (usePattern's `choices`). A report
+    /// holding one is written as version 7, a recovery copy as version 10.
+    pub fn needs_choices_version(&self) -> bool {
+        self.steps.iter().any(|step| {
+            matches!(
+                &step.command,
+                af_session::Command::UsePattern { choices, .. } if !choices.is_empty()
+            )
+        })
+    }
 }
 
 /// The case as it is, compared once with each case the review's proposals

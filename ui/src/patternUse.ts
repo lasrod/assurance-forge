@@ -5,10 +5,13 @@
 // ball answered, never by default (GSN v3 §2:8.2.6). A ball inside a solid
 // ball's branch is asked once per instance of it (T7, §2:8.2.7), after the
 // outer ball's list, in a section headed by that instance's values; one
-// inside a hollow ball only where it is included. Nothing here reaches the
-// core: the dialog asks it for the preview and the use.
+// inside a hollow ball only where it is included. A choice (T9) is answered
+// by the alternatives the instance keeps: exactly m for a label "m of n",
+// one at least for any other; what is inside an alternative is asked only
+// where it is chosen. Nothing here reaches the core: the dialog asks it for
+// the preview and the use.
 
-import type { FormBall, PatternBall, PatternForm, PatternUseAsk, PatternValue } from './core/Core';
+import type { FormBall, FormChoice, PatternBall, PatternChoice, PatternForm, PatternUseAsk, PatternValue } from './core/Core';
 
 /**
  * A pattern file that could not be read at all, as the desktop's open dialog
@@ -27,6 +30,8 @@ export interface PatternAnswers {
   lists: Record<string, string>;
   /** Each hollow ball's answer, by its {@link answerKey}. */
   hollow: Record<string, HollowAnswer>;
+  /** Each choice's alternatives chosen, by its {@link answerKey}, in the pattern's order (T9). */
+  chosen: Record<string, string[]>;
   /** Whether the Goal takes the pattern's top statement (TP10). */
   takeStatement: boolean;
 }
@@ -42,6 +47,7 @@ export function emptyAnswers(form: PatternForm): PatternAnswers {
     values: Object.fromEntries(form.parameters.map((parameter) => [parameter.token, ''])),
     lists: Object.fromEntries(top.filter((ball) => ball.kind === 'many').map((ball) => [ball.element, ''])),
     hollow: Object.fromEntries(top.filter((ball) => ball.kind === 'optional').map((ball) => [ball.element, '' as HollowAnswer])),
+    chosen: Object.fromEntries(form.choices.filter((choice) => !choice.within).map((choice) => [choice.element, [] as string[]])),
     takeStatement: false,
   };
 }
@@ -116,9 +122,25 @@ export interface Asked {
   instance: string[];
 }
 
-/** The balls the form holds directly inside `outer`'s branch, or at the top for null. */
-export function ballsInside(form: PatternForm, outer: string | null): FormBall[] {
-  return form.balls.filter((ball) => (ball.within ?? null) === outer);
+/**
+ * The balls the form holds directly inside `outer`'s branch, or at the top
+ * for null; for a choice, inside its alternative `alternative`'s branch.
+ */
+export function ballsInside(form: PatternForm, outer: string | null, alternative: string | null = null): FormBall[] {
+  return form.balls.filter((ball) => (ball.within ?? null) === outer && (ball.alternative ?? null) === alternative);
+}
+
+/** The choices the form holds directly inside `outer`'s branch, as {@link ballsInside} (T9). */
+export function choicesInside(form: PatternForm, outer: string | null, alternative: string | null = null): FormChoice[] {
+  return form.choices.filter((choice) => (choice.within ?? null) === outer && (choice.alternative ?? null) === alternative);
+}
+
+/** A choice asked for one instance of the solid balls around it (T9), as {@link Asked} a ball. */
+export interface AskedChoice {
+  choice: FormChoice;
+  key: string;
+  within: number[];
+  instance: string[];
 }
 
 /** The tokens of a solid ball's columns. */
@@ -133,24 +155,54 @@ export function columnsOf(ball: FormBall): string[] {
  * asks nothing inside it until it is mended.
  */
 export function askedBalls(form: PatternForm, answers: PatternAnswers): Asked[] {
-  const asked: Asked[] = [];
-  const visit = (outer: string | null, scope: string[], within: number[], instance: string[]) => {
-    for (const ball of ballsInside(form, outer)) {
+  return askedQuestions(form, answers).flatMap((question) => (question.kind === 'ball' ? [question.asked] : []));
+}
+
+/** Every choice the answers so far ask about, in the dialog's order (T9). */
+export function askedChoices(form: PatternForm, answers: PatternAnswers): AskedChoice[] {
+  return askedQuestions(form, answers).flatMap((question) => (question.kind === 'choice' ? [question.asked] : []));
+}
+
+/**
+ * Every ball and choice the answers so far ask about, in the dialog's order:
+ * in each place, its balls, then its choices; inside a choice, what each
+ * alternative chosen holds, in the alternatives' order.
+ */
+export function askedQuestions(
+  form: PatternForm,
+  answers: PatternAnswers,
+): ({ kind: 'ball'; asked: Asked } | { kind: 'choice'; asked: AskedChoice })[] {
+  const asked: ({ kind: 'ball'; asked: Asked } | { kind: 'choice'; asked: AskedChoice })[] = [];
+  const visit = (outer: string | null, alternative: string | null, scope: string[], within: number[], instance: string[]) => {
+    for (const ball of ballsInside(form, outer, alternative)) {
       const key = answerKey(ball.element, scope);
-      asked.push({ ball, key, within, instance });
+      asked.push({ kind: 'ball', asked: { ball, key, within, instance } });
       if (ball.kind === 'optional') {
-        if (answers.hollow[key] === 'include') visit(ball.element, scope, within, instance);
+        if (answers.hollow[key] === 'include') visit(ball.element, null, scope, within, instance);
         continue;
       }
       const read = readList(answers.lists[key] ?? '', columnsOf(ball));
       if (read.kind !== 'rows') continue;
       read.rows.forEach((_, row) => {
-        visit(ball.element, [...scope, read.keys[row] ?? ''], [...within, row], [...instance, read.labels[row] ?? '']);
+        visit(ball.element, null, [...scope, read.keys[row] ?? ''], [...within, row], [...instance, read.labels[row] ?? '']);
       });
     }
+    for (const choice of choicesInside(form, outer, alternative)) {
+      const key = answerKey(choice.element, scope);
+      asked.push({ kind: 'choice', asked: { choice, key, within, instance } });
+      const chosen = answers.chosen[key] ?? [];
+      for (const each of choice.alternatives) {
+        if (chosen.includes(each.element)) visit(choice.element, each.element, scope, within, instance);
+      }
+    }
   };
-  visit(null, [], [], []);
+  visit(null, null, [], [], []);
   return asked;
+}
+
+/** Whether `chosen` answers `choice`: exactly its bound, or one at least with none (T9). */
+export function choiceAnswered(choice: FormChoice, chosen: readonly string[]): boolean {
+  return choice.bound === null ? chosen.length > 0 : chosen.length === choice.bound;
 }
 
 /**
@@ -162,7 +214,8 @@ export type Missing =
   | { kind: 'value'; token: string }
   | { kind: 'list'; identifier: string; instance: string[] }
   | { kind: 'line'; identifier: string; line: number; instance: string[] }
-  | { kind: 'hollow'; identifier: string; instance: string[] };
+  | { kind: 'hollow'; identifier: string; instance: string[] }
+  | { kind: 'choice'; identifier: string; bound: number | null; total: number; instance: string[] };
 
 /**
  * The first answer missing, in the dialog's order (parameters, then balls),
@@ -173,7 +226,15 @@ export function firstMissing(form: PatternForm, answers: PatternAnswers): Missin
   for (const parameter of form.parameters) {
     if ((answers.values[parameter.token] ?? '').trim() === '') return { kind: 'value', token: parameter.token };
   }
-  for (const { ball, key, instance } of askedBalls(form, answers)) {
+  for (const question of askedQuestions(form, answers)) {
+    if (question.kind === 'choice') {
+      const { choice, key, instance } = question.asked;
+      if (!choiceAnswered(choice, answers.chosen[key] ?? [])) {
+        return { kind: 'choice', identifier: choice.goal, bound: choice.bound, total: choice.alternatives.length, instance };
+      }
+      continue;
+    }
+    const { ball, key, instance } = question.asked;
     if (ball.kind === 'many') {
       const read = readList(answers.lists[key] ?? '', columnsOf(ball));
       if (read.kind === 'bad') return { kind: 'line', identifier: ball.identifier, line: read.line, instance };
@@ -215,6 +276,14 @@ export function askOf(form: PatternForm, answers: PatternAnswers, goal: string |
         included: answers.hollow[key] === 'include',
       };
     }),
+    choices: askedChoices(form, answers).map(
+      ({ choice, key, within }): PatternChoice => ({
+        element: choice.element,
+        within,
+        // In the pattern's order, whatever the order they were ticked in.
+        chosen: choice.alternatives.map((each) => each.element).filter((element) => (answers.chosen[key] ?? []).includes(element)),
+      }),
+    ),
     takeStatement: goal === null ? true : answers.takeStatement,
   };
 }
@@ -255,11 +324,12 @@ export function filled(text: string, values: Readonly<Record<string, string>>): 
   return out + text.slice(at);
 }
 
-/** The balls inside `ball`'s branch, at any depth. */
+/** The balls and choices inside `ball`'s branch, at any depth, through the alternatives of a choice too. */
 function ballsBelow(form: PatternForm, ball: FormBall): Set<string> {
   const below = new Set<string>();
   const visit = (outer: string) => {
-    for (const inner of ballsInside(form, outer)) {
+    for (const inner of [...form.balls, ...form.choices]) {
+      if (inner.within !== outer || below.has(inner.element)) continue;
       below.add(inner.element);
       visit(inner.element);
     }
@@ -317,11 +387,13 @@ export function carriedOver(
       const next = renamed.get(line);
       if (next === undefined) continue;
       const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
-      if (out[target] !== undefined && out[target] !== '') continue;
+      // An answer already there is kept: an empty list or nothing chosen is none.
+      const there: unknown = out[target];
+      if (there !== undefined && there !== '' && !(Array.isArray(there) && there.length === 0)) continue;
       out[target] = value;
       delete out[key];
     }
     return out;
   };
-  return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow) };
+  return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow), chosen: moved(answers.chosen) };
 }

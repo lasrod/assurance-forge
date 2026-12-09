@@ -153,6 +153,7 @@ fn the_shipped_pattern_is_used_on_a_goal_with_a_list() {
                 .map(|command| vec![value("{item}", command)])
                 .collect(),
         }],
+        choices: Vec::new(),
         take_statement: true,
     };
     let revision = core.revision();

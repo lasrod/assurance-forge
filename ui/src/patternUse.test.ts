@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from './core/Core';
-import { answerKey, askOf, askedBalls, carriedOver, emptyAnswers, filled, firstMissing, readList, tokensOf } from './patternUse';
+import { answerKey, askOf, askedBalls, askedChoices, carriedOver, emptyAnswers, filled, firstMissing, readList, tokensOf } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -22,6 +22,7 @@ const form: PatternForm = {
       label: null,
       parameters: [],
       within: null,
+      alternative: null,
     },
     {
       element: 'G2',
@@ -31,8 +32,10 @@ const form: PatternForm = {
       label: 'one per command (99)',
       parameters: [{ token: '{command}', definition: null }],
       within: null,
+      alternative: null,
     },
   ],
+  choices: [],
 };
 
 describe('a solid ball’s list (TP11)', () => {
@@ -144,6 +147,7 @@ describe('the use asked', () => {
           instances: [[{ token: '{command}', value: 'open_case' }], [{ token: '{command}', value: 'save_case' }]],
         },
       ],
+      choices: [],
       takeStatement: false,
     });
     expect(askOf(form, answers, null)?.takeStatement).toBe(true);
@@ -157,10 +161,10 @@ const nested: PatternForm = {
   version: '1.0',
   parameters: [],
   balls: [
-    { element: 'G2', identifier: 'G2', kind: 'many', statement: '{command} checks.', label: 'one per command (99)', parameters: [{ token: '{command}', definition: null }], within: null },
-    { element: 'C2', identifier: 'C2', kind: 'many', statement: 'Threats to {command}.', label: 'one per threat', parameters: [], within: 'G2' },
-    { element: 'Sn1', identifier: 'Sn1', kind: 'many', statement: 'Tests of {command}.', label: null, parameters: [], within: 'G2' },
-    { element: 'G4', identifier: 'G4', kind: 'optional', statement: '{command} keeps to its folder.', label: null, parameters: [], within: 'G2' },
+    { element: 'G2', identifier: 'G2', kind: 'many', statement: '{command} checks.', label: 'one per command (99)', parameters: [{ token: '{command}', definition: null }], within: null, alternative: null },
+    { element: 'C2', identifier: 'C2', kind: 'many', statement: 'Threats to {command}.', label: 'one per threat', parameters: [], within: 'G2', alternative: null },
+    { element: 'Sn1', identifier: 'Sn1', kind: 'many', statement: 'Tests of {command}.', label: null, parameters: [], within: 'G2', alternative: null },
+    { element: 'G4', identifier: 'G4', kind: 'optional', statement: '{command} keeps to its folder.', label: null, parameters: [], within: 'G2', alternative: null },
   ],
 };
 
@@ -261,6 +265,93 @@ describe('a ball under a ball (T7)', () => {
     expect(swapped).toBe(answers);
     // A line added: nothing moves.
     expect(carriedOver(nested, answers, g2, [], 'opn_case\nsave_case', 'new\nopn_case\nsave_case')).toBe(answers);
+  });
+});
+
+// The form of testdata/sacm/pattern-choice-nested.sacm.xmi (T9): Ch1, "1 of
+// 2", under G2's solid ball; Ch2, labelled with a parameter, inside Ch1's
+// alternative G4.
+const choices: PatternForm = {
+  ...form,
+  version: '1.0',
+  parameters: [{ token: '{system}', definition: null }],
+  balls: [{ element: 'G2', identifier: 'G2', kind: 'many', statement: '{hazard} is managed.', label: 'one per hazard', parameters: [{ token: '{hazard}', definition: null }], within: null, alternative: null }],
+  choices: [
+    {
+      element: 'Ch1',
+      goal: 'G2',
+      label: '1 of 2',
+      bound: 1,
+      alternatives: [
+        { element: 'G3', identifier: 'G3', statement: '{hazard} is eliminated.' },
+        { element: 'G4', identifier: 'G4', statement: '{hazard} is mitigated.' },
+      ],
+      within: 'G2',
+      alternative: null,
+    },
+    {
+      element: 'Ch2',
+      goal: 'G4',
+      label: '{k} of 3',
+      bound: null,
+      alternatives: [
+        { element: 'G5', identifier: 'G5', statement: 'Testing.' },
+        { element: 'G6', identifier: 'G6', statement: 'Analysis.' },
+        { element: 'G7', identifier: 'G7', statement: 'Field experience.' },
+      ],
+      within: 'Ch1',
+      alternative: 'G4',
+    },
+  ],
+};
+
+describe('a choice (T9)', () => {
+  it('asks exactly m of a label “m of n”, per outer instance, and what an alternative holds only where it is chosen', () => {
+    const answers = emptyAnswers(choices);
+    expect(answers.chosen).toEqual({});
+    answers.values['{system}'] = 'the brake';
+    answers.lists.G2 = ['overheating', 'lock-up'].join('\n');
+    expect(askedChoices(choices, answers).map((asked) => [asked.choice.element, asked.within, asked.instance])).toEqual([
+      ['Ch1', [0], ['overheating']],
+      ['Ch1', [1], ['lock-up']],
+    ]);
+    expect(firstMissing(choices, answers)).toEqual({ kind: 'choice', identifier: 'G2', bound: 1, total: 2, instance: ['overheating'] });
+    answers.chosen[answerKey('Ch1', ['1:overheating'])] = ['G3', 'G4'];
+    expect(firstMissing(choices, answers)).toEqual({ kind: 'choice', identifier: 'G2', bound: 1, total: 2, instance: ['overheating'] });
+    answers.chosen[answerKey('Ch1', ['1:overheating'])] = ['G3'];
+    answers.chosen[answerKey('Ch1', ['1:lock-up'])] = ['G4'];
+    // G4 chosen for lock-up: Ch2 is asked there, one at least.
+    expect(firstMissing(choices, answers)).toEqual({ kind: 'choice', identifier: 'G4', bound: null, total: 3, instance: ['lock-up'] });
+    // Ticked in another order, sent in the pattern's.
+    answers.chosen[answerKey('Ch2', ['1:lock-up'])] = ['G7', 'G5'];
+    expect(firstMissing(choices, answers)).toBeNull();
+    expect(askOf(choices, answers, 'g1')?.choices).toEqual([
+      { element: 'Ch1', within: [0], chosen: ['G3'] },
+      { element: 'Ch1', within: [1], chosen: ['G4'] },
+      { element: 'Ch2', within: [1], chosen: ['G5', 'G7'] },
+    ]);
+    // G3 chosen for lock-up instead: Ch2 is no longer asked or sent.
+    answers.chosen[answerKey('Ch1', ['1:lock-up'])] = ['G3'];
+    expect(askOf(choices, answers, 'g1')?.choices.map((each) => each.element)).toEqual(['Ch1', 'Ch1']);
+  });
+
+  it('carries a choice’s answer over when its line’s text alone changes', () => {
+    const answers = emptyAnswers(choices);
+    answers.lists.G2 = 'overheting';
+    answers.chosen[answerKey('Ch1', ['1:overheting'])] = ['G4'];
+    answers.chosen[answerKey('Ch2', ['1:overheting'])] = ['G6'];
+    const mended = carriedOver(choices, { ...answers, lists: { G2: 'overheating' } }, choices.balls[0]!, [], 'overheting', 'overheating');
+    expect(mended.chosen[answerKey('Ch1', ['1:overheating'])]).toEqual(['G4']);
+    expect(mended.chosen[answerKey('Ch2', ['1:overheating'])]).toEqual(['G6']);
+  });
+
+  it('carries it over onto a line where everything chosen was cleared', () => {
+    const answers = emptyAnswers(choices);
+    answers.lists.G2 = 'overheting';
+    answers.chosen[answerKey('Ch1', ['1:overheating'])] = [];
+    answers.chosen[answerKey('Ch1', ['1:overheting'])] = ['G4'];
+    const mended = carriedOver(choices, { ...answers, lists: { G2: 'overheating' } }, choices.balls[0]!, [], 'overheting', 'overheating');
+    expect(mended.chosen[answerKey('Ch1', ['1:overheating'])]).toEqual(['G4']);
   });
 });
 

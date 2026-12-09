@@ -1100,8 +1100,39 @@ pub(crate) fn pattern_form(form: af_gsn::commands::PatternForm) -> crate::contra
                 label: ball.label,
                 parameters: ball.parameters.into_iter().map(parameter).collect(),
                 within: ball.within,
+                alternative: ball.alternative,
             })
             .collect(),
+        choices: form
+            .choices
+            .into_iter()
+            .map(|choice| crate::contract::FormChoice {
+                element: choice.element,
+                goal: choice.goal,
+                label: choice.label,
+                bound: choice.bound,
+                alternatives: choice
+                    .alternatives
+                    .into_iter()
+                    .map(|each| crate::contract::FormAlternative {
+                        element: each.element,
+                        identifier: each.identifier,
+                        statement: each.statement,
+                    })
+                    .collect(),
+                within: choice.within,
+                alternative: choice.alternative,
+            })
+            .collect(),
+    }
+}
+
+/// A choice's answer in a use, as the session records it (T9).
+pub(crate) fn pattern_choice(choice: &crate::contract::PatternChoice) -> af_session::PatternChoice {
+    af_session::PatternChoice {
+        element: choice.element.clone(),
+        within: choice.within.iter().map(|row| *row as usize).collect(),
+        chosen: choice.chosen.clone(),
     }
 }
 

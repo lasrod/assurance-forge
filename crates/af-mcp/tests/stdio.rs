@@ -4553,6 +4553,107 @@ fn with_the_application_open_an_agent_proposes_a_use_then_another_by_its_copy() 
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// A pattern with a choice (T9): `pattern` reads each choice with its
+/// alternatives, bound and place, and `usePattern` answers it in `choices`;
+/// a count the label does not allow is refused with AF-EDIT-115, said.
+#[test]
+fn with_the_application_open_an_agent_proposes_a_use_answering_choices() {
+    let dir = instances("choices");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch(
+        "choices-with-application",
+        &["pattern-choice-nested.sacm.xmi"],
+    );
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let patterns = client.answered("patterns", json!({}));
+    let path = listed_file(&patterns, "pattern-choice-nested.sacm.xmi")
+        .map(|file| file["path"].clone())
+        .unwrap_or_else(|| panic!("{patterns}"));
+    let read = client.answered("pattern", json!({ "path": path }));
+    let choices = read["choices"].as_array().cloned().unwrap_or_default();
+    assert_eq!(choices.len(), 2, "{read}");
+    assert_eq!(choices[0]["element"], "Ch1");
+    assert_eq!(choices[0]["goal"], "G2");
+    assert_eq!(choices[0]["bound"], 1);
+    assert_eq!(choices[0]["within"], "G2");
+    assert!(choices[0].get("alternative").is_none(), "{read}");
+    let alternatives: Vec<&str> = choices[0]["alternatives"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|each| each["element"].as_str())
+        .collect();
+    assert_eq!(alternatives, ["G3", "G4"]);
+    // A label that is a parameter: no bound, one at least.
+    assert!(choices[1].get("bound").is_none(), "{read}");
+    assert_eq!(choices[1]["within"], "Ch1");
+    assert_eq!(choices[1]["alternative"], "G4");
+
+    let overview = client.answered("case_overview", json!({}));
+    let state = overview["of"]["state"].clone();
+    let used = |chosen: Value| {
+        json!({
+            "command": "usePattern", "pattern": read["text"], "goal": null, "package": null,
+            "values": [{ "token": "{system}", "value": "the brake" }],
+            "balls": [{ "ball": "many", "element": "G2", "instances": [
+                [{ "token": "{hazard}", "value": "overheating" }],
+                [{ "token": "{hazard}", "value": "lock-up" }]
+            ] }],
+            "choices": [
+                { "element": "Ch1", "within": [0], "chosen": chosen },
+                { "element": "Ch1", "within": [1], "chosen": ["G4"] },
+                { "element": "Ch2", "within": [1], "chosen": ["G5", "G7"] }
+            ],
+            "takeStatement": true, "language": "en"
+        })
+    };
+    let (refused, said) = client.tool(
+        "propose",
+        json!({ "commands": [used(json!(["G3", "G4"]))], "state": state, "preview": true }),
+    );
+    assert!(refused, "{said}");
+    assert_eq!(said["arguments"], json!(["1", "AF-EDIT-115"]), "{said}");
+    assert!(
+        said["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.contains("AF-EDIT-115: ")),
+        "{said}"
+    );
+    let filed = client.answered(
+        "propose",
+        json!({ "commands": [used(json!(["G3"]))], "state": state, "preview": false }),
+    );
+    let id = filed["proposal"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{filed}"))
+        .to_owned();
+    let outline = |app: &Application| {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .outline()
+            .map(|outline| outline.rows.len())
+            .unwrap_or_default()
+    };
+    let before = outline(&app);
+    {
+        let mut core = app
+            .core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(matches!(
+            core.accept_proposal(&id, None, None, 1_764_000_000_001.0),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    // G1, S1; overheating: G2, G3, Sn1; lock-up: G2, G4, G5, G7.
+    assert_eq!(outline(&app), before + 9);
+    drop(client);
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 #[test]
 fn with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one() {
     let dir = instances("new-pattern");

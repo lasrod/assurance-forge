@@ -89,6 +89,7 @@ fn used_of(
         package: None,
         values: &values,
         balls: &balls,
+        choices: &[],
         take_statement: true,
         language: "en",
     };
@@ -424,6 +425,7 @@ fn the_goals_standing_for_an_uninstantiated_top_are_unlinked_with_the_copy() {
                 instances: Vec::new(),
             },
         ],
+        choices: &[],
         take_statement: true,
         language: "en",
     };
@@ -746,6 +748,7 @@ fn a_module_in_the_copy_takes_no_part_in_a_contract_module() {
         package: None,
         values: &values,
         balls: &balls,
+        choices: &[],
         take_statement: true,
         language: "en",
     };

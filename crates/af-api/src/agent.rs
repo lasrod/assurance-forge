@@ -2267,6 +2267,28 @@ fn pattern_read(
                 label: ball.label,
                 columns: ball.parameters.into_iter().map(parameter).collect(),
                 within: ball.within,
+                alternative: ball.alternative,
+            })
+            .collect(),
+        choices: form
+            .choices
+            .into_iter()
+            .map(|choice| af_agent::FormChoice {
+                element: choice.element,
+                goal: choice.goal,
+                label: choice.label,
+                bound: choice.bound,
+                alternatives: choice
+                    .alternatives
+                    .into_iter()
+                    .map(|each| af_agent::FormAlternative {
+                        element: each.element,
+                        identifier: each.identifier,
+                        statement: each.statement,
+                    })
+                    .collect(),
+                within: choice.within,
+                alternative: choice.alternative,
             })
             .collect(),
         text: None,
