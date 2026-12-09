@@ -705,9 +705,12 @@ function drawRequestedMarks(
   const radius = REQUESTED_RADIUS / scale;
   context.lineWidth = 2 / scale;
   context.setLineDash([0.5 / scale, 4.5 / scale]);
+  // A node just out of view may have its outline and mark in it.
+  const reach = (REQUESTED_GAP + REQUESTED_MARK / 2 + 2) / scale;
+  const near = { x: visible.x - reach, y: visible.y - reach, width: visible.width + reach * 2, height: visible.height + reach * 2 };
   const shown: DiagramNode[] = [];
   for (const node of diagram.nodes) {
-    if (!requested.nodes.has(node.id) || !overlaps(node.bounds, visible)) continue;
+    if (!requested.nodes.has(node.id) || !overlaps(node.bounds, near)) continue;
     const { rect } = node.shape;
     context.beginPath();
     context.roundRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2, radius);

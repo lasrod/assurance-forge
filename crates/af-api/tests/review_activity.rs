@@ -49,6 +49,39 @@ fn ask(core: &mut Core, side: &mut AgentSide, nodes: &[&str], at: f64) -> Review
     asked
 }
 
+/// A client's call at `at`, as af-mcp sends it over the link, as it is
+/// answered: nothing asked of the user is answered.
+fn send(
+    core: &mut Core,
+    side: &mut AgentSide,
+    session: &str,
+    tool: &str,
+    arguments: Value,
+    at: f64,
+) -> Reply {
+    side.reply(
+        core,
+        Some(CASE),
+        "app-1",
+        Call {
+            tool: tool.to_owned(),
+            arguments: Some(arguments),
+            client: Some("claude-code".to_owned()),
+            title: Some("Claude Code".to_owned()),
+            session: Some(session.to_owned()),
+            at,
+        },
+    )
+}
+
+/// The code `reply` was refused with.
+fn refused(reply: Reply) -> (String, Vec<String>) {
+    match reply {
+        Reply::Refused { code, arguments } => (code, arguments),
+        Reply::Answer { answer } => panic!("answered: {answer}"),
+    }
+}
+
 /// A client's call at `at`, as af-mcp sends it over the link; the core's
 /// questions to read and to file answered as the user would (Once).
 fn call(
@@ -171,6 +204,7 @@ fn a_session_that_takes_the_request_picks_it_up_and_its_calls_are_activity() {
         activity(&side),
         Some(ReviewActivity {
             request: asked.id.clone(),
+            asked: AT,
             client: "claude-code".to_owned(),
             title: Some("Claude Code".to_owned()),
             picked_up: AT + 100.0,
@@ -310,6 +344,53 @@ fn a_new_request_starts_anew_and_a_stopped_session_is_not_heard() {
 }
 
 #[test]
+fn a_call_waiting_on_the_users_question_is_heard_and_one_refused_otherwise_is_not() {
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    ask(&mut core, &mut side, &["G3"], AT);
+    // Refused for bad arguments, naming the request's node: not activity.
+    let (code, _) = refused(send(
+        &mut core,
+        &mut side,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3", "unknown": 1 }),
+        AT + 5.0,
+    ));
+    assert_eq!(code, "AF-MCP-011");
+    assert_eq!(activity(&side), None);
+    // `review_request` while the user is asked to let it read: picked up.
+    let (code, asked) = refused(send(
+        &mut core,
+        &mut side,
+        "s1",
+        "review_request",
+        json!({}),
+        AT + 10.0,
+    ));
+    assert_eq!(code, "AF-MCP-004");
+    let read = activity(&side).unwrap_or_else(|| panic!("activity"));
+    assert_eq!(
+        (read.picked_up, read.last, read.node),
+        (AT + 10.0, AT + 10.0, None)
+    );
+    // The user says Not now: what the agent tries next is not activity.
+    side.answer_ask(&asked[0], af_agent::grants::Answer::NotNow, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let (code, _) = refused(send(
+        &mut core,
+        &mut side,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
+        AT + 20.0,
+    ));
+    assert_eq!(code, "AF-MCP-005");
+    let read = activity(&side).unwrap_or_else(|| panic!("activity"));
+    assert_eq!((read.last, read.node), (AT + 10.0, None));
+}
+
+#[test]
 fn the_activity_goes_with_the_case() {
     let mut core = opened();
     let mut side = AgentSide::default();
@@ -338,7 +419,9 @@ fn the_activity_is_ids_and_times_only() {
     fields.sort_unstable();
     assert_eq!(
         fields,
-        ["client", "last", "node", "pickedUp", "request", "title"]
+        [
+            "asked", "client", "last", "node", "pickedUp", "request", "title"
+        ]
     );
     assert_eq!(read["node"], "G3");
     assert!(!read.to_string().contains("Unintended braking"), "{read}");

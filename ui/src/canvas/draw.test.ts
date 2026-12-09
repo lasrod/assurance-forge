@@ -539,6 +539,12 @@ describe('a review request', () => {
     }
   });
 
+  it('draws the mark of a node just out of view whose mark is in it', () => {
+    // G1 begins 3 px right of the canvas: its mark, 6 px left of it, is in view.
+    const drawing = drawn({}, { scale: 1, offsetX: 803, offsetY: 0 });
+    expect(markArcs(drawing, 797, -6).length).toBeGreaterThan(0);
+  });
+
   it('is not drawn while a proposal is', () => {
     const both = recorder();
     draw(both.context, diagram, at, palette, families, size, {

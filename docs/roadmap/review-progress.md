@@ -270,13 +270,14 @@ to it. Each stands until the user decides otherwise.
   moved on or is about to, so the strip says nothing rather than a node
   already done.
 - **PROPOSED: what counts as a call for the request.** One made since the
-  request was asked, from a session that took it with `review_request`, or
-  reading a packet of one of its nodes or filing on one from any session
-  (a pass reviewer in a process of its own never calls `review_request`).
-  Not `status` or `outcome`, which a client polls, and not a call refused as
-  stopped (AF-MCP-024). A call refused because the user has not answered a
-  question to read or file yet still counts: the agent is on it. The node
-  said is only ever one of the request's.
+  request was asked: `review_request` itself, any call from a session that
+  took the request with it, or reading a packet of one of its nodes or
+  filing on one from any session (a pass reviewer in a process of its own
+  never calls `review_request`). Not `status` or `outcome`, which a client
+  polls. Not a refused call, but one refused because the user has not
+  answered a question to read or file yet: the agent is on it, and it is
+  the user's turn. Refused as stopped (AF-MCP-024) or Not now, it is not.
+  The node said is only ever one of the request's.
 - **PROPOSED: filings are activity too.** Waiting, in progress and quiet are
   read from the core's activity and from what was filed on the request's
   nodes since it was asked. The activity is the application's, held while

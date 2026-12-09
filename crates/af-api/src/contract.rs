@@ -3670,19 +3670,25 @@ pub struct Agents {
 /// and times only, never the case's text (DL10).
 ///
 /// A call is for the request when it was made since the request was asked
-/// and its session took the request with `review_request`, or it reads a
-/// packet of one of the request's nodes or files on one (`review_packet`,
-/// `file_finding`, `mark_nothing_found`, `cite_finding`), whichever
-/// session made it: a pass reviewer in a process of its own never calls
-/// `review_request`. Not `status` and `outcome`, which a client polls, and
-/// not a call refused as stopped (AF-MCP-024): that session is on another
-/// request.
+/// and it is `review_request`, or its session took the request with
+/// `review_request`, or it reads a packet of one of the request's nodes or
+/// files on one (`review_packet`, `file_finding`, `mark_nothing_found`,
+/// `cite_finding`), whichever session made it: a pass reviewer in a
+/// process of its own never calls `review_request`. Not `status` and
+/// `outcome`, which a client polls, and not a call refused, but while it
+/// waits on the user's question to read or file (AF-MCP-004, AF-MCP-009):
+/// refused as stopped (AF-MCP-024), that session is on another request;
+/// refused Not now (AF-MCP-005), the user stopped it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewActivity {
     /// The request's short id: `R2`.
     pub request: String,
+    /// When the request was asked, in whole milliseconds since 1970: with
+    /// the id, which request this is, as a report opened in place of the
+    /// review can hold an earlier request of the same id.
+    pub asked: f64,
     /// The client that called for it last, by MCP's `clientInfo.name`.
     pub client: String,
     /// Its `clientInfo.title`, when it gives one: what it is shown as.

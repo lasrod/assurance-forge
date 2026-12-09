@@ -151,10 +151,12 @@ describe('the state of a review request, derived from the review and what agents
   });
 
   it('takes only what the core said of this request: not an earlier one, nor one asked before it', () => {
-    const activity = { request: 'R2', client: 'claude-code', title: null, pickedUp: 12_000, last: 13_000, node: 'G2' };
+    const activity = { request: 'R2', asked: 10_000, client: 'claude-code', title: null, pickedUp: 12_000, last: 13_000, node: 'G2' };
     expect(activityOf(ask, activity)).toBe(activity);
     expect(activityOf(ask, { ...activity, request: 'R1' })).toBeNull();
-    // R2 again, after a report was opened in place of the review: an older R2's.
+    // R2 again, from a report opened in place of the review: asked at
+    // another time, so another R2, whether before or after this one.
+    expect(activityOf({ id: 'R2', at: 9_000 }, activity)).toBeNull();
     expect(activityOf({ id: 'R2', at: 14_000 }, activity)).toBeNull();
     expect(activityOf(ask, null)).toBeNull();
   });

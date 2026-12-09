@@ -239,14 +239,17 @@ impl AgentSide {
     }
 
     /// Records `call` as activity on the active review request, if it is
-    /// for it ([`ReviewActivity`]): made since the request was asked, not
-    /// refused as stopped, and from a session that took the request or
-    /// naming one of its nodes. `refused` is its refusal's code.
+    /// for it ([`ReviewActivity`]): made since the request was asked,
+    /// answered or waiting on the user's question to read or file, and
+    /// `review_request` itself, from a session that took the request, or
+    /// naming one of its nodes. `refused` is its refusal's code: any other
+    /// refusal, such as Not now or stopped, is not activity.
     fn heard(&mut self, core: &Core, call: &Call, refused: Option<&str>) {
         let Some(asked) = self.held.asked.as_ref() else {
             return;
         };
-        if refused == Some(codes::REVIEW_STOPPED) || call.at < asked.at as f64 {
+        let waits_on_user = matches!(refused, Some(codes::ASKED_TO_READ | codes::ASKED_TO_FILE));
+        if (refused.is_some() && !waits_on_user) || call.at < asked.at as f64 {
             return;
         }
         let node = named_node(call).filter(|node| asked.nodes.contains(node));
@@ -256,7 +259,9 @@ impl AgentSide {
             .filter(|session| !session.is_empty())
             .and_then(|session| core.request_taken(session))
             == Some(asked.id.as_str());
-        if !took && node.is_none() {
+        // Asked for while the user is asked to let it read: it is on it.
+        let asks_for_it = call.tool == "review_request";
+        if !took && !asks_for_it && node.is_none() {
             return;
         }
         let client = call.client.clone().unwrap_or_default();
@@ -376,6 +381,7 @@ impl AgentSide {
             always: grants.always().map(str::to_owned).collect(),
             activity: self.activity.as_ref().map(|activity| ReviewActivity {
                 request: activity.request.clone(),
+                asked: activity.asked as f64,
                 client: activity.client.clone(),
                 title: self.titles.get(&activity.client).cloned(),
                 picked_up: activity.picked_up,

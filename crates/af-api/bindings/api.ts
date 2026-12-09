@@ -2681,6 +2681,12 @@ export type ReviewActivity = {
  */
 request: string, 
 /**
+ * When the request was asked, in whole milliseconds since 1970: with
+ * the id, which request this is, as a report opened in place of the
+ * review can hold an earlier request of the same id.
+ */
+asked: number, 
+/**
  * The client that called for it last, by MCP's `clientInfo.name`.
  */
 client: string, 

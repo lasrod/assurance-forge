@@ -252,11 +252,13 @@ export interface RequestActivity {
 /**
  * What the core says agents did on `ask` (step 2 of
  * docs/roadmap/review-progress.md), if it is said of `ask`: the core's
- * activity names the request it is of, and one of a request asked before
- * is not this one's.
+ * activity names the request it is of by its id and when it was asked, in
+ * whole milliseconds, as the shell was told it. One of another request,
+ * or of an earlier request of the same id that a report opened in place
+ * of the review brought back, is not this one's.
  */
-export function activityOf<A extends RequestActivity & { request: string }>(ask: Pick<ReviewAsk, 'id' | 'at'>, activity: A | null | undefined): A | null {
-  return activity && activity.request === ask.id && activity.last >= ask.at ? activity : null;
+export function activityOf<A extends RequestActivity & { request: string; asked: number }>(ask: Pick<ReviewAsk, 'id' | 'at'>, activity: A | null | undefined): A | null {
+  return activity && activity.request === ask.id && activity.asked === Math.trunc(Math.max(ask.at, 0)) ? activity : null;
 }
 
 /**
