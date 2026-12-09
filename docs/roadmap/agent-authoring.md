@@ -252,7 +252,10 @@ G1 to G5. The Modular Extension (AU11) is planned after G6.
 invented funicular railway, with a description, an architecture, a hazard
 log of four hazards and eight evidence reports. Two things are in it for a
 reviewer to notice: `EV-08` tests a prototype door on firmware 1.4, which is
-no longer in service, and hazard H4 has no evidence yet.
+no longer in service, and hazard H4 has no evidence yet. After the runs, a
+review of the fixture corrected three slips nobody had meant: EV-05 was dated
+before the release it verifies, EV-07's trial began before it, and EV-03's
+endurance margin did not add up. No run's agent remarked on any of them.
 
 The release application (`af-desktop`, built with `test-variables`) was
 started with no file, on a WebView2 profile of its own, and driven over
@@ -278,7 +281,8 @@ to be split.
 | 3 | 20 s and 2 s a change, at most 60 s | 90 | 810 s | $3.12 | 13 | 12 | 1 | 8 | 1 | 26 |
 | | | 218 | 22 min | $7.41 | 29 | 26 | 3 | 11 | 1 | |
 
-The cost is what the CLI reports; on a subscription it is notional.
+The cost is what the CLI reports, summed before rounding; on a subscription
+it is notional.
 Rebased is a proposal made again on the case after another was accepted and
 still current (`rebased` in `review_changes`, with its ids now). The case
 in each run had a top goal with its scope and "acceptably safe" as context,
@@ -347,8 +351,9 @@ the daily and weekly tests the FMEA's rate needs).
   P4 had just set, from the state before P4's accept, and was refused with
   AF-MCP-006 `conflict`. See the open question below.
 - **Proposals were large until the user said so.** Without a method, the
-  agent proposed a hazard's whole branch at once: 13 to 22 changes (run 1:
-  7, 13, 19, 4, 9, 5). Asked once, it kept to two to eight.
+  agent proposed a hazard's whole branch at once, up to 22 changes: run 1's
+  six proposals had 7, 13, 19, 4, 9 and 5; run 2's third had 22, and run
+  3's second 16. Asked once, it kept to two to eight.
 - **No Solution has a location.** AU9 cites evidence by its file's path or
   URL as the Solution's location (W45) and its version and date
   (`setEvidenceArtifact`, W53). In 29 proposals the agent never used either:

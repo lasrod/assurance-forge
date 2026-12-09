@@ -1,10 +1,10 @@
 EV-07  Field trial report, Lower Station
-Trial report FT-PDS-071, issue A, 10 March 2026
+Trial report FT-PDS-071, issue A, 12 March 2026
 
 Invented for Assurance Forge's tests. It names no real company, product or site.
 
 Item: the four production doors (PD-B) and PDC-2 firmware 2.1.0 at the Lower
-Station, in passenger service for six weeks, 19 January to 1 March 2026. The
+Station, in passenger service for five weeks, 3 February to 9 March 2026. The
 Upper Station was fitted after the trial and is not covered.
 
 What was recorded: every door cycle, every departure request and permit, every

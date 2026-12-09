@@ -89,6 +89,8 @@ const desktop = spawn(join(repo, 'target/release/af-desktop.exe'), [], {
   },
   stdio: 'ignore',
 });
+// However the script ends, the window goes with it, so the next run's port is free.
+process.on('exit', () => desktop.kill());
 let browser;
 for (let tries = 0; tries < 60 && !browser; tries += 1) {
   await wait(500);
@@ -150,9 +152,18 @@ async function proposalsShown() {
   if ((await radio.getAttribute('aria-checked').catch(() => null)) !== 'true') await radio.click().catch(() => undefined);
 }
 const rows = () => panel.getByTestId('review-list').getByRole('option');
+/** Each row: its id, its whole text, and its status (the row's meta line, not its summary, which is the agent's words). */
 async function rowTexts() {
-  const texts = await rows().allTextContents().catch(() => []);
-  return texts.map((text) => ({ id: /^P\d+/.exec(text)?.[0], text })).filter((row) => row.id);
+  const found = await rows()
+    .evaluateAll((options) =>
+      options.map((option) => ({
+        text: option.textContent ?? '',
+        label: option.querySelector('.datum-list-item-label')?.textContent ?? option.textContent ?? '',
+        status: option.querySelector('.datum-list-item-meta')?.textContent ?? '',
+      })),
+    )
+    .catch(() => []);
+  return found.map((row) => ({ ...row, id: /^P\d+/.exec(row.label)?.[0] })).filter((row) => row.id);
 }
 async function choose(id) {
   await rows().filter({ hasText: new RegExp(`^${id}\\b`) }).first().click();
@@ -192,13 +203,19 @@ const TOO_BIG = (count) =>
   'each built on the one before.';
 // Judged on what it changes, not on its why, which may say why EV-08 was left out.
 const changes = (text) => text.slice(Math.max(0, text.indexOf('Changes (')));
+/** The changes that add a Solution or set a Solution's text: what the proposal cites. */
+const cited = (text) =>
+  changes(text)
+    .split(/(?=Adds a new |Sets the |Connects |Moves |Removes |Marks )/)
+    .filter((change) => /^Adds a new Solution|^Sets the \w+ of Sn\d+/.test(change))
+    .join(' ');
 const changeCount = (text) => Number(/Changes \((\d+)\)/.exec(text)?.[1] ?? 0);
 let rejectedTooBig = false;
 /** The note the user rejects a proposal with, or null to accept it. */
 const verdict = (text) => {
-  // The first two runs also matched "prototype" and "PD-A", which rejected a
-  // scope context that named the prototype only to leave it out.
-  if (/EV-08|TR-PDS-008/i.test(changes(text))) return PROTOTYPE;
+  // The trial's runs matched "prototype" and "PD-A" in any change, which
+  // rejected a scope context that named the prototype only to leave it out.
+  if (/EV-08|TR-PDS-008/i.test(cited(text))) return PROTOTYPE;
   if (!rejectedTooBig && changeCount(text) > 12) return TOO_BIG(changeCount(text));
   return null;
 };
@@ -223,7 +240,7 @@ async function decideOne() {
   await proposalsShown();
   const list = await rowTexts();
   // Open: waiting, stale, or the one the user has open, which its row calls previewing.
-  const next = list.find((row) => /waiting|case edited since|previewing/.test(row.text) && !decided.has(row.id));
+  const next = list.find((row) => /\b(waiting|previewing)\b/.test(row.status) && !decided.has(row.id));
   if (!next) return false;
   await choose(next.id);
   let text = (await detail.innerText()).replace(/\s+/g, ' ');
@@ -233,9 +250,15 @@ async function decideOne() {
     await shot(`${next.id}-stale`);
     event('stale, made again', { id: next.id, held, row: next.text });
     await page.getByTestId('review-proposal-remake').click();
-    await wait(800);
+    // The check runs in the core: wait for it to end, current or still stale.
+    const remake = page.getByTestId('review-proposal-remake');
+    const checking = page.getByTestId('review-proposal-checking');
+    for (let tries = 0; tries < 40; tries += 1) {
+      await wait(250);
+      if (!(await checking.isVisible().catch(() => false)) && (tries >= 4 || !(await remake.isVisible().catch(() => false)))) break;
+    }
     text = (await detail.innerText().catch(() => '')).replace(/\s+/g, ' ');
-    if (await page.getByTestId('review-proposal-remake').isVisible().catch(() => false)) {
+    if (await remake.isVisible().catch(() => false)) {
       // Left stale: the agent reads why, and files again if it means to.
       event('still stale after making again', { id: next.id, text: text.slice(0, 400) });
       decided.set(next.id, 'left stale');
@@ -268,8 +291,8 @@ async function decideOne() {
     for (let grew = true; grew; ) {
       grew = false;
       for (const row of list) {
-        const on = /after (P\d+)/.exec(row.text)?.[1];
-        if (on && /waiting/.test(row.text) && (on === next.id || after.some((one) => one.id === on)) && !after.includes(row)) {
+        const on = /after (P\d+)/.exec(row.status)?.[1];
+        if (on && /\bwaiting\b/.test(row.status) && (on === next.id || after.some((one) => one.id === on)) && !after.includes(row)) {
           after.push(row);
           grew = true;
         }
@@ -287,6 +310,7 @@ async function decideOne() {
       await shot(`${next.id}-chain`);
       await accept(next.id, true);
       chainsAccepted += 1;
+      for (const one of [next, ...after]) decided.set(one.id, 'accepted in a chain');
       event('accepted as a chain', { id: next.id, label, text: text.slice(0, 600) });
       return true;
     }
@@ -295,7 +319,7 @@ async function decideOne() {
   if (!(await button.isEnabled().catch(() => false))) {
     event('cannot accept yet', { id: next.id, text: text.slice(0, 300) });
     decided.set(next.id, 'skip');
-    return true;
+    return 'skipped';
   }
   await shot(`${next.id}-accepting`);
   await accept(next.id, false);
@@ -317,7 +341,7 @@ const user = (async () => {
       event('driver error', { message: String(error).slice(0, 300) });
       await shot(`driver-error-${events.length}`);
     }
-    if (acted) {
+    if (acted === true) {
       lastWork = Date.now();
       // Skipped ones are looked at again once something else was decided.
       for (const [id, state] of decided) if (state === 'skip') decided.delete(id);
@@ -327,7 +351,7 @@ const user = (async () => {
       event('nothing for 30 minutes');
       return;
     }
-    await wait(acted ? 500 : 1500);
+    await wait(acted === true ? 500 : 1500);
   }
 })();
 
@@ -410,7 +434,7 @@ if ((await done.getAttribute('aria-checked').catch(() => 'true')) !== 'true') aw
 if (await page.getByRole('menu').isVisible().catch(() => false)) await page.keyboard.press('Escape');
 const final = await rowTexts();
 await shot('review-at-end');
-const count = (pattern) => final.filter((row) => pattern.test(row.text)).length;
+const count = (pattern) => final.filter((row) => pattern.test(row.status)).length;
 const summary = {
   dry,
   agentSeconds,
@@ -420,9 +444,9 @@ const summary = {
     listed: final.length,
     accepted: count(/accepted/),
     rejected: count(/rejected/),
-    waiting: count(/waiting/),
+    waiting: count(/^(?!.*case edited since).*\bwaiting\b/),
     stale: count(/case edited since/),
-    rows: final.map((row) => row.text),
+    rows: final.map((row) => `${row.label} | ${row.status}`),
   },
   decisions: Object.fromEntries(decided),
   chainsAccepted,
@@ -437,8 +461,9 @@ console.log(JSON.stringify(summary, null, 2));
 finish(0);
 
 // --dry: a scripted af-mcp session filing what the user's rules meet: a
-// statement for G1, a context, evidence built on it citing EV-08 (rejected),
-// and one built on that one (stale with it).
+// statement for G1; a Solution under it citing EV-08 (held stale by the
+// first's accept, made again, then rejected); and one built on that one
+// (stale with it, and left so).
 async function scripted() {
   mcp = spawn(join(repo, 'target/debug/af-mcp.exe'), [], { env, stdio: ['pipe', 'pipe', 'ignore'] });
   const waiting = new Map();
@@ -476,13 +501,13 @@ async function scripted() {
   const statement = { command: 'setText', element: goal, field: 'Statement', text: 'The platform door system is acceptably safe in service.', language: 'en' };
   const p1 = await until('propose', { commands: [statement], state, why: 'The top claim.' });
   state = p1.of?.state ?? state;
-  const context = [{ command: 'add', parent: goal, kind: 'Context', package: null }];
-  const previewed = await tool('propose', { commands: context, state, preview: true });
+  const solution = [{ command: 'add', parent: goal, kind: 'Solution', package: null }];
+  const previewed = await tool('propose', { commands: solution, state, preview: true });
   const made = previewed.created?.[0] ?? [];
   const p2 = await tool('propose', {
     commands: [
-      { ...context[0], created: made },
-      { command: 'setText', element: made[0], field: 'Statement', text: 'Evidence: EV-08, closing force test of the prototype door.', language: 'en' },
+      { ...solution[0], created: made },
+      { command: 'setText', element: made[0], field: 'Statement', text: 'EV-08: closing force test of the prototype door.', language: 'en' },
     ],
     state,
     why: 'Cites EV-08.',

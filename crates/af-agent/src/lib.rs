@@ -49,9 +49,9 @@ pub mod codes {
     /// The review has findings or marks not saved: another case is not
     /// opened over them unless they are to be discarded.
     pub const REVIEW_NOT_SAVED: &str = "AF-MCP-016";
-    /// Not sent now: reserved for a proposal built on the one the user has
-    /// open in the application (AU4, not built yet). Until AU5 it refused
-    /// filing while a proposal was open; filing now goes on against the case.
+    /// `propose` with `after` naming the proposal the user has open in the
+    /// application, or one built on it (AU4). Until AU5 it refused filing
+    /// while a proposal was open; filing now goes on against the case.
     pub const PROPOSAL_IN_APP: &str = "AF-MCP-015";
     /// Several applications are running with Agents (MCP) on: none is
     /// chosen (DL4).

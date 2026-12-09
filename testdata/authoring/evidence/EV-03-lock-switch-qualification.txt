@@ -8,8 +8,8 @@ Items tested: lock switch LS-A (make 1, positively driven contacts) and LS-B
 assembly.
 
 Method:
-- Endurance: 200,000 lock and unlock cycles each (about 10 years of service at
-  the expected 3,000 cycles a week across eight doors, with a factor of 4).
+- Endurance: 200,000 lock and unlock cycles each (about 10 years of service
+  for one door at the expected 3,000 cycles a week across eight doors).
 - Environment: -20 degrees C to +50 degrees C, humidity 95 %, vibration as
   measured at the platform edge.
 - Contact state checked against the lock bolt position by a separate gauge on
