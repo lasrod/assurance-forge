@@ -917,7 +917,11 @@ fn an_agent_builds_a_proposal_on_another_over_the_link() {
         .unwrap_or_default();
     assert_eq!(p3["state"], "stale", "{review}");
     assert_eq!(p3["stale_reason"]["code"], "AF-REVIEW-034", "{review}");
-    assert_eq!(p3["stale_reason"]["arguments"], json!(["P3", "P1"]), "{review}");
+    assert_eq!(
+        p3["stale_reason"]["arguments"],
+        json!(["P3", "P1"]),
+        "{review}"
+    );
 }
 
 #[test]
