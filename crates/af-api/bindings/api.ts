@@ -2487,7 +2487,12 @@ builtOnIt: Array<string>,
  * opened as a new pattern (`Core::open_proposed_pattern`). Null for a
  * proposal of changes.
  */
-pattern: ProposedPattern | null, };
+pattern: ProposedPattern | null, 
+/**
+ * Why it is proposed, as whoever proposed it wrote it (AU8): an
+ * agent with `propose`, a person with `Core::set_proposal_why`.
+ */
+why: string | null, };
 
 export type ProposedPattern = { name: string | null, identifier: string | null, version: string | null, 
 /**

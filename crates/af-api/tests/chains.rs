@@ -78,6 +78,7 @@ fn propose(
             reviewer: None,
             after: after.map(str::to_owned),
             new_pattern: None,
+            why: None,
         }),
         context(),
     ) {
@@ -107,6 +108,7 @@ fn goal_under(core: &mut Core, parent: &str, text: &str) -> (String, String) {
                 reviewer: None,
                 after: None,
                 new_pattern: None,
+                why: None,
             }),
             context(),
         )

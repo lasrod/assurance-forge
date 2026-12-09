@@ -67,6 +67,7 @@ const FORWARDED: Record<Forwarded, true> = {
   acceptPatternProposal: true,
   openProposedPattern: true,
   rejectProposal: true,
+  setProposalWhy: true,
   remakeProposal: true,
   removeProposal: true,
   proposing: true,

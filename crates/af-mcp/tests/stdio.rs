@@ -2911,6 +2911,10 @@ const ENTRIES: &[Entry] = &[
             "marks.*.node.identifier",
             "marks.*.client",
             "proposals.*.client",
+            // Why it is proposed, who decided it and a rejection's note (AU8).
+            "proposals.*.why",
+            "proposals.*.decided_by",
+            "proposals.*.note",
             // A new pattern proposed: what its file says of itself (T8).
             "proposals.*.new_pattern.name",
             "proposals.*.new_pattern.description.*.text",
@@ -3293,6 +3297,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
             reviewer: Some("INJECTED-proposal-reviewer".to_owned()),
             after: None,
             new_pattern: None,
+            why: Some("INJECTED-proposal-why".to_owned()),
         }),
         context,
     );
@@ -3300,6 +3305,33 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
         matches!(proposed, Ok(Answer::Proposed(_))),
         "{case}: {proposed:?}"
     );
+    // A second, rejected by someone with a note (AU8).
+    let rejected = core.answer(
+        Request::Propose(ProposeRequest {
+            commands: vec![command("INJECTED-rejected-text")],
+            answers: None,
+            state: tree["of"]["state"].as_str().unwrap_or_default().to_owned(),
+            preview: None,
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context,
+    );
+    let Ok(Answer::Proposed(rejected)) = rejected else {
+        panic!("{case}: {rejected:?}");
+    };
+    let rejected = rejected.proposal.unwrap_or_default();
+    assert!(matches!(
+        core.reject_proposal(
+            &rejected,
+            Some("INJECTED-rejected-by"),
+            Some("INJECTED-rejected-note"),
+            1.0
+        ),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
     let json = match core.write_review(case, 1.0) {
         af_api::contract::ReviewWrite::Written { json, .. } => json,
         af_api::contract::ReviewWrite::Refused { code } => panic!("{case}: {code}"),

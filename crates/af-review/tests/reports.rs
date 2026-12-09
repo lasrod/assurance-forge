@@ -666,8 +666,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 8.into())),
-        (VERSION_UNKNOWN, vec!["8".to_owned()])
+        refusal(&changed(|value| value["version"] = 9.into())),
+        (VERSION_UNKNOWN, vec!["9".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -1136,5 +1136,62 @@ fn a_report_over_its_cap_is_refused_and_one_at_it_read() {
             TOO_LARGE,
             vec![(BYTES_MAX + 1).to_string(), BYTES_MAX.to_string()]
         )
+    );
+}
+
+#[test]
+fn au8_why_is_written_as_version_8_and_refused_before_it() {
+    let (mut review, case) = reviewed();
+    // A review with no why is written as before.
+    let without: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(without["version"], 5);
+    assert!(without["proposals"][2].get("why").is_none());
+    review
+        .set_why("P3", Some("F1 asks for a softer claim."))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let bytes = written(&review, case.document());
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 8);
+    assert_eq!(value["proposals"][2]["why"], "F1 asks for a softer claim.");
+    assert!(value["proposals"][1].get("why").is_none());
+    // Read back strictly, with nothing lost.
+    let back = read_back(&bytes, case.document());
+    assert_eq!(
+        back.proposal("P3").and_then(|p| p.why.as_deref()),
+        Some("F1 asks for a softer claim.")
+    );
+    assert_eq!(back.proposal("P2").and_then(|p| p.why.clone()), None);
+    let again: Value = serde_json::from_slice(&written(&back, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    for at in 0..3 {
+        assert_eq!(
+            again["proposals"][at].get("why"),
+            value["proposals"][at].get("why")
+        );
+    }
+    assert_eq!(again["version"], 8);
+    // A version before 8 has no why, not even a null one.
+    for version in [5, 7] {
+        for why in [Value::from("Because."), Value::Null] {
+            let (code, arguments) = refusal(&changed(|value| {
+                value["version"] = version.into();
+                value["proposals"][0]["why"] = why.clone();
+            }));
+            assert_eq!(
+                (code, arguments),
+                (FIELD_UNKNOWN, vec!["why".to_owned(), String::new()]),
+                "version {version}"
+            );
+        }
+    }
+    // Of the wrong type, it is not read.
+    assert_eq!(
+        refusal(&changed(|value| {
+            value["version"] = 8.into();
+            value["proposals"][0]["why"] = 1.into();
+        }))
+        .0,
+        MALFORMED
     );
 }

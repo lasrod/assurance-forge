@@ -123,6 +123,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
     }
     // In order, each knowing what the ones before it added, as the Review tab says them.
     for (const words of proposalWords(proposal, t, input.termName)) out.push(`  - ${plain(words)}`);
+    // Why, as whoever proposed it wrote it (AU8).
+    if (proposal.why) out.push(`  - ${t('mdWhy')}: ${plain(proposal.why)}`);
     if (proposal.client) out.push(`  - ${byAgent('mdMadeByAgent', 'mdMadeByAgentFor', proposal.by, proposal.client)}`);
     if (proposal.status.status === 'rejected' && proposal.status.note) out.push(`  - ${t('mdNote')}: ${plain(proposal.status.note)}`);
     return out;

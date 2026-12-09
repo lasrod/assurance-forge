@@ -166,6 +166,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     acceptPatternProposal: (id, resolve, by, at) => invoke<ReviewResult>('accept_pattern_proposal', { id, resolve, by, at }),
     openProposedPattern: (name, id) => invoke<OpenResult>('open_proposed_pattern', { name, id }),
     rejectProposal: (id, by, note, at) => invoke<ReviewResult>('reject_proposal', { id, by, note, at }),
+    setProposalWhy: (id, why) => invoke<ReviewResult>('set_proposal_why', { id, why }),
     remakeProposal: (id, at) => invoke<ReviewResult>('remake_proposal', { id, at }),
     removeProposal: (id, at) => invoke<EditResult>('remove_proposal', { id, at }),
     proposing: () => invoke<Proposing | null>('proposing'),

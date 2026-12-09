@@ -801,6 +801,13 @@ impl WasmCore {
         )
     }
 
+    /// Sets why the proposal `id` is proposed (AU8); empty clears it.
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = setProposalWhy)]
+    pub fn set_proposal_why(&mut self, id: &str, why: Option<String>) -> Result<String, JsError> {
+        json(&self.core.set_proposal_why(id, why.as_deref()))
+    }
+
     /// Makes the proposal `id` again on the case as it is (PP7).
     /// `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = remakeProposal)]

@@ -176,6 +176,7 @@ fn setting_g3(state: &str, answers: Option<&str>, preview: bool) -> Request {
         reviewer: None,
         after: None,
         new_pattern: None,
+        why: None,
     })
 }
 
@@ -192,6 +193,7 @@ fn connecting(state: &str, element: &str, to: &str) -> Request {
         reviewer: None,
         after: None,
         new_pattern: None,
+        why: None,
     })
 }
 

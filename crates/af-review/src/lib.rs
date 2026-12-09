@@ -37,8 +37,8 @@ pub use packet::{
 pub use proposal::{
     COMMAND_REFUSED, CaseNow, DESCRIPTION_KEPT, ELEMENT_UNKNOWN, Held, JudgedNow, NotSince,
     PROPOSAL_CONFLICT, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN,
-    PROPOSAL_PATTERN, PROPOSAL_REACHES, PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSING, Proposal,
-    ProposalState, ProposalStatus, Rebased, Renamed, Since, kept_descriptions,
+    PROPOSAL_PATTERN, PROPOSAL_REACHES, PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSAL_WHY_AGENTS,
+    PROPOSING, Proposal, ProposalState, ProposalStatus, Rebased, Renamed, Since, kept_descriptions,
 };
 pub use request::{
     REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestStatus, Scope as RequestScope,

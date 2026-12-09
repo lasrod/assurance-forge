@@ -1140,6 +1140,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       accept: () => undefined,
       acceptChain: () => undefined,
       reject: () => undefined,
+      setWhy: () => Promise.resolve(null),
       remake: () => Promise.resolve(null),
       remove: () => Promise.resolve(null),
       openPattern: () => undefined,
@@ -1411,6 +1412,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     acceptChain: (id) => setDeciding({ id, how: 'acceptChain' }),
     reject: (id) => setDeciding({ id, how: 'reject' }),
     openPattern: (id) => openProposedPattern(id),
+    setWhy: async (id, why) => {
+      const result = await doc.changeReview((on) => on.setProposalWhy(id, why.trim() === '' ? null : why));
+      return result.result === 'done' ? null : reviewRefusal(result.code, result.arguments, t);
+    },
     remake: async (id) => {
       const result = await doc.changeReview((on) => on.remakeProposal(id, Date.now()));
       if (result.result === 'done') {
@@ -3678,6 +3683,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       const client = review?.proposals.find((each) => each.id === proposalOpen)?.client ?? null;
                       return client === null ? null : clientName(client, t);
                     })()}
+                    why={review?.proposals.find((each) => each.id === proposalOpen)?.why ?? null}
                     proposing={proposingShown}
                     marked={
                       proposingShown

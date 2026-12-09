@@ -43,6 +43,7 @@ const proposal = (id: string, changes: ProposalChange[], extra: Partial<ReviewPr
   chain: [],
   builtOnIt: [],
   pattern: null,
+  why: null,
   ...extra,
 });
 

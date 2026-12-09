@@ -4526,6 +4526,13 @@ impl Core {
         self.reviewed(|review, _| review.reject(id, by, note, at).map(|_| None))
     }
 
+    /// Sets why the proposal `id` is proposed (AU8), or clears it when
+    /// `why` is empty: a person's proposal, made in the interface, while
+    /// it waits; an agent's why is its own (AF-REVIEW-043).
+    pub fn set_proposal_why(&mut self, id: &str, why: Option<&str>) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.set_why(id, why).map(|_| None))
+    }
+
     /// Makes the proposal `id` again on the case as it is (PP7).
     pub fn remake_proposal(&mut self, id: &str, at: f64) -> contract::ReviewResult {
         // Made again as the rebase makes it first, if it waits to be (RS6):

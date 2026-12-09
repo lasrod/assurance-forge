@@ -58,6 +58,8 @@ export interface ProposalActions {
   remove: (id: string) => Promise<string | null>;
   /** Opens the new pattern an accepted proposal holds (TP18 b), asking first about the case open. */
   openPattern: (id: string) => void;
+  /** Sets why a person's proposal is proposed (AU8); empty clears it. */
+  setWhy: (id: string, why: string) => Promise<string | null>;
 }
 
 /** What the tab can do to a finding; each answers why not, in words, or null. */
@@ -192,14 +194,15 @@ export function diagramFor(key: string, review: Review | null, asking = false): 
 }
 
 /** What the bar offers for a proposal (RT9). */
-export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 'remove' | 'openPattern';
+export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 'why' | 'remove' | 'openPattern';
 
 /**
  * What the bar offers for the proposal chosen, the one previewed or, while
  * none is, any (PP8): Accept… (off for one built on another, or one that
  * changes nothing) and, for the first of a chain, the chain; for a stale
- * one, Check against the case now; Reject… while it waits; Remove unless
- * it is accepted.
+ * one, Check against the case now; Reject… while it waits; Say why… for a
+ * person's while it waits, an agent's why being the agent's (AU8); Remove
+ * unless it is accepted.
  */
 export function proposalOffers(proposal: ReviewProposal, open: string | null): ProposalOffer[] {
   if (open !== null && proposal.id !== open) return [];
@@ -217,12 +220,13 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
   if (current && proposal.chain.length > 1) offers.push('acceptChain');
   if (waiting && !current) offers.push('remake');
   if (waiting) offers.push('reject');
+  if (waiting && proposal.client === null) offers.push('why');
   if (proposal.status.status !== 'accepted') offers.push('remove');
   return offers;
 }
 
-/** What is asked of the item chosen in place: a finding's note to resolve it, or whether to remove it. */
-type Asking = 'resolve' | 'remove' | null;
+/** What is asked of the item chosen in place: a finding's note to resolve it, a proposal's why, or whether to remove it. */
+type Asking = 'resolve' | 'why' | 'remove' | null;
 
 export function ReviewPanel({
   review,
@@ -313,6 +317,8 @@ export function ReviewPanel({
     if (what !== null && !acting) return;
     setAsked({ key: chosen, asking: what, refusal: null });
     if (what === 'resolve') setNote('');
+    // A proposal's why is changed from what it says now (AU8).
+    if (what === 'why') setNote(proposals.find((each) => itemKey('proposal', each.id) === chosen)?.why ?? '');
   };
   /** Runs an action on the item chosen; a refusal is said beside it, and what was asked is done when it is not refused. */
   const chosenNow = useRef(chosen);
@@ -601,8 +607,14 @@ export function ReviewPanel({
             trigger={more('review-proposal-more')}
             onAction={(action) => {
               if (action === 'remove') ask('remove');
+              if (action === 'why') ask('why');
             }}
           >
+            {offers.includes('why') ? (
+              <MenuItem id="why" data-testid="review-proposal-why-edit">
+                {t('proposalWhyEdit')}
+              </MenuItem>
+            ) : null}
             <MenuItem id="remove" danger>
               {t('proposalRemoveMenu')}
             </MenuItem>
@@ -629,6 +641,7 @@ export function ReviewPanel({
       onCancel={() => ask(null)}
       checking={checking}
       onResolve={() => finding && run(() => actions.resolve(finding.id, note))}
+      onWhy={() => proposal && run(() => actions.proposals.setWhy(proposal.id, note))}
       onRemove={() => {
         if (finding) run(() => actions.remove(finding.id));
         else if (proposal) run(() => actions.proposals.remove(proposal.id));
@@ -813,6 +826,7 @@ function ItemAsks({
   onName,
   onCancel,
   onResolve,
+  onWhy,
   onRemove,
   checking,
 }: {
@@ -827,6 +841,7 @@ function ItemAsks({
   onName: () => void;
   onCancel: () => void;
   onResolve: () => void;
+  onWhy: () => void;
   onRemove: () => void;
   /** The review is being read again: what is asked waits for it (RS10). */
   checking: boolean;
@@ -834,7 +849,7 @@ function ItemAsks({
   const noteField = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (asking === 'resolve') noteField.current?.focus();
+    if (asking === 'resolve' || asking === 'why') noteField.current?.focus();
     // Asked at the top of a detail scrolled down: brought into sight.
     if (asking !== null || refusal !== null) top.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking, refusal]);
@@ -855,6 +870,21 @@ function ItemAsks({
             {t('reviewResolve')}
           </Button>
           <RecordedAs name={reviewer} t={t} onChange={onName} />
+        </form>
+      )}
+      {asking === 'why' && (
+        <form
+          className="af-finding-resolve"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onWhy();
+          }}
+        >
+          <Field ref={noteField} label={t('proposalWhyField')} value={note} autoComplete="off" onChange={(event) => onNote(event.target.value)} data-testid="review-proposal-why-field" />
+          <Button onClick={onCancel}>{t('cancel')}</Button>
+          <Button type="submit" variant="primary" unavailable={checking} data-testid="review-proposal-why-save">
+            {t('proposalWhySave')}
+          </Button>
         </form>
       )}
       {asking === 'remove' && (
@@ -1088,6 +1118,13 @@ function ProposalDetail({
         {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: proposal.client ?? '', time: when(proposal.madeAt) })}
         {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}
       </p>
+      {/* Why, as whoever proposed it wrote it (AU8). */}
+      {proposal.why && (
+        <div data-testid="review-proposal-why">
+          <h4>{t('proposalWhyHeading')}</h4>
+          <blockquote className="af-proposal-quote">{proposal.why}</blockquote>
+        </div>
+      )}
       {status === 'accepted' && proposal.status.status === 'accepted' && (
         <p data-testid="review-proposal-accepted">
           {t(proposal.status.by ? 'proposalAcceptedBy' : 'proposalAcceptedAnonymous', { reviewer: proposal.status.by ?? '', time: when(proposal.status.at) })}

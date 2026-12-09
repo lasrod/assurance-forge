@@ -8,8 +8,8 @@ use af_gsn::commands::TextField;
 use af_gsn::view::view;
 use af_review::{
     Case, Content, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN,
-    PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSING, ProposalState, ProposalStatus, Refusal, Review,
-    Status,
+    PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSAL_WHY_AGENTS, PROPOSING, ProposalState,
+    ProposalStatus, Refusal, Review, Status,
 };
 use af_sccg::{Catalogue, built_in};
 use af_session::Session;
@@ -246,7 +246,16 @@ fn au5_an_agent_files_against_the_case_while_a_proposal_is_open() {
     let mut draft = Session::unbounded(doc.clone(), case.revision());
     set_statement(&mut draft, "G2", "Proposed while the user looks.");
     let proposed = review
-        .propose(doc, &draft, None, None, Some("Claude Code"), None, 3.0)
+        .propose(
+            doc,
+            &draft,
+            None,
+            None,
+            Some("Claude Code"),
+            None,
+            None,
+            3.0,
+        )
         .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     // The open proposal is not touched, and the agent's is of the case.
@@ -661,4 +670,80 @@ fn a_review_without_proposals_is_written_as_step_1_wrote_it() {
     let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
     assert!(!json.contains("proposals"), "{json}");
     assert!(!json.contains("lastProposal"), "{json}");
+}
+
+#[test]
+fn au8_a_proposal_carries_why_its_maker_gave() {
+    let (case, mut review) = reviewed();
+    let doc = case.document();
+    // An agent gives it with the proposal, and an empty one is none.
+    let mut draft = Session::unbounded(doc.clone(), case.revision());
+    set_statement(&mut draft, "G2", "Loss of braking is detected.");
+    let agents = review
+        .propose(
+            doc,
+            &draft,
+            None,
+            None,
+            Some("Claude Code"),
+            None,
+            Some("The hazard log names detection."),
+            3.0,
+        )
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        review.proposal(&agents).and_then(|p| p.why.as_deref()),
+        Some("The hazard log names detection.")
+    );
+    let blank = review
+        .propose(
+            doc,
+            &draft,
+            None,
+            None,
+            Some("Claude Code"),
+            None,
+            Some("  "),
+            3.0,
+        )
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.proposal(&blank).and_then(|p| p.why.clone()), None);
+    // An agent's is not changed in the interface.
+    assert_eq!(
+        code(review.set_why(&agents, Some("Mine now."))),
+        PROPOSAL_WHY_AGENTS
+    );
+    // A person gives theirs in the interface, and empties it.
+    let mine = propose(&mut review, &case, "Loss of braking is contained.");
+    let before = review.revision();
+    if let Err(refusal) = review.set_why(&mine, Some("F1 asks which hazard.")) {
+        panic!("{refusal:?}");
+    }
+    assert!(review.revision() > before);
+    assert_eq!(
+        review.proposal(&mine).and_then(|p| p.why.as_deref()),
+        Some("F1 asks which hazard.")
+    );
+    // While another is open, it waits (PP8); the open one takes it.
+    let open = review
+        .start(doc, None, None, 4.0)
+        .map(|proposal| proposal.id.clone())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(code(review.set_why(&mine, None)), PROPOSAL_OPEN);
+    if let Err(refusal) = review.set_why(&open, Some("Started here.")) {
+        panic!("{refusal:?}");
+    }
+    assert_eq!(review.close(doc, doc, 5.0), Ok(false));
+    if let Err(refusal) = review.set_why(&mine, Some(" ")) {
+        panic!("{refusal:?}");
+    }
+    assert_eq!(review.proposal(&mine).and_then(|p| p.why.clone()), None);
+    // A decided one keeps the why it had.
+    if let Err(refusal) = review.reject(&mine, None, Some("Not this."), 6.0) {
+        panic!("{refusal:?}");
+    }
+    assert_eq!(code(review.set_why(&mine, Some("Late."))), PROPOSAL_DECIDED);
+    assert_eq!(code(review.set_why("P99", None)), PROPOSAL_UNKNOWN);
 }

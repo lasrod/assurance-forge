@@ -40,13 +40,14 @@ afterEach(() => {
   host.remove();
 });
 
-function shown(described: string[], language: Language = 'en') {
+function shown(described: string[], language: Language = 'en', why: string | null = null) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   act(() =>
     root.render(
       <ProposalBanner
         id="P1"
         client="Claude Code"
+        why={why}
         proposing={proposing(described)}
         marked={[]}
         language={language}
@@ -70,5 +71,21 @@ describe('the banner of a proposal previewed (#945)', () => {
 
   it('says nothing when no relationship keeps one', () => {
     expect(shown([])).toBeNull();
+  });
+});
+
+describe('the banner says why the proposal is proposed (AU8)', () => {
+  const why = () => host.querySelector('[data-testid="proposal-why"]');
+  it('in one line, whole in its title', () => {
+    shown([], 'en', 'The hazard log names detection.');
+    expect(why()?.textContent).toBe('Why: The hazard log names detection.');
+    expect(why()?.getAttribute('title')).toBe('The hazard log names detection.');
+    shown([], 'ja', 'ハザードログに検出がある。');
+    expect(why()?.textContent).toBe('理由: ハザードログに検出がある。');
+  });
+
+  it('and nothing when none was given', () => {
+    shown([]);
+    expect(why()).toBeNull();
   });
 });

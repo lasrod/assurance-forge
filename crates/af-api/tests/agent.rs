@@ -848,6 +848,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     ) else {
@@ -2221,6 +2222,7 @@ fn propose(
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     )
@@ -2491,6 +2493,7 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
         reviewer: None,
         after: None,
         new_pattern: None,
+        why: None,
     };
     assert_eq!(
         refusal(&mut core, Request::Propose(asked.clone())).code,
@@ -4247,4 +4250,212 @@ fn an_agent_reads_a_lines_declaration_is_told_which_line_refuses_and_proposes_cl
         .map(|element| element.id.as_str())
         .collect();
     assert_eq!(named, ["I2", "G4", "G5", "G6"], "{change:?}");
+}
+
+/// A `propose` of `set` from `state`, filed with `why`.
+fn propose_why(core: &mut Core, set: &serde_json::Value, state: &str, why: Option<&str>) -> String {
+    let commands = set
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|command| af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default()))
+        .collect();
+    match core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands,
+            answers: None,
+            state: state.to_owned(),
+            preview: None,
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: why.map(str::to_owned),
+        }),
+        context(),
+    ) {
+        Ok(Answer::Proposed(filed)) => filed.proposal.unwrap_or_else(|| panic!("filed")),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn au8_why_is_given_with_propose_and_read_back_with_each_decision() {
+    let mut core = opened();
+    let state = state(&mut core);
+    let set = |text: &str| {
+        serde_json::json!([{
+            "command": "setText", "element": "G3", "field": "Statement",
+            "text": text, "language": "en"
+        }])
+    };
+    let p1 = propose_why(
+        &mut core,
+        &set("The brake stops the car within 40 m."),
+        &state,
+        Some("The test report gives 38 m."),
+    );
+    let p2 = propose_why(&mut core, &set("The brake stops the car."), &state, None);
+    // The interface shows it, and an agent's is not changed there.
+    let shown = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(
+        shown.proposals[0].why.as_deref(),
+        Some("The test report gives 38 m.")
+    );
+    assert_eq!(shown.proposals[1].why, None);
+    assert!(matches!(
+        core.set_proposal_why(&p1, Some("Mine.")),
+        af_api::contract::ReviewResult::Refused { ref code, .. } if code == "AF-REVIEW-043"
+    ));
+    // The user rejects one with a note.
+    assert!(matches!(
+        core.reject_proposal(&p2, Some("Bo"), Some("Say how far."), AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let Answer::Review(review) = answer(&mut core, Request::Review(ReviewRequest::default()))
+    else {
+        panic!("review");
+    };
+    let read = |id: &str| {
+        review
+            .proposals
+            .iter()
+            .find(|proposal| proposal.id == id)
+            .cloned()
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let (one, two) = (read(&p1), read(&p2));
+    assert_eq!(one.why.as_deref(), Some("The test report gives 38 m."));
+    assert_eq!((one.decided_by, one.note), (None, None));
+    assert_eq!(two.status, "rejected");
+    assert_eq!(two.why, None);
+    assert_eq!(two.decided_by.as_deref(), Some("Bo"));
+    assert_eq!(two.note.as_deref(), Some("Say how far."));
+
+    // A recovery copy keeps it as version 11, and an earlier one holding it
+    // is not read.
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 1.0) {
+        af_api::RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 11);
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(
+        again
+            .review()
+            .and_then(|review| review.proposals.into_iter().find(|p| p.id == p1))
+            .and_then(|proposal| proposal.why)
+            .as_deref(),
+        Some("The test report gives 38 m.")
+    );
+    for version in 1..11 {
+        let older = copy.replace("\"version\":11", &format!("\"version\":{version}"));
+        assert_ne!(older, copy, "setup");
+        assert!(
+            matches!(
+                opened().read_recovery(older.as_bytes()),
+                af_api::FoundRecovery::Unreadable { .. }
+            ),
+            "version {version}"
+        );
+    }
+}
+
+#[test]
+fn au8_a_person_gives_their_own_proposal_its_why() {
+    let mut core = opened();
+    assert!(!matches!(
+        core.start_proposal(None, Some("Ana"), AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            af_api::contract::TextField::Statement,
+            "The brake stops the car within 40 m."
+        ),
+        EditResult::Applied { .. }
+    ));
+    // While it is previewed, and after, until it is decided.
+    assert!(matches!(
+        core.set_proposal_why("P1", Some("F2 asks how far.")),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let why = |core: &Core| {
+        core.review()
+            .and_then(|review| review.proposals.into_iter().next())
+            .and_then(|proposal| proposal.why)
+    };
+    assert_eq!(why(&core).as_deref(), Some("F2 asks how far."));
+    assert!(!matches!(
+        core.close_proposal(AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(matches!(
+        core.set_proposal_why("P1", Some("")),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(why(&core), None);
+}
+
+#[test]
+fn au8_the_interface_fixture_holds_an_agents_why_and_a_persons_proposal() {
+    // ui/e2e/fixtures/why.review.json: P1 an agent's with why, P2 a
+    // person's with none, which the person gives one in the Review tab.
+    let mut core = opened();
+    let state = state(&mut core);
+    let set = |text: &str| {
+        serde_json::json!([{
+            "command": "setText", "element": "G3", "field": "Statement",
+            "text": text, "language": "en"
+        }])
+    };
+    let p1 = propose_why(
+        &mut core,
+        &set("The brake stops the car within 40 m."),
+        &state,
+        Some(
+            "The brake test report measures 38 m at 100 km/h; the claim said only that the brake is adequate.",
+        ),
+    );
+    assert_eq!(p1, "P1");
+    assert!(!matches!(
+        core.start_proposal(None, Some("Ana"), AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(matches!(
+        core.set_text(
+            "G3",
+            af_api::contract::TextField::Statement,
+            "The brake stops the car in time."
+        ),
+        EditResult::Applied { .. }
+    ));
+    assert!(!matches!(
+        core.close_proposal(AT),
+        EditResult::Refused { .. }
+    ));
+    let json = match core.write_review("prechecks.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    let path = format!(
+        "{}/../../ui/e2e/fixtures/why.review.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("AF_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap_or_else(|error| panic!("{path}: {error}"));
+    }
+    let held = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+    assert_eq!(
+        held.replace("\r\n", "\n"),
+        json,
+        "the fixture is the report"
+    );
 }

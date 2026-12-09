@@ -3354,6 +3354,9 @@ pub struct ReviewProposal {
     /// opened as a new pattern (`Core::open_proposed_pattern`). Null for a
     /// proposal of changes.
     pub pattern: Option<ProposedPattern>,
+    /// Why it is proposed, as whoever proposed it wrote it (AU8): an
+    /// agent with `propose`, a person with `Core::set_proposal_why`.
+    pub why: Option<String>,
 }
 
 /// A new pattern proposed, as its file says of itself (TP18 b).

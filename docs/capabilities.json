@@ -1109,6 +1109,21 @@
       ]
     },
     {
+      "id": "AF-AI-110",
+      "title": "Why a proposal is proposed",
+      "description": "A proposal carries why it is proposed, written by whoever proposed it: an agent with the proposal, a person from the Review tab. The banner and the proposal's detail show it, the review report, the recovery copy and the Markdown export keep it, and an agent reads each proposal's why, with who decided it and a rejection's note.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/agent.rs::au8_why_is_given_with_propose_and_read_back_with_each_decision",
+        "crates/af-review/tests/reports.rs::au8_why_is_written_as_version_8_and_refused_before_it",
+        "ui/e2e/why.spec.ts::a person says why of their own proposal, and clears it"
+      ],
+      "docs": [
+        "docs/roadmap/agent-authoring.md"
+      ]
+    },
+    {
       "id": "AF-AI-106",
       "title": "Agents in the web application",
       "description": "The user's agent reaches the case open in the web application, as it reaches the desktop application: the page shows a pairing code the user gives the agent, and only af-mcp on the user's computer holding that code is let in.",
