@@ -5,9 +5,16 @@
 //! Plex Mono, with the two sans faces after it for what it lacks (DATUM
 //! decision 0027). Each character comes from the first face of its stack that
 //! has it, as in the browser, and a line is shaped as runs of one face each,
-//! so kerning applies within a run and never across a change of face. Kana is shaped without kerning, which is what browsers drew in the
-//! canvas spike; the browser build's text-width check (goal G7) confirms it
-//! against these faces.
+//! so kerning applies within a run and never across a change of face.
+//!
+//! Browsers kern Japanese three ways (#1015): Chromium within a character
+//! and the punctuation after it, WebKit within a run of one script, and
+//! Firefox not at all. No measure matches all three, so the Japanese faces
+//! are measured on the safe side: a pair that the face kerns apart counts and
+//! one it kerns together does not. A browser then draws Japanese text no
+//! wider than it is measured, and up to a few pixels narrower. Latin text is
+//! kerned as every browser kerns it. The browser build's text-width check
+//! (goal G7) holds both against these faces.
 
 use harfrust::{Buffer, Feature, GlyphId, ShapeOptions, ShaperFont, Tag};
 use std::collections::{BTreeMap, BTreeSet};
@@ -291,18 +298,12 @@ impl<'a> Shaper<'a> {
     }
 
     /// `text` as runs of one face each, as it is measured, each given to
-    /// `each` with its face and whether it is kana, which is shaped without
-    /// kerning.
-    fn each_run<'t>(
-        &self,
-        text: &'t str,
-        font: Font,
-        mut each: impl FnMut(&'t str, (usize, bool)),
-    ) {
+    /// `each` with its face.
+    fn each_run<'t>(&self, text: &'t str, font: Font, mut each: impl FnMut(&'t str, usize)) {
         let mut start = 0;
-        let mut current: Option<(usize, bool)> = None;
+        let mut current: Option<usize> = None;
         for (index, c) in text.char_indices() {
-            let key = (self.face_for(c, font), is_kana(c));
+            let key = self.face_for(c, font);
             match current {
                 Some(run) if run == key => {}
                 Some(run) => {
@@ -318,13 +319,36 @@ impl<'a> Shaper<'a> {
         }
     }
 
-    /// `run` shaped in its face, in the face's units.
-    fn shape(&self, run: &str, (face, kana): (usize, bool)) -> Buffer {
+    /// `run` shaped in its face, in the face's units. In a Japanese face each
+    /// glyph's advance is the larger of its advance kerned and not, so only
+    /// kerning that sets glyphs apart counts (#1015).
+    fn shape(&self, run: &str, face: usize) -> Buffer {
+        let mut buffer = self.shape_with(run, face, true);
+        if face == JAPANESE_REGULAR || face == JAPANESE_SEMIBOLD {
+            let plain = self.shape_with(run, face, false);
+            // Kerning moves glyphs and changes none, so the two line up; were
+            // they not to, the run is measured unkerned.
+            if plain.glyph_infos().len() != buffer.glyph_infos().len() {
+                return plain;
+            }
+            for (kerned, plain) in buffer
+                .glyph_positions_mut()
+                .iter_mut()
+                .zip(plain.glyph_positions())
+            {
+                kerned.x_advance = kerned.x_advance.max(plain.x_advance);
+            }
+        }
+        buffer
+    }
+
+    /// `run` shaped in `face`, with the face's kerning or without it.
+    fn shape_with(&self, run: &str, face: usize, kerned: bool) -> Buffer {
         let mut buffer = Buffer::new();
         buffer.push_str(run);
         buffer.guess_segment_properties();
         let no_kern = [Feature::new(Tag::new(b"kern"), 0, ..)];
-        let features: &[Feature] = if kana { &no_kern } else { &[] };
+        let features: &[Feature] = if kerned { &[] } else { &no_kern };
         let options = ShapeOptions::new().features(features);
         // Shaping refuses only a buffer shaped already or without a
         // direction, and this one is neither. Were it refused, a test fails
@@ -337,14 +361,14 @@ impl<'a> Shaper<'a> {
         buffer
     }
 
-    fn run_width(&self, run: &str, key: (usize, bool), size: f32) -> f32 {
-        let shaped = self.shape(run, key);
+    fn run_width(&self, run: &str, face: usize, size: f32) -> f32 {
+        let shaped = self.shape(run, face);
         let advance: i64 = shaped
             .glyph_positions()
             .iter()
             .map(|position| i64::from(position.x_advance))
             .sum();
-        let units = f32::from(self.faces[key.0].units_per_em()).max(1.0);
+        let units = f32::from(self.faces[face].units_per_em()).max(1.0);
         advance as f32 * size / units
     }
 
@@ -354,15 +378,15 @@ impl<'a> Shaper<'a> {
         let mut runs = Vec::new();
         self.each_run(text, font, |run, key| runs.push((run, key)));
         for (run, key) in runs {
-            let face = &self.faces[key.0];
-            let used = &mut using.faces[key.0];
+            let face = &self.faces[key];
+            let used = &mut using.faces[key];
             let shaped = self.shape(run, key);
             let infos = shaped.glyph_infos();
             let positions = shaped.glyph_positions();
             // The run's characters by their byte offset, which a glyph's
             // cluster names.
             let chars: Vec<(usize, char)> = run.char_indices().collect();
-            let mapped = |c: char| self.glyph(key.0, c);
+            let mapped = |c: char| self.glyph(key, c);
             for &(_, c) in &chars {
                 match mapped(c) {
                     Some(glyph) => {
@@ -611,14 +635,9 @@ fn break_points(text: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Hiragana, katakana and their extensions, which are shaped without kerning.
-fn is_kana(c: char) -> bool {
-    matches!(c, '\u{3040}'..='\u{309F}' | '\u{30A0}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{FF65}'..='\u{FF9F}')
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{FaceName, Font, FontError, Fonts, Shaper};
+    use super::{FaceName, Font, FontError, Fonts, Shaper, TextUse};
 
     fn fonts() -> Fonts {
         let read = |name: &str| {
@@ -695,6 +714,26 @@ mod tests {
             Some(FontError {
                 face: FaceName::MonoRegular
             })
+        );
+    }
+
+    #[test]
+    fn a_japanese_face_records_only_kerning_that_sets_glyphs_apart() {
+        // An export's subset carries the kerning the layout measured with, so
+        // a browser drawing the export kerns Japanese no tighter than the
+        // layout (#1015): い then い by +15, す then 。 by nothing.
+        let fonts = fonts();
+        let shaper = Shaper::new(&fonts);
+        let mut using = TextUse::default();
+        shaper.text_use("いい。す。", Font::Regular, &mut using);
+        let face = using.face(FaceName::JapaneseRegular);
+        let glyph = |c: char| face.glyphs[&c];
+        assert_eq!(face.kerning[&(glyph('い'), glyph('い'))], 15);
+        assert_eq!(face.kerning[&(glyph('す'), glyph('。'))], 0);
+        assert!(
+            face.kerning.values().all(|value| *value >= 0),
+            "{:?}",
+            face.kerning
         );
     }
 
