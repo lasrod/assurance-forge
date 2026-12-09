@@ -81,6 +81,7 @@ type OnThePage =
   | 'pickPatternFile'
   | 'readLinkedFile'
   | 'saveReviewMarkdown'
+  | 'saveFindings'
   | 'exportSvg'
   | 'exportPage'
   | 'save'

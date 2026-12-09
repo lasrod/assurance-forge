@@ -259,7 +259,15 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       open again, which counts among those open (G1's question). A person
       gives a kind of doubt in the finding dialog, which cites SU.1 where
       nothing else is chosen.
-- [ ] **G4.** Export Findings…, Markdown and CSV, of what the list shows.
+- [x] **G4.** Export Findings…, Markdown and CSV, of what the list shows.
+      Built on 10 December 2026 (the `ui/` row of ARCHITECTURE): the
+      Review tab's Export menu writes the findings listed, in the list's
+      order and groups, with what it shows; an amended finding with its
+      earlier text, a withdrawn one only while the list shows what is done;
+      a CSV cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage
+      return written after a `'`, and a byte order mark first, so a
+      spreadsheet reads it as UTF-8. Export Review as Markdown… says a
+      challenge's kind of doubt and how it ended too.
 - [ ] **G5.** `build_case` (CR12), with the authoring plan's G6.
 - [ ] **G6.** The trial (CR13), written up here, and the setting's default
       confirmed or changed by what it shows.

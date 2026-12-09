@@ -7,10 +7,19 @@ const SACM_EXTENSIONS = ['.sacm.xmi', '.sacm.xml', '.xmi', '.sacm', '.xml'];
 
 /** `brake.sacm` and `brake.sacm.xmi` give `brake.review.json` for `json`. */
 export function reviewName(caseName: string, extension: 'json' | 'md'): string {
+  return `${stem(caseName)}.review.${extension}`;
+}
+
+/** The findings exported (CR9 of the challenge round): `brake.sacm.xmi` gives `brake.findings.csv` for `csv`. */
+export function findingsName(caseName: string, extension: 'md' | 'csv'): string {
+  return `${stem(caseName)}.findings.${extension}`;
+}
+
+/** The case's file name without its SACM extension. */
+function stem(caseName: string): string {
   // The first extension it ends with; a name that is only the extension is kept whole.
   const lower = caseName.toLowerCase();
   const suffix = SACM_EXTENSIONS.find((each) => lower.endsWith(each));
   const stripped = suffix ? caseName.slice(0, -suffix.length) : caseName;
-  const stem = stripped === '' ? caseName : stripped;
-  return `${stem}.review.${extension}`;
+  return stripped === '' ? caseName : stripped;
 }

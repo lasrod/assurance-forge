@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import type { ReviewFinding } from './core/Core';
+import { translate, type MessageKey } from './i18n/messages';
+import { csvCell, findingsCsv, findingsMarkdown, markdownText, type FindingsInput } from './findingsExport';
+import { findingsName } from './reviewFile';
+
+const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
+  ({
+    id,
+    node: { id: node, identifier: node, kind: 'goal' },
+    guidelines: ['SU.1'],
+    pass: null,
+    problem: 'The claim may not hold in rain.',
+    repair: 'Show the test in rain.',
+    reviewer: null,
+    client: null,
+    filedAt: Date.UTC(2026, 11, 10, 9, 30),
+    editedAt: null,
+    sccgVersion: '0.11.0',
+    filedAgainst: { role: 'claim', identifier: node, statement: [{ lang: null, text: 'Was the statement.' }] },
+    profile: 'claim_review',
+    status: { status: 'open' },
+    state: { state: 'current' },
+    amended: [],
+    stillApplies: null,
+    ...more,
+  }) as ReviewFinding;
+
+const input = (findings: ReviewFinding[], language: 'en' | 'ja' = 'en'): FindingsInput => ({
+  caseName: 'brake.sacm',
+  findings,
+  shown: ['Listed: Challenges 2', 'By element'],
+  nodeText: (id) => (id === 'G1' ? 'The brake is safe.' : null),
+  guidelineTitle: (id) => (id === 'SU.1' ? 'Identify and address plausible challenges' : null),
+  identifierOf: (id) => (id === 'cg_1' ? 'CG1' : id),
+  time: (at) => new Date(at).toISOString(),
+  t: (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values),
+});
+
+const resolved = (outcome: 'fixed' | 'refuted' | 'recorded', more = {}) =>
+  ({ status: { status: 'resolved', at: 2, by: 'Ada', note: null, outcome, ...more } }) as Partial<ReviewFinding>;
+
+/** The CSV's rows, each its cells, as a spreadsheet reads RFC 4180. */
+function parsed(csv: string): string[][] {
+  expect(csv.startsWith('\uFEFF')).toBe(true);
+  const rows: string[][] = [[]];
+  let cell = '';
+  let quoted = false;
+  for (let index = 1; index < csv.length; index += 1) {
+    const char = csv[index];
+    if (quoted) {
+      if (char === '"' && csv[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else if (char === '"') quoted = false;
+      else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') {
+      rows[rows.length - 1].push(cell);
+      cell = '';
+    } else if (char === '\r' && csv[index + 1] === '\n') {
+      rows[rows.length - 1].push(cell);
+      cell = '';
+      rows.push([]);
+      index += 1;
+    } else cell += char;
+  }
+  rows.pop();
+  return rows;
+}
+
+describe('a CSV cell (OWASP, CSV injection)', () => {
+  it('writes a cell a spreadsheet would run as a formula as text', () => {
+    for (const formula of ['=HYPERLINK("http://x","y")', '+1+1', '-2+3', '@SUM(A1)', '\tx', '\rx']) {
+      expect(csvCell(formula).replace(/^"/, '').startsWith("'")).toBe(true);
+    }
+    expect(csvCell('=1+1')).toBe("'=1+1");
+    // The rest are kept as written.
+    expect(csvCell('G1 fails in rain')).toBe('G1 fails in rain');
+    expect(csvCell('a = b')).toBe('a = b');
+  });
+
+  it('quotes a comma, a quote or a line break, its quotes doubled', () => {
+    expect(csvCell('a, b')).toBe('"a, b"');
+    expect(csvCell('say "no"')).toBe('"say ""no"""');
+    expect(csvCell('one\ntwo')).toBe('"one\ntwo"');
+    expect(csvCell('=A1,"x"')).toBe('"\'=A1,""x"""');
+  });
+});
+
+describe('Markdown text from a reviewer', () => {
+  it('starts no Markdown of its own, and stays on its line and in its cell', () => {
+    expect(markdownText('**bold** | `code` <b>x</b> [link](http://x) # h')).toBe('\\*\\*bold\\*\\* \\| \\`code\\` \\<b\\>x\\</b\\> \\[link\\](http://x) \\# h');
+    expect(markdownText('one\r\ntwo\nthree')).toBe('one two three');
+    expect(markdownText('![image](x) & ~strike~')).toBe('\\!\\[image\\](x) \\& \\~strike\\~');
+  });
+});
+
+describe('Export Findings… (CR9)', () => {
+  const findings = [
+    finding('F1', 'G1', { doubt: 'rebutting', client: 'Claude Code' }),
+    finding('F2', 'G2', { doubt: 'undermining', reviewer: 'Ada', ...resolved('refuted', { note: 'Covered by T7.' }) }),
+    finding('F3', 'G3', { doubt: 'undercutting', ...resolved('recorded', { counterGoal: 'cg_1' }) }),
+    finding('F4', 'G1', { doubt: 'rebutting', ...resolved('recorded', { counterGoal: 'cg_9' }), recordedGone: true }),
+    finding('F5', 'G1', { guidelines: ['CL.1'], doubt: undefined, problem: '=cmd|"/c calc"!A1', repair: null }),
+  ];
+
+  it('writes a CSV of the columns asked for, a row each in the order given', () => {
+    const rows = parsed(findingsCsv(input(findings)));
+    expect(rows[0]).toEqual(['ID', 'Element', 'Statement', 'Kind of doubt', 'Guidelines', 'Problem', 'What would settle it', 'Outcome', 'Note', 'Filed by', 'Filed']);
+    expect(rows.slice(1).map((row) => row[0])).toEqual(['F1', 'F2', 'F3', 'F4', 'F5']);
+    expect(rows[1]).toEqual(['F1', 'G1', 'The brake is safe.', 'rebutting', 'SU.1', 'The claim may not hold in rain.', 'Show the test in rain.', 'open', '', 'the agent Claude Code', '2026-12-10T09:30:00.000Z']);
+    expect(rows[2].slice(7, 10)).toEqual(['refuted', 'Covered by T7.', 'Ada']);
+    expect(rows[3][7]).toBe('recorded as CG1');
+    expect(rows[4][7]).toBe('open again');
+    // An agent's text a spreadsheet would run is written as text.
+    expect(rows[5][5]).toBe('\'=cmd|"/c calc"!A1');
+    expect(rows[5][3]).toBe('');
+    // Lines end CRLF.
+    expect(findingsCsv(input(findings)).split('\r\n')).toHaveLength(7);
+  });
+
+  it('writes Markdown: what is shown, a table, then each finding in full', () => {
+    const md = findingsMarkdown(input(findings));
+    const lines = md.split('\n');
+    expect(lines[0]).toBe('# Findings: brake.sacm');
+    expect(lines[2]).toBe('Listed: Challenges 2 · By element');
+    expect(lines[4]).toBe('| ID | Element | Statement | Kind of doubt | Guidelines | Problem | What would settle it | Outcome | Note | Filed by | Filed |');
+    expect(lines[6]).toContain('| F1 | G1 | The brake is safe. | rebutting | SU.1 |');
+    // A pipe in the problem stays in its cell.
+    expect(lines.find((line) => line.startsWith('| F5 '))).toContain('=cmd\\|"/c calc"\\!A1');
+    expect(md).toContain('## F2 · G2');
+    expect(md).toContain('- **Note**: Covered by T7.');
+    expect(md).toContain('  - SU.1 Identify and address plausible challenges');
+  });
+
+  it('keeps an amended finding’s earlier text, and says withdrawn (#1005)', () => {
+    const amended = finding('F1', 'G1', {
+      client: 'Claude Code',
+      amended: [{ at: Date.UTC(2026, 11, 10, 9, 0), client: 'Claude Code', guidelines: ['SU.1'], problem: 'Cites G17.', repair: null }],
+    });
+    const withdrawn = finding('F2', 'G1', { client: 'Claude Code', status: { status: 'withdrawn', at: 3 } });
+    const rows = parsed(findingsCsv(input([amended, withdrawn])));
+    expect(rows[1][7]).toBe('open, amended');
+    expect(rows[1][8]).toBe('Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z: Cites G17.');
+    expect(rows[2][7]).toBe('withdrawn');
+    expect(findingsMarkdown(input([amended]))).toContain('- **Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z**: Cites G17.');
+  });
+
+  it('names the element filed against once it is gone', () => {
+    const gone = finding('F1', 'G9', { state: { state: 'orphaned' }, filedAgainst: { role: 'claim', identifier: 'G9', statement: [{ lang: null, text: 'Gone.' }] } });
+    const rows = parsed(findingsCsv(input([gone])));
+    expect(rows[1].slice(1, 3)).toEqual(['G9', 'Gone.']);
+    expect(rows[1][7]).toBe('open, element removed');
+  });
+
+  it('in Japanese, and named for the case', () => {
+    const rows = parsed(findingsCsv(input([findings[1]], 'ja')));
+    expect(rows[0][3]).toBe('疑いの種類');
+    expect(rows[1][3]).toBe('掘り崩し');
+    expect(findingsMarkdown(input([findings[0]], 'ja')).split('\n')[0]).toBe('# 指摘: brake.sacm');
+    expect(findingsName('brake.sacm.xmi', 'csv')).toBe('brake.findings.csv');
+    expect(findingsName('brake.sacm', 'md')).toBe('brake.findings.md');
+  });
+});

@@ -232,6 +232,7 @@ type Said =
   | { kind: 'saveRefused'; code: string; document?: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
+  | { kind: 'findingsExported'; name: string; downloaded: boolean }
   | { kind: 'reviewSaveRefused'; code: string }
   /** The diagram exported as SVG (X1 of the diagram export plan), as the interactive page (X3) or as the website kit (X5), `as` says: the file's name. */
   | { kind: 'svgExported'; name: string; downloaded: boolean; as: 'picture' | 'page' | 'kit' }
@@ -2281,6 +2282,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [fileName],
   );
+  /** Export Findings… (CR9 of the challenge round): `text`, made of what the Review tab lists, saved or downloaded. */
+  const saveFindings = useCallback(
+    async (text: string, format: 'md' | 'csv'): Promise<void> => {
+      const on = coreRef.current;
+      if (!on || fileName === null) return;
+      let result: SaveResult;
+      try {
+        result = await on.saveFindings(fileName, text, format);
+      } catch {
+        result = { result: 'refused', code: 'AF-SAVE-007' };
+      }
+      if (result.result === 'cancelled') return;
+      if (result.result === 'refused') setState({ kind: 'reviewSaveRefused', code: result.code });
+      else setState({ kind: 'findingsExported', name: result.name, downloaded: on.saveReviewAs === null });
+    },
+    [fileName],
+  );
   /** An export the core makes, saved or downloaded by `make`, said in the status bar as what it is (`as`). */
   const exported = useCallback(
     async (make: (on: Core, file: string) => Promise<SaveResult>, as: 'picture' | 'page' | 'kit' = 'picture'): Promise<void> => {
@@ -2730,6 +2748,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     save,
     saveReview,
     saveReviewMarkdown,
+    saveFindings,
     exportSvg,
     exportPage,
     openReview,

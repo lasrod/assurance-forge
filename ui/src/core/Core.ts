@@ -894,6 +894,12 @@ export interface Core {
   /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made, as `<case>.review.md`. */
   saveReviewMarkdown(caseName: string, text: string): Promise<SaveResult>;
   /**
+   * Export Findings… (CR9 of the challenge round): `text`, which the page
+   * made of what the Review tab lists, as `<case>.findings.md` or `.csv`,
+   * saved where the user chooses in the desktop and downloaded in the browser.
+   */
+  saveFindings(caseName: string, text: string, format: 'md' | 'csv'): Promise<SaveResult>;
+  /**
    * File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
    * file the core makes for `request`, saved where the user chooses in the
    * desktop and downloaded in the browser. `saved` names it; nothing of the

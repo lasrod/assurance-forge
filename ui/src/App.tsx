@@ -37,6 +37,7 @@ import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, l
 import { RecoveryDialog } from './RecoveryDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
+import { findingsCsv, findingsMarkdown } from './findingsExport';
 import { reviewName } from './reviewFile';
 import { AcceptProposalDialog, ProposalBanner, RejectProposalDialog } from './ProposalBanner';
 import { undoable } from './statusUndo';
@@ -560,6 +561,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
           ? t(state.downloaded ? 'reviewExportDownloaded' : 'reviewExported', { name: state.name })
           : t(state.downloaded ? 'reviewDownloaded' : 'reviewSaved', { name: state.name }),
       };
+    case 'findingsExported':
+      return { text: t(state.downloaded ? 'reviewExportDownloaded' : 'findingsExported', { name: state.name }) };
     case 'reviewSaveRefused':
       return { text: t('reviewNotSaved', { reason: reportReason(state.code, [], t) }), tone: 'error' };
     case 'svgExported':
@@ -3481,7 +3484,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
-  const { saveReview: saveReviewWith, openReview: openReviewWith, saveReviewMarkdown } = doc;
+  const { saveReview: saveReviewWith, openReview: openReviewWith, saveReviewMarkdown, saveFindings } = doc;
   const [replacing, setReplacing] = useState<(() => void) | null>(null);
   const openReview = useCallback(() => {
     const go = () => {
@@ -3529,6 +3532,27 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     });
     void saveReviewMarkdown(text);
   };
+  // Export Findings… (CR9 of the challenge round): what the Review tab lists, made as it is asked for.
+  reviewActions.exportFindings =
+    fileName === null
+      ? undefined
+      : (findings, shown, format) => {
+          const catalogue = guidelines && guidelines !== 'unavailable' ? guidelines : null;
+          const input = {
+            caseName: fileName,
+            findings,
+            shown,
+            nodeText: (id: string) => {
+              const row = outline.find((each) => each.id === id && !each.reference);
+              return row ? saidBeside(row.identifier, row.name, row.statement) || null : null;
+            },
+            guidelineTitle: (id: string) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
+            identifierOf: (id: string) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
+            time: (at: number) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
+            t,
+          };
+          void saveFindings(format === 'md' ? findingsMarkdown(input) : findingsCsv(input), format);
+        };
 
   // File ▸ Export ▸ Diagram as SVG… (X1): the dialog, then the core's file
   // with the words it holds in the interface's language. The dialog opens

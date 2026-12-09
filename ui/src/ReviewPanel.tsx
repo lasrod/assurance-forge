@@ -105,6 +105,11 @@ export interface ReviewActions {
    */
   propose: ((finding: ReviewFinding | null) => void) | null;
   proposals: ProposalActions;
+  /**
+   * Export Findings… (CR9 of the challenge round): the findings the list
+   * shows, in its order, with what it shows in words, as Markdown or CSV.
+   */
+  exportFindings?: (findings: readonly ReviewFinding[], shown: readonly string[], format: 'md' | 'csv') => void;
 }
 
 /** What the tab is told of the case and the catalogue, to say things in words. */
@@ -563,6 +568,24 @@ export function ReviewPanel({
   // With Show done, the Challenges filter groups its rows by how each ended (CR10).
   const groups = filter === 'challenges' && showDone ? challengeGroups(rows) : null;
   const value = items.some((item) => item.value === chosen) ? chosen : null;
+  // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
+  const listedFindings: ReviewFinding[] =
+    filter === 'checked' ? [] : (groups ? groups.flatMap((group) => group.rows) : rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
+  const filterLabels: Record<ReviewFilter, string> = {
+    all: t('reviewFilterAll', { count: counts.all }),
+    proposals: t('reviewFilterProposals', { count: counts.proposals }),
+    findings: t('reviewFilterFindings', { count: counts.findings }),
+    challenges: t('reviewFilterChallenges', { count: counts.challenges }),
+    agents: t('reviewFilterAgents', { count: counts.agents }),
+    checked: t('reviewFilterChecked', { checked: checkedCount, elements: covered.elements }),
+  };
+  const orderLabels: Record<ReviewOrder, MessageKey> = { node: 'reviewByNode', guideline: 'reviewByGuideline', doubt: 'reviewByDoubt' };
+  const listedWords = [
+    t('findingsShownFilter', { filter: filterLabels[filter] }),
+    t(orderLabels[order]),
+    ...(showDone ? [t('findingsShownDone')] : []),
+    ...(only !== null ? [t('findingsShownOnly', { element: words.nodeName?.(only) ?? only })] : []),
+  ];
   const empty = findings.length === 0 && proposals.length === 0 && (review?.marks.length ?? 0) === 0;
 
   // Checked against the case as it is, and previewed when it still applies (RT4).
@@ -785,6 +808,29 @@ export function ReviewPanel({
               <MenuItem id="doubt">{t('reviewByDoubt')}</MenuItem>
             </MenuSection>
           </Menu>
+          {actions.exportFindings && (
+            // What the list shows, as it shows it (CR9); a list of checked elements or of proposals has no finding to write.
+            <Menu
+              label={t('findingsExport')}
+              trigger={
+                <Button variant="ghost" icon={<ChevronDown />} data-testid="review-export">
+                  {t('findingsExport')}
+                </Button>
+              }
+            >
+              {(['md', 'csv'] as const).map((format) => (
+                <MenuItem
+                  key={format}
+                  id={`export-${format}`}
+                  unavailable={listedFindings.length === 0}
+                  reason={listedFindings.length === 0 ? t('findingsExportNone') : undefined}
+                  onAction={() => listedFindings.length > 0 && actions.exportFindings?.(listedFindings, listedWords, format)}
+                >
+                  {t(format === 'md' ? 'findingsExportMarkdown' : 'findingsExportCsv')}
+                </MenuItem>
+              ))}
+            </Menu>
+          )}
           <Button data-testid="review-propose-new" unavailable={paused} reason={pausedReason} onClick={() => actions.propose?.(null)}>
             {t('proposalNew')}
           </Button>

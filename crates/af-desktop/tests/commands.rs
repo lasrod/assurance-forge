@@ -156,6 +156,16 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "text",
         "the Markdown written, where the save dialog chooses",
     ),
+    (
+        "save_findings",
+        "text",
+        "the findings written, where the save dialog chooses",
+    ),
+    (
+        "save_findings",
+        "format",
+        "`md` or `csv`, the file's kind; any other is refused before the dialog",
+    ),
 ];
 
 /// Words in a parameter's or a field's name that say it is a place on disk.
@@ -673,5 +683,23 @@ fn no_command_takes_a_path_from_the_page() {
         refused.is_empty(),
         "a command may take a path from the page (TM2, owasp.md V5):\n{}",
         refused.join("\n")
+    );
+}
+
+/// CR9 of the challenge round: the findings exported are named for the
+/// case, beside it, as the page names them.
+#[test]
+fn findings_are_named_for_the_case() {
+    assert_eq!(
+        af_desktop::findings_name("brake.sacm.xmi", "csv"),
+        "brake.findings.csv"
+    );
+    assert_eq!(
+        af_desktop::findings_name("brake.sacm", "md"),
+        "brake.findings.md"
+    );
+    assert_eq!(
+        af_desktop::findings_name(".sacm", "md"),
+        ".sacm.findings.md"
     );
 }
