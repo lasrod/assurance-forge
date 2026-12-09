@@ -112,7 +112,7 @@ import { report, reportReads } from './testHook';
 import { useFreshness } from './checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered, PATTERN_TOPICS } from './patternEditor';
 import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses, type DocumentState, type EditShown } from './useDocument';
-import { FindingDialog, reviewRefusal, type Filing } from './FindingDialog';
+import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
@@ -334,6 +334,14 @@ function messageKey(state: DocumentState): number {
   }
   return key;
 }
+
+/**
+ * The messages a popup at a control says as well (UT3): the status line
+ * shows them, with Undo, and leaves saying them to the popup, so a screen
+ * reader hears each once (#990). Kept for the message, so the popup closing
+ * does not make the status line say it after all.
+ */
+const saidAtControl = new WeakSet<DocumentState>();
 
 function message(state: DocumentState, t: T, language: Language): { text: string; tone?: 'error' } {
   switch (state.kind) {
@@ -976,14 +984,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
     doc.say({ kind: 'markTaken', node: name, pass: passName(of, taken.pass) });
   };
-  const fileFinding = async (ids: string[], problem: string, repair: string): Promise<string | null> => {
+  const fileFinding = async (ids: string[], problem: string, repair: string): Promise<FindingRefusal | null> => {
     if (!filing) return null;
     const fix = repair.trim() === '' ? null : repair;
     const editing = filing.edit;
     const result = await doc.changeReview((on) =>
       editing ? on.editFinding(editing, ids, problem, fix, Date.now()) : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
     );
-    if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+    if (result.result === 'refused') return { code: result.code, text: reviewRefusal(result.code, result.arguments, t) };
     sayUnmarked(result, filing.profile);
     setFiling(null);
     return null;
@@ -1710,9 +1718,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   const { defeatChoice, setDefeated: setDefeatedWith, clearDeclaration: clearDeclarationWith } = doc;
-  /** The undeveloped mark of a Goal set or cleared; the view keeps the Goal in place. */
+  // The revision of the last mark Element Properties says at its control as
+  // well as in the status line (UT3), set with the status line's message.
+  const [propertiesSaid, setPropertiesSaid] = useState<number | null>(null);
+  /**
+   * The undeveloped mark of a Goal set or cleared; the view keeps the Goal
+   * in place. `atControl`: a popup at the control says what it replaced.
+   */
   const setUndeveloped = useCallback(
-    async (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract = false): Promise<MarkOutcome> => {
+    async (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract = false, atControl = false): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setUndevelopedWith(
         id,
@@ -1722,6 +1736,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         followEdit,
         (at) => {
           made = at;
+          if (atControl) setPropertiesSaid(at);
         },
         wasContract,
       );
@@ -1735,12 +1750,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       setUninstantiatedWith(id, uninstantiated, revision, identifier, about, followEdit),
     [setUninstantiatedWith, followEdit],
   );
-  /** The to-be-supported-by-contract mark of a Goal set or cleared (W70, MX18); the view keeps the Goal in place. */
+  /** The to-be-supported-by-contract mark of a Goal set or cleared (W70, MX18); the view keeps the Goal in place. `atControl`, as `setUndeveloped`'s. */
   const setSupportedByContract = useCallback(
-    async (id: string, supportedByContract: boolean, revision: number, identifier: string, wasUndeveloped: boolean): Promise<MarkOutcome> => {
+    async (id: string, supportedByContract: boolean, revision: number, identifier: string, wasUndeveloped: boolean, atControl = false): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setSupportedByContractWith(id, supportedByContract, revision, identifier, wasUndeveloped, followEdit, (at) => {
         made = at;
+        if (atControl) setPropertiesSaid(at);
       });
       return { outcome, revision: made };
     },
@@ -1749,13 +1765,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   /**
    * The public mark of a node set or cleared (W67, MX16); the view keeps the
    * node in place. `module`, the module it narrows or shares again; `cited`,
-   * the away elements a narrowing reports, named.
+   * the away elements a narrowing reports, named; `atControl`, a popup at
+   * the control says what it changed.
    */
   const setPublic = useCallback(
-    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string): Promise<MarkOutcome> => {
+    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
         made = at;
+        if (atControl) setPropertiesSaid(at);
       });
       return { outcome, revision: made };
     },
@@ -3595,6 +3613,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     ? ((canvasSaid.node !== null ? drawnAt(canvasSaid.node) : null) ?? (canvasSaid.package === (diagram?.package ?? null) ? canvasSaid.at : null))
     : null;
   const canvasSaidShown = canvasSaid !== null && statusUndo === canvasSaid.made && canvasSaidAnchor !== null;
+  // One voice per event (#990): a message a popup says is not said again by
+  // the status line, from the frame both show it in.
+  if (canvasSaidShown || (state.made !== undefined && state.made === propertiesSaid)) saidAtControl.add(state);
+  const statusQuiet = saidAtControl.has(state);
   const openingShown = useOpeningShown(doc.opening);
   // What a screen reader is told of an open: "Opening safety-case.sacm…"
   // once it is shown, and how it ended, once it has (P7).
@@ -4798,11 +4820,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           {(openingShown.progress && doc.opening) || !status.text ? null : status.tone ? (
             // An error says so by its sign as well as its words; a message
             // that is only news is plain text, unlike the standing states.
-            <Status tone={status.tone} data-testid="status">
+            <Status tone={status.tone} aria-hidden={statusQuiet || undefined} data-testid="status">
               {status.text}
             </Status>
           ) : (
-            <span data-testid="status">{status.text}</span>
+            // Shown, and said by the popup alone where one says it (#990).
+            <span aria-hidden={statusQuiet || undefined} data-testid="status">
+              {status.text}
+            </span>
           )}
         </StatusBarMessage>
         {/* The open's start and its end, said politely (P7). */}

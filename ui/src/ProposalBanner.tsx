@@ -18,7 +18,8 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * changes it makes (a button that shows them in the Review tab) and what it
  * removes; steps through the nodes it marks; and offers Back to the case.
  * That edits go into it is said once, as it starts (PB1 of
- * docs/roadmap/ui-text.md). A legend says what the marks on the diagram mean.
+ * docs/roadmap/ui-text.md), by the status line: the banner is no live
+ * region (#990). A legend says what the marks on the diagram mean.
  * It is accepted or rejected in the Review tab, where it is chosen (RT9).
  */
 export function ProposalBanner({
@@ -64,7 +65,7 @@ export function ProposalBanner({
     onStep(marked[next]);
   };
   return (
-    <div className="af-proposal-banner" role="status" data-testid="proposal-banner">
+    <div className="af-proposal-banner" data-testid="proposal-banner">
       <span className="af-proposal-name">
         {client !== null ? t('proposalPreviewingFrom', { id, client }) : t('proposalPreviewing', { id })}
         {answers && <> · {t('proposalAnswersTag', { finding: answers })}</>}

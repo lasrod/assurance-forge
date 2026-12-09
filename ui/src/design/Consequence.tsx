@@ -50,8 +50,8 @@ export interface ConsequenceProps {
  * non-modal, it takes no focus, and its sentence is said politely. F6 moves
  * to its action and back. Escape, the next interaction (a press, a key, a
  * wheel) and the next action close it; never a timer (WCAG 2.2.1). The
- * status line says the same with the same action, for whoever does not see
- * it. With `confirm` it asks first instead: it takes focus, waits for an
+ * status line shows the same with the same action, for whoever does not see
+ * it, and leaves saying it to the popup (#990). With `confirm` it asks first instead: it takes focus, waits for an
  * answer, and Escape or a press outside keeps things as they are.
  */
 export function Consequence({ open, anchor, children, action, confirm, onDismiss }: ConsequenceProps) {
