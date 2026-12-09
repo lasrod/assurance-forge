@@ -10,8 +10,8 @@
 //
 // So a WebKit process that has exited and whose pipes are still open five
 // seconds later has its pipes closed here, which lets `close` come, and the
-// worker exits. It says so on stderr, with the processes the browser left
-// running. A browser that does not exit is left alone: that is a real hang,
+// worker exits. It says so on stderr, and names the processes the browser
+// left running, and stops them. A browser that does not exit is left alone: that is a real hang,
 // and the runner still fails the run on it. For that case, a worker told to
 // stop whose browser is still open a minute later names what is still
 // running.
