@@ -1249,3 +1249,72 @@ fn w35_a_local_goal_added_then_removed_with_its_acp_leaves_the_case_as_it_was() 
     assert!(document.get(added.element.as_str()).is_none());
     assert_eq!(view(&strict(&document), "en"), shown);
 }
+
+#[test]
+fn w36_linking_a_goal_made_for_an_acp_makes_it_one_linked() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    let mut document = original.clone();
+    let made = add_acp(
+        &mut document,
+        &shown,
+        line("E1", "G2", "Sn1"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .element;
+    // Kept when its ACP is removed, then linked from another line: it was
+    // not made for that one, so it stays when that ACP is removed (A10).
+    let at = view(&document, "en");
+    remove_acp(&mut document, &at, "E1", &made, false).unwrap_or_else(|error| panic!("{error}"));
+    let kept = view(&document, "en");
+    link_acp(&mut document, &kept, line("E2", "G3", "Sn2"), &made)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let linked = view(&strict(&document), "en");
+    let plan = acp_removal(&document, &linked, "E2", &made).unwrap_or_else(|why| panic!("{why:?}"));
+    assert_eq!(plan.argument, None);
+    // Linked while its own ACP is still on it: that one no longer deletes it
+    // either, since another line names it.
+    let mut twice = original.clone();
+    let again = add_acp(
+        &mut twice,
+        &shown,
+        line("E1", "G2", "Sn1"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .element;
+    let at = view(&twice, "en");
+    link_acp(&mut twice, &at, line("E2", "G3", "Sn2"), &again)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let both = view(&twice, "en");
+    for relationship in ["E1", "E2"] {
+        let plan = acp_removal(&twice, &both, relationship, &again)
+            .unwrap_or_else(|why| panic!("{why:?}"));
+        assert_eq!(plan.argument, None, "{relationship}");
+    }
+}
+
+#[test]
+fn w35_a_local_goal_the_argument_took_in_stays() {
+    // ACP4, made for X1's ACP, now supports G3 too: part of the argument.
+    let original = made_locally(&[(
+        r#"    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4""#,
+        r#"    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="ACP4" target="G3" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4""#,
+    )]);
+    let shown = view(&original, "en");
+    assert!(
+        shown.edges.iter().any(|edge| edge.to == "ACP4"),
+        "setup: a line reaches ACP4"
+    );
+    let plan = acp_removal(&original, &shown, "X1", "ACP4").unwrap_or_else(|why| panic!("{why:?}"));
+    assert_eq!(plan.argument, None);
+    let mut document = original.clone();
+    remove_acp(&mut document, &shown, "X1", "ACP4", true).unwrap_or_else(|error| panic!("{error}"));
+    assert!(document.get("ACP4").is_some());
+    assert!(document.get("Sn4").is_some());
+    assert!(meta_claims(&document, "X1").is_empty());
+}

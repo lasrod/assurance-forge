@@ -21,7 +21,7 @@ use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement}
 
 use super::named::unnamed;
 use super::{AddError, Refusal, remove};
-use crate::view::{ACP_GOAL, ACP_KEY, Code, View, tagged_value};
+use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
 /// What removing an ACP deletes, as the diagram draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -286,11 +286,14 @@ fn confidence_argument(
 }
 
 /// A10: the goal of the line's own package the editor made as the ACP's
-/// confidence argument (tagged `assuranceForge.gsn.acp` = `goal`, W34), with
-/// what removing it would delete (W18), and whether it may be deleted with
-/// the ACP: only when that removal takes this ACP and no other, and nothing
-/// the ACP's menu does not list, such as an interface's citation of it.
-/// `None` for any other Claim: a goal linked to the ACP stays.
+/// confidence argument (tagged `assuranceForge.gsn.acp` = `goal`, W34, a
+/// mark linking it takes away, W36), with what removing it would delete
+/// (W18), and whether it may be deleted with the ACP: only when that removal
+/// takes this ACP and no other, and nothing the ACP's menu does not list,
+/// such as an interface's citation of it. `None` for any other Claim: a goal
+/// linked to the ACP stays, and so does one the argument has since taken in,
+/// which a line reaches, or which challenges something: it is part of the
+/// argument now, and no longer a top goal of its own.
 fn local_goal(
     document: &Document,
     view: &View,
@@ -298,9 +301,19 @@ fn local_goal(
     claim: &str,
 ) -> Option<ConfidenceArgument> {
     let element = document.get(claim)?;
-    if tagged_value(element, ACP_KEY) != Some(ACP_GOAL)
-        || !view.nodes.iter().any(|node| node.id == claim)
-    {
+    let goal = view
+        .nodes
+        .iter()
+        .any(|node| node.id == claim && node.kind == NodeKind::Goal);
+    // A top goal, as W36 offers one: reached by no line, challenging nothing.
+    let joined = view.edges.iter().any(|edge| {
+        if edge.kind == EdgeKind::Challenge {
+            edge.from == claim
+        } else {
+            edge.to == claim
+        }
+    });
+    if tagged_value(element, ACP_KEY) != Some(ACP_GOAL) || !goal || joined {
         return None;
     }
     let ours = (relationship.to_owned(), claim.to_owned());

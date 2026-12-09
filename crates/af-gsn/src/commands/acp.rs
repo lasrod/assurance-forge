@@ -15,7 +15,8 @@
 use std::collections::HashSet;
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue, SetReferences,
+    self, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue, DeleteElement,
+    SetReferences,
 };
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd};
 
@@ -341,7 +342,9 @@ pub fn add_acp(
 
 /// W36: names the goal `claim`, the top goal of an argument package, as an
 /// ACP of `line`: the relationship's `metaClaim` gains it, after any it
-/// names. Nothing else changes.
+/// names. A goal W34 made in its line's package loses the mark that says so
+/// (A10): it is now linked, and stays when an ACP of it is removed. Nothing
+/// else changes.
 ///
 /// # Errors
 ///
@@ -372,13 +375,34 @@ pub fn link_acp(
         .map(|element| element.id().clone())
         .ok_or(AddError::Refused(Refusal::NotATopGoal))?;
     claims.push(named);
+    // Each tag that marks it as made for an ACP: a file may hold two.
+    let marks: Vec<ElementId> = document
+        .get(claim)
+        .map(|goal| {
+            goal.tagged_values()
+                .filter(|tag| {
+                    first_content(tag.key()) == Some(ACP_KEY)
+                        && first_content(tag.content()) == Some(ACP_GOAL)
+                })
+                .map(|tag| tag.id().clone())
+                .collect()
+        })
+        .unwrap_or_default();
     edit::batch(document, |tx| -> Result<(), BatchError> {
         tx.apply(SetReferences::new(
             plan.relationship.clone(),
             ReferenceEnd::MetaClaim,
             claims,
         ))?;
+        for mark in &marks {
+            tx.apply(DeleteElement::new(mark.clone()))?;
+        }
         Ok(())
     })
     .map_err(AddError::Edit)
+}
+
+/// The first value's content of a tagged value's key or content.
+fn first_content(text: Option<&sacm::model::MultiLangString>) -> Option<&str> {
+    text?.values().first()?.content()
 }
