@@ -625,18 +625,13 @@
     },
     {
       "id": "AF-ACP-008",
-      "title": "Confidence argument as a goal, here or in a package of its own",
-      "description": "An assurance claim point's confidence argument is made as a goal in the line's own module or in a new package, or linked to the top goal of a package, and opens from a click on the point. Removing the point keeps the goal or package it made, or deletes it with what it holds.",
+      "title": "Confidence argument in a package of its own",
+      "description": "An assurance claim point's confidence argument is made as a new package, or linked to the top goal of another package, and opens from a click on the point.",
       "status": "available",
       "milestone": 2,
       "tests": [
         "crates/af-gsn/tests/acps.rs::w34_a_confidence_argument_is_a_new_package_beside_the_lines",
-        "crates/af-gsn/tests/acps.rs::w34_a_local_goal_is_a_top_goal_of_the_lines_package",
-        "crates/af-gsn/tests/acps.rs::w35_a_local_goal_made_for_its_acp_is_kept_or_deleted_with_it",
         "crates/af-gsn/tests/acps.rs::w36_a_line_may_name_the_top_goal_of_another_package",
-        "crates/af-gsn/tests/acps.rs::w36_a_line_may_name_a_top_goal_of_its_own_package",
-        "ui/e2e/acps.spec.ts::a goal in this module is a top goal beside the argument, its name ready to type, and Undo takes it back",
-        "ui/e2e/acps.spec.ts::an ACP whose goal is in this module is removed alone, or with the goal it was made with",
         "ui/e2e/acps.spec.ts::a confidence argument is a package of its own, shown with its goal named",
         "ui/e2e/acps.spec.ts::a click on an ACP shows its confidence argument, or its description"
       ],
@@ -1766,9 +1761,15 @@
       "id": "AF-ACP-101",
       "title": "A local goal as a confidence argument",
       "description": "An assurance claim point's confidence argument is a goal in the same module, made new or linked.",
-      "status": "planned",
-      "milestone": "later",
-      "tests": [],
+      "status": "available",
+      "milestone": 2,
+      "tests": [
+        "crates/af-gsn/tests/acps.rs::w34_a_local_goal_is_a_top_goal_of_the_lines_package",
+        "crates/af-gsn/tests/acps.rs::w36_a_line_may_name_a_top_goal_of_its_own_package",
+        "crates/af-gsn/tests/acps.rs::w35_a_local_goal_made_for_its_acp_is_kept_or_deleted_with_it",
+        "ui/e2e/acps.spec.ts::a goal in this module is a top goal beside the argument, its name ready to type, and Undo takes it back",
+        "ui/e2e/acps.spec.ts::a goal linked from the line’s own module stays when its ACP is removed"
+      ],
       "docs": [
         "docs/roadmap/milestone-2-acps.md"
       ]
