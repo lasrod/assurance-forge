@@ -52,6 +52,11 @@ describe('problem words', () => {
     expect(wordProblem(agent, 'en')).toBe('Finding F1 on Goal G3, by the agent claude-code: Vague.');
     expect(wordProblem(agent, 'ja')).toBe('ゴール G3 への指摘 F1（エージェント claude-code）：Vague.');
     expect(wordProblem({ ...agent, code: 'AF-REVIEW-102' }, 'en')).toBe('Finding F1 on Goal G3, by the agent claude-code, which has changed since it was filed: Vague.');
+    // One with no name, which the core stamps blank (#965), says so.
+    const unnamed = { ...finding, arguments: [...finding.arguments, { name: 'client', value: { type: 'text' as const, value: ' ' } }] };
+    expect(wordProblem(unnamed, 'en')).toBe('Finding F1 on Goal G3, by the agent with no name: Vague.');
+    expect(wordProblem(unnamed, 'ja')).toBe('ゴール G3 への指摘 F1（エージェント （名前なし））：Vague.');
+    expect(wordProblem({ ...unnamed, code: 'AF-REVIEW-102' }, 'en')).toBe('Finding F1 on Goal G3, by the agent with no name, which has changed since it was filed: Vague.');
   });
 
   it('words a cycle of one and of several', () => {
