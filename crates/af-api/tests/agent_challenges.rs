@@ -1,0 +1,567 @@
+//! An agent in the challenge round (G2 of `docs/roadmap/challenge-round.md`):
+//! the user's setting for when an agent may challenge and its two refusals
+//! (CR11, AF-MCP-029 and AF-MCP-030), a challenge filed with its kind of
+//! doubt under a challenge request (CR4), a node marked as challenged with
+//! nothing found in place of a pass (CR6), the request's kind in
+//! `review_request` (CR3), and a challenge's doubt and outcome in `review`
+//! and `review_changes` (CR7).
+
+use af_agent::{
+    Answer, ChallengeSetting, Doubt, FileFinding, InApplication, MarkRequest, PacketRequest,
+    ProposeRequest, ProposedCommand, Refusal, Request, ReviewRequest, WhichRequest,
+};
+use af_api::contract::{Doubt as PersonsDoubt, EditResult, OpenResult, RecordResult, ReviewScope};
+use af_api::{AgentContext, Core};
+use af_layout::Style;
+
+const AT: f64 = 1_764_000_000_000.0;
+
+fn context() -> AgentContext<'static> {
+    context_as("s1", AT)
+}
+
+/// The af-mcp session `session` calling at `at`.
+fn context_as(session: &'static str, at: f64) -> AgentContext<'static> {
+    AgentContext {
+        answerer: "app-1",
+        case: "prechecks.sacm.xmi",
+        client: Some("Claude Code"),
+        session,
+        at,
+        mode: af_agent::modes::APPLICATION,
+    }
+}
+
+/// prechecks.sacm.xmi: G1 argued over S1 into G2, G3 and G5; G4 under G2,
+/// with Sn1 to Sn6 under it.
+fn opened() -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+fn asked(core: &mut Core, request: Request) -> Result<Answer, (String, Vec<String>)> {
+    asked_as(core, context(), request)
+}
+
+fn asked_as(
+    core: &mut Core,
+    context: AgentContext<'static>,
+    request: Request,
+) -> Result<Answer, (String, Vec<String>)> {
+    core.answer(request, context)
+        .map_err(|refusal: Refusal| (refusal.code, refusal.arguments))
+}
+
+/// The claim profile's pass that has SU.1, the guideline a challenge applies.
+fn challenge_pass() -> String {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .and_then(|profile| {
+            profile
+                .review_passes
+                .iter()
+                .find(|pass| pass.guideline_ids.iter().any(|id| id == "SU.1"))
+        })
+        .map(|pass| pass.id.clone())
+        .unwrap_or_else(|| panic!("setup: no pass with SU.1"))
+}
+
+fn packet(core: &mut Core, node: &str) -> String {
+    match asked(
+        core,
+        Request::ReviewPacket(PacketRequest {
+            node: node.to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        }),
+    ) {
+        Ok(Answer::Packet(packet)) => packet.packet_ref,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// An agent's challenge on `node`: the finding's id, or the refusal.
+fn challenge(
+    core: &mut Core,
+    node: &str,
+    doubt: Option<Doubt>,
+) -> Result<String, (String, Vec<String>)> {
+    let packet = packet(core, node);
+    match asked(
+        core,
+        Request::FileFinding(FileFinding {
+            packet,
+            pass: Some(challenge_pass()),
+            guidelines: vec!["SU.1".to_owned()],
+            problem: "The claim may not hold in rain.".to_owned(),
+            repair: Some("Show the braking distance on a wet road.".to_owned()),
+            reviewer: None,
+            doubt,
+        }),
+    )? {
+        Answer::Filed(filed) => Ok(filed.finding.unwrap_or_else(|| panic!("no id"))),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn not_asked(setting: &str, node: &str) -> Result<String, (String, Vec<String>)> {
+    Err((
+        "AF-MCP-029".to_owned(),
+        vec![setting.to_owned(), node.to_owned()],
+    ))
+}
+
+fn ask_challenge(core: &mut Core, nodes: &[&str]) {
+    assert!(
+        matches!(
+            core.ask_challenge(
+                ReviewScope::Branch,
+                nodes.iter().map(|node| (*node).to_owned()).collect(),
+                None,
+                AT,
+            ),
+            af_api::contract::ReviewResult::Done { .. }
+        ),
+        "setup"
+    );
+}
+
+fn review(core: &mut Core) -> af_agent::Review {
+    match asked(core, Request::Review(ReviewRequest::default())) {
+        Ok(Answer::Review(review)) => review,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn cr11_when_i_ask_an_agents_challenge_is_taken_only_on_a_node_of_a_challenge_request() {
+    let mut core = opened();
+    assert_eq!(core.agent_challenges(), ChallengeSetting::WhenAsked);
+    // No request: refused, nothing filed.
+    assert_eq!(
+        challenge(&mut core, "G3", Some(Doubt::Rebutting)),
+        not_asked("whenAsked", "G3")
+    );
+    assert!(review(&mut core).findings.is_empty());
+    // Under a challenge request of G3 and G4: taken on its nodes, with the
+    // kind of doubt, and refused on another.
+    ask_challenge(&mut core, &["G3", "G4"]);
+    let id = challenge(&mut core, "G3", Some(Doubt::Undercutting))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(
+        challenge(&mut core, "G2", Some(Doubt::Rebutting)),
+        not_asked("whenAsked", "G2")
+    );
+    // A finding with no doubt on another node is no challenge: taken.
+    assert!(challenge(&mut core, "G2", None).is_ok());
+    let read = review(&mut core);
+    let filed = read
+        .findings
+        .iter()
+        .find(|finding| finding.id == id)
+        .unwrap_or_else(|| panic!("{id}"));
+    assert_eq!(filed.doubt.as_deref(), Some("undercutting"));
+    assert_eq!(filed.status, "open");
+    // A review request replaces it: the agent's challenge is refused again.
+    assert!(matches!(
+        core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], None, AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(
+        challenge(&mut core, "G3", Some(Doubt::Rebutting)),
+        not_asked("whenAsked", "G3")
+    );
+}
+
+#[test]
+fn cr11_while_it_builds_takes_a_challenge_at_any_time_and_never_takes_none() {
+    let mut core = opened();
+    core.set_agent_challenges(ChallengeSetting::WhileBuilding);
+    assert!(challenge(&mut core, "G3", Some(Doubt::Rebutting)).is_ok());
+    core.set_agent_challenges(ChallengeSetting::Never);
+    ask_challenge(&mut core, &["G2"]);
+    assert_eq!(
+        challenge(&mut core, "G2", Some(Doubt::Undermining)),
+        not_asked("never", "G2")
+    );
+    // A person's challenge is never refused by the setting.
+    let persons = core.file_challenge(
+        "G5",
+        &["SU.1".to_owned()],
+        "It may be false.",
+        None,
+        PersonsDoubt::Rebutting,
+        Some("Ana"),
+        AT,
+    );
+    assert!(
+        matches!(persons, af_api::contract::ReviewResult::Done { .. }),
+        "{persons:?}"
+    );
+}
+
+#[test]
+fn cr11_an_agents_counter_goal_is_refused_unless_it_may_challenge_while_it_builds() {
+    let mut core = opened();
+    let propose = |core: &mut Core, preview: bool| {
+        let state = match asked(core, Request::CaseOverview) {
+            Ok(Answer::Overview(overview)) => overview.of.state,
+            other => panic!("{other:?}"),
+        };
+        let commands = serde_json::json!([
+            { "command": "setText", "element": "G3", "field": "Statement",
+              "text": "Braking is commanded only by the driver.", "language": "en" },
+            { "command": "challenge", "at": "G3", "line": null, "kind": "Goal" }
+        ]);
+        asked(
+            core,
+            Request::Propose(ProposeRequest {
+                commands: commands
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|command| {
+                        ProposedCommand(command.as_object().cloned().unwrap_or_default())
+                    })
+                    .collect(),
+                answers: None,
+                state,
+                preview: Some(preview),
+                reviewer: None,
+                after: None,
+                new_pattern: None,
+                why: None,
+            }),
+        )
+        .map(|_| ())
+    };
+    let refused = |setting: &str| {
+        Err((
+            "AF-MCP-030".to_owned(),
+            vec![setting.to_owned(), "2".to_owned()],
+        ))
+    };
+    // Under a challenge request too: a doubt is a finding (CR1).
+    ask_challenge(&mut core, &["G3"]);
+    assert_eq!(propose(&mut core, true), refused("whenAsked"));
+    assert_eq!(propose(&mut core, false), refused("whenAsked"));
+    core.set_agent_challenges(ChallengeSetting::Never);
+    assert_eq!(propose(&mut core, false), refused("never"));
+    assert!(review(&mut core).proposals.is_empty());
+    core.set_agent_challenges(ChallengeSetting::WhileBuilding);
+    assert_eq!(propose(&mut core, false), Ok(()));
+    assert_eq!(review(&mut core).proposals.len(), 1);
+}
+
+#[test]
+fn cr6_a_node_challenged_with_nothing_found_is_marked_in_place_of_a_pass() {
+    let mut core = opened();
+    ask_challenge(&mut core, &["G3"]);
+    let at = packet(&mut core, "G3");
+    let mark = |core: &mut Core, pass: Option<String>| {
+        asked(
+            core,
+            Request::MarkNothingFound(MarkRequest {
+                packet: at.clone(),
+                pass,
+                reviewer: None,
+                challenge: Some(true),
+            }),
+        )
+        .map(|_| ())
+    };
+    // With a pass too: which it is, is not clear.
+    assert_eq!(
+        mark(&mut core, Some(challenge_pass())),
+        Err(("AF-MCP-011".to_owned(), vec!["pass".to_owned()]))
+    );
+    assert_eq!(mark(&mut core, None), Ok(()));
+    let marks = review(&mut core).marks;
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    assert!(marks[0].challenge);
+    assert_eq!(
+        (marks[0].node.id.as_str(), marks[0].pass.as_deref()),
+        ("G3", None)
+    );
+    // A challenge then filed on it takes the mark away (CR6), and the node
+    // is not marked while it is open (AF-REVIEW-049).
+    challenge(&mut core, "G3", Some(Doubt::Rebutting)).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(review(&mut core).marks.is_empty());
+    assert!(matches!(mark(&mut core, None), Err((code, _)) if code == "AF-REVIEW-049"));
+}
+
+#[test]
+fn cr3_review_request_gives_the_requests_kind() {
+    let mut core = opened();
+    let held = |id: &str| InApplication {
+        asked: Some(af_agent::AskedReview {
+            id: id.to_owned(),
+            scope: "element".to_owned(),
+            nodes: vec!["G3".to_owned()],
+            at: 1_764_000_000_000,
+        }),
+        selected: None,
+    };
+    let kind = |core: &mut Core, id: &str| match asked(
+        core,
+        Request::ReviewRequest(held(id), WhichRequest::default()),
+    ) {
+        Ok(Answer::ReviewRequested(requested)) => requested
+            .request
+            .map(|request| request.kind)
+            .unwrap_or_default(),
+        other => panic!("{other:?}"),
+    };
+    assert!(matches!(
+        core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], None, AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(kind(&mut core, "R1"), "review");
+    ask_challenge(&mut core, &["G3"]);
+    assert_eq!(kind(&mut core, "R2"), "challenge");
+}
+
+/// G1's PROPOSED 13, for an agent: a challenge recorded in the case whose
+/// counter goal is gone is open again in `review`, as the user sees it.
+#[test]
+fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its_counter_goal_is_gone()
+ {
+    let mut core = opened();
+    ask_challenge(&mut core, &["G3"]);
+    let id = challenge(&mut core, "G3", Some(Doubt::Rebutting)).unwrap_or_else(|r| panic!("{r:?}"));
+    let since = review(&mut core).since;
+    let revision = core.revision();
+    let RecordResult::Recorded { counter_goal, .. } =
+        core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision)
+    else {
+        panic!("recorded");
+    };
+    let read = |core: &mut Core| {
+        review(core)
+            .findings
+            .into_iter()
+            .find(|finding| finding.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let recorded = read(&mut core);
+    assert_eq!(
+        (
+            recorded.status.as_str(),
+            recorded.outcome.as_deref(),
+            recorded.counter_goal.as_deref(),
+            recorded.counter_goal_gone
+        ),
+        (
+            "resolved",
+            Some("recorded"),
+            Some(counter_goal.as_str()),
+            false
+        )
+    );
+    // review_changes says how it ended.
+    let changes = match asked(
+        &mut core,
+        Request::ReviewChanges(af_agent::ReviewChangesRequest { since, wait: None }),
+    ) {
+        Ok(Answer::ReviewChanges(changes)) => changes,
+        other => panic!("{other:?}"),
+    };
+    let resolved = changes
+        .resolved
+        .iter()
+        .find(|each| each.id == id)
+        .unwrap_or_else(|| panic!("{changes:?}"));
+    assert_eq!(
+        (
+            resolved.outcome.as_deref(),
+            resolved.counter_goal.as_deref()
+        ),
+        (Some("recorded"), Some(counter_goal.as_str()))
+    );
+    // Undone, the counter goal is gone: open again.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    let gone = read(&mut core);
+    assert_eq!(
+        (
+            gone.status.as_str(),
+            gone.outcome.as_deref(),
+            gone.counter_goal_gone
+        ),
+        ("open", Some("recorded"), true)
+    );
+}
+
+/// CR6 under CR11: a node marked as challenged with nothing found is a
+/// challenge too, taken as the setting says, as a finding with a doubt is.
+#[test]
+fn cr11_a_node_marked_as_challenged_is_taken_as_the_setting_says() {
+    let mut core = opened();
+    let mark = |core: &mut Core| {
+        let packet = packet(core, "G3");
+        asked(
+            core,
+            Request::MarkNothingFound(MarkRequest {
+                packet,
+                pass: None,
+                reviewer: None,
+                challenge: Some(true),
+            }),
+        )
+        .map(|_| ())
+    };
+    let refused = |setting: &str| {
+        Err((
+            "AF-MCP-029".to_owned(),
+            vec![setting.to_owned(), "G3".to_owned()],
+        ))
+    };
+    assert_eq!(mark(&mut core), refused("whenAsked"));
+    // A review request is not a challenge request.
+    assert!(matches!(
+        core.ask_review(ReviewScope::Element, vec!["G3".to_owned()], None, AT),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    assert_eq!(mark(&mut core), refused("whenAsked"));
+    ask_challenge(&mut core, &["G3"]);
+    core.set_agent_challenges(ChallengeSetting::Never);
+    assert_eq!(mark(&mut core), refused("never"));
+    assert!(review(&mut core).marks.is_empty());
+    core.set_agent_challenges(ChallengeSetting::WhenAsked);
+    assert_eq!(mark(&mut core), Ok(()));
+}
+
+/// `amend_finding` (#997) keeps a challenge's kind of doubt: it corrects
+/// the text, and takes no doubt.
+#[test]
+fn an_amended_challenge_keeps_its_kind_of_doubt() {
+    let mut core = opened();
+    ask_challenge(&mut core, &["G3"]);
+    let id = challenge(&mut core, "G3", Some(Doubt::Undermining))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let amended = asked(
+        &mut core,
+        Request::AmendFinding(af_agent::AmendFinding {
+            finding: id.clone(),
+            problem: Some("The claim may not hold on ice.".to_owned()),
+            repair: None,
+            guidelines: None,
+        }),
+    );
+    assert!(matches!(amended, Ok(Answer::Filed(_))), "{amended:?}");
+    let read = review(&mut core);
+    let finding = read
+        .findings
+        .iter()
+        .find(|finding| finding.id == id)
+        .unwrap_or_else(|| panic!("{id}"));
+    assert_eq!(
+        (finding.problem.as_str(), finding.doubt.as_deref()),
+        ("The claim may not hold on ice.", Some("undermining"))
+    );
+}
+
+/// A challenge in another session's packet, as SCCG's `prior_findings`
+/// (V29): with its kind of doubt and how it ended. Recorded, it is not
+/// cited; once its counter goal is gone it is open again there (G1's
+/// PROPOSED 13, for an agent) and is cited as an open one is, and its
+/// citation under a later challenge request checks the node (CR6).
+#[test]
+fn cr7_a_packet_gives_a_challenges_doubt_and_ending_and_one_open_again_is_cited() {
+    let mut core = opened();
+    ask_challenge(&mut core, &["G3"]);
+    let id = challenge(&mut core, "G3", Some(Doubt::Rebutting))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    let revision = core.revision();
+    let RecordResult::Recorded { counter_goal, .. } =
+        core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision)
+    else {
+        panic!("recorded");
+    };
+    // G3's packet as another session reads it, and the challenge in it.
+    let read = |core: &mut Core, at: f64| {
+        let packet = match asked_as(
+            core,
+            context_as("s2", at),
+            Request::ReviewPacket(PacketRequest {
+                node: "G3".to_owned(),
+                intent: None,
+                pass: None,
+                passes_only: None,
+            }),
+        ) {
+            Ok(Answer::Packet(packet)) => packet,
+            other => panic!("{other:?}"),
+        };
+        let prior = packet.packet["data_packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|package| package["id"] == "CHANGE_HISTORY")
+            .flat_map(|package| package["data"]["prior_findings"].as_array().cloned())
+            .flatten()
+            .find(|finding| finding["finding_id"] == id.as_str())
+            .unwrap_or_else(|| panic!("{id} not prior: {}", packet.packet));
+        (packet.packet_ref, prior)
+    };
+    let cite = |core: &mut Core, packet: String, at: f64| {
+        asked_as(
+            core,
+            context_as("s2", at),
+            Request::CiteFinding(af_agent::CiteRequest {
+                packet,
+                pass: Some(challenge_pass()),
+                finding: id.clone(),
+                reviewer: None,
+            }),
+        )
+        .map(|_| ())
+    };
+    let (packet, recorded) = read(&mut core, AT + 2.0);
+    assert_eq!(recorded["status"], "resolved", "{recorded}");
+    assert_eq!(recorded["doubt"], "rebutting", "{recorded}");
+    assert_eq!(recorded["outcome"], "recorded", "{recorded}");
+    assert_eq!(
+        recorded["counter_goal"],
+        counter_goal.as_str(),
+        "{recorded}"
+    );
+    assert!(recorded.get("counter_goal_gone").is_none(), "{recorded}");
+    assert_eq!(
+        cite(&mut core, packet, AT + 2.0),
+        Err(("AF-REVIEW-038".to_owned(), vec![id.clone()]))
+    );
+    // Undone, the counter goal is gone: open again, and cited.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(
+        core.ask_challenge(ReviewScope::Element, vec!["G3".to_owned()], None, AT + 10.0),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let checked = |core: &mut Core| {
+        core.review()
+            .unwrap_or_else(|| panic!("review"))
+            .request_nodes
+            .iter()
+            .map(|node| node.challenged)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(checked(&mut core), [Some(false)]);
+    let (packet, gone) = read(&mut core, AT + 11.0);
+    assert_eq!(gone["status"], "open", "{gone}");
+    assert_eq!(gone["counter_goal_gone"], true, "{gone}");
+    assert_eq!(cite(&mut core, packet, AT + 11.0), Ok(()));
+    assert_eq!(checked(&mut core), [Some(true)]);
+}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECTED_FOR, connectedAgent, loadAgents, saveAgents } from './agents';
+import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, saveAgentChallenges, saveAgents } from './agents';
 import type { Agents } from './core/Core';
 
 const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null });
@@ -35,6 +35,18 @@ describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
     expect(loadAgents()).toEqual({ on: false, always: ['Codex'] });
     localStorage.setItem('assurance-forge.agents.v1', 'not json');
     expect(loadAgents()).toEqual({ on: false, always: [] });
+  });
+
+  it('keeps when an agent may challenge, When I ask until set (CR11 of the challenge round)', () => {
+    expect(loadAgentChallenges()).toBe('whenAsked');
+    saveAgentChallenges('never');
+    expect(loadAgentChallenges()).toBe('never');
+    saveAgentChallenges('whileBuilding');
+    expect(loadAgentChallenges()).toBe('whileBuilding');
+    // Kept apart from the setting, which it leaves as it was.
+    expect(loadAgents()).toEqual({ on: false, always: [] });
+    localStorage.setItem('assurance-forge.agent-challenges.v1', 'always');
+    expect(loadAgentChallenges()).toBe('whenAsked');
   });
 });
 

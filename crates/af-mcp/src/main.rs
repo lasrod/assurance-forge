@@ -8,17 +8,22 @@ use std::process::ExitCode;
 use af_mcp::{Mcp, Server};
 use rmcp::ServiceExt as _;
 
-const USAGE: &str = "usage: af-mcp [--allow <folder>]... [--web-port <port>] [--web-origin <origin>]...\n\
+const USAGE: &str = "usage: af-mcp [--allow <folder>]... [--web-port <port>] [--web-origin <origin>]... \
+[--challenges whenAsked|whileBuilding|never]\n\
 Serves Assurance Forge to your MCP client over stdio. It opens case files \
 only inside the folders allowed, read-only, and writes a review report only \
 beside the case. Paired with Assurance Forge in a browser (the tool pair), \
 it listens for that page on 127.0.0.1, on port 47613 unless --web-port says \
-another; --web-origin lets in a page of another origin than the built-in ones.";
+another; --web-origin lets in a page of another origin than the built-in ones. \
+--challenges says when an agent may challenge a case file: whenAsked, the \
+default, takes no challenge on a file, where nothing is asked; in Assurance \
+Forge its own setting says.";
 
 fn main() -> ExitCode {
     let mut folders = Vec::new();
     let mut web_port = af_mcp::web::DEFAULT_PORT;
     let mut web_origins = Vec::new();
+    let mut challenges = af_agent::ChallengeSetting::default();
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
@@ -40,6 +45,13 @@ fn main() -> ExitCode {
                 Some(origin) => web_origins.push(origin),
                 None => return usage(),
             },
+            Some("--challenges") => match arguments
+                .next()
+                .and_then(|word| af_agent::ChallengeSetting::from_word(word.to_str()?))
+            {
+                Some(setting) => challenges = setting,
+                None => return usage(),
+            },
             Some("--version") => {
                 println!("af-mcp {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
@@ -58,7 +70,8 @@ fn main() -> ExitCode {
     let instance = format!("{started:x}{:x}", std::process::id());
     let server = Server::new(&folders, &instance)
         .with_instances(af_link::instances())
-        .with_web(web_port, &web_origins);
+        .with_web(web_port, &web_origins)
+        .with_challenges(challenges);
     if server.allowed_folders() < folders.len() {
         eprintln!(
             "af-mcp: {} of {} allowed folders are not folders",

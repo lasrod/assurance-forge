@@ -9,7 +9,7 @@
 // the same grants, the same questions, the same news of what an agent filed.
 
 import type { AgentFiled, LibraryPattern, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, Agents, AgentsLink, AgentsPairing, ShellAgents } from './Core';
+import type { AgentAnswer, AgentChallenges, Agents, AgentsLink, AgentsPairing, ShellAgents } from './Core';
 
 /** The port af-mcp listens on for the page (WL4): af-mcp's `web::DEFAULT_PORT`. */
 export const AGENTS_PORT = 47613;
@@ -78,6 +78,8 @@ export interface WorkerAgents {
   answer(id: string, answer: AgentAnswer, library: boolean): Promise<void>;
   /** The user stops sharing their pattern library with a client (#900). */
   withdrawLibrary(client: string): Promise<void>;
+  /** When an agent may challenge (CR11 of the challenge round). */
+  setChallenges(setting: AgentChallenges): Promise<void>;
   tell(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
   /** The library's patterns, for `patterns` and `pattern` (#900). */
   tellPatterns(patterns: LibraryPattern[]): Promise<void>;
@@ -327,6 +329,7 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       await worker.withdrawLibrary(client);
       return state();
     },
+    setChallenges: (setting) => worker.setChallenges(setting),
     tell: (asked, selected, caseName) => worker.tell(asked, selected, caseName ?? null),
     tellPatterns: (patterns) => worker.tellPatterns(patterns),
     listen: async (onChanged, onFiled) => {

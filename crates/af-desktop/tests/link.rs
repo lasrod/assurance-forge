@@ -307,6 +307,17 @@ fn turned_off_the_link_stops_and_what_was_granted_goes() {
     // A link that cannot start says so.
     desktop.set_agents(true, Vec::new(), || Err(std::io::Error::other("no")));
     assert_eq!(desktop.agents().failed.as_deref(), Some("link-failed"));
+    // When an agent may challenge, as the page keeps it, is held by the
+    // core that answers the link (CR11 of the challenge round).
+    assert_eq!(
+        desktop.core_mut().agent_challenges(),
+        af_agent::ChallengeSetting::WhenAsked
+    );
+    desktop.set_agent_challenges(af_agent::ChallengeSetting::Never);
+    assert_eq!(
+        desktop.core_mut().agent_challenges(),
+        af_agent::ChallengeSetting::Never
+    );
 }
 
 #[test]

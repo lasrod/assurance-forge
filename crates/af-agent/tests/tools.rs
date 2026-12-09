@@ -428,3 +428,51 @@ fn element_and_the_packet_say_they_leave_out_what_this_session_filed() {
         review.description
     );
 }
+
+/// The challenge round's arguments (G2): `file_finding`'s kind of doubt,
+/// one of three, `mark_nothing_found`'s `challenge`, and the setting's
+/// words; the method's prompts, each filled with its arguments only.
+#[test]
+fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
+    use af_agent::{Call, ChallengeSetting, Doubt, Request, call};
+    use serde_json::json;
+    let finding = |doubt: serde_json::Value| {
+        call(
+            "file_finding",
+            Some(&json!({ "packet": "p", "guidelines": ["SU.1"], "problem": "x", "doubt": doubt })),
+        )
+    };
+    assert!(matches!(
+        finding(json!("undermining")),
+        Ok(Call::Ask(Request::FileFinding(asked))) if asked.doubt == Some(Doubt::Undermining)
+    ));
+    assert_eq!(refused_with(finding(json!("coverage"))), ["doubt"]);
+    assert!(matches!(
+        call("mark_nothing_found", Some(&json!({ "packet": "p", "challenge": true }))),
+        Ok(Call::Ask(Request::MarkNothingFound(asked))) if asked.challenge == Some(true)
+    ));
+    for setting in [
+        ChallengeSetting::WhenAsked,
+        ChallengeSetting::WhileBuilding,
+        ChallengeSetting::Never,
+    ] {
+        assert_eq!(ChallengeSetting::from_word(setting.word()), Some(setting));
+        assert_eq!(
+            serde_json::to_value(setting).ok(),
+            Some(json!(setting.word()))
+        );
+    }
+    assert_eq!(ChallengeSetting::default(), ChallengeSetting::WhenAsked);
+    assert_eq!(ChallengeSetting::from_word("always"), None);
+    let node: std::collections::BTreeMap<String, String> =
+        [("node".to_owned(), "G3".to_owned())].into();
+    let text =
+        af_agent::prompt("challenge_node", &node).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(text.contains("node G3 ") && !text.contains('{'), "{text}");
+    assert!(af_agent::prompt("challenge_request", &Default::default()).is_ok());
+    // The server's instructions name both.
+    assert!(
+        af_agent::INSTRUCTIONS.contains("challenge_request")
+            && af_agent::INSTRUCTIONS.contains("challenge_node")
+    );
+}

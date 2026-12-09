@@ -259,6 +259,9 @@ export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
  * the user answers, the clients that have called. The desktop's link
  * (tauriCore.ts) and the browser's (webAgents.ts).
  */
+/** When an agent may challenge the case (CR11 of the challenge round): only on a challenge request the user asked (the default), at any time, or never. */
+export type AgentChallenges = 'whenAsked' | 'whileBuilding' | 'never';
+
 export interface AgentsLink {
   /** The browser's link, which reaches af-mcp by the pairing code and cannot know where it is; the desktop's is not. */
   readonly web: boolean;
@@ -274,6 +277,8 @@ export interface AgentsLink {
   answer(id: string, answer: AgentAnswer, library: boolean): Promise<Agents>;
   /** The user stops sharing their pattern library with `client`, by its MCP name; reading the case stays (TP15, #900). */
   withdrawLibrary(client: string): Promise<Agents>;
+  /** When an agent may challenge, as the page keeps it per user beside the setting (CR11 of the challenge round): held by the core, which refuses an agent's challenge it does not take. */
+  setChallenges(setting: AgentChallenges): Promise<void>;
   /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
   listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
   /** The user's active review request and the node selected now, for an agent's `review_request` (DL16); in the browser, the case's name as the page shows it, which answers name it by (the desktop knows its own). */

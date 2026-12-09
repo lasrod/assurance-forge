@@ -304,6 +304,7 @@ fn step(core: &mut Core, step: usize, language: &str) -> (bool, String) {
                 packet: packet.packet_ref,
                 pass,
                 reviewer: None,
+                challenge: None,
             });
             matches!(core.answer(mark, agent()), Ok(af_agent::Answer::Filed(_)))
         }

@@ -47,6 +47,9 @@ pub(crate) struct Filings {
     /// The marks, by node, pass and when (its bits): one marked again since,
     /// by a person or another session, is another.
     marks: BTreeSet<(String, Option<String>, u64)>,
+    /// The nodes marked as challenged with nothing found (CR6), by node and
+    /// when (its bits), as the marks are.
+    challenged: BTreeSet<(String, u64)>,
 }
 
 impl Filings {
@@ -56,6 +59,7 @@ impl Filings {
         Current {
             findings: self.findings.keys().cloned().collect(),
             marks: self.marks.clone(),
+            challenged: self.challenged.clone(),
         }
     }
 }
@@ -67,12 +71,19 @@ pub(crate) struct Current {
     findings: BTreeSet<String>,
     /// The marks, by node, pass and when (its bits).
     marks: BTreeSet<(String, Option<String>, u64)>,
+    /// The CR6 marks, by node and when (its bits).
+    challenged: BTreeSet<(String, u64)>,
 }
 
 impl Current {
     fn has_mark(&self, mark: &af_review::Mark) -> bool {
         self.marks
             .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
+    }
+
+    fn has_challenge_mark(&self, mark: &af_review::Mark) -> bool {
+        self.challenged
+            .contains(&(mark.node.clone(), mark.at.to_bits()))
     }
 
     /// Whether `problem` is one of these findings, as the problem list
@@ -695,11 +706,14 @@ impl Core {
             if told.resolved.get(&finding.id).is_some_and(|at| *at > from)
                 && let af_review::Status::Resolved { by, note, .. } = &finding.status
             {
+                let (outcome, counter_goal) = outcome_words(&finding.status);
                 answer.resolved.push(af_agent::Resolved {
                     id: finding.id.clone(),
                     node: finding.node.clone(),
                     by: by.clone(),
                     note: note.clone(),
+                    outcome,
+                    counter_goal,
                 });
             }
         }
@@ -964,6 +978,8 @@ impl Core {
         };
         let request = held.asked.map(|asked| Requested {
             nodes: asked.nodes.iter().map(|id| requested(id)).collect(),
+            // The page tells the request; its kind is the review's (CR3).
+            kind: self.request_kind(&asked.id).to_owned(),
             id: asked.id,
             scope: asked.scope,
             at: asked.at,
@@ -972,6 +988,42 @@ impl Core {
             of,
             request,
             selected: held.selected.map(|id| self.node_ref(&id)),
+        }
+    }
+
+    /// The kind of the review request `id` as the review holds it, `review`
+    /// or `challenge` (CR3); a review's when the review holds none of it.
+    fn request_kind(&self, id: &str) -> &'static str {
+        let challenge = self.open.as_ref().is_some_and(|open| {
+            open.review.requests().iter().any(|request| {
+                request.id == id && request.kind == af_review::RequestKind::Challenge
+            })
+        });
+        if challenge { "challenge" } else { "review" }
+    }
+
+    /// Whether an agent's finding with a kind of doubt is taken on `node`
+    /// under the user's setting (CR11): with `whenAsked`, only on a node of
+    /// the active challenge request; with `never`, not at all.
+    fn challenge_taken(&self, node: &str) -> Result<(), Refusal> {
+        let setting = self.challenges;
+        let taken = match setting {
+            af_agent::ChallengeSetting::WhileBuilding => true,
+            af_agent::ChallengeSetting::Never => false,
+            af_agent::ChallengeSetting::WhenAsked => self.open.as_ref().is_some_and(|open| {
+                open.review.active_request().is_some_and(|request| {
+                    request.kind == af_review::RequestKind::Challenge
+                        && request.nodes.iter().any(|each| each == node)
+                })
+            }),
+        };
+        if taken {
+            Ok(())
+        } else {
+            Err(refused(
+                codes::CHALLENGE_NOT_ASKED,
+                vec![setting.word().to_owned(), node.to_owned()],
+            ))
         }
     }
 
@@ -1015,6 +1067,18 @@ impl Core {
                 refused(codes::ARGUMENT, arguments)
             })?;
             steps.push(step);
+        }
+        // CR11: an agent challenges what it builds only when the user lets
+        // it, preview too, so it learns before it files.
+        if self.challenges != af_agent::ChallengeSetting::WhileBuilding
+            && let Some(place) = steps
+                .iter()
+                .position(|step| matches!(step.command, af_session::Command::Challenge { .. }))
+        {
+            return Err(refused(
+                codes::COUNTER_NOT_ASKED,
+                vec![self.challenges.word().to_owned(), (place + 1).to_string()],
+            ));
         }
         let language = self.language.clone();
         let (made, added, changed, removed, created, unpublished, reached, described) = {
@@ -1618,7 +1682,8 @@ impl Core {
             problems: by_severity,
             findings_open: crate::count(open_findings),
             findings_resolved: crate::count(findings.len() - open_findings),
-            marks: crate::count(open.review.marks().len()),
+            // A node challenged with nothing found (CR6) is a mark too.
+            marks: crate::count(open.review.marks().len() + open.review.challenge_marks().len()),
             proposals: crate::count(open.review.proposals().len()),
             pattern: summary_of(open.session.document(), &open.view, &self.language),
         })
@@ -1646,22 +1711,31 @@ impl Core {
             .iter()
             .filter(|finding| node.is_none_or(|node| finding.node == node))
             .filter(|finding| !current.findings.contains(&finding.id))
-            .map(|finding| Finding {
-                id: finding.id.clone(),
-                node: self.node_ref(&finding.node),
-                guidelines: finding.guidelines.clone(),
-                pass: finding.pass.clone(),
-                problem: finding.problem.clone(),
-                repair: finding.repair.clone(),
-                status: match finding.status {
-                    af_review::Status::Open => "open",
-                    af_review::Status::Resolved { .. } => "resolved",
-                    af_review::Status::Withdrawn { .. } => "withdrawn",
+            .map(|finding| {
+                let (outcome, counter_goal) = outcome_words(&finding.status);
+                Finding {
+                    id: finding.id.clone(),
+                    node: self.node_ref(&finding.node),
+                    guidelines: finding.guidelines.clone(),
+                    pass: finding.pass.clone(),
+                    problem: finding.problem.clone(),
+                    repair: finding.repair.clone(),
+                    // A challenge recorded whose counter goal is gone is
+                    // open again, as the user sees it (CR7).
+                    status: match finding.status {
+                        af_review::Status::Withdrawn { .. } => "withdrawn",
+                        _ if finding.is_open_in(&open.view) => "open",
+                        _ => "resolved",
+                    }
+                    .to_owned(),
+                    state: state(open.review.state(case, finding)).to_owned(),
+                    reviewer: finding.reviewer.clone(),
+                    client: finding.client.clone(),
+                    doubt: finding.doubt.map(|doubt| doubt_word(doubt).to_owned()),
+                    outcome,
+                    counter_goal,
+                    counter_goal_gone: finding.recorded_gone(&open.view),
                 }
-                .to_owned(),
-                state: state(open.review.state(case, finding)).to_owned(),
-                reviewer: finding.reviewer.clone(),
-                client: finding.client.clone(),
             })
             .collect();
         let marks = open
@@ -1675,7 +1749,22 @@ impl Core {
                 pass: mark.pass.clone(),
                 state: state(open.review.mark_state(case, mark)).to_owned(),
                 client: mark.client.clone(),
+                challenge: false,
             })
+            .chain(
+                open.review
+                    .challenge_marks()
+                    .iter()
+                    .filter(|mark| node.is_none_or(|node| mark.node == node))
+                    .filter(|mark| !current.has_challenge_mark(mark))
+                    .map(|mark| Mark {
+                        node: self.node_ref(&mark.node),
+                        pass: None,
+                        state: state(open.review.challenge_mark_state(case, mark)).to_owned(),
+                        client: mark.client.clone(),
+                        challenge: true,
+                    }),
+            )
             .collect();
         (findings, marks)
     }
@@ -2350,12 +2439,14 @@ impl Core {
             )
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
         }
+        if asked.doubt.is_some() {
+            self.challenge_taken(&node)?;
+        }
         let content = af_review::Content {
             guidelines: asked.guidelines,
             problem: asked.problem,
             repair: asked.repair,
-            // A kind of doubt over MCP is G2's (challenge round).
-            doubt: None,
+            doubt: asked.doubt.map(review_doubt),
         };
         let reviewer = asked.reviewer;
         let result = self.reviewed(|review, case| {
@@ -2475,6 +2566,38 @@ impl Core {
         let (node, _) = self.packet_again(&of, &asked.packet)?;
         let reviewer = asked.reviewer;
         let pass = asked.pass;
+        if asked.challenge == Some(true) {
+            // CR6: in place of a pass.
+            if pass.is_some() {
+                return Err(refused(codes::ARGUMENT, vec!["pass".to_owned()]));
+            }
+            // Challenging, with nothing found, is challenging (CR11).
+            self.challenge_taken(&node)?;
+            let result = self.reviewed(|review, case| {
+                review
+                    .mark_challenged_by(
+                        case,
+                        &node,
+                        reviewer.as_deref(),
+                        context.client,
+                        context.at,
+                    )
+                    .map(|_| None)
+            });
+            if matches!(result, contract::ReviewResult::Done { .. }) {
+                let mark = self.open.as_ref().and_then(|open| {
+                    open.review
+                        .challenge_marks()
+                        .iter()
+                        .find(|mark| mark.node == node)
+                        .map(|mark| (mark.node.clone(), mark.at.to_bits()))
+                });
+                self.filed_by(&context, |filings| {
+                    filings.challenged.extend(mark);
+                });
+            }
+            return filed(of, result);
+        }
         let result = self.reviewed(|review, case| {
             review
                 .mark_nothing_found_by(
@@ -2521,9 +2644,12 @@ impl Core {
         }
         let pass = asked.pass;
         let reviewer = asked.reviewer;
-        let result = self.reviewed(|review, _| {
+        // A challenge recorded whose counter goal is gone is open again,
+        // and cited as one (CR7).
+        let result = self.reviewed(|review, case| {
             review
-                .still_applies_by(
+                .still_applies_in(
+                    case.view,
                     &asked.finding,
                     &node,
                     pass.as_deref(),
@@ -2561,7 +2687,14 @@ fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
             finding,
             unmarked: unmarked
                 .into_iter()
-                .map(|mark| format!("{}/{}", mark.node, mark.pass.unwrap_or_default()))
+                // A node challenged with nothing found (CR6) has no pass.
+                .map(|mark| {
+                    if mark.challenge == Some(true) {
+                        format!("{}/challenge", mark.node)
+                    } else {
+                        format!("{}/{}", mark.node, mark.pass.unwrap_or_default())
+                    }
+                })
                 .collect(),
             warnings: Vec::new(),
         })),
@@ -2993,4 +3126,40 @@ fn local_name(name: &str) -> bool {
         && name
             .chars()
             .all(|each| each.is_ascii_alphanumeric() || each == '_' || each == '-')
+}
+
+/// The kind of doubt an agent gave, as the review keeps it (CR4).
+fn review_doubt(doubt: af_agent::Doubt) -> af_review::Doubt {
+    match doubt {
+        af_agent::Doubt::Rebutting => af_review::Doubt::Rebutting,
+        af_agent::Doubt::Undercutting => af_review::Doubt::Undercutting,
+        af_agent::Doubt::Undermining => af_review::Doubt::Undermining,
+    }
+}
+
+/// A kind of doubt's word, as an agent reads it.
+fn doubt_word(doubt: af_review::Doubt) -> &'static str {
+    match doubt {
+        af_review::Doubt::Rebutting => "rebutting",
+        af_review::Doubt::Undercutting => "undercutting",
+        af_review::Doubt::Undermining => "undermining",
+    }
+}
+
+/// How a challenge ended, as an agent reads it (CR7): `fixed`, `refuted` or
+/// `recorded`, and for one recorded its counter goal's SACM id.
+fn outcome_words(status: &af_review::Status) -> (Option<String>, Option<String>) {
+    match status {
+        af_review::Status::Resolved {
+            outcome: Some(outcome),
+            ..
+        } => match outcome {
+            af_review::Outcome::Fixed => (Some("fixed".to_owned()), None),
+            af_review::Outcome::Refuted => (Some("refuted".to_owned()), None),
+            af_review::Outcome::Recorded { counter_goal } => {
+                (Some("recorded".to_owned()), Some(counter_goal.clone()))
+            }
+        },
+        _ => (None, None),
+    }
 }

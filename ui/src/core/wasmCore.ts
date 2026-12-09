@@ -209,7 +209,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   // in place of one stopped (RS8), before anything else reaches it.
   const settings = new Map<string, unknown[]>();
   const setting =
-    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setAgents' | 'tellAgentsPatterns') =>
+    (method: 'setLanguage' | 'setStyle' | 'setCseProblems' | 'setAgents' | 'setAgentChallenges' | 'tellAgentsPatterns') =>
     (...args: unknown[]) => {
       settings.set(method, args);
       return link.call(method, args);
@@ -227,6 +227,8 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     set: setting('setAgents') as WasmCalls['setAgents'],
     answer: worker('answerAgent'),
     withdrawLibrary: worker('withdrawAgentLibrary'),
+    // Given again to a core started in place of one stopped, as a setting is.
+    setChallenges: setting('setAgentChallenges') as WasmCalls['setAgentChallenges'],
     tell: worker('tellAgents'),
     // Given again to a core started in place of one stopped, as a setting is.
     tellPatterns: setting('tellAgentsPatterns') as WasmCalls['tellAgentsPatterns'],

@@ -78,6 +78,7 @@ fn file(core: &mut Core, session: &'static str, problem: &str) -> Filed {
             problem: problem.to_owned(),
             repair: Some("Cite clippy.toml.".to_owned()),
             reviewer: None,
+            doubt: None,
         }),
     )
     .unwrap_or_else(|refused| panic!("{refused:?}"))

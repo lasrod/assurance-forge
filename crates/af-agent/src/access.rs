@@ -311,7 +311,11 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
+        particular: &[
+            codes::STATE_CHANGED,
+            codes::REVIEW_STOPPED,
+            codes::CHALLENGE_NOT_ASKED,
+        ],
     },
     Access {
         tool: "mark_nothing_found",
@@ -322,7 +326,11 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
+        particular: &[
+            codes::STATE_CHANGED,
+            codes::REVIEW_STOPPED,
+            codes::CHALLENGE_NOT_ASKED,
+        ],
     },
     Access {
         tool: "cite_finding",
@@ -404,7 +412,11 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
+        particular: &[
+            codes::STATE_CHANGED,
+            codes::REVIEW_STOPPED,
+            codes::COUNTER_NOT_ASKED,
+        ],
     },
 ];
 

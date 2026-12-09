@@ -210,6 +210,21 @@ impl WasmCore {
             .map_err(|refusal| JsError::new(&refusal.code))
     }
 
+    /// When an agent may challenge (CR11 of the challenge round):
+    /// `whenAsked`, `whileBuilding` or `never`, as the page keeps it per user
+    /// beside the Agents (MCP) setting (DL14), held by the core.
+    ///
+    /// # Errors
+    ///
+    /// `core-serialize` for another word; nothing changes.
+    #[wasm_bindgen(js_name = setAgentChallenges)]
+    pub fn set_agent_challenges(&mut self, setting: &str) -> Result<(), JsError> {
+        let setting = af_api::ChallengeSetting::from_word(setting)
+            .ok_or_else(|| JsError::new("core-serialize"))?;
+        self.core.set_agent_challenges(setting);
+        Ok(())
+    }
+
     /// The user stopped sharing their pattern library with `client` (TP15,
     /// #900): reading the case stays.
     #[wasm_bindgen(js_name = withdrawAgentLibrary)]
