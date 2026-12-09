@@ -750,7 +750,9 @@ mod tests {
     #[test]
     fn a_repository_url_names_a_branch_a_tag_or_a_commit() {
         use Reference::{Branch, Commit, Tag};
-        let first = |location: &str| references(location).next();
+        fn first(location: &str) -> Option<Reference<'_>> {
+            references(location).next()
+        }
         // Issue #998: a branch, which moves.
         assert_eq!(
             first("https://github.com/o/r/blob/main/src/lib.rs#L12"),

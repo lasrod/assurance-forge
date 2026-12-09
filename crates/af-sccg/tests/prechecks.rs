@@ -687,7 +687,7 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
         ),
         resource("R4", "https://github.com/o/r/blob/v0.7.0/tests/braking.rs#L12"),
         resource("R5", "https://github.com/o/r/blob/0.7.0/tests/braking.rs#L12"),
-        resource("R6", "https://example.org/reports/braking.pdf#page=3"),
+        resource("R6", "https://example.org/reports/braking.pdf#sec-3"),
         resource("R7", "crates/af-api/tests/braking.rs#L12"),
     ]
     .join("\n    ");
