@@ -173,6 +173,7 @@ pub const ACCESS: &[Access] = &[
             codes::NOT_ALLOWED,
             codes::NOT_A_CASE,
             codes::REVIEW_NOT_SAVED,
+            codes::LANGUAGE_NOT_HELD,
         ],
     },
     Access {

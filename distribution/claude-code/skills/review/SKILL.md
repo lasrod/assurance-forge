@@ -50,6 +50,14 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
   one the user chooses with `open_case`. In a browser, the user gives you a
   pairing code from Assurance Forge: call `pair` with it.
 
+**The language.** `open_case` and `case_overview` give the `language` the
+case's texts are read in and the `languages` it holds. On a file, when the
+user writes in, or asks for, another language the case holds, open it with
+that `language` before anything is filed, or after `save_review`. In the
+application, the case is read in the language Assurance Forge shows: for
+another, the user switches it there. Reviewers file in the language of
+the case's texts as they read them, and you sum up in it.
+
 ## Each node
 
 1. Skip a node with no review profile (a neutral node). A node marked

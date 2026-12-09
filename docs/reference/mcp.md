@@ -208,17 +208,20 @@ None.
 
 Changes something. Grant over a link: none. Case needed: no. Modes: on a file: yes; over a link: no, AF-MCP-013.
 
-> Opens a case file, read-only, from an allowed folder, with the review report beside it if there is one. Refused while findings filed are not saved, unless discard\_review is true.
+> Opens a case file, read-only, from an allowed folder, with the review report beside it if there is one. Refused while findings filed are not saved, unless discard\_review is true. Its texts are read in language, one of the languages the case holds, which the answer lists; without it, in the case's own. To read the case in another of its languages, open it again with that language once the review is saved.
 
 **Arguments**
 
 - `discard_review` (boolean, optional): Open it even though the review open has changes not saved, which are then lost; refused otherwise (AF-MCP-016).
+- `language` (string, optional): The language to read the case's texts in, a BCP 47 tag of one of the languages it holds (`languages` of the answer): `ja` reads a case written in English and Japanese in Japanese. Absent, the case's own, the first it holds. One it holds no text in is refused (AF-MCP-031); one not shaped as a language tag too (AF-MCP-011).
 - `path` (string, required): The case file, by its path: opened only when, resolved, it is inside a folder af-mcp was allowed (MF3); `cases` lists those there.
 
 **Answer**
 
 `open_case`: the case opened, and the review beside it if one was read.
 
+- `language` (string, may be absent): The language the case's texts are read in (#806). Absent when its texts name no language.
+- `languages` (array of string, always): The languages the case's texts are held in, its own first: one is read by opening the case again with it as `language`.
 - `nodes` (integer, not negative, always): *No description in the code.*
 - `of` ([`Of`](#of-type), always)
 - `review` (string, may be absent): The report beside the case, opened as the review so far (RR6).
@@ -231,12 +234,13 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 - AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-013: The application decides which case is open and when the review is saved: over the link, cases, open\_case and save\_review are refused. The case is the one open in the application, and the user saves the review there.
 - AF-MCP-016: The review has findings or marks that are not saved: save\_review first, or give discard\_review: true to drop them.
+- AF-MCP-031: The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own.
 
 ### `case_overview`
 
 Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; over a link: yes.
 
-> The open case at a glance: its packages (an ArgumentPackage is a module, and one that holds ArgumentPackages a module of modules, which holds no node; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review. With modules, architecture gives each architecture view: the modules and contract modules, and the module relationships summarising the support and context between their elements; contracts gives each contract module as its contract table (participants, goals matched, context and solutions held consistent, references between the participant modules).
+> The open case at a glance: its packages (an ArgumentPackage is a module, and one that holds ArgumentPackages a module of modules, which holds no node; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review, the language its texts are read in and the languages it holds (over a link, the language is the one Assurance Forge shows the user). With modules, architecture gives each architecture view: the modules and contract modules, and the module relationships summarising the support and context between their elements; contracts gives each contract module as its contract table (participants, goals matched, context and solutions held consistent, references between the participant modules).
 
 **Arguments**
 
@@ -251,6 +255,8 @@ None.
 - `contracts` (array of [`ContractTable`](#contracttable-type), may be absent): Each contract module as its contract table (GSN v3 Table 2:9-1): its participants, the goals it matches, the context and solutions it holds to be consistent, and the away element references between its participant modules. Absent when there is none.
 - `findings_open` (integer, not negative, always): *No description in the code.*
 - `findings_resolved` (integer, not negative, always): *No description in the code.*
+- `language` (string, may be absent): The language the case's texts are read in (#806): the one `open_case` was given on a file; over a link, the one Assurance Forge shows the user, or the case's own when it holds no text in that one. A text not held in it is read in the first language it has. Absent when the case's texts name no language.
+- `languages` (array of string, always): The languages the case's texts are held in, its own first.
 - `marks` (integer, not negative, always): *No description in the code.*
 - `nodes` (array of [`Count`](#count-type), always): The nodes the diagram draws, by GSN kind.
 - `of` ([`Of`](#of-type), always)
@@ -1908,9 +1914,9 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 322 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 323 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
-### AF-MCP (30)
+### AF-MCP (31)
 
 | Code | Meaning |
 |---|---|
@@ -1944,6 +1950,7 @@ The 322 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-028 | The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it. |
 | AF-MCP-029 | The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge. |
 | AF-MCP-030 | The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge. |
+| AF-MCP-031 | The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own. |
 
 ### AF-REVIEW (59)
 

@@ -142,6 +142,10 @@ pub mod codes {
     /// challenge is `whenAsked` or `never` (CR11). The setting's word and the
     /// command's place, from 1, are the arguments.
     pub const COUNTER_NOT_ASKED: &str = "AF-MCP-030";
+    /// `open_case` with a `language` the case holds no text in (#806): the
+    /// language asked is the first argument, the case's languages follow.
+    /// The case open stays as it was.
+    pub const LANGUAGE_NOT_HELD: &str = "AF-MCP-031";
 }
 
 /// When an agent may challenge the case (CR11 of the challenge round): the
@@ -317,6 +321,13 @@ pub struct OpenCase {
     /// Open it even though the review open has changes not saved, which
     /// are then lost; refused otherwise (AF-MCP-016).
     pub discard_review: Option<bool>,
+    /// The language to read the case's texts in, a BCP 47 tag of one of
+    /// the languages it holds (`languages` of the answer): `ja` reads a
+    /// case written in English and Japanese in Japanese. Absent, the
+    /// case's own, the first it holds. One it holds no text in is refused
+    /// (AF-MCP-031); one not shaped as a language tag too (AF-MCP-011).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// `element`: a node, by its SACM id.
@@ -807,6 +818,13 @@ pub struct Opened {
     pub nodes: u32,
     /// The report beside the case, opened as the review so far (RR6).
     pub review: Option<String>,
+    /// The language the case's texts are read in (#806). Absent when its
+    /// texts name no language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// The languages the case's texts are held in, its own first: one is
+    /// read by opening the case again with it as `language`.
+    pub languages: Vec<String>,
 }
 
 /// `save_review`: the report written.
@@ -845,6 +863,15 @@ pub struct Overview {
     pub findings_resolved: u32,
     pub marks: u32,
     pub proposals: u32,
+    /// The language the case's texts are read in (#806): the one
+    /// `open_case` was given on a file; over a link, the one Assurance
+    /// Forge shows the user, or the case's own when it holds no text in
+    /// that one. A text not held in it is read in the first language it
+    /// has. Absent when the case's texts name no language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// The languages the case's texts are held in, its own first.
+    pub languages: Vec<String>,
     /// Present when the file is a pattern, not a case: every package at its
     /// top is an abstract `AssuranceCasePackage` (pattern templates plan,
     /// TP2, TP18). Its pattern notation (the uninstantiated mark, the balls
@@ -2003,14 +2030,14 @@ pub const TOOLS: &[Tool] = &[
         false,
         OpenCase,
         Opened,
-        "Opens a case file, read-only, from an allowed folder, with the review report beside it if there is one. Refused while findings filed are not saved, unless discard_review is true."
+        "Opens a case file, read-only, from an allowed folder, with the review report beside it if there is one. Refused while findings filed are not saved, unless discard_review is true. Its texts are read in language, one of the languages the case holds, which the answer lists; without it, in the case's own. To read the case in another of its languages, open it again with that language once the review is saved."
     ),
     tool!(
         "case_overview",
         true,
         Nothing,
         Overview,
-        "The open case at a glance: its packages (an ArgumentPackage is a module, and one that holds ArgumentPackages a module of modules, which holds no node; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review. With modules, architecture gives each architecture view: the modules and contract modules, and the module relationships summarising the support and context between their elements; contracts gives each contract module as its contract table (participants, goals matched, context and solutions held consistent, references between the participant modules)."
+        "The open case at a glance: its packages (an ArgumentPackage is a module, and one that holds ArgumentPackages a module of modules, which holds no node; an ArgumentPackageBinding is a contract module, relating the interfaces of the modules it binds), its nodes by kind, its problems and its review, the language its texts are read in and the languages it holds (over a link, the language is the one Assurance Forge shows the user). With modules, architecture gives each architecture view: the modules and contract modules, and the module relationships summarising the support and context between their elements; contracts gives each contract module as its contract table (participants, goals matched, context and solutions held consistent, references between the participant modules)."
     ),
     tool!(
         "element",

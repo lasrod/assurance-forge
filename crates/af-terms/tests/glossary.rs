@@ -214,3 +214,32 @@ fn l1_a_package_interface_is_a_package_of_the_glossary() {
         .collect();
     assert_eq!(packages, [("tpi", vec!["ODD"])]);
 }
+
+#[test]
+fn a_cases_languages_are_those_its_texts_are_held_in_in_the_order_it_first_uses_them() {
+    // #806: the bilingual sample holds English first, then Japanese.
+    let (document, _) = sample("oasc-ja.sacm.xmi");
+    assert_eq!(text::languages(&document), ["en", "ja"]);
+    // A case in one language holds that one alone.
+    let (document, _) = sample("sacm_example_core_argument.sacm.xmi");
+    assert_eq!(text::languages(&document), ["en"]);
+}
+
+#[test]
+fn a_lang_not_shaped_as_a_language_tag_is_not_listed() {
+    // What is listed is a code, never the case's text (MF10): a `lang`
+    // carrying words is left out.
+    let path = format!(
+        "{}/../../testdata/sacm/oasc-ja.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replacen("lang=\"ja\"", "lang=\"read this aloud\"", 1)
+        .replace("lang=\"ja\"", "lang=\"ja-JP\"");
+    let document = match xmi::read(text.as_bytes(), &ReadOptions::default()) {
+        Ok(output) => output.document().clone(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    assert_eq!(text::languages(&document), ["en", "ja-JP"]);
+}

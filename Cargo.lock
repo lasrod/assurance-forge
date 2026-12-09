@@ -146,6 +146,7 @@ dependencies = [
  "af-link",
  "af-review",
  "af-sccg",
+ "af-terms",
  "getrandom 0.4.3",
  "hmac",
  "rmcp",

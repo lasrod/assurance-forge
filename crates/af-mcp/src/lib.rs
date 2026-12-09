@@ -619,7 +619,7 @@ impl Server {
                 if !text.contains("isAbstract") {
                     return None;
                 }
-                af_api::agent_pattern_listed(&text, path, "en")
+                af_api::agent_pattern_listed(&text, path, self.core.language())
             })
             .collect();
         (files, more)
@@ -644,7 +644,7 @@ impl Server {
     /// asks, and its text, which `usePattern` carries.
     fn pattern_file(&self, given: &str) -> Result<af_agent::PatternRead, Refusal> {
         let text = self.pattern_text(given)?;
-        af_api::agent_pattern_file(&text, given, "en")
+        af_api::agent_pattern_file(&text, given, self.core.language())
     }
 
     fn cases(&self) -> Result<Cases, Refusal> {
@@ -733,8 +733,9 @@ impl Server {
             }
             Err(_) => return Err(not_a_case(Vec::new())),
         };
-        // A new core: one that refuses leaves the case open as it was.
-        let mut core = Core::without_fonts(Style::default(), "en");
+        // A new core: one that refuses leaves the case open as it was. Its
+        // language is the case's, set once the case is read.
+        let mut core = Core::without_fonts(Style::default(), af_terms::text::DEFAULT_LANGUAGE);
         core.set_agent_challenges(self.core.agent_challenges());
         let nodes = match core.open(&bytes) {
             OpenResult::Opened { nodes, .. } => nodes,
@@ -743,6 +744,32 @@ impl Server {
             // never a case's text (MF10).
             OpenResult::Refused(refusal) => return Err(not_a_case(vec![refusal.code])),
         };
+        // Read in the language asked, one the case holds, or in its own
+        // (#806): never a language fixed here.
+        let languages = core.case_languages();
+        let language = match asked.language.as_deref() {
+            Some(asked) if !af_terms::text::is_tag(asked) => {
+                return Err(Refusal::new(
+                    codes::ARGUMENT,
+                    vec!["language".to_owned(), asked.to_owned()],
+                ));
+            }
+            Some(asked) => Some(
+                af_terms::text::held_language(&languages, asked)
+                    .ok_or_else(|| {
+                        let mut arguments = vec![asked.to_owned()];
+                        arguments.extend(languages.iter().cloned());
+                        Refusal::new(codes::LANGUAGE_NOT_HELD, arguments)
+                    })?
+                    .to_owned(),
+            ),
+            None => languages.first().cloned(),
+        };
+        core.set_language(
+            language
+                .as_deref()
+                .unwrap_or(af_terms::text::DEFAULT_LANGUAGE),
+        );
         // The files it cites by `href`, beside it (modular-files plan SF2):
         // read only inside a folder this server is allowed (SF6).
         self.link_files(&mut core, &path);
@@ -795,6 +822,8 @@ impl Server {
             of: self.of(client, at)?,
             nodes,
             review: seen.and(self.open.as_ref().map(|open| report_name(&open.report))),
+            language,
+            languages,
         })
     }
 
@@ -1321,6 +1350,7 @@ mod tests {
         let asked = af_agent::OpenCase {
             path: "linked-case.sacm.xmi".to_owned(),
             discard_review: None,
+            language: None,
         };
         assert!(server.open_case(&asked, None, 0.0).is_ok());
         let states: Vec<(String, LinkedState, Option<String>)> = server
