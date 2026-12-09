@@ -1,0 +1,30 @@
+EV-04  Car-position sensor tests and opening permission
+Test report TR-PDS-041, issue A, 18 February 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Items tested: position sensors PS-1 (inductive) and PS-2 (optical) at both
+platforms of both stations, with PDC-2 firmware 2.1.0, as installed.
+
+Requirement: OR-3. A door does not open unless a car is stopped within 50 mm
+of its stopping mark.
+
+Method:
+- The car was stopped at offsets from its mark of -120 mm to +120 mm in steps
+  of 10 mm, 5 stops at each offset, at each of the four platforms (1,000 stops).
+- At each stop, Open was requested, and whether the doors opened was recorded.
+- Fault injection: each sensor in turn disconnected, shorted, and given a
+  target with no car present (a test plate), 20 times each.
+
+Results:
+- Doors opened at every stop within 40 mm of the mark and never beyond 50 mm.
+  Between 40 mm and 50 mm the result depended on the sensor's hysteresis;
+  never beyond 50 mm.
+- With either sensor faulted or given a false target, the doors did not open
+  in 240 of 240 trials, and PDC-2 latched a fault.
+
+Conclusion: OR-3 met, with both sensors needed to open.
+
+Limitations: snow and ice on the optical reflector were not tested; PS-2 is
+then expected to fail to see the car, which keeps the doors shut (a safe but
+unavailable state).

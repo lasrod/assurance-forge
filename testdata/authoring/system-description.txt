@@ -1,0 +1,61 @@
+HILLSIDE FUNICULAR - PLATFORM DOOR SYSTEM
+System description, document SD-PDS-001, issue C, 14 March 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+1. Purpose
+
+The Hillside Funicular is a single-track funicular railway of 420 m with two
+cars on a common haul rope, running between a Lower Station and an Upper
+Station. Each station has one platform per car. The operator, the Hillside
+Transit Authority, is fitting platform doors at both platforms of both
+stations: a glass screen along the platform edge with two sliding doors per
+car position, four doors per station, eight in all.
+
+The platform door system (PDS) keeps passengers away from the track and the
+moving car. It opens a platform door only when a car is stopped at that
+platform, and it lets the haul drive depart only when every platform door at
+both stations is closed and locked.
+
+2. Operation
+
+- Service runs 06:00 to 23:00, up to 9 trips an hour in each direction, about
+  3,000 door cycles a week across the eight doors.
+- A trip: the car stops at the platform, the PDS opens the platform doors with
+  the car doors, passengers alight and board, the attendant presses Close, the
+  doors close, the PDS reports all doors closed and locked, and the haul drive
+  controller may then depart.
+- Each car carries an attendant. Stations are unstaffed outside peak hours and
+  watched by camera from the control room at the Upper Station.
+- Passengers include children, people with reduced mobility, wheelchairs,
+  pushchairs and bicycles.
+
+3. Boundary
+
+In scope: the platform doors, their drives, locks and sensors, the platform
+door controller (PDC-2) at each station, the departure interlock between PDC-2
+and the haul drive controller, and the manual release handles.
+
+Out of scope, assured separately by the operator: the haul drive and its
+brakes, the car doors, the rope and track, the station structures, fire
+detection.
+
+4. Safety requirements set by the operator (OR = operator requirement)
+
+- OR-1: A closing platform door shall not exert more than 150 N on an
+  obstruction, and shall reopen within 0.5 s of detecting one.
+- OR-2: The haul drive shall not be permitted to depart unless every platform
+  door at both stations is closed and locked.
+- OR-3: A platform door shall not open unless a car is stopped at that
+  platform within 50 mm of its stopping mark.
+- OR-4: Passengers on a platform shall be able to open the platform doors by
+  hand in an emergency, with no power, within 10 s.
+- OR-5: The departure interlock (OR-2) shall have a dangerous failure rate
+  below 1e-7 per hour.
+
+5. Configuration in service
+
+Production doors, build PD-B, with platform door controller PDC-2 running
+firmware 2.1.0, released 2 February 2026. A prototype door (build PD-A,
+firmware 1.4) was used at the Lower Station during development and has been
+removed.

@@ -1,0 +1,32 @@
+EV-01  Closing force and obstruction reversal test, production platform door
+Test report TR-PDS-011, issue A, 9 February 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Item tested: platform door build PD-B, serial PD-B-0003, with platform door
+controller PDC-2, firmware 2.1.0. Lower Station, platform 1, door 2, as
+installed.
+
+Requirement: OR-1. Closing force on an obstruction at most 150 N; door reopens
+within 0.5 s of detecting it.
+
+Method: a calibrated force gauge (range 0-500 N, calibrated 5 January 2026)
+placed in the doorway at three heights (100 mm, 900 mm, 1600 mm above the
+platform) and at three points across the opening (leading edge, middle,
+50 mm from the trailing post). 20 closures at each of the 9 points: 180
+closures. Repeated with the obstruction edge disconnected (firmware reversal
+unavailable), so that only the force monitor FM limits the force: 90 closures.
+
+Results:
+- Edge connected: peak force 62 N to 118 N, mean 91 N. Reopening began 0.18 s
+  to 0.31 s after first contact. 180 of 180 closures reversed.
+- Edge disconnected: peak force 121 N to 138 N; FM cut the drive each time.
+  The door then stood still (it does not reopen without the edge), as the
+  architecture intends.
+- No closure exceeded 150 N.
+
+Conclusion: OR-1 met by the production door on firmware 2.1.0, with the force
+limited by FM alone when the obstruction edge has failed.
+
+Limitations: tested at 20 degrees C. Cold weather (below 0 degrees C) not tested;
+the motor current to force relation may shift with grease viscosity.

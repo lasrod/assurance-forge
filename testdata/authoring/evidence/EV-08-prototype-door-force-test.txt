@@ -1,0 +1,19 @@
+EV-08  Closing force test, prototype platform door
+Test report TR-PDS-008, issue A, 22 September 2025
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Item tested: prototype platform door build PD-A, serial PD-A-0001, with
+platform door controller firmware 1.4. Test rig at the supplier's works.
+
+Requirement: OR-1. Closing force on an obstruction at most 150 N.
+
+Method: force gauge in the doorway at mid-height, mid-opening; 50 closures.
+
+Results:
+- Peak force 104 N to 135 N, mean 122 N. 50 of 50 closures reversed.
+
+Conclusion: the prototype meets OR-1 at the point tested.
+
+Note: build PD-A had no independent force monitor (FM was added in PD-B);
+the force was limited by the firmware's motor current limit alone.

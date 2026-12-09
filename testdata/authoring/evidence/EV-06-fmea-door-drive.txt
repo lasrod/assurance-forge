@@ -1,0 +1,34 @@
+EV-06  Failure modes and effects analysis of the door drive and interlock
+Analysis report AR-PDS-061, issue C, 25 February 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Item analysed: one PD-B door with its motor, driver, force monitor FM,
+obstruction edge, lock switches, and its share of PDC-2 and of the
+departure-interlock loop (relays K1, K2 and the loop wiring), as built.
+
+Method: component by component, every failure mode from the parts' data, its
+effect on SF-1 and SF-2, its detection, and its rate. Rates from the parts'
+data sheets with a factor of 2 for the station environment.
+
+Results, SF-1 (obstruction):
+- Obstruction edge fails open (no detection): FM still limits force to 140 N.
+  Detected at the daily door test. Not dangerous alone.
+- FM comparator fails so that it never cuts: the obstruction edge still
+  reverses. Detected at the weekly FM test (an injected over-current).
+  Not dangerous alone.
+- Both together: dangerous; rate 3e-9 per hour with the daily and weekly
+  tests.
+
+Results, SF-2 (departure interlock):
+- Relay K1 or K2 contact welded closed: the other relay still opens the loop;
+  detected at the next cycle by the relay's monitoring contact.
+- Lock switch fails reporting locked with the door unlocked: excluded by the
+  positively driven contacts (EV-03); the other switch still reports.
+- Short across the loop wiring between stations: dangerous; mitigated by the
+  loop's sheathed, separately routed cable; rate 2e-9 per hour.
+- Dangerous failure rate of SF-2 in all: 4.1e-8 per hour.
+
+Conclusion: no single failure defeats SF-1 or SF-2. SF-2's dangerous failure
+rate, 4.1e-8 per hour, meets OR-5 (below 1e-7 per hour), given the daily and
+weekly tests are carried out as the maintenance plan says.

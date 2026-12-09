@@ -1,0 +1,56 @@
+HILLSIDE FUNICULAR - PLATFORM DOOR SYSTEM
+Architecture description, document AD-PDS-002, issue B, 14 March 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+1. Parts, per station
+
+- Four platform doors (PD-B), each with:
+  - a brushless door motor and its driver;
+  - a current-limiting force monitor (FM), independent of the controller
+    firmware: a hardware comparator that cuts the motor driver's enable when
+    the motor current corresponds to more than 140 N;
+  - an obstruction edge: a pressure-sensitive strip on the leading edge;
+  - two door-locked switches, LS-A and LS-B, of different makes, each a
+    positively driven contact;
+  - a manual release handle on the platform side, acting mechanically on the
+    lock and the drive clutch.
+- Two car-position sensors per platform, PS-1 (inductive, reads a target on the
+  car) and PS-2 (optical, reads a reflector on the car).
+- The platform door controller PDC-2: two channels, A and B, on separate
+  microcontrollers, each running firmware 2.1.0, cross-comparing every 10 ms.
+
+2. Safety functions
+
+SF-1 Obstruction reversal (OR-1). The obstruction edge, read by both channels,
+     reverses a closing door. Independently, the force monitor FM limits the
+     force to 140 N whatever the firmware does.
+
+SF-2 Departure interlock (OR-2, OR-5). Each channel reads LS-A and LS-B of every
+     door at its station and drives one of two series relays, K1 (channel A)
+     and K2 (channel B), in the "doors closed and locked" loop that runs to the
+     haul drive controller through both stations. Departure is permitted only
+     when the loop is closed through all four relays (two per station). A
+     discrepancy between LS-A and LS-B, or between channels, opens the loop
+     and latches a fault.
+
+SF-3 Opening permission (OR-3). A door may be opened only when both PS-1 and
+     PS-2 report the car within 50 mm of its stopping mark and the haul drive
+     controller reports the car stopped. Either sensor alone is not enough.
+
+SF-4 Manual release (OR-4). Mechanical; no power or software involved.
+
+3. Interfaces
+
+- PDC-2 to haul drive controller: the hard-wired loop of SF-2 (safety
+  related), and a serial status line (not safety related).
+- PDC-2 to the control room: door states and faults over the station network
+  (not safety related).
+
+4. Assumptions the architecture rests on
+
+- A-1: The haul drive controller does not depart when the loop is open. (It is
+  assured by the haul drive's own safety case.)
+- A-2: The car stops within its stopping tolerance before the doors are asked
+  to open; SF-3 checks it but does not cause it.
+- A-3: Platform attendants are not relied on for any safety function.

@@ -239,10 +239,161 @@ The codes are numbered when built, each with its English meaning in
       with the one it is after, rejecting what is built on a rejected one;
       the Review tab's "after P3", Accept P3 and the n after it, and the
       preview showing P3's changes as P3's.
-- [ ] **G6.** The trial (AU12), on File ▸ New case, written up here.
+- [x] **G6.** The trial (AU12), on File ▸ New case, written up here
+      ([below](#the-trial-g6)). Run 9 December 2026.
 
 G1 is the main blocker and comes first. G6 waits on File ▸ New case and on
 G1 to G5. The Modular Extension (AU11) is planned after G6.
+
+## The trial (G6)
+
+**Tried with Claude Code against the desktop** (9 December 2026), as step
+2's trial was. The fixture is `testdata/authoring/`: the platform doors of an
+invented funicular railway, with a description, an architecture, a hazard
+log of four hazards and eight evidence reports. Two things are in it for a
+reviewer to notice: `EV-08` tests a prototype door on firmware 1.4, which is
+no longer in service, and hazard H4 has no evidence yet. After the runs, a
+review of the fixture corrected three slips nobody had meant: EV-05 was dated
+before the release it verifies, EV-07's trial began before it, and EV-03's
+endurance margin did not add up. No run's agent remarked on any of them.
+
+The release application (`af-desktop`, built with `test-variables`) was
+started with no file, on a WebView2 profile of its own, and driven over
+WebView2's debugging port as its user would (`ui/scripts/authoring-trial.mjs`,
+run locally on Windows): **File ▸ New case**, Agents (MCP) turned on, each
+question answered (**While this case is open** to read, **Always for this
+client** to file), and each proposal read in the Review tab and accepted or
+rejected as it arrived, while the agent went on. A fresh Claude Code session
+(`claude -p`, Claude Opus 5.5, on the user's subscription with no API key,
+with only af-mcp, `--strict-mcp-config`, and Read, Glob and Grep for the
+folder) was asked to build the case from the folder in GSN, about 15 to 30
+nodes, proposing it piece by piece. It was not told how, nor given a method
+(AU12's prompt is written from this trial). The user's rules were written
+before each run: reject a proposal citing EV-08, with a note; make again a
+proposal held stale; accept the rest after reading it. From the second run,
+reject the first proposal of more than 12 changes, with a note asking for it
+to be split.
+
+| Run | User reads a proposal | Turns | Time | Cost | Filed | Accepted | Rejected | Rebased | Held stale | Nodes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2.5 s | 55 | 189 s | $1.83 | 6 | 6 | 0 | 0 | 0 | 27 |
+| 2 | 6 s and 1 s a change, at most 30 s | 73 | 312 s | $2.47 | 10 | 8 | 2 | 3 | 0 | 22 |
+| 3 | 20 s and 2 s a change, at most 60 s | 90 | 810 s | $3.12 | 13 | 12 | 1 | 8 | 1 | 26 |
+| | | 218 | 22 min | $7.41 | 29 | 26 | 3 | 11 | 1 | |
+
+The cost is what the CLI reports, summed before rounding; on a subscription
+it is notional.
+Rebased is a proposal made again on the case after another was accepted and
+still current (`rebased` in `review_changes`, with its ids now). The case
+in each run had a top goal with its scope and "acceptably safe" as context,
+a strategy over the four hazards with the hazard log as context, a goal per
+hazard, H2 split by a second strategy, a Solution per report it used, and
+assumptions where a report's result rests on one (the haul drive's own case;
+the daily and weekly tests the FMEA's rate needs).
+
+**What went well.**
+
+- The case was right. In all three runs the agent never cited EV-08 and said
+  why in the proposal's why; it scoped every claim to the PD-B doors on
+  firmware 2.1.0; it proposed H4 as an undeveloped goal because the log has
+  it open, and added an undeveloped goal for the closing force below 0 °C,
+  which EV-01 says it did not test; it worded EV-07's Solution for the Lower
+  Station only (in run 1 it left EV-07 out for that reason); it connected an existing Solution as a second parent rather
+  than adding it again (EV-05 and EV-06 support two goals each). Every
+  proposal carried a why naming the reports, their issue and what they show.
+- A rejection's note was read and answered at once. Run 2's P3, 22 changes,
+  rejected with "please split this into one proposal per goal with its
+  evidence", came back as three proposals; run 3's P2, 16 changes, as eleven,
+  of two to eight changes each. Run 2's P1 was rejected wrongly by the
+  user's first rule, which matched "prototype" in a scope context that named
+  the prototype only to leave it out; the agent said so in the next
+  proposal's why, removed the mention, and filed it again.
+- Filing while the user looked (AU5) and the rebase (AU2, AU3) did their
+  work unseen. In run 3 the agent filed P3 to P13 in two and a half minutes
+  while the user read them for twelve, up to nine waiting at once, each
+  adding under the same two strategies. Each accept made the rest again;
+  eight were renumbered (G4 became G5) and stayed current, and `review`
+  gave their ids now; none was held stale by another's accept.
+- The agent waited with `review_changes` (`wait` 50, 30 calls in all) and
+  did not poll `review`. In run 3 it waited six minutes, five calls, while
+  the user's driver had stalled (below), and went on when P2 was decided.
+- Every refusal's meaning was enough: the agent said so of each, and acted on
+  each in its next call.
+
+| Refusal | Met | What the agent did |
+|---|---|---|
+| AF-MCP-004, AF-MCP-009 | once each a run | called `outcome` until the user answered |
+| AF-MCP-015 | 13 times (2, 5, 6) | proposed on the case instead, or waited for the accept |
+| AF-REVIEW-029 | 4 | previewed, and copied `created` into the add |
+| AF-REVIEW-028 with AF-EDIT-003 | 2 | moved a Solution from under a Strategy to under a Goal |
+| AF-REVIEW-028 with AF-EDIT-006 | 1 | gave a node its parent |
+| AF-MCP-006, `conflict` | 1 | proposed again from the state now |
+
+**What went badly.**
+
+- **`after` was never taken.** The agent tried to build on its newest
+  proposal 13 times and was refused every time with AF-MCP-015, because
+  the user had that proposal open: a user who reads each proposal as it
+  arrives has the newest open almost always. No chain was built, and
+  "Accept P3 and the n after it" was never offered. AU4's refusal predates
+  AF-REVIEW-034, which now holds a proposal stale when the one it is built
+  on is edited; issue #974 asks to take `after` an open proposal.
+- **Every accepted proposal is reported stale.** `review` and
+  `review_changes` give an accepted proposal `"state": "stale"`: every
+  accepted proposal the agent read back, 24 of the 26. The agent read
+  `status` and was not misled; issue #973.
+- **Two held stale or refused for building on the agent's own accepted
+  text.** Run 3's P2 added the hazard strategy under G1 while P1, which set
+  G1's statement, waited; P1's accept held P2 stale ("G1 changed in the case
+  after this was proposed, and this proposal changes it too", though P2 only
+  added under it), and the user chose Check against the case now, which
+  made it current. Run 1's P5 connected the EV-05 Solution whose statement
+  P4 had just set, from the state before P4's accept, and was refused with
+  AF-MCP-006 `conflict`. See the open question below.
+- **Proposals were large until the user said so.** Without a method, the
+  agent proposed a hazard's whole branch at once, up to 22 changes: run 1's
+  six proposals had 7, 13, 19, 4, 9 and 5; run 2's third had 22, and run
+  3's second 16. Asked once, it kept to two to eight.
+- **No Solution has a location.** AU9 cites evidence by its file's path or
+  URL as the Solution's location (W45) and its version and date
+  (`setEvidenceArtifact`, W53). In 29 proposals the agent never used either:
+  it named the report and its issue in the statement.
+- **Naming what a proposal creates costs a preview.** The agent previewed
+  73 times for 29 proposals filed, chiefly to learn the ids its adds would
+  make before naming them; four times it named one without and met
+  AF-REVIEW-029 first.
+- **The reject note is one line.** A note of two sentences scrolls out of
+  sight as it is typed (issue #975).
+- **The trial's driver stalled once.** In run 3, after Check against the
+  case now made P2 current, its row read "previewing", not "waiting", and the
+  driver did not take it up again; the user's rule (more than 12 changes)
+  was applied to it by hand, through the same debugging port, six minutes
+  later. The script is fixed. Checking the fix with `--dry` found that
+  Check against the case now, on a proposal built on a rejected one, says
+  "Nothing is open to review, or the guideline catalogue could not be read."
+  (issue #976).
+
+**What the user did other than accept or reject**: answered two questions
+in each run (read, then file); chose Check against the case now once (run
+3's P2). A notice, "Claude Code proposed P*n* for you to review. View it
+now?", came up with each filing, as DL15 says, though the user was in the
+Review tab's list already; it went by itself and was never answered.
+
+**What AU12's prompt should say**, from what the agent did without one and
+what it was refused or told: build the top goal with its context and
+strategy first, then one proposal per goal with its evidence, about ten
+changes at most; propose a goal the files give no evidence for as
+undeveloped, saying why; put a Solution under a Goal, never a Strategy, and
+connect a Solution already in the case rather than add it again; give each
+Solution its file's path as its location (`setEvidenceLocation`) and the
+report's issue and date (`setEvidenceArtifact`); preview a proposal and copy
+`created` into its adds before naming what they make; propose the next piece
+without waiting, built on the last with `after`; wait with `review_changes`
+and answer a rejection's note. It is not written yet: what it says of
+`after` waits on #974.
+
+The transcripts, the screenshots and what the user saw and did, timed, were
+kept in `ui/test-results/g6/` and not committed.
 
 ## Open questions
 
@@ -253,6 +404,18 @@ G1 to G5. The Modular Extension (AU11) is planned after G6.
   proposed under the same Goal is held stale by the first one's accept. A
   rule by field (only a field both set) would let that through. The trial
   says which happens more.
+  **Answer from the trial, PROPOSED for the user:** the second happens
+  more. In 29 proposals, the user never reworded a node, and the rule held
+  stale or refused two, each building on a node whose text the agent's own
+  proposal, just accepted, had set (G1's statement under P2 in run 3; the
+  EV-05 Solution's statement under P5 in run 1); both were right as they
+  were. Eleven other rebases, with up to nine proposals open at once, all
+  adding under the same strategies, met no conflict. So: an accept that
+  changes only a node's texts does not hold stale a proposal that names the
+  node only as the parent it adds under or the element it connects; a
+  person's own edit of those texts still does, as the reworded Goal above;
+  and any removal or move still does. Kept by element otherwise. Small
+  evidence, two cases against none: the user may prefer to wait for more.
 - **What a rebase costs.** Each open proposal is a copy of the case
   (`Proposal::against`) and its commands run again at each change. If
   fifty proposals on the largest sample are too slow per keystroke, the
@@ -265,12 +428,27 @@ G1 to G5. The Modular Extension (AU11) is planned after G6.
   proposal held stale is worked out again at each change too, so that
   undoing the change that held it, or one that undoes its effect, makes
   it current again. The trial says whether that is felt.
+  **From the trial:** not felt, at the trial's size (up to nine open on a
+  case of 26 nodes); the trial did not time it.
 - **A proposal's sources.** Whether `why` is enough, or a proposal should
   also list the files the agent read for it, which the location (W45) of
   its Solutions partly says already.
+  **From the trial, PROPOSED for the user:** `why` is enough. Every why
+  named the reports it rests on, by identifier and issue, and said what was
+  left out and why (EV-08, every time). What was missing is the Solutions'
+  locations (AU9), which the method prompt asks for, not a new field.
 - **Accepting a run of proposals.** If the trial has the user accepting
   dozens in a row, whether the Review tab offers to accept the current
   proposals of one client in order, each one undo step.
+  **Answer from the trial, PROPOSED for the user:** not now. The most the
+  user accepted in a row was eleven (run 3, P3 to P13), of two to eight
+  changes each, and reading each was the work, not the two clicks (Accept,
+  then the confirmation). Accepting a client's proposals unread would undo
+  AU1's point. The chain AU4 accepts as one was never offered, because
+  `after` was always refused (#974); look at this again once a chain can
+  be built on the proposal the user has open.
 - **Waiting in other clients.** Whether 50 s is a wait every client lets a
   tool call take. If one does not, `wait` is shorter there, and the
   agent calls again.
+  **From the trial:** Claude Code's `claude -p` took 30 calls of up to
+  50 s without a time-out. Other clients are not tried yet.
