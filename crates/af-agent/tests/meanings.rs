@@ -119,6 +119,15 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-018",
         "AF-EDIT-019",
         "AF-EDIT-020",
+        // An ACP added, linked or removed refused, as propose's addAcp,
+        // linkAcp and removeAcp meet it (W33 to W36, #949).
+        "AF-EDIT-027",
+        "AF-EDIT-029",
+        "AF-EDIT-030",
+        "AF-EDIT-031",
+        "AF-EDIT-033",
+        "AF-EDIT-034",
+        "AF-EDIT-035",
         // A removal refused for a challenged line it would change (#929).
         "AF-EDIT-120",
         // A line's declaration not cleared: it is cited (W89, #940).

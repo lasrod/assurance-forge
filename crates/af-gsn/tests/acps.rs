@@ -980,12 +980,13 @@ fn w36_a_line_may_name_the_top_goal_of_another_package() {
         ]
     );
     // From the confidence package, the main package's top goals: the
-    // argument's, and the one of the confidence argument it holds itself;
-    // and its own, whose argument holds the line.
+    // argument's, which holds E1 and so ACP2's argument and the line
+    // (#949), and the one of the confidence argument it holds itself; and
+    // its own, whose argument holds the line.
     assert_eq!(
         goals(&document, line("E3", "ACP2", "Sn3")),
         [
-            goal("G1", "G1[MainArgument]", None),
+            goal("G1", "G1[MainArgument]", Some(Refusal::AcpOfItself)),
             goal("ACP4", "ACP4[MainArgument]", None),
             goal("ACP2", "ACP2", Some(Refusal::AcpOfItself))
         ]
@@ -1017,6 +1018,137 @@ fn w36_a_goal_whose_argument_holds_the_line_is_not_its_confidence_argument() {
         other => panic!("{other:?}"),
     }
     assert_eq!(edited, document);
+}
+
+/// The line under `node` that `added` ends, as the view draws it.
+fn line_to(document: &Document, node: &str, added: &str) -> (String, String, String) {
+    let shown = view(document, "en");
+    let edge = shown
+        .edges
+        .iter()
+        .find(|edge| edge.from == node && edge.to == added)
+        .unwrap_or_else(|| panic!("setup: no line from {node} to {added}"));
+    (
+        edge.relationship.clone(),
+        edge.from.clone(),
+        edge.to.clone(),
+    )
+}
+
+#[test]
+fn w36_a_line_inside_a_confidence_argument_of_the_goals_argument_is_refused() {
+    // #949: E2 (G3 to Sn2) is in G1's argument. ACP5, a goal in this
+    // module, is E2's confidence argument, and a line under ACP5 is in it.
+    // G1's argument would be that line's confidence argument, which holds
+    // E2 and so ACP5's argument and the line: its own, through the ACP.
+    let mut document = sample("acps.sacm.xmi");
+    let shown = view(&document, "en");
+    let acp5 = add_acp(
+        &mut document,
+        &shown,
+        line("E2", "G3", "Sn2"),
+        AcpKind::LocalGoal,
+        "",
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let shown = view(&document, "en");
+    let solution = af_gsn::commands::add(
+        &mut document,
+        &shown,
+        af_gsn::commands::Target::Node(&acp5),
+        ElementKind::Solution,
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let (relationship, from, to) = line_to(&document, &acp5, &solution);
+    let under = line(&relationship, &from, &to);
+    let offered = goals(&document, under);
+    assert!(
+        offered.contains(&goal("G1", "G1", Some(Refusal::AcpOfItself))),
+        "{offered:?}"
+    );
+    // ACP5's own argument holds the line, as before; ACP4's does not.
+    assert!(
+        offered.iter().any(|(claim, label, refusal)| *claim == acp5
+            && label == "ACP5"
+            && *refusal == Some(Refusal::AcpOfItself)),
+        "{offered:?}"
+    );
+    assert!(offered.contains(&goal("ACP4", "ACP4", None)));
+    let shown = view(&document, "en");
+    let mut edited = document.clone();
+    match link_acp(&mut edited, &shown, under, "G1") {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::AcpOfItself),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(edited, document);
+}
+
+#[test]
+fn w36_a_chain_of_acps_is_followed_back_to_the_goals_argument() {
+    // #949, through two ACPs: ACP5 is a confidence argument of E2, in G1's
+    // argument; ACP6 one of the line under ACP5, in a package of its own;
+    // and a line under ACP6 is in that. G1, and ACP5, are refused there.
+    let mut document = sample("acps.sacm.xmi");
+    let shown = view(&document, "en");
+    let acp5 = add_acp(
+        &mut document,
+        &shown,
+        line("E2", "G3", "Sn2"),
+        AcpKind::LocalGoal,
+        "",
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let shown = view(&document, "en");
+    let first = af_gsn::commands::add(
+        &mut document,
+        &shown,
+        af_gsn::commands::Target::Node(&acp5),
+        ElementKind::Solution,
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let (relationship, from, to) = line_to(&document, &acp5, &first);
+    let shown = view(&document, "en");
+    let acp6 = add_acp(
+        &mut document,
+        &shown,
+        line(&relationship, &from, &to),
+        AcpKind::Argument,
+        "Confidence ACP6",
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let shown = view(&document, "en");
+    let second = af_gsn::commands::add(
+        &mut document,
+        &shown,
+        af_gsn::commands::Target::Node(&acp6),
+        ElementKind::Solution,
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let (relationship, from, to) = line_to(&document, &acp6, &second);
+    let under = line(&relationship, &from, &to);
+    let refused: Vec<String> = goals(&document, under)
+        .into_iter()
+        .filter(|(_, _, refusal)| *refusal == Some(Refusal::AcpOfItself))
+        .map(|(claim, _, _)| claim)
+        .collect();
+    assert_eq!(refused, ["G1".to_owned(), acp5.clone(), acp6.clone()]);
+    for claim in ["G1", acp5.as_str()] {
+        let shown = view(&document, "en");
+        let mut edited = document.clone();
+        match link_acp(&mut edited, &shown, under, claim) {
+            Err(AddError::Refused(refusal)) => {
+                assert_eq!(refusal, Refusal::AcpOfItself, "{claim}");
+            }
+            other => panic!("{claim}: {other:?}"),
+        }
+        assert_eq!(edited, document);
+    }
 }
 
 #[test]

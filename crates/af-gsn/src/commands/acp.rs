@@ -108,7 +108,9 @@ pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoic
 /// refuses the line (`refusal`), the goal already being an ACP of it
 /// (AF-EDIT-033), or the line being part of the goal's own argument
 /// (AF-EDIT-034), which would make that argument its own confidence
-/// argument. The top goal of the argument the line is in is that.
+/// argument. The top goal of the argument the line is in is that, and so is
+/// the top goal of an argument holding a line whose confidence argument
+/// holds this line, through any chain of ACPs (#949).
 ///
 /// A top goal is a Goal the view draws that no `SupportedBy`, `InContextOf`
 /// or neutral line reaches, that challenges nothing, and that is not a
@@ -174,15 +176,28 @@ fn acp_goals(
 }
 
 /// The node `id` and every node above it by `SupportedBy`, `InContextOf` or
-/// neutral lines: the argument it is part of.
+/// neutral lines: the argument it is part of. A confidence argument's top
+/// goal reaches up through each ACP naming it to the upper end of the line
+/// that ACP sits on (#949): that line's argument holds the confidence
+/// argument too, so naming one of its goals would make it its own, through a
+/// chain of ACPs as directly.
 fn above<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
     let mut found: HashSet<&str> = HashSet::from([id]);
     let mut todo = vec![id];
     while let Some(at) = todo.pop() {
-        for edge in &view.edges {
-            if edge.kind != EdgeKind::Challenge && edge.to == at && found.insert(edge.from.as_str())
-            {
-                todo.push(edge.from.as_str());
+        let lines = view
+            .edges
+            .iter()
+            .filter(|edge| edge.kind != EdgeKind::Challenge && edge.to == at)
+            .map(|edge| edge.from.as_str());
+        let acps = view
+            .acps
+            .iter()
+            .filter(|acp| acp.claim == at)
+            .map(|acp| acp.from.as_str());
+        for upper in lines.chain(acps) {
+            if found.insert(upper) {
+                todo.push(upper);
             }
         }
     }
