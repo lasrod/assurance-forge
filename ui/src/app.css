@@ -1229,6 +1229,18 @@
     overflow-wrap: anywhere;
   }
 
+  /* T9: a choice's alternatives, one checkbox a line, and its count with the (?) straight after it. */
+  .af-use-pattern-alternatives {
+    display: grid;
+    gap: var(--datum-space-4);
+  }
+
+  .af-use-pattern-count-row {
+    display: flex;
+    align-items: center;
+    gap: var(--datum-space-8);
+  }
+
   .af-use-pattern-list {
     font-family: var(--datum-font-family-mono);
     tab-size: 12;
@@ -1461,6 +1473,14 @@
   .af-tree-reference {
     color: var(--datum-text-secondary);
     font-style: italic;
+  }
+
+  /* GSN's defeated decorator (DF10): the diagram's cross before the text,
+     in the text's colour, so the row reads as the node does. */
+  .af-tree-defeated-mark {
+    display: inline-flex;
+    vertical-align: -0.125em;
+    margin-inline-end: 0.25em;
   }
 
   /* The status line with nothing to say. */
@@ -1886,7 +1906,8 @@
     min-inline-size: 0;
   }
 
-  .af-evidence-counter {
+  .af-evidence-counter,
+  .af-cse-defeated {
     display: inline-flex;
     align-items: center;
     color: var(--datum-text-secondary);

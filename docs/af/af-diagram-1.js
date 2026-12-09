@@ -597,6 +597,7 @@ const Dn = {
   uninstantiated: "Uninstantiated",
   public: "Public",
   supportedByContract: "To be supported by contract",
+  defeated: "Defeated",
   reference: "also here",
   goal: "Goal",
   strategy: "Strategy",
@@ -657,6 +658,7 @@ const Dn = {
   uninstantiated: "未具体化",
   public: "公開",
   supportedByContract: "契約による支持予定",
+  defeated: "反駁済み",
   reference: "ここにも",
   goal: "ゴール",
   strategy: "戦略",
@@ -701,6 +703,7 @@ function nt(e, t) {
 }
 function On(e, t, n = null) {
   const a = [
+    t.defeated ? e.defeated : null,
     t.undeveloped ? e.undeveloped : null,
     t.supportedByContract ? e.supportedByContract : null,
     t.uninstantiated ? e.uninstantiated : null,
@@ -976,6 +979,7 @@ function Jn(e, t, n, a, r, s, c, h, f) {
     }
     o.away && ee(A, u.module, o.away.module, "afv-case-text"), o.sacm && (ee(A, u.sacmClass, o.sacm.class, "afv-literal"), o.sacm.declaration && ee(A, u.declaration, o.sacm.declaration, "afv-literal"), ee(A, u.sacmId, o.id, "afv-literal"));
     const F = [
+      o.defeated === !0 && u.defeated,
       o.undeveloped && u.undeveloped,
       o.supportedByContract && u.supportedByContract,
       o.uninstantiated && u.uninstantiated,

@@ -176,6 +176,8 @@ pub struct PatternForm {
     pub parameters: Vec<FormParameter>,
     /// The balls, in the pattern's order from its top.
     pub balls: Vec<FormBall>,
+    /// The choices, in the pattern's order from its top (T9).
+    pub choices: Vec<FormChoice>,
 }
 
 /// A parameter Use pattern… asks (TP11): its token, braces and all, and
@@ -207,10 +209,50 @@ pub struct FormBall {
     /// columns; empty for a hollow ball.
     pub parameters: Vec<FormParameter>,
     /// The element of the innermost other ball whose branch holds this one
-    /// (T7): it is asked once per instance of each solid ball around it,
-    /// and only where each hollow ball around it is included. Null for a
-    /// ball no other ball holds.
+    /// (T7), or of the choice one of whose alternatives' branches holds it,
+    /// `alternative` naming that alternative (T9): it is asked once per
+    /// instance of each solid ball around it, and only where each hollow
+    /// ball around it is included and each alternative around it chosen.
+    /// Null for a ball nothing holds.
     pub within: Option<String>,
+    /// When `within` is a choice: the SACM id of the alternative whose
+    /// branch holds it.
+    pub alternative: Option<String>,
+}
+
+/// A choice Use pattern… asks about (T9; R37): which of its alternatives
+/// the instance keeps.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormChoice {
+    /// The SACM id, in the pattern, of the choice.
+    pub element: String,
+    /// The GSN identifier of the Goal above it, which names it.
+    pub goal: String,
+    /// Its label, as written.
+    pub label: Option<String>,
+    /// How many alternatives to choose: `m` of a label "m of n"; null for
+    /// any other label or none, one at least.
+    pub bound: Option<u32>,
+    /// Its alternatives, in the pattern's order.
+    pub alternatives: Vec<FormAlternative>,
+    /// As a ball's `within` and `alternative`.
+    pub within: Option<String>,
+    pub alternative: Option<String>,
+}
+
+/// An alternative of a choice (T9): a Goal below the diamond.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct FormAlternative {
+    /// The SACM id, in the pattern, of the Goal.
+    pub element: String,
+    /// Its GSN identifier in the pattern.
+    pub identifier: String,
+    /// Its statement, its tokens as written.
+    pub statement: Option<String>,
 }
 
 /// The form of a pattern file (`Core::pattern_form`), or why no use can be
@@ -297,9 +339,26 @@ pub struct PatternUseAsk {
     pub values: Vec<PatternValue>,
     /// The answer for each ball, by the element it is on.
     pub balls: Vec<PatternBall>,
+    /// The answer for each choice (T9); empty for a pattern with none.
+    #[serde(default)]
+    pub choices: Vec<PatternChoice>,
     /// Whether the Goal takes the pattern's top statement, its tokens
     /// replaced; it keeps its own otherwise.
     pub take_statement: bool,
+}
+
+/// The answer for one choice in a use (T9), `element` the SACM id in the
+/// pattern of the choice and `chosen` those of the alternatives kept:
+/// exactly `m` for a label "m of n", one at least for any other
+/// (`AF-EDIT-115`). `within` as a ball's answer has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct PatternChoice {
+    pub element: String,
+    #[serde(default)]
+    pub within: Vec<u32>,
+    pub chosen: Vec<String>,
 }
 
 /// A parameter's value in a use: its token, braces and all, and the text
@@ -790,6 +849,10 @@ pub struct OutlineRow {
     /// diagram places it by (SP8): a leaf, whose children are under the
     /// node's own row. Every node has one row that is not a reference.
     pub reference: bool,
+    /// GSN's defeated decorator is on the node (GSN v3 §1:6.2.4; challenges
+    /// plan DF3, DF7): its own defeat, or, for an away element, the cited
+    /// element's. The Navigator marks it (DF10).
+    pub defeated: bool,
 }
 
 /// A package of the open file, for the Case Explorer. The packages come
@@ -1536,6 +1599,8 @@ pub struct Removal {
     /// `ACP2[Confidence]`, other than descriptions, which `nodes` lists.
     pub acps: Vec<String>,
     /// Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`,
+    /// `AF-EDIT-120` when a line that would lose it as a premise is
+    /// challenged, `AF-EDIT-116` when that line is defeated,
     /// `AF-EDIT-068` when away elements cite what it would delete, or
     /// `AF-EDIT-005` when a Strategy kept has no package to hold the place
     /// of its next Goal), or null when it can. The frontend words it.
@@ -1550,6 +1615,11 @@ pub struct Removal {
     /// nothing by those citations, goes too, so they share everything
     /// again (MX16), by their module identifiers.
     pub shared_again: Vec<String>,
+    /// The relationships that stay, losing a premise, and keep their
+    /// description, which may still speak of what went (W18, #929): by the
+    /// identifier of what each is to (its target, or for a challenge of a
+    /// line the node that line leaves), each once.
+    pub described: Vec<String>,
 }
 
 /// A citation in an interface that a removal takes with the node it
@@ -2431,6 +2501,13 @@ pub struct CsePairing {
     /// line is the one above, in the module that cites the evidence. Null
     /// for the evidence's own lines.
     pub away: Option<CseAway>,
+    /// Its relationship is defeated (GSN v3 Table 1:6-2; challenges plan
+    /// DF4, DF10): the diagram crosses its first line, and the evidence no
+    /// longer supports, or challenges, its claim while the defeat stands.
+    pub defeated: bool,
+    /// Its claim is defeated (DF3, DF7, DF10): a node drawn with the cross,
+    /// or a defeated line.
+    pub claim_defeated: bool,
 }
 
 /// The away solution a pairing is made through (MX20).
@@ -3766,6 +3843,8 @@ pub fn typescript() -> String {
         PatternForm::decl(&cfg),
         FormParameter::decl(&cfg),
         FormBall::decl(&cfg),
+        FormChoice::decl(&cfg),
+        FormAlternative::decl(&cfg),
         PatternFormResult::decl(&cfg),
         PatternSummary::decl(&cfg),
         PatternSummaryResult::decl(&cfg),
@@ -3773,6 +3852,7 @@ pub fn typescript() -> String {
         PatternUseAsk::decl(&cfg),
         PatternValue::decl(&cfg),
         PatternBall::decl(&cfg),
+        PatternChoice::decl(&cfg),
         OpenedFile::decl(&cfg),
         Guidelines::decl(&cfg),
         ElementSccg::decl(&cfg),

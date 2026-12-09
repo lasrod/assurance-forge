@@ -8,7 +8,10 @@
 // §2:8.2.7): after the outer ball's list, a section for each line, headed by
 // the outer ball's identifier and that line's values, holds the inner balls'
 // questions for it; a ball inside a hollow ball follows it while it is
-// included. The preview on the right is the core's, made on a copy of the case and
+// included. A choice (T9) lists its alternatives by identifier and
+// statement, a checkbox each, and holds no more than its label's m; what an
+// alternative holds is asked, in a section headed by it, while it is chosen.
+// The preview on the right is the core's, made on a copy of the case and
 // redrawn as the answers complete. Nothing changes the case before Apply,
 // which is one command and one undo step.
 //
@@ -19,7 +22,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { PreviewPicture } from './canvas/PreviewPicture';
-import type { FormBall, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
+import type { FormBall, FormChoice, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
 import { Button, Checkbox, Dialog, Field, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
 import {
@@ -27,6 +30,7 @@ import {
   askOf,
   ballsInside,
   carriedOver,
+  choicesInside,
   columnsOf,
   emptyAnswers,
   filled,
@@ -140,6 +144,13 @@ function missingPhrase(missing: Missing, t: T): string {
         : t('usePatternBadLine', { identifier, line: missing.line });
     case 'hollow':
       return inner ? t('usePatternMissingHollowFor', { identifier, instance }) : t('usePatternMissingHollow', { identifier });
+    case 'choice':
+      if (missing.bound === null) {
+        return inner ? t('usePatternMissingChoiceAnyFor', { identifier, instance }) : t('usePatternMissingChoiceAny', { identifier });
+      }
+      return inner
+        ? t('usePatternMissingChoiceFor', { identifier, instance, bound: missing.bound, total: missing.total })
+        : t('usePatternMissingChoice', { identifier, bound: missing.bound, total: missing.total });
   }
 }
 
@@ -321,9 +332,7 @@ function Answering({
             </fieldset>
           )}
 
-          {ballsInside(form, null).map((ball) => (
-            <Ball key={ball.element} form={form} ball={ball} scope={[]} answers={answers} t={t} change={change} />
-          ))}
+          <Inside form={form} outer={null} alternative={null} scope={[]} answers={answers} t={t} change={change} />
         </div>
 
         <section className="af-use-pattern-preview" aria-labelledby={previewHeading} data-testid="use-pattern-preview">
@@ -366,6 +375,122 @@ function Answering({
   );
 }
 
+/** The questions of the balls and choices one place holds: `outer`'s branch, or a choice's `alternative`'s, or the top. */
+function Inside({
+  form,
+  outer,
+  alternative,
+  scope,
+  answers,
+  t,
+  change,
+}: {
+  form: PatternForm;
+  outer: string | null;
+  alternative: string | null;
+  scope: readonly string[];
+  answers: PatternAnswers;
+  t: T;
+  change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
+}) {
+  return (
+    <>
+      {ballsInside(form, outer, alternative).map((inner) => (
+        <Ball key={inner.element} form={form} ball={inner} scope={scope} answers={answers} t={t} change={change} />
+      ))}
+      {choicesInside(form, outer, alternative).map((inner) => (
+        <Choice key={inner.element} form={form} choice={inner} scope={scope} answers={answers} t={t} change={change} />
+      ))}
+    </>
+  );
+}
+
+/** Whether `form` holds a question inside `outer`'s branch, or its `alternative`'s. */
+function holdsQuestions(form: PatternForm, outer: string, alternative: string | null = null): boolean {
+  return ballsInside(form, outer, alternative).length > 0 || choicesInside(form, outer, alternative).length > 0;
+}
+
+/**
+ * One choice's question (T9), for the outer instances `scope` names: its
+ * alternatives, a checkbox each, by identifier and statement; once its
+ * label's m are chosen, the others wait until one is cleared. Then, for each
+ * alternative chosen that holds questions, a section headed by it.
+ */
+function Choice({
+  form,
+  choice,
+  scope,
+  answers,
+  t,
+  change,
+}: {
+  form: PatternForm;
+  choice: FormChoice;
+  scope: readonly string[];
+  answers: PatternAnswers;
+  t: T;
+  change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
+}) {
+  const countId = useId();
+  const key = answerKey(choice.element, scope);
+  const chosen = answers.chosen[key] ?? [];
+  const full = choice.bound !== null && chosen.length >= choice.bound;
+  const toggle = (element: string, on: boolean) =>
+    change((now) => {
+      const before = now.chosen[key] ?? [];
+      const after = on ? [...before.filter((each) => each !== element), element] : before.filter((each) => each !== element);
+      return { ...now, chosen: { ...now.chosen, [key]: after } };
+    });
+  return (
+    <fieldset className="af-use-pattern-group" data-testid={`use-pattern-choice-${choice.goal}`}>
+      <legend className="datum-field-label">{t('usePatternChoiceLegend', { identifier: choice.goal })}</legend>
+      <div className="af-use-pattern-alternatives" role="group" aria-describedby={countId}>
+        {choice.alternatives.map((each) => {
+          const checked = chosen.includes(each.element);
+          return (
+            <Checkbox
+              key={each.element}
+              label={
+                <>
+                  <span className="datum-mono">{each.identifier}</span> {each.statement}
+                </>
+              }
+              checked={checked}
+              unavailable={!checked && full}
+              reason={!checked && full ? t('usePatternChoiceFull', { bound: choice.bound ?? 0, total: choice.alternatives.length }) : undefined}
+              onChange={(event) => toggle(each.element, event.target.checked)}
+              data-testid={`use-pattern-alternative-${each.identifier}`}
+            />
+          );
+        })}
+      </div>
+      {/* What a choice builds behind its (?), after the count: outside the legend, so the group's name is the legend alone. */}
+      <div className="af-use-pattern-count-row">
+        <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-chosen-${choice.goal}`}>
+          {t('usePatternChosenCount', { count: chosen.length })}
+          {choice.label && (
+            <>
+              {' · '}
+              {t('usePatternChoiceLabel')}: {choice.label}
+            </>
+          )}
+        </p>
+        <HelpTip label={t('usePatternChoiceAbout', { identifier: choice.goal })} text={t('usePatternChoiceTip')} data-testid={`use-pattern-choice-tip-${choice.goal}`} />
+      </div>
+      {choice.alternatives
+        .filter((each) => chosen.includes(each.element) && holdsQuestions(form, choice.element, each.element))
+        .map((each) => (
+          <fieldset key={each.element} className="af-use-pattern-group af-use-pattern-instance" data-testid="use-pattern-alternative-section">
+            <legend className="datum-field-label">
+              <span className="datum-mono">{each.identifier}</span> {each.statement}
+            </legend>
+            <Inside form={form} outer={choice.element} alternative={each.element} scope={scope} answers={answers} t={t} change={change} />
+          </fieldset>
+        ))}
+    </fieldset>
+  );
+}
+
 /**
  * One ball's question, for the outer instances `scope` names (the keys of
  * their lines, outermost first; none for a ball no solid ball holds): a
@@ -391,7 +516,7 @@ function Ball({
   const countId = useId();
   const statementId = useId();
   const key = answerKey(ball.element, scope);
-  const inside = ballsInside(form, ball.element);
+  const inside = holdsQuestions(form, ball.element);
   if (ball.kind === 'optional') {
     const answer = answers.hollow[key] ?? '';
     return (
@@ -413,8 +538,7 @@ function Ball({
             }))
           }
         />
-        {answer === 'include' &&
-          inside.map((inner) => <Ball key={inner.element} form={form} ball={inner} scope={scope} answers={answers} t={t} change={change} />)}
+        {answer === 'include' && inside && <Inside form={form} outer={ball.element} alternative={null} scope={scope} answers={answers} t={t} change={change} />}
       </fieldset>
     );
   }
@@ -472,7 +596,7 @@ function Ball({
         </p>
       </div>
       {/* T7: the balls inside, asked once per line of this list. */}
-      {inside.length > 0 &&
+      {inside &&
         read.kind === 'rows' &&
         read.rows.map((_, row) => {
           const line = read.keys[row] ?? '';
@@ -481,9 +605,7 @@ function Ball({
               <legend className="datum-field-label">
                 <span className="datum-mono">{ball.identifier}</span> {read.labels[row]}
               </legend>
-              {inside.map((inner) => (
-                <Ball key={inner.element} form={form} ball={inner} scope={[...scope, line]} answers={answers} t={t} change={change} />
-              ))}
+              <Inside form={form} outer={ball.element} alternative={null} scope={[...scope, line]} answers={answers} t={t} change={change} />
             </fieldset>
           );
         })}

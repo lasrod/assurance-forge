@@ -32,12 +32,24 @@
 //! branch holds it, outermost first. A ball under a hollow ball is asked only
 //! where the hollow ball is included.
 //!
+//! A choice (T9; R37) is answered by the alternatives the instance keeps:
+//! exactly `m` for a label "m of n", one at least with any other label. The
+//! use builds the chosen alternatives' branches and no diamond, as a
+//! concrete argument holds no choice (GSN v3 §1:3.1.3), and asks no ball or
+//! choice of a branch left out: an alternative acts as a hollow ball would
+//! on its line, included when chosen. A parameter is asked as for a hollow
+//! ball, whatever is chosen (TP11). A choice inside a solid ball's branch is
+//! answered per instance of it, `within` as for a ball. A Goal has one
+//! choice below it at most, as the editor makes it (W83).
+//!
 //! What a use does not build is refused with a code: anything but
 //! Goals, Strategies, Solutions, Contexts, Assumptions and Justifications
 //! joined by support and context lines under one top Goal (AF-EDIT-100):
 //! a ball the view does not draw, a node that names anything by reference
-//! (an expression in its description among them), and a line into a
-//! ball's branch from outside it besides the ball's own.
+//! (an expression in its description among them), a line into a ball's or
+//! an alternative's branch from outside it besides its own, and a choice
+//! that is not between Goals, has a ball on the line into it (G5-Q1), or
+//! whose label asks more alternatives than it has.
 
 use std::collections::{HashMap, HashSet};
 
@@ -56,7 +68,7 @@ use crate::ElementKind;
 use crate::pattern::{PATTERN_PARTICIPANT_KEY, PatternTopic, is_pattern, pattern_text};
 use crate::view::{
     Code, EdgeKind, GSN_IDENTIFIER_KEY, MULTIPLICITY_KEY, MULTIPLICITY_LABEL_KEY, MultiplicityKind,
-    NodeKind, View,
+    NodeKind, View, choice_label_bound, choice_label_values,
 };
 use af_terms::scope::pattern_packages;
 use af_terms::tokens::tokens;
@@ -90,10 +102,46 @@ pub struct FormBall {
     /// for a hollow ball.
     pub parameters: Vec<FormParameter>,
     /// The element of the innermost other ball whose branch holds this one,
-    /// solid or hollow (T7): the ball is asked once per instance of each
-    /// solid ball around it, and only where each hollow ball around it is
-    /// included. `None` for a ball no other ball holds.
+    /// solid or hollow (T7), or of the choice one of whose alternatives'
+    /// branches holds it (T9), `alternative` naming that alternative: the
+    /// ball is asked once per instance of each solid ball around it, and
+    /// only where each hollow ball around it is included and each
+    /// alternative around it chosen. `None` for a ball nothing holds.
     pub within: Option<String>,
+    /// When `within` is a choice: the alternative whose branch holds it.
+    pub alternative: Option<String>,
+}
+
+/// An alternative of a choice (T9): a Goal below the diamond.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormAlternative {
+    /// The SACM id of the pattern's Goal.
+    pub element: String,
+    /// Its GSN identifier in the pattern.
+    pub identifier: String,
+    /// Its statement, in the language asked.
+    pub statement: Option<String>,
+}
+
+/// A choice a use asks about (T9; R37): which of its alternatives the
+/// instance keeps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FormChoice {
+    /// The SACM id of the pattern's choice, its `ArgumentReasoning`.
+    pub element: String,
+    /// The GSN identifier of the Goal above it, which the dialog names it by.
+    pub goal: String,
+    /// Its label, in the language asked.
+    pub label: Option<String>,
+    /// The number to choose, `m` of a label "m of n" (R37); `None` for any
+    /// other label or none: one at least, up to all.
+    pub bound: Option<u32>,
+    /// Its alternatives, in the pattern's order.
+    pub alternatives: Vec<FormAlternative>,
+    /// As a ball's `within`: the innermost ball, or choice with
+    /// `alternative`, whose branch holds the choice.
+    pub within: Option<String>,
+    pub alternative: Option<String>,
 }
 
 /// What a use of a pattern asks, in the pattern's order from its top
@@ -115,6 +163,18 @@ pub struct PatternForm {
     /// one solid ball's branch.
     pub parameters: Vec<FormParameter>,
     pub balls: Vec<FormBall>,
+    /// The choices, in the pattern's order from its top (T9).
+    pub choices: Vec<FormChoice>,
+}
+
+/// The answer for one choice (T9), for one instance of the solid balls
+/// around it: `within` as a ball's answer has it, and the SACM ids of the
+/// alternatives the instance keeps.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChoiceAnswer {
+    pub element: String,
+    pub within: Vec<usize>,
+    pub chosen: Vec<String>,
 }
 
 /// The answer for one ball (TP11), for one instance of the solid balls
@@ -170,6 +230,8 @@ pub struct PatternUse<'a> {
     pub values: &'a [(String, String)],
     /// The answer for each ball.
     pub balls: &'a [BallAnswer],
+    /// The answer for each choice (T9).
+    pub choices: &'a [ChoiceAnswer],
     /// Whether the Goal the use is made on takes the pattern's top
     /// statement, its tokens replaced (TP10); it keeps its own otherwise.
     pub take_statement: bool,
@@ -198,14 +260,56 @@ struct Shape {
     order: Vec<String>,
     /// Each node's lines down: the edge's index in `view.edges`.
     down: HashMap<String, Vec<usize>>,
-    /// The balls, in `order`'s order: element, kind, label.
-    balls: Vec<(String, MultiplicityKind, Option<String>)>,
-    /// The balls whose branch holds each node, outermost first: indices
-    /// into `balls`.
+    /// The balls, in `order`'s order: element, kind, label; and each
+    /// alternative of a choice, a gate on its line as a hollow ball is,
+    /// before a ball on the same line, which it holds (T9).
+    balls: Vec<(String, Gate, Option<String>)>,
+    /// The choices, in `order`'s order (T9).
+    choices: Vec<ChoiceShape>,
+    /// The balls and alternatives whose branch holds each node, outermost
+    /// first: indices into `balls`.
     chains: HashMap<String, Vec<usize>>,
     /// Each token, in the order first used, with the solid ball it is a
     /// column of.
     tokens: Vec<(String, Option<usize>)>,
+}
+
+/// What decides whether a branch is built, and how often: a ball, or an
+/// alternative of a choice (T9), the index of its choice in
+/// `Shape::choices`, built where the choice's answer keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gate {
+    Many,
+    Optional,
+    Alternative(usize),
+}
+
+impl From<MultiplicityKind> for Gate {
+    fn from(kind: MultiplicityKind) -> Self {
+        match kind {
+            MultiplicityKind::Many => Gate::Many,
+            MultiplicityKind::Optional => Gate::Optional,
+        }
+    }
+}
+
+/// A choice of the pattern (T9; R37).
+struct ChoiceShape {
+    /// The SACM id of its `ArgumentReasoning`.
+    element: String,
+    /// The Goal above it.
+    goal: String,
+    /// `m` of a label "m of n"; `None` for any other.
+    bound: Option<u32>,
+    /// Its alternatives, the Goals below it, in the view's order.
+    alternatives: Vec<String>,
+}
+
+/// The answers a use gives, as the gates read them.
+#[derive(Clone, Copy)]
+struct Answers<'b> {
+    balls: &'b [BallAnswer],
+    choices: &'b [ChoiceAnswer],
 }
 
 /// An instance of a pattern node in a use: for each solid ball whose branch
@@ -218,11 +322,16 @@ impl Shape {
         self.chains.get(node).map_or(&[], Vec::as_slice)
     }
 
-    /// The balls around ball `ball`: those whose branch holds its element,
-    /// it aside, outermost first.
+    /// The balls around ball `ball`: those whose branch holds its element
+    /// and that hold it, outermost first. An alternative holds a ball on its
+    /// own line (T9).
     fn around(&self, ball: usize) -> &[usize] {
         let chain = self.chain(&self.balls[ball].0);
-        chain.strip_suffix(&[ball]).unwrap_or(chain)
+        let at = chain
+            .iter()
+            .position(|each| *each == ball)
+            .unwrap_or(chain.len());
+        &chain[..at]
     }
 
     /// The solid balls whose branch holds `node`, outermost first.
@@ -230,8 +339,28 @@ impl Shape {
         self.chain(node)
             .iter()
             .copied()
-            .filter(|ball| self.balls[*ball].1 == MultiplicityKind::Many)
+            .filter(|ball| self.balls[*ball].1 == Gate::Many)
             .collect()
+    }
+
+    /// The index of the choice whose element is `node`.
+    fn choice(&self, node: &str) -> Option<usize> {
+        self.choices
+            .iter()
+            .position(|choice| choice.element == node)
+    }
+
+    /// What holds whatever the gates `around` hold, innermost, as a form
+    /// names it: a ball's element, or a choice's with the alternative.
+    fn holder(&self, around: &[usize]) -> (Option<String>, Option<String>) {
+        match around.last().map(|ball| &self.balls[*ball]) {
+            Some((element, Gate::Alternative(choice), _)) => (
+                Some(self.choices[*choice].element.clone()),
+                Some(element.clone()),
+            ),
+            Some((element, ..)) => (Some(element.clone()), None),
+            None => (None, None),
+        }
     }
 
     /// The columns of solid ball `ball`: the tokens that vary per instance
@@ -258,13 +387,26 @@ fn answer<'b>(
         .find(|answer| answer.element() == shape.balls[ball].0 && answer.within() == within)
 }
 
+/// The answer `choices` give for choice `choice` of `shape` in the
+/// instance `within` of the solid balls around it (T9).
+fn choice_answer<'b>(
+    shape: &Shape,
+    choices: &'b [ChoiceAnswer],
+    choice: usize,
+    within: &[usize],
+) -> Option<&'b ChoiceAnswer> {
+    choices
+        .iter()
+        .find(|answer| answer.element == shape.choices[choice].element && answer.within == within)
+}
+
 /// The instances that `balls` give for what the balls `chain` hold,
 /// outermost first (T7): one per row of each solid ball, in the instance
 /// around it, none where a hollow ball is not included. `None` when a ball
 /// of `chain` is not answered for an instance it is asked for.
-fn paths(shape: &Shape, balls: &[BallAnswer], chain: &[usize]) -> Option<Vec<Path>> {
+fn paths(shape: &Shape, answers: Answers<'_>, chain: &[usize]) -> Option<Vec<Path>> {
     Some(
-        marked_paths(shape, balls, chain)?
+        marked_paths(shape, answers, chain)?
             .into_iter()
             .filter_map(|(path, built)| built.then_some(path))
             .collect(),
@@ -275,19 +417,27 @@ fn paths(shape: &Shape, balls: &[BallAnswer], chain: &[usize]) -> Option<Vec<Pat
 /// hollow ball left out is kept, not built, so that an answer given there is
 /// told from one for an instance the pattern does not have. A use recorded
 /// before T7 answered every ball once, those under a hollow ball left out
-/// included. Nothing under a solid ball is kept there.
-fn marked_paths(shape: &Shape, balls: &[BallAnswer], chain: &[usize]) -> Option<Vec<(Path, bool)>> {
+/// included. Nothing under a solid ball is kept there. An alternative is a
+/// hollow ball whose answer is its choice's (T9): built where chosen.
+fn marked_paths(shape: &Shape, answers: Answers<'_>, chain: &[usize]) -> Option<Vec<(Path, bool)>> {
     let mut paths: Vec<(Path, bool)> = vec![(Vec::new(), true)];
     for ball in chain {
         let mut next = Vec::new();
         for (path, built) in paths {
+            let gate = shape.balls[*ball].1;
             if !built {
-                if shape.balls[*ball].1 == MultiplicityKind::Optional {
+                if gate != Gate::Many {
                     next.push((path, false));
                 }
                 continue;
             }
-            match answer(shape, balls, *ball, &path)? {
+            if let Gate::Alternative(choice) = gate {
+                let answer = choice_answer(shape, answers.choices, choice, &path)?;
+                let chosen = answer.chosen.contains(&shape.balls[*ball].0);
+                next.push((path, chosen));
+                continue;
+            }
+            match answer(shape, answers.balls, *ball, &path)? {
                 BallAnswer::Many { instances, .. } => {
                     for row in 0..instances.len() {
                         let mut deeper = path.clone();
@@ -377,10 +527,12 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
                 Code::MultiplicityNotDrawn
                     | Code::MultiplicityAmbiguous
                     | Code::MultiplicityLabelNotDrawn
+                    | Code::ChoiceNotDrawn
+                    | Code::ChoiceBoundsDiffer
             )
         })
         || view.nodes.iter().any(|node| {
-            node.kind.element_kind().is_none()
+            (node.kind.element_kind().is_none() && node.kind != NodeKind::Choice)
                 || node.away.is_some()
                 || node.reference.is_some()
                 || node.term.is_some()
@@ -423,15 +575,24 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
     if view.nodes.iter().any(|node| !seen.contains(&node.id)) {
         return Err(Refusal::PatternTopNotOneGoal);
     }
-    let mut balls: Vec<(String, MultiplicityKind, Option<String>)> = Vec::new();
+    let choices = choices(pattern, &view, &order)?;
+    let mut balls: Vec<(String, Gate, Option<String>)> = Vec::new();
     for node in &order {
+        // An alternative holds a ball on its own line (§2:8.1.6: "just
+        // prior to the sink", a multiplicity over that relation only).
+        if let Some(choice) = choices
+            .iter()
+            .position(|choice| choice.alternatives.contains(node))
+        {
+            balls.push((node.clone(), Gate::Alternative(choice), None));
+        }
         if let Some(ball) = view
             .edges
             .iter()
             .find(|edge| edge.to == *node)
             .and_then(|edge| edge.multiplicity.as_ref())
         {
-            balls.push((node.clone(), ball.kind, ball.label.clone()));
+            balls.push((node.clone(), ball.kind.into(), ball.label.clone()));
         }
     }
     let branch = |root: &str| -> HashSet<String> {
@@ -448,8 +609,8 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
     };
     let branches: Vec<HashSet<String>> =
         balls.iter().map(|(element, ..)| branch(element)).collect();
-    // A ball's branch is built per instance, or left out, as a whole: no
-    // line comes into it from outside but the ball's own. A node there with
+    // A ball's branch, or an alternative's, is built per instance, or left
+    // out, as a whole: no line comes into it from outside but its own. A node there with
     // a second parent outside it (§1:2.2.2) would be copied per instance
     // under one parent, or dropped while the other still needs it.
     for ((element, ..), held) in balls.iter().zip(&branches) {
@@ -483,8 +644,12 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         }
         chains.insert(node.clone(), chain);
     }
+    // A choice is not built (T9), so its label's tokens are not asked.
     let mut users: Vec<(String, Vec<String>)> = Vec::new();
-    for node in &order {
+    for node in order
+        .iter()
+        .filter(|node| !choices.iter().any(|choice| choice.element == **node))
+    {
         for token in crate::parameters::node_tokens(pattern, node) {
             match users.iter_mut().find(|(each, _)| *each == token) {
                 Some((_, nodes)) => nodes.push(node.clone()),
@@ -500,7 +665,7 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         .map(|(token, nodes)| {
             let column = (0..balls.len())
                 .filter(|ball| {
-                    balls[*ball].1 == MultiplicityKind::Many
+                    balls[*ball].1 == Gate::Many
                         && nodes.iter().all(|node| branches[*ball].contains(node))
                 })
                 .min_by_key(|ball| branches[*ball].len());
@@ -513,9 +678,79 @@ fn shape(pattern: &Document, language: &str) -> Result<Shape, Refusal> {
         order,
         down,
         balls,
+        choices,
         chains,
         tokens,
     })
+}
+
+/// The choices of the pattern whose view is `view`, in `order` (T9; R37),
+/// or AF-EDIT-100 for one a use does not build faithfully: a choice is
+/// between Goals, below one Goal, the line into it with no ball (G5-Q1:
+/// undecided, AF-EDIT-113 in the editor), and its bound no more than its
+/// alternatives. A Strategy above or below it (G5-Q2) is no Goal.
+fn choices(pattern: &Document, view: &View, order: &[String]) -> Result<Vec<ChoiceShape>, Refusal> {
+    let kind = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(|node| node.kind)
+    };
+    let mut found = Vec::new();
+    for node in order
+        .iter()
+        .filter(|node| kind(node) == Some(NodeKind::Choice))
+    {
+        let into: Vec<&crate::view::Edge> =
+            view.edges.iter().filter(|edge| edge.to == *node).collect();
+        let goal = match into.as_slice() {
+            [edge]
+                if edge.kind == EdgeKind::SupportedBy
+                    && edge.multiplicity.is_none()
+                    && kind(&edge.from) == Some(NodeKind::Goal) =>
+            {
+                edge.from.clone()
+            }
+            _ => return Err(Refusal::PatternNotBuilt),
+        };
+        // A second choice below the same Goal: the editor makes one over all
+        // its support lines (W83), and the dialog names a choice by its Goal.
+        if found.iter().any(|choice: &ChoiceShape| choice.goal == goal) {
+            return Err(Refusal::PatternNotBuilt);
+        }
+        let below: Vec<&crate::view::Edge> = view
+            .edges
+            .iter()
+            .filter(|edge| edge.from == *node)
+            .collect();
+        if below.is_empty()
+            || below.iter().any(|edge| {
+                edge.kind != EdgeKind::SupportedBy || kind(&edge.to) != Some(NodeKind::Goal)
+            })
+        {
+            return Err(Refusal::PatternNotBuilt);
+        }
+        let mut alternatives: Vec<String> = Vec::new();
+        for edge in below {
+            if !alternatives.contains(&edge.to) {
+                alternatives.push(edge.to.clone());
+            }
+        }
+        let bound = pattern.get(node).and_then(|element| {
+            let values = choice_label_values(element);
+            choice_label_bound(values.iter().map(String::as_str))
+        });
+        if bound.is_some_and(|m| usize::try_from(m).map_or(true, |m| m > alternatives.len())) {
+            return Err(Refusal::PatternNotBuilt);
+        }
+        found.push(ChoiceShape {
+            element: node.clone(),
+            goal,
+            bound,
+            alternatives,
+        });
+    }
+    Ok(found)
 }
 
 /// What a use of `pattern` asks (TP11), its texts read in `language`.
@@ -556,19 +791,53 @@ pub fn pattern_form(pattern: &Document, language: &str) -> Result<PatternForm, R
             .balls
             .iter()
             .enumerate()
-            .map(|(index, (element, kind, label))| FormBall {
-                element: element.clone(),
-                identifier: node(element)
-                    .map(|node| node.identifier.clone())
-                    .unwrap_or_default(),
-                kind: *kind,
-                statement: node(element).and_then(|node| node.statement.clone()),
-                label: label.clone(),
-                parameters: shape.columns(index).into_iter().map(parameter).collect(),
-                within: shape
-                    .around(index)
-                    .last()
-                    .map(|ball| shape.balls[*ball].0.clone()),
+            .filter_map(|(index, (element, gate, label))| {
+                let kind = match gate {
+                    Gate::Many => MultiplicityKind::Many,
+                    Gate::Optional => MultiplicityKind::Optional,
+                    Gate::Alternative(_) => return None,
+                };
+                let (within, alternative) = shape.holder(shape.around(index));
+                Some(FormBall {
+                    element: element.clone(),
+                    identifier: node(element)
+                        .map(|node| node.identifier.clone())
+                        .unwrap_or_default(),
+                    kind,
+                    statement: node(element).and_then(|node| node.statement.clone()),
+                    label: label.clone(),
+                    parameters: shape.columns(index).into_iter().map(parameter).collect(),
+                    within,
+                    alternative,
+                })
+            })
+            .collect(),
+        choices: shape
+            .choices
+            .iter()
+            .map(|choice| {
+                let (within, alternative) = shape.holder(shape.chain(&choice.element));
+                FormChoice {
+                    element: choice.element.clone(),
+                    goal: node(&choice.goal)
+                        .map(|node| node.identifier.clone())
+                        .unwrap_or_default(),
+                    label: node(&choice.element).and_then(|node| node.statement.clone()),
+                    bound: choice.bound,
+                    alternatives: choice
+                        .alternatives
+                        .iter()
+                        .map(|element| FormAlternative {
+                            element: element.clone(),
+                            identifier: node(element)
+                                .map(|node| node.identifier.clone())
+                                .unwrap_or_default(),
+                            statement: node(element).and_then(|node| node.statement.clone()),
+                        })
+                        .collect(),
+                    within,
+                    alternative,
+                }
             })
             .collect(),
     })
@@ -799,7 +1068,14 @@ fn replaced_all(text: &MultiLangString, values: &HashMap<&str, &str>) -> Option<
 /// hollow balls around it are included (T7). Under a hollow ball left out,
 /// an answer is not asked but is taken, well formed, and nothing is built
 /// from it: T4 asked every ball once, so a use it recorded answers them.
+/// A choice is answered as a ball is, and where an alternative is not
+/// chosen, nothing in its branch is asked (T9); AF-EDIT-115 for a choice
+/// answered with a number of alternatives its label does not allow.
 fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
+    let answers = Answers {
+        balls: request.balls,
+        choices: request.choices,
+    };
     let given = |value: &str| !value.trim().is_empty();
     let once: Vec<&str> = shape
         .tokens
@@ -823,8 +1099,11 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
     // are checked before those of the balls inside it are asked.
     let mut asked = 0;
     for (index, (element, kind, _)) in shape.balls.iter().enumerate() {
+        if matches!(kind, Gate::Alternative(_)) {
+            continue;
+        }
         let columns = shape.columns(index);
-        let Some(within) = marked_paths(shape, request.balls, shape.around(index)) else {
+        let Some(within) = marked_paths(shape, answers, shape.around(index)) else {
             return Some(Refusal::PatternAnswers);
         };
         for (path, built) in within {
@@ -838,8 +1117,8 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
             }
             asked += 1;
             let fits = match (kind, answers.as_slice()) {
-                (MultiplicityKind::Optional, [BallAnswer::Optional { .. }]) => true,
-                (MultiplicityKind::Many, [BallAnswer::Many { instances, .. }]) => {
+                (Gate::Optional, [BallAnswer::Optional { .. }]) => true,
+                (Gate::Many, [BallAnswer::Many { instances, .. }]) => {
                     instances.iter().all(|instance| {
                         instance.len() == columns.len()
                             && columns.iter().all(|token| {
@@ -858,9 +1137,50 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
             }
         }
     }
-    // Nothing the pattern does not ask: an answer for a ball it does not
-    // have, or for an instance it does not have.
-    (request.balls.len() != asked).then_some(Refusal::PatternAnswers)
+    if request.balls.len() != asked {
+        return Some(Refusal::PatternAnswers);
+    }
+    // Each choice, where it is asked: one answer, each alternative chosen
+    // one of its own and chosen once, as many as its label allows.
+    let mut asked = 0;
+    for choice in &shape.choices {
+        let Some(within) = marked_paths(shape, answers, shape.chain(&choice.element)) else {
+            return Some(Refusal::PatternAnswers);
+        };
+        for (path, built) in within {
+            let given: Vec<&ChoiceAnswer> = request
+                .choices
+                .iter()
+                .filter(|answer| answer.element == choice.element && answer.within == path)
+                .collect();
+            if !built && given.is_empty() {
+                continue;
+            }
+            asked += 1;
+            let [answer] = given.as_slice() else {
+                return Some(Refusal::PatternAnswers);
+            };
+            let chosen: HashSet<&String> = answer.chosen.iter().collect();
+            if chosen.len() != answer.chosen.len()
+                || !chosen
+                    .iter()
+                    .all(|alternative| choice.alternatives.contains(alternative))
+            {
+                return Some(Refusal::PatternAnswers);
+            }
+            let count = answer.chosen.len();
+            let fits = match choice.bound {
+                Some(m) => usize::try_from(m).is_ok_and(|m| count == m),
+                None => count >= 1,
+            };
+            if !fits {
+                return Some(Refusal::PatternChoiceCount);
+            }
+        }
+    }
+    // Nothing the pattern does not ask: an answer for a ball or a choice it
+    // does not have, or for an instance it does not have.
+    (request.choices.len() != asked).then_some(Refusal::PatternAnswers)
 }
 
 /// Builds the use `request` of a pattern in the case `document`, whose view
@@ -971,13 +1291,17 @@ pub fn use_pattern(
     // whose branch holds it, in the row around it, and none where a hollow
     // ball around it is not included. The answers fit (AF-EDIT-101), so
     // every ball around a node is answered for each instance asked.
+    let answers = Answers {
+        balls: request.balls,
+        choices: request.choices,
+    };
     let candidates: HashMap<&str, Vec<Path>> = shape
         .order
         .iter()
         .map(|node| {
             (
                 node.as_str(),
-                paths(&shape, request.balls, shape.chain(node)).unwrap_or_default(),
+                paths(&shape, answers, shape.chain(node)).unwrap_or_default(),
             )
         })
         .collect();
@@ -1048,11 +1372,13 @@ pub fn use_pattern(
                 .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?,
         ),
     };
+    // A choice is no node of the instance (T9): its chosen alternatives are
+    // the Goal's support, with no diamond (§1:3.1.3).
     let mut node_copies: HashMap<String, CopyElements> = HashMap::new();
     for node in shape
         .order
         .iter()
-        .filter(|node| alive_nodes.contains(node.as_str()))
+        .filter(|node| alive_nodes.contains(node.as_str()) && shape.choice(node).is_none())
     {
         let copy = CopyElements::new(pattern, [ElementId::from(node.as_str())], package.clone())
             .map_err(|_| AddError::Refused(Refusal::PatternNotBuilt))?;
@@ -1233,7 +1559,13 @@ pub fn use_pattern(
             let Some(target) = relationship.target().map(|id| id.as_str().to_owned()) else {
                 continue;
             };
-            let reasoning = relationship.reasoning().map(|id| id.as_str().to_owned());
+            // A choice's inference is made again from the Goal above it to
+            // the alternatives chosen, with no reasoning: one inference with
+            // several sources means as several do (W1, W85).
+            let reasoning = relationship
+                .reasoning()
+                .map(|id| id.as_str().to_owned())
+                .filter(|reasoning| shape.choice(reasoning).is_none());
             let upper = reasoning.clone().unwrap_or_else(|| target.clone());
             let uppers: Vec<(Path, ElementId)> = instances.get(&upper).cloned().unwrap_or_default();
             for (at, upper_id) in uppers {

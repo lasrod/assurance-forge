@@ -5,7 +5,7 @@
 
 use af_gsn::commands::new_case;
 use af_gsn::view::view;
-use af_session::{Command, PatternBall, PatternValue, RunError, Session, Step};
+use af_session::{Command, PatternBall, PatternChoice, PatternValue, RunError, Session, Step};
 use af_terms::edit::TermField;
 use af_terms::scope::{pattern_package_id, pattern_packages};
 use sacm::model::{Document, ElementKind as SacmKind};
@@ -47,6 +47,7 @@ fn use_on(goal: Option<&str>, commands: &[&str]) -> Command {
                     .collect(),
             },
         ],
+        choices: Vec::new(),
         take_statement: true,
         language: "en".to_owned(),
     }
@@ -578,6 +579,7 @@ fn nested_use(goal: &str) -> Command {
                 included: false,
             },
         ],
+        choices: Vec::new(),
         take_statement: true,
         language: "en".to_owned(),
     }
@@ -618,6 +620,8 @@ fn a_ball_no_solid_ball_holds_is_written_as_before_t7() {
     let command = use_on(Some("G1"), &["open_case"]);
     let json = serde_json::to_string(&command).expect("written");
     assert!(!json.contains("within"), "{json}");
+    // `choices` too, so a use recorded before T9 reads and writes the same.
+    assert!(!json.contains("choices"), "{json}");
     let read: Command = serde_json::from_str(&json).expect("read");
     assert_eq!(read, command);
 }
@@ -691,4 +695,97 @@ fn a_use_names_a_text_or_a_copy_and_not_both() {
         *c = Some(copy);
     }
     assert!(session.run(&command, "en").is_ok());
+}
+
+/// A use of `pattern-choice-nested.sacm.xmi` on `goal` (T9): two hazards,
+/// the first eliminated by design, the second mitigated by a safety
+/// function shown by testing and field experience.
+fn choice_use(goal: &str) -> Command {
+    let path = format!(
+        "{}/../../testdata/sacm/pattern-choice-nested.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let pattern =
+        std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let choose = |element: &str, within: usize, chosen: &[&str]| PatternChoice {
+        element: element.to_owned(),
+        within: vec![within],
+        chosen: chosen.iter().map(|each| (*each).to_owned()).collect(),
+    };
+    Command::UsePattern {
+        pattern,
+        copy: None,
+        goal: Some(goal.to_owned()),
+        package: None,
+        values: vec![value("{system}", "the brake")],
+        balls: vec![PatternBall::Many {
+            element: "G2".to_owned(),
+            within: Vec::new(),
+            instances: vec![
+                vec![value("{hazard}", "overheating")],
+                vec![value("{hazard}", "lock-up")],
+            ],
+        }],
+        choices: vec![
+            choose("Ch1", 0, &["G3"]),
+            choose("Ch1", 1, &["G4"]),
+            choose("Ch2", 1, &["G5", "G7"]),
+        ],
+        take_statement: true,
+        language: "en".to_owned(),
+    }
+}
+
+#[test]
+fn a_use_answering_choices_is_one_undo_step_and_is_made_again() {
+    let made = new_case("Brake case", "Main argument").expect("made");
+    let before = made.document.clone();
+    let mut session = Session::new(made.document, 1);
+    let record = session
+        .run(&choice_use(&made.goal), "en")
+        .expect("used")
+        .expect("a change");
+    assert_eq!(record.revision, 2);
+    let after = session.document().clone();
+    // G1, S1; overheating: G2, G3, Sn1; lock-up: G2, G4, G5, G7. No choice.
+    let shown = view(&after, "en");
+    assert_eq!(shown.nodes.len(), 9, "{:?}", shown.nodes);
+    assert!(
+        shown
+            .nodes
+            .iter()
+            .all(|node| node.kind != af_gsn::view::NodeKind::Choice)
+    );
+    session.undo().expect("undone");
+    assert_eq!(*session.document(), before);
+    session.redo().expect("redone");
+    assert_eq!(*session.document(), after);
+
+    // Made again from its record through JSON, as a proposal is kept: each
+    // choice keeps the instance it is for.
+    let json = serde_json::to_string(&session.steps()).expect("written");
+    assert!(
+        json.contains(r#""choices":[{"element":"Ch1","within":[0],"chosen":["G3"]}"#),
+        "{json}"
+    );
+    let read: Vec<Step> = serde_json::from_str(&json).expect("read");
+    let again = Session::replayed(before, 1, &read, "en").expect("made again");
+    assert_eq!(view(again.document(), "en"), view(&after, "en"));
+}
+
+#[test]
+fn a_choice_answered_with_the_wrong_count_changes_nothing() {
+    let made = new_case("Brake case", "Main argument").expect("made");
+    let before = made.document.clone();
+    let mut session = Session::new(made.document, 1);
+    let mut command = choice_use(&made.goal);
+    if let Command::UsePattern { choices, .. } = &mut command {
+        choices[0].chosen = vec!["G3".to_owned(), "G4".to_owned()];
+    }
+    assert_eq!(
+        session.run(&command, "en"),
+        Err(RunError::Refused("AF-EDIT-115"))
+    );
+    assert_eq!(*session.document(), before);
+    assert_eq!(session.revision(), 1);
 }

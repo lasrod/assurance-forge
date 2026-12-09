@@ -566,11 +566,32 @@ checked in the running application, and adds its mapping rows and codes.
       edited by proposals as a case is. The library the application shows
       is not read over the desktop or web link yet: the interface would
       tell the core the library in both shells, split off as #900.
-- [ ] **T9. Choice in the dialog**, once the pattern plan's G5 has built
-      choice. Unblocked: G5 was built on 9 December 2026 (R37, E14, W83 to
-      W85). Until T9, Use pattern… refuses a pattern that holds a choice
-      (AF-EDIT-100), and G5-Q1 and G5-Q2 of the pattern plan wait for the
-      user.
+- [x] **T9. Choice in the dialog**, once the pattern plan's G5 has built
+      choice. Built on 9 December 2026 (W86). Use pattern… asks a choice
+      as it asks a hollow ball: its alternatives by identifier and
+      statement, a checkbox each, the others unavailable once a label's m
+      are chosen, its count and a (?) beside them; Apply's reason names
+      the choice until the answer is complete. The use builds the
+      alternatives chosen, with all below them, and no diamond: the
+      Goal's instance is supported by one inference from the chosen
+      alternatives' instances, with no reasoning, as W85 leaves a choice
+      removed. The count is exactly m for a label "m of n", one at least
+      for any other label, a parameter among them, or none; a wrong count
+      is refused (`AF-EDIT-115`), an answer naming an alternative twice
+      or one not there `AF-EDIT-101`. A choice under a solid ball is
+      answered per outer instance (`within`), and a choice or ball inside
+      an alternative only where it is chosen. A choice's label is not
+      built, so a token only it uses is not asked. `propose` takes a use
+      with `choices`; a review report holding one is version 7 and a
+      recovery copy version 10, which an older version is not read with.
+      Still refused (`AF-EDIT-100`): a ball on the line into a choice
+      (G5-Q1), a Strategy above or below one (G5-Q2), a bound greater
+      than the alternatives, a second choice below one Goal, and a choice
+      the view reports (AF-VIEW-024, 025). A parameter is asked as for a
+      hollow ball, whatever is chosen. The count for a label other than "m of n", the line built with
+      no reasoning, and the dialog's checkboxes are the builder's choice,
+      proposed with T9. Tested in `af-gsn`, `af-session`, `af-api`,
+      `af-mcp` and `ui/e2e/use-pattern-choice.spec.ts` (Chromium).
 - [ ] **T10. A pattern drawn inside a case** instantiated through a pattern
       package (TP17): the security case's 99 commands.
 

@@ -517,6 +517,7 @@ fn every_command() -> Vec<Command> {
                     included: false,
                 },
             ],
+            choices: Vec::new(),
             take_statement: true,
             language: s("en"),
         },
@@ -653,8 +654,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 7.into())),
-        (VERSION_UNKNOWN, vec!["7".to_owned()])
+        refusal(&changed(|value| value["version"] = 8.into())),
+        (VERSION_UNKNOWN, vec!["8".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(

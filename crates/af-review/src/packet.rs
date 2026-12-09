@@ -79,6 +79,20 @@ pub struct Selected {
     /// its context.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub acp_of: Vec<AcpOf>,
+    /// GSN's defeated decorator is on it (GSN v3 §1:6.2.4; challenges plan
+    /// DF3, DF7): a challenge of it succeeded, or, for an away element, of
+    /// the element it repeats. It is still reviewed (DF10), and the
+    /// reviewer is told, as the diagram shows it. SCCG names no field for
+    /// it, so it is sent here, beside the node, as `acp_of` is. Absent when
+    /// it is not defeated.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub defeated: bool,
+    /// The node has one parent, as `PARENT` names it (V21), and every line
+    /// that puts it under that parent is defeated (DF4): a support or
+    /// context line from it, or the node's own challenge of it. `PARENT`'s
+    /// own fields carry no mark (PK2), so it is sent here. Absent when not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub line_defeated: bool,
 }
 
 /// An assurance claim point that shows the packet's node (V33): the
@@ -227,6 +241,8 @@ pub fn packet(
             element_role: node_role.as_str().to_owned(),
             element_type: element_type(case, node_role).unwrap_or_default(),
             acp_of,
+            defeated: at.defeated,
+            line_defeated: line_to_parent_defeated(case.view, &at.id),
         },
         profile: PacketProfile {
             id: profile.id.clone(),
@@ -548,33 +564,56 @@ impl<'a> Builder<'a> {
     /// element has no field for it (`selectable_elements` names no away
     /// element; SCCG issue #29), and a field under another name is not
     /// read by the review, so it is sent beside the three published ones.
+    /// A defeated node, or an away element of one, is marked `defeated`
+    /// the same way (DF3, DF7, DF10): the diagram draws GSN's cross on it.
     fn element(&self, node: &Node) -> Value {
-        let Some(away) = &node.away else {
-            return json!({
+        let mut element = match &node.away {
+            None => json!({
                 "element_id": node.id,
                 "element_type": self.type_of(node),
                 "text": text(node),
-            });
+            }),
+            Some(away) => json!({
+                "element_id": node.id,
+                "element_type": self.node(&away.cites).map_or(Value::Null, |cited| self.type_of(cited)),
+                "text": text(node),
+                "away": {
+                    "cites": away.cites,
+                    "module": away.module,
+                    "module_name": away.module_name,
+                },
+            }),
         };
-        json!({
-            "element_id": node.id,
-            "element_type": self.node(&away.cites).map_or(Value::Null, |cited| self.type_of(cited)),
-            "text": text(node),
-            "away": {
-                "cites": away.cites,
-                "module": away.module,
-                "module_name": away.module_name,
-            },
-        })
+        if node.defeated
+            && let Some(map) = element.as_object_mut()
+        {
+            map.insert("defeated".to_owned(), json!(true));
+        }
+        element
+    }
+
+    /// An element as a list gives it when `edge` puts it there, marked
+    /// `line_defeated` when that line is defeated (DF4, DF10): a defeated
+    /// relationship supports, or gives context to, nothing while the
+    /// defeat stands, and the reviewer is told, as the diagram crosses it.
+    fn element_by(&self, node: &Node, edge: &Edge) -> Value {
+        let mut element = self.element(node);
+        if edge.defeated
+            && let Some(map) = element.as_object_mut()
+        {
+            map.insert("line_defeated".to_owned(), json!(true));
+        }
+        element
     }
 
     /// An element as a package's own fields give it (`PARENT`,
     /// `STRATEGY`): the three SCCG publishes, without an away element's
-    /// mark, which is no field of the package (PK2). A counter goal that
-    /// challenges an away goal has it as its parent.
+    /// mark or its defeat, which are no fields of the package (PK2). A
+    /// counter goal that challenges an away goal has it as its parent.
     fn fields_of(&self, node: &Node) -> Map<String, Value> {
         let mut map = self.element(node).as_object().cloned().unwrap_or_default();
         map.remove("away");
+        map.remove("defeated");
         map
     }
 
@@ -634,7 +673,7 @@ impl<'a> Builder<'a> {
         });
         for edge in supported {
             if let Some(child) = self.node(&edge.to) {
-                elements.push(self.element(child));
+                elements.push(self.element_by(child, edge));
                 kinds.push(json!("SupportedBy"));
             }
         }
@@ -643,7 +682,7 @@ impl<'a> Builder<'a> {
         });
         for edge in challenging {
             if let Some(challenger) = self.node(&edge.from) {
-                elements.push(self.element(challenger));
+                elements.push(self.element_by(challenger, edge));
                 kinds.push(json!("Challenges"));
             }
         }
@@ -665,7 +704,7 @@ impl<'a> Builder<'a> {
             let Some(target) = self.node(&edge.to) else {
                 continue;
             };
-            let element = self.element(target);
+            let element = self.element_by(target, edge);
             match target.kind {
                 NodeKind::Assumption => assumptions.push(element),
                 NodeKind::Justification => justifications.push(element),
@@ -835,11 +874,11 @@ impl<'a> Builder<'a> {
             evidence: &mut Vec<&'v str>,
         ) -> bool {
             let mut reached = false;
-            for edge in view
-                .edges
-                .iter()
-                .filter(|edge| edge.kind == EdgeKind::SupportedBy && edge.from == at)
-            {
+            // A defeated line supports nothing (DF4): the path does not go
+            // through it, as EV.1's trace does not.
+            for edge in view.edges.iter().filter(|edge| {
+                edge.kind == EdgeKind::SupportedBy && edge.from == at && !edge.defeated
+            }) {
                 let Some(child) = view.nodes.iter().find(|node| node.id == edge.to) else {
                     continue;
                 };
@@ -1136,6 +1175,33 @@ fn parents(view: &View, node: &str) -> Vec<(String, &'static str)> {
         }
     }
     found
+}
+
+/// Whether `node` has one parent (V21) and every line that puts it under
+/// that parent is defeated, as `parents` reads the lines.
+fn line_to_parent_defeated(view: &View, node: &str) -> bool {
+    let found = parents(view, node);
+    let [(parent, _)] = found.as_slice() else {
+        return false;
+    };
+    let lines: Vec<&Edge> = view
+        .edges
+        .iter()
+        .filter(|edge| match edge.kind {
+            EdgeKind::SupportedBy | EdgeKind::InContextOf => {
+                edge.to == node && edge.from == *parent && !edge.to_relationship
+            }
+            EdgeKind::Challenge if edge.from == node => {
+                if edge.to_relationship {
+                    first_edge(view, &edge.to).is_some_and(|line| line.from == *parent)
+                } else {
+                    edge.to == *parent
+                }
+            }
+            _ => false,
+        })
+        .collect();
+    !lines.is_empty() && lines.iter().all(|edge| edge.defeated)
 }
 
 fn first_edge<'v>(view: &'v View, relationship: &str) -> Option<&'v Edge> {

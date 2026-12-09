@@ -336,8 +336,11 @@ As decided:
       marked or named (AF-EDIT-114). Two combinations GSN allows are
       refused until the user decides them: a ball on the line into a choice
       (G5-Q1, AF-EDIT-113) and a choice with a Strategy above or below it
-      (G5-Q2, AF-EDIT-112). Use pattern… refuses a pattern holding a choice
-      (AF-EDIT-100) until T9 of the templates plan. Tested in `af-gsn`,
+      (G5-Q2, AF-EDIT-112). Use pattern… asks a choice by its alternatives
+      and builds those chosen since T9 of the templates plan (W86); it
+      still refuses (AF-EDIT-100) a pattern holding a ball on the line
+      into a choice or a Strategy beside one, until G5-Q1 and G5-Q2 are
+      decided. Tested in `af-gsn`,
       `af-layout`, `af-session`, `af-api`, `af-mcp` and
       `ui/e2e/choice.spec.ts` (Chromium).
 - [ ] **G6.** The security case's 99-command argument drawn as a pattern

@@ -40,6 +40,7 @@ const en = {
   uninstantiated: 'Uninstantiated',
   public: 'Public',
   supportedByContract: 'To be supported by contract',
+  defeated: 'Defeated',
   reference: 'also here',
   goal: 'Goal',
   strategy: 'Strategy',
@@ -104,6 +105,7 @@ const ja: Words = {
   uninstantiated: '未具体化',
   public: '公開',
   supportedByContract: '契約による支持予定',
+  defeated: '反駁済み',
   reference: 'ここにも',
   goal: 'ゴール',
   strategy: '戦略',
@@ -161,10 +163,11 @@ export function kindWords(words: Words, node: Pick<DiagramNode, 'kind' | 'away'>
 /** What a Navigator's row says of its node to a screen reader before its text, which the drawing shows: its kind and marks, and the worst of its problems and findings (X7), which the drawing marks. */
 export function kindAndMarks(
   words: Words,
-  node: Pick<DiagramNode, 'kind' | 'away' | 'undeveloped' | 'supportedByContract' | 'uninstantiated'>,
+  node: Pick<DiagramNode, 'kind' | 'away' | 'undeveloped' | 'supportedByContract' | 'uninstantiated' | 'defeated'>,
   worst: 'error' | 'warning' | null = null,
 ): string {
   const marks = [
+    node.defeated ? words.defeated : null,
     node.undeveloped ? words.undeveloped : null,
     node.supportedByContract ? words.supportedByContract : null,
     node.uninstantiated ? words.uninstantiated : null,

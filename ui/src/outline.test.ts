@@ -12,6 +12,7 @@ const row = (id: string, level: number, more: Partial<OutlineRow> = {}): Outline
   statement: null,
   reference: false,
   module: null,
+  defeated: false,
   ...more,
 });
 
@@ -117,6 +118,32 @@ describe('reference rows', () => {
     const before = outlineTree([row('g2', 1), row('sn1', 2, { reference: true })]).nodes[0]?.children?.[0]?.value;
     const after = outlineTree([row('g0', 1), row('c0', 2), row('g2', 1), row('sn1', 2, { reference: true })]).nodes[1]?.children?.[0]?.value;
     expect(before).toBe(after);
+  });
+});
+
+describe('defeated rows (DF10)', () => {
+  it('marks a defeated node with the cross and says it to a screen reader, on its reference rows too', () => {
+    const { nodes } = outlineTree(
+      [row('g1', 1), row('g2', 2, { defeated: true }), row('g3', 1), row('g2', 2, { defeated: true, reference: true }), row('g4', 2, { name: null, defeated: true })],
+      'also here',
+      '反駁済み',
+    );
+    const [g1, g3] = nodes;
+    const own = g1?.children?.[0];
+    const again = g3?.children?.[0];
+    const bare = g3?.children?.[1];
+    for (const marked of [own, again, bare]) {
+      const label = JSON.stringify(marked?.label);
+      expect(label).toContain('af-tree-defeated');
+      expect(label).toContain('(反駁済み)');
+    }
+    // The text and the identifier are as they were; the reference still says it is one.
+    expect(JSON.stringify(own?.label)).toContain('Name of g2');
+    expect(own?.textValue).toBe('G2 Name of g2');
+    expect(JSON.stringify(again?.label)).toContain('also here');
+    // A node that is not defeated has no mark.
+    expect(JSON.stringify(g1?.label)).not.toContain('af-tree-defeated');
+    expect(JSON.stringify(g1?.label)).not.toContain('反駁済み');
   });
 });
 

@@ -673,6 +673,7 @@ function mountView(
       term(list, words.sacmId, node.id, 'afv-literal');
     }
     const marked = [
+      node.defeated === true && words.defeated,
       node.undeveloped && words.undeveloped,
       node.supportedByContract && words.supportedByContract,
       node.uninstantiated && words.uninstantiated,

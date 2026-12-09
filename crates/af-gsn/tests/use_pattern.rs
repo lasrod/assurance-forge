@@ -103,6 +103,7 @@ fn request<'a>(
         package: None,
         values,
         balls,
+        choices: &[],
         take_statement: true,
         language: "en",
     }

@@ -350,6 +350,11 @@ fn view_data(
             "supportedByContract".into(),
             json!(node.supported_by_contract),
         );
+        // GSN's defeated decorator (DF3, DF7): the Navigator says it (DF10).
+        // Written only when true, so a page with no defeat is as before.
+        if node.defeated {
+            entry.insert("defeated".into(), json!(true));
+        }
         if let Some(away) = &node.away {
             entry.insert("away".into(), json!({ "module": away.module_name }));
         }

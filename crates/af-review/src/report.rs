@@ -40,8 +40,13 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// proposed (`pattern`, TP18 b; pattern templates plan, T8), or a use of a
 /// pattern by its copy (usePattern's `copy`, TP15), and is written only for a
 /// review that holds one: any other is written as version 5, so a build
-/// before it reads it, as the recovery copy is written.
-pub const VERSION: u32 = 6;
+/// before it reads it, as the recovery copy is written. Version 7 holds a
+/// use of a pattern that answers a choice (usePattern's `choices`; pattern
+/// templates plan, T9), and is written only for a review that holds one.
+pub const VERSION: u32 = 7;
+/// The version written for a review that holds a new pattern proposed, or
+/// a use by a copy, and no use answering a choice.
+const VERSION_PATTERN: u32 = 6;
 /// The version written for a review that holds no new pattern proposed.
 const VERSION_WITHOUT_PATTERN: u32 = 5;
 
@@ -373,10 +378,13 @@ pub fn write(
         name(&request.by);
     }
     let patterned = kept.proposals.iter().any(Proposal::needs_patterns_version);
+    let chosen = kept.proposals.iter().any(Proposal::needs_choices_version);
     let file = File {
         format: FORMAT.to_owned(),
-        version: if patterned {
+        version: if chosen {
             VERSION
+        } else if patterned {
+            VERSION_PATTERN
         } else {
             VERSION_WITHOUT_PATTERN
         },
@@ -526,6 +534,22 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         return Err(Refusal::new(
             FIELD_UNKNOWN,
             vec!["copy".to_owned(), String::new()],
+        ));
+    }
+    // Nor a use answering a choice: `choices`, a field of usePattern from
+    // version 7 (T9), even empty.
+    let with_choices = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.get("commands").and_then(Value::as_array))
+        .flatten()
+        .any(|command| command["command"] == "usePattern" && command.get("choices").is_some());
+    if version.is_some_and(|version| version < 7) && with_choices {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["choices".to_owned(), String::new()],
         ));
     }
     if patterns.iter().any(|item| {

@@ -563,7 +563,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-015",
-        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed.",
+        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal is also refused when a line it would take a premise out of is declared other than asserted (assumed, axiomatic, needsSupport), abstract or cited: that declaration is not carried to fewer premises unseen.",
+    ),
+    (
+        "AF-EDIT-120",
+        "The node is one of several premises (sources) of a relationship that is challenged, so it is not removed: a challenge of \"A and B support C\" is not one of \"B supports C\". Remove or move the challenge first.",
     ),
     (
         "AF-EDIT-016",
@@ -805,11 +809,15 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-100",
-        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions and Justifications joined by support and context lines under one top Goal, such as a choice (built into a use by a later step), an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's branch from outside it.",
+        "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, such as an assurance claim point, an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or a choice that is not between Goals below a Goal, has a ball on the line into it, or whose label asks more alternatives than it has.",
     ),
     (
         "AF-EDIT-101",
-        "The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask. A ball inside a solid ball's branch is answered once per instance of it, `within` giving the index of that instance's row in the answer of each solid ball around it, outermost first (left out for a ball no solid ball holds), and only where each hollow ball around it is included.",
+        "The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask. A ball inside a solid ball's branch is answered once per instance of it, `within` giving the index of that instance's row in the answer of each solid ball around it, outermost first (left out for a ball no solid ball holds), and only where each hollow ball around it is included. Each choice is answered in `choices`, by its element, with `chosen` the elements of the alternatives kept and `within` as for a ball; one inside an alternative's branch only where that alternative is chosen.",
+    ),
+    (
+        "AF-EDIT-115",
+        "A choice in usePattern's `choices` keeps a number of alternatives its label does not allow: exactly m for a label \"m of n\" (the pattern tool's `bound`), one at least for any other label or none.",
     ),
     (
         "AF-EDIT-102",

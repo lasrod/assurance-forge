@@ -1094,8 +1094,16 @@ impl Core {
     /// diagram is laid out from, so the two agree. `None` when nothing is
     /// open. It needs no fonts.
     pub fn outline(&self) -> Option<Outline> {
+        self.outline_placed().map(|(outline, _)| outline)
+    }
+
+    /// The outline, with the index in the view's edges of the line that
+    /// puts each row under the row above it (`af_layout::OutlineRow::edge`).
+    pub(crate) fn outline_placed(&self) -> Option<(Outline, Vec<Option<usize>>)> {
         let view = &self.open.as_ref()?.view;
-        let rows = af_layout::outline(view)
+        let laid = af_layout::outline(view);
+        let edges = laid.iter().map(|row| row.edge).collect();
+        let rows = laid
             .into_iter()
             .map(|row| {
                 let node = &view.nodes[row.node];
@@ -1109,13 +1117,17 @@ impl Core {
                     name: node.name.clone(),
                     statement: node.statement.clone(),
                     reference: row.reference,
+                    defeated: node.defeated,
                 }
             })
             .collect();
-        Some(Outline {
-            revision: self.revision,
-            rows,
-        })
+        Some((
+            Outline {
+                revision: self.revision,
+                rows,
+            },
+            edges,
+        ))
     }
 
     /// The packages of the open file, depth first in document order, for the
@@ -1631,6 +1643,35 @@ impl Core {
             .as_ref()
             .map(|removal| shared_again(document, &removal.interfaces))
             .unwrap_or_default();
+        // #929: the lines that keep a description, by the node each
+        // supports.
+        let described: Vec<String> = removal
+            .as_ref()
+            .map(|removal| {
+                removal
+                    .described
+                    .iter()
+                    .filter_map(|relationship| {
+                        let target = document.get(relationship.as_str())?.target()?.as_str();
+                        // A challenge of a line: the node that line leaves.
+                        let node = view
+                            .edges
+                            .iter()
+                            .find(|edge| edge.relationship == target)
+                            .map_or(target, |edge| edge.from.as_str());
+                        view.nodes
+                            .iter()
+                            .find(|drawn| drawn.id == node)
+                            .map(|drawn| drawn.identifier.clone())
+                    })
+                    .fold(Vec::new(), |mut named: Vec<String>, identifier| {
+                        if !named.contains(&identifier) {
+                            named.push(identifier);
+                        }
+                        named
+                    })
+            })
+            .unwrap_or_default();
         let (nodes, acps, publications, refusal) = match removal {
             Ok(removal) => (
                 {
@@ -1700,6 +1741,7 @@ impl Core {
             cited_by,
             publications,
             shared_again,
+            described,
         })
     }
 
@@ -2345,6 +2387,8 @@ impl Core {
             ask.values.iter().map(convert::pattern_value).collect();
         let balls: Vec<af_session::PatternBall> =
             ask.balls.iter().map(convert::pattern_ball).collect();
+        let choices: Vec<af_session::PatternChoice> =
+            ask.choices.iter().map(convert::pattern_choice).collect();
         let (document, used) = match open.session.preview_pattern(
             &open.view,
             text,
@@ -2353,6 +2397,7 @@ impl Core {
             open.package.as_deref(),
             &values,
             &balls,
+            &choices,
             ask.take_statement,
             &self.language,
         ) {
@@ -2429,6 +2474,8 @@ impl Core {
             ask.values.iter().map(convert::pattern_value).collect();
         let balls: Vec<af_session::PatternBall> =
             ask.balls.iter().map(convert::pattern_ball).collect();
+        let choices: Vec<af_session::PatternChoice> =
+            ask.choices.iter().map(convert::pattern_choice).collect();
         let home = open.package.clone();
         match open.session.use_pattern(
             &open.view,
@@ -2438,6 +2485,7 @@ impl Core {
             home.as_deref(),
             &values,
             &balls,
+            &choices,
             ask.take_statement,
             &self.language,
         ) {
@@ -3692,6 +3740,8 @@ impl Core {
                     id: away.id,
                     module: away.module_name,
                 }),
+                defeated: pairing.defeated,
+                claim_defeated: pairing.claim_defeated,
             })
             .collect();
         Some(contract::CseRegister {

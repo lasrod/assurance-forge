@@ -96,6 +96,24 @@ pub enum PatternBall {
     },
 }
 
+/// The answer for one choice of a pattern in a use (`usePattern`, T9):
+/// `element` the SACM id of the pattern's choice, `chosen` those of the
+/// alternatives the instance keeps, exactly `m` for a label "m of n" and one
+/// at least for any other (AF-EDIT-115). A choice inside a solid ball's
+/// branch is answered once per instance of it, `within` naming the instance
+/// as a ball's answer does; one inside an alternative only where that
+/// alternative is chosen.
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct PatternChoice {
+    pub element: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub within: Vec<usize>,
+    pub chosen: Vec<String>,
+}
+
 /// The pattern file whose text is `text`, read strictly as a file is
 /// opened; AF-EDIT-094 when it does not read, or is no pattern.
 fn read_pattern(text: &str) -> Result<Document, AddError> {
@@ -150,6 +168,7 @@ fn apply_pattern(
     package: Option<&str>,
     values: &[PatternValue],
     balls: &[PatternBall],
+    choices: &[PatternChoice],
     take_statement: bool,
     language: &str,
 ) -> Result<commands::Used, AddError> {
@@ -184,6 +203,14 @@ fn apply_pattern(
             },
         })
         .collect();
+    let chosen: Vec<commands::ChoiceAnswer> = choices
+        .iter()
+        .map(|choice| commands::ChoiceAnswer {
+            element: choice.element.clone(),
+            within: choice.within.clone(),
+            chosen: choice.chosen.clone(),
+        })
+        .collect();
     commands::use_pattern(
         document,
         view,
@@ -193,6 +220,7 @@ fn apply_pattern(
             package,
             values: &given,
             balls: &answers,
+            choices: &chosen,
             take_statement,
             language,
         },
@@ -293,8 +321,10 @@ pub enum Command {
     /// id of the pattern element it is on: a solid ball's instances, each
     /// its values, or whether a hollow ball's branch is built; a ball
     /// inside a solid ball's branch once per instance of it, `within`
-    /// naming the instance (T7). The Goal takes the pattern's top statement
-    /// when `takeStatement`. `language`
+    /// naming the instance (T7); `choices` each choice's answer, the
+    /// alternatives the instance keeps, by the same ids and `within`, left
+    /// out when the pattern has none (T9). The Goal takes the pattern's top
+    /// statement when `takeStatement`. `language`
     /// is the one the pattern's texts are read in. One undo step.
     ///
     /// For a pattern the case holds a copy of already, `copy` names that
@@ -311,6 +341,8 @@ pub enum Command {
         package: Option<String>,
         values: Vec<PatternValue>,
         balls: Vec<PatternBall>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        choices: Vec<PatternChoice>,
         take_statement: bool,
         language: String,
     },
@@ -934,6 +966,7 @@ impl Session {
                 package,
                 values,
                 balls,
+                choices,
                 take_statement,
                 language: read_in,
             } => Some(
@@ -945,6 +978,7 @@ impl Session {
                     package.as_deref(),
                     values,
                     balls,
+                    choices,
                     *take_statement,
                     read_in,
                 ))?
@@ -1540,6 +1574,7 @@ impl Session {
         package: Option<&str>,
         values: &[PatternValue],
         balls: &[PatternBall],
+        choices: &[PatternChoice],
         take_statement: bool,
         language: &str,
     ) -> Result<(commands::Used, ChangeRecord), AddError> {
@@ -1553,6 +1588,7 @@ impl Session {
             package,
             values,
             balls,
+            choices,
             take_statement,
             language,
         )?;
@@ -1563,6 +1599,7 @@ impl Session {
             package: package.map(str::to_owned),
             values: values.to_vec(),
             balls: balls.to_vec(),
+            choices: choices.to_vec(),
             take_statement,
             language: language.to_owned(),
         };
@@ -1587,6 +1624,7 @@ impl Session {
         package: Option<&str>,
         values: &[PatternValue],
         balls: &[PatternBall],
+        choices: &[PatternChoice],
         take_statement: bool,
         language: &str,
     ) -> Result<(Document, commands::Used), AddError> {
@@ -1600,6 +1638,7 @@ impl Session {
             package,
             values,
             balls,
+            choices,
             take_statement,
             language,
         )?;

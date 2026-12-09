@@ -80,6 +80,14 @@ pub struct Pairing {
     /// line is the away solution's, in the module that cites the evidence;
     /// `None` for the evidence's own lines.
     pub away: Option<AwayLine>,
+    /// Its relationship is defeated (GSN v3 Table 1:6-2; challenges plan
+    /// DF4, DF10): a challenge of it succeeded, and the diagram crosses its
+    /// first line. The evidence no longer supports, or challenges, its
+    /// claim while the defeat stands.
+    pub defeated: bool,
+    /// Its claim is defeated (DF3, DF7, DF10): a node with GSN's cross, an
+    /// away element of a defeated one, or a defeated line.
+    pub claim_defeated: bool,
 }
 
 /// The away solution a pairing is made through (MX20): it says the evidence
@@ -156,6 +164,17 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
             node.and_then(|node| node.statement.clone()),
         )
     };
+    // GSN's cross (DF10): on a node, or on a relationship, set on every
+    // line the view draws for it.
+    let defeated_relationship = |id: &str| first_line.get(id).is_some_and(|edge| edge.defeated);
+    let claim_defeated = |claim: &Target| match claim {
+        Target::Node(node) => nodes
+            .get(node.id.as_str())
+            .is_some_and(|node| node.defeated),
+        Target::Line { relationship, .. } | Target::Relationship { relationship } => {
+            defeated_relationship(relationship)
+        }
+    };
 
     // MX20: the away solutions citing each piece of evidence, in the view's
     // order.
@@ -199,6 +218,7 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
                             counter: bool,
                             via: Option<NodeRef>| {
                 let (claim, claim_name, claim_statement) = claim;
+                let claim_defeated = claim_defeated(&claim);
                 found.push(Pairing {
                     line: Line {
                         relationship: edge.relationship.clone(),
@@ -217,6 +237,8 @@ pub fn pairings(document: &Document, view: &View) -> Vec<Pairing> {
                         .unwrap_or_default(),
                     package: package.clone(),
                     away: away.clone(),
+                    defeated: edge.defeated,
+                    claim_defeated,
                 });
             };
             for edge in ending.get(carrier.id.as_str()).into_iter().flatten() {
