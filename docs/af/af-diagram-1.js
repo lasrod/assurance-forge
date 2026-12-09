@@ -247,6 +247,7 @@ const un = {
   "SACM-REF-001": "A reference names no element of the file.",
   "SACM-REF-002": "A reference names an element of the wrong kind.",
   "SACM-REF-003": "A reference names content the file keeps but this version does not read, so it is not checked.",
+  "SACM-SEC-004": "The file has more findings than are listed: libSACM’s check stopped at its limit of {limit} on what it lists.",
   "SACM-XMI-004": "An element has no id: it is given one, which a save writes."
 }, fn = {
   "AF-GSN-001": "循環した支持：{all} が互いを支持しているため、どれも立証されません。",
@@ -341,6 +342,7 @@ const un = {
   "SACM-REF-001": "参照がファイル内のどの要素も指していません。",
   "SACM-REF-002": "参照が種類の異なる要素を指しています。",
   "SACM-REF-003": "参照が、ファイルには残っているがこのバージョンでは読めない内容を指しているため、確認していません。",
+  "SACM-SEC-004": "ファイルには一覧にない指摘もあります。libSACM の確認が一覧の上限（{limit}）で止まりました。",
   "SACM-XMI-004": "ID のない要素があります。ID を付けて読み込み、保存時に書き出します。"
 }, hn = {
   en: "libSACM reported a finding about the file.",
@@ -402,6 +404,8 @@ function wn(e, t) {
       text: String(s("text") ?? ""),
       name: String(s("name") ?? ""),
       count: String(e.elements.length),
+      // What libSACM's validation lists at most, in bytes, as MiB (SACM-SEC-004).
+      limit: `${Math.round(Number(s("max") ?? 0) / 1048576)} MiB`,
       // A review finding (FI10): its id and its problem's first line.
       finding: String(s("finding") ?? ""),
       problem: String(s("problem") ?? ""),
@@ -419,7 +423,7 @@ function wn(e, t) {
       // What the pattern lacks (AF-GSN-031, AF-GSN-032).
       topic: mn[t][String(s("topic") ?? "")] ?? String(s("topic") ?? "")
     }, u = f.replace(/\{(\w+)\}/g, (k, w) => l[w] ?? `{${w}}`);
-    return e.code.startsWith("SACM-") ? Gt(u, e) : u;
+    return e.code.startsWith("SACM-") && e.code !== "SACM-SEC-004" ? Gt(u, e) : u;
   }
   return Gt(hn[t], e);
 }
