@@ -92,8 +92,9 @@ impl AgentSide {
             (Some(_), Err(refusal)) => Err(refusal),
         };
         // What the user is shown of a client's requests (DL10): not its
-        // polls of `status` and `outcome`, which would crowd out the rest.
-        if !matches!(call.tool.as_str(), "status" | "outcome") {
+        // polls of `status`, `outcome` and `review_changes` (AU7), which
+        // would crowd out the rest.
+        if !matches!(call.tool.as_str(), "status" | "outcome" | "review_changes") {
             let refused = answered.as_ref().err().map(|refusal| refusal.code.as_str());
             self.grants.record(&client, &call.tool, call.at, refused);
             self.heard(core, &call, refused);
@@ -192,13 +193,23 @@ impl AgentSide {
                         return Err(Refusal::new(codes::LIBRARY_NOT_SHARED, vec![key.clone()]));
                     }
                 }
+                // The review's place, with this client's questions then
+                // (AU7).
+                let since = match &request {
+                    Request::ReviewChanges(asked) => Some(Some(asked.since.clone())),
+                    Request::Review(_) => Some(None),
+                    _ => None,
+                };
                 let mut answered = answer_core(core, case, instance, request, call)?;
                 if let af_agent::Answer::Patterns(listed) = &mut answered {
                     if !library {
                         listed.library.clear();
                     }
                 }
-                let answer = answered.to_value();
+                let mut answer = answered.to_value();
+                if let Some(since) = since {
+                    self.questions(&client, &session, since.as_deref(), &mut answer);
+                }
                 if let Some((kind, node)) = filing {
                     self.filed(&shown(call), kind, &answer, node);
                 }
@@ -283,6 +294,66 @@ impl AgentSide {
                     last: call.at,
                     node,
                 });
+            }
+        }
+    }
+
+    /// The review's place in `answer`, with `client`'s questions in
+    /// `session` then (AU7): `~`, the last question's number, and the
+    /// number of each of the client's waiting. For `review_changes`, given
+    /// the place `since`, those answered since, which are a change.
+    fn questions(
+        &self,
+        client: &str,
+        session: &str,
+        since: Option<&str>,
+        answer: &mut serde_json::Value,
+    ) {
+        let number = |id: &str| id.strip_prefix('A').and_then(|n| n.parse::<u32>().ok());
+        let then: Option<(u32, Vec<u32>)> =
+            since
+                .and_then(|since| since.split_once('~'))
+                .and_then(|(_, asks)| {
+                    let mut numbers = asks.split('.').map(|n| n.parse::<u32>().ok());
+                    let last = numbers.next()??;
+                    numbers
+                        .collect::<Option<Vec<u32>>>()
+                        .map(|waiting| (last, waiting))
+                });
+        let answered: Vec<OutcomeAnswer> = then
+            .map(|(last, waiting)| {
+                self.grants
+                    .asks()
+                    .iter()
+                    .filter(|ask| {
+                        ask.client == client
+                            && ask.sessions.iter().any(|given| given == session)
+                            && ask.outcome != af_agent::grants::Outcome::Waiting
+                            && number(&ask.id).is_some_and(|n| n > last || waiting.contains(&n))
+                    })
+                    .map(|ask| OutcomeAnswer {
+                        request: ask.id.clone(),
+                        outcome: ask.outcome,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut place = format!("~{}", self.grants.last_ask());
+        for ask in self.grants.waiting().filter(|ask| ask.client == client) {
+            if let Some(n) = number(&ask.id) {
+                place.push_str(&format!(".{n}"));
+            }
+        }
+        let Some(fields) = answer.as_object_mut() else {
+            return;
+        };
+        if let Some(serde_json::Value::String(since)) = fields.get_mut("since") {
+            since.push_str(&place);
+        }
+        if since.is_some() && !answered.is_empty() {
+            fields.insert("changed".to_owned(), serde_json::Value::Bool(true));
+            if let Ok(answered) = serde_json::to_value(&answered) {
+                fields.insert("answered".to_owned(), answered);
             }
         }
     }

@@ -91,6 +91,8 @@ impl Current {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions {
     filed: HashMap<String, Filings>,
+    /// What agents were told of the review (AU7).
+    told: Told,
     /// The review request the user cancelled, with its nodes, until they
     /// ask again (RP6): no session reads a packet of those nodes, or files
     /// on them, meanwhile.
@@ -99,6 +101,36 @@ pub(crate) struct Sessions {
     /// session (RP8): once the user asks again, a session on an earlier one
     /// is stopped until it takes the new one.
     taken: HashMap<String, String>,
+}
+
+/// What agents were told of the review (AU7): each proposal and each
+/// resolved finding as last looked at, with the place it last changed at.
+/// The review is looked at when an agent reads it (`review`,
+/// `review_changes`), never between: the core has no clock (R2). A report
+/// opened or a recovery copy restored starts it anew, with another `epoch`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Told {
+    /// Which review this is of the core's: 0 until first looked at.
+    epoch: u32,
+    /// The place: counts the looks that found something changed.
+    at: u32,
+    proposals: BTreeMap<String, (Proposal, u32)>,
+    resolved: BTreeMap<String, u32>,
+}
+
+/// Whether a proposal read now differs from `was` in what `review_changes`
+/// tells (AU7): its status, whether it is stale and why, or its ids.
+fn decided_or_moved(was: &Proposal, now: &Proposal) -> bool {
+    // Once decided, it is told of once: whether it would still run on the
+    // case is not the agent's to follow.
+    if now.status != "open" && was.status == now.status {
+        return false;
+    }
+    was.status != now.status
+        || was.state != now.state
+        || was.stale_reason != now.stale_reason
+        || was.created != now.created
+        || was.renamed != now.renamed
 }
 
 impl Sessions {
@@ -469,6 +501,146 @@ impl Core {
         format!("{answerer}.{revision}")
     }
 
+    /// Looks at the review for agents (AU7): each proposal and resolved
+    /// finding that differs from when it was last looked at is recorded as
+    /// changed at the next place. The first look records them as they are.
+    /// A proposal not seen before is taken as having been open and current
+    /// with the ids it has: filed since, it is told of once decided, made
+    /// again or held stale.
+    fn look_at_review(&mut self) {
+        let proposals = self.agent_proposals();
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        let resolved: Vec<String> = open
+            .review
+            .findings()
+            .iter()
+            .filter(|finding| matches!(finding.status, af_review::Status::Resolved { .. }))
+            .map(|finding| finding.id.clone())
+            .collect();
+        let told = &mut open.sessions.told;
+        let first = told.epoch == 0;
+        if first {
+            self.told += 1;
+            told.epoch = self.told;
+        }
+        let next = told.at + 1;
+        let mut changed = false;
+        // A proposal no longer in the review, one closed with nothing in
+        // it (PP8), is no longer told of.
+        told.proposals
+            .retain(|id, _| proposals.iter().any(|proposal| proposal.id == *id));
+        for proposal in proposals {
+            let moved = match told.proposals.get(&proposal.id) {
+                Some((was, _)) => decided_or_moved(was, &proposal),
+                None => proposal.status != "open" || proposal.state != "current",
+            };
+            let at = match told.proposals.get(&proposal.id) {
+                _ if first => 0,
+                Some((_, at)) if !moved => *at,
+                None if !moved => 0,
+                _ => {
+                    changed = true;
+                    next
+                }
+            };
+            told.proposals.insert(proposal.id.clone(), (proposal, at));
+        }
+        told.resolved.retain(|id, _| resolved.contains(id));
+        for id in resolved {
+            if let std::collections::btree_map::Entry::Vacant(entry) = told.resolved.entry(id) {
+                entry.insert(if first { 0 } else { next });
+                changed |= !first;
+            }
+        }
+        if changed {
+            told.at = next;
+        }
+    }
+
+    /// The review's place now for `answerer` (AU7), looked at first:
+    /// `review_changes` takes it as `since`.
+    fn agent_since(&mut self, answerer: &str) -> String {
+        self.look_at_review();
+        let (epoch, at) = self.open.as_ref().map_or((0, 0), |open| {
+            (open.sessions.told.epoch, open.sessions.told.at)
+        });
+        format!("{answerer}.{epoch}.{at}")
+    }
+
+    /// `review_changes` (AU7): what changed since the place `since`, as
+    /// the review is now, each proposal by what it is now. Answered at
+    /// once; af-mcp asks again while it waits. What follows a `~` is the
+    /// application's, of the questions it asked, and not read here.
+    fn agent_review_changes(
+        &mut self,
+        of: Of,
+        since: &str,
+        answerer: &str,
+    ) -> Result<af_agent::ReviewChanges, Refusal> {
+        let now = self.agent_since(answerer);
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let told = &open.sessions.told;
+        let place = since.split('~').next().unwrap_or_default();
+        let from = place
+            .rsplitn(3, '.')
+            .collect::<Vec<_>>()
+            .as_slice()
+            .try_into()
+            .ok()
+            .and_then(|[at, epoch, of]: [&str; 3]| {
+                let at: u32 = at.parse().ok()?;
+                let epoch: u32 = epoch.parse().ok()?;
+                (of == answerer && epoch == told.epoch && at <= told.at).then_some(at)
+            })
+            .ok_or_else(|| refused(codes::CURSOR, vec!["since".to_owned()]))?;
+        let mut answer = af_agent::ReviewChanges {
+            of,
+            since: now,
+            changed: false,
+            accepted: Vec::new(),
+            rejected: Vec::new(),
+            rebased: Vec::new(),
+            stale: Vec::new(),
+            resolved: Vec::new(),
+            answered: Vec::new(),
+        };
+        // In the review's order, as `review` lists them.
+        for proposal in open.review.proposals() {
+            let Some((proposal, at)) = told.proposals.get(&proposal.id) else {
+                continue;
+            };
+            if *at <= from {
+                continue;
+            }
+            let list = match (proposal.status.as_str(), proposal.state.as_str()) {
+                ("accepted", _) => &mut answer.accepted,
+                ("rejected", _) => &mut answer.rejected,
+                (_, "stale") => &mut answer.stale,
+                _ => &mut answer.rebased,
+            };
+            list.push(proposal.clone());
+        }
+        for finding in open.review.findings() {
+            if told.resolved.get(&finding.id).is_some_and(|at| *at > from)
+                && let af_review::Status::Resolved { by, note, .. } = &finding.status
+            {
+                answer.resolved.push(af_agent::Resolved {
+                    id: finding.id.clone(),
+                    node: finding.node.clone(),
+                    by: by.clone(),
+                    note: note.clone(),
+                });
+            }
+        }
+        answer.changed = told.at > from;
+        Ok(answer)
+    }
+
     /// Answers an agent's request on the open case (MF1, MF5).
     ///
     /// # Errors
@@ -562,7 +734,16 @@ impl Core {
                 // now: those waiting are made again first (RS6).
                 // The case is in view here, a proposal open or not.
                 self.settle(None, true);
-                self.agent_review(of, asked).map(Answer::Review)
+                let since = self.agent_since(context.answerer);
+                self.agent_review(of, asked, since).map(Answer::Review)
+            }
+            // What changed since an earlier place, at once: af-mcp waits
+            // (AU7). Those waiting are made again first, as for `review`.
+            Request::ReviewChanges(asked) => {
+                let of = self.of(&context)?;
+                self.settle(None, true);
+                self.agent_review_changes(of, &asked.since, context.answerer)
+                    .map(Answer::ReviewChanges)
             }
             Request::ReviewPacket(asked) => {
                 let of = self.of(&context)?;
@@ -1768,16 +1949,15 @@ impl Core {
 
     /// The whole review, what the session filed with the rest: the
     /// reviewing agent's, not its pass reviewers' (DI6).
-    fn agent_review(&self, of: Of, asked: af_agent::ReviewRequest) -> Result<Review, Refusal> {
-        let (findings, marks) = self.agent_findings(None, &Current::default());
-        let open = self
-            .open
-            .as_ref()
-            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+    /// Each proposal of the review as an agent reads it, against the case
+    /// now (AU3): its ids now, why it is stale, who decided it and how.
+    fn agent_proposals(&self) -> Vec<Proposal> {
+        let Some(open) = self.open.as_ref() else {
+            return Vec::new();
+        };
         // Each case a proposal was made against compared with the case once.
         let now = open.review.case_now(open.session.document());
-        let proposals: Vec<Proposal> = open
-            .review
+        open.review
             .proposals()
             .iter()
             .map(|proposal| Proposal {
@@ -1850,7 +2030,21 @@ impl Core {
                     .and_then(read_pattern_file)
                     .and_then(|pattern| pattern_summary(&pattern, &self.language)),
             })
-            .collect();
+            .collect()
+    }
+
+    fn agent_review(
+        &self,
+        of: Of,
+        asked: af_agent::ReviewRequest,
+        since: String,
+    ) -> Result<Review, Refusal> {
+        let (findings, marks) = self.agent_findings(None, &Current::default());
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let proposals = self.agent_proposals();
         // One sequence, findings then marks then proposals, paged together.
         #[derive(Clone)]
         enum Item {
@@ -1887,6 +2081,7 @@ impl Core {
             marks: Vec::new(),
             proposals: Vec::new(),
             next,
+            since,
         };
         for item in shown {
             match item {

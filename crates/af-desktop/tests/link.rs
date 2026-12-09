@@ -392,6 +392,73 @@ fn with_no_case_open_nothing_is_asked_and_polls_are_not_listed() {
 }
 
 #[test]
+fn au7_review_changes_says_the_questions_answered_since_and_is_not_listed() {
+    let open = open("review-changes");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    let state = answer(call(&mut link, "s1", "case_overview", json!({})))["of"]["state"].clone();
+    let since = answer(call(&mut link, "s1", "review", json!({})))["since"].clone();
+    // Filing is asked after the place was given.
+    let proposed = json!({
+        "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                       "text": "Brakes stop the car.", "language": "en" }],
+        "state": state,
+    });
+    let (code, filing) = refused(call(&mut link, "s1", "propose", proposed.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    // While the user has not answered, nothing changed; the place now
+    // holds the question waiting.
+    let waiting = answer(call(
+        &mut link,
+        "s1",
+        "review_changes",
+        json!({ "since": since }),
+    ));
+    assert_eq!(waiting["changed"], false, "{waiting}");
+    assert_eq!(waiting["answered"], json!([]));
+    let place = waiting["since"].as_str().unwrap_or_default().to_owned();
+    assert!(place.ends_with(&format!(".{}", &filing[0][1..])), "{place}");
+    open.answer(&filing[0], Answer::Once);
+    // From either place, the question answered is a change.
+    for from in [since.clone(), json!(place)] {
+        let told = answer(call(
+            &mut link,
+            "s1",
+            "review_changes",
+            json!({ "since": from }),
+        ));
+        assert_eq!(told["changed"], true, "{told}");
+        assert_eq!(
+            told["answered"],
+            json!([{ "request": filing[0], "outcome": "allowed" }]),
+            "{told}"
+        );
+        // Told once: from the place it gives, nothing.
+        let after = answer(call(
+            &mut link,
+            "s1",
+            "review_changes",
+            json!({ "since": told["since"] }),
+        ));
+        assert_eq!(after["changed"], false, "{after}");
+    }
+    // A poll: not among the client's requests the user is shown (DL10).
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    let tools: Vec<&str> = agents.clients[0]
+        .requests
+        .iter()
+        .map(|request| request.tool.as_str())
+        .collect();
+    assert!(!tools.contains(&"review_changes"), "{tools:?}");
+    assert!(tools.contains(&"review"), "{tools:?}");
+}
+
+#[test]
 fn a_dropped_case_is_named_as_the_page_read_it() {
     let open = open("dropped");
     let sample = format!(

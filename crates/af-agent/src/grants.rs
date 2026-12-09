@@ -273,6 +273,18 @@ impl Grants {
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))
     }
 
+    /// Every ask, answered or not, oldest first: what `review_changes`
+    /// reads for the questions answered since (AU7).
+    pub fn asks(&self) -> &[Ask] {
+        &self.asks
+    }
+
+    /// The number of the last ask (`A3` is 3), 0 before any: the asks
+    /// after it are asked later.
+    pub fn last_ask(&self) -> u32 {
+        self.last_ask
+    }
+
     /// The asks the user has not answered, oldest first.
     pub fn waiting(&self) -> impl Iterator<Item = &Ask> {
         self.asks

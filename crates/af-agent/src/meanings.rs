@@ -66,7 +66,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-012",
-        "The cursor is of another answer, case or opening: ask again without a cursor.",
+        "The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.",
     ),
     (
         "AF-MCP-013",

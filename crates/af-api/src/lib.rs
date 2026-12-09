@@ -115,6 +115,9 @@ pub struct Core {
     /// key: what an agent reads over the link (TP15, #900). Kept from one
     /// file to the next.
     library: Vec<agent::Kept>,
+    /// Counts the reviews agents were told of (AU7): a `since` of one is
+    /// not read in another.
+    told: u32,
 }
 
 struct Open {
@@ -264,6 +267,7 @@ impl Core {
             problem_options: af_problems::Options::default(),
             rebase_in_slices: false,
             library: Vec::new(),
+            told: 0,
         }
     }
 
