@@ -2427,6 +2427,37 @@ impl Core {
         }
     }
 
+    /// What Instantiate… on the node `id` of the open case asks (pattern
+    /// templates plan, T10; TP17): the Goal the branch hangs from, and the
+    /// form of the pattern the branch would make once moved into a pattern
+    /// package, its texts in the interface language. Its elements keep the
+    /// case's ids, so the answers name them as `use_pattern` and
+    /// `pattern_preview` with `instantiate` read them. Nothing changes.
+    pub fn instantiate_form(&self, id: &str) -> contract::InstantiateFormResult {
+        let refused = |code: &str| contract::InstantiateFormResult::Refused {
+            code: code.to_owned(),
+        };
+        let Some(open) = self.open.as_ref() else {
+            return refused(NOTHING_OPEN);
+        };
+        if open.architecture {
+            return refused(ARCHITECTURE_READ_ONLY);
+        }
+        let (goal, pattern) =
+            match commands::branch_pattern(open.session.document(), &open.view, id) {
+                Ok(made) => made,
+                Err(commands::AddError::Refused(refusal)) => return refused(refusal.code()),
+                Err(commands::AddError::Edit(_)) => return refused(NOT_MADE),
+            };
+        match commands::pattern_form(&pattern, &self.language) {
+            Ok(form) => contract::InstantiateFormResult::Form {
+                goal,
+                form: Box::new(convert::pattern_form(form)),
+            },
+            Err(refusal) => refused(refusal.code()),
+        }
+    }
+
     /// What the Patterns panel shows of the pattern file whose text is
     /// `text` (TP9): its name, identifier, version and intent in the
     /// interface language, its problem list as it would be opened, why Use
@@ -2498,18 +2529,30 @@ impl Core {
             ask.balls.iter().map(convert::pattern_ball).collect();
         let choices: Vec<af_session::PatternChoice> =
             ask.choices.iter().map(convert::pattern_choice).collect();
-        let (document, used) = match open.session.preview_pattern(
-            &open.view,
-            text,
-            None,
-            ask.goal.as_deref(),
-            open.package.as_deref(),
-            &values,
-            &balls,
-            &choices,
-            ask.take_statement,
-            &self.language,
-        ) {
+        let previewed = if ask.instantiate {
+            open.session.preview_instantiate(
+                &open.view,
+                ask.goal.as_deref().unwrap_or_default(),
+                &values,
+                &balls,
+                &choices,
+                &self.language,
+            )
+        } else {
+            open.session.preview_pattern(
+                &open.view,
+                text,
+                None,
+                ask.goal.as_deref(),
+                open.package.as_deref(),
+                &values,
+                &balls,
+                &choices,
+                ask.take_statement,
+                &self.language,
+            )
+        };
+        let (document, used) = match previewed {
             Ok(previewed) => previewed,
             Err(commands::AddError::Refused(refusal)) => return refused(refusal.code()),
             Err(commands::AddError::Edit(_)) => return refused(NOT_MADE),
@@ -2544,7 +2587,7 @@ impl Core {
         let changed = ask
             .goal
             .iter()
-            .filter(|_| ask.take_statement)
+            .filter(|_| ask.take_statement && !ask.instantiate)
             .cloned()
             .collect();
         let mut laid = engine.layout(&branch);
@@ -2586,18 +2629,30 @@ impl Core {
         let choices: Vec<af_session::PatternChoice> =
             ask.choices.iter().map(convert::pattern_choice).collect();
         let home = open.package.clone();
-        match open.session.use_pattern(
-            &open.view,
-            text,
-            None,
-            ask.goal.as_deref(),
-            home.as_deref(),
-            &values,
-            &balls,
-            &choices,
-            ask.take_statement,
-            &self.language,
-        ) {
+        let made = if ask.instantiate {
+            open.session.instantiate(
+                &open.view,
+                ask.goal.as_deref().unwrap_or_default(),
+                &values,
+                &balls,
+                &choices,
+                &self.language,
+            )
+        } else {
+            open.session.use_pattern(
+                &open.view,
+                text,
+                None,
+                ask.goal.as_deref(),
+                home.as_deref(),
+                &values,
+                &balls,
+                &choices,
+                ask.take_statement,
+                &self.language,
+            )
+        };
+        match made {
             Ok((used, record)) => self.changed(&record, Some(used.top)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),

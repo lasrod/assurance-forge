@@ -57,6 +57,7 @@ import type {
   TextField,
   PatternTopic,
   PatternFormResult,
+  InstantiateFormResult,
   PatternSummaryResult,
   PatternPreview,
   PatternUseAsk,
@@ -767,6 +768,13 @@ export interface Core {
    * Nothing need be open.
    */
   patternForm(text: string): Promise<PatternFormResult>;
+  /**
+   * What Instantiate… on the node `id` asks (pattern templates plan, T10;
+   * TP17): the Goal the branch drawn with pattern notation hangs from, and
+   * the form of the pattern it makes, whose elements keep the case's ids.
+   * The use is then `usePattern` with `instantiate` and an empty text.
+   */
+  instantiateForm(id: string): Promise<InstantiateFormResult>;
   /**
    * What the Patterns panel shows of the pattern file whose text is `text`
    * (TP9): its name, identifier, version and intent, its problems, why Use

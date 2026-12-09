@@ -1,0 +1,486 @@
+//! Instantiate… (pattern templates plan, T10; TP17; W90 of
+//! `docs/standards/sacm-gsn-mapping.md`): a pattern drawn inside a case is
+//! moved into a pattern package of the case and used there as Use pattern…
+//! uses a copy, one batch. The fixture is the security case's 99-command
+//! argument drawn as a pattern in a case (`pattern.sacm.xmi`, the pattern
+//! plan's #670), instantiated with a list of commands.
+
+use af_gsn::commands::{
+    AddError, BallAnswer, Instantiation, Refusal, branch_pattern, instantiate, instantiate_top,
+    pattern_form,
+};
+use af_gsn::pattern::{PatternTopic, pattern_text};
+use af_gsn::view::{EdgeKind, MultiplicityKind, View, pattern_view, view};
+use af_gsn::wellformed::check;
+use af_terms::scope::{pattern_package_id, pattern_packages};
+
+use sacm::model::{Document, ReferenceEnd};
+use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
+
+fn strict(bytes: &[u8]) -> Document {
+    match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => {
+            assert!(
+                output.diagnostics().is_empty(),
+                "the strict read reported {:?}",
+                output.diagnostics()
+            );
+            output.document().clone()
+        }
+        Err(error) => panic!("a strict read refused the file: {error:?}"),
+    }
+}
+
+fn text(name: &str) -> String {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+fn sample(name: &str) -> Document {
+    strict(text(name).as_bytes())
+}
+
+/// `pattern.sacm.xmi` with `edit` made to its text.
+fn variant(edit: impl Fn(&str) -> String) -> Document {
+    let changed = edit(&text("pattern.sacm.xmi"));
+    strict(changed.as_bytes())
+}
+
+/// Written and read back strictly, with no diagnostic from the read or
+/// from libSACM's validation.
+fn round_trip(document: &Document) -> Document {
+    let written = xmi::write(document, &WriteOptions::default()).expect("written");
+    let read = strict(written.as_bytes());
+    assert!(
+        sacm::validation::validate(&read).is_empty(),
+        "{:?}",
+        sacm::validation::validate(&read)
+    );
+    read
+}
+
+/// The answers for two commands: open_case with `threats` threats, its
+/// files claim and one test; save_case with one threat, no files claim and
+/// `save_tests` tests.
+fn two_commands(threats: usize, save_tests: usize) -> Vec<BallAnswer> {
+    let rows = |count: usize| -> Vec<Vec<(String, String)>> { vec![Vec::new(); count] };
+    vec![
+        BallAnswer::Many {
+            element: "G2".to_owned(),
+            within: Vec::new(),
+            instances: ["open_case", "save_case"]
+                .iter()
+                .map(|name| vec![("{command}".to_owned(), (*name).to_owned())])
+                .collect(),
+        },
+        BallAnswer::Many {
+            element: "C2".to_owned(),
+            within: vec![0],
+            instances: rows(threats),
+        },
+        BallAnswer::Optional {
+            element: "G4".to_owned(),
+            within: vec![0],
+            included: true,
+        },
+        BallAnswer::Many {
+            element: "Sn1".to_owned(),
+            within: vec![0],
+            instances: rows(1),
+        },
+        BallAnswer::Many {
+            element: "C2".to_owned(),
+            within: vec![1],
+            instances: rows(1),
+        },
+        BallAnswer::Optional {
+            element: "G4".to_owned(),
+            within: vec![1],
+            included: false,
+        },
+        BallAnswer::Many {
+            element: "Sn1".to_owned(),
+            within: vec![1],
+            instances: rows(save_tests),
+        },
+    ]
+}
+
+fn asked<'a>(node: &'a str, balls: &'a [BallAnswer]) -> Instantiation<'a> {
+    Instantiation {
+        node,
+        values: &[],
+        balls,
+        choices: &[],
+        language: "en",
+    }
+}
+
+fn refusal<T: std::fmt::Debug>(result: Result<T, AddError>) -> &'static str {
+    match result {
+        Err(AddError::Refused(refusal)) => refusal.code(),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+fn below<'v>(view: &'v View, id: &str, kind: EdgeKind) -> Vec<&'v af_gsn::view::Node> {
+    view.edges
+        .iter()
+        .filter(|edge| edge.from == id && edge.kind == kind)
+        .filter_map(|edge| view.nodes.iter().find(|node| node.id == edge.to))
+        .collect()
+}
+
+#[test]
+fn the_goal_offered_is_the_one_above_the_pattern() {
+    let document = sample("pattern.sacm.xmi");
+    let shown = view(&document, "en");
+    // From any node of the branch, or G1 itself: the nearest concrete Goal
+    // above every node of pattern notation on the way up.
+    for node in ["G1", "S1", "C1", "G2", "C2", "G3", "G4", "Sn1"] {
+        assert_eq!(
+            instantiate_top(&document, &shown, node).as_deref(),
+            Ok("G1"),
+            "{node}"
+        );
+    }
+}
+
+#[test]
+fn the_branch_is_asked_as_the_99_command_pattern_is() {
+    let document = sample("pattern.sacm.xmi");
+    let shown = view(&document, "en");
+    let (top, pattern) = branch_pattern(&document, &shown, "G2").expect("a pattern");
+    assert_eq!(top, "G1");
+    // The pattern package as it would be made: named and identified by the
+    // Goal's identifier, version 1.
+    assert_eq!(
+        pattern_text(&pattern, PatternTopic::Identifier, "en").as_deref(),
+        Some("G1")
+    );
+    assert_eq!(
+        pattern_text(&pattern, PatternTopic::Version, "en").as_deref(),
+        Some("1")
+    );
+    let form = pattern_form(&pattern, "en").expect("a form");
+    let balls: Vec<(&str, MultiplicityKind, Vec<&str>, Option<&str>)> = form
+        .balls
+        .iter()
+        .map(|ball| {
+            (
+                ball.element.as_str(),
+                ball.kind,
+                ball.parameters.iter().map(|p| p.token.as_str()).collect(),
+                ball.within.as_deref(),
+            )
+        })
+        .collect();
+    // The moved elements keep their ids, so the answers name them as the
+    // case did.
+    assert_eq!(
+        balls,
+        [
+            ("G2", MultiplicityKind::Many, vec!["{command}"], None),
+            ("C2", MultiplicityKind::Many, vec![], Some("G2")),
+            ("Sn1", MultiplicityKind::Many, vec![], Some("G2")),
+            ("G4", MultiplicityKind::Optional, vec![], Some("G2")),
+        ]
+    );
+    // Nothing of the case changed.
+    assert_eq!(document, sample("pattern.sacm.xmi"));
+}
+
+#[test]
+fn the_99_command_argument_drawn_in_a_case_is_instantiated_with_a_list_of_commands() {
+    let mut document = sample("pattern.sacm.xmi");
+    let shown = view(&document, "en");
+    let balls = two_commands(2, 3);
+    let used = instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    assert_eq!(used.top, "G1");
+    let document = round_trip(&document);
+    let after = view(&document, "en");
+
+    // One pattern package, the branch moved into it with its ids.
+    let packages = pattern_packages(&document);
+    assert_eq!(packages.len(), 1);
+    let package = packages[0].id().as_str().to_owned();
+    assert_eq!(used.copy, package);
+    for id in [
+        "S1", "C1", "G2", "C2", "G3", "G4", "Sn1", "I1", "X1", "X2", "I2", "E1",
+    ] {
+        assert_eq!(
+            pattern_package_id(&document, id).as_deref(),
+            Some(package.as_str()),
+            "{id}"
+        );
+    }
+    // G1 stays the case's, not linked: the pattern's top is a concrete copy.
+    assert!(pattern_package_id(&document, "G1").is_none());
+    let g1 = document.get("G1").expect("G1 stays");
+    assert!(g1.references(ReferenceEnd::AbstractForm).is_empty());
+
+    // The case holds no pattern notation (GSN v3 §1:3.1.3).
+    for each in &after.nodes {
+        let statement = each.statement.as_deref().unwrap_or_default();
+        assert!(!statement.contains('{'), "{statement}");
+        assert!(!each.uninstantiated, "{}", each.id);
+    }
+    assert!(after.edges.iter().all(|edge| edge.multiplicity.is_none()));
+    let found = check(&document, &after);
+    assert!(
+        found
+            .iter()
+            .all(|finding| finding.rule.code() != "AF-GSN-011"),
+        "{found:?}"
+    );
+    // Each identifier once (W10, §1:3.5.4): the moved nodes' are the
+    // pattern's own and count for nothing (TP13).
+    let mut identifiers: Vec<&str> = after
+        .nodes
+        .iter()
+        .map(|node| node.identifier.as_str())
+        .collect();
+    let count = identifiers.len();
+    identifiers.sort_unstable();
+    identifiers.dedup();
+    assert_eq!(identifiers.len(), count, "{identifiers:?}");
+
+    // Built where the branch was: G1 over one Strategy over a Goal per
+    // command, each with its own threats and tests.
+    let strategies = below(&after, "G1", EdgeKind::SupportedBy);
+    assert_eq!(strategies.len(), 1);
+    assert_eq!(
+        strategies[0].statement.as_deref(),
+        Some("Argument over each command of the desktop shell.")
+    );
+    let commands: Vec<String> = below(&after, &strategies[0].id, EdgeKind::SupportedBy)
+        .iter()
+        .filter_map(|node| node.statement.clone())
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "open_case checks its arguments and acts only on the open case.",
+            "save_case checks its arguments and acts only on the open case.",
+        ]
+    );
+    // G1, S1, C1; open_case: G2, 2 × C2, G3, G4, Sn1; save_case: G2, C2,
+    // G3, 3 × Sn1.
+    assert_eq!(after.nodes.len(), 3 + 6 + 6);
+    // Every instance of an uninstantiated node names its element in the
+    // package (TP12).
+    for each in &after.nodes {
+        let Some(form) = document.get(&each.id).and_then(|node| node.abstract_form()) else {
+            continue;
+        };
+        assert_eq!(
+            pattern_package_id(&document, form.as_str()).as_deref(),
+            Some(package.as_str())
+        );
+    }
+}
+
+#[test]
+fn the_goals_own_context_stays_with_it() {
+    let context = r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C0"><name content="Shell" /><description xmi:id="d_C0"><content><value lang="en" content="The desktop shell." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X0" source="C0" target="G1"><name content="X0" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut document = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            context,
+            1,
+        )
+    });
+    let shown = view(&document, "en");
+    let balls = two_commands(1, 1);
+    instantiate(&mut document, &shown, &asked("G1", &balls)).expect("instantiated");
+    let after = view(&document, "en");
+    assert!(pattern_package_id(&document, "C0").is_none());
+    assert!(pattern_package_id(&document, "X0").is_none());
+    let contexts: Vec<&str> = below(&after, "G1", EdgeKind::InContextOf)
+        .iter()
+        .map(|node| node.id.as_str())
+        .collect();
+    assert_eq!(contexts, ["C0"]);
+}
+
+#[test]
+fn every_refusal_leaves_the_document_as_it_was() {
+    let balls = two_commands(1, 1);
+    // Answers that are not those asked (AF-EDIT-101): the move is taken back
+    // with the use.
+    let mut document = sample("pattern.sacm.xmi");
+    let before = document.clone();
+    let shown = view(&document, "en");
+    let wrong = &balls[..1];
+    assert_eq!(
+        refusal(instantiate(&mut document, &shown, &asked("G2", wrong))),
+        Refusal::PatternAnswers.code()
+    );
+    assert_eq!(document, before);
+
+    // In a pattern file (AF-EDIT-102).
+    let mut pattern = sample("pattern-file.sacm.xmi");
+    let before = pattern.clone();
+    let shown = view(&pattern, "en");
+    assert_eq!(
+        refusal(instantiate(&mut pattern, &shown, &asked("G2", &balls))),
+        "AF-EDIT-102"
+    );
+    assert_eq!(pattern, before);
+
+    // A branch with no pattern notation (AF-EDIT-123).
+    let mut plain = sample("sample.sacm.xmi");
+    let before = plain.clone();
+    let shown = view(&plain, "en");
+    let first = shown.nodes[0].id.clone();
+    assert_eq!(
+        refusal(instantiate(&mut plain, &shown, &asked(&first, &balls))),
+        "AF-EDIT-123"
+    );
+    assert_eq!(plain, before);
+
+    // Nothing concrete above the notation (AF-EDIT-124).
+    let mut abstract_top =
+        variant(|text| text.replacen(r#"xmi:id="G1">"#, r#"xmi:id="G1" isAbstract="true">"#, 1));
+    let before = abstract_top.clone();
+    let shown = view(&abstract_top, "en");
+    assert_eq!(
+        refusal(instantiate(&mut abstract_top, &shown, &asked("G2", &balls))),
+        "AF-EDIT-124"
+    );
+    assert_eq!(abstract_top, before);
+
+    // A second parent of a node of the branch, outside it: asked on G2, the
+    // way up forks (AF-EDIT-124); asked on G1, the branch is shared
+    // (AF-EDIT-125).
+    let shared = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="Other" /><description xmi:id="d_G9"><content><value lang="en" content="Another claim." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="G3" target="G9"><name content="I9" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut twice = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            shared,
+            1,
+        )
+    });
+    let before = twice.clone();
+    let shown = view(&twice, "en");
+    assert_eq!(
+        refusal(instantiate(&mut twice, &shown, &asked("Sn1", &balls))),
+        "AF-EDIT-124"
+    );
+    assert_eq!(
+        refusal(instantiate(&mut twice, &shown, &asked("G1", &balls))),
+        "AF-EDIT-125"
+    );
+    assert_eq!(twice, before);
+
+    // Something outside the branch that names a relationship of it, a
+    // context on I2 drawn from G1's side (AF-EDIT-125).
+    let named = r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C9"><name content="Note" /><description xmi:id="d_C9"><content><value lang="en" content="A note on I2." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X9" source="C9" target="I2"><name content="X9" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut cited = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            named,
+            1,
+        )
+    });
+    let before = cited.clone();
+    let shown = view(&cited, "en");
+    assert_eq!(
+        refusal(instantiate(&mut cited, &shown, &asked("G1", &balls))),
+        "AF-EDIT-125"
+    );
+    assert_eq!(cited, before);
+}
+
+#[test]
+fn nothing_is_left_to_instantiate_after_it() {
+    let mut document = sample("pattern.sacm.xmi");
+    let shown = view(&document, "en");
+    let balls = two_commands(1, 1);
+    instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let after = view(&document, "en");
+    assert_eq!(
+        refusal(branch_pattern(&document, &after, "G1")),
+        "AF-EDIT-123"
+    );
+    // A moved node is the pattern's now, not drawn in the case.
+    assert_eq!(
+        refusal(branch_pattern(&document, &after, "G2")),
+        "AF-EDIT-011"
+    );
+    // Nor in the pattern's own view: a pattern package is not edited in the
+    // case (AF-EDIT-103).
+    let package = pattern_package_id(&document, "G2").expect("moved");
+    let inside = pattern_view(&document, package.as_str(), "en").expect("a pattern package");
+    let before = document.clone();
+    assert_eq!(
+        refusal(instantiate(&mut document, &inside, &asked("G2", &balls))),
+        "AF-EDIT-103"
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
+fn a_second_parent_above_the_goal_is_no_concern_of_the_branch() {
+    // G1 supports two Goals; the branch below it is still G1's.
+    let parents = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G7"><name content="P1" /><description xmi:id="d_G7"><content><value lang="en" content="One claim G1 supports." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8"><name content="P2" /><description xmi:id="d_G8"><content><value lang="en" content="Another claim G1 supports." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I7" source="G1" target="G7"><name content="I7" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I8" source="G1" target="G8"><name content="I8" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut document = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            parents,
+            1,
+        )
+    });
+    let shown = view(&document, "en");
+    assert_eq!(
+        instantiate_top(&document, &shown, "Sn1"),
+        Ok("G1".to_owned())
+    );
+    let balls = two_commands(1, 1);
+    instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let after = view(&document, "en");
+    for parent in ["G7", "G8"] {
+        assert!(
+            after
+                .edges
+                .iter()
+                .any(|edge| edge.from == parent && edge.to == "G1"),
+            "{parent}"
+        );
+    }
+    assert!(pattern_package_id(&document, "G2").is_some());
+}
+
+#[test]
+fn the_goals_own_context_reached_from_below_is_refused() {
+    // C0 is G1's context and S1's: moving it would take it from G1.
+    let context = r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C0"><name content="Shell" /><description xmi:id="d_C0"><content><value lang="en" content="The desktop shell." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X0" source="C0" target="G1"><name content="X0" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="C0" target="S1"><name content="X5" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut document = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            context,
+            1,
+        )
+    });
+    let before = document.clone();
+    let shown = view(&document, "en");
+    let balls = two_commands(1, 1);
+    assert_eq!(
+        refusal(instantiate(&mut document, &shown, &asked("G1", &balls))),
+        "AF-EDIT-125"
+    );
+    assert_eq!(document, before);
+}

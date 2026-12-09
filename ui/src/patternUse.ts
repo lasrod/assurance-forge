@@ -285,6 +285,7 @@ export function askOf(form: PatternForm, answers: PatternAnswers, goal: string |
       }),
     ),
     takeStatement: goal === null ? true : answers.takeStatement,
+    instantiate: false,
   };
 }
 

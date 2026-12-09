@@ -1031,11 +1031,13 @@ pub(crate) fn proposal(
                 },
                 created: step.created.clone(),
                 pattern_values: match &step.command {
-                    Command::UsePattern { values, .. } => values.iter().map(value_given).collect(),
+                    Command::UsePattern { values, .. } | Command::Instantiate { values, .. } => {
+                        values.iter().map(value_given).collect()
+                    }
                     _ => Vec::new(),
                 },
                 pattern_instances: match &step.command {
-                    Command::UsePattern { balls, .. } => balls
+                    Command::UsePattern { balls, .. } | Command::Instantiate { balls, .. } => balls
                         .iter()
                         .flat_map(|ball| match ball {
                             af_session::PatternBall::Many { instances, .. } => instances

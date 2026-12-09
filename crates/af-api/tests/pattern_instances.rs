@@ -84,6 +84,7 @@ fn used_of(pattern: &str, commands: &[&str], assumption: bool) -> (Core, String,
         ],
         choices: Vec::new(),
         take_statement: true,
+        instantiate: false,
     };
     let revision = core.revision();
     assert!(

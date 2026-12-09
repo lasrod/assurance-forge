@@ -1823,7 +1823,7 @@ Assurance Forge. Then, for each node of the request (or the selected node) that 
 review_packet, work through each of its passes, and file_finding or mark_nothing_found for each. \
 To build part of an argument on a proposal not yet accepted, as evidence under a goal you proposed, \
 call propose with after naming it. \
-To use a pattern, read it with patterns and pattern, then propose usePattern with its text or its copy; \
+To use a pattern, read it with patterns and pattern, then propose usePattern with its text or its copy; to instantiate pattern notation drawn inside the case, propose instantiate on a node of it, its balls and choices answered by the case's own ids of the elements they are on; \
 to make a new pattern, propose new_pattern with its whole file text, which the user opens and saves. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. \

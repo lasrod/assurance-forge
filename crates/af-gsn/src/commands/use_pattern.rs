@@ -1199,13 +1199,37 @@ fn answers_refusal(shape: &Shape, request: &PatternUse<'_>) -> Option<Refusal> {
 /// no root `AssuranceCasePackage` to hold the copy; AF-EDIT-096 for a case
 /// that holds a copy of the pattern's identifier and version with other
 /// content (TP14). [`AddError::Edit`] for what libSACM refuses.
-#[allow(clippy::too_many_lines)]
 pub fn use_pattern(
     document: &mut Document,
     view: &View,
     request: &PatternUse<'_>,
 ) -> Result<Used, AddError> {
+    let mut built = None;
+    let mutation = edit::batch(document, |tx| -> Result<(), AddError> {
+        built = Some(use_in(tx, view, request)?);
+        Ok(())
+    })?;
+    let (top, copy, copied) = built.unwrap_or_default();
+    Ok(Used {
+        top,
+        copy,
+        copied,
+        mutation,
+    })
+}
+
+/// [`use_pattern`] made in the batch `tx`, whose document `view` is the view
+/// of: the Goal that stands for the pattern's top, the pattern package, and
+/// whether the use copied it. A refusal leaves the batch to be dropped, so
+/// the document is as it was (T10 makes a move and a use one batch).
+#[allow(clippy::too_many_lines)]
+pub(super) fn use_in(
+    tx: &mut edit::Batch<'_>,
+    view: &View,
+    request: &PatternUse<'_>,
+) -> Result<(String, String, bool), AddError> {
     let refused = |refusal: Refusal| Err(AddError::Refused(refusal));
+    let document = tx.document();
     if is_pattern(document) {
         return refused(Refusal::PatternInPattern);
     }
@@ -1407,10 +1431,10 @@ pub fn use_pattern(
         }
         values
     };
-    let mut top_made = String::new();
-    let mut copy_made = String::new();
+    let top_made: String;
+    let copy_made: String;
     let copied = reused.is_none();
-    let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
+    {
         // TP14: the copy, or the one there.
         let map: HashMap<String, String> = match &reused {
             Some((copy, map)) => {
@@ -1419,7 +1443,7 @@ pub fn use_pattern(
             }
             None => {
                 let Some(copy) = root_copy.clone() else {
-                    return Ok(());
+                    return refused(Refusal::PatternNotBuilt);
                 };
                 let sources: Vec<String> = copy
                     .source_ids()
@@ -1637,15 +1661,8 @@ pub fn use_pattern(
                 ))?;
             }
         }
-        Ok(())
-    })
-    .map_err(AddError::Edit)?;
-    Ok(Used {
-        top: top_made,
-        copy: copy_made,
-        copied,
-        mutation,
-    })
+    }
+    Ok((top_made, copy_made, copied))
 }
 
 /// The Goal `goal` takes the statement of the pattern's top `source`, its

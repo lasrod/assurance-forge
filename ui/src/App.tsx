@@ -102,6 +102,7 @@ import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from 
 import { MenuBar } from './MenuBar';
 import { ancestors, explorerTree, outlineTree, saidBeside } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
+import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
 import { usePatternLibrary, type LibraryEntry } from './patternLibrary';
 import { packageKind } from './i18n/packages';
@@ -212,6 +213,7 @@ const ACP_NODE = 'acpNode';
 const ASK_REVIEW = 'askReview';
 /** Use pattern… on a Goal, or on the empty canvas (W80). */
 const USE_PATTERN = 'use-pattern';
+const INSTANTIATE = 'instantiate';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -2388,6 +2390,30 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       );
     } else patternInput.current?.click();
   };
+  // Instantiate… (T10; TP17): the core reads the branch drawn with pattern
+  // notation as the pattern it would be once moved into a pattern package,
+  // and the dialog opens on the Goal it hangs from.
+  const startInstantiate = async (node: string) => {
+    if (!core || !diagram) return;
+    const revision = diagram.revision;
+    let read: Awaited<ReturnType<typeof core.instantiateForm>>;
+    try {
+      read = await core.instantiateForm(node);
+    } catch {
+      // Not silent: the dialog says the branch was not read.
+      read = { kind: 'refused', code: INSTANTIATE_UNREAD };
+    }
+    const goal = read.kind === 'form' ? read.goal : node;
+    const row = outline.find((each) => each.id === goal && !each.reference);
+    setUseAsk({
+      file: '',
+      text: '',
+      result: read.kind === 'form' ? { kind: 'form', form: read.form } : { kind: 'refused', code: read.code },
+      revision,
+      goal: { id: goal, identifier: row?.identifier ?? goal, statement: row?.statement ?? null },
+      instantiate: true,
+    });
+  };
   const previewPattern = useCallback(
     (text: string, ask: PatternUseAsk) => (core ? core.patternPreview(text, ask) : Promise.reject(new Error('no core'))),
     [core],
@@ -2503,6 +2529,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === USE_PATTERN) {
       if (patternRefusal(menu.parent) === null) startUsePattern(menu.parent);
+      return;
+    }
+    if (id === INSTANTIATE) {
+      if (menu.parent) void startInstantiate(menu.parent);
       return;
     }
     if (id === MOVE_HERE) {
@@ -4183,6 +4213,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {t('usePattern')}
               </MenuItem>
             )}
+            {addMenu?.parent && !addMenu.line && !moving && patternOffered() && diagram && instantiateOffered(diagram.diagram, addMenu.parent) && (
+              <MenuItem id={INSTANTIATE}>{t('instantiate')}</MenuItem>
+            )}
             {addMenu?.parent &&
               !moving &&
               addItems(addMenu.choices, t).length + awayItems(addMenu.away?.kinds ?? [], t).length + (referenceOffered(addMenu.away) ? 1 : 0) > 0 && <MenuSeparator />}
@@ -4326,7 +4359,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <UsePatternDialog
             ask={useAsk}
             t={t}
-            refusal={(code) => (code === PATTERN_UNREADABLE ? t('unreadable') : refusalText(code, 'goal', t))}
+            refusal={(code) =>
+              code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
+            }
             preview={previewPattern}
             onApply={async (text, asked) => {
               if (!useAsk) return '';

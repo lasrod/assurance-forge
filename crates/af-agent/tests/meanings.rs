@@ -203,6 +203,10 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-117",
         "AF-EDIT-118",
         "AF-EDIT-119",
+        // Pattern notation drawn in a case instantiated (W90; T10).
+        "AF-EDIT-123",
+        "AF-EDIT-124",
+        "AF-EDIT-125",
     ] {
         assert!(meaning(code).is_some(), "{code}");
     }

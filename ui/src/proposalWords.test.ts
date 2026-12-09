@@ -354,6 +354,16 @@ describe('a module added, renamed or removed in words (W57 to W59)', () => {
       '{command}：open_case',
       '{command}：save_case',
     ]);
+    // A pattern drawn in the case, instantiated (T10): the node it is drawn
+    // at a link, and its answers quoted as a use's are.
+    expect(changeWords(change('instantiate', [node('goal_1', 'G1')]), en, noTerms)).toBe('Instantiates the pattern drawn at G1');
+    expect(changeWords(change('instantiate', [node('goal_1', 'G1')]), ja, noTerms)).toBe('G1 に描かれたパターンをインスタンス化');
+    expect(proposalLines(proposal('P3', [change('instantiate', [node('goal_1', 'G1')], answers)]), en, noTerms)).toEqual([
+      {
+        parts: ['Instantiates the pattern drawn at ', { node: 'goal_1', label: 'G1' }],
+        quotes: ['{list}: the command table', '{command}: open_case', '{command}: save_case'],
+      },
+    ]);
     expect(proposalLines(proposal('P2', [change('removePattern', copy, { texts: ['Argument over each command', '1.1'] })]), en, noTerms)[0]?.quotes).toEqual([]);
     // A Goal an earlier change of the proposal added.
     expect(changeWords(change('usePattern', [node('g_new', null)], { texts }), en, noTerms, new Set(['g_new']))).toBe(

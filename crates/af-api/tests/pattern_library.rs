@@ -155,6 +155,7 @@ fn the_shipped_pattern_is_used_on_a_goal_with_a_list() {
         }],
         choices: Vec::new(),
         take_statement: true,
+        instantiate: false,
     };
     let revision = core.revision();
     let EditResult::Applied { element, .. } = core.use_pattern(SHIPPED, &ask, revision) else {

@@ -57,6 +57,12 @@ export interface UsePatternAsk {
   revision: number;
   /** The Goal the use is made on, or null for a new top-level Goal. */
   goal: { id: string; identifier: string; statement: string | null } | null;
+  /**
+   * Instantiate… (T10; TP17): the pattern is the branch drawn under the Goal,
+   * which the use moves into a pattern package of the case; `text` is empty
+   * and no other file can be chosen.
+   */
+  instantiate?: boolean;
 }
 
 export function UsePatternDialog(props: {
@@ -102,15 +108,17 @@ function UsePatternBody({
     // The file is refused: why, and another can be chosen.
     return (
       <Dialog
-        title={t('usePatternRefusedTitle')}
+        title={t(ask?.instantiate ? 'instantiateRefusedTitle' : 'usePatternRefusedTitle')}
         open={open}
         onOpenChange={onOpenChange}
         actions={(close) => (
           <>
             <Button onClick={close}>{t('cancel')}</Button>
-            <Button variant="primary" onClick={onChooseAnother} data-testid="use-pattern-another">
-              {t('usePatternChooseAnother')}
-            </Button>
+            {!ask?.instantiate && (
+              <Button variant="primary" onClick={onChooseAnother} data-testid="use-pattern-another">
+                {t('usePatternChooseAnother')}
+              </Button>
+            )}
           </>
         )}
       >
@@ -176,7 +184,12 @@ function Answering({
   const [applying, setApplying] = useState(false);
   const goal = ask.goal;
   const missing = firstMissing(form, answers);
-  const asked = useMemo(() => askOf(form, answers, goal?.id ?? null), [form, answers, goal]);
+  const instantiate = ask.instantiate === true;
+  const asked = useMemo(() => {
+    const made = askOf(form, answers, goal?.id ?? null);
+    // Instantiate…: the Goal keeps its statement, the pattern's top being its copy.
+    return made && instantiate ? { ...made, takeStatement: false, instantiate: true } : made;
+  }, [form, answers, goal, instantiate]);
   const askedKey = asked ? JSON.stringify(asked) : null;
 
   // The preview, asked once the answers rest, for the answers it was asked for.
@@ -231,7 +244,7 @@ function Answering({
       else apply();
     }
   };
-  const topFilled = form.topStatement ? filled(form.topStatement, answers.values) : null;
+  const topFilled = form.topStatement && !instantiate ? filled(form.topStatement, answers.values) : null;
   const name = form.name ?? form.identifier;
   const current = shown && shown.key === askedKey ? shown.preview : null;
   const failed = shown !== null && shown.key === askedKey && shown.preview === null;
@@ -239,7 +252,7 @@ function Answering({
 
   return (
     <Dialog
-      title={t('usePatternTitle', { name })}
+      title={t(instantiate ? 'instantiateTitle' : 'usePatternTitle', { name })}
       open
       onOpenChange={onOpenChange}
       className="af-use-pattern-dialog"

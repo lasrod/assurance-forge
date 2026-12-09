@@ -173,6 +173,58 @@ fn apply_pattern(
     language: &str,
 ) -> Result<commands::Used, AddError> {
     let read = pattern_of(document, pattern, copy)?;
+    let (given, answers, chosen) = answers_of(values, balls, choices);
+    commands::use_pattern(
+        document,
+        view,
+        &commands::PatternUse {
+            pattern: &read,
+            goal,
+            package,
+            values: &given,
+            balls: &answers,
+            choices: &chosen,
+            take_statement,
+            language,
+        },
+    )
+}
+
+/// Instantiates the pattern drawn at the node `element` of `document`, as
+/// [`commands::instantiate`] builds it from the session's answers (T10).
+fn apply_instantiate(
+    document: &mut Document,
+    view: &View,
+    element: &str,
+    values: &[PatternValue],
+    balls: &[PatternBall],
+    choices: &[PatternChoice],
+    language: &str,
+) -> Result<commands::Used, AddError> {
+    let (given, answers, chosen) = answers_of(values, balls, choices);
+    commands::instantiate(
+        document,
+        view,
+        &commands::Instantiation {
+            node: element,
+            values: &given,
+            balls: &answers,
+            choices: &chosen,
+            language,
+        },
+    )
+}
+
+/// The session's answers to a use, as [`commands::use_pattern`] reads them.
+fn answers_of(
+    values: &[PatternValue],
+    balls: &[PatternBall],
+    choices: &[PatternChoice],
+) -> (
+    Vec<(String, String)>,
+    Vec<commands::BallAnswer>,
+    Vec<commands::ChoiceAnswer>,
+) {
     let pairs = |values: &[PatternValue]| -> Vec<(String, String)> {
         values
             .iter()
@@ -211,20 +263,7 @@ fn apply_pattern(
             chosen: choice.chosen.clone(),
         })
         .collect();
-    commands::use_pattern(
-        document,
-        view,
-        &commands::PatternUse {
-            pattern: &read,
-            goal,
-            package,
-            values: &given,
-            balls: &answers,
-            choices: &chosen,
-            take_statement,
-            language,
-        },
-    )
+    (given, answers, chosen)
 }
 
 /// An edit that would change a pattern package of the case: refused,
@@ -344,6 +383,25 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         choices: Vec<PatternChoice>,
         take_statement: bool,
+        language: String,
+    },
+    /// Instantiate the pattern drawn inside the case at the node `element`
+    /// (pattern templates plan, T10; TP17; W90): a node with pattern
+    /// notation, or a Goal whose branch holds it. The branch below the
+    /// nearest concrete Goal above the notation is moved, each element with
+    /// its SACM id, into a new pattern package of the case, identified by
+    /// the Goal's identifier at version 1, the Goal copied there as its top;
+    /// then the package is used on the Goal as `usePattern` uses a copy, the
+    /// Goal keeping its statement: `values`, `balls` and `choices` as
+    /// `usePattern`'s, each ball and choice by the id of the moved element
+    /// it is on. `language` is the one the texts are read in. One undo
+    /// step: the move and the use.
+    Instantiate {
+        element: String,
+        values: Vec<PatternValue>,
+        balls: Vec<PatternBall>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        choices: Vec<PatternChoice>,
         language: String,
     },
     /// Remove the node `element` and what goes with it.
@@ -651,6 +709,24 @@ impl Command {
             | Command::RenameModule { element, .. }
             | Command::RemoveModule { element }
             | Command::RemovePattern { element } => vec![element],
+            // Its answers name the case's own elements, the branch's
+            // balls, choices and alternatives (T10), unlike a use's, which
+            // name the pattern's.
+            Command::Instantiate {
+                element,
+                balls,
+                choices,
+                ..
+            } => std::iter::once(element)
+                .chain(balls.iter_mut().map(|ball| match ball {
+                    PatternBall::Many { element, .. } | PatternBall::Optional { element, .. } => {
+                        element
+                    }
+                }))
+                .chain(choices.iter_mut().flat_map(|choice| {
+                    std::iter::once(&mut choice.element).chain(&mut choice.chosen)
+                }))
+                .collect(),
             Command::AddAway { parent, cites, .. } => vec![parent, cites],
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
@@ -991,6 +1067,13 @@ impl Session {
                 ))?
                 .1,
             ),
+            Command::Instantiate {
+                element,
+                values,
+                balls,
+                choices,
+                language: read_in,
+            } => Some(gsn(self.instantiate(&view, element, values, balls, choices, read_in))?.1),
             Command::Remove { element } => Some(gsn(self.remove(&view, element))?.1),
             Command::Move { element, to } => Some(gsn(self.move_node(&view, element, node(to)))?.1),
             Command::Connect { element, to } => Some(gsn(self.connect_node(&view, element, to))?.1),
@@ -1650,6 +1733,74 @@ impl Session {
             balls,
             choices,
             take_statement,
+            language,
+        )?;
+        Ok((document, used))
+    }
+
+    /// Instantiates the pattern drawn inside the case at the node
+    /// `element` (T10; TP17), as [`commands::instantiate`] builds it: the
+    /// branch moved into a new pattern package and used on the Goal it hangs
+    /// from, one undo step. `view` is the view of the document as it is now.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::instantiate`] refuses. The document and the
+    /// revision are then unchanged.
+    pub fn instantiate(
+        &mut self,
+        view: &View,
+        element: &str,
+        values: &[PatternValue],
+        balls: &[PatternBall],
+        choices: &[PatternChoice],
+        language: &str,
+    ) -> Result<(commands::Used, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let used = apply_instantiate(
+            &mut self.document,
+            view,
+            element,
+            values,
+            balls,
+            choices,
+            language,
+        )?;
+        let command = Command::Instantiate {
+            element: element.to_owned(),
+            values: values.to_vec(),
+            balls: balls.to_vec(),
+            choices: choices.to_vec(),
+            language: language.to_owned(),
+        };
+        let record = self.made_giving(before, command, &used.mutation, Some(&used.copy))?;
+        Ok((used, record))
+    }
+
+    /// The document as [`Session::instantiate`] would leave it, made on a
+    /// copy (the dialog's preview): the session, its document and its
+    /// revision are unchanged.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::instantiate`].
+    pub fn preview_instantiate(
+        &self,
+        view: &View,
+        element: &str,
+        values: &[PatternValue],
+        balls: &[PatternBall],
+        choices: &[PatternChoice],
+        language: &str,
+    ) -> Result<(Document, commands::Used), AddError> {
+        let mut document = self.document.clone();
+        let used = apply_instantiate(
+            &mut document,
+            view,
+            element,
+            values,
+            balls,
+            choices,
             language,
         )?;
         Ok((document, used))
@@ -2650,7 +2801,9 @@ impl Session {
         };
         if !matches!(
             command,
-            Command::UsePattern { .. } | Command::RemovePattern { .. }
+            Command::UsePattern { .. }
+                | Command::RemovePattern { .. }
+                | Command::Instantiate { .. }
         ) {
             let inside = |document: &Document, id: &sacm::model::ElementId| {
                 af_terms::scope::pattern_package_id(document, id.as_str()).is_some()

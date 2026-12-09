@@ -89,6 +89,7 @@ fn nested_ask(goal: &str) -> PatternUseAsk {
             choose("Ch2", &[1], &["G5", "G7"]),
         ],
         take_statement: true,
+        instantiate: false,
     }
 }
 
