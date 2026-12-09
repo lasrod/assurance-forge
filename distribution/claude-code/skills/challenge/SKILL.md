@@ -69,7 +69,10 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
    node in a context that has not seen the argument being written.
 3. Keep each challenger's report: the doubts it filed with their kinds, the
    earlier findings it cited, the node marked as challenged with nothing
-   found, or a refusal.
+   found, or a refusal. A doubt an open prior finding of the node already
+   states is cited with `cite_finding`, not filed again with
+   `file_finding`: the challenger does so, and so do you when you challenge
+   a node yourself.
 
 Where no agents can be started, challenge each node yourself as the
 challenger agent's method says, and say so to the user: you have seen the
