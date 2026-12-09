@@ -1623,3 +1623,194 @@ fn a11_an_away_goal_in_a_confidence_module_is_not_one_of_its_top_goals() {
     );
     assert_eq!(confidence_modules(&document, &shown), ["argpkg_confidence"]);
 }
+
+/// #954: ACP5, a goal in this module, made E2's confidence argument (G3 to
+/// Sn2, under S1 and G1), as the issue makes it.
+fn with_acp5() -> (Document, String) {
+    let mut document = sample("acps.sacm.xmi");
+    let shown = view(&document, "en");
+    let acp5 = add_acp(
+        &mut document,
+        &shown,
+        line("E2", "G3", "Sn2"),
+        AcpKind::LocalGoal,
+        "",
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    (document, acp5)
+}
+
+/// AF-GSN-035's findings: each Claim with its line's two ends.
+fn circular(document: &Document) -> Vec<(Vec<String>, Option<String>)> {
+    af_gsn::wellformed::check(document, &view(document, "en"))
+        .into_iter()
+        .filter(|finding| finding.rule == af_gsn::wellformed::Rule::CircularConfidence)
+        .map(|finding| (finding.nodes, finding.relationship))
+        .collect()
+}
+
+fn ids(nodes: &[&str]) -> Vec<String> {
+    nodes.iter().map(|&id| id.to_owned()).collect()
+}
+
+#[test]
+fn w48_a_node_is_not_connected_under_the_confidence_argument_of_a_line_under_it() {
+    // #954: G3 under ACP5 would put E2 in its own confidence argument. G2,
+    // whose argument does not hold E2, may go there, and Sn2, below E2, is
+    // not above it.
+    let (document, acp5) = with_acp5();
+    let shown = view(&document, "en");
+    assert!(circular(&document).is_empty());
+    let refusal_for = |id: &str| {
+        af_gsn::commands::connect_targets(&document, &shown, id)
+            .unwrap_or_else(|refusal| panic!("{id} is connectable: {refusal:?}"))
+            .nodes
+            .into_iter()
+            .find(|target| target.node == acp5)
+            .unwrap_or_else(|| panic!("{acp5} is listed"))
+            .refusal
+    };
+    assert_eq!(refusal_for("G3"), Some(Refusal::ConfidenceOfItself));
+    assert_eq!(refusal_for("G2"), None);
+    assert_eq!(refusal_for("Sn2"), None);
+    let mut edited = document.clone();
+    match af_gsn::commands::connect_node(&mut edited, &shown, "G3", &acp5) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::ConfidenceOfItself),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(edited, document);
+    // What is drawn under G3 is still AF-EDIT-018's, as before.
+    let mut edited = document.clone();
+    match af_gsn::commands::connect_node(&mut edited, &shown, "G1", "G3") {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::UnderNone),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn w22_a_node_is_not_moved_under_the_confidence_argument_of_a_line_under_it() {
+    // #954, through a chain of ACPs: ACP6, a goal in this module, is the
+    // confidence argument of a line under ACP5, which is E2's. G3's argument
+    // holds E2, so ACP5's, so that line's, so ACP6's: G3 goes under neither.
+    let (mut document, acp5) = with_acp5();
+    let shown = view(&document, "en");
+    let solution = af_gsn::commands::add(
+        &mut document,
+        &shown,
+        af_gsn::commands::Target::Node(&acp5),
+        ElementKind::Solution,
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let (relationship, from, to) = line_to(&document, &acp5, &solution);
+    let shown = view(&document, "en");
+    let acp6 = add_acp(
+        &mut document,
+        &shown,
+        line(&relationship, &from, &to),
+        AcpKind::LocalGoal,
+        "",
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .element;
+    let shown = view(&document, "en");
+    let targets = af_gsn::commands::move_targets(&document, &shown, "G3")
+        .unwrap_or_else(|refusal| panic!("G3 moves: {refusal:?}"));
+    let refusal_at = |id: &str| {
+        targets
+            .nodes
+            .iter()
+            .find(|target| target.node == id)
+            .unwrap_or_else(|| panic!("{id} is listed"))
+            .refusal
+    };
+    assert_eq!(refusal_at(&acp5), Some(Refusal::ConfidenceOfItself));
+    assert_eq!(refusal_at(&acp6), Some(Refusal::ConfidenceOfItself));
+    // A place no node could take says that first: the Solution under ACP5
+    // is a leaf, and ACP2[Confidence], whose argument G2's holds (E1), is
+    // in another package.
+    assert_eq!(refusal_at(&solution), Some(Refusal::Leaf));
+    let g2 = af_gsn::commands::move_targets(&document, &shown, "G2")
+        .unwrap_or_else(|refusal| panic!("G2 moves: {refusal:?}"));
+    assert!(
+        g2.nodes
+            .iter()
+            .any(|target| target.node == "ACP2" && target.refusal == Some(Refusal::OtherPackage)),
+        "{:?}",
+        g2.nodes
+    );
+    let mut edited = document.clone();
+    match af_gsn::commands::move_node(
+        &mut edited,
+        &shown,
+        "G3",
+        af_gsn::commands::Target::Node(&acp6),
+    ) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::ConfidenceOfItself),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(edited, document);
+    assert!(circular(&document).is_empty());
+}
+
+#[test]
+fn af_gsn_035_a_line_part_of_its_own_confidence_argument_is_reported() {
+    // A file from another tool: c is the ACP of g to sub, and g supports c,
+    // so c's argument holds the line. One finding, the Claim first.
+    let document = case(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="sub" target="g" metaClaim="c" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="j" source="g" target="c" />"#,
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c" />"#,
+    );
+    assert_eq!(
+        circular(&document),
+        [(ids(&["c", "g", "sub"]), Some("i".to_owned()))]
+    );
+    let problem = af_gsn::wellformed::check(&document, &view(&document, "en"))
+        .into_iter()
+        .find(|finding| finding.rule == af_gsn::wellformed::Rule::CircularConfidence)
+        .unwrap_or_else(|| panic!("reported"));
+    assert_eq!(problem.rule.code(), "AF-GSN-035");
+    assert_eq!(problem.rule.requirement(), "GSN3-ACP-005");
+    assert_eq!(
+        problem.rule.severity(),
+        af_gsn::wellformed::Severity::Warning
+    );
+    // A confidence argument with the line's lower end in it holds no line
+    // of its own: sub is below c, not g.
+    let document = case(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="sub" target="g" metaClaim="c" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="j" source="sub" target="c" />"#,
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c" />"#,
+    );
+    assert!(circular(&document).is_empty());
+}
+
+#[test]
+fn af_gsn_035_a_chain_of_acps_is_followed_and_each_line_on_it_reported() {
+    // c is the ACP of g to sub; d that of c to k; and g supports d. Each
+    // line is in its own confidence argument, through the other's ACP.
+    let document = case(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="sub" target="g" metaClaim="c" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="j" source="k" target="c" metaClaim="d" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="m" source="g" target="d" />"#,
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="d" />"#,
+    );
+    assert_eq!(
+        circular(&document),
+        [
+            (ids(&["c", "g", "sub"]), Some("i".to_owned())),
+            (ids(&["d", "c", "k"]), Some("j".to_owned())),
+        ]
+    );
+    // Without the line from d back to g, the chain is no circle.
+    let document = case(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="sub" target="g" metaClaim="c" />
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="j" source="k" target="c" metaClaim="d" />"#,
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="d" />"#,
+    );
+    assert!(circular(&document).is_empty());
+}

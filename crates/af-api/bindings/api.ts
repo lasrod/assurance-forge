@@ -1623,7 +1623,7 @@ export type MoveTarget = {
 id: string, 
 /**
  * Why the moved node cannot go under it (`AF-EDIT-001` to `AF-EDIT-004`,
- * `AF-EDIT-018` to `AF-EDIT-020`, `AF-EDIT-025`; and, from the
+ * `AF-EDIT-018` to `AF-EDIT-020`, `AF-EDIT-025`, `AF-EDIT-122`; and, from the
  * operations the move would make there, `AF-EDIT-005`, `AF-EDIT-015`,
  * `AF-EDIT-017`, `AF-EDIT-116` or `AF-EDIT-120`), or null when it can.
  * The frontend words it.

@@ -595,6 +595,11 @@ pub enum Refusal {
     /// declaration is the cited relationship's, and is not cleared here
     /// (W89, #940).
     DeclarationCited,
+    /// AF-EDIT-122: the place is in the confidence argument of a line in
+    /// the node's own argument, through an ACP: under it, that line would be
+    /// part of its own confidence argument (W48, W22, #954), as AF-EDIT-034
+    /// refuses a link (W36).
+    ConfidenceOfItself,
 }
 
 impl Refusal {
@@ -714,6 +719,7 @@ impl Refusal {
             Refusal::DefeatUnrecorded => "AF-EDIT-119",
             Refusal::PremiseLineChallenged => "AF-EDIT-120",
             Refusal::DeclarationCited => "AF-EDIT-121",
+            Refusal::ConfidenceOfItself => "AF-EDIT-122",
         }
     }
 }

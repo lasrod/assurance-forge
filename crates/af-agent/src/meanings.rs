@@ -433,6 +433,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-GSN-034",
         "The node, or the line (from the first element to the second, or, with one element, the challenge it makes of a line), is marked defeated, but no challenge targets it, nor an away element repeating it: defeat is the outcome of a valid challenge (GSN v3 1:6.3.7, 1:6.3.11). A file from another tool may say so. A warning; no repair is offered: the author challenges it, or clears the defeat (setDefeated) where the file records the declaration the defeat replaced (else AF-EDIT-119).",
     ),
+    // A line part of its own confidence argument (#954).
+    (
+        "AF-GSN-035",
+        "The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle.",
+    ),
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (
         "AF-GSN-027",
@@ -620,6 +625,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "An element cannot go under itself or under what is below it; for an away element, the element it would cite is above the place, directly or through an away element citing it, so the argument would go in a circle.",
     ),
     ("AF-EDIT-019", "The element is there already."),
+    (
+        "AF-EDIT-122",
+        "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. Remove the ACP first, if the line's confidence argument is to change.",
+    ),
     (
         "AF-EDIT-020",
         "The place is in another argument package, and no line is made between packages by a move, a connection or a challenge: to use an element of another module, add an away element citing it (addAway).",

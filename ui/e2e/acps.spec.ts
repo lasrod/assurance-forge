@@ -385,6 +385,41 @@ test('a goal in this module is worded in Japanese', async ({ page }) => {
   await expect(status(page)).toHaveText('ACP5 とその確信論証を削除しました。');
 });
 
+// ===== A circular confidence argument (#954) =====
+
+/** Right-clicks the node `id` on the canvas, and returns its menu. */
+async function nodeMenu(page: Page, id: string) {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+  const at = await toPage(page, { x: node.bounds.x + node.bounds.width / 2, y: node.bounds.y + node.bounds.height / 2 });
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+test('a node is not connected or moved under the confidence argument of a line under it, which says why', async ({ page }) => {
+  await opened(page);
+  // ACP5 is E2's confidence argument: E2 (G3 to Sn2) is under G3.
+  const goal = await localGoal(page);
+  await page.keyboard.press('Escape');
+  for (const item of ['Connect to another parent…', 'Move…']) {
+    await (await nodeMenu(page, 'G3')).getByRole('menuitem', { name: item }).click();
+    await expect(page.locator('.af-move-banner')).toBeVisible();
+    // The place's menu offers nothing but giving up, and a click says why.
+    await expect((await nodeMenu(page, goal)).getByRole('menuitem')).toHaveText([/^Cancel/]);
+    await page.keyboard.press('Escape');
+    const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === goal)!;
+    const at = await toPage(page, { x: node.bounds.x + node.bounds.width / 2, y: node.bounds.y + node.bounds.height / 2 });
+    await page.mouse.click(at.x, at.y);
+    await expect(status(page)).toHaveText(
+      'Nothing changed. That place is in the confidence argument of a line below this element: under it, the line would be part of its own confidence argument.',
+    );
+    expect((await hook(page)).revision).toBe(2);
+    await page.locator('.af-move-banner').getByRole('button', { name: /^Cancel/ }).click();
+    await expect(page.locator('.af-move-banner')).toBeHidden();
+  }
+});
+
 // ===== Risk and confidence told apart (A11; G8) =====
 
 /** Selects the node `id` with a click on the canvas. */

@@ -108,6 +108,7 @@ problem names the element once, not once per relationship.
 | AF-GSN-032 | Information | GSN3-PAT-009 | In a pattern file, no intent, applicability or consequences (§1:3.4.1, §1:3.4.9; TP8, T3) |
 | AF-GSN-033 | Warning | GSN3-PAT-014 | In a case, a token its pattern declares left in an instance of a pattern element (§1:3.1.3; R36, T5) |
 | AF-GSN-034 | Warning | GSN3-DIA-007 | A node or line marked defeated that no challenge targets, nor one of an away element repeating it; not an away element (§1:6.3.7, §1:6.3.11; challenges plan DF6, G7) |
+| AF-GSN-035 | Warning | GSN3-ACP-005 | A line part of its own confidence argument: the Claim of an ACP on it holds its upper end, below it or through a chain of ACPs (#954; W36, AF-EDIT-034 and AF-EDIT-122 refuse to make one) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.

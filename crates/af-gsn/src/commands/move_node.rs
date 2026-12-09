@@ -413,8 +413,9 @@ impl Mover {
 
     /// The node and every node drawn under it: where it cannot go (W22).
     /// What challenges a node counts as under it, as a removal counts it.
-    fn under<'a>(&'a self, view: &'a View) -> HashSet<&'a str> {
-        below(view, self.id.as_str()).nodes
+    /// Nor where its argument holds the place through an ACP (#954).
+    fn under<'a>(&'a self, view: &'a View) -> Under<'a> {
+        Under::of(view, self.id.as_str())
     }
 
     /// W22: whether the node may go to `target`, and whether that develops
@@ -423,7 +424,7 @@ impl Mover {
         &self,
         document: &Document,
         nodes: &Nodes<'_>,
-        under: &HashSet<&str>,
+        under: &Under<'_>,
         strategies: &Strategies,
         target: Target<'_>,
     ) -> Result<bool, Refusal> {
@@ -436,7 +437,7 @@ impl Mover {
             }
             return Ok(false);
         };
-        if under.contains(to) {
+        if under.drawn.contains(to) {
             return Err(Refusal::UnderItself);
         }
         if self.parent.as_deref() == Some(to) {
@@ -505,6 +506,12 @@ impl Mover {
         let element = document.get(to).ok_or(Refusal::KindUnknown)?;
         if argument_package(element).as_ref() != Some(&self.package) {
             return Err(Refusal::OtherPackage);
+        }
+        // #954: a place GSN would take, which closes a circle through an
+        // ACP; asked last, so a place no node of the kind could take gives
+        // that reason.
+        if under.held.contains(to) {
+            return Err(Refusal::ConfidenceOfItself);
         }
         Ok(develops)
     }
@@ -720,6 +727,27 @@ impl Strategies {
 pub(crate) struct Below<'a> {
     pub(crate) nodes: HashSet<&'a str>,
     pub(crate) hangs: HashMap<&'a str, Vec<&'a str>>,
+}
+
+/// Where a node cannot go for what is under it (W22, W48): `drawn`, the
+/// node and the nodes drawn under it ([`below`], AF-EDIT-018); and `held`,
+/// the nodes its argument holds, the confidence argument of each line in it
+/// among them, through any chain of ACPs (#954, AF-EDIT-122). A line from
+/// one of `held` that is not `drawn` to the node would close a circle
+/// through an ACP: the line that ACP is on would be part of its own
+/// confidence argument, as AF-EDIT-034 refuses a link (W36).
+pub(crate) struct Under<'a> {
+    pub drawn: HashSet<&'a str>,
+    pub held: HashSet<&'a str>,
+}
+
+impl<'a> Under<'a> {
+    pub(crate) fn of(view: &'a View, id: &'a str) -> Self {
+        Under {
+            drawn: below(view, id).nodes,
+            held: super::acp::within(view, id),
+        }
+    }
 }
 
 /// The node `id` and every node drawn under it, and the node each
