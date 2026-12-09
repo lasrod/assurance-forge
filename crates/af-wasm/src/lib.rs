@@ -1618,6 +1618,13 @@ impl WasmCore {
         self.core.set_language(language);
     }
 
+    /// View ▸ Draw shared elements once (#996): a shared leaf drawn once,
+    /// or under each node that uses it. Answers whether the diagram changes.
+    #[wasm_bindgen(js_name = setSharedLeaves)]
+    pub fn set_shared_leaves(&mut self, once: bool) -> bool {
+        self.core.set_shared_leaves(once)
+    }
+
     /// Whether the problem list holds the CSE register's problems: while the
     /// user has the Claims and evidence tab on (PL2).
     #[wasm_bindgen(js_name = setCseProblems)]

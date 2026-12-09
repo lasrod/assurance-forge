@@ -16,7 +16,7 @@ use sacm::xmi::{self, Mode, ReadOptions};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
-const FIXTURES: [(&str, &str); 12] = [
+const FIXTURES: [(&str, &str); 13] = [
     ("sacm_example_core_argument.sacm.xmi", "en"),
     ("assurance-forge-example.sacm.xmi", "en"),
     ("gallery-shared-support.sacm.xmi", "en"),
@@ -29,6 +29,7 @@ const FIXTURES: [(&str, &str); 12] = [
     ("modular-contract.sacm.xmi", "ja"),
     ("terms.sacm.xmi", "en"),
     ("defeat.sacm.xmi", "en"),
+    ("shared-leaves.sacm.xmi", "ja"),
 ];
 
 fn testdata(path: &str) -> Vec<u8> {
@@ -469,11 +470,43 @@ fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_out
                 );
             }
         }
+        // A shared leaf's copies (#996) are one node: the outline names
+        // the first.
+        let elements: std::collections::BTreeSet<&str> = nodes
+            .iter()
+            .filter_map(|node| node["id"].as_str())
+            .collect();
         assert_eq!(
             listed.len(),
-            nodes.len(),
+            elements.len(),
             "{file}: every node in the outline"
         );
+        for &node in &listed {
+            let id = nodes[node]["id"].as_str();
+            assert_eq!(
+                nodes.iter().position(|each| each["id"].as_str() == id),
+                Some(node),
+                "{file}: the outline names a shared leaf's first copy"
+            );
+        }
+        // Each copy says the node it is drawn under, which a page's `show`
+        // reads; a node drawn once says none.
+        for node in nodes {
+            let id = node["id"].as_str();
+            let copies: Vec<&Value> = nodes
+                .iter()
+                .filter(|each| each["id"].as_str() == id)
+                .collect();
+            let under: std::collections::BTreeSet<&str> = copies
+                .iter()
+                .filter_map(|each| each["copyUnder"].as_str())
+                .collect();
+            if copies.len() == 1 {
+                assert!(node.get("copyUnder").is_none(), "{file}: {id:?} drawn once");
+            } else {
+                assert_eq!(under.len(), copies.len(), "{file}: {id:?}'s copies");
+            }
+        }
         // The drawing is the SVG export's (DX11): the same tree.
         assert_eq!(data["drawing"]["name"], "svg");
         assert_eq!(data["drawing"]["attributes"]["class"], "af-diagram");

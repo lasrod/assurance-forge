@@ -17,10 +17,14 @@
 //! placed bends only in the clear band between two rows or between a node and
 //! its lane; every other line (a second parent's, the one that closes a
 //! cycle, a context of two nodes) is routed around the nodes (`route`).
+//! A Solution, Context, Assumption or Justification with nothing under it
+//! that several nodes use is drawn under each of them (`copies`, #996),
+//! unless the engine is asked to draw it once ([`SharedLeaves`]).
 //! [`check`] measures the result.
 
 mod architecture;
 pub mod check;
+mod copies;
 mod layout;
 mod model;
 mod route;
@@ -34,6 +38,7 @@ pub use check::{
     ConnectorMisplaced, ContractMisplaced, CrossMisplaced, OffDiagramOverlap, PublicOverlap,
     Report, TabMisplaced, check,
 };
+pub use copies::SharedLeaves;
 pub use layout::{OutlineRow, outline};
 pub use model::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, Head,
@@ -71,6 +76,7 @@ impl Default for Style {
 pub struct Engine {
     fonts: Fonts,
     style: Style,
+    shared: SharedLeaves,
     cache: Cache,
     widths: Widths,
 }
@@ -88,6 +94,7 @@ impl Engine {
         Self {
             fonts,
             style,
+            shared: SharedLeaves::default(),
             cache: HashMap::new(),
             widths: HashMap::new(),
         }
@@ -110,6 +117,21 @@ impl Engine {
         true
     }
 
+    /// How a shared leaf is drawn (#996): once under each node that uses
+    /// it, the default, or once.
+    pub fn shared_leaves(&self) -> SharedLeaves {
+        self.shared
+    }
+
+    /// Draws shared leaves as `shared` says from the next layout on. Says
+    /// whether anything changed. The wrapped texts are kept: a copy's are
+    /// its element's.
+    pub fn set_shared_leaves(&mut self, shared: SharedLeaves) -> bool {
+        let changed = shared != self.shared;
+        self.shared = shared;
+        changed
+    }
+
     /// Whether every size in `style` is a finite number greater than 0.
     pub fn style_is_usable(style: Style) -> bool {
         [
@@ -125,7 +147,7 @@ impl Engine {
     /// The diagram for `view`. The same view gives the same diagram.
     pub fn layout(&mut self, view: &af_gsn::view::View) -> Diagram {
         let shaper = text::Shaper::new(&self.fonts);
-        layout::layout(view, &shaper, self.style, &mut self.cache, &[])
+        layout::layout(view, &shaper, self.style, &mut self.cache, &[], self.shared)
     }
 
     /// The architecture view's diagram (contracts plan CA9 to CA11, CA13):
@@ -151,7 +173,14 @@ impl Engine {
         off_diagram: &[OffDiagram],
     ) -> Diagram {
         let shaper = text::Shaper::new(&self.fonts);
-        layout::layout(view, &shaper, self.style, &mut self.cache, off_diagram)
+        layout::layout(
+            view,
+            &shaper,
+            self.style,
+            &mut self.cache,
+            off_diagram,
+            self.shared,
+        )
     }
 
     /// Drops every kept measurement: the wrapped texts and the term marks'

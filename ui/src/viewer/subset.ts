@@ -27,7 +27,8 @@ export function nodeNamed(nodes: readonly DiagramNode[], name: string): number {
 export function nameOf(nodes: readonly DiagramNode[], index: number): string {
   const node = nodes[index];
   const identifier = node.identifier.trim();
-  return identifier !== '' && nodeNamed(nodes, identifier) === index ? identifier : node.id;
+  // A shared leaf's copies (#996) are one node: each is named as the first is.
+  return identifier !== '' && nodes[nodeNamed(nodes, identifier)]?.id === node.id ? identifier : node.id;
 }
 
 /** The names in an attribute's value: separated by spaces or commas. */
@@ -35,14 +36,38 @@ export function namesIn(value: string | null): string[] {
   return (value ?? '').split(/[\s,]+/).filter(Boolean);
 }
 
-/** Whether each of `nodes` is shown: every node without `names`, else the nodes they name. */
+/** The node at `index` and its copies (#996): every node with its SACM id, in the order drawn. */
+export function copiesOf(nodes: readonly DiagramNode[], index: number): number[] {
+  const id = nodes[index]?.id;
+  return nodes.flatMap((node, at) => (node.id === id ? [at] : []));
+}
+
+/** Of the node at `index` and its copies (#996), the first `shown` shows, else `index`. */
+export function shownCopy(nodes: readonly DiagramNode[], index: number, shown: readonly boolean[]): number {
+  return copiesOf(nodes, index).find((at) => shown[at]) ?? index;
+}
+
+/**
+ * Whether each of `nodes` is shown: every node without `names`, else the
+ * nodes they name. A shared leaf's copies (#996) are one node: each copy
+ * named is shown under a node shown, and the first is shown where none is.
+ */
 export function shownNodes(nodes: readonly DiagramNode[], names: readonly string[] | null): boolean[] {
   if (names === null) return nodes.map(() => true);
-  const shown = nodes.map(() => false);
+  const named = nodes.map(() => false);
   for (const name of names) {
     const index = nodeNamed(nodes, name);
-    if (index >= 0) shown[index] = true;
+    if (index < 0) continue;
+    for (const at of copiesOf(nodes, index)) named[at] = true;
   }
+  // A node a copy is drawn under is not itself a copy: it has a line from it.
+  const parents = new Set(nodes.filter((node, at) => named[at] && node.copyUnder === undefined).map((node) => node.id));
+  const shown = nodes.map((node, at) => named[at] && (node.copyUnder === undefined || parents.has(node.copyUnder)));
+  nodes.forEach((node, at) => {
+    if (!named[at] || node.copyUnder === undefined) return;
+    const copies = copiesOf(nodes, at);
+    if (!copies.some((copy) => shown[copy])) shown[copies[0]] = true;
+  });
   return shown;
 }
 
@@ -54,8 +79,15 @@ export function shownNodes(nodes: readonly DiagramNode[], names: readonly string
  */
 export function shownEdges(edges: readonly Edge[] | undefined, count: number, nodes: readonly DiagramNode[], shown: readonly boolean[]): boolean[] {
   if (!Array.isArray(edges) || edges.length !== count) return Array.from({ length: count }, () => true);
-  const nodeShown = new Map(nodes.map((node, index) => [node.id, shown[index]]));
-  const drawn = edges.map((edge) => !edge.toRelationship && nodeShown.get(edge.from) === true && nodeShown.get(edge.to) === true);
+  // A line into a shared leaf ends at the copy under the node it is from (#996).
+  const nodeShown = new Map<string, boolean>();
+  const copyShown = new Map<string, Map<string, boolean>>();
+  nodes.forEach((node, index) => {
+    if (node.copyUnder === undefined) nodeShown.set(node.id, shown[index]);
+    else copyShown.set(node.id, (copyShown.get(node.id) ?? new Map()).set(node.copyUnder, shown[index]));
+  });
+  const endShown = (to: string, from: string) => copyShown.get(to)?.get(from) ?? nodeShown.get(to);
+  const drawn = edges.map((edge) => !edge.toRelationship && nodeShown.get(edge.from) === true && endShown(edge.to, edge.from) === true);
   // Each relationship's first line, which a challenge of it points at.
   const first = new Map<string, number>();
   edges.forEach((edge, index) => {
@@ -78,17 +110,20 @@ export function shownEdges(edges: readonly Edge[] | undefined, count: number, no
 
 /**
  * The rows of `rows` whose nodes are shown, each nested under the nearest
- * row above it that is shown: the Argument Navigator of a subset.
+ * row above it that is shown: the Argument Navigator of a subset. A shared
+ * leaf's row (#996), written for its first copy, is shown for the first copy
+ * shown, and names it.
  */
-export function shownRows(rows: readonly Row[], shown: readonly boolean[]): Row[] {
+export function shownRows(rows: readonly Row[], shown: readonly boolean[], nodes: readonly DiagramNode[] = []): Row[] {
   if (shown.every(Boolean)) return [...rows];
   const out: Row[] = [];
   // The levels, as written, of the rows shown above this one that it is under.
   const above: number[] = [];
   for (const row of rows) {
-    if (!shown[row.node]) continue;
+    const node = row.node < nodes.length ? shownCopy(nodes, row.node, shown) : row.node;
+    if (!shown[node]) continue;
     while (above.length > 0 && above[above.length - 1] >= row.level) above.pop();
-    out.push({ ...row, level: above.length + 1 });
+    out.push({ ...row, node, level: above.length + 1 });
     above.push(row.level);
   }
   return out;

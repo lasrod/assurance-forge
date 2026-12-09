@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DiagramData, DiagramNode, Edge, Row, TreeElement } from './data';
 import { AfDiagram, chosenTheme, define, fontsOf, isFontFile, outlinePlace, stacks, TAG } from './element';
-import { nameOf, namesIn, nodeNamed, shownEdges, shownNodes, shownRows } from './subset';
+import { copiesOf, nameOf, namesIn, nodeNamed, shownCopy, shownEdges, shownNodes, shownRows } from './subset';
 import { mount, viewNamed, type Chosen, type Page } from './viewer';
 
 const node = (id: string, identifier: string, more: Partial<DiagramNode> = {}): DiagramNode => ({
@@ -62,6 +62,36 @@ describe('show (DX12)', () => {
     expect(shownNodes(nodes, null)).toEqual([true, true, true, true]);
     expect(shownNodes(nodes, ['G1', 'S1', 'nothing'])).toEqual([true, true, false, false]);
     expect(shownNodes(nodes, [])).toEqual([false, false, false, false]);
+  });
+
+  it('draws a shared leaf it names under each node shown, and once alone (#996)', () => {
+    const copies = [node('g1', 'G1'), node('sn', 'Sn1', { copyUnder: 'g1' }), node('g2', 'G2'), node('sn', 'Sn1', { copyUnder: 'g2' })];
+    // Alone, the first copy; with its nodes, the copy under each.
+    expect(shownNodes(copies, ['Sn1'])).toEqual([false, true, false, false]);
+    expect(shownNodes(copies, ['G2', 'Sn1'])).toEqual([false, false, true, true]);
+    expect(shownNodes(copies, ['G1', 'G2', 'Sn1'])).toEqual([true, true, true, true]);
+    expect(shownNodes(copies, ['G2'])).toEqual([false, false, true, false]);
+    // Named by its identifier, which names the one element: the first copy.
+    expect(nodeNamed(copies, 'Sn1')).toBe(1);
+    expect(nameOf(copies, 3)).toBe('Sn1');
+    expect(copiesOf(copies, 3)).toEqual([1, 3]);
+    expect(shownCopy(copies, 1, shownNodes(copies, ['G2', 'Sn1']))).toBe(3);
+    // Each line ends at its own copy.
+    const lines: Edge[] = [
+      { relationship: 'e1', from: 'g1', to: 'sn' },
+      { relationship: 'e2', from: 'g2', to: 'sn' },
+    ];
+    expect(shownEdges(lines, 2, copies, shownNodes(copies, ['G2', 'Sn1']))).toEqual([false, true]);
+    expect(shownEdges(lines, 2, copies, shownNodes(copies, ['G1', 'G2', 'Sn1']))).toEqual([true, true]);
+    // Its row, written for the first copy, names the copy shown.
+    const rows: Row[] = [
+      { node: 2, level: 1, reference: false },
+      { node: 1, level: 2, reference: false },
+    ];
+    expect(shownRows(rows, shownNodes(copies, ['G2', 'Sn1']), copies)).toEqual([
+      { node: 2, level: 1, reference: false },
+      { node: 3, level: 2, reference: false },
+    ]);
   });
 
   it('draws a line between two nodes shown, and a challenge of a line drawn', () => {
@@ -272,5 +302,61 @@ describe('two viewers on one page (DX12)', () => {
     expect(one.childElementCount + two.childElementCount).toBe(0);
     one.remove();
     two.remove();
+  });
+});
+
+/** A shared leaf, Sn1, drawn under G1 and under G2 (#996), as the core writes it: its rows name its first copy. */
+function shared(): DiagramData {
+  const g = (id: string): TreeElement => ({ name: 'g', attributes: { id, class: 'af-node' }, children: [] });
+  return {
+    ...diagram(),
+    drawing: {
+      name: 'svg',
+      attributes: { viewBox: '0 0 400 300' },
+      children: [
+        { name: 'g', attributes: { class: 'af-edges' }, children: [{ name: 'g', attributes: { class: 'af-edge' }, children: [] }, { name: 'g', attributes: { class: 'af-edge' }, children: [] }] },
+        { name: 'g', attributes: { class: 'af-nodes' }, children: [g('af-g1'), g('af-sn-1'), g('af-g2'), g('af-sn-2')] },
+      ],
+    },
+    nodes: [
+      node('g1', 'G1', { bounds: [10, 10, 100, 50] }),
+      node('sn', 'Sn1', { kind: 'solution', copyUnder: 'g1', element: 'af-sn-1', bounds: [10, 100, 50, 50] }),
+      node('g2', 'G2', { bounds: [200, 10, 100, 50] }),
+      node('sn', 'Sn1', { kind: 'solution', copyUnder: 'g2', element: 'af-sn-2', bounds: [200, 100, 50, 50] }),
+    ],
+    outline: [
+      { node: 0, level: 1, reference: false },
+      { node: 1, level: 2, reference: false },
+      { node: 2, level: 1, reference: false },
+      { node: 1, level: 2, reference: true },
+    ],
+    edges: [
+      { relationship: 'e1', from: 'g1', to: 'sn' },
+      { relationship: 'e2', from: 'g2', to: 'sn' },
+    ],
+  };
+}
+
+describe('a shared leaf drawn under each node that uses it (#996)', () => {
+  it('is highlighted at each copy, and a subset shows and selects the copy under the node it shows', () => {
+    const whole = document.createElement('div');
+    const part = document.createElement('div');
+    document.body.append(whole, part);
+    const options = { elementId: null, headings: false, wheelPans: false, highlight: ['Sn1'] };
+    const all = mount(whole, shared(), pageFor(document), { ...options, prefix: 'af-diagram-1-' });
+    const some = mount(part, shared(), pageFor(document), { ...options, prefix: 'af-diagram-2-', show: ['G2', 'Sn1'] });
+    expect(whole.querySelectorAll('.afv-highlight')).toHaveLength(2);
+    const hidden = (host: HTMLElement, selector: string) => [...host.querySelectorAll(selector)].map((element) => element.classList.contains('afv-hide'));
+    expect(hidden(part, '.af-nodes > g')).toEqual([true, true, false, false]);
+    expect(hidden(part, '.af-edges > g')).toEqual([true, false]);
+    expect(part.querySelectorAll('.afv-highlight')).toHaveLength(1);
+    // Its rows name the copy shown: its own, nested under no node shown as an element with two parents is, and G2's reference.
+    expect([...part.querySelectorAll('[role=treeitem]')].map((row) => row.getAttribute('data-node'))).toEqual(['3', '2', '3']);
+    some.update({ selected: 'Sn1' });
+    expect(part.querySelector('[aria-selected=true]')?.getAttribute('data-node')).toBe('3');
+    all.destroy();
+    some.destroy();
+    whole.remove();
+    part.remove();
   });
 });

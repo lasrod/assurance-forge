@@ -431,6 +431,21 @@ tests = [
 ]
 
 [[capability]]
+id = "AF-ENG-110"
+title = "Shared evidence and context drawn under each goal"
+description = "A Solution, Context, Assumption or Justification that several goals use is drawn under each of them with the same identifier, so no line crosses the diagram to reach it; selecting one marks every copy, and they are one element. A shared goal with its own argument is drawn once. View, Draw shared elements once draws each once instead."
+status = "available"
+milestone = 2
+tests = [
+  "crates/af-layout/tests/shared_leaves.rs::a_shared_solution_is_drawn_under_each_goal_that_uses_it",
+  "crates/af-layout/tests/shared_leaves.rs::a_shared_goal_with_a_subtree_is_drawn_once_with_its_lines",
+  "crates/af-layout/tests/shared_leaves.rs::drawn_once_a_shared_leaf_is_one_node_with_a_line_from_each_parent",
+  "ui/e2e/shared-leaves.spec.ts::a Solution five Goals use is drawn under each, and selecting one marks every copy as the one element",
+  "ui/e2e/shared-leaves.spec.ts::View ▸ Draw shared elements once draws each shared leaf once, at the same revision, and is kept per user",
+]
+docs = ["ARCHITECTURE.md#shared-leaves"]
+
+[[capability]]
 id = "AF-ENG-106"
 title = "Remove a relationship"
 description = "A support or context line is removed from its menu or with Delete, and the elements at its ends stay as they were."

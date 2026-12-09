@@ -19,6 +19,7 @@ use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 
 use af_gsn::view::{EdgeKind, MultiplicityKind, Node, NodeKind, View};
 
+use crate::copies::{self, SharedLeaves};
 use crate::model::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramEdge, DiagramNode, LineStyle,
     MultiplicityMark, OffDiagram, Placement, Point, Rect, Shape, ShapeKind, TextLine, TextRole,
@@ -139,14 +140,26 @@ struct Sized {
     footprint: Rect,
 }
 
+/// `view` laid out, each shared leaf drawn under each parent when `shared`
+/// asks for it (#996, `copies`).
 pub(crate) fn layout(
     view: &View,
     shaper: &Shaper<'_>,
     style: Style,
     cache: &mut Cache,
     off_diagram: &[OffDiagram],
+    shared: SharedLeaves,
 ) -> Diagram {
-    layout_with(view, shaper, style, cache, off_diagram, true)
+    let expanded = match shared {
+        SharedLeaves::Copied => copies::expand(view),
+        SharedLeaves::Once => None,
+    };
+    let Some(expanded) = expanded else {
+        return layout_with(view, shaper, style, cache, off_diagram, true);
+    };
+    let mut diagram = layout_with(&expanded, shaper, style, cache, off_diagram, true);
+    copies::restore(&mut diagram.nodes, &mut diagram.edges);
+    diagram
 }
 
 /// `make_room` false lays out as before #818: once, no room made for
@@ -165,7 +178,9 @@ fn layout_with(
         .iter()
         .map(|node| {
             let mut sized = size(node, shaper, style, cache);
-            for mark in off_diagram.iter().filter(|mark| mark.node == node.id) {
+            // A split's mark on a shared leaf is on each of its copies.
+            let id = copies::element(&node.id);
+            for mark in off_diagram.iter().filter(|mark| mark.node == id) {
                 off_diagram_mark(&mut sized, mark, shaper, style);
             }
             sized
@@ -1407,6 +1422,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
     };
     DiagramNode {
         id: node.id.clone(),
+        copy_under: None,
         terms: Vec::new(),
         package: node
             .elsewhere
@@ -4306,6 +4322,7 @@ mod tests {
         }
         DiagramNode {
             id: id.to_owned(),
+            copy_under: None,
             package: None,
             opens_architecture: false,
             kind: NodeKind::Goal,

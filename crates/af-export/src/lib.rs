@@ -428,8 +428,9 @@ pub fn node_title(node: &af_gsn::view::Node) -> Option<String> {
 }
 
 /// What a picture's description counts (DX4): the goals, strategies and
-/// solutions drawn, away elements left out, and the goals among them
-/// marked undeveloped; in an architecture view (contracts plan CA9), the
+/// solutions drawn, away elements left out, a shared leaf's copies (#996)
+/// counted once, and the goals among them marked undeveloped; in an
+/// architecture view (contracts plan CA9), the
 /// module symbols and contract symbols.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
@@ -443,7 +444,14 @@ pub struct Counts {
 
 pub fn counts(diagram: &Diagram) -> Counts {
     let mut counts = Counts::default();
-    for node in diagram.nodes.iter().filter(|node| node.away.is_none()) {
+    // A shared leaf's copies (#996) are one element: counted once, at its
+    // first.
+    let mut copied = std::collections::HashSet::new();
+    let firsts = diagram
+        .nodes
+        .iter()
+        .filter(|node| node.copy_under.is_none() || copied.insert(node.id.as_str()));
+    for node in firsts.filter(|node| node.away.is_none()) {
         match node.kind {
             NodeKind::Goal => {
                 counts.goals += 1;

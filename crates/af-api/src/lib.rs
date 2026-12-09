@@ -41,7 +41,7 @@ pub use agent::{
 use af_gsn::commands::{self, Challenged, Target};
 use af_gsn::view::{self, View};
 use af_gsn::wellformed::{Finding, Rule};
-use af_layout::{Engine, Fonts, Style};
+use af_layout::{Engine, Fonts, SharedLeaves, Style};
 use af_session::{ChangeRecord, Session};
 use sacm::model::AbstractClass;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
@@ -101,6 +101,9 @@ pub struct Core {
     engine: Option<Engine>,
     /// The text sizes, kept for an engine that does not exist yet.
     style: Style,
+    /// How a shared leaf is drawn (#996), kept as the text sizes are: a
+    /// setting of the session, kept from one file to the next.
+    shared_leaves: SharedLeaves,
     language: String,
     revision: u32,
     /// Counts layouts, which change with the language and the text sizes.
@@ -269,6 +272,7 @@ impl Core {
         Self {
             engine: None,
             style,
+            shared_leaves: SharedLeaves::default(),
             language: language.to_owned(),
             revision: 0,
             layout: 0,
@@ -384,7 +388,9 @@ impl Core {
 
     /// Lays text out with `fonts` from now on. What is open is laid out again.
     pub fn set_fonts(&mut self, fonts: Fonts) {
-        self.engine = Some(Engine::new(fonts, self.style));
+        let mut engine = Engine::new(fonts, self.style);
+        engine.set_shared_leaves(self.shared_leaves);
+        self.engine = Some(engine);
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
             open.diagram = None;
@@ -5695,6 +5701,31 @@ impl Core {
                 }
             }
         }
+    }
+
+    /// Draws a shared leaf once, with a line from each node that uses it,
+    /// when `once`; else once under each of them, the default (#996, View ▸
+    /// Draw shared elements once). A change lays the diagram out again, at
+    /// the same revision: nothing of the case changes. Answers whether
+    /// anything changed.
+    pub fn set_shared_leaves(&mut self, once: bool) -> bool {
+        let shared = if once {
+            SharedLeaves::Once
+        } else {
+            SharedLeaves::Copied
+        };
+        if shared == self.shared_leaves {
+            return false;
+        }
+        self.shared_leaves = shared;
+        if let Some(engine) = self.engine.as_mut() {
+            engine.set_shared_leaves(shared);
+        }
+        self.layout += 1;
+        if let Some(open) = self.open.as_mut() {
+            open.diagram = None;
+        }
+        true
     }
 
     /// Changes the text sizes, which lays the diagram out again.

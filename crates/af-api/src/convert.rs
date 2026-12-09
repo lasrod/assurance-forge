@@ -270,6 +270,7 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
             .iter()
             .map(|node| DiagramNode {
                 id: node.id.clone(),
+                copy_under: node.copy_under.clone(),
                 package: node.package.clone(),
                 kind: node_kind(node.kind),
                 shape: shape(node.shape),

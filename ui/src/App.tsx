@@ -21,7 +21,7 @@ import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, Link
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
-import { boundsOf, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
+import { boundsOf, copyToShow, edgeKey, findEdge, type ProblemMarkSeverity, type ProposedMarks, type RequestedMarks } from './canvas/draw';
 import { behindSelection, declarationWords, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown } from './ElementProperties';
 import { PatternProperties, type ParameterActions } from './PatternProperties';
 import { ContractModuleDialog, chosenNames, type ContractModuleAsk } from './ContractModuleDialog';
@@ -83,11 +83,13 @@ import {
   listedPanels,
   keptLayout,
   loadDevelopment,
+  loadSharedOnce,
   loadLayout,
   loadPanels,
   loadProblemFilters,
   panelOn,
   saveDevelopment,
+  saveSharedOnce,
   saveLayout,
   savePanels,
   saveProblemFilters,
@@ -667,7 +669,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
   const input = useRef<HTMLInputElement>(null);
 
-  const doc = useDocument(start, initialLanguage, language);
+  // View ▸ Draw shared elements once (#996): the core lays the diagram out
+  // again when it changes.
+  const [sharedOnce, setSharedOnceOn] = useState(loadSharedOnce);
+  const setSharedOnce = (on: boolean) => {
+    setSharedOnceOn(on);
+    saveSharedOnce(on);
+  };
+  const doc = useDocument(start, initialLanguage, language, sharedOnce);
   // A pattern file (R24): the pattern editor's commands are offered (TP19),
   // and the words that name the file open say "the pattern" (#838).
   const isPattern = doc.pattern !== null;
@@ -1284,8 +1293,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   /** Where the node or the line `id` is drawn now, in client px; null when the diagram shown does not draw it. */
   const drawnAt = useCallback(
     (id: string): AnchorRect | null => {
-      const bounds = diagram ? boundsOf(diagram.diagram, id) : null;
       const area = document.querySelector('canvas.af-canvas')?.getBoundingClientRect();
+      // Of a shared leaf's copies (#996), one in view.
+      const copy = diagram && area ? copyToShow(diagram.diagram, id, viewport, area.width, area.height) : undefined;
+      const bounds = diagram ? (copy?.bounds ?? boundsOf(diagram.diagram, id)) : null;
       if (!bounds || !viewport || !area) return null;
       const { scale, offsetX, offsetY } = viewport;
       return { x: area.left + offsetX + bounds.x * scale, y: area.top + offsetY + bounds.y * scale, width: bounds.width * scale, height: bounds.height * scale };
@@ -3717,6 +3728,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onAgents={core?.agents ? showAgents : null}
         development={development}
         onDevelopmentChange={setDevelopment}
+        sharedOnce={sharedOnce}
+        onSharedOnceChange={setSharedOnce}
       />
       <input
         ref={patternInput}

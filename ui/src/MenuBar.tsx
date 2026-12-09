@@ -77,6 +77,9 @@ interface MenuBarProps {
   /** View ▸ Development mode (DL18): what is for developing the review, such as the review packet, is shown only while it is on. */
   development: boolean;
   onDevelopmentChange: (on: boolean) => void;
+  /** View ▸ Draw shared elements once (#996): a shared leaf drawn once, with a line from each node that uses it, rather than under each. */
+  sharedOnce: boolean;
+  onSharedOnceChange: (on: boolean) => void;
 }
 
 export function MenuBar({
@@ -115,6 +118,8 @@ export function MenuBar({
   onAgents,
   development,
   onDevelopmentChange,
+  sharedOnce,
+  onSharedOnceChange,
 }: MenuBarProps) {
   return (
     <DatumMenuBar label={t('menu')}>
@@ -275,6 +280,15 @@ export function MenuBar({
           </MenuSection>
         )}
         {panels && <MenuSeparator />}
+        <MenuSection
+          label={t('drawSharedOnce')}
+          selection="multiple"
+          selected={sharedOnce ? ['sharedOnce'] : []}
+          onSelectionChange={(on) => onSharedOnceChange(on.includes('sharedOnce'))}
+        >
+          <MenuItem id="sharedOnce">{t('drawSharedOnce')}</MenuItem>
+        </MenuSection>
+        <MenuSeparator />
         {onAgents && (
           <MenuItem id="agents" onAction={onAgents}>
             {t('agentsMenu')}

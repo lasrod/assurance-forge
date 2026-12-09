@@ -3186,6 +3186,13 @@ fn set_language(language: String, state: Shared<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// View ▸ Draw shared elements once (#996): a shared leaf drawn once, or
+/// under each node that uses it. Answers whether the diagram changes.
+#[tauri::command]
+fn set_shared_leaves(once: bool, state: Shared<'_>) -> Result<bool, String> {
+    Ok(lock(&state)?.core.set_shared_leaves(once))
+}
+
 /// Whether the problem list holds the CSE register's problems (PL2).
 #[tauri::command]
 fn set_cse_problems(on: bool, state: Shared<'_>) -> Result<(), String> {
@@ -3389,6 +3396,7 @@ pub fn run(args: Args) -> i32 {
             close_heard,
             set_language,
             set_cse_problems,
+            set_shared_leaves,
             guidelines,
             set_style
         ]))

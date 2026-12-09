@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shared leaves (#996): one Solution, Sn1, used by five Goals; Sn2 by two; a Context, C1, and an Assumption, A1, each in the context of two Goals; and a Goal with its own Solution, G7, under two Goals, drawn once. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_SharedLeaves">
+  <name content="SharedLeaves" />
+  <argumentPackage xmi:id="argpkg_SharedLeaves">
+    <name content="SharedLeavesArgument" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="ReadsSafely" /><description xmi:id="d_G1"><content><value lang="en" content="The library reads untrusted XMI safely." /><value lang="ja" content="ライブラリは信頼できないXMIを安全に読み込む。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="OverThreats" /><description xmi:id="d_S1"><content><value lang="en" content="Argument over each identified threat." /><value lang="ja" content="特定された各脅威についての議論。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="NoOverflow" /><description xmi:id="d_G2"><content><value lang="en" content="No input overflows a buffer." /><value lang="ja" content="どの入力もバッファをオーバーフローさせない。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="NoExhaustion" /><description xmi:id="d_G3"><content><value lang="en" content="No input exhausts memory." /><value lang="ja" content="どの入力もメモリを使い果たさない。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4"><name content="NoEntityExpansion" /><description xmi:id="d_G4"><content><value lang="en" content="Entity expansion is refused." /><value lang="ja" content="エンティティ展開は拒否される。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G5"><name content="NoDeepNesting" /><description xmi:id="d_G5"><content><value lang="en" content="Deep nesting is refused." /><value lang="ja" content="深い入れ子は拒否される。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G6"><name content="NoLongStrings" /><description xmi:id="d_G6"><content><value lang="en" content="Over-long strings are refused." /><value lang="ja" content="長すぎる文字列は拒否される。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G7"><name content="LimitsEnforced" /><description xmi:id="d_G7"><content><value lang="en" content="The parser enforces its size limits." /><value lang="ja" content="パーサはサイズ制限を強制する。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="FuzzReport" /><description xmi:id="d_Sn1"><content><value lang="en" content="Fuzzing campaign report FZ-12." /><value lang="ja" content="ファジングキャンペーン報告書 FZ-12。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="StaticAnalysis" /><description xmi:id="d_Sn2"><content><value lang="en" content="Static analysis report SA-4." /><value lang="ja" content="静的解析報告書 SA-4。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn3"><name content="LimitTests" /><description xmi:id="d_Sn3"><content><value lang="en" content="Limit test results LT-2." /><value lang="ja" content="制限試験結果 LT-2。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn4"><name content="MemoryProfile" /><description xmi:id="d_Sn4"><content><value lang="en" content="Memory profile MP-1." /><value lang="ja" content="メモリプロファイル MP-1。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="ThreatModel" /><description xmi:id="d_C1"><content><value lang="en" content="Threat model TM-3." /><value lang="ja" content="脅威モデル TM-3。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed"><name content="TrustedLibxml" /><description xmi:id="d_A1"><content><value lang="en" content="The XML tokenizer is used as documented." /><value lang="ja" content="XMLトークナイザは文書どおりに使われる。" /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G2 G3 G4 G5 G6" target="G1" reasoning="S1"><name content="i1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e1" source="Sn1" target="G2"><name content="e1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e2" source="Sn1" target="G3"><name content="e2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e3" source="Sn1" target="G4"><name content="e3" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e4" source="Sn1" target="G5"><name content="e4" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e5" source="Sn1" target="G6"><name content="e5" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e6" source="Sn2" target="G2"><name content="e6" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e7" source="Sn2" target="G4"><name content="e7" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e8" source="Sn4" target="G3"><name content="e8" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="x1" source="C1" target="G2"><name content="x1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="x2" source="C1" target="G3"><name content="x2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="x3" source="A1" target="G4"><name content="x3" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="x4" source="A1" target="G5"><name content="x4" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="G7" target="G5"><name content="i2" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i3" source="G7" target="G6"><name content="i3" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="e9" source="Sn3" target="G7"><name content="e9" /></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

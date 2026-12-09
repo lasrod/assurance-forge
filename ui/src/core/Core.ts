@@ -903,6 +903,13 @@ export interface Core {
    * is made again; read it with `problems`.
    */
   setCseProblems(on: boolean): Promise<void>;
+  /**
+   * View ▸ Draw shared elements once (#996): a shared leaf drawn once, with
+   * a line from each node that uses it, when `once`; else once under each of
+   * them, the default. Answers whether the diagram changes: read it again
+   * with `diagram`, a new layout of the same revision.
+   */
+  setSharedLeaves(once: boolean): Promise<boolean>;
   /** The diagram's text sizes in CSS px, from DATUM's type tokens. */
   setStyle(style: TextStyle): Promise<void>;
   /** Frees what the core holds. It is not used after. */

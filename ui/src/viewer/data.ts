@@ -46,8 +46,10 @@ export interface Sacm {
 export type Kind = 'goal' | 'strategy' | 'solution' | 'context' | 'assumption' | 'justification' | 'moduleReference' | 'contractReference' | 'choice' | 'neutral' | 'module' | 'contract';
 
 export interface DiagramNode {
-  /** The SACM id. */
+  /** The SACM id: the same for each copy of a shared leaf (#996). */
   id: string;
+  /** A copy of a shared leaf (#996): the SACM id of the node it is drawn under. Absent from any other node, and from a page written before. */
+  copyUnder?: string;
   /** The id of the node's `<g>` in the drawing. */
   element: string;
   kind: Kind;
