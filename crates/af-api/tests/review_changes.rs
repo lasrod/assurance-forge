@@ -325,3 +325,59 @@ fn au7_with_a_proposal_open_each_ask_is_of_the_case_and_sees_each_decision() {
     assert_eq!(ids(&told.rejected), [other.as_str()]);
     assert!(!ids(&told.rebased).contains(&looked_at.as_str()));
 }
+
+/// Each proposal as `review` gives it now.
+fn reviewed(core: &mut Core) -> Vec<af_agent::Proposal> {
+    match core.answer(Request::Review(ReviewRequest::default()), context("file-1")) {
+        Ok(Answer::Review(review)) => review.proposals,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn issue_973_a_decided_proposal_is_told_as_decided_once_never_as_stale() {
+    // The authoring trial: every accepted proposal was read back stale, as
+    // the case it was made against is no longer the case once accepted.
+    let mut core = opened();
+    let first = proposal(&mut core, |core| {
+        applied(&core.set_text("G2", TextField::Statement, "The brake is safe."));
+    });
+    let second = proposal(&mut core, |core| {
+        applied(&core.set_text("G3", TextField::Statement, "Detected within 50 ms."));
+    });
+    let refused = proposal(&mut core, |core| {
+        applied(&core.set_text("G2", TextField::Name, "Brake"));
+    });
+    let start = since(&mut core);
+    assert!(!matches!(
+        core.accept_proposal(&first, None, Some("Bo"), AT),
+        EditResult::Refused { .. }
+    ));
+    let told = changes(&mut core, &start);
+    assert_eq!(ids(&told.accepted), [first.as_str()], "{told:?}");
+    assert_eq!(told.accepted[0].state, "decided");
+    assert_eq!(told.accepted[0].stale_reason, None);
+    assert!(!ids(&told.stale).contains(&first.as_str()), "{told:?}");
+    // Told once: another accept moves the case again, and tells only it.
+    assert!(!matches!(
+        core.accept_proposal(&second, None, Some("Bo"), AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(matches!(
+        core.reject_proposal(&refused, Some("Bo"), Some("Keep its name."), AT),
+        ReviewResult::Done { .. }
+    ));
+    let next = changes(&mut core, &told.since);
+    assert_eq!(ids(&next.accepted), [second.as_str()], "{next:?}");
+    assert_eq!(ids(&next.rejected), [refused.as_str()], "{next:?}");
+    assert!(next.stale.is_empty() && next.rebased.is_empty(), "{next:?}");
+    assert!(!changes(&mut core, &next.since).changed);
+    // `review` says the same of each: decided, with no reason.
+    for each in reviewed(&mut core) {
+        assert_eq!(
+            (each.state.as_str(), each.stale_reason.is_none()),
+            ("decided", true),
+            "{each:?}"
+        );
+    }
+}
