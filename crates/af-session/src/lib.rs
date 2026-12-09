@@ -731,7 +731,15 @@ impl Command {
                     std::iter::once(&mut choice.element).chain(&mut choice.chosen)
                 }))
                 .collect(),
-            Command::AddAway { parent, cites, .. } => vec![parent, cites],
+            // A qualified `file#id` names an element of a linked file
+            // (SF4), not one of this file: an id holds no `#` (NCName).
+            Command::AddAway { parent, cites, .. } => {
+                if cites.contains('#') {
+                    vec![parent]
+                } else {
+                    vec![parent, cites]
+                }
+            }
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::AddModuleInside { inside, .. } => vec![inside],
@@ -1303,7 +1311,7 @@ impl Session {
                 kind,
                 cites,
                 as_context,
-            } => Some(gsn(self.add_away(&view, parent, *kind, cites, *as_context))?.1),
+            } => Some(gsn(self.add_away_recorded(&view, parent, *kind, cites, *as_context))?.1),
             Command::AddModuleReference {
                 parent,
                 module,
@@ -2633,6 +2641,40 @@ impl Session {
             cites,
             as_context,
         )?;
+        self.away_made(before, added, parent, kind, cites, as_context)
+    }
+
+    /// [`Session::add_away`] made again from its record: a qualified
+    /// `cites` into a file the case cites is cited by that `href` again,
+    /// without the file (SF4; [`commands::add_away_recorded`]).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_away_recorded`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn add_away_recorded(
+        &mut self,
+        view: &View,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added =
+            commands::add_away_recorded(&mut self.document, view, parent, kind, cites, as_context)?;
+        self.away_made(before, added, parent, kind, cites, as_context)
+    }
+
+    fn away_made(
+        &mut self,
+        before: Document,
+        added: Added,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
         let command = Command::AddAway {
             parent: parent.to_owned(),
             kind,

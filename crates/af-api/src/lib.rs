@@ -3652,9 +3652,9 @@ impl Core {
     /// the desktop writes to another folder, so that each `href` names the
     /// same file from there. The case itself is not changed until
     /// [`Core::mark_saved_relinked`]. Refused with AF-SAVE-011 while a
-    /// proposal is open, and with AF-SAVE-009 when the file written still
-    /// holds an `href` to a `from` that no edit rewrites (a proxy's, or an
-    /// expression's).
+    /// proposal is open, and with AF-SAVE-012 when an `href` that no edit
+    /// rewrites (a proxy's, or an expression's) names a `from`
+    /// ([`Core::relink_blocked`]).
     pub fn write_relinked(&mut self, documents: &[contract::Relinked]) -> WriteResult {
         let revision = self.revision;
         let Some(open) = self.open.as_mut() else {
@@ -3665,23 +3665,27 @@ impl Core {
         }
         let documents = relinked_of(documents);
         let mut document = open.session.document().clone();
+        if relink_blocked(&document, &documents).is_some() {
+            return write_refused(SAVE_LINKED_NOT_REWRITTEN);
+        }
         if af_session::relinked(&mut document, &documents).is_err() {
             return write_refused(SAVE_LINKED_NOT_NAMED);
         }
         match checked_xmi(&document) {
             Ok(xmi) => {
-                let left = href_documents(&xmi).into_iter().any(|part| {
-                    documents.iter().any(|each| each.from == part)
-                        && !documents.iter().any(|each| each.to == part)
-                });
-                if left {
-                    return write_refused(SAVE_LINKED_NOT_NAMED);
-                }
                 open.written = Some((revision, recovery::digest(xmi.as_bytes())));
                 WriteResult::Written { revision, xmi }
             }
             Err(code) => write_refused(code),
         }
+    }
+
+    /// The file of `documents`, a `from`, that an `href` of a proxy or an
+    /// expression names, which no edit rewrites (SF8): a save to another
+    /// folder that would name it anew is refused for it (AF-SAVE-012).
+    pub fn relink_blocked(&self, documents: &[contract::Relinked]) -> Option<String> {
+        let open = self.open.as_ref()?;
+        relink_blocked(open.session.document(), &relinked_of(documents))
     }
 
     /// The shell has saved what [`Core::write_relinked`] gave at `revision`
@@ -5543,8 +5547,7 @@ const SAVE_NOT_READ_BACK: &str = "AF-SAVE-003";
 /// cannot tell what to name it from the new one (module files plan SF8).
 pub const SAVE_LINKED_NOT_THERE: &str = "AF-SAVE-008";
 /// AF-SAVE-009: a save to another folder is refused: a relative `href`
-/// cannot name the same file from the new folder (another drive, or an
-/// `href` no edit rewrites).
+/// cannot name the same file from the new folder (another drive).
 pub const SAVE_LINKED_NOT_NAMED: &str = "AF-SAVE-009";
 /// AF-SAVE-010: the file chosen is one the case cites: a linked file is
 /// never written (SF5).
@@ -5552,6 +5555,9 @@ pub const SAVE_OVER_LINKED: &str = "AF-SAVE-010";
 /// AF-SAVE-011: a save that rewrites the case's `href`s waits until no
 /// proposal is open: the rewrite is a change to the case.
 pub const SAVE_RELINK_IN_PROPOSAL: &str = "AF-SAVE-011";
+/// AF-SAVE-012: a file a save to another folder would name anew is named
+/// by an interface's proxy or an expression, which no edit rewrites (SF8).
+pub const SAVE_LINKED_NOT_REWRITTEN: &str = "AF-SAVE-012";
 
 /// AF-RECOVER-001: nothing is open.
 const RECOVER_NOTHING_OPEN: &str = "AF-RECOVER-001";
@@ -5949,8 +5955,6 @@ pub(crate) fn problem_list(
     }
 }
 
-/// `document` as XMI by the strict save, read back as `document` (S1), or
-/// the `AF-SAVE-*` code of why not.
 /// The contract's rewrites as the session takes them.
 fn relinked_of(documents: &[contract::Relinked]) -> Vec<af_session::Relinked> {
     documents
@@ -5962,6 +5966,8 @@ fn relinked_of(documents: &[contract::Relinked]) -> Vec<af_session::Relinked> {
         .collect()
 }
 
+/// `document` as XMI by the strict save, read back as `document` (S1), or
+/// the `AF-SAVE-*` code of why not.
 fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str> {
     let xmi = xmi::write(document, &WriteOptions::default()).map_err(|_| SAVE_NOT_WRITTEN)?;
     if reads_back_as(&xmi, document) {
@@ -5993,6 +5999,23 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
         xmi::read(xmi.as_bytes(), &ReadOptions::default().with_mode(Mode::Strict)),
         Ok(output) if output.document() == document
     )
+}
+
+/// The first file of `documents` to be named anew that an `href` of a
+/// proxy or an expression names (SF8): no edit rewrites one, so it would be
+/// left to name another file from the new folder.
+fn relink_blocked(
+    document: &sacm::model::Document,
+    documents: &[af_session::Relinked],
+) -> Option<String> {
+    let xmi = checked_xmi(document).ok()?;
+    linked::href_counts(&xmi)
+        .into_iter()
+        .find(|(part, count)| {
+            documents.iter().any(|each| each.from == *part)
+                && *count > linked::end_count(document, part)
+        })
+        .map(|(part, _)| part)
 }
 
 fn write_refused(code: &str) -> WriteResult {

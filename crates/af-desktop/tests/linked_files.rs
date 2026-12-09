@@ -231,6 +231,15 @@ fn a_cases_own_file_is_never_read_as_a_linked_file() {
         .find(|file| file.document == "own.sacm.xmi")
         .expect("listed");
     assert_eq!(file.state, LinkedState::Failed);
+    // Nor taken for a linked file when Save As chooses it (SF5).
+    let revision = desktop.core_mut().revision();
+    assert!(
+        matches!(
+            desktop.save_to(&own, revision, true),
+            af_api::contract::SaveResult::Saved { .. }
+        ),
+        "saved over its own file"
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 

@@ -224,7 +224,7 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
     ] {
         assert!(names.contains(&name), "{name}: {names:?}");
     }
-    for name in ["undo", "redo", "restore", "accept"] {
+    for name in ["undo", "redo", "restore", "accept", "relink"] {
         assert!(!names.contains(&name), "{name}: {names:?}");
     }
     for variant in &variants {

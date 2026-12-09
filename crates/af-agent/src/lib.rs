@@ -395,7 +395,8 @@ impl JsonSchema for ProposedCommand {
     }
 
     /// The editor's commands as their Rust types describe them (DL9), less
-    /// Undo, Redo, Restore and Accept, which a proposal does not hold (PP1);
+    /// Undo, Redo, Restore, Accept and Relink, which a proposal does not hold
+    /// (PP1; a save's rewrite of its references, SF8);
     /// every field required, as a missing one is refused, but those left out
     /// when not given ([`LEFT_OUT`]); and `created`.
     fn json_schema(generator: &mut schemars::SchemaGenerator) -> Schema {
@@ -416,7 +417,7 @@ impl JsonSchema for ProposedCommand {
                     variant
                         .pointer("/properties/command/const")
                         .and_then(Value::as_str),
-                    Some("restore" | "accept" | "undo" | "redo")
+                    Some("restore" | "accept" | "undo" | "redo" | "relink")
                 )
             });
             for variant in variants.iter_mut() {

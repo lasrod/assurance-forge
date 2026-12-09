@@ -134,25 +134,95 @@ pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path
 /// the order first written, each once: of every end, proxy and expression,
 /// as a save writes them (module files plan SF8), so that a save to another
 /// folder finds every one it must rewrite. An `href` of this document (an
-/// empty document part) is left out.
+/// empty document part) is left out. Only an `href` attribute of a tag is
+/// read: text that says `href="..."` is not one.
 pub fn href_documents(xmi: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    let mut rest = xmi;
-    while let Some(at) = rest.find(" href=\"") {
-        rest = &rest[at + 7..];
-        let Some(end) = rest.find('"') else {
-            break;
-        };
-        let value = unescape(&rest[..end]);
-        rest = &rest[end..];
+    href_counts(xmi).into_iter().map(|(part, _)| part).collect()
+}
+
+/// [`href_documents`], with how many `href`s name each.
+pub(crate) fn href_counts(xmi: &str) -> Vec<(String, usize)> {
+    let mut found: Vec<(String, usize)> = Vec::new();
+    for value in href_values(xmi) {
+        let value = unescape(value);
         // A type, `sacm:<Class>`, and one space, may come first.
         let uri = value.rsplit(' ').next().unwrap_or_default();
         let part = uri.split('#').next().unwrap_or_default();
-        if !part.is_empty() && !found.iter().any(|seen| seen == part) {
-            found.push(part.to_owned());
+        if part.is_empty() {
+            continue;
+        }
+        match found.iter_mut().find(|(seen, _)| seen == part) {
+            Some((_, count)) => *count += 1,
+            None => found.push((part.to_owned(), 1)),
         }
     }
     found
+}
+
+/// How many `href`s of the ends of `document`'s elements name the file
+/// `part`: the ones a save to another folder rewrites (SF8).
+pub(crate) fn end_count(document: &Document, part: &str) -> usize {
+    document
+        .elements()
+        .map(|element| {
+            ReferenceEnd::ALL
+                .iter()
+                .map(|end| {
+                    element
+                        .hrefs(*end)
+                        .iter()
+                        .filter(|href| href.document() == part)
+                        .count()
+                })
+                .sum::<usize>()
+        })
+        .sum()
+}
+
+/// The value, as written, of every `href` attribute of a tag of `xmi`. In
+/// XML text a `<` always begins markup, and in a tag a `"` always begins
+/// or ends an attribute value; a comment or a processing instruction is
+/// passed over whole.
+fn href_values(xmi: &str) -> Vec<&str> {
+    let mut values = Vec::new();
+    let bytes = xmi.as_bytes();
+    let mut at = 0;
+    while let Some(open) = xmi[at..].find('<') {
+        at += open + 1;
+        if xmi[at..].starts_with("!--") {
+            at = xmi[at..].find("-->").map_or(xmi.len(), |end| at + end + 3);
+            continue;
+        }
+        if xmi[at..].starts_with('?') || xmi[at..].starts_with('!') {
+            at = xmi[at..].find('>').map_or(xmi.len(), |end| at + end + 1);
+            continue;
+        }
+        // In the tag: names, `=`, and quoted values, to its `>`.
+        let mut name_start = at;
+        while at < bytes.len() && bytes[at] != b'>' {
+            match bytes[at] {
+                b'"' | b'\'' => {
+                    let quote = bytes[at];
+                    let start = at + 1;
+                    let end = xmi[start..]
+                        .find(char::from(quote))
+                        .map_or(xmi.len(), |end| start + end);
+                    let name = xmi[name_start..at].trim_end().trim_end_matches('=').trim();
+                    if name == "href" {
+                        values.push(&xmi[start..end]);
+                    }
+                    at = end + 1;
+                    name_start = at;
+                }
+                b' ' | b'\t' | b'\r' | b'\n' | b'/' => {
+                    at += 1;
+                    name_start = at;
+                }
+                _ => at += 1,
+            }
+        }
+    }
+    values
 }
 
 /// An XML attribute's value with its predefined entities read.
@@ -208,7 +278,14 @@ impl LinkedFiles {
                 .iter()
                 .find(|each| each.from == part)
                 .map_or(part, |each| each.to.clone());
-            renamed.insert(to, file);
+            // Two spellings of one file named anew alike: the one read is
+            // kept.
+            if !matches!(
+                (renamed.get(&to), &file),
+                (Some(Linked::Read(..)), Linked::Failed { .. })
+            ) {
+                renamed.insert(to, file);
+            }
         }
         self.files = renamed;
     }
@@ -366,7 +443,8 @@ mod tests {
     #[test]
     fn every_href_of_a_file_is_found_with_its_document_part() {
         let xmi = r##"<a><citedElement href="b%20c.sacm#x" /><participantPackage href="sacm:ArgumentPackageInterface ../d.sacm#api"/>
-            <argumentPackage href="e&amp;f.sacm#p"/><citedElement href="b%20c.sacm#y" /><x href="#xpointer(/)"/></a>"##;
+            <argumentPackage href="e&amp;f.sacm#p"/><citedElement href="b%20c.sacm#y" /><x href="#xpointer(/)"/>
+            <value content="see href=&quot;g.sacm#z&quot;">and href="h.sacm#t" in text</value><!-- href="i.sacm" --></a>"##;
         assert_eq!(href_documents(xmi), ["b%20c.sacm", "../d.sacm", "e&f.sacm"]);
     }
 

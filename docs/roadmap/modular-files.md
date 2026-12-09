@@ -128,12 +128,13 @@ cross-file references but opens no file.
       already writes it, relative to the open file (`AddReference::new_href`;
       `af_gsn::commands::add_away_linked`), one command undo takes back.
       Only a file the case already cites, and has read, is offered. The
-      desktop's Save As to another folder writes each relative `href` of the
-      file (every end, proxy and expression) rewritten to name the same
-      file from there, found by its path resolved, then makes the rewrite a
+      desktop's Save As to another folder writes each relative `href` of an
+      element's end rewritten to name the same file from there, found by its path resolved, then makes the rewrite a
       command of its own undo takes back, and its status lists them; one
       whose file is not there now (AF-SAVE-008) or is on another drive
-      (AF-SAVE-009) refuses the save, naming it, with nothing written, and a
+      (AF-SAVE-009), or is also named by a proxy or an expression, which no
+      edit rewrites (AF-SAVE-012), refuses the save, naming it, with nothing
+      written, and a
       file the case cites is never written over (AF-SAVE-010, SF5). While a
       proposal is open such a save waits (AF-SAVE-011). The browser
       rewrites nothing: before its first save of an opening it names the

@@ -336,7 +336,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-SAVE-009",
-        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive), or the reference is one no edit rewrites. Nothing was written.",
+        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive). Nothing was written.",
     ),
     (
         "AF-SAVE-010",
@@ -345,6 +345,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-SAVE-011",
         "The case was not saved to another folder: that save rewrites the case's references to other files, which waits until no proposal is open.",
+    ),
+    (
+        "AF-SAVE-012",
+        "The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written.",
     ),
     // GSN well-formedness (milestone 1).
     (

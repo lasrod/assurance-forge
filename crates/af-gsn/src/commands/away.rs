@@ -241,6 +241,89 @@ pub fn add_away_linked(
     cites: &str,
     as_context: bool,
 ) -> Result<Added, AddError> {
+    add_away_with(
+        document, view, linked, false, parent, kind, cites, as_context,
+    )
+}
+
+/// [`add_away`] made again from its record (a proposal rebased, a review
+/// report reopened), where `cites` may be a qualified `part#id` that
+/// [`add_away_linked`] took from a linked file read when it was first
+/// made: it is cited by that `href` again when the case already cites the
+/// file `part` names, without reading it again (SF4). Whether `id` may be
+/// cited there was checked against the file read then.
+///
+/// # Errors
+///
+/// As [`add_away`]; [`Refusal::AwayNotOfKind`] for a qualified id into a
+/// file the case does not cite.
+pub fn add_away_recorded(
+    document: &mut Document,
+    view: &View,
+    parent: &str,
+    kind: ElementKind,
+    cites: &str,
+    as_context: bool,
+) -> Result<Added, AddError> {
+    add_away_with(
+        document,
+        view,
+        &Linked::default(),
+        true,
+        parent,
+        kind,
+        cites,
+        as_context,
+    )
+}
+
+/// Whether the element of a linked file `cites`, qualified as `part#id`,
+/// may be cited by an away element of `kind`, from the files read
+/// `linked` (SF4): what [`add_away_linked`] checks, for a command an agent
+/// proposes, which is made again from its record. `None` for an id of
+/// this file, which the command's own rules check.
+pub fn linked_cite_refused(
+    document: &Document,
+    linked: &Linked<'_>,
+    kind: ElementKind,
+    cites: &str,
+) -> Option<Refusal> {
+    if document.get(cites).is_some() || !cites.contains('#') {
+        return None;
+    }
+    let Some((part, read, id)) = linked.qualified(cites) else {
+        return Some(Refusal::AwayNotOfKind);
+    };
+    linked_citable(read, part, id, kind).err()
+}
+
+/// The `href` a recorded qualified id `cites` names, when the case
+/// already cites the file its document part names (SF4).
+fn recorded_href(document: &Document, cites: &str) -> Option<Href> {
+    let (part, id) = cites.split_once('#')?;
+    if part.is_empty() || id.is_empty() {
+        return None;
+    }
+    let cited = document.elements().any(|element| {
+        element
+            .hrefs(ReferenceEnd::CitedElement)
+            .iter()
+            .any(|href| href.document() == part)
+    });
+    cited.then(|| Href::new(cites).ok()).flatten()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_away_with(
+    document: &mut Document,
+    view: &View,
+    linked: &Linked<'_>,
+    recorded: bool,
+    parent: &str,
+    kind: ElementKind,
+    cites: &str,
+    as_context: bool,
+) -> Result<Added, AddError> {
     if !AWAY_KINDS.contains(&kind) {
         return Err(AddError::Refused(Refusal::AwayNotOfKind));
     }
@@ -261,6 +344,10 @@ pub fn add_away_linked(
         )
     } else if let (None, Some((part, read, id))) = (document.get(cites), linked.qualified(cites)) {
         Cited::Href(linked_citable(read, part, id, kind).map_err(AddError::Refused)?)
+    } else if recorded && document.get(cites).is_none() && cites.contains('#') {
+        Cited::Href(
+            recorded_href(document, cites).ok_or(AddError::Refused(Refusal::AwayNotOfKind))?,
+        )
     } else {
         citable(document, view, &plan.package, cites, kind).map_err(AddError::Refused)?;
         Cited::Id(ElementId::from(cites))

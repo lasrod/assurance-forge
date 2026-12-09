@@ -34,4 +34,9 @@ describe('a module reference added (W68)', () => {
       { value: 'pkg_vehicle', label: 'Vehicle', unavailable: en('referenceHoldsParent') },
     ]);
   });
+  it("never lists a linked file's module, which a module reference cannot name (module files plan SF4)", () => {
+    const linked = choices(null, null);
+    linked.modules.push({ id: 'steering.sacm#pkg', identifier: 'Steering', elements: [], interface: true, referable: false, holdsModules: false, file: 'steering.sacm' });
+    expect(referenceModuleOptions(linked, en).map((option) => ('value' in option ? option.value : null))).toEqual(['pkg_braking', 'pkg_vehicle']);
+  });
 });

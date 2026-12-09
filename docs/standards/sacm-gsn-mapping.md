@@ -443,7 +443,7 @@ over one file only and over several files edited together.
   only an `href`'s document part changes, its type and fragment kept, in
   every end (`SetReferences` with the end's ids and hrefs); one a proxy or
   an expression holds, which no edit rewrites, refuses the save
-  (AF-SAVE-009) rather than being left to name another file.
+  (AF-SAVE-012) rather than being left to name another file.
 - **Review and recovery** (SF6) record each linked file's SHA-256; a proposal
   is current only while they match, as well as the open file's (RR4).
 

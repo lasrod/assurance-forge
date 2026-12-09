@@ -306,3 +306,44 @@ fn sf4_the_away_dialog_offers_a_linked_files_module_and_cites_it_by_href_as_one_
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
     assert_eq!(written(&mut core), saved);
 }
+
+/// SF8: a save to another folder is refused for a file that a proxy names
+/// too, which no edit rewrites (AF-SAVE-012), and goes ahead without one.
+#[test]
+fn sf8_a_file_a_proxy_names_is_not_named_anew() {
+    use af_api::contract::{Relinked, WriteResult};
+    let to = [Relinked {
+        from: "linked-steering.sacm.xmi".to_owned(),
+        to: "../src/linked-steering.sacm.xmi".to_owned(),
+    }];
+    let mut core = opened("linked-case.sacm.xmi");
+    assert_eq!(core.relink_blocked(&to), None);
+    assert!(matches!(
+        core.write_relinked(&to),
+        WriteResult::Written { .. }
+    ));
+
+    let text = String::from_utf8(sample("linked-case.sacm.xmi")).unwrap_or_default();
+    let at = text.find("<argumentPackage ").expect("setup: a package");
+    let close = at + text[at..].find('>').expect("setup") + 1;
+    let proxied = format!(
+        "{}<argumentElement href=\"linked-steering.sacm.xmi#SG2\" />{}",
+        &text[..close],
+        &text[close..]
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(proxied.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    assert_eq!(
+        core.relink_blocked(&to).as_deref(),
+        Some("linked-steering.sacm.xmi")
+    );
+    assert_eq!(
+        core.write_relinked(&to),
+        WriteResult::Refused {
+            code: "AF-SAVE-012".to_owned()
+        }
+    );
+}

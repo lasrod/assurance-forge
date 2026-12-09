@@ -2352,8 +2352,9 @@ pub enum SaveResult {
     /// saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
     /// the case cites by a relative `href` is not there to be named from the
     /// new folder (`AF-SAVE-008`), cannot be named from it (`AF-SAVE-009`),
-    /// is the file chosen (`AF-SAVE-010`), or a proposal is open
-    /// (`AF-SAVE-011`).
+    /// is the file chosen (`AF-SAVE-010`), a proposal is open
+    /// (`AF-SAVE-011`), or a proxy or an expression, which no edit
+    /// rewrites, names it too (`AF-SAVE-012`).
     Refused {
         code: String,
         /// The `href`'s document part the refusal is about, for those of a

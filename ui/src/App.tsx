@@ -524,7 +524,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       }
       return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
     case 'saveRefused': {
-      const known = /^AF-SAVE-(00[1-9]|01[01])$/.test(state.code);
+      const known = /^AF-SAVE-(00[1-9]|01[0-2])$/.test(state.code);
       return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey, { document: state.document ?? '' }) : state.code }), tone: 'error' };
     }
     case 'reviewSaved':

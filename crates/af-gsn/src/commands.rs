@@ -119,8 +119,8 @@ pub use acp::{
     link_acp,
 };
 pub use away::{
-    AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, away_choices,
-    away_choices_linked,
+    AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, add_away_recorded,
+    away_choices, away_choices_linked, linked_cite_refused,
 };
 pub use challenge::{
     CHALLENGERS, Challenged, LineTarget, challenge, challenge_choices, move_challenge,

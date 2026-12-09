@@ -1023,6 +1023,22 @@ impl Core {
             }
             let review_refusal =
                 |refusal: af_review::Refusal| Refusal::new(refusal.code, refusal.arguments);
+            // SF4: an element of a linked file is cited only as the away
+            // dialog cites one, checked against the file read; made again
+            // from its record, it is not read again.
+            let linked = open.linked.linked();
+            for (index, step) in steps.iter().enumerate() {
+                if let af_session::Command::AddAway { kind, cites, .. } = &step.command
+                    && let Some(refusal) =
+                        af_gsn::commands::linked_cite_refused(case, &linked, *kind, cites)
+                {
+                    return Err(Refusal::new(
+                        af_review::COMMAND_REFUSED,
+                        vec![(index + 1).to_string(), refusal.code().to_owned()],
+                    ));
+                }
+            }
+            drop(linked);
             let (made, base, created) = match then {
                 Some(then) => {
                     let since = open

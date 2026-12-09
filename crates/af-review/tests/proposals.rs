@@ -761,3 +761,44 @@ fn au8_a_proposal_carries_why_its_maker_gave() {
     assert_eq!(code(review.set_why(&mine, Some("Late."))), PROPOSAL_DECIDED);
     assert_eq!(code(review.set_why("P99", None)), PROPOSAL_UNKNOWN);
 }
+
+/// SF4: a proposal that cites an element of a linked file, `file#id`, is
+/// made again from its record (rebased, or read from a report) without the
+/// file read: by that `href` again, into a file the case cites; one into a
+/// file it does not cite is refused.
+#[test]
+fn sf4_a_recorded_citation_of_a_linked_file_is_made_again_by_href() {
+    let path = format!(
+        "{}/../../testdata/sacm/linked-case.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let case = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document();
+    let step = |cites: &str| af_session::Step {
+        command: af_session::Command::AddAway {
+            parent: "G1".to_owned(),
+            kind: af_gsn::ElementKind::Goal,
+            cites: cites.to_owned(),
+            as_context: false,
+        },
+        created: Vec::new(),
+    };
+    let (made, _) = Review::made(&case, &[step("linked-steering.sacm.xmi#SG2")], "en")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let written = xmi::write(made.document(), &xmi::WriteOptions::default())
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(
+        written.contains("href=\"linked-steering.sacm.xmi#SG2\""),
+        "cited by href again"
+    );
+    let refusal = Review::made(&case, &[step("elsewhere.sacm.xmi#SG2")], "en").err();
+    assert_eq!(
+        refusal.map(|refusal| (refusal.code, refusal.arguments)),
+        Some((
+            af_review::COMMAND_REFUSED,
+            vec!["1".to_owned(), "AF-EDIT-065".to_owned()]
+        ))
+    );
+}

@@ -864,6 +864,12 @@ impl Desktop {
                 };
             }
         };
+        if let Some(document) = self.core.relink_blocked(&relinked) {
+            return SaveResult::Refused {
+                code: af_api::SAVE_LINKED_NOT_REWRITTEN.to_owned(),
+                document: Some(document),
+            };
+        }
         if !relinked.is_empty() {
             (revision, xmi) = match self.core.write_relinked(&relinked) {
                 WriteResult::Written { revision, xmi } => (revision, xmi),
@@ -947,12 +953,14 @@ impl Desktop {
         };
         let moved = !same_file(old, new);
         let parts = af_api::href_documents(xmi);
-        // SF5: the file chosen is never one the case cites.
+        // SF5: the file chosen is never one the case cites, unless it is
+        // the case's own file, which a reference may name (#970).
         if chosen {
             let target = resolved(path);
+            let own = self.file.as_ref().and_then(|file| resolved(&file.path));
             for part in &parts {
                 let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
-                if target.is_some() && cited == target {
+                if target.is_some() && cited == target && cited != own {
                     return Err((af_api::SAVE_OVER_LINKED, part.clone()));
                 }
             }
@@ -1091,7 +1099,6 @@ impl Desktop {
     }
 }
 
-/// Whether `a` and `b` name one file, whichever spelling of its path.
 /// `path` with its links and `..` resolved, or, for a file not there yet,
 /// its folder resolved and its name after it: where a write to `path` would
 /// land. `None` when neither is there.
@@ -1127,6 +1134,7 @@ fn relative_from(folder: &Path, file: &Path) -> Option<Vec<String>> {
     Some(segments)
 }
 
+/// Whether `a` and `b` name one file, whichever spelling of its path.
 fn same_file(a: &Path, b: &Path) -> bool {
     a == b
         || matches!(
