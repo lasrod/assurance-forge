@@ -10,6 +10,10 @@ describe('review refusals (FI3)', () => {
     expect(reviewRefusal('AF-REVIEW-005', ['EV.4', 'claim_review'], en)).toBe('EV.4 is not a guideline of this node’s profile.');
     expect(reviewRefusal('AF-REVIEW-006', ['structure', 'wording'], en)).toBe('A finding cites the guidelines of one check.');
     expect(reviewRefusal('AF-REVIEW-008', [], en)).toBe('Say what is wrong.');
+    // Built on one rejected, removed or stale (AU4, #976): not 'Nothing is open to review'.
+    expect(reviewRefusal('AF-REVIEW-033', ['P3', 'P2'], en)).toBe('P3 is built on P2, which is rejected, removed or stale.');
+    // Given without its ids, it leaves no blanks.
+    expect(reviewRefusal('AF-REVIEW-033', [], en)).toBe('The proposal is built on one that is rejected, removed or stale.');
     // An ACP's description has no profile (#847), in both languages.
     expect(reviewRefusal('AF-REVIEW-040', ['ACP1', 'I1'], en)).toBe('SCCG has no review profile for an ACP description.');
     expect(reviewRefusal('AF-REVIEW-040', ['ACP1', 'I1'], (key, values) => translate('ja', key, values))).toBe(

@@ -117,7 +117,7 @@ import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
-import { proposalWords, touching, type TermName } from './proposalWords';
+import { afterGoneWords, proposalWords, touching, type TermName } from './proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './GuidelinesPanel';
 import { GlossaryPanel, type GlossaryActions, type GlossaryMode, type GlossaryReveal } from './GlossaryPanel';
@@ -1484,6 +1484,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (result.result === 'done') {
         doc.say({ kind: 'proposalRemade', id });
         return null;
+      }
+      // Built on one rejected, removed or stale (AU4): that one, as it is.
+      if (result.code === 'AF-REVIEW-033' && result.arguments.length >= 2) {
+        return afterGoneWords(result.arguments[0], result.arguments[1], review?.proposals ?? [], t);
       }
       // The change that no longer applies, by its place, in words (PP7).
       const place = Number(result.arguments[1]);

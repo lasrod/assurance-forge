@@ -75,6 +75,8 @@ export function reviewRefusal(code: string, args: readonly string[], t: T): stri
       return t('reviewRefusedMark');
     case 'AF-REVIEW-027':
       return t('reviewRefusedPassUnknown');
+    case 'AF-REVIEW-033':
+      return args.length >= 2 ? t('reviewRefusedAfter', { id: args[0], after: args[1] }) : t('reviewRefusedAfterUnnamed');
     case 'AF-REVIEW-035':
     case 'AF-REVIEW-036':
       return t('reviewRefusedRequest', { id: args[0] ?? '' });

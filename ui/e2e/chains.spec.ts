@@ -104,6 +104,24 @@ test('rejected alone, those built on it are stale and say why', async ({ page })
   await expect(page.getByTestId('review-proposal-held')).toHaveText('It is built on P1, which is rejected, removed or stale.');
 });
 
+// #976: Check against the case now said "Nothing is open to review, or the
+// guideline catalogue could not be read." It names the one it is built on.
+test('checked against the case now, one built on a rejected one says it is built on it', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'P1');
+  await page.getByTestId('review-proposal-reject').click();
+  await page.getByRole('dialog').getByTestId('proposal-reject-confirm').click();
+  const said = page.getByTestId('review-detail').getByRole('alert');
+  await choose(page, 'P2');
+  await page.getByTestId('review-proposal-remake').click();
+  await expect(said).toHaveText('P2 is built on P1, which is rejected.');
+  // P3 is built on P2, stale only as P1 is rejected: P1 is named, as checking
+  // P2 would be refused too.
+  await choose(page, 'P3');
+  await page.getByTestId('review-proposal-remake').click();
+  await expect(said).toHaveText('P3 is built on P2, which is stale: it rests on P1, which is rejected.');
+});
+
 /**
  * The chain, with an agent's finding F1 on G3 that P2 answers: P2 is then
  * nested under F1, the row #785 squeezed, its tags saying what it waits
