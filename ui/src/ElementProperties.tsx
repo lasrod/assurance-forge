@@ -764,7 +764,8 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                 {t('askReview')}
               </Button>
             )}
-            {guidelines.onAskChallenge && (
+            {/* Only a node whose profile has SU.1 is challenged (CR6). */}
+            {guidelines.onAskChallenge && profile?.guidelineIds.includes('SU.1') && (
               <Button data-testid="element-challenge-ask" onClick={guidelines.onAskChallenge}>
                 {t('askChallenge')}
               </Button>

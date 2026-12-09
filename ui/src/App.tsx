@@ -217,6 +217,8 @@ const ACP_NODE = 'acpNode';
 /** Ask an agent to review… (DL16). */
 const ASK_REVIEW = 'askReview';
 const ASK_CHALLENGE = 'askChallenge';
+/** The kinds of node a challenge request is offered on: those whose profile has SU.1 (CR6). */
+const CHALLENGED_KINDS: ReadonlySet<string> = new Set(['goal', 'strategy', 'solution', 'assumption']);
 /** Use pattern… on a Goal, or on the empty canvas (W80). */
 const USE_PATTERN = 'use-pattern';
 const INSTANTIATE = 'instantiate';
@@ -646,6 +648,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'agentsTurnedOn':
       return { text: t('agentsTurnedOn') };
+    case 'agentChallengesNotSet':
+      return { text: t('agentsChallengesNotSet'), tone: 'error' };
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
     case 'reviewCancelled':
@@ -865,7 +869,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           setAgentChallengesShown(setting);
           saveAgentChallenges(setting);
         },
-        () => undefined,
+        // Not taken: the choice stays as it was, and the status says so.
+        () => doc.say({ kind: 'agentChallengesNotSet' }),
       );
   };
   // The review request's Turn on agents (R10 of the UI text plan): as the
@@ -1276,8 +1281,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
     recordChallenge: async (id, note) => {
       if (!diagram) return t('reviewRefusedUnavailable');
-      const refused = await doc.recordChallenge(id, named, note.trim() === '' ? null : note, diagram.revision, followEdit);
-      return refused ? reviewRefusal(refused.code, refused.arguments, t) : null;
+      const node = review?.findings.find((each) => each.id === id)?.node.id ?? null;
+      const refused = await doc.recordChallenge(id, node, named, note.trim() === '' ? null : note, diagram.revision, followEdit);
+      if (!refused) return null;
+      // AF-REVIEW-047 and 051 name a node by its id second: said by its name.
+      const said = refused.code === 'AF-REVIEW-047' || refused.code === 'AF-REVIEW-051' ? refused.arguments.map((each, index) => (index === 1 ? nodeName(each) : each)) : refused.arguments;
+      return reviewRefusal(refused.code, said, t);
     },
     reopen: (id) => answered((on) => on.reopenFinding(id)),
     // Said once done (RV5 of the UI text plan).
@@ -1497,7 +1506,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const answeredOpen = (id: string): string | null => {
     const answers = review?.proposals.find((each) => each.id === id)?.answers ?? (proposing?.id === id ? proposing.answers : null);
     const finding = answers ? review?.findings.find((each) => each.id === answers) : undefined;
-    return finding && finding.status.status === 'open' ? finding.id : null;
+    // A challenge open again, its counter goal gone, waits as an open one does (CR7).
+    return finding && findingOpen(finding) ? finding.id : null;
   };
   reviewActions.propose = proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null);
   // A term or category named in a change, from the glossary shown (PP10);
@@ -4559,8 +4569,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
             )}
-            {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3). */}
-            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
+            {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
+                node whose profile has SU.1: a claim, strategy, evidence or assumption
+                of this case (CR6). */}
+            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode && CHALLENGED_KINDS.has(menuNode.kind) && !menuNode.away && (
               <MenuItem id={ASK_CHALLENGE}>{t('askChallenge')}</MenuItem>
             )}
             {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (

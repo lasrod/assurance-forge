@@ -29,14 +29,14 @@ interface Reply {
 const call = (page: Page, tool: string, args: Record<string, unknown> = {}) =>
   page.evaluate(([tool, args]) => window.__assuranceForgeAgents!.call('Claude Code', 's1', tool, args) as Promise<Reply>, [tool, args] as const);
 
-async function opened(page: Page, language: 'en' | 'ja' = 'en', theme: 'light' | 'dark' = 'light') {
+async function opened(page: Page, language: 'en' | 'ja' = 'en', theme: 'light' | 'dark' = 'light', sample = SAMPLE) {
   await page.addInitScript(() => {
     localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] }));
     localStorage.setItem('assurance-forge.reviewer.v1', 'Ada');
     localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 34 } }));
   });
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await page.goto(`/?sample=${SAMPLE}&lang=${language}&theme=${theme}&agents=fake`);
+  await page.goto(`/?sample=${sample}&lang=${language}&theme=${theme}&agents=fake`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.setting().on)).toBe(true);
@@ -47,16 +47,18 @@ async function select(page: Page, name: RegExp, id: string) {
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
 }
 
-async function rightClickNode(page: Page, id: string) {
+async function clickNode(page: Page, id: string, button: 'left' | 'right') {
   const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
   const box = (await canvas(page).boundingBox())!;
   const view = (await hook(page)).viewport!;
   await page.mouse.click(
     box.x + (node.bounds.x + node.bounds.width / 2) * view.scale + view.offsetX,
     box.y + (node.bounds.y + node.bounds.height / 2) * view.scale + view.offsetY,
-    { button: 'right' },
+    { button },
   );
 }
+
+const rightClickNode = (page: Page, id: string) => clickNode(page, id, 'right');
 
 async function reviewTab(page: Page) {
   const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
@@ -101,8 +103,16 @@ const filed = (reply: Reply) => {
 async function fileChallenge(page: Page, doubt: RegExp, problem: string) {
   await page.getByTestId('element-review').getByTestId('element-review-file').click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByTestId('finding-doubt').getByRole('button').first().click();
-  await page.getByRole('listbox').getByRole('option', { name: doubt }).click();
+  const choose = async (name: RegExp) => {
+    await dialog.getByTestId('finding-doubt').getByRole('button').first().click();
+    await page.getByRole('listbox').getByRole('option', { name }).click();
+  };
+  // Backed out of, a kind of doubt takes back the SU.1 it cited.
+  await choose(/^Rebutting/);
+  await expect(dialog.getByRole('checkbox', { name: /^SU\.1 / })).toBeChecked();
+  await choose(/^None$/);
+  await expect(dialog.getByRole('checkbox', { name: /^SU\.1 / })).not.toBeChecked();
+  await choose(doubt);
   // A kind of doubt cites SU.1 where nothing else is chosen.
   await expect(dialog.getByRole('checkbox', { name: /^SU\.1 / })).toBeChecked();
   await page.getByTestId('finding-problem').fill(problem);
@@ -169,6 +179,22 @@ test('a challenge request: asked as a review is, its strip counting what was cha
   await expect(strip(page)).toHaveAttribute('data-kind', 'review');
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
   await expect(strip(page).getByTestId('review-request-open')).toHaveCount(0);
+});
+
+test('a challenge is offered only on a node whose profile has SU.1: not on a Context', async ({ page }) => {
+  await opened(page, 'en', 'light', 'sacm_example_core_argument.sacm.xmi');
+  await clickNode(page, 'ctx_1', 'left');
+  await expect.poll(async () => (await hook(page)).selected).toBe('ctx_1');
+  await expect(page.getByTestId('element-review-ask')).toBeVisible();
+  await expect(page.getByTestId('element-challenge-ask')).toHaveCount(0);
+  await rightClickNode(page, 'ctx_1');
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' })).toBeVisible();
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // A claim is.
+  await clickNode(page, 'cl_top', 'left');
+  await expect.poll(async () => (await hook(page)).selected).toBe('cl_top');
+  await expect(page.getByTestId('element-challenge-ask')).toBeVisible();
 });
 
 test('the Challenges filter, the three endings, a counter goal that Undo takes back, and a person’s kind of doubt', async ({ page }) => {

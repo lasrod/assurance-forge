@@ -588,3 +588,46 @@ fn cr7_a_recorded_challenge_is_open_again_while_its_counter_goal_is_gone() {
     assert!(!plain.recorded_gone(&undone));
     assert!(plain.is_open_in(&undone));
 }
+
+#[test]
+fn cr7_a_proposal_that_answers_a_challenge_open_again_resolves_it_as_fixed() {
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let before = view(session.document(), "en");
+    ok(review.file(
+        case(session.document(), &before),
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        None,
+        1.0,
+    ));
+    let (added, _) = session
+        .challenge_stated(&before, Challenged::Node("G1"), "The brake may fade.", "en")
+        .unwrap_or_else(|error| panic!("{error}"));
+    ok(review.recorded(&before, "F1", &added.element, None, None, 2.0));
+    // Undone: the counter goal is gone and the challenge open again.
+    assert!(session.undo().is_some());
+    let id = ok(review.start(session.document(), Some("F1"), None, 3.0))
+        .id
+        .clone();
+    let mut copy = Session::unbounded(session.document().clone(), session.revision());
+    let now = view(copy.document(), "en");
+    if let Err(error) = copy.set_text(
+        &now,
+        "G1",
+        af_gsn::commands::TextField::Statement,
+        "The brake is safe when hot.",
+        "en",
+    ) {
+        panic!("{error}");
+    }
+    ok(review.record(copy.steps()));
+    ok(review.close(session.document(), copy.document(), 3.0));
+    ok(review.accept(&id, &mut session, "en", Some("Accepted."), None, 4.0));
+    match review.finding("F1").map(|finding| &finding.status) {
+        Some(Status::Resolved { outcome, at, .. }) => {
+            assert_eq!((outcome.clone(), *at), (Some(Outcome::Fixed), 4.0));
+        }
+        other => panic!("{other:?}"),
+    }
+}

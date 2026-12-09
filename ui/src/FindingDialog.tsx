@@ -163,6 +163,8 @@ export function FindingDialog({
   // Started from the filing: the caller gives each filing a key of its own,
   // so a new one is a new form.
   const [chosen, setChosen] = useState<string[]>(filing?.guidelines ?? []);
+  // SU.1 chosen by giving a kind of doubt, not by the user, since.
+  const [cited, setCited] = useState(false);
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState(filing?.problem ?? '');
   const [repair, setRepair] = useState(filing?.repair ?? '');
@@ -202,6 +204,7 @@ export function FindingDialog({
   };
   const toggle = (id: string, on: boolean) => {
     setRefusal(null);
+    setCited(false);
     setChosen((before) => (on ? [...before.filter((each) => each !== id), id] : before.filter((each) => each !== id)));
   };
   // The published repair statements of what is chosen, each once.
@@ -317,8 +320,15 @@ export function FindingDialog({
                 const next = value === 'none' ? null : value;
                 setDoubt(next);
                 setRefusal(null);
-                // A challenge cites SU.1 where nothing else is chosen yet and the profile has it.
-                if (next && chosen.length === 0 && profile.guidelineIds.includes(CHALLENGE_GUIDELINE)) setChosen([CHALLENGE_GUIDELINE]);
+                // A challenge cites SU.1 where nothing else is chosen yet and the profile has it;
+                // backed out of, untouched since, it is taken back.
+                if (next && chosen.length === 0 && profile.guidelineIds.includes(CHALLENGE_GUIDELINE)) {
+                  setChosen([CHALLENGE_GUIDELINE]);
+                  setCited(true);
+                } else if (!next && cited) {
+                  setChosen([]);
+                  setCited(false);
+                }
               }}
               className="af-finding-doubt-select"
             />

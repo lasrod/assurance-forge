@@ -1315,6 +1315,9 @@ impl Review {
         .map_err(|replayed| not_made(id, &replayed))?;
         let answers = proposal.answers.clone();
         let before = case.document().clone();
+        let waits = answers
+            .as_deref()
+            .is_some_and(|answers| self.answered_waits(answers, &before, language));
         let record = case
             .accept(made.document().clone(), id)
             .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![id.to_owned()]))?;
@@ -1327,11 +1330,9 @@ impl Review {
         self.revision += 1;
         if let (Some(note), Some(answers)) = (resolve, answers) {
             // A finding removed since is not there to resolve, and one
-            // resolved already keeps who resolved it and why.
-            if self
-                .finding(&answers)
-                .is_some_and(|finding| finding.status == crate::Status::Open)
-            {
+            // resolved already keeps who resolved it and why; a challenge
+            // open again, its counter goal gone, waits as an open one does.
+            if waits {
                 self.resolve_answered(&answers, by, Some(note), at)?;
             }
         }
@@ -1376,6 +1377,14 @@ impl Review {
             return Err(Refusal::new(PROPOSAL_UNKNOWN, vec![last.clone()]));
         };
         let before = case.document().clone();
+        let waiting: Vec<bool> = ids
+            .iter()
+            .map(|id| {
+                self.proposal(id)
+                    .and_then(|p| p.answers.as_deref())
+                    .is_some_and(|answers| self.answered_waits(answers, &before, language))
+            })
+            .collect();
         let record = case
             .accept(made.clone(), first)
             .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![first.clone()]))?;
@@ -1394,17 +1403,35 @@ impl Review {
             self.handed_over(id, &before, leaves);
         }
         self.revision += 1;
-        for (id, note) in ids.iter().zip(resolve) {
+        let mut resolved: Vec<String> = Vec::new();
+        for ((id, note), waits) in ids.iter().zip(resolve).zip(waiting) {
             let answers = self.proposal(id).and_then(|p| p.answers.clone());
+            // Two of the chain answering one finding: the first resolves it.
             if let (Some(note), Some(answers)) = (note, answers)
-                && self
-                    .finding(&answers)
-                    .is_some_and(|finding| finding.status == crate::Status::Open)
+                && waits
+                && !resolved.contains(&answers)
             {
                 self.resolve_answered(&answers, by, Some(note), at)?;
+                resolved.push(answers);
             }
         }
         Ok(record)
+    }
+
+    /// Whether the finding `id` waits on the case `document`, so that
+    /// accepting a proposal that answers it may resolve it: open, or a
+    /// challenge recorded whose counter goal is gone from it, open again
+    /// (CR7). The case's view is made only for such a challenge.
+    fn answered_waits(&self, id: &str, document: &Document, language: &str) -> bool {
+        self.finding(id)
+            .is_some_and(|finding| match &finding.status {
+                crate::Status::Open => true,
+                crate::Status::Resolved {
+                    outcome: Some(crate::Outcome::Recorded { .. }),
+                    ..
+                } => finding.recorded_gone(&af_gsn::view::view(document, language)),
+                _ => false,
+            })
     }
 
     /// The undecided proposals built on `id`, which was accepted on the

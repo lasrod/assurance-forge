@@ -273,6 +273,7 @@ type Said =
   | { kind: 'requestCopied'; copied: boolean }
   /** Agents (MCP) turned on from the review request (R10). */
   | { kind: 'agentsTurnedOn' }
+  | { kind: 'agentChallengesNotSet' }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
   /** The review request cancelled in the Review tab (DL16, RP4), with the findings filed for it, kept (RP9). */
@@ -1345,12 +1346,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
   /**
    * Records the challenge `id` in the case (CR7 of the challenge round): a
-   * counter goal on its node, one undo step, from the case of `revision`,
+   * counter goal on its node `at`, one undo step, from the case of `revision`,
    * by `by` with an optional note. Shown as an edit is, the status naming
    * the counter goal. Answers the refusal, its code and arguments, or null.
    */
   const recordChallenge = useCallback(
-    async (id: string, by: string | null, note: string | null, revision: number, onShown: EditShown): Promise<{ code: string; arguments: string[] } | null> => {
+    async (id: string, at: string | null, by: string | null, note: string | null, revision: number, onShown: EditShown): Promise<{ code: string; arguments: string[] } | null> => {
       let refused: { code: string; arguments: string[] } | null = null;
       const outcome = await edit(
         async (on) => {
@@ -1362,8 +1363,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           }
           return { result: 'applied', revision: result.revision, element: result.counterGoal, created: result.created, changed: result.changed, deleted: result.deleted };
         },
+        // The view keeps the challenged node in place, as Add Counter Goal does.
         'challenge',
-        null,
+        at,
         null,
         onShown,
         { kind: 'challengeRecorded', finding: id, identifier: '' },
