@@ -2393,7 +2393,12 @@ doubt?: Doubt,
  * longer in the case shown: it is shown open again (CR7), worked out
  * at each revision. Absent otherwise.
  */
-recordedGone?: boolean, };
+recordedGone?: boolean, 
+/**
+ * What it said before each amendment by the agent that filed it
+ * (#997), oldest first; empty for none.
+ */
+amended: Array<Amendment>, };
 
 export type FiledAgainst = { 
 /**
@@ -2407,7 +2412,7 @@ statement: Array<FiledText>, };
 
 export type FiledText = { lang: string | null, text: string, };
 
-export type FindingStatus = { "status": "open" } | { "status": "resolved", at: number, by: string | null, note: string | null, 
+export type FindingStatus = { "status": "open" } | { "status": "withdrawn", at: number, } | { "status": "resolved", at: number, by: string | null, note: string | null, 
 /**
  * How a challenge ended (CR7); absent for a finding with no doubt.
  */
@@ -2431,6 +2436,16 @@ by: string | null,
  * The MCP client that said it (MF8).
  */
 client: string | null, };
+
+export type Amendment = { 
+/**
+ * Milliseconds since 1970, by the shell's clock.
+ */
+at: number, 
+/**
+ * The MCP client that amended it (MF8).
+ */
+client: string | null, guidelines: Array<string>, problem: string, repair: string | null, };
 
 export type FindingState = { "state": "current" } | { "state": "stale", changes: Array<FindingChange>, } | { "state": "orphaned" };
 
@@ -2834,7 +2849,8 @@ export type AgentFiled = {
  */
 client: string, 
 /**
- * `finding`, `citation` (MF18), `mark` or `proposal`.
+ * `finding`, `citation` (MF18), `mark`, `proposal`, or `amended` or
+ * `withdrawn` for a finding its agent amended or withdrew (#997).
  */
 kind: string, 
 /**
@@ -2842,7 +2858,8 @@ kind: string,
  */
 id: string | null, 
 /**
- * The node it is on, by its SACM id; null for a proposal.
+ * The node it is on, by its SACM id; null for a proposal, and for a
+ * finding amended or withdrawn.
  */
 node: string | null, };
 

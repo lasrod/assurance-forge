@@ -123,6 +123,12 @@ pub mod codes {
     /// (module files plan SF6). That file is read-only here, and not
     /// reviewed in this case: read the away element that cites it.
     pub const LINKED_ELEMENT: &str = "AF-MCP-027";
+    /// `amend_finding`, `withdraw_finding`: the finding, whose id is the
+    /// argument, is not one this session filed in the review it is doing
+    /// (MF17; #997): another client's or session's, an earlier review's, or
+    /// one a person edited, confirmed or removed since. Only a slip in what
+    /// this session filed is corrected by it.
+    pub const NOT_THIS_REVIEW: &str = "AF-MCP-028";
 }
 
 /// At most this many rows in one page (MF6).
@@ -399,6 +405,34 @@ pub struct FileFinding {
     pub reviewer: Option<String>,
 }
 
+/// `amend_finding`: a finding this session filed in the review it is doing
+/// corrected (#997). Each part given replaces what the finding says; a part
+/// absent is kept. What it said before is kept, and shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AmendFinding {
+    /// The finding's id, as `file_finding` gave it.
+    pub finding: String,
+    /// What is wrong, in place of what it said.
+    pub problem: Option<String>,
+    /// The repair, in place of what it said; blank to take it away.
+    pub repair: Option<String>,
+    /// The ids of the guidelines it cites, in place of those it cites: each
+    /// in one pass of the node's profile, checked against the node as it
+    /// is now.
+    pub guidelines: Option<Vec<String>>,
+}
+
+/// `withdraw_finding`: a finding this session filed in the review it is
+/// doing, filed by mistake (#997). It is kept, shown to the user as
+/// withdrawn by its reviewer, and never counted open.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WithdrawFinding {
+    /// The finding's id, as `file_finding` gave it.
+    pub finding: String,
+}
+
 /// `mark_nothing_found`: a pass of the packet's node found nothing (PK7).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -609,6 +643,8 @@ pub enum Request {
     FileFinding(FileFinding),
     MarkNothingFound(MarkRequest),
     CiteFinding(CiteRequest),
+    AmendFinding(AmendFinding),
+    WithdrawFinding(WithdrawFinding),
     Propose(ProposeRequest),
     /// `patterns`: the patterns used in the case and the library the page
     /// told (TP15, #900); af-mcp adds the files in its folders.
@@ -1042,7 +1078,8 @@ pub struct Finding {
     pub pass: Option<String>,
     pub problem: String,
     pub repair: Option<String>,
-    /// `open` or `resolved`.
+    /// `open`, `resolved`, or `withdrawn` by the reviewer that filed it
+    /// (#997).
     pub status: String,
     /// `current`, `stale` or `orphaned` (FI4).
     pub state: String,
@@ -1444,14 +1481,30 @@ pub struct Packet {
     pub guideline_fields: Vec<String>,
 }
 
-/// `file_finding`, `mark_nothing_found` and `cite_finding`.
+/// `file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding`
+/// and `withdraw_finding`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Filed {
     pub of: Of,
-    /// The finding's id, filed or cited; absent for a mark.
+    /// The finding's id, filed, cited, amended or withdrawn; absent for a
+    /// mark.
     pub finding: Option<String>,
     /// The marks this took away (PK7), as `node/pass`.
     pub unmarked: Vec<String>,
+    /// What is filed or amended as asked and may be a slip (#997): for
+    /// `AF-REVIEW-058`, a node identifier the text names that no node of
+    /// the case has. Absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Warning>,
+}
+
+/// Something done as asked that may be a slip: its code and arguments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Warning {
+    /// Its code, as `AF-REVIEW-058`, with its meaning beside it.
+    pub code: String,
+    /// What it names, as its meaning says.
+    pub arguments: Vec<String>,
 }
 
 /// `propose`: the proposal filed, or, for a preview, none; and what it
@@ -1936,6 +1989,20 @@ pub const TOOLS: &[Tool] = &[
         "Says that an open prior finding of the packet's node, in this pass, still applies: call it instead of filing the same problem again. The user sees it on the finding; neither the finding's text nor the case is changed. A problem the finding does not state is filed; one of a resolved finding, back again, is filed anew."
     ),
     tool!(
+        "amend_finding",
+        false,
+        AmendFinding,
+        Filed,
+        "Corrects a slip in a finding this session filed in the review under way (a wrong path, count or identifier): its problem, repair or guidelines, each given in place of what it said. The user sees it marked amended, with what it said before. Refused once the user has acted on it (resolved, edited, or answered by a proposal they accepted), and for a finding of another session or an earlier review. A warning names a node identifier the text gives that no node of the case has."
+    ),
+    tool!(
+        "withdraw_finding",
+        false,
+        WithdrawFinding,
+        Filed,
+        "Withdraws a finding this session filed in the review under way, filed by mistake: it is kept, shown to the user as withdrawn by its reviewer, and no longer open. Refused once the user has acted on it, and for a finding of another session or an earlier review. To correct what it says, amend_finding it instead."
+    ),
+    tool!(
         "save_review",
         false,
         Nothing,
@@ -2129,6 +2196,8 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "file_finding" => Call::Ask(Request::FileFinding(read(given)?)),
         "mark_nothing_found" => Call::Ask(Request::MarkNothingFound(read(given)?)),
         "cite_finding" => Call::Ask(Request::CiteFinding(read(given)?)),
+        "amend_finding" => Call::Ask(Request::AmendFinding(read(given)?)),
+        "withdraw_finding" => Call::Ask(Request::WithdrawFinding(read(given)?)),
         "patterns" => read::<Nothing>(given).map(|_| Call::Ask(Request::Patterns))?,
         "pattern" => Call::Ask(Request::Pattern(read(given)?)),
         _ => return Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()])),

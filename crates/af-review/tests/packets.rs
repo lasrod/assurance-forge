@@ -660,6 +660,51 @@ fn v29_the_history_leaves_out_the_findings_of_the_review_it_is_read_for() {
     assert_eq!(state(&read, "CHANGE_HISTORY"), Availability::Empty);
 }
 
+/// A finding its reviewer withdrew was filed by mistake: no later review
+/// reads it as the node's history (#997).
+#[test]
+fn a_withdrawn_finding_is_no_part_of_the_history() {
+    let held = Held::sample();
+    let profile = catalogue()
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .unwrap_or_else(|| panic!("claim_review"));
+    let mut review = Review::new();
+    let mut file = |problem: &str| {
+        review
+            .file(
+                held.case(),
+                "G2",
+                Content {
+                    guidelines: vec![profile.review_passes[0].guideline_ids[0].clone()],
+                    problem: problem.to_owned(),
+                    repair: None,
+                    doubt: None,
+                },
+                None,
+                1.0,
+            )
+            .map(|finding| finding.id.clone())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    let kept = file("Raised last week.");
+    let mistaken = file("Filed by mistake.");
+    review
+        .withdraw_by(&mistaken, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let read = held
+        .packet(&review, "G2", None)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let ids: Vec<&str> = field(&read, "CHANGE_HISTORY", "prior_findings")
+        .as_array()
+        .unwrap_or_else(|| panic!("a list"))
+        .iter()
+        .filter_map(|finding| finding["finding_id"].as_str())
+        .collect();
+    assert_eq!(ids, [kept.as_str()]);
+}
+
 #[test]
 fn pk2_texts_are_in_the_packets_language() {
     let held = Held::new(parse(SAMPLE), "ja");

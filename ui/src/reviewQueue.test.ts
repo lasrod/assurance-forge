@@ -20,6 +20,7 @@ const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): R
     profile: 'claim',
     status: { status: 'open' },
     state: { state: 'current' },
+    amended: [],
     stillApplies: null,
     ...more,
   }) as ReviewFinding;
@@ -131,6 +132,27 @@ describe('counts', () => {
     // On one element, as the list shows it.
     expect(waitingCounts(shown, 'G9')).toEqual({ all: 0, findings: 0, proposals: 0, agents: 0 });
     expect(waitingCounts(shown, 'G1')).toEqual({ all: 1, findings: 1, proposals: 0, agents: 0 });
+  });
+});
+
+describe('a finding its agent withdrew (#997)', () => {
+  it('waits no more, counts as done, and is listed after the rest of what is done, together', () => {
+    const withdrawn = { status: 'withdrawn', at: 2 } as const;
+    const shown = review(
+      [
+        finding('F1', 'G1', { client: 'a', status: withdrawn }),
+        finding('F2', 'G1'),
+        finding('F3', 'G1', { status: { status: 'resolved', at: 0, by: null, note: null } }),
+        finding('F4', 'G1', { client: 'a', status: withdrawn }),
+      ],
+      [],
+    );
+    expect(waitingCounts(shown)).toEqual({ all: 1, findings: 1, proposals: 0, agents: 0 });
+    expect(doneCount(shown)).toBe(3);
+    const ids = (showDone: boolean) =>
+      queue(shown, { filter: 'all', showDone, order: 'node', nodeOrder: ['G1'], only: null }).map((row) => (row.kind === 'finding' ? row.finding.id : row.proposal.id));
+    expect(ids(false)).toEqual(['F2']);
+    expect(ids(true)).toEqual(['F2', 'F3', 'F1', 'F4']);
   });
 });
 

@@ -84,7 +84,10 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   // What waits first: proposals that answer no finding shown, then findings.
   for (const proposal of loose.filter(proposalWaits)) rows.push({ kind: 'proposal', proposal, level: 1 });
   for (const finding of findings.filter(findingWaits)) add(finding);
-  for (const finding of findings.filter((each) => !findingWaits(each))) add(finding);
+  // Done: resolved or gone, then those their agent withdrew, together (#997).
+  const withdrawn = (finding: ReviewFinding) => finding.status.status === 'withdrawn';
+  for (const finding of findings.filter((each) => !findingWaits(each) && !withdrawn(each))) add(finding);
+  for (const finding of findings.filter(withdrawn)) add(finding);
   for (const proposal of loose.filter((each) => !proposalWaits(each))) rows.push({ kind: 'proposal', proposal, level: 1 });
   return rows;
 }

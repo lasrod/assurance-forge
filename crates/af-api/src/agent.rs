@@ -852,6 +852,27 @@ impl Core {
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
                 self.agent_cite(of, asked, &context)
             }
+            Request::AmendFinding(asked) => {
+                let of = self.of(&context)?;
+                let id = asked.finding.clone();
+                let amend = af_review::amend::Amend {
+                    guidelines: asked.guidelines,
+                    problem: asked.problem,
+                    repair: asked.repair,
+                };
+                self.agent_own(of, &id, &context, |review, case| {
+                    review
+                        .amend_by(case, &id, amend, context.client, context.at)
+                        .map(|_| ())
+                })
+            }
+            Request::WithdrawFinding(asked) => {
+                let of = self.of(&context)?;
+                let id = asked.finding.clone();
+                self.agent_own(of, &id, &context, |review, _| {
+                    review.withdraw_by(&id, context.at).map(|_| ())
+                })
+            }
             Request::Patterns => {
                 let of = self.of(&context)?;
                 Ok(Answer::Patterns(self.agent_patterns(of)))
@@ -1635,6 +1656,7 @@ impl Core {
                 status: match finding.status {
                     af_review::Status::Open => "open",
                     af_review::Status::Resolved { .. } => "resolved",
+                    af_review::Status::Withdrawn { .. } => "withdrawn",
                 }
                 .to_owned(),
                 state: state(open.review.state(case, finding)).to_owned(),
@@ -2348,20 +2370,98 @@ impl Core {
                 )
                 .map(|finding| Some(finding.id.clone()))
         });
-        if let contract::ReviewResult::Done {
-            finding: Some(id), ..
-        } = &result
-        {
+        let warnings = match &result {
+            contract::ReviewResult::Done {
+                finding: Some(id), ..
+            } => {
+                let finding = self
+                    .open
+                    .as_ref()
+                    .and_then(|open| open.review.finding(id))
+                    .cloned();
+                let warnings = self.identifier_warnings(id);
+                self.filed_by(&context, |filings| {
+                    filings.findings.extend(finding.map(|f| (f.id.clone(), f)));
+                });
+                warnings
+            }
+            _ => Vec::new(),
+        };
+        warned(filed(of, result), warnings)
+    }
+
+    /// `amend_finding` and `withdraw_finding` (#997): `change` to finding
+    /// `id`, which this session filed in the review it is doing (MF17), and
+    /// which the person has not acted on. What the person did is said
+    /// first, by the review's code; then whether it is this session's. The
+    /// finding changed is still as this session filed it: the session's
+    /// record of it is the finding now.
+    fn agent_own(
+        &mut self,
+        of: Of,
+        id: &str,
+        context: &Context<'_>,
+        change: impl FnOnce(
+            &mut af_review::Review,
+            af_review::Case<'_>,
+        ) -> Result<(), af_review::Refusal>,
+    ) -> Result<Answer, Refusal> {
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        open.review
+            .amendable(id)
+            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        // The review it was filed in is over once the user cancelled its
+        // request or asked again (RP6, RP8).
+        let node = open.review.finding(id).map(|finding| finding.node.clone());
+        self.not_stopped(context, node.as_slice())?;
+        if !self.filings(context).findings.contains(id) {
+            return Err(refused(codes::NOT_THIS_REVIEW, vec![id.to_owned()]));
+        }
+        let result =
+            self.reviewed(|review, case| change(review, case).map(|()| Some(id.to_owned())));
+        let mut warnings = Vec::new();
+        if matches!(result, contract::ReviewResult::Done { .. }) {
             let finding = self
                 .open
                 .as_ref()
                 .and_then(|open| open.review.finding(id))
                 .cloned();
-            self.filed_by(&context, |filings| {
+            if finding
+                .as_ref()
+                .is_some_and(|finding| finding.status == af_review::Status::Open)
+            {
+                warnings = self.identifier_warnings(id);
+            }
+            self.filed_by(context, |filings| {
                 filings.findings.extend(finding.map(|f| (f.id.clone(), f)));
             });
         }
-        filed(of, result)
+        warned(filed(of, result), warnings)
+    }
+
+    /// `AF-REVIEW-058` for each node identifier finding `id`'s problem or
+    /// repair names that no node of the case has (#997): filed or amended as
+    /// asked, and perhaps a slip.
+    fn identifier_warnings(&self, id: &str) -> Vec<af_agent::Warning> {
+        let Some(open) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let Some(finding) = open.review.finding(id) else {
+            return Vec::new();
+        };
+        let texts: Vec<&str> = std::iter::once(finding.problem.as_str())
+            .chain(finding.repair.as_deref())
+            .collect();
+        af_review::unknown_identifiers(&open.view, &texts)
+            .into_iter()
+            .map(|identifier| af_agent::Warning {
+                code: af_review::IDENTIFIER_UNKNOWN.to_owned(),
+                arguments: vec![identifier],
+            })
+            .collect()
     }
 
     fn agent_mark(
@@ -2437,6 +2537,20 @@ impl Core {
     }
 }
 
+/// `answer`, filed, with `warnings` (#997).
+fn warned(
+    answer: Result<Answer, Refusal>,
+    warnings: Vec<af_agent::Warning>,
+) -> Result<Answer, Refusal> {
+    answer.map(|answer| match answer {
+        Answer::Filed(mut filed) => {
+            filed.warnings = warnings;
+            Answer::Filed(filed)
+        }
+        other => other,
+    })
+}
+
 /// A review change's result as an agent's answer.
 fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
     match result {
@@ -2449,6 +2563,7 @@ fn filed(of: Of, result: contract::ReviewResult) -> Result<Answer, Refusal> {
                 .into_iter()
                 .map(|mark| format!("{}/{}", mark.node, mark.pass.unwrap_or_default()))
                 .collect(),
+            warnings: Vec::new(),
         })),
         contract::ReviewResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
     }

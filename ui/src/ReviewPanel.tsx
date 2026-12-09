@@ -169,7 +169,8 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
   if (finding.state.state === 'orphaned') return t('reviewOrphanedTag');
   const said = stillAppliesShown(finding);
   const parts = [
-    finding.status.status === 'resolved' ? t('reviewResolvedTag') : null,
+    finding.status.status === 'resolved' ? t('reviewResolvedTag') : finding.status.status === 'withdrawn' ? t('reviewWithdrawnTag') : null,
+    finding.amended.length > 0 ? t('reviewAmendedTag') : null,
     finding.state.state === 'stale' ? t('reviewStaleTag') : null,
     said ? t('reviewStillAppliesTag') : null,
   ];
@@ -1009,7 +1010,32 @@ function FindingDetail({
           ))}
         </div>
       )}
+      {finding.amended.length > 0 && (
+        // What it said before each amendment by its agent (#997), latest first.
+        <div className="af-finding-amended" data-testid="review-finding-amended">
+          <h4>{t('reviewAmendedHeading')}</h4>
+          {[...finding.amended].reverse().map((was) => (
+            <div key={`${was.at}:${was.problem}`} data-testid="review-finding-earlier">
+              <p className="datum-meta">
+                {t('reviewAmendedEntry', { client: agentName(was.client ?? '', t), time: new Date(was.at).toLocaleString(language) })}
+              </p>
+              <blockquote className="af-finding-text">{was.problem}</blockquote>
+              {was.repair && (
+                <blockquote className="af-finding-text">
+                  {t('reviewRepairHeading')}: {was.repair}
+                </blockquote>
+              )}
+              {was.guidelines.join(',') !== finding.guidelines.join(',') && <p className="datum-meta datum-mono">{was.guidelines.join(', ')}</p>}
+            </div>
+          ))}
+        </div>
+      )}
       {gone && <p data-testid="review-finding-orphaned">{t('reviewOrphanedText')}</p>}
+      {finding.status.status === 'withdrawn' && (
+        <p data-testid="review-finding-withdrawn">
+          {t('reviewWithdrawnBy', { client: agentName(finding.client ?? '', t), time: new Date(finding.status.at).toLocaleString(language) })}
+        </p>
+      )}
       {finding.status.status === 'resolved' && (
         <p data-testid="review-finding-resolved">
           {t(finding.status.by ? 'reviewResolvedBy' : 'reviewResolvedAnonymous', {

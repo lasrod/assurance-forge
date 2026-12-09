@@ -671,8 +671,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 11.into())),
-        (VERSION_UNKNOWN, vec!["11".to_owned()])
+        refusal(&changed(|value| value["version"] = 12.into())),
+        (VERSION_UNKNOWN, vec!["12".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -1484,4 +1484,148 @@ fn cr3_cr7_an_earlier_version_holding_a_challenge_is_refused() {
     let value: Value = serde_json::from_slice(&written(&plain, case.document()))
         .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(value["version"], 5);
+}
+
+/// [`reviewed`], with F3 on G1 amended twice by its agent and F4 on G2
+/// withdrawn by its agent (#997).
+fn amended() -> (Review, Session) {
+    let (mut review, case) = reviewed();
+    let (_, claim) = first("claim_review");
+    with_case(case.document(), |at| {
+        let content = |problem: &str| Content {
+            guidelines: claim.clone(),
+            problem: problem.to_owned(),
+            repair: Some("Cite clippy.toml.".to_owned()),
+            doubt: None,
+        };
+        review
+            .file_by(
+                at,
+                "G1",
+                content("Cites crates/sacm/clippy.toml."),
+                None,
+                Some("Claude Code"),
+                20.0,
+            )
+            .map(|_| ())?;
+        review
+            .file_by(
+                at,
+                "G2",
+                content("Filed by mistake."),
+                None,
+                Some("Claude Code"),
+                21.0,
+            )
+            .map(|_| ())?;
+        let amend = |problem: &str| af_review::amend::Amend {
+            problem: Some(problem.to_owned()),
+            ..af_review::amend::Amend::default()
+        };
+        review
+            .amend_by(
+                at,
+                "F3",
+                amend("Cites clippy.toml at the root."),
+                Some("Claude Code"),
+                22.0,
+            )
+            .map(|_| ())?;
+        review
+            .amend_by(
+                at,
+                "F3",
+                af_review::amend::Amend {
+                    repair: Some(String::new()),
+                    ..amend("Cites clippy.toml at the repository root.")
+                },
+                Some("Claude Code"),
+                23.0,
+            )
+            .map(|_| ())?;
+        review.withdraw_by("F4", 24.0).map(|_| ())
+    })
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (review, case)
+}
+
+#[test]
+fn a_review_with_findings_amended_or_withdrawn_is_version_11_and_reads_back() {
+    let (review, case) = amended();
+    let bytes = written(&review, case.document());
+    fixture("report-v11.json", &bytes);
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 11);
+    let f3 = &value["findings"][2];
+    assert_eq!(f3["problem"], "Cites clippy.toml at the repository root.");
+    assert!(f3.get("repair").is_some_and(Value::is_null), "{f3}");
+    assert_eq!(
+        f3["amended"][0]["problem"],
+        "Cites crates/sacm/clippy.toml."
+    );
+    assert_eq!(f3["amended"][0]["repair"], "Cite clippy.toml.");
+    assert_eq!(f3["amended"][0]["at"], 22.0);
+    assert_eq!(f3["amended"][0]["client"], "Claude Code");
+    assert_eq!(
+        f3["amended"][1]["problem"],
+        "Cites clippy.toml at the root."
+    );
+    assert_eq!(value["findings"][3]["status"]["state"], "withdrawn");
+    assert_eq!(value["findings"][3]["client"], "Claude Code");
+    assert!(value["findings"][0].get("amended").is_none());
+    let back = read_back(&bytes, case.document());
+    assert_eq!(back.findings(), review.findings());
+    assert!(back.holds_amendments());
+    // The fixture is read back by this build too.
+    let held = std::fs::read(format!(
+        "{}/tests/fixtures/report-v11.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        read_back(&held, case.document()).findings(),
+        review.findings()
+    );
+    // A review with none is written as before.
+    let (plain, case) = reviewed();
+    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        value["version"]
+            .as_u64()
+            .is_some_and(|version| version < 11)
+    );
+}
+
+#[test]
+fn an_earlier_version_holding_a_finding_amended_or_withdrawn_is_refused() {
+    let (review, case) = amended();
+    let eleven: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let as_ten = |keep: &str| {
+        let mut value = eleven.clone();
+        value["version"] = 10.into();
+        for finding in value["findings"].as_array_mut().into_iter().flatten() {
+            if keep != "amended" {
+                finding
+                    .as_object_mut()
+                    .map(|finding| finding.remove("amended"));
+            }
+            if keep != "withdrawn" && finding["status"]["state"] == "withdrawn" {
+                finding["status"] = serde_json::json!({ "state": "open" });
+            }
+        }
+        serde_json::to_vec(&value).unwrap_or_default()
+    };
+    for field in ["amended", "withdrawn"] {
+        assert_eq!(
+            refusal(&as_ten(field)),
+            (FIELD_UNKNOWN, vec![field.to_owned(), String::new()]),
+            "{field}"
+        );
+    }
+    // Without either, version 10 reads it.
+    let case_now = case.document();
+    let kept = with_case(case_now, |at| report::read(&as_ten(""), at));
+    assert!(kept.is_ok(), "{kept:?}");
 }

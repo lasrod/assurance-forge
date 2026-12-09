@@ -52,8 +52,13 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// challenge round, CR3 to CR7): a request's `kind`, a finding's `doubt`, a
 /// resolution's `outcome` and `counterGoal`, and the nodes challenged with
 /// nothing found (`challenged`); it is written only for a review that holds
-/// one.
-pub const VERSION: u32 = 10;
+/// one. Version 11 holds a finding its reviewer amended, with what it said
+/// before (`amended`), or withdrew (state `withdrawn`; #997), and is written
+/// only for a review that holds one.
+pub const VERSION: u32 = 11;
+/// The version written for a review that holds a challenge, and no finding
+/// amended or withdrawn.
+const VERSION_CHALLENGES: u32 = 10;
 /// The version written for a review that holds a linked file read, and no
 /// challenge.
 const VERSION_LINKED: u32 = 9;
@@ -211,6 +216,20 @@ enum FindingStatusOut {
         )]
         counter_goal: Option<String>,
     },
+    /// Version 11: withdrawn by its reviewer (#997).
+    Withdrawn { at: f64 },
+}
+
+/// Version 11: what a finding said before an amendment (#997).
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AmendmentOut {
+    at: f64,
+    client: Option<String>,
+    guidelines: Vec<String>,
+    pass: Option<String>,
+    problem: String,
+    repair: Option<String>,
 }
 
 /// How a challenge ended (CR7), as a report writes it.
@@ -261,6 +280,10 @@ struct FindingOut {
     /// finding with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     doubt: Option<Doubt>,
+    /// Version 11: what it said before each amendment by its reviewer
+    /// (#997), oldest first; absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    amended: Vec<AmendmentOut>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -462,8 +485,10 @@ pub fn write(
     let challenged = kept.holds_challenges();
     let file = File {
         format: FORMAT.to_owned(),
-        version: if challenged {
+        version: if kept.holds_amendments() {
             VERSION
+        } else if challenged {
+            VERSION_CHALLENGES
         } else if linked {
             VERSION_LINKED
         } else if why {
@@ -715,6 +740,24 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             FIELD_UNKNOWN,
             vec![field.to_owned(), String::new()],
         ));
+    }
+    // Versions 1 to 10 have no finding amended or withdrawn (#997).
+    if version.is_some_and(|version| version < 11) {
+        for finding in &file.findings {
+            let field = if !finding.amended.is_empty() {
+                Some("amended")
+            } else if matches!(finding.status, FindingStatusOut::Withdrawn { .. }) {
+                Some("withdrawn")
+            } else {
+                None
+            };
+            if let Some(field) = field {
+                return Err(Refusal::new(
+                    FIELD_UNKNOWN,
+                    vec![field.to_owned(), String::new()],
+                ));
+            }
+        }
     }
     // A challenge recorded names its counter goal, and only it does; only
     // a challenge has an outcome (CR7).
@@ -1195,8 +1238,21 @@ fn finding_out(finding: &Finding) -> FindingOut {
                     _ => None,
                 },
             },
+            Status::Withdrawn { at } => FindingStatusOut::Withdrawn { at: *at },
         },
         doubt: finding.doubt,
+        amended: finding
+            .amended
+            .iter()
+            .map(|was| AmendmentOut {
+                at: was.at,
+                client: was.client.clone(),
+                guidelines: was.guidelines.clone(),
+                pass: was.pass.clone(),
+                problem: was.problem.clone(),
+                repair: was.repair.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -1240,8 +1296,21 @@ fn finding_in(finding: FindingOut) -> Finding {
                     },
                 }),
             },
+            FindingStatusOut::Withdrawn { at } => Status::Withdrawn { at },
         },
         doubt: finding.doubt,
+        amended: finding
+            .amended
+            .into_iter()
+            .map(|was| crate::Amendment {
+                at: was.at,
+                client: was.client,
+                guidelines: was.guidelines,
+                pass: was.pass,
+                problem: was.problem,
+                repair: was.repair,
+            })
+            .collect(),
     }
 }
 

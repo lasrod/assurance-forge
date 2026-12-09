@@ -19,6 +19,7 @@ const finding = (id: string, node: string, guideline: string, extra: Partial<Rev
   profile: 'claim_review',
   status: { status: 'open' },
   state: { state: 'current' },
+  amended: [],
   stillApplies: null,
   ...extra,
 });
@@ -107,6 +108,17 @@ const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewPropos
     why: null,
     ...extra,
   }) as ReviewProposal;
+
+describe('a finding its agent amended or withdrew (#997)', () => {
+  const t = (key: string) => key;
+  const earlier = { at: 1, client: 'a', guidelines: ['CL.1'], problem: 'Was.', repair: null };
+
+  it('is tagged amended, withdrawn, or both', () => {
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { amended: [earlier] }), t as never)).toBe('reviewAmendedTag');
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { status: { status: 'withdrawn', at: 2 } }), t as never)).toBe('reviewWithdrawnTag');
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { amended: [earlier], status: { status: 'withdrawn', at: 2 } }), t as never)).toBe('reviewWithdrawnTag · reviewAmendedTag');
+  });
+});
 
 describe('choosing an item shows it on the diagram or goes back to the case (RT9)', () => {
   const proposals = [

@@ -254,6 +254,31 @@ fn rp6_a_cancelled_requests_nodes_are_refused_to_every_session_until_a_new_reque
         )),
         std::slice::from_ref(&r1)
     );
+    // Its own finding, amended or withdrawn by the session that filed it
+    // (#997): the review it was filed in is over.
+    assert_eq!(
+        stopped(answered(
+            &mut core,
+            "s1",
+            Request::AmendFinding(af_agent::AmendFinding {
+                finding: f1.clone(),
+                problem: Some("Reworded.".to_owned()),
+                repair: None,
+                guidelines: None,
+            })
+        )),
+        std::slice::from_ref(&r1)
+    );
+    assert_eq!(
+        stopped(answered(
+            &mut core,
+            "s1",
+            Request::WithdrawFinding(af_agent::WithdrawFinding {
+                finding: f1.clone()
+            })
+        )),
+        std::slice::from_ref(&r1)
+    );
     // A proposal on the node, previewed or answering a finding on it.
     assert_eq!(
         stopped(answered(&mut core, "s1", setting_g3(&state, None, true))),

@@ -309,6 +309,8 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "file_finding",
                 "mark_nothing_found",
                 "cite_finding",
+                "amend_finding",
+                "withdraw_finding",
                 "save_review",
                 "pair",
                 "outcome",
@@ -326,6 +328,8 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "file_finding",
                 "mark_nothing_found",
                 "cite_finding",
+                "amend_finding",
+                "withdraw_finding",
                 "save_review",
                 "pair",
                 "propose",
@@ -957,6 +961,100 @@ fn a_later_pass_on_a_file_does_not_read_what_an_earlier_pass_filed() {
     // The review is the reviewing agent's: all of it.
     let review = client.answered("review", json!({}));
     assert_eq!(review["findings"].as_array().map(Vec::len), Some(2));
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A reviewer corrects a slip in a finding it filed, and withdraws one
+/// filed by mistake, while its review is under way (#997): the report keeps
+/// what each said before and that one is withdrawn, and another session,
+/// reading the saved review, amends neither.
+#[test]
+fn a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so() {
+    let folder = scratch("amend", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    // A slip: Sn15 is no node's identifier, and the answer says so.
+    let pass = &packet["packet"]["passes"][0];
+    let filed = client.answered(
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": "Cites crates/sacm/clippy.toml for Sn15.",
+            "repair": "Cite clippy.toml."
+        }),
+    );
+    assert_eq!(filed["finding"], "F1", "{filed}");
+    assert_eq!(filed["warnings"][0]["code"], "AF-REVIEW-058", "{filed}");
+    assert_eq!(
+        filed["warnings"][0]["arguments"],
+        json!(["Sn15"]),
+        "{filed}"
+    );
+    assert!(
+        filed["warnings"][0]["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.starts_with("Not a refusal")),
+        "{filed}"
+    );
+    let amended = client.answered(
+        "amend_finding",
+        json!({ "finding": "F1", "problem": "Cites crates/sacm/clippy.toml for Sn5; the file is clippy.toml at the root." }),
+    );
+    assert_eq!(amended["finding"], "F1", "{amended}");
+    assert!(amended.get("warnings").is_none(), "{amended}");
+    assert_eq!(
+        file_in_pass(&mut client, &packet, 1, "Filed by mistake."),
+        "F2"
+    );
+    let withdrawn = client.answered("withdraw_finding", json!({ "finding": "F2" }));
+    assert_eq!(withdrawn["finding"], "F2", "{withdrawn}");
+    // Withdrawn, it is not withdrawn again: the code with its meaning.
+    let (refused, said) = client.tool("withdraw_finding", json!({ "finding": "F2" }));
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-REVIEW-056", "{said}");
+    assert!(said.to_string().contains("withdrawn already"), "{said}");
+    let review = client.answered("review", json!({}));
+    let statuses: Vec<&str> = review["findings"]
+        .as_array()
+        .map(|findings| {
+            findings
+                .iter()
+                .filter_map(|finding| finding["status"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    assert_eq!(statuses, ["open", "withdrawn"], "{review}");
+    client.answered("save_review", json!({}));
+    drop(client);
+    let saved: Value = serde_json::from_slice(
+        &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
+    )
+    .unwrap_or_default();
+    assert_eq!(saved["version"], 11, "{saved}");
+    assert_eq!(
+        saved["findings"][0]["amended"][0]["problem"],
+        "Cites crates/sacm/clippy.toml for Sn15."
+    );
+    assert_eq!(saved["findings"][1]["status"]["state"], "withdrawn");
+
+    // Another session reads the saved review: its findings are an earlier
+    // review's, and amended by none.
+    let mut later = Client::start(&[&folder], STATELESS);
+    later.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let (refused, said) = later.tool(
+        "amend_finding",
+        json!({ "finding": "F1", "problem": "Not mine." }),
+    );
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-MCP-028", "{said}");
+    assert!(
+        said.to_string().contains("not one this session filed"),
+        "{said}"
+    );
+    drop(later);
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -3269,6 +3367,18 @@ const ENTRIES: &[Entry] = &[
             }
             None => vec![json!({ "packet": "{}", "finding": "F1" })],
         },
+        case_text: NONE,
+    },
+    // No finding was filed in the probe's review under way: each is refused
+    // (#997).
+    Entry {
+        tool: "amend_finding",
+        calls: |_| vec![json!({ "finding": "F999", "problem": "Reworded." })],
+        case_text: NONE,
+    },
+    Entry {
+        tool: "withdraw_finding",
+        calls: |_| vec![json!({ "finding": "F999" })],
         case_text: NONE,
     },
     Entry {

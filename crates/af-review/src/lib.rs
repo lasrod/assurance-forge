@@ -30,11 +30,16 @@
 
 use std::collections::BTreeSet;
 
+pub mod amend;
 pub mod challenge;
 pub mod packet;
 pub mod proposal;
 pub mod report;
 pub mod request;
+pub use amend::{
+    Amendment, FINDING_ANSWERED, FINDING_RESOLVED, FINDING_WITHDRAWN, IDENTIFIER_UNKNOWN,
+    unknown_identifiers,
+};
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
     NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Outcome, RECORDED_ALREADY, REFUTED_WITHOUT_NOTE,
@@ -224,6 +229,12 @@ pub enum Status {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<Outcome>,
     },
+    /// Withdrawn at `at` by the reviewer that filed it, through the MCP
+    /// client it was filed by (#997): kept, shown as withdrawn with what is
+    /// done, and never counted open.
+    Withdrawn {
+        at: f64,
+    },
 }
 
 /// A finding (FI1).
@@ -266,6 +277,11 @@ pub struct Finding {
     /// for a finding as FI1 has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doubt: Option<Doubt>,
+    /// What it said before each amendment by its reviewer (#997), oldest
+    /// first: the text as filed, and the latest before each since, at most
+    /// [`amend::KEPT`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub amended: Vec<Amendment>,
 }
 
 /// An agent's word that an open finding of an earlier review still applies
@@ -693,6 +709,7 @@ impl Review {
             client: client_of(client),
             still_applies: None,
             doubt: content.doubt,
+            amended: Vec::new(),
         });
         self.revision += 1;
         let index = self.findings.len() - 1;

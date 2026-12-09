@@ -98,7 +98,7 @@ meaning in English (MF15).
 
 ## 2. The tools at a glance
 
-af-mcp offers 21 tools, in this order. *Reads only* is the MCP annotation each tool carries (`readOnlyHint`). *Grant* is what the user must allow in the application before the tool is answered over a link (DL6, DL7); on a file nothing is asked (MF3). The three mode columns say whether the tool is answered there, or the code it is refused with.
+af-mcp offers 23 tools, in this order. *Reads only* is the MCP annotation each tool carries (`readOnlyHint`). *Grant* is what the user must allow in the application before the tool is answered over a link (DL6, DL7); on a file nothing is asked (MF3). The three mode columns say whether the tool is answered there, or the code it is refused with.
 
 | Tool | Reads only | Grant over a link | On a file | Desktop link | Web link |
 |---|---|---|---|---|---|
@@ -119,6 +119,8 @@ af-mcp offers 21 tools, in this order. *Reads only* is the MCP annotation each t
 | [`file_finding`](#file_finding) | no | read, then file | yes | yes | yes |
 | [`mark_nothing_found`](#mark_nothing_found) | no | read, then file | yes | yes | yes |
 | [`cite_finding`](#cite_finding) | no | read, then file | yes | yes | yes |
+| [`amend_finding`](#amend_finding) | no | read, then file | yes | yes | yes |
+| [`withdraw_finding`](#withdraw_finding) | no | read, then file | yes | yes | yes |
 | [`save_review`](#save_review) | no | none | yes | no, AF-MCP-013 | no, AF-MCP-013 |
 | [`pair`](#pair) | no | none | yes | yes, af-mcp's own | yes, af-mcp's own |
 | [`outcome`](#outcome) | yes | none | no, AF-MCP-011 | yes | yes |
@@ -621,11 +623,12 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 **Answer**
 
-`file_finding`, `mark_nothing_found` and `cite_finding`.
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
 
-- `finding` (string, may be absent): The finding's id, filed or cited; absent for a mark.
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
 - `of` ([`Of`](#of-type), always)
 - `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
 
 **Refused with**
 
@@ -653,11 +656,12 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 **Answer**
 
-`file_finding`, `mark_nothing_found` and `cite_finding`.
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
 
-- `finding` (string, may be absent): The finding's id, filed or cited; absent for a mark.
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
 - `of` ([`Of`](#of-type), always)
 - `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
 
 **Refused with**
 
@@ -686,11 +690,12 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 **Answer**
 
-`file_finding`, `mark_nothing_found` and `cite_finding`.
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
 
-- `finding` (string, may be absent): The finding's id, filed or cited; absent for a mark.
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
 - `of` ([`Of`](#of-type), always)
 - `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
 
 **Refused with**
 
@@ -704,6 +709,71 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited: only a prior finding of the packet is.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
+
+### `amend_finding`
+
+Changes something. Grant over a link: read, then file. Case needed: yes. Modes: on a file: yes; over a link: yes.
+
+> Corrects a slip in a finding this session filed in the review under way (a wrong path, count or identifier): its problem, repair or guidelines, each given in place of what it said. The user sees it marked amended, with what it said before. Refused once the user has acted on it (resolved, edited, or answered by a proposal they accepted), and for a finding of another session or an earlier review. A warning names a node identifier the text gives that no node of the case has.
+
+**Arguments**
+
+- `finding` (string, required): The finding's id, as `file_finding` gave it.
+- `guidelines` (array of string, optional): The ids of the guidelines it cites, in place of those it cites: each in one pass of the node's profile, checked against the node as it is now.
+- `problem` (string, optional): What is wrong, in place of what it said.
+- `repair` (string, optional): The repair, in place of what it said; blank to take it away.
+
+**Answer**
+
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
+
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
+- `of` ([`Of`](#of-type), always)
+- `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
+
+**Refused with**
+
+- AF-MCP-001: No case is open: open one with open\_case (cases lists them).
+- AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
+- AF-MCP-005: The user did not allow it now, reading or filing: it stays refused until the case is opened again in the application.
+- AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
+- AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
+- AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
+- AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
+
+### `withdraw_finding`
+
+Changes something. Grant over a link: read, then file. Case needed: yes. Modes: on a file: yes; over a link: yes.
+
+> Withdraws a finding this session filed in the review under way, filed by mistake: it is kept, shown to the user as withdrawn by its reviewer, and no longer open. Refused once the user has acted on it, and for a finding of another session or an earlier review. To correct what it says, amend\_finding it instead.
+
+**Arguments**
+
+- `finding` (string, required): The finding's id, as `file_finding` gave it.
+
+**Answer**
+
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
+
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
+- `of` ([`Of`](#of-type), always)
+- `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
+
+**Refused with**
+
+- AF-MCP-001: No case is open: open one with open\_case (cases lists them).
+- AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
+- AF-MCP-005: The user did not allow it now, reading or filing: it stays refused until the case is opened again in the application.
+- AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
+- AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
+- AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
+- AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
 
 ### `save_review`
 
@@ -781,7 +851,7 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-M
 
 Changes something. Grant over a link: read, then file (read for a preview). Case needed: yes. Modes: on a file: no, AF-MCP-008; over a link: yes.
 
-> Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Give why: what it answers and what it rests on, which the user reads beside the changes. With after, an open proposal's id, it is built on that one, even while the user has it open: its commands run on the case as that one leaves it now and may name what it created (by the ids review gives now), and it is accepted with it or after it; if the user then edits that one, this one is held stale (AF-REVIEW-034) until the user makes it again. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. To build a branch in one call, give a command that creates a node a local name with as (as: g1) and name that node in later commands of the same proposal as $g1, wherever they take an element's id: a Strategy, its Goals and their Solutions with their texts, with no preview; named in the answer gives each name's id. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to group modules in a module of modules, propose addModuleInside naming it (a package holds either nodes or modules, never both); to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to mark a goal, assumption or justification, or a line (the relationship with line naming its first edge), that a challenge has defeated, propose setDefeated with defeated true, and false to clear it; to set a line's declaration (assumed, axiomatic or needsSupport, which element gives as a line's declaration and the diagram does not draw) back to asserted, propose clearDeclaration naming its relationship; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file.
+> Proposes a group of the editor's commands as one change, for the user to accept or reject in Assurance Forge; with preview, says what it would add, change and remove. Nothing is applied. Give why: what it answers and what it rests on, which the user reads beside the changes. With after, an open proposal's id, it is built on that one, even while the user has it open: its commands run on the case as that one leaves it now and may name what it created (by the ids review gives now), and it is accepted with it or after it; if the user then edits that one, this one is held stale (AF-REVIEW-034) until the user makes it again. From an earlier state it is made against the case now unless a change since touched what it names (AF-MCP-006 says what); created gives the ids now. An add of a Strategy holds the place of its first Goal, which is not drawn and cannot be named: the next add of a Goal under the Strategy takes that place, and its created gives the Goal's id first. To use a goal, solution, context, assumption or justification of another module, propose addAway citing it, not a copy of its text; to support a goal by the whole argument of another module, or use that argument as context of a goal or strategy, propose addModuleReference naming the module; to group modules in a module of modules, propose addModuleInside naming it (a package holds either nodes or modules, never both); to say a goal's support is to come from another module by a contract not yet named, propose setSupportedByContract on it, with nothing under it in support; to mark a goal, assumption or justification, or a line (the relationship with line naming its first edge), that a challenge has defeated, propose setDefeated with defeated true, and false to clear it; to set a line's declaration (assumed, axiomatic or needsSupport, which element gives as a line's declaration and the diagram does not draw) back to asserted, propose clearDeclaration naming its relationship; to make the contract between modules with interfaces, propose addContractModule naming them, then addAway with its id as parent for its top away goal (the goal needing support) and under that away goal the away goals that support it and their away context, assumptions and justifications, each citing what a participant's interface publishes. Keep each proposal a piece the user can judge. Needs the application open: refused on a file.
 
 **Arguments**
 
@@ -800,9 +870,8 @@ Changes something. Grant over a link: read, then file (read for a preview). Case
 
 - `added` (array of string, always): The nodes (by SACM id) and lines (by relationship id) it adds and changes, and the nodes it removes.
 - `changed` (array of string, always): *No description in the code.*
-- `created` (array of array of string, always): The SACM ids each command created, in order, an add's node first. To name a new element in a later command, give its command a local name with `as` and use `$name` (`named` below), or copy a command's list here into its `created` and use the id: it then stands for what that command makes. The place a Strategy holds for its first Goal is not drawn and is not given by its add: the Goal added next under the Strategy takes it, and gives it. A `usePattern` gives nothing its pattern package holds, and the package itself last, whether it made it or took the one the case holds: `removePattern` and a later `usePattern`'s `copy` name it so.
+- `created` (array of array of string, always): The SACM ids each command created, in order, an add's node first. To name a new element in a later command, copy a command's list here into its `created` and use the id: it then stands for what that command makes. The place a Strategy holds for its first Goal is not drawn and is not given by its add: the Goal added next under the Strategy takes it, and gives it. A `usePattern` gives nothing its pattern package holds, and the package itself last, whether it made it or took the one the case holds: `removePattern` and a later `usePattern`'s `copy` name it so.
 - `described` (array of [`DescriptionKept`](#descriptionkept-type), may be absent): The relationships (lines, by relationship id) it gives other premises, by a removal, a move, a connection or an add, that keep their description: it was written for the premises they had, and may still name one taken out or leave out one added (#936). The application's status line says this of a removal; an agent is told here, each with its code.
-- `named` (object, may be absent): Each local name a command gave with `as`, to the SACM id of the element it stands for: the first its command created, the node an add adds (#999).
 - `of` ([`Of`](#of-type), always)
 - `pattern` ([`PatternSummary`](#patternsummary-type), may be absent): For a new pattern (`new_pattern`): what its file says of itself, as `case_overview` says it of a pattern open. Nothing is added, changed or removed in the case.
 - `proposal` (string, may be absent): The proposal's id; absent for a preview.
@@ -938,7 +1007,7 @@ A finding as an agent reads it.
 - `repair` (string, may be absent): *No description in the code.*
 - `reviewer` (string, may be absent): *No description in the code.*
 - `state` (string, always): `current`, `stale` or `orphaned` (FI4).
-- `status` (string, always): `open` or `resolved`.
+- `status` (string, always): `open`, `resolved`, or `withdrawn` by the reviewer that filed it (#997).
 
 #### `FormAlternative` (type)
 
@@ -1250,17 +1319,23 @@ One row of the outline.
 - `text` (string, may be absent): What the node says beside its identifier: its name or statement.
 - `uninstantiated` (boolean, may be absent): The uninstantiated mark: the node is part of a pattern (R13).
 
+#### `Warning` (type)
+
+Something done as asked that may be a slip: its code and arguments.
+
+- `arguments` (array of string, always): What it names, as its meaning says.
+- `code` (string, always): Its code, as `AF-REVIEW-058`, with its meaning beside it.
+
 ## 4. The commands `propose` takes
 
 `propose` takes 46 commands: the editor's own (`af_session::Command`), described from their Rust types (DL9), less Undo, Redo, Restore and Accept, which a proposal does not hold (PP1). Each is an object with `command`, its name, and exactly the fields listed; a field may be null only where it says so. A requested change. It serializes with its kind as `command`, so a review proposal can be kept in a recovery copy (PP11).
 
-Every command also takes `created` (array of string, optional): The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here, or by a local name (`as`); an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took.
+Every command also takes `created` (array of string, optional): The ids this command creates, in order, copied from a preview's `created` for this command. A later command may name a new element only by an id given here; an add gives the node it adds first; a usePattern gives its pattern package last, the copy it made or took.
 
 ### `add`
 
 Add an element of `kind` under the node `parent`, or at the top level when it is null.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `kind` ([`ElementKind`](#elementkind-type), required)
 - `package` (string, required, may be null): For a top-level Goal: the package it went into.
 - `parent` (string, required, may be null): named in the description above.
@@ -1269,7 +1344,6 @@ Add an element of `kind` under the node `parent`, or at the top level when it is
 
 Set the identifier, name or statement of the node `element` to `text`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `field` ([`TextField`](#textfield-type), required)
 - `language` (string, required): A language tag, such as `en` or `ja`: which of a statement's values is replaced (W17), as it is read (T3): the one tagged with it, else one of its primary language, else the first. The others are kept, each with its tag; the one replaced keeps its tag too, so text in a language the statement does not hold replaces its first value. A text written where there was none is tagged `en`.
@@ -1279,7 +1353,6 @@ Set the identifier, name or statement of the node `element` to `text`.
 
 Set the topic `topic` of the open pattern's description to `text` (W77; pattern templates plan, TP4): its name, identifier, version, alias, intent, motivation, participants, collaboration, applicability, consequences, implementation, examples, known uses or related patterns. Only in a pattern file (AF-EDIT-090). An element's own participant text is `setText` with the field `Participant` (W78).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `language` (string, required): A language tag, such as `en` or `ja`: which value of a topic held in several languages is replaced, as `setText` replaces a statement's (W17). The name, identifier and version are one text.
 - `text` (string, required): named in the description above.
 - `topic` ([`PatternTopic`](#patterntopic-type), required)
@@ -1288,7 +1361,6 @@ Set the topic `topic` of the open pattern's description to `text` (W77; pattern 
 
 Declare `token`, a token in curly brackets such as `{command}` that the pattern's texts use, a parameter of the pattern: an abstract term written so, with `definition` unless it is empty, in the file's first glossary, or in one made for it named `newPackageName` (W79; pattern templates plan, TP5). Only in a pattern file (AF-EDIT-091). Its definition is then set with `setTermText`, and one no text uses removed with `removeTerm`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `definition` (string, required): named in the description above.
 - `newPackageName` (string, required): named in the description above.
 - `token` (string, required): named in the description above.
@@ -1297,7 +1369,6 @@ Declare `token`, a token in curly brackets such as `{command}` that the pattern'
 
 Use the pattern `pattern`, the text of a pattern file, on the Goal `goal`, or on a new top-level Goal in the argument package `package` (the one shown) when `goal` is null (W80, W81; pattern templates plan, TP10 to TP15). The pattern is copied into the case once per identifier and version, an abstract package below its root, and its structure built under the Goal: each instance concrete, its tokens replaced, numbered as an added node is, and linked by `abstractForm` to the copy's element when that is uninstantiated. `values` gives each parameter asked once; `balls` each ball's answer, by the SACM id of the pattern element it is on: a solid ball's instances, each its values, or whether a hollow ball's branch is built; a ball inside a solid ball's branch once per instance of it, `within` naming the instance (T7); `choices` each choice's answer, the alternatives the instance keeps, by the same ids and `within`, left out when the pattern has none (T9). The Goal takes the pattern's top statement when `takeStatement`. `language` is the one the pattern's texts are read in. One undo step. For a pattern the case holds a copy of already, `copy` names that copy, the pattern package, in place of `pattern`, which is then left out (T8; TP15): each ball's `element` is then the copy's own. One of the two, never both (AF-EDIT-109).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `balls` (array of [`PatternBall`](#patternball-type), required)
 - `choices` (array of [`PatternChoice`](#patternchoice-type), required)
 - `copy` (string, optional): named in the description above.
@@ -1312,7 +1383,6 @@ Use the pattern `pattern`, the text of a pattern file, on the Goal `goal`, or on
 
 Instantiate the pattern drawn inside the case at the node `element` (pattern templates plan, T10; TP17; W90): a node with pattern notation, or a Goal whose branch holds it. The branch below the nearest concrete Goal above the notation is moved, each element with its SACM id, into a new pattern package of the case, identified by the Goal's identifier at version 1, the Goal copied there as its top; then the package is used on the Goal as `usePattern` uses a copy, the Goal keeping its statement: `values`, `balls` and `choices` as `usePattern`'s, each ball and choice by the id of the moved element it is on. `language` is the one the texts are read in. One undo step: the move and the use.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `balls` (array of [`PatternBall`](#patternball-type), required)
 - `choices` (array of [`PatternChoice`](#patternchoice-type), required)
 - `element` (string, required): named in the description above.
@@ -1323,14 +1393,12 @@ Instantiate the pattern drawn inside the case at the node `element` (pattern tem
 
 Remove the node `element` and what goes with it.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `move`
 
 Move the node `element`, with what is under it, under the node `to`, or to the top level when it is null.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `to` (string, required, may be null): named in the description above.
 
@@ -1338,7 +1406,6 @@ Move the node `element`, with what is under it, under the node `to`, or to the t
 
 Give the node `element` another parent, the node `to` (W47 to W50).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `to` (string, required): named in the description above.
 
@@ -1346,7 +1413,6 @@ Give the node `element` another parent, the node `to` (W47 to W50).
 
 Move the challenge the node `element` makes onto the line from `from` to `to` of `relationship`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `from` (string, required): named in the description above.
 - `relationship` (string, required): named in the description above.
@@ -1356,7 +1422,6 @@ Move the challenge the node `element` makes onto the line from `from` to `to` of
 
 Mark the Goal `element` undeveloped, or clear the mark.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `undeveloped` (boolean, required): *No description in the code.*
 
@@ -1364,7 +1429,6 @@ Mark the Goal `element` undeveloped, or clear the mark.
 
 Mark the node `element` uninstantiated, or clear the mark (W54).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `uninstantiated` (boolean, required): *No description in the code.*
 
@@ -1372,7 +1436,6 @@ Mark the node `element` uninstantiated, or clear the mark (W54).
 
 Make the node `element` public, or clear the mark (W67; modular plan MX16): a citation of it in its module's interface.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `public` (boolean, required): *No description in the code.*
 
@@ -1380,7 +1443,6 @@ Make the node `element` public, or clear the mark (W67; modular plan MX16): a ci
 
 Mark the Goal `element` to be supported by contract, or clear the mark (W70; modular plan MX18).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `supportedByContract` (boolean, required): *No description in the code.*
 
@@ -1388,7 +1450,6 @@ Mark the Goal `element` to be supported by contract, or clear the mark (W70; mod
 
 Set the ball of multiplicity (`many`) or optionality (`optional`) on the line from `from` to `to` of `relationship`, or remove it when `multiplicity` is null (W55). The ball is the element's at `to`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `from` (string, required): named in the description above.
 - `multiplicity` ([`MultiplicityKind`](#multiplicitykind-type), required, may be null)
 - `relationship` (string, required): named in the description above.
@@ -1398,7 +1459,6 @@ Set the ball of multiplicity (`many`) or optionality (`optional`) on the line fr
 
 Join the node `element` by context in place of the support line that `relationship` draws.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `relationship` (string, required): named in the description above.
 
@@ -1406,7 +1466,6 @@ Join the node `element` by context in place of the support line that `relationsh
 
 Add the term `term` as context of the node `node` (W44).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `node` (string, required): named in the description above.
 - `term` (string, required): named in the description above.
 
@@ -1414,7 +1473,6 @@ Add the term `term` as context of the node `node` (W44).
 
 Challenge the node, or the line of the relationship, `at` with a new element of `kind`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `at` (string, required): named in the description above.
 - `kind` ([`ElementKind`](#elementkind-type), required)
 - `line` (array of exactly [string, string], required, may be null, at least this many items: 2, at most this many items: 2): For a line: the nodes it runs from and to.
@@ -1423,7 +1481,6 @@ Challenge the node, or the line of the relationship, `at` with a new element of 
 
 Mark the node, or the first line of the relationship, `at` defeated (W87), or clear its defeat (W88), when `defeated` is false (DF1, DF2 of the challenges plan): only what a challenge targets is marked (DF6).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `at` (string, required): named in the description above.
 - `defeated` (boolean, required): named in the description above.
 - `line` (array of exactly [string, string], required, may be null, at least this many items: 2, at most this many items: 2): For a line: the nodes it runs from and to.
@@ -1432,14 +1489,12 @@ Mark the node, or the first line of the relationship, `at` defeated (W87), or cl
 
 Set the declaration of the relationship `relationship`, a line's, back to `asserted` (W89, #940): not one declared `defeated` (DF8) or `asCited`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `relationship` (string, required): named in the description above.
 
 ### `addAcp`
 
 Add an assurance claim point of `kind` to the line from `from` to `to` of `relationship`; a confidence argument's package is named `packageName`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `from` (string, required): named in the description above.
 - `kind` ([`AcpKind`](#acpkind-type), required)
 - `packageName` (string, required): named in the description above.
@@ -1450,7 +1505,6 @@ Add an assurance claim point of `kind` to the line from `from` to `to` of `relat
 
 Name the goal `claim`, the top goal of another argument package, as an assurance claim point of the line from `from` to `to` of `relationship`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `claim` (string, required): named in the description above.
 - `from` (string, required): named in the description above.
 - `relationship` (string, required): named in the description above.
@@ -1460,7 +1514,6 @@ Name the goal `claim`, the top goal of another argument package, as an assurance
 
 Remove the assurance claim point that `relationship` carries for the Claim `claim`, with its confidence argument when `withArgument`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `claim` (string, required): named in the description above.
 - `relationship` (string, required): named in the description above.
 - `withArgument` (boolean, required): named in the description above.
@@ -1469,7 +1522,6 @@ Remove the assurance claim point that `relationship` carries for the Claim `clai
 
 Remove the line from `from` to `to` of `relationship`, the nodes at its ends staying (W37).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `from` (string, required): named in the description above.
 - `relationship` (string, required): named in the description above.
 - `to` (string, required): named in the description above.
@@ -1478,35 +1530,30 @@ Remove the line from `from` to `to` of `relationship`, the nodes at its ends sta
 
 Renumber the nodes `elements`, which share one identifier: the first keeps it (W38).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `elements` (array of string, required): named in the description above.
 
 ### `foldStrategy`
 
 Make the Strategy `element` the reasoning of the one relationship above it (W39).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `addChoice`
 
 Add a choice below the Goal `element`, over its support lines, which become its alternatives (W83; pattern plan PT10, G5): GSN's solid diamond, carried as an `ArgumentReasoning` tagged `assuranceForge.gsn.role` = `Choice`. Only in a pattern file (AF-EDIT-069). Its label "m of n" is `setText` of its statement (W84), which writes `upperBound` = m.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `removeChoice`
 
 Remove the choice `element`: its alternatives stay, supporting the Goal directly (W85). In a case too.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `addTerm`
 
 Add a term written `text`, named `name`, to the terminology package `package`, or to the file's one; a package made for it is named `newPackageName` (W40).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `name` (string, required): named in the description above.
 - `newPackageName` (string, required): named in the description above.
 - `package` (string, required, may be null): named in the description above.
@@ -1516,7 +1563,6 @@ Add a term written `text`, named `name`, to the terminology package `package`, o
 
 Set the name, text, definition or source of the term `element` (W41).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `field` ([`TermField`](#termfield-type), required)
 - `language` (string, required): The interface language: which of a definition's language values it changed (W17).
@@ -1526,7 +1572,6 @@ Set the name, text, definition or source of the term `element` (W41).
 
 Set the categories of the term `element` (W41).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `categories` (array of string, required): *No description in the code.*
 - `element` (string, required): named in the description above.
 
@@ -1534,14 +1579,12 @@ Set the categories of the term `element` (W41).
 
 Remove the term `element` (W43).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `addCategory`
 
 Add a category named `name`, placed as a term is (W42).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `name` (string, required): named in the description above.
 - `newPackageName` (string, required): *No description in the code.*
 - `package` (string, required, may be null): *No description in the code.*
@@ -1550,7 +1593,6 @@ Add a category named `name`, placed as a term is (W42).
 
 Rename the category `element` (W42).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `name` (string, required): *No description in the code.*
 
@@ -1558,14 +1600,12 @@ Rename the category `element` (W42).
 
 Remove the category `element` (W43).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `setEvidenceLocation`
 
 Set the location of the evidence `evidence`, in the `Resource` `resource` it cites, or in a new one (W45, W46).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `evidence` (string, required): named in the description above.
 - `language` (string, required): The interface language: which of the location's values it changed (W17).
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
@@ -1576,7 +1616,6 @@ Set the location of the evidence `evidence`, in the `Resource` `resource` it cit
 
 Remove the `Resource` `resource`, which nothing cites, with what it holds (W52).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `resource` (string, required): named in the description above.
 
 ### `setEvidenceArtifact`
@@ -1584,7 +1623,6 @@ Remove the `Resource` `resource`, which nothing cites, with what it holds (W52).
 Set the version or the date of the `Artifact` `artifact` the evidence `evidence` cites, or of the only one it cites, or of a new one when it cites none; an empty text clears it (W53).
 
 - `artifact` (string, required, may be null): named in the description above.
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `evidence` (string, required): named in the description above.
 - `field` ([`ArtifactField`](#artifactfield-type), required)
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
@@ -1594,7 +1632,6 @@ Set the version or the date of the `Artifact` `artifact` the evidence `evidence`
 
 Add an empty argument package named `name` beside the argument package `beside`, or where W57 puts one when it is null.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `beside` (string, required, may be null): named in the description above.
 - `name` (string, required): named in the description above.
 
@@ -1602,7 +1639,6 @@ Add an empty argument package named `name` beside the argument package `beside`,
 
 Add an empty argument package named `name` inside the argument package `inside`, which then holds modules: a module of modules, which holds no node (W57 as MX21 a extends it). Refused inside a package that holds an argument.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `inside` (string, required): named in the description above.
 - `name` (string, required): named in the description above.
 
@@ -1610,7 +1646,6 @@ Add an empty argument package named `name` inside the argument package `inside`,
 
 Rename the argument package or contract module `element` (W58, W73).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 - `name` (string, required): *No description in the code.*
 
@@ -1618,21 +1653,18 @@ Rename the argument package or contract module `element` (W58, W73).
 
 Remove the argument package or contract module `element`, which holds nothing and which nothing refers to or into (W59, W73).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `removePattern`
 
 Remove the pattern package `element`, the copy of a pattern a use made, whole: refused while an element of the case names one of its elements by `abstractForm` (W82; pattern templates plan, TP14, T5), but a Goal that stands for its uninstantiated top, whose `abstractForm` is cleared in the same step (#880).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
 
 ### `addAway`
 
 Add an away goal, solution, context, assumption or justification of `kind` under the node `parent`, citing the element `cites` of another module (W60 to W62, W66); or, with a contract module's id as `parent`, its top away goal on its canvas (W72): a goal joined by support, or as context when `asContext`; a solution always as evidence; a context, an assumption or a justification always as context. `asContext` is read for a goal alone, and any other kind is recorded with it false.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `asContext` (boolean, required): named in the description above.
 - `cites` (string, required): named in the description above.
 - `kind` ([`ElementKind`](#elementkind-type), required)
@@ -1642,7 +1674,6 @@ Add an away goal, solution, context, assumption or justification of `kind` under
 
 Add a module reference under the node `parent`, naming the argument package `module` (W68): in support of a Goal, by evidence, or as context of a Goal or a Strategy when `asContext`.
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `asContext` (boolean, required): named in the description above.
 - `module` (string, required): named in the description above.
 - `parent` (string, required): named in the description above.
@@ -1651,7 +1682,6 @@ Add a module reference under the node `parent`, naming the argument package `mod
 
 Make a contract module named `name` relating the argument packages `participants`, two or more, each through its one interface (W71; contracts plan CA2, CA3, CA8). It is renamed and removed as a module is (`renameModule`, `removeModule`, W73), and its away elements are added by `addAway` with its id as the parent: its top away goal on its canvas, the rest under an away goal (W72).
 
-- `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `name` (string, required): named in the description above.
 - `participants` (array of string, required): named in the description above.
 
@@ -1787,9 +1817,9 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 315 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 317 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
-### AF-MCP (27)
+### AF-MCP (28)
 
 | Code | Meaning |
 |---|---|
@@ -1820,8 +1850,9 @@ The 315 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-025 | No pattern of the application's library has this key (the argument): the library changed since patterns listed it, so list them again; or af-mcp is on a file, where there is no application and so no library. |
 | AF-MCP-026 | The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key. |
 | AF-MCP-027 | The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file. |
+| AF-MCP-028 | The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it. |
 
-### AF-REVIEW (55)
+### AF-REVIEW (56)
 
 | Code | Meaning |
 |---|---|
@@ -1852,7 +1883,7 @@ The 315 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-026 | The packet is of another version of the SCCG catalogue: read the node's packet again. |
 | AF-REVIEW-027 | The node's profile has no such pass, or it has passes and none was named: name one of the passes its packet lists. |
 | AF-REVIEW-028 | A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow; for AF-EDIT-015 refused for what a line holds, the relationship's id and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described) follow. |
-| AF-REVIEW-029 | A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, give the creating command a local name with as and name it $name, or copy the creating command's created from a preview. |
+| AF-REVIEW-029 | A command names an element that is neither in the case nor given in an earlier command's created: its place from 1 and the id are the arguments. To name a new element, copy the creating command's created from a preview. |
 | AF-REVIEW-030 | The case changed since the proposal (the first argument) was made, and the change touched a node, line or element the proposal names or changes: that element's id is the second argument (read it with element). The proposal is stale and is not made again by itself; the user may make it again, or file another proposal on the case as it is now. |
 | AF-REVIEW-031 | The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now. |
 | AF-REVIEW-032 | The proposal (the first argument) is built on another not yet accepted (the second argument): it is accepted with that one, as a chain, or once that one is accepted. |
@@ -1869,9 +1900,10 @@ The 315 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-049 | The node is not marked as challenged with nothing found: a challenge on it, the finding whose id is the argument, is open. |
 | AF-REVIEW-050 | The finding (the argument) is resolved the other way: a challenge, which says its kind of doubt, ends fixed, refuted or recorded in the case, and a finding with none is resolved as before, nor made one or the other once resolved. Only the user resolves findings, in Assurance Forge. |
 | AF-REVIEW-051 | The challenge (the first argument) is recorded in the case already, as the counter goal whose id is the second argument, which is still there. |
-| AF-REVIEW-052 | A command of the proposal (its place from 1 is the first argument) names a local name (the second argument, with its $) that no earlier command of the same proposal gave with as. Give the as on the command that creates the element, before the commands that name it, and check the spelling. Nothing was proposed. |
-| AF-REVIEW-053 | Two commands of the proposal give the same local name with as (the second one's place from 1 is the first argument, and the name the second). Each name stands for one element: give each its own. Nothing was proposed. |
-| AF-REVIEW-054 | The command of the proposal at the place given (the first argument) gives a local name (the second argument) with as, and creates nothing for it to stand for. Give as only on a command that creates an element, such as an add. Nothing was proposed. |
+| AF-REVIEW-055 | The finding (the argument) is resolved: the user acted on it, and it is theirs now. It is not amended or withdrawn; file a new finding if a problem remains. |
+| AF-REVIEW-056 | The finding (the argument) is withdrawn already: it is not amended or withdrawn again. File a new finding if a problem remains. |
+| AF-REVIEW-057 | The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn. |
+| AF-REVIEW-058 | Not a refusal: the finding was filed or amended as asked, and its text names a node identifier (the argument) that no node of the case has, though identifiers of its kind are there. Check it against the node's identifier (element gives it); if it is a slip, amend\_finding the finding. |
 | AF-REVIEW-035 | The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge. |
 | AF-REVIEW-036 | The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge. |
 | AF-REVIEW-037 | A review request must name at least one node. Only the user asks for reviews, in Assurance Forge. |
