@@ -55,6 +55,15 @@ impl Client {
 
     /// af-mcp with each variable's wait shortened to its seconds.
     fn shortened(port: u16, waits: &[(&str, u64)]) -> Self {
+        Self::as_client(
+            port,
+            waits,
+            json!({ "name": "scripted", "title": "Scripted agent", "version": "1.0.0" }),
+        )
+    }
+
+    /// af-mcp, the client saying it is `info` (MCP's `clientInfo`).
+    fn as_client(port: u16, waits: &[(&str, u64)], info: Value) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_af-mcp"));
         command
             .args(["--web-port", &port.to_string(), "--web-origin", ORIGIN])
@@ -91,7 +100,7 @@ impl Client {
             json!({
                 "protocolVersion": "2025-11-25",
                 "capabilities": {},
-                "clientInfo": { "name": "scripted", "title": "Scripted agent", "version": "1.0.0" }
+                "clientInfo": info
             }),
         );
         assert!(answer["result"].is_object(), "{answer}");
@@ -699,6 +708,81 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
         logged.is_empty(),
         "a case's text in af-mcp's log (MF12): {logged:?}\n{log}"
     );
+}
+
+#[test]
+fn over_the_web_link_a_client_with_no_name_files_as_an_agent() {
+    // #965: a client whose clientInfo name is empty files a finding, a mark
+    // and a proposal on the page as an agent's, and its why stays its own.
+    let port = port();
+    let mut client = Client::as_client(port, &[], json!({ "name": "", "version": "1.0.0" }));
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    let answer = client.answered("pair", json!({ "code": CODE }));
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    assert_eq!(answer["page"], "connected", "{answer}");
+    let lock = || {
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    // The user lets it read, then file.
+    let allowed = |client: &mut Client, tool: &str, arguments: Value| match client
+        .tool(tool, arguments.clone())
+    {
+        Ok(answer) => answer,
+        Err((code, asked)) => {
+            assert!(
+                code == "AF-MCP-004" || code == "AF-MCP-009",
+                "{tool}: {code}"
+            );
+            lock()
+                .side
+                .answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
+                .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+            client.answered(tool, arguments)
+        }
+    };
+    let packet = allowed(&mut client, "review_packet", json!({ "node": "G3" }));
+    let passes = packet["packet"]["passes"].clone();
+    allowed(
+        &mut client,
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": passes[0]["id"],
+            "guidelines": [passes[0]["guideline_ids"][0]],
+            "problem": "Vague."
+        }),
+    );
+    allowed(
+        &mut client,
+        "mark_nothing_found",
+        json!({ "packet": packet["packet_ref"], "pass": passes[1]["id"] }),
+    );
+    let overview = allowed(&mut client, "case_overview", json!({}));
+    allowed(
+        &mut client,
+        "propose",
+        json!({
+            "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                           "text": "Changed.", "language": "en" }],
+            "state": overview["of"]["state"],
+            "why": "The agent's reason."
+        }),
+    );
+    let mut page = lock();
+    let review = page.core.review().unwrap_or_else(|| panic!("review"));
+    let unnamed = Some(af_review::UNNAMED_CLIENT.to_owned());
+    assert_eq!(review.findings[0].client, unnamed);
+    assert_eq!(review.marks[0].client, unnamed);
+    assert_eq!(review.proposals[0].client, unnamed);
+    let id = review.proposals[0].id.clone();
+    assert!(matches!(
+        page.core.set_proposal_why(&id, Some("Mine.")),
+        af_api::contract::ReviewResult::Refused { ref code, .. } if code == "AF-REVIEW-043"
+    ));
 }
 
 #[test]

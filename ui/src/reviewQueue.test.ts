@@ -105,6 +105,9 @@ describe('queue', () => {
 
   it('keeps what agents filed for From agents', () => {
     expect(rows(queue(shown, { ...all, filter: 'agents' }))).toEqual(['P1', 'F2']);
+    // An agent with no name too, which the core stamps blank (#965).
+    const unnamed = review([finding('F1', 'G1', { client: ' ' }), finding('F2', 'G2')], [proposal('P1', { client: ' ' })]);
+    expect(rows(queue(unnamed, { ...all, filter: 'agents' }))).toEqual(['P1', 'F1']);
   });
 
   it('keeps what is on the selected element, or touches it, decided or not', () => {

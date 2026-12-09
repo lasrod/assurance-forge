@@ -16,6 +16,7 @@ import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
 import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, type TermName } from './proposalWords';
 import { RecordedAs } from './ReviewerDialog';
+import { agentName } from './agentNames';
 import { actionable, type Freshness } from './checking';
 import { CheckingNote, checkingClass } from './CheckingNote';
 import { changedSince, checkedByNode, coverage, doneCount, findingWaits, proposalWaits, queue, stillAppliesShown, waitingCounts, type ReviewFilter, type ReviewOrder } from './reviewQueue';
@@ -473,7 +474,7 @@ export function ReviewPanel({
                 meta: listed([
                   fresh(itemKey('finding', row.finding.id)),
                   row.finding.guidelines.join(', '),
-                  row.finding.client ? t('reviewAgentTag', { client: row.finding.client }) : null,
+                  row.finding.client ? t('reviewAgentTag', { client: agentName(row.finding.client, t) }) : null,
                   findingTag(row.finding, t),
                 ]),
               }
@@ -486,7 +487,7 @@ export function ReviewPanel({
                   proposalTag(row.proposal, open, t, proposalsChecking),
                   row.level === 1 && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
                   row.proposal.by,
-                  row.proposal.client ? t('reviewAgentTag', { client: row.proposal.client }) : null,
+                  row.proposal.client ? t('reviewAgentTag', { client: agentName(row.proposal.client, t) }) : null,
                 ]),
               },
         );
@@ -978,7 +979,7 @@ function FindingDetail({
       <p className="datum-meta" data-testid="review-finding-filed">
         {t(filedKey(finding.reviewer, finding.client), {
           reviewer: finding.reviewer ?? '',
-          client: finding.client ?? '',
+          client: agentName(finding.client ?? '', t),
           time: new Date(finding.filedAt).toLocaleString(language),
           version: finding.sccgVersion,
         })}
@@ -987,7 +988,7 @@ function FindingDetail({
         <p className="datum-meta" data-testid="review-finding-still-applies">
           {t(stillAppliesKey(finding.stillApplies.by, finding.stillApplies.client), {
             reviewer: finding.stillApplies.by ?? '',
-            client: finding.stillApplies.client ?? '',
+            client: agentName(finding.stillApplies.client ?? '', t),
             time: new Date(finding.stillApplies.at).toLocaleString(language),
           })}
         </p>
@@ -1117,7 +1118,7 @@ function ProposalDetail({
         </p>
       )}
       <p className="datum-meta">
-        {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: proposal.client ?? '', time: when(proposal.madeAt) })}
+        {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: agentName(proposal.client ?? '', t), time: when(proposal.madeAt) })}
         {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}
       </p>
       {/* Why, as whoever proposed it wrote it (AU8). */}
@@ -1252,7 +1253,7 @@ function CheckedDetail({
           <li key={`${mark.profile ?? ''}:${mark.pass ?? ''}`}>
             {t('reviewCheckedLine', {
               check: words.passName(mark.profile, mark.pass),
-              who: mark.client ? t('reviewAgentTag', { client: mark.client }) : (mark.by ?? t('reviewReviewerNone')),
+              who: mark.client ? t('reviewAgentTag', { client: agentName(mark.client, t) }) : (mark.by ?? t('reviewReviewerNone')),
               time: new Date(mark.at).toLocaleString(language),
             })}
             {mark.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
@@ -1268,7 +1269,7 @@ function CheckedDetail({
               {t('reviewCheckedFindingLine', {
                 check: words.passName(finding.profile, finding.pass),
                 id: finding.id,
-                who: client ? t('reviewAgentTag', { client }) : (name ?? t('reviewReviewerNone')),
+                who: client ? t('reviewAgentTag', { client: agentName(client, t) }) : (name ?? t('reviewReviewerNone')),
                 time: new Date(said ? said.at : finding.filedAt).toLocaleString(language),
               })}
               {said && <span className="af-finding-tag"> {t('reviewStillAppliesTag')}</span>}

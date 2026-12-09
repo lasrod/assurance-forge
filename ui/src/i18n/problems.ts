@@ -317,6 +317,9 @@ const KINDS: Record<Language, Record<NodeKind, string>> = {
 
 const LIST: Record<Language, string> = { en: ', ', ja: '、' };
 
+/** An agent with no name, which the core stamps blank (#965), after "the agent": as `agentsUnnamedAfterAgent` says it, kept here since these words import nothing. */
+const UNNAMED_AGENT: Record<Language, string> = { en: 'with no name', ja: '（名前なし）' };
+
 /** An away element's own texts that differ (AF-GSN-015's `differs`), as Element Properties names them. */
 const OWN_TEXTS: Record<Language, Record<string, string>> = {
   en: { identifier: 'ID', name: 'name', statement: 'description' },
@@ -378,7 +381,8 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
       finding: String(argument('finding') ?? ''),
       problem: String(argument('problem') ?? ''),
       // The agent that filed it, if one did (FI5).
-      client: String(argument('client') ?? ''),
+      // One with no name, which the core stamps blank (#965), as one.
+      client: String(argument('client') ?? '').trim() === '' ? UNNAMED_AGENT[language] : String(argument('client')),
       // An away element's own texts that differ (AF-GSN-015).
       differs: ownTexts(String(argument('differs') ?? ''), language),
       // The module that does not publish what an away element cites (AF-GSN-016).

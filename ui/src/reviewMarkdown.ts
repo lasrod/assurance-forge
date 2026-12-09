@@ -8,6 +8,7 @@ import type { ProblemElement, Review, ReviewFinding, ReviewProposal } from './co
 import type { MessageKey } from './i18n/messages';
 import { proposalWords, type TermName } from './proposalWords';
 import { stillAppliesShown } from './reviewQueue';
+import { agentName, clientName } from './agentNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -78,7 +79,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   lines.push(`${t('mdSccg', { version: review.sccgVersion })}  `);
   const people = reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(', ') }) : t('mdNoReviewers');
   if (agents.size > 0) {
-    lines.push(`${people}  `, t('mdAgents', { names: [...agents].sort().map(plain).join(', ') }), '');
+    lines.push(`${people}  `, t('mdAgents', { names: [...agents].map((name) => clientName(name, t)).sort().map(plain).join(', ') }), '');
   } else {
     lines.push(people, '');
   }
@@ -86,11 +87,13 @@ export function reviewMarkdown(input: MarkdownInput): string {
   // Who an agent filed, made or marked it for: the agent, and the person
   // named through it, so the two are read together (FI5).
   const byAgent = (alone: MessageKey, through: MessageKey, reviewer: string | null, client: string) =>
-    reviewer ? t(through, { reviewer: plain(reviewer), client: plain(client) }) : t(alone, { client: plain(client) });
+    reviewer
+      ? t(through, { reviewer: plain(reviewer), client: plain(agentName(client, t)) })
+      : t(alone, { client: plain(agentName(client, t)) });
   // Who said an open finding as filed still applies (MF18), and when, as the
   // Review tab's detail says it.
   const stillApplies = (said: NonNullable<ReviewFinding['stillApplies']>) => {
-    const values = { reviewer: plain(said.by ?? ''), client: plain(said.client ?? ''), time: plain(input.time(said.at)) };
+    const values = { reviewer: plain(said.by ?? ''), client: plain(agentName(said.client ?? '', t)), time: plain(input.time(said.at)) };
     if (said.client) return t(said.by ? 'mdStillAppliesByAgentFor' : 'mdStillAppliesByAgent', values);
     return t(said.by ? 'mdStillAppliesBy' : 'mdStillAppliesAnonymous', values);
   };

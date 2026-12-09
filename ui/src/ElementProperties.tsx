@@ -15,6 +15,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import type { ArtifactField, Declaration, DiagramEdge, EdgeKind, ElementDetails, ElementInstance, EvidenceRow, GlossaryTerm, Guidelines, NodeKind, Problem, RelationshipDetails, RelationshipEnd, ReviewFinding, ReviewMark, ReviewProposal, TextField } from './core/Core';
 import { passStanding, standingText } from './PacketDialog';
 import { citesText } from './EvidencePanel';
+import { agentName } from './agentNames';
 import { Button, Checkbox, Consequence, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl } from './design';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from './addMenu';
 import { definitionOf } from './terms';
@@ -695,7 +696,7 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                     {finding.client && (
                       <span className="af-finding-tag" data-testid="element-finding-agent">
                         {' · '}
-                        {t('reviewAgentTag', { client: finding.client })}
+                        {t('reviewAgentTag', { client: agentName(finding.client, t) })}
                       </span>
                     )}
                     {finding.state.state !== 'current' && (

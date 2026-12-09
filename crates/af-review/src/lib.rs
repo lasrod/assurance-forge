@@ -236,7 +236,8 @@ pub struct Finding {
     #[serde(flatten)]
     pub status: Status,
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
-    /// it names itself; `None` for a person's, filed in the interface.
+    /// it names itself, [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one
+    /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
     /// The last time a later review's agent said it still applies, citing
@@ -254,7 +255,8 @@ pub struct StillApplies {
     pub at: f64,
     /// The reviewer's name, if the agent's user gave one.
     pub by: Option<String>,
-    /// The MCP client that said it (MF8), as it names itself.
+    /// The MCP client that said it (MF8), as it names itself,
+    /// [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one with no name.
     pub client: Option<String>,
 }
 
@@ -316,7 +318,8 @@ pub struct Mark {
     pub sccg_version: String,
     pub filed_against: FiledAgainst,
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
-    /// it names itself; `None` for a person's, filed in the interface.
+    /// it names itself, [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one
+    /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
 }
@@ -465,7 +468,7 @@ impl Review {
             at,
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
-            client: text(client),
+            client: client_of(client),
         };
         let index = match self
             .marks
@@ -640,7 +643,7 @@ impl Review {
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
             status: Status::Open,
-            client: text(client),
+            client: client_of(client),
             still_applies: None,
         });
         self.revision += 1;
@@ -818,7 +821,7 @@ impl Review {
         self.findings[index].still_applies = Some(StillApplies {
             at,
             by: text(by),
-            client: text(client),
+            client: client_of(client),
         });
         self.revision += 1;
         Ok(&self.findings[index])
@@ -996,6 +999,24 @@ fn problem(text: &str) -> Result<String, Refusal> {
     } else {
         Ok(text.to_owned())
     }
+}
+
+/// What an agent's filing is stamped with when its MCP client gave no name,
+/// or a blank one (#965): one space. A client shown by a name with text is
+/// stamped with that name, so a blank stamp is never a client's own, and
+/// the interface words it as an agent with no name.
+pub const UNNAMED_CLIENT: &str = " ";
+
+/// The MCP client a filing is stamped with (MF8): `None` for a person's;
+/// an agent's whatever its name, a blank one as [`UNNAMED_CLIENT`] (#965).
+fn client_of(client: Option<&str>) -> Option<String> {
+    client.map(|client| {
+        if client.trim().is_empty() {
+            UNNAMED_CLIENT.to_owned()
+        } else {
+            client.to_owned()
+        }
+    })
 }
 
 /// An optional text: `None` when blank.

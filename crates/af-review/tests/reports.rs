@@ -937,6 +937,90 @@ fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
 }
 
 #[test]
+fn an_unnamed_clients_filing_is_an_agents_and_older_reports_keep_who_filed() {
+    // #965: what a client with no name, or a blank one, files is stamped
+    // with the stand-in, which the report keeps and reads back.
+    let (mut review, case) = reviewed();
+    let (_, claim) = first("claim_review");
+    let (evidence_pass, _) = first("evidence_review");
+    with_case(case.document(), |at| {
+        let content = Content {
+            guidelines: claim,
+            problem: "Unbounded.".to_owned(),
+            repair: None,
+        };
+        review
+            .file_by(at, "G1", content, None, Some(""), 11.0)
+            .map(|_| ())?;
+        review
+            .mark_nothing_found_by(at, "Sn1", evidence_pass.as_deref(), None, Some("  "), 12.0)
+            .map(|_| ())
+    })
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let unnamed = Some(af_review::UNNAMED_CLIENT);
+    assert_eq!(
+        review.finding("F3").and_then(|f| f.client.as_deref()),
+        unnamed
+    );
+    let bytes = written(&review, case.document());
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["findings"][2]["client"], af_review::UNNAMED_CLIENT);
+    let back = read_back(&bytes, case.document());
+    assert_eq!(
+        back.finding("F3").and_then(|f| f.client.as_deref()),
+        unnamed
+    );
+    assert!(
+        back.marks()
+            .iter()
+            .any(|mark| mark.node == "Sn1" && mark.client.as_deref() == unnamed),
+        "{:?}",
+        back.marks()
+    );
+    // A person's stays a person's: no client is none.
+    assert_eq!(back.finding("F2").and_then(|f| f.client.clone()), None);
+
+    // Each older report reads as it was written: a person's finding, mark
+    // and proposal with no client, an agent's with its name.
+    let base = parse();
+    for version in 1..=5 {
+        let path = format!(
+            "{}/tests/fixtures/report-v{version}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
+        let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+        let kept = with_case(&base, |at| report::read(&bytes, at))
+            .unwrap_or_else(|refusal| panic!("v{version}: {refusal:?}"));
+        let given =
+            |list: &str, index: usize| value[list][index]["client"].as_str().map(str::to_owned);
+        for (index, finding) in kept.findings().iter().enumerate() {
+            assert_eq!(
+                finding.client,
+                given("findings", index),
+                "v{version} {}",
+                finding.id
+            );
+        }
+        for (index, mark) in kept.marks().iter().enumerate() {
+            assert_eq!(
+                mark.client,
+                given("marks", index),
+                "v{version} mark {index}"
+            );
+        }
+        for (index, proposal) in kept.proposals().iter().enumerate() {
+            assert_eq!(
+                proposal.client,
+                given("proposals", index),
+                "v{version} {}",
+                proposal.id
+            );
+        }
+    }
+}
+
+#[test]
 fn a_version_2_report_still_reads_and_has_no_after() {
     // As the build before AU4 wrote it.
     let path = format!(

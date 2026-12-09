@@ -271,7 +271,12 @@ impl Server {
             }
         }
         let waiting = holding && (applications > 0 || self.web.connected());
-        let mut answer = self.on_file(call, client.map(Client::shown), at, applications)?;
+        let mut answer = self.on_file(
+            call,
+            Some(client.map_or("", Client::shown)),
+            at,
+            applications,
+        )?;
         if waiting {
             if let Some(of) = answer.get_mut("of").and_then(Value::as_object_mut) {
                 of.insert("waiting".to_owned(), Value::Bool(true));
@@ -314,7 +319,7 @@ impl Server {
                 Some(af_link::Found::Several(count)) => {
                     Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
                 }
-                _ => self.on_file(call, client.map(Client::shown), at, 0),
+                _ => self.on_file(call, Some(client.map_or("", Client::shown)), at, 0),
             },
         };
         // The application's status, which names the case once it lets this
@@ -392,7 +397,8 @@ impl Server {
     }
 
     /// A call answered on a file (step 1), `client` named as people are
-    /// shown it: what a finding is stamped with.
+    /// shown it: what a finding is stamped with, blank for a client with no
+    /// name, which the review stamps as `af_review::UNNAMED_CLIENT` (#965).
     fn on_file(
         &mut self,
         call: Call,
