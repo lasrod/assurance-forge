@@ -2207,6 +2207,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // edit of it, and nothing is offered. Its code says why.
   const fileReadOnly = (history?.readOnly ?? null) as MessageKey | null;
   const readOnlyView = shownArchitecture || shownCopy !== null || fileReadOnly !== null;
+  // Why an edit offered anyway is unavailable on such a file.
+  const editReadOnly = fileReadOnly !== null ? t('AF-EDIT-126') : undefined;
   const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
   // A contract module shown as its diagram or as its contract table (GSN v3
   // §2:9.4.1, Table 2:9-1; CA14): the table is derived, read-only, and read
@@ -2685,7 +2687,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (!hasFile) return t('patternsNoCase');
     if (isPattern) return t('patternsWithinPattern');
     if (proposalOpen !== null) return t('patternsProposalOpen');
-    if (readOnlyView) return t('patternsReadOnly');
+    if (readOnlyView) return editReadOnly ?? t('patternsReadOnly');
     if (entry.summary.unusable) return reasonPhrase(entry.summary.unusable, null, t);
     return editPatternReason();
   };
@@ -3045,6 +3047,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // MX21 (a): New Module… on a module of modules' row adds one inside it;
     // New Module Inside… does so on an argument package that holds none.
     const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || into.id }, name: fresh });
+    // A file open read-only (GF-1): no module is added, renamed or removed.
+    if (fileReadOnly !== null) return;
     if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
     else if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: fresh });
     else if (id === NEW_MODULE_INSIDE && menuModule && !menuContract && menuModule.insideRefusal === null) inside(menuModule);
@@ -3803,7 +3807,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             ? {
                 // The pattern's copy shown is read only (TP14): nothing is built on it.
                 // Asked of the core while the menu is shown: available only once it answers.
-                reason: readOnlyView ? t('patternReadOnly') : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
+                reason: readOnlyView ? (editReadOnly ?? t('patternReadOnly')) : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
                 onAction: () => {
                   if (!readOnlyView && editPatternReason() === null) startUsePattern(editPatternGoal);
                 },
@@ -3999,18 +4003,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         >
                           {menuRow?.architecture && <MenuItem id={ARCHITECTURE_VIEW}>{t('architectureView')}</MenuItem>}
                           {menuRow?.architecture && <MenuSeparator />}
-                          <MenuItem id={NEW_MODULE}>{t('newModule')}</MenuItem>
+                          <MenuItem id={NEW_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                            {t('newModule')}
+                          </MenuItem>
                           {menuModule && !menuContract && !menuInside && (
                             <MenuItem
                               id={NEW_MODULE_INSIDE}
                               unavailable={menuModule.insideRefusal !== null}
-                              reason={menuModule.insideRefusal ? t('moduleHoldsArgument') : undefined}
+                              reason={editReadOnly ?? (menuModule.insideRefusal ? t('moduleHoldsArgument') : undefined)}
                             >
                               {t('newModuleInside')}
                             </MenuItem>
                           )}
-                          <MenuItem id={NEW_CONTRACT_MODULE}>{t('newContractModule')}</MenuItem>
-                          {menuModule && <MenuItem id={RENAME_MODULE}>{t(menuContract ? 'renameContractModule' : 'renameModule')}</MenuItem>}
+                          <MenuItem id={NEW_CONTRACT_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                            {t('newContractModule')}
+                          </MenuItem>
+                          {menuModule && (
+                            <MenuItem id={RENAME_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                              {t(menuContract ? 'renameContractModule' : 'renameModule')}
+                            </MenuItem>
+                          )}
                           {menuModule && <MenuSeparator />}
                           {menuModule && (
                             <MenuItem

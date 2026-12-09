@@ -1211,10 +1211,15 @@ impl Core {
                     af_terms::text::in_language(document, content.values(), &self.language)
                 })
                 .map(str::to_owned),
-            // Cleared on the case's view: a line of a pattern's copy is not.
-            clear_refusal: commands::declaration_change(document, &open.view, id)
-                .err()
-                .map(|refusal| refusal.code().to_owned()),
+            // Cleared on the case's view: a line of a pattern's copy is not;
+            // nor any line of a file open read-only (GF-1).
+            clear_refusal: if open.read_only {
+                Some(gsn_metamodel::EDIT_READ_ONLY.to_owned())
+            } else {
+                commands::declaration_change(document, &open.view, id)
+                    .err()
+                    .map(|refusal| refusal.code().to_owned())
+            },
         })
     }
 
@@ -1288,8 +1293,14 @@ impl Core {
             let holder = af_terms::scope::pattern_package_of(open.session.document(), element);
             let pattern = holder.is_some();
             let copy = holder.is_some_and(|holder| holder.id() == element.id());
-            let read_only =
-                || pattern.then(|| commands::Refusal::InPatternPackage.code().to_owned());
+            // A file open read-only (GF-1): no package of it is changed.
+            let read_only = || {
+                if open.read_only {
+                    Some(gsn_metamodel::EDIT_READ_ONLY.to_owned())
+                } else {
+                    pattern.then(|| commands::Refusal::InPatternPackage.code().to_owned())
+                }
+            };
             packages.push(Package {
                 id: element.id().as_str().to_owned(),
                 level,
@@ -3963,7 +3974,15 @@ impl Core {
         // (PP11).
         let review =
             (!open.review.is_empty()).then(|| open.review.kept(open.case().document(), written_at));
-        let copy = checked_xmi(open.case().document()).ok().and_then(|xmi| {
+        // A file open read-only (GF-1) is never changed, so its copy holds
+        // the review alone: the document is the file's, which a strict
+        // write would refuse.
+        let xmi = if open.read_only {
+            Ok(String::new())
+        } else {
+            checked_xmi(open.case().document())
+        };
+        let copy = xmi.ok().and_then(|xmi| {
             recovery::Envelope::new(
                 name,
                 &open.base,
@@ -4002,7 +4021,7 @@ impl Core {
                 code: RECOVER_NOTHING_OPEN.to_owned(),
             };
         };
-        match read_copy(copy) {
+        match read_copy(copy, open.read_only) {
             Ok((envelope, _)) => FoundRecovery::Found {
                 base_matches: envelope.base == open.base,
                 findings: envelope
@@ -4038,9 +4057,6 @@ impl Core {
     /// it leaves them, and a copy of the same document restores them alone,
     /// as `Reviewed`.
     pub fn restore(&mut self, copy: &[u8]) -> EditResult {
-        if let Some(refused) = self.read_only_refusal() {
-            return refused;
-        }
         let Some(open) = self.open.as_mut() else {
             return refused(RECOVER_NOTHING_OPEN);
         };
@@ -4048,7 +4064,7 @@ impl Core {
         if open.proposed.is_some() {
             return refused(af_review::PROPOSAL_OPEN);
         }
-        let (envelope, document) = match read_copy(copy) {
+        let (envelope, document) = match read_copy(copy, open.read_only) {
             Ok(read) => read,
             Err(code) => return refused(code),
         };
@@ -4057,6 +4073,21 @@ impl Core {
         if !envelope.linked.is_empty() {
             open.review.set_linked_recorded(envelope.linked.clone());
         }
+        // A file open read-only (GF-1): its copy holds the review alone,
+        // restored on the document open, which is never changed.
+        let Some(document) = document else {
+            return match envelope.review {
+                Some(review) => {
+                    open.review.restore(review, open.session.document());
+                    open.sessions = agent::Sessions::default();
+                    open.problems = None;
+                    EditResult::Reviewed {
+                        review_revision: open.review.revision(),
+                    }
+                }
+                None => EditResult::Unchanged,
+            };
+        };
         let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review, &document);
             if !envelope.linked.is_empty() {
@@ -4115,7 +4146,15 @@ impl Core {
                 ))
             })
             .unwrap_or_default();
-            problem_list(listed, document, &open.view, revision, &open.review)
+            let mut list = problem_list(listed, document, &open.view, revision, &open.review);
+            // A file open read-only (GF-1) is never changed: no repair is
+            // offered, as none is made (AF-EDIT-126).
+            if open.read_only {
+                for problem in &mut list.problems {
+                    problem.repairs.clear();
+                }
+            }
+            list
         });
         Some(problems.clone())
     }
@@ -6522,18 +6561,26 @@ fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str>
 
 /// The envelope in `copy` and the document its XMI holds, by the strict read
 /// a file is opened with, or the `AF-RECOVER-*` code of why not.
-fn read_copy(copy: &[u8]) -> Result<(recovery::Envelope, sacm::model::Document), &'static str> {
+/// The recovery copy's envelope and its document, read strictly: none for a
+/// file open read-only (GF-1), whose copy holds the review alone.
+fn read_copy(
+    copy: &[u8],
+    read_only: bool,
+) -> Result<(recovery::Envelope, Option<sacm::model::Document>), &'static str> {
     if !u64::try_from(copy.len()).is_ok_and(|length| length <= RECOVERY_BYTES_MAX) {
         return Err(RECOVER_TOO_LARGE);
     }
     let envelope = recovery::Envelope::read(copy).ok_or(RECOVER_UNKNOWN)?;
+    if read_only {
+        return Ok((envelope, None));
+    }
     let document = xmi::read(
         envelope.xmi.as_bytes(),
         &ReadOptions::default().with_mode(Mode::Strict),
     )
     .map_err(|_| RECOVER_NOT_SACM)?
     .into_document();
-    Ok((envelope, document))
+    Ok((envelope, Some(document)))
 }
 
 /// Whether `xmi`, read as a file is opened (a strict read), is `document`.

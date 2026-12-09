@@ -495,7 +495,15 @@ by one SACM operation (`SetReferences` of `source` and `target`), since v2.2
 has them from the conclusion to the premise (v2.2 §2.1.1, SupportedBy and
 InContextOf: "a source is a Goal or a Strategy"); the swap is in memory, and
 the file is never written (`AF-SAVE-013`), nor any edit made on it
-(`AF-EDIT-126`, for a person and for an agent's `propose`). R1 draws each
+(`AF-EDIT-126`, for a person and for an agent's `propose`; the problem list
+offers no repair). A relationship libSACM will not turn round is left as read
+when an end names nothing, as a line to a Context does (SACM-REF-003,
+AF-VIEW-009: not drawn); when its ends all name elements, the file is not
+read as GSN at all, and the strict read refuses it, rather than draw the
+premise supporting the conclusion. A file is a candidate only when it
+declares a GSN namespace (`xmlns`), not when a tag records a GSN type (R1).
+Findings filed on it are kept in the recovery copy, which holds the review
+alone. R1 draws each
 element by its declared GSN class (above). What the read cannot yet do, with
 sacm 0.6.0:
 

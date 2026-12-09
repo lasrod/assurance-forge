@@ -98,6 +98,16 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
     ] {
         assert_eq!(refusal.as_deref(), Some("AF-EDIT-126"));
     }
+    // Nor in the Case Explorer: the module is neither removed nor added to.
+    let module = core
+        .packages()
+        .into_iter()
+        .find(|package| package.id == "m1")
+        .expect("m1 listed");
+    assert_eq!(module.removal_refusal.as_deref(), Some("AF-EDIT-126"));
+    assert_eq!(module.inside_refusal.as_deref(), Some("AF-EDIT-126"));
+    let line = core.relationship("r1").expect("r1 is drawn");
+    assert_eq!(line.clear_refusal.as_deref(), Some("AF-EDIT-126"));
     assert_eq!(core.history().revision, revision);
     assert!(!core.history().modified);
     assert!(matches!(
@@ -173,6 +183,13 @@ fn context() -> AgentContext<'static> {
 fn a_gsn_metamodel_file_is_checked_as_any_case() {
     let mut core = opened();
     let problems = core.problems().expect("problems");
+    // None offers a repair: none is made on a read-only file.
+    assert!(
+        problems
+            .problems
+            .iter()
+            .all(|problem| problem.repairs.is_empty())
+    );
     let errors: std::collections::BTreeSet<(String, String)> = problems
         .problems
         .iter()
@@ -188,4 +205,64 @@ fn a_gsn_metamodel_file_is_checked_as_any_case() {
             .into_iter()
             .collect()
     );
+}
+
+/// A review of a read-only file is kept after a crash (R2, FI12): its
+/// recovery copy holds the review alone, since the document is never
+/// changed, and Restore gives the findings back.
+#[test]
+fn a_review_of_a_gsn_metamodel_file_is_recovered() {
+    let mut core = opened();
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let Some(guideline) = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .map(|profile| profile.review_passes[0].guideline_ids[0].clone())
+    else {
+        panic!("setup: claim_review")
+    };
+    let filed = core.file_finding("G3", &[guideline], "Vague.", None, None, 1.0);
+    assert!(
+        matches!(filed, af_api::contract::ReviewResult::Done { .. }),
+        "{filed:?}"
+    );
+    let af_api::contract::RecoveryCopy::Keep { copy, .. } =
+        core.recovery_copy("gsn-metamodel.xmi", 2.0)
+    else {
+        panic!("no copy kept")
+    };
+    let mut again = opened();
+    assert!(matches!(
+        again.read_recovery(copy.as_bytes()),
+        af_api::contract::FoundRecovery::Found {
+            findings: 1,
+            base_matches: true,
+            ..
+        }
+    ));
+    assert!(matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Reviewed { .. }
+    ));
+    let review = again.review().expect("a review");
+    assert_eq!(review.findings.len(), 1);
+    assert_eq!(again.history().revision, 1);
+}
+
+/// A SupportedBy that cannot be turned round, its ends all elements (here
+/// two conclusions, where SACM's target is one): drawn as read it would say
+/// the premise supports the conclusion, so the file is not opened as GSN,
+/// and the strict read refuses it.
+#[test]
+fn a_line_that_cannot_be_turned_round_refuses_the_file() {
+    let bytes = String::from_utf8(testdata("sacm/gsn-metamodel.xmi")).expect("UTF-8");
+    let two = bytes.replace(
+        r#"xmi:id="r2" assertionDeclaration="asserted" source="S1""#,
+        r#"xmi:id="r2" assertionDeclaration="asserted" source="S1 G1""#,
+    );
+    assert_ne!(two, bytes, "setup");
+    assert!(af_api::gsn_metamodel::read(two.as_bytes()).is_none());
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(two.as_bytes()), OpenResult::Refused(_)));
 }

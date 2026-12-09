@@ -14,7 +14,8 @@
 //!   §2.1.1), SACM's from the premise to the conclusion (SACM 2.3 §11.14).
 //!   The swap is made on the document in memory, which is never written: a
 //!   relationship libSACM will not swap, such as one with an end that names
-//!   a Context it keeps as preserved content, is left as read.
+//!   a Context it keeps as preserved content, is left as read; one whose
+//!   ends all name elements keeps the file from being read as GSN.
 //! - **Read-only** (GM4): nothing changes the document, and nothing writes
 //!   it. `Core` refuses every edit with [`EDIT_READ_ONLY`] and Save with
 //!   [`SAVE_READ_ONLY`].
@@ -90,15 +91,14 @@ pub struct Read {
 
 /// `bytes` read as a GSN Metamodel file, or `None` when they are not one:
 /// no element of them is typed with a declared GSN class, or the tolerant
-/// read refuses them, which the strict read then answers for.
+/// read refuses them, which the strict read then answers for. `None` too
+/// when a SupportedBy or InContextOf whose ends all name elements cannot
+/// be turned round: drawn as read, it would say the premise supports the
+/// conclusion, so the file is not opened as GSN, and the strict read
+/// refuses it.
 #[must_use]
 pub fn read(bytes: &[u8]) -> Option<Read> {
-    // Only a file that names a GSN namespace can be one; any other is read
-    // once, strictly, as before.
-    if !NAMESPACES
-        .iter()
-        .any(|namespace| contains(bytes, namespace.as_bytes()))
-    {
+    if !declares_gsn(bytes) {
         return None;
     }
     let output = xmi::read(bytes, &options()).ok()?;
@@ -112,16 +112,21 @@ pub fn read(bytes: &[u8]) -> Option<Read> {
     }
     let diagnostics = output.diagnostics().to_vec();
     let mut document = output.into_document();
-    swap_ends(&mut document);
+    if !swap_ends(&mut document) {
+        return None;
+    }
     Some(Read {
         document,
         diagnostics,
     })
 }
 
-/// Swaps the ends of each SupportedBy and InContextOf, each as one change:
-/// one libSACM refuses is left as read.
-fn swap_ends(document: &mut Document) {
+/// Swaps the ends of each SupportedBy and InContextOf, each as one change.
+/// One libSACM refuses is left as read when an end names nothing (a
+/// Context kept as preserved content, which SACM-REF-003 and AF-VIEW-009
+/// report, and which is not drawn); `false` when one whose ends all name
+/// elements is refused.
+fn swap_ends(document: &mut Document) -> bool {
     let swapped: Vec<(String, Vec<String>, Vec<String>)> = document
         .elements()
         .filter(|element| {
@@ -141,7 +146,11 @@ fn swap_ends(document: &mut Document) {
         })
         .collect();
     for (id, sources, targets) in swapped {
-        let _ = edit::apply_all(
+        let named = sources
+            .iter()
+            .chain(&targets)
+            .all(|end| document.get(end.as_str()).is_some());
+        let turned = edit::apply_all(
             document,
             [
                 Operation::from(SetReferences::new(
@@ -156,11 +165,48 @@ fn swap_ends(document: &mut Document) {
                 )),
             ],
         );
+        if turned.is_err() && named {
+            return false;
+        }
     }
+    true
+}
+
+/// Whether `bytes` declare a GSN namespace, the only files that can be GSN
+/// Metamodel files: its value quoted, as an `xmlns` declaration has it, not
+/// a recorded type's `{namespace}Goal` (R1), so a SACM file with those tags
+/// is read once, strictly, as before.
+fn declares_gsn(bytes: &[u8]) -> bool {
+    NAMESPACES.iter().any(|namespace| {
+        b"\"'".iter().any(|quote| {
+            let quoted = [&[*quote][..], namespace.as_bytes(), &[*quote][..]].concat();
+            contains(bytes, &quoted)
+        })
+    })
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack
         .windows(needle.len())
         .any(|window| window == needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::declares_gsn;
+
+    fn testdata(name: &str) -> Vec<u8> {
+        let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+    }
+
+    #[test]
+    fn only_a_declared_gsn_namespace_makes_a_candidate() {
+        assert!(declares_gsn(&testdata("gsn-metamodel.xmi")));
+        assert!(declares_gsn(br#"<a xmlns:gsn='http://acwg.org/3.0/gsn'/>"#));
+        // A recorded GSN type (R1) names the namespace in braces only.
+        let cse = testdata("cse.sacm.xmi");
+        assert!(String::from_utf8_lossy(&cse).contains("{http://acwg.org/3.0/gsn}"));
+        assert!(!declares_gsn(&cse));
+    }
 }

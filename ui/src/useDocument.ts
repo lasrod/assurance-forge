@@ -2185,6 +2185,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     async (as: boolean): Promise<boolean> => {
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
+      // A file open read-only (GF-1) is never saved over: refused before
+      // the desktop asks where to save it (Save As…, Ctrl+Shift+S).
+      if (history?.readOnly) {
+        setState({ kind: 'saveRefused', code: 'AF-SAVE-013' });
+        return false;
+      }
       const request = latest.current;
       const outcomes = await Promise.allSettled([...inflight.current]);
       if (outcomes.some((outcome) => outcome.status === 'fulfilled' && outcome.value === 'refused')) return false;
@@ -2223,7 +2229,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refreshRecent(on);
       return true;
     },
-    [fileName, refreshRecent, relinked],
+    [fileName, history?.readOnly, refreshRecent, relinked],
   );
 
   /**
