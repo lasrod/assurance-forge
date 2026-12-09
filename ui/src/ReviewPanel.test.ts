@@ -178,6 +178,10 @@ describe('a proposal being made again on the case after a change (RS6)', () => {
     expect(proposalChecking(waiting, true)).toBe(true);
     expect(proposalTag(waiting, null, t as never, true)).toBe('proposalWaitingTag · proposalCheckingTag');
   });
+  it('says a linked file changed, not the case, for one made with a linked file read otherwise (SF6)', () => {
+    const linked = proposal('P1', { state: 'stale', held: { code: 'AF-REVIEW-044', arguments: ['P1', 'steering.sacm'] } });
+    expect(proposalTag(linked, null, t as never, false)).toBe('proposalWaitingTag · proposalLinkedTag');
+  });
   it('is not being checked once made again, nor when decided', () => {
     expect(proposalChecking(proposal('P1'), true)).toBe(false);
     expect(proposalChecking(proposal('P1', { checking: true, status: { status: 'rejected', at: 0, by: null, note: null } }), true)).toBe(false);

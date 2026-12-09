@@ -42,9 +42,9 @@ export function referenceJoin(choices: AwayChoices): { join: ReferenceJoin; choo
   return { join: support ? 'support' : 'context', choosable: support && context };
 }
 
-/** The module select's entries: each module of the case but the node's, one that may not be named saying why. */
+/** The module select's entries: each module of this file but the node's, one that may not be named saying why; a linked file's module is never named by a module reference. */
 export function referenceModuleOptions(choices: AwayChoices, t: T): SelectItem<string>[] {
-  return choices.modules.map((module) =>
+  return choices.modules.filter((module) => module.file === null).map((module) =>
     module.referable ? { value: module.id, label: module.identifier } : { value: module.id, label: module.identifier, unavailable: t('referenceHoldsParent') },
   );
 }

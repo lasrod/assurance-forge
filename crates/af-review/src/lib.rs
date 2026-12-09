@@ -35,10 +35,11 @@ pub use packet::{
     SEVERAL, Sources, check_from_packet, packet,
 };
 pub use proposal::{
-    COMMAND_REFUSED, CaseNow, DESCRIPTION_KEPT, ELEMENT_UNKNOWN, Held, JudgedNow, NotSince,
-    PROPOSAL_CONFLICT, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_NOT_MADE, PROPOSAL_OPEN,
-    PROPOSAL_PATTERN, PROPOSAL_REACHES, PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSAL_WHY_AGENTS,
-    PROPOSING, Proposal, ProposalState, ProposalStatus, Rebased, Renamed, Since, kept_descriptions,
+    COMMAND_REFUSED, CaseNow, DESCRIPTION_KEPT, ELEMENT_UNKNOWN, Held, JudgedNow, LinkedDigest,
+    NotSince, PROPOSAL_CONFLICT, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_LINKED_CHANGED,
+    PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_PATTERN, PROPOSAL_REACHES, PROPOSAL_STALE,
+    PROPOSAL_UNKNOWN, PROPOSAL_WHY_AGENTS, PROPOSING, Proposal, ProposalState, ProposalStatus,
+    Rebased, Renamed, Since, kept_descriptions,
 };
 pub use request::{
     REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestStatus, Scope as RequestScope,
@@ -373,6 +374,13 @@ pub struct Review {
     /// one a slice (RS6 of `docs/roadmap/responsiveness.md`). Not kept.
     #[serde(skip)]
     rebasing: proposal::Rebase,
+    /// The linked files read now, with their digests (SF6). Not kept.
+    #[serde(skip)]
+    linked_now: Vec<LinkedDigest>,
+    /// The linked files a report opened or a copy restored recorded (SF6).
+    /// Not kept here: the report and the copy write their own.
+    #[serde(skip)]
+    linked_recorded: Vec<LinkedDigest>,
 }
 
 fn is_zero(number: &u32) -> bool {
@@ -573,6 +581,7 @@ impl Review {
     /// stale until made again. Nothing is open after it.
     pub fn restore(&mut self, mut kept: Review, case: &Document) {
         self.restore_proposals(&mut kept, case);
+        self.linked_recorded = std::mem::take(&mut kept.linked_recorded);
         self.restore_requests(&mut kept);
         let highest = kept
             .findings

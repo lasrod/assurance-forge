@@ -84,6 +84,11 @@ pub const PROPOSAL_PATTERN: &str = "AF-REVIEW-041";
 /// `propose` (AU8): it is not changed in the interface. The proposal is the
 /// argument.
 pub const PROPOSAL_WHY_AGENTS: &str = "AF-REVIEW-043";
+/// A linked file the proposal was made with (module files plan SF6) is
+/// not read now with the same bytes: changed, not there, refused, or not
+/// read again in this opening. The proposal is stale until made again.
+/// The proposal, and the file's `href` document part.
+pub const PROPOSAL_LINKED_CHANGED: &str = "AF-REVIEW-044";
 /// Not a refusal: a relationship the proposal gives other premises, by a
 /// removal, a move, a connection or an add, keeps its description, which
 /// was written for the premises it had and may still name one taken out
@@ -181,6 +186,16 @@ pub struct Rebased {
     pub ids: Vec<(String, String)>,
 }
 
+/// A file the case cites by `href`, read beside it (module files plan
+/// SF6): its `href`'s document part as written, and the SHA-256 digest of
+/// its bytes as read, `sha256:` and hex.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinkedDigest {
+    pub document: String,
+    pub digest: String,
+}
+
 /// A proposal (PP1).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -238,6 +253,11 @@ pub struct Proposal {
     /// with `propose`, a person in the Review tab. `None` for none given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// The linked files read when it was made, or last edited or made
+    /// again, with their digests (SF6): it is current only while each is
+    /// read with the same digest. Empty for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub linked: Vec<LinkedDigest>,
 }
 
 impl Proposal {
@@ -268,6 +288,7 @@ impl Proposal {
             against: None,
             pattern: None,
             why: None,
+            linked: Vec::new(),
         }
     }
 
@@ -294,6 +315,13 @@ impl Proposal {
     /// copy as version 11.
     pub fn needs_why_version(&self) -> bool {
         self.why.is_some()
+    }
+
+    /// Whether it holds what a build before SF6 cannot read: the linked
+    /// files it was made with. A report holding one is written as version
+    /// 9, a recovery copy as version 12.
+    pub fn needs_linked_version(&self) -> bool {
+        !self.linked.is_empty()
     }
 
     /// Whether it holds what a build before T9 cannot read: a use of a
@@ -413,7 +441,7 @@ impl Review {
         // never followed.
         let mut at = proposal;
         for _ in 0..=self.proposals.len() {
-            if !is_case(&at.against) {
+            if !is_case(&at.against) || self.linked_changed(at).is_some() {
                 return ProposalState::Stale;
             }
             match at.after.as_deref().map(|after| self.proposal(after)) {
@@ -438,6 +466,83 @@ impl Review {
         })
     }
 
+    /// The linked files read now, with their digests (SF6), as the shell
+    /// gives them after each is read, fails or is forgotten: a proposal
+    /// made with one read otherwise is stale. Not a change to save.
+    pub fn set_linked(&mut self, now: Vec<LinkedDigest>) {
+        if self.linked_now != now {
+            self.linked_now = now;
+            self.revision += 1;
+            self.shown += 1;
+        }
+    }
+
+    /// The linked files read now, as [`Review::set_linked`] gave them.
+    pub fn linked_now(&self) -> &[LinkedDigest] {
+        &self.linked_now
+    }
+
+    /// The linked files the report opened or the recovery copy restored
+    /// recorded as read when it was saved (SF6), for saying which changed
+    /// since.
+    pub fn linked_recorded(&self) -> &[LinkedDigest] {
+        &self.linked_recorded
+    }
+
+    /// Sets what [`Review::linked_recorded`] gives.
+    pub fn set_linked_recorded(&mut self, recorded: Vec<LinkedDigest>) {
+        self.linked_recorded = recorded;
+    }
+
+    /// The proposals' linked files, and the elements of a linked file
+    /// their commands cite (`part#id`), under the document parts a save to
+    /// another folder rewrote them to (SF8): each names the same file.
+    pub fn rename_linked(&mut self, documents: &[(String, String)]) {
+        let to = |part: &str| {
+            documents
+                .iter()
+                .find(|(from, _)| from == part)
+                .map(|(_, to)| to.clone())
+        };
+        let mut renamed = false;
+        for proposal in &mut self.proposals {
+            for linked in &mut proposal.linked {
+                if let Some(to) = to(&linked.document) {
+                    linked.document = to;
+                    renamed = true;
+                }
+            }
+            for step in &mut proposal.steps {
+                if let af_session::Command::AddAway { cites, .. } = &mut step.command
+                    && let Some((part, id)) = cites.split_once('#')
+                    && let Some(to) = to(part)
+                {
+                    *cites = format!("{to}#{id}");
+                    renamed = true;
+                }
+            }
+        }
+        for linked in &mut self.linked_recorded {
+            if let Some(to) = to(&linked.document) {
+                linked.document = to;
+            }
+        }
+        // A change to save only when a proposal changed.
+        if renamed {
+            self.revision += 1;
+        }
+    }
+
+    /// The first linked file `proposal` was made with that is not read now
+    /// with the same digest (SF6).
+    fn linked_changed<'p>(&self, proposal: &'p Proposal) -> Option<&'p str> {
+        proposal
+            .linked
+            .iter()
+            .find(|made| !self.linked_now.contains(made))
+            .map(|made| made.document.as_str())
+    }
+
     /// Why `proposal` is stale against `case`, while it is and is
     /// undecided: the reason the case's last change gave (AU2), or, built
     /// on one that is rejected, removed or stale, that one (AU4).
@@ -454,6 +559,14 @@ impl Review {
             || self.state_with(proposal, is_case) == ProposalState::Current
         {
             return None;
+        }
+        // SF6: a linked file it was made with that is not read now as it
+        // was, before any reason the case's last change gave.
+        if let Some(part) = self.linked_changed(proposal) {
+            return Some(Held {
+                code: PROPOSAL_LINKED_CHANGED.to_owned(),
+                arguments: vec![proposal.id.clone(), part.to_owned()],
+            });
         }
         if let Some(held) = &proposal.held {
             return Some(held.clone());
@@ -581,6 +694,7 @@ impl Review {
             against: Some(Arc::new(case.clone())),
             pattern: None,
             why: None,
+            linked: self.linked_now.clone(),
         });
         self.open = Some(id);
         self.started = true;
@@ -785,6 +899,7 @@ impl Review {
             against: Some(Arc::new(case.clone())),
             pattern: None,
             why: text(why),
+            linked: self.linked_now.clone(),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -826,6 +941,7 @@ impl Review {
             against: None,
             pattern: Some(text.to_owned()),
             why: crate::text(why),
+            linked: Vec::new(),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -948,6 +1064,8 @@ impl Review {
         let proposal = &mut self.proposals[index];
         if proposal.steps != steps {
             proposal.steps = steps;
+            // Edited against the linked files as they are read now (SF6).
+            proposal.linked.clone_from(&self.linked_now);
             // An element renamed that the proposal no longer creates is
             // not said renamed (AU3).
             let created: Vec<&String> = proposal
@@ -1407,6 +1525,8 @@ impl Review {
         proposal.held = None;
         proposal.against = Some(Arc::new(case.clone()));
         proposal.edited_at = Some(at);
+        // Made again against the linked files as they are read now (SF6).
+        proposal.linked.clone_from(&self.linked_now);
         if on_accepted {
             proposal.after = None;
         }
@@ -1483,6 +1603,8 @@ impl Review {
                     compose(&mut proposal.renamed, renamed);
                     proposal.held = None;
                     proposal.against = Some(Arc::clone(&shared));
+                    // Its linked files are kept: only it, made again or
+                    // edited itself, takes them as they are now (SF6).
                     carried.insert(this, own);
                 }
                 Some(Err(replayed)) => {
@@ -2142,7 +2264,7 @@ impl Review {
             let Some(against) = at.against.as_ref() else {
                 return ProposalState::Stale;
             };
-            if at.held.is_some() {
+            if at.held.is_some() || self.linked_changed(at).is_some() {
                 return ProposalState::Stale;
             }
             match at.after.as_deref().map(|after| self.proposal(after)) {

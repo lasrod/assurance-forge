@@ -114,6 +114,11 @@ pub mod codes {
     /// library with this client: they did not include it when they allowed
     /// reading, or stopped sharing it since (TP15, #900).
     pub const LIBRARY_NOT_SHARED: &str = "AF-MCP-026";
+    /// `element`, `review_packet`: the id given, which is the argument, is
+    /// qualified `file#id`, an element of a file the case cites by `href`
+    /// (module files plan SF6). That file is read-only here, and not
+    /// reviewed in this case: read the away element that cites it.
+    pub const LINKED_ELEMENT: &str = "AF-MCP-027";
 }
 
 /// At most this many rows in one page (MF6).
@@ -395,7 +400,8 @@ impl JsonSchema for ProposedCommand {
     }
 
     /// The editor's commands as their Rust types describe them (DL9), less
-    /// Undo, Redo, Restore and Accept, which a proposal does not hold (PP1);
+    /// Undo, Redo, Restore, Accept and Relink, which a proposal does not hold
+    /// (PP1; a save's rewrite of its references, SF8);
     /// every field required, as a missing one is refused, but those left out
     /// when not given ([`LEFT_OUT`]); and `created`.
     fn json_schema(generator: &mut schemars::SchemaGenerator) -> Schema {
@@ -416,7 +422,7 @@ impl JsonSchema for ProposedCommand {
                     variant
                         .pointer("/properties/command/const")
                         .and_then(Value::as_str),
-                    Some("restore" | "accept" | "undo" | "redo")
+                    Some("restore" | "accept" | "undo" | "redo" | "relink")
                 )
             });
             for variant in variants.iter_mut() {
@@ -1178,8 +1184,8 @@ pub struct Away {
     /// The SACM id of the element it repeats, read through interface
     /// citations: `element` and `review_packet` take it. For one read
     /// through to a linked file (`file`), that file's id behind its name
-    /// and `#` (`steering.sacm#SG1`), which they do not take: the linked
-    /// file is read-only here.
+    /// and `#` (`steering.sacm#SG1`), which they refuse with AF-MCP-027:
+    /// the linked file is read-only here, and not reviewed in this case.
     pub cites: String,
     /// The SACM id of the module it names: the argument package that holds
     /// the element cited, or the interface the citation goes through.

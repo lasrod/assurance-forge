@@ -116,11 +116,52 @@ cross-file references but opens no file.
       `crates/af-gsn/tests/linked.rs`,
       `crates/af-api/tests/linked_files.rs` and
       `ui/e2e/linked-files.spec.ts`.
-- [ ] **SF-3.** Citing an element of a linked file (SF4), one undo step,
+- [x] **SF-3.** Citing an element of a linked file (SF4), one undo step,
       written strictly and read back; saving to another folder (SF8), with
       tests that a rewritten `href` names the same file and that an
-      unreachable one refuses the save with nothing written.
-- [ ] **SF-4.** Review, recovery and what an agent sees (SF6): the linked
+      unreachable one refuses the save with nothing written. Built on
+      9 December 2026: the add menu's away dialog lists the modules of each
+      linked file read under that file's name, beside this file's, each by
+      that file's own view and, with an interface, only what it publishes
+      (MX6); choosing an element writes an away element whose
+      `citedElement` is the `href` `part#id`, its document part as the case
+      already writes it, relative to the open file (`AddReference::new_href`;
+      `af_gsn::commands::add_away_linked`), one command undo takes back.
+      Only a file the case already cites, and has read, is offered. The
+      desktop's Save As to another folder writes each relative `href` of an
+      element's end rewritten to name the same file from there, found by
+      its path resolved, then makes the rewrite a command of its own undo
+      takes back, and its status lists them; one whose file is not there
+      now (AF-SAVE-008) or is on another drive (AF-SAVE-009), or is also
+      named by a proxy or an expression, which no edit rewrites
+      (AF-SAVE-012), refuses the save, naming it, with nothing written, and
+      a file the case cites is never written over (AF-SAVE-010, SF5). While a
+      proposal is open such a save waits (AF-SAVE-011). The browser
+      rewrites nothing: before its first save of an opening it names the
+      files cited by a relative path, and the user confirms. The case's own
+      file is never read as a linked file (AF-LINKED-008, #970). Tests in
+      `crates/af-gsn/tests/linked.rs`, `crates/af-api/tests/linked_files.rs`,
+      `crates/af-desktop/tests/linked_files.rs` and
+      `ui/e2e/linked-files.spec.ts`.
+- [x] **SF-4.** Review, recovery and what an agent sees (SF6): the linked
       files' digests in the review report and the recovery copy; a test
       that changing a linked file, with the open file unchanged, makes a
-      proposal stale.
+      proposal stale. Built on 9 December 2026: the core keeps the SHA-256
+      digest of each linked file's bytes as read and tells the review after
+      each is read, fails or is forgotten (`Review::set_linked`). A
+      proposal records the linked files read, with their digests, when it
+      is made, edited or made again (`Proposal.linked`), and is current
+      only while each is read now with the same digest, as well as on the
+      case (RR4); otherwise it is stale with AF-REVIEW-044 naming the file,
+      until the file is read as it was or the proposal is made again. The
+      review report writes the files read and each proposal's as `linked`,
+      version 9, and the recovery copy as version 12, each only when it
+      holds one, so an older build reads the rest; read back, a proposal
+      waits until its files are read again, and a file read with other
+      bytes than the report or copy recorded is listed as changed since
+      (`LinkedFile.changed`). A save to another folder names the
+      proposals' files, and their citations, anew with the case's. An
+      agent's `element` and `review_packet` refuse a qualified `file#id`
+      with AF-MCP-027: the linked file is read-only here and not reviewed
+      in this case. Tests in `crates/af-api/tests/linked_files.rs` and
+      `crates/af-desktop/tests/linked_files.rs`.

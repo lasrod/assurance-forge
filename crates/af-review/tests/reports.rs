@@ -545,8 +545,8 @@ fn every_command() -> Vec<Command> {
 /// How many commands a proposal may hold.
 const RUNNABLE: usize = 46;
 
-/// The place of `command` among them; Undo, Redo, Restore and Accept have
-/// none. No `_` arm: a new command must be placed.
+/// The place of `command` among them; Undo, Redo, Restore, Relink and
+/// Accept have none. No `_` arm: a new command must be placed.
 fn listed(command: &Command) -> usize {
     match command {
         Command::Add { .. } => 0,
@@ -595,9 +595,11 @@ fn listed(command: &Command) -> usize {
         Command::SetDefeated { .. } => 43,
         Command::ClearDeclaration { .. } => 44,
         Command::Instantiate { .. } => 45,
-        Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. } => {
-            usize::MAX
-        }
+        Command::Restore
+        | Command::Relink { .. }
+        | Command::Accept { .. }
+        | Command::Undo { .. }
+        | Command::Redo { .. } => usize::MAX,
     }
 }
 
@@ -666,8 +668,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 9.into())),
-        (VERSION_UNKNOWN, vec!["9".to_owned()])
+        refusal(&changed(|value| value["version"] = 10.into())),
+        (VERSION_UNKNOWN, vec!["10".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(

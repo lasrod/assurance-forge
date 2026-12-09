@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinkedFile } from './core/Core';
-import { linkedAskable, linkedFileName, linkedReason, linkedState } from './LinkedFilesDialog';
+import { linkedAskable, linkedFileName, linkedIsOwnFile, linkedReason, linkedState } from './LinkedFilesDialog';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -13,6 +13,7 @@ const file = (state: LinkedFile['state'], code: string | null = null, cause: str
   code,
   cause,
   path: null,
+  changed: false,
 });
 
 describe('a linked file (SF2 of docs/roadmap/modular-files.md)', () => {
@@ -30,6 +31,9 @@ describe('a linked file (SF2 of docs/roadmap/modular-files.md)', () => {
   it('says whether it is read, and why not, in both languages', () => {
     expect(linkedState(file('unread'), en)).toBe('Not read');
     expect(linkedState(file('read'), en)).toBe('Read');
+    // Read with bytes other than the review or the recovery copy recorded (SF6).
+    expect(linkedState({ ...file('read'), changed: true }, en)).toBe('Read, changed since the review or recovery copy recorded it');
+    expect(linkedState({ ...file('read'), changed: true }, ja)).toBe('読み込み済み (レビューまたは復旧用コピーの記録時から変更あり)');
     expect(linkedState(file('failed', 'AF-LINKED-001'), en)).toBe('Not read: no file is there');
     expect(linkedState(file('failed', 'AF-LINKED-007', 'SACM-XMI-001'), en)).toBe(
       'Not read: it is not SACM 2.3 that Assurance Forge reads (SACM-XMI-001)',
@@ -48,5 +52,16 @@ describe('a linked file (SF2 of docs/roadmap/modular-files.md)', () => {
     expect(linkedAskable(file('failed', 'AF-LINKED-001'))).toBe(true);
     expect(linkedAskable(file('read'))).toBe(false);
     expect(linkedAskable(file('failed', 'AF-LINKED-004'))).toBe(false);
+  });
+});
+
+describe('the case’s own file (#970)', () => {
+  it('is a single segment of the open file’s name, its escapes decoded', () => {
+    expect(linkedIsOwnFile('case.sacm.xmi', 'case.sacm.xmi')).toBe(true);
+    expect(linkedIsOwnFile('./my%20case.sacm', 'my case.sacm')).toBe(true);
+    expect(linkedIsOwnFile('steering.sacm.xmi', 'case.sacm.xmi')).toBe(false);
+    // Another folder's file of the same name: the browser cannot tell, and reads it.
+    expect(linkedIsOwnFile('modules/case.sacm.xmi', 'case.sacm.xmi')).toBe(false);
+    expect(linkedIsOwnFile('case.sacm.xmi', null)).toBe(false);
   });
 });

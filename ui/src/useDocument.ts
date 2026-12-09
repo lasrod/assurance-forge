@@ -61,6 +61,7 @@ import type {
   Proposing,
   Review,
   ReviewResult,
+  Relinked,
 } from './core/Core';
 import { OPEN_CANCELLED } from './core/Core';
 import { StartError } from './core/start';
@@ -227,8 +228,8 @@ type Said =
   | { kind: 'editRefused'; code: string; about: NodeKind | null; citedBy?: RemovalCiter[]; held?: { line: HeldLine; change: HeldChange } }
   /** A line's declaration cleared (W89, #940): the line by its ends, and what it was declared. */
   | { kind: 'declarationCleared'; from: string; to: string[]; declaration: Declaration }
-  | { kind: 'saved'; name: string; downloaded: boolean }
-  | { kind: 'saveRefused'; code: string }
+  | { kind: 'saved'; name: string; downloaded: boolean; relinked?: Relinked[] }
+  | { kind: 'saveRefused'; code: string; document?: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
   | { kind: 'reviewSaveRefused'; code: string }
@@ -2139,12 +2140,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (request !== latest.current) return result.result === 'saved';
       if (result.result === 'cancelled') return false;
       if (result.result === 'refused') {
-        setState({ kind: 'saveRefused', code: result.code });
+        setState({ kind: 'saveRefused', code: result.code, document: result.document });
         return false;
       }
       setFileName(result.name);
-      // The browser cannot tell whether the download was kept (S7).
-      setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null });
+      // The browser cannot tell whether the download was kept (S7). A save
+      // to another folder lists the references it rewrote (SF8).
+      setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null, relinked: result.relinked });
       // Saved elsewhere, a relative reference names another file: the
       // desktop forgets the linked files read, and the away elements that
       // read through to them are drawn again (SF3).

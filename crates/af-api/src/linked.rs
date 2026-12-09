@@ -31,6 +31,8 @@ pub(crate) enum Linked {
 #[derive(Default)]
 pub(crate) struct LinkedFiles {
     files: BTreeMap<String, Linked>,
+    /// The digest of each file read, of its bytes as handed in (SF6).
+    digests: BTreeMap<String, String>,
 }
 
 /// The document parts `document` cites by `href`, as written, in document
@@ -130,9 +132,197 @@ pub fn linked_path(folder: &std::path::Path, document: &str) -> Option<std::path
     Some(path)
 }
 
+/// The document part of every `href` the XMI `xmi` holds, as written, in
+/// the order first written, each once: of every end, proxy and expression,
+/// as a save writes them (module files plan SF8), so that a save to another
+/// folder finds every one it must rewrite. An `href` of this document (an
+/// empty document part) is left out. Only an `href` attribute of a tag is
+/// read: text that says `href="..."` is not one.
+pub fn href_documents(xmi: &str) -> Vec<String> {
+    href_counts(xmi).into_iter().map(|(part, _)| part).collect()
+}
+
+/// [`href_documents`], with how many `href`s name each.
+pub(crate) fn href_counts(xmi: &str) -> Vec<(String, usize)> {
+    let mut found: Vec<(String, usize)> = Vec::new();
+    for value in href_values(xmi) {
+        let value = unescape(value);
+        // A type, `sacm:<Class>`, and one space, may come first.
+        let uri = value.rsplit(' ').next().unwrap_or_default();
+        let part = uri.split('#').next().unwrap_or_default();
+        if part.is_empty() {
+            continue;
+        }
+        match found.iter_mut().find(|(seen, _)| seen == part) {
+            Some((_, count)) => *count += 1,
+            None => found.push((part.to_owned(), 1)),
+        }
+    }
+    found
+}
+
+/// How many `href`s of the ends of `document`'s elements name the file
+/// `part`: the ones a save to another folder rewrites (SF8).
+pub(crate) fn end_count(document: &Document, part: &str) -> usize {
+    document
+        .elements()
+        .map(|element| {
+            ReferenceEnd::ALL
+                .iter()
+                .map(|end| {
+                    element
+                        .hrefs(*end)
+                        .iter()
+                        .filter(|href| href.document() == part)
+                        .count()
+                })
+                .sum::<usize>()
+        })
+        .sum()
+}
+
+/// The value, as written, of every `href` attribute of a tag of `xmi`. In
+/// XML text a `<` always begins markup, and in a tag a `"` always begins
+/// or ends an attribute value; a comment or a processing instruction is
+/// passed over whole.
+fn href_values(xmi: &str) -> Vec<&str> {
+    let mut values = Vec::new();
+    let bytes = xmi.as_bytes();
+    let mut at = 0;
+    while let Some(open) = xmi[at..].find('<') {
+        at += open + 1;
+        if xmi[at..].starts_with("!--") {
+            at = xmi[at..].find("-->").map_or(xmi.len(), |end| at + end + 3);
+            continue;
+        }
+        if xmi[at..].starts_with('?') || xmi[at..].starts_with('!') {
+            at = xmi[at..].find('>').map_or(xmi.len(), |end| at + end + 1);
+            continue;
+        }
+        // In the tag: names, `=`, and quoted values, to its `>`.
+        let mut name_start = at;
+        while at < bytes.len() && bytes[at] != b'>' {
+            match bytes[at] {
+                b'"' | b'\'' => {
+                    let quote = bytes[at];
+                    let start = at + 1;
+                    let end = xmi[start..]
+                        .find(char::from(quote))
+                        .map_or(xmi.len(), |end| start + end);
+                    let name = xmi[name_start..at].trim_end().trim_end_matches('=').trim();
+                    if name == "href" {
+                        values.push(&xmi[start..end]);
+                    }
+                    at = end + 1;
+                    name_start = at;
+                }
+                b' ' | b'\t' | b'\r' | b'\n' | b'/' => {
+                    at += 1;
+                    name_start = at;
+                }
+                _ => at += 1,
+            }
+        }
+    }
+    values
+}
+
+/// An XML attribute's value with its predefined entities read.
+fn unescape(value: &str) -> String {
+    value
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+/// The relative reference that names a file by `segments`, the names on
+/// its way from a folder (`..` to go up), as an `href`'s document part
+/// (module files plan SF8): joined by `/`, each escaped where a name holds
+/// what a URI reference would read otherwise (`%`, `#`, `?`, a space or a
+/// control character). `None` for no segment, or one holding `/`, `\` or
+/// `:`, which no relative reference names.
+pub fn uri_of(segments: &[String]) -> Option<String> {
+    if segments.is_empty() {
+        return None;
+    }
+    let mut uri = String::new();
+    for (at, segment) in segments.iter().enumerate() {
+        if segment.is_empty() || segment.contains(['/', '\\', ':']) {
+            return None;
+        }
+        if at > 0 {
+            uri.push('/');
+        }
+        for c in segment.chars() {
+            if matches!(c, '%' | '#' | '?' | '"' | '<' | '>') || c.is_whitespace() || c.is_control()
+            {
+                let mut bytes = [0; 4];
+                for byte in c.encode_utf8(&mut bytes).bytes() {
+                    uri.push_str(&format!("%{byte:02X}"));
+                }
+            } else {
+                uri.push(c);
+            }
+        }
+    }
+    Some(uri)
+}
+
 impl LinkedFiles {
-    /// Each file `document` cites, with what it gave so far.
-    pub(crate) fn list(&self, document: &Document) -> Vec<LinkedFile> {
+    /// The files read or tried kept under the document parts a save to
+    /// another folder rewrote them to (SF8): each is the same file.
+    pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) {
+        let mut renamed = BTreeMap::new();
+        // Taken from the old names into a map of the new, so that a new
+        // name that is another file's old one takes nothing of that file's.
+        let mut digests = std::mem::take(&mut self.digests);
+        for (part, file) in std::mem::take(&mut self.files) {
+            let to = documents
+                .iter()
+                .find(|each| each.from == part)
+                .map_or_else(|| part.clone(), |each| each.to.clone());
+            // Two spellings of one file named anew alike: the one read is
+            // kept.
+            if !matches!(
+                (renamed.get(&to), &file),
+                (Some(Linked::Read(..)), Linked::Failed { .. })
+            ) {
+                match digests.remove(&part) {
+                    Some(digest) => {
+                        self.digests.insert(to.clone(), digest);
+                    }
+                    None => {
+                        self.digests.remove(&to);
+                    }
+                }
+                renamed.insert(to, file);
+            }
+        }
+        self.files = renamed;
+    }
+
+    /// Each file read, by its document part, with the SHA-256 digest of its
+    /// bytes as read (SF6): what the review checks a proposal's against.
+    pub(crate) fn digests(&self) -> Vec<af_review::LinkedDigest> {
+        self.digests
+            .iter()
+            .map(|(document, digest)| af_review::LinkedDigest {
+                document: document.clone(),
+                digest: digest.clone(),
+            })
+            .collect()
+    }
+
+    /// Each file `document` cites, with what it gave so far, and whether
+    /// one read differs from what `recorded` (a report's or a recovery
+    /// copy's) says it was (SF6).
+    pub(crate) fn list(
+        &self,
+        document: &Document,
+        recorded: &[af_review::LinkedDigest],
+    ) -> Vec<LinkedFile> {
         cited(document)
             .into_iter()
             .map(|(part, citations)| {
@@ -151,6 +341,13 @@ impl LinkedFiles {
                         }
                     }
                 };
+                let changed = match (
+                    self.digests.get(&part),
+                    recorded.iter().find(|each| each.document == part),
+                ) {
+                    (Some(now), Some(then)) => *now != then.digest,
+                    _ => false,
+                };
                 LinkedFile {
                     document: part,
                     citations,
@@ -158,6 +355,7 @@ impl LinkedFiles {
                     code,
                     cause,
                     path: None,
+                    changed,
                 }
             })
             .collect()
@@ -179,12 +377,15 @@ impl LinkedFiles {
                 let elements = u32::try_from(linked.elements().count()).unwrap_or(u32::MAX);
                 self.files
                     .insert(part.to_owned(), Linked::Read(Box::new(linked), None));
+                self.digests
+                    .insert(part.to_owned(), crate::recovery::digest(bytes));
                 LinkResult::Read {
                     document: part.to_owned(),
                     elements,
                 }
             }
             Err(error) => {
+                self.digests.remove(part);
                 let cause = Some(error.code().as_str().to_owned());
                 self.files.insert(
                     part.to_owned(),
@@ -215,12 +416,14 @@ impl LinkedFiles {
                 cause: None,
             },
         );
+        self.digests.remove(part);
         true
     }
 
     /// Forgets every file read or tried: each is asked for again.
     pub(crate) fn forget(&mut self) {
         self.files.clear();
+        self.digests.clear();
     }
 
     /// Draws each file read in `language`, unless it is drawn in it
@@ -278,8 +481,76 @@ fn cites(document: &Document, part: &str) -> Result<(), &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_relative, linked_path};
+    use super::{Linked, LinkedFiles, href_documents, is_relative, linked_path, segments, uri_of};
     use std::path::Path;
+
+    /// SF6: renamed by a save to another folder where one file's new name
+    /// is another's old one, each keeps its own digest.
+    #[test]
+    fn a_rename_keeps_each_files_digest_with_it() {
+        let mut files = LinkedFiles::default();
+        for (part, digest) in [("a.sacm", "sha256:aa"), ("b.sacm", "sha256:bb")] {
+            files.files.insert(
+                part.to_owned(),
+                Linked::Read(Box::new(sacm::model::Document::new()), None),
+            );
+            files.digests.insert(part.to_owned(), digest.to_owned());
+        }
+        files.rename(&[
+            af_session::Relinked {
+                from: "a.sacm".to_owned(),
+                to: "b.sacm".to_owned(),
+            },
+            af_session::Relinked {
+                from: "b.sacm".to_owned(),
+                to: "c.sacm".to_owned(),
+            },
+        ]);
+        let digests: Vec<(String, String)> = files
+            .digests()
+            .into_iter()
+            .map(|each| (each.document, each.digest))
+            .collect();
+        assert_eq!(
+            digests,
+            [
+                ("b.sacm".to_owned(), "sha256:aa".to_owned()),
+                ("c.sacm".to_owned(), "sha256:bb".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn every_href_of_a_file_is_found_with_its_document_part() {
+        let xmi = r##"<a><citedElement href="b%20c.sacm#x" /><participantPackage href="sacm:ArgumentPackageInterface ../d.sacm#api"/>
+            <argumentPackage href="e&amp;f.sacm#p"/><citedElement href="b%20c.sacm#y" /><x href="#xpointer(/)"/>
+            <value content="see href=&quot;g.sacm#z&quot;">and href="h.sacm#t" in text</value><!-- href="i.sacm" --></a>"##;
+        assert_eq!(href_documents(xmi), ["b%20c.sacm", "../d.sacm", "e&f.sacm"]);
+    }
+
+    #[test]
+    fn a_path_from_a_folder_is_written_as_a_reference_that_names_it_again() {
+        let names = |list: &[&str]| {
+            list.iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        for path in [
+            names(&["..", "..", "src", "steering v2.sacm"]),
+            names(&["a#b?c%d.sacm"]),
+            names(&["日本語.sacm"]),
+        ] {
+            let uri = uri_of(&path).expect("a reference");
+            assert!(is_relative(&uri), "{uri}");
+            assert_eq!(segments(&uri), Some(path), "{uri}");
+        }
+        assert_eq!(
+            uri_of(&names(&["..", "steering v2.sacm"])).as_deref(),
+            Some("../steering%20v2.sacm")
+        );
+        assert_eq!(uri_of(&[]), None);
+        assert_eq!(uri_of(&names(&["C:", "x.sacm"])), None);
+    }
 
     #[test]
     fn a_relative_reference_names_a_path_from_the_cases_folder() {

@@ -124,6 +124,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-026",
         "The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key.",
     ),
+    (
+        "AF-MCP-027",
+        "The id (the argument) is qualified as file#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
@@ -252,6 +256,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "Why a proposal an agent filed is proposed is that agent's, given with propose: it is not changed in the application. The proposal is the argument.",
     ),
     (
+        "AF-REVIEW-044",
+        "The proposal is stale: a file the case cites, which it was made with (the second argument), is not read now with the same content. It changed, is not there, or has not been read again in this opening. The proposal is the first argument; it is current again once that file is read as it was, or once it is made again.",
+    ),
+    (
         "AF-REVIEW-035",
         "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
     ),
@@ -329,6 +337,27 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The review report beside the case is larger than a report is read (64 MiB), so it is not read; the case is not opened, so the report is never written over unread. Ask the user to move it aside.",
     ),
     ("AF-SAVE-005", "The system refused to write the file."),
+    // A save to another folder (modular-files plan SF8), in the desktop.
+    (
+        "AF-SAVE-008",
+        "The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, so the reference cannot be rewritten to name it from the new folder. Nothing was written.",
+    ),
+    (
+        "AF-SAVE-009",
+        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive). Nothing was written.",
+    ),
+    (
+        "AF-SAVE-010",
+        "The case was not saved: the file chosen is one the case cites, and a linked file is never written.",
+    ),
+    (
+        "AF-SAVE-011",
+        "The case was not saved to another folder: that save rewrites the case's references to other files, which waits until no proposal is open.",
+    ),
+    (
+        "AF-SAVE-012",
+        "The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written.",
+    ),
     // GSN well-formedness (milestone 1).
     (
         "AF-GSN-001",
@@ -1068,6 +1097,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-LINKED-007",
         "A file the case cites is not SACM 2.3 that a strict read accepts, so it was not read; the reader's code is its cause.",
+    ),
+    (
+        "AF-LINKED-008",
+        "The file the case cites is the case's own file, which is never read beside it as another file.",
     ),
     (
         "AF-VIEW-020",

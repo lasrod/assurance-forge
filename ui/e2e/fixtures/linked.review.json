@@ -1,0 +1,54 @@
+{
+  "format": "assurance-forge-review",
+  "version": 9,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "linked-case.sacm.xmi",
+    "digest": "sha256:7b404649b45f07f48f04f9e945179925159f49f933e91e34fcef1b2dcfd1859c",
+    "linked": [
+      {
+        "document": "linked-steering.sacm.xmi",
+        "digest": "sha256:11e2db5d86525c7edec765621f46d9eff6d936a2be66d6a5c7892c1dd8008a2c"
+      }
+    ]
+  },
+  "savedAt": 1764000000002.0,
+  "reviewers": [],
+  "findings": [],
+  "marks": [],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": 1764000000001.0,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:7b404649b45f07f48f04f9e945179925159f49f933e91e34fcef1b2dcfd1859c",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G1",
+          "field": "Statement",
+          "language": "en",
+          "text": "The vehicle is safe."
+        }
+      ],
+      "linked": [
+        {
+          "document": "linked-steering.sacm.xmi",
+          "digest": "sha256:11e2db5d86525c7edec765621f46d9eff6d936a2be66d6a5c7892c1dd8008a2c"
+        }
+      ]
+    }
+  ],
+  "requests": [],
+  "next": {
+    "finding": 1,
+    "proposal": 2,
+    "request": 1
+  }
+}

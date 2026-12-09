@@ -264,7 +264,7 @@ pub fn set_public(
                 ))?
             };
             let citation = created.created_ids()[0].clone();
-            super::away::cite(tx, &citation, &cited, claim)?;
+            super::away::cite(tx, &citation, &super::away::Cited::from(&cited), claim)?;
             Ok(())
         })
     } else {

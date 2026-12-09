@@ -37,7 +37,12 @@ cause: string | null,
  * the case's folder, which the user sees before choosing to read it.
  * Only the desktop fills it, for a case with a folder.
  */
-path: string | null, };
+path: string | null, 
+/**
+ * Read, and its bytes differ from those the review report opened or
+ * the recovery copy restored recorded (module files plan SF6).
+ */
+changed: boolean, };
 
 export type LinkedState = "unread" | "read" | "failed";
 
@@ -1287,7 +1292,15 @@ referable: boolean,
  * its contained modules', each listed by itself. The away dialog
  * leaves out one with nothing to cite; a module reference may name it.
  */
-holdsModules: boolean, };
+holdsModules: boolean, 
+/**
+ * The linked file that holds it, by the `href`'s document part, or
+ * null for a module of this file (module files plan SF4). Then `id`
+ * and each element's `id` are that file's ids behind its document part
+ * and `#` (`linked-steering.sacm.xmi#SG2`), which `addAway` takes as
+ * `cites`, and the away element cites it by that `href`.
+ */
+file: string | null, };
 
 export type ReferenceChoice = { 
 /**
@@ -2182,7 +2195,21 @@ export type ReviewOpened = { "result": "opened", revision: number, reviewRevisio
 
 export type WriteResult = { "result": "written", revision: number, xmi: string, } | { "result": "refused", code: string, };
 
-export type SaveResult = { "result": "saved", revision: number, name: string, } | { "result": "refused", code: string, } | { "result": "cancelled" };
+export type SaveResult = { "result": "saved", revision: number, name: string, 
+/**
+ * The document parts of the case's `href`s that a save to another
+ * folder rewrote so that each names the same file from there
+ * (module files plan SF8), which the save's confirmation lists;
+ * absent when none was.
+ */
+relinked?: Array<Relinked>, } | { "result": "refused", code: string, 
+/**
+ * The `href`'s document part the refusal is about, for those of a
+ * save to another folder.
+ */
+document?: string, } | { "result": "cancelled" };
+
+export type Relinked = { from: string, to: string, };
 
 export type RecoveryCopy = { "result": "keep", revision: number, copy: string, } | { "result": "remove", revision: number, } | { "result": "refused", code: string, };
 

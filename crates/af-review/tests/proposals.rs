@@ -761,3 +761,108 @@ fn au8_a_proposal_carries_why_its_maker_gave() {
     assert_eq!(code(review.set_why(&mine, Some("Late."))), PROPOSAL_DECIDED);
     assert_eq!(code(review.set_why("P99", None)), PROPOSAL_UNKNOWN);
 }
+
+/// SF4: a proposal that cites an element of a linked file, `file#id`, is
+/// made again from its record (rebased, or read from a report) without the
+/// file read: by that `href` again, into a file the case cites; one into a
+/// file it does not cite is refused.
+#[test]
+fn sf4_a_recorded_citation_of_a_linked_file_is_made_again_by_href() {
+    let path = format!(
+        "{}/../../testdata/sacm/linked-case.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let case = xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("setup: {error:?}"))
+        .into_document();
+    let step = |cites: &str| af_session::Step {
+        command: af_session::Command::AddAway {
+            parent: "G1".to_owned(),
+            kind: af_gsn::ElementKind::Goal,
+            cites: cites.to_owned(),
+            as_context: false,
+        },
+        created: Vec::new(),
+    };
+    let (made, _) = Review::made(&case, &[step("linked-steering.sacm.xmi#SG2")], "en")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let written = xmi::write(made.document(), &xmi::WriteOptions::default())
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(
+        written.contains("href=\"linked-steering.sacm.xmi#SG2\""),
+        "cited by href again"
+    );
+    let refusal = Review::made(&case, &[step("elsewhere.sacm.xmi#SG2")], "en").err();
+    assert_eq!(
+        refusal.map(|refusal| (refusal.code, refusal.arguments)),
+        Some((
+            af_review::COMMAND_REFUSED,
+            vec!["1".to_owned(), "AF-EDIT-065".to_owned()]
+        ))
+    );
+}
+
+/// SF6: made again, a proposal takes the linked files as they are read now,
+/// and those built on it, made again with it, keep the ones they were made
+/// with: no one has looked at them against the file changed. P1, P2 built
+/// on it and P3 on P2: P2 made again makes P3 again on what it leaves.
+#[test]
+fn sf6_made_again_those_built_on_it_keep_their_linked_files() {
+    use af_review::LinkedDigest;
+    let case = parse();
+    let read = |digest: &str| {
+        vec![LinkedDigest {
+            document: "steering.sacm".to_owned(),
+            digest: digest.to_owned(),
+        }]
+    };
+    let mut review = Review::new();
+    review.set_linked(read("sha256:aa"));
+    let mut on = Session::unbounded(case.clone(), 0);
+    for (index, (element, text)) in [
+        ("G1", "The brake is safe enough."),
+        ("G2", "Loss of braking is detected."),
+        ("Sn1", "Brake test report, issue 2."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut made = Session::unbounded(on.document().clone(), 0);
+        set_statement(&mut made, element, text);
+        let after = (index > 0).then(|| format!("P{index}"));
+        review
+            .propose(&case, &made, None, None, None, after.as_deref(), None, 1.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        on = made;
+    }
+    let state = |review: &Review, id: &str| {
+        let proposal = review.proposal(id).unwrap_or_else(|| panic!("{id}"));
+        (
+            review.proposal_state(proposal, &case),
+            review
+                .stale_reason(proposal, &case)
+                .map(|held| (held.code, held.arguments)),
+        )
+    };
+    let linked_stale = |id: &str| {
+        (
+            ProposalState::Stale,
+            Some((
+                "AF-REVIEW-044".to_owned(),
+                vec![id.to_owned(), "steering.sacm".to_owned()],
+            )),
+        )
+    };
+    assert_eq!(state(&review, "P3").0, ProposalState::Current);
+
+    review.set_linked(read("sha256:bb"));
+    assert_eq!(state(&review, "P1"), linked_stale("P1"));
+    for id in ["P1", "P2"] {
+        review
+            .remake(id, &case, "en", 3.0)
+            .unwrap_or_else(|refusal| panic!("{id}: {refusal:?}"));
+        assert_eq!(state(&review, id), (ProposalState::Current, None), "{id}");
+    }
+    assert_eq!(state(&review, "P3"), linked_stale("P3"));
+}

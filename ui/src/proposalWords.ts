@@ -368,6 +368,10 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
   );
 }
 
+/** Why a stale proposal is stale, in a tag: a linked file it was made with read otherwise (SF6), or the case edited since. */
+export const staleTag = (proposal: Pick<ReviewProposal, 'held'>): 'proposalLinkedTag' | 'proposalStaleTag' =>
+  proposal.held?.code === 'AF-REVIEW-044' ? 'proposalLinkedTag' : 'proposalStaleTag';
+
 /**
  * Why proposal `id` cannot be checked against the case now because the one
  * it is built on, `after`, is rejected, removed or stale (AF-REVIEW-033,
@@ -421,6 +425,8 @@ export function proposalHeldWords(proposal: ReviewProposal, t: T, termName: Term
       return first ? t('proposalHeldAfter', { id: first }) : null;
     case 'AF-REVIEW-034':
       return first ? t('proposalHeldAfterEdited', { id: first }) : null;
+    case 'AF-REVIEW-044':
+      return first ? t('proposalHeldLinked', { file: first }) : null;
     default:
       return null;
   }

@@ -1658,8 +1658,8 @@ docs = ["docs/roadmap/modular-contracts.md"]
 [[capability]]
 id = "AF-MOD-105"
 title = "Modules in separate files"
-description = "A module published in a file of its own is opened read-only beside the case, whose away elements cite it. Built: the files a case cites are listed, and each is read only once the user chooses: from the case's folder in the desktop application, picked or dropped in the browser, and by an agent only inside the folders it is allowed. Once one is read, the away elements citing it are drawn from it, and a file that could not be read or an element it lacks is said. Still to come: citing an element of a linked file, and review and recovery with linked files."
-status = "in-progress"
+description = "A module published in a file of its own is opened read-only beside the case, whose away elements cite it. Built: the files a case cites are listed, and each is read only once the user chooses: from the case's folder in the desktop application, picked or dropped in the browser, and by an agent only inside the folders it is allowed. Once one is read, the away elements citing it are drawn from it, and a file that could not be read or an element it lacks is said. An element of a file read can be cited from the add menu's away dialog, which lists that file's modules beside the case's own. Saving the case to another folder in the desktop application rewrites each reference so that it names the same file, or refuses with nothing written when it cannot; a linked file is never written. A proposal made with a linked file read is current only while that file is read with the same content, and the review report and the recovery copy record each file's digest, so a file changed since is said."
+status = "available"
 milestone = "later"
 tests = [
   "crates/af-api/tests/linked_files.rs::a_case_lists_the_files_it_cites_each_unread_until_a_shell_hands_it_in",
@@ -1671,6 +1671,17 @@ tests = [
   "crates/af-gsn/tests/linked.rs::sf3_an_away_element_of_a_linked_file_reads_through_to_what_it_cites",
   "crates/af-api/tests/linked_files.rs::sf2_once_a_linked_file_is_read_its_away_elements_read_through_to_it",
   "ui/e2e/linked-files.spec.ts::once the linked file is read, the away elements citing it are drawn from it, and what it lacks is said",
+  "crates/af-gsn/tests/linked.rs::sf4_an_element_of_a_linked_file_is_cited_by_href",
+  "crates/af-api/tests/linked_files.rs::sf4_the_away_dialog_offers_a_linked_files_module_and_cites_it_by_href_as_one_step",
+  "crates/af-desktop/tests/linked_files.rs::sf8_saved_to_another_folder_each_reference_names_the_same_file",
+  "crates/af-desktop/tests/linked_files.rs::sf8_a_save_elsewhere_that_cannot_name_a_linked_file_writes_nothing",
+  "crates/af-desktop/tests/linked_files.rs::sf5_a_linked_file_is_never_written_over",
+  "ui/e2e/linked-files.spec.ts::the away dialog lists a linked file's module, and cites its element by href",
+  "crates/af-api/tests/linked_files.rs::sf6_a_linked_file_changed_with_the_case_unchanged_makes_a_proposal_stale",
+  "crates/af-api/tests/linked_files.rs::sf6_a_review_report_records_the_linked_files_and_their_digests",
+  "crates/af-api/tests/linked_files.rs::sf6_a_recovery_copy_records_the_linked_files_and_says_which_changed",
+  "crates/af-api/tests/linked_files.rs::sf6_an_agent_is_told_a_linked_files_element_is_not_read_here",
+  "ui/e2e/linked-review.spec.ts::a proposal made with a linked file waits until it is read as it was, and says which file",
 ]
 docs = ["docs/roadmap/modular-files.md"]
 

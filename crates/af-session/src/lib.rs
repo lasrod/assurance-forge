@@ -644,6 +644,10 @@ pub enum Command {
     /// Replace the document by one kept in a recovery copy (plan decision
     /// R5).
     Restore,
+    /// Rewrite each `href` whose document part is a `from` to name the same
+    /// file by its `to`: the case saved to another folder (module files plan
+    /// SF8). Made by the save alone, never from a record.
+    Relink { documents: Vec<Relinked> },
     /// Replace the document by the one the review proposal `proposal`
     /// leaves (PP5).
     Accept { proposal: String },
@@ -727,7 +731,15 @@ impl Command {
                     std::iter::once(&mut choice.element).chain(&mut choice.chosen)
                 }))
                 .collect(),
-            Command::AddAway { parent, cites, .. } => vec![parent, cites],
+            // A qualified `file#id` names an element of a linked file
+            // (SF4), not one of this file: an id holds no `#` (NCName).
+            Command::AddAway { parent, cites, .. } => {
+                if cites.contains('#') {
+                    vec![parent]
+                } else {
+                    vec![parent, cites]
+                }
+            }
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::AddModuleInside { inside, .. } => vec![inside],
@@ -808,6 +820,7 @@ impl Command {
             Command::SetPatternText { .. }
             | Command::DeclareParameter { .. }
             | Command::Restore
+            | Command::Relink { .. }
             | Command::Accept { .. }
             | Command::Undo { .. }
             | Command::Redo { .. } => Vec::new(),
@@ -820,9 +833,25 @@ impl Command {
     pub fn runnable(&self) -> bool {
         !matches!(
             self,
-            Command::Restore | Command::Accept { .. } | Command::Undo { .. } | Command::Redo { .. }
+            Command::Restore
+                | Command::Relink { .. }
+                | Command::Accept { .. }
+                | Command::Undo { .. }
+                | Command::Redo { .. }
         )
     }
+}
+
+/// One document part of the case's `href`s rewritten by a save to another
+/// folder (SF8): `from` as it was written, `to` naming the same file from
+/// the new folder.
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct Relinked {
+    pub from: String,
+    pub to: String,
 }
 
 /// One command of a list made again: the command, and the ids it created
@@ -1282,13 +1311,14 @@ impl Session {
                 kind,
                 cites,
                 as_context,
-            } => Some(gsn(self.add_away(&view, parent, *kind, cites, *as_context))?.1),
+            } => Some(gsn(self.add_away_recorded(&view, parent, *kind, cites, *as_context))?.1),
             Command::AddModuleReference {
                 parent,
                 module,
                 as_context,
             } => Some(gsn(self.add_module_reference(&view, parent, module, *as_context))?.1),
             Command::Restore
+            | Command::Relink { .. }
             | Command::Accept { .. }
             | Command::Undo { .. }
             | Command::Redo { .. } => return Err(RunError::NotRunnable),
@@ -2574,8 +2604,77 @@ impl Session {
         cites: &str,
         as_context: bool,
     ) -> Result<(Added, ChangeRecord), AddError> {
+        self.add_away_linked(
+            view,
+            &gsn_view::Linked::default(),
+            parent,
+            kind,
+            cites,
+            as_context,
+        )
+    }
+
+    /// [`Session::add_away`], where `cites` may name an element of a linked
+    /// file read, `linked`, qualified as `part#id`: the away element cites
+    /// it by `href` (module files plan SF4), as one command undo takes back.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_away_linked`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn add_away_linked(
+        &mut self,
+        view: &View,
+        linked: &gsn_view::Linked<'_>,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
         let before = self.document.clone();
-        let added = commands::add_away(&mut self.document, view, parent, kind, cites, as_context)?;
+        let added = commands::add_away_linked(
+            &mut self.document,
+            view,
+            linked,
+            parent,
+            kind,
+            cites,
+            as_context,
+        )?;
+        self.away_made(before, added, parent, kind, cites, as_context)
+    }
+
+    /// [`Session::add_away`] made again from its record: a qualified
+    /// `cites` into a file the case cites is cited by that `href` again,
+    /// without the file (SF4; [`commands::add_away_recorded`]).
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::add_away_recorded`] refuses; the document and the
+    /// revision are then unchanged.
+    pub fn add_away_recorded(
+        &mut self,
+        view: &View,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added =
+            commands::add_away_recorded(&mut self.document, view, parent, kind, cites, as_context)?;
+        self.away_made(before, added, parent, kind, cites, as_context)
+    }
+
+    fn away_made(
+        &mut self,
+        before: Document,
+        added: Added,
+        parent: &str,
+        kind: ElementKind,
+        cites: &str,
+        as_context: bool,
+    ) -> Result<(Added, ChangeRecord), AddError> {
         let command = Command::AddAway {
             parent: parent.to_owned(),
             kind,
@@ -2743,6 +2842,42 @@ impl Session {
         Ok(self.made(before, command, &mutation)?)
     }
 
+    /// Rewrites each `href` of the document whose document part is one of
+    /// `documents`' `from` to name its `to`, in every end that holds one, as
+    /// one command undo takes back (module files plan SF8): what a save to
+    /// another folder made, so that each still names the same file. `None`
+    /// when none was rewritten: nothing is recorded.
+    ///
+    /// # Errors
+    ///
+    /// libSACM's refusal, as text; the document and the revision are then
+    /// unchanged.
+    pub fn relink(&mut self, documents: &[Relinked]) -> Result<Option<ChangeRecord>, String> {
+        let before = self.document.clone();
+        let mutation = match relinked(&mut self.document, documents) {
+            Ok(Some(mutation)) => mutation,
+            Ok(None) => return Ok(None),
+            Err(error) => {
+                self.document = before;
+                return Err(error);
+            }
+        };
+        let ids = |list: &[sacm::model::ElementId]| {
+            list.iter()
+                .map(|id| id.as_str().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let record = self.record(
+            Command::Relink {
+                documents: documents.to_vec(),
+            },
+            Vec::new(),
+            ids(mutation.changed_ids()),
+            Vec::new(),
+        );
+        Ok(Some(self.step(before, record)))
+    }
+
     /// Replaces the document by `document`, the one a recovery copy kept, as
     /// one command that undo takes back (plan decision R5). `None` when the
     /// document is that already: nothing is recorded.
@@ -2886,6 +3021,16 @@ impl Session {
         self.redo.last().map(|step| step.record.revision)
     }
 
+    /// The command [`Session::undo`] would take back.
+    pub fn undo_command(&self) -> Option<&Command> {
+        self.undo.last().map(|step| &step.record.command)
+    }
+
+    /// The command [`Session::redo`] would make again.
+    pub fn redo_command(&self) -> Option<&Command> {
+        self.redo.last().map(|step| &step.record.command)
+    }
+
     /// Takes back the last command: the document is again what it was before
     /// it. `None` when there is nothing to undo.
     pub fn undo(&mut self) -> Option<ChangeRecord> {
@@ -2963,4 +3108,58 @@ impl Session {
         self.records.push(record.clone());
         record
     }
+}
+
+/// SF8: rewrites in `document` each `href` whose document part is a `from`
+/// of `documents` to name its `to`, keeping its type and fragment, in every
+/// end of every element, as one batch. `None` when there was none to
+/// rewrite. A proxy's `href`, which no edit changes, is left as it is: the
+/// shell checks the file written names no `from` any more.
+///
+/// # Errors
+///
+/// libSACM's refusal, as text.
+pub fn relinked(
+    document: &mut Document,
+    documents: &[Relinked],
+) -> Result<Option<sacm::edit::BatchMutation>, String> {
+    use sacm::edit::SetReferences;
+    use sacm::model::{Href, ReferenceEnd};
+    let to = |href: &Href| -> Option<Result<Href, String>> {
+        let relinked = documents.iter().find(|each| each.from == href.document())?;
+        // The type, if any, before the URI reference, as written.
+        let typed = &href.as_str()[..href.as_str().len() - href.uri().len()];
+        Some(
+            Href::new(&format!("{typed}{}#{}", relinked.to, href.fragment()))
+                .map_err(|error| error.to_string()),
+        )
+    };
+    let mut sets: Vec<SetReferences> = Vec::new();
+    for element in document.elements() {
+        for &end in ReferenceEnd::ALL {
+            let hrefs = element.hrefs(end);
+            if !hrefs.iter().any(|href| to(href).is_some()) {
+                continue;
+            }
+            let rewritten = hrefs
+                .iter()
+                .map(|href| to(href).unwrap_or_else(|| Ok(href.clone())))
+                .collect::<Result<Vec<_>, _>>()?;
+            sets.push(
+                SetReferences::new(element.id().clone(), end, element.references(end).to_vec())
+                    .with_hrefs(rewritten),
+            );
+        }
+    }
+    if sets.is_empty() {
+        return Ok(None);
+    }
+    sacm::edit::batch(document, |tx| -> Result<(), sacm::edit::BatchError> {
+        for set in sets {
+            tx.apply(set)?;
+        }
+        Ok(())
+    })
+    .map(Some)
+    .map_err(|error| error.to_string())
 }

@@ -237,6 +237,7 @@ const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
 fn save_refused(code: &str) -> SaveResult {
     SaveResult::Refused {
         code: code.to_owned(),
+        document: None,
     }
 }
 
@@ -548,6 +549,12 @@ impl Desktop {
         let Some(path) = af_api::linked_path(folder, document) else {
             return refused(contract::LINKED_NOT_RELATIVE);
         };
+        // The case's own file is never read beside it as another (#970).
+        let own = self.file.as_ref().and_then(|file| resolved(&file.path));
+        if own.is_some() && resolved(&path) == own {
+            self.core.link_failed(document, contract::LINKED_OWN_FILE);
+            return refused(contract::LINKED_OWN_FILE);
+        }
         let code = match read_case(&path) {
             Ok(Capped::Bytes(bytes)) => return self.core.link_file(document, &bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => contract::LINKED_MISSING,
@@ -765,7 +772,12 @@ impl Desktop {
                 review_revision,
                 json,
             } => (review_revision, json),
-            ReviewWrite::Refused { code } => return SaveResult::Refused { code },
+            ReviewWrite::Refused { code } => {
+                return SaveResult::Refused {
+                    code,
+                    document: None,
+                };
+            }
         };
         if write_whole(path, json.as_bytes()).is_err() {
             return save_refused(NOT_WRITABLE);
@@ -782,6 +794,7 @@ impl Desktop {
         SaveResult::Saved {
             revision: review_revision,
             name: file_name(path),
+            relinked: None,
         }
     }
 
@@ -822,23 +835,68 @@ impl Desktop {
     /// not overwritten if it holds something other than what it held when it
     /// was read or last written (S5). The file saved to is the one Save
     /// writes from then on, and the most recent file.
+    ///
+    /// Saved to another folder than the case's (module files plan SF8),
+    /// each relative `href` is rewritten so that it names the same file
+    /// from there, as one command undo takes back, and the answer lists
+    /// them; one that cannot be (its file is not there now, or is on
+    /// another drive) refuses the save, naming it, and nothing is written.
+    /// A file the case cites is never written over (SF5).
     pub fn save_to(&mut self, path: &Path, revision: u32, chosen: bool) -> SaveResult {
         if revision != self.core.revision() {
             return save_refused(CHANGED_MEANWHILE);
         }
-        let (revision, xmi) = match self.core.write() {
+        let (mut revision, mut xmi) = match self.core.write() {
             WriteResult::Written { revision, xmi } => (revision, xmi),
-            WriteResult::Refused { code } => return SaveResult::Refused { code },
+            WriteResult::Refused { code } => {
+                return SaveResult::Refused {
+                    code,
+                    document: None,
+                };
+            }
         };
+        let relinked = match self.relinks(path, chosen, &xmi) {
+            Ok(relinked) => relinked,
+            Err((code, document)) => {
+                return SaveResult::Refused {
+                    code: code.to_owned(),
+                    document: Some(document),
+                };
+            }
+        };
+        if let Some(document) = self.core.relink_blocked(&relinked) {
+            return SaveResult::Refused {
+                code: af_api::SAVE_LINKED_NOT_REWRITTEN.to_owned(),
+                document: Some(document),
+            };
+        }
+        if !relinked.is_empty() {
+            (revision, xmi) = match self.core.write_relinked(&relinked) {
+                WriteResult::Written { revision, xmi } => (revision, xmi),
+                WriteResult::Refused { code } => {
+                    return SaveResult::Refused {
+                        code,
+                        document: None,
+                    };
+                }
+            };
+        }
         if !chosen && self.changed_on_disk(path) {
             return save_refused(CHANGED_ON_DISK);
         }
         if write_whole(path, xmi.as_bytes()).is_err() {
             return save_refused(NOT_WRITABLE);
         }
-        if !self.core.mark_saved(revision) {
+        let marked = if relinked.is_empty() {
+            self.core.mark_saved(revision)
+        } else {
+            self.core.mark_saved_relinked(revision, &relinked)
+        };
+        if !marked {
             return save_refused(CHANGED_MEANWHILE);
         }
+        // The rewrite is a command of its own: the revision saved is its.
+        let revision = self.core.revision();
         // The changes are in a file now: their copy goes (R3). It is beside
         // the file they were made on; a copy beside the file saved to, when
         // that is another, is that file's own unsaved work and stays.
@@ -849,9 +907,13 @@ impl Desktop {
         }
         self.save_as_only = false;
         // In another folder, a relative reference names another file: the
-        // linked files read from the old one are asked for again (SF2).
+        // linked files read from the old one are asked for again (SF2),
+        // unless the save rewrote each to name the same file (SF8), and
+        // the core keeps them under their new names.
         let folder = |file: &FileOnDisk| file.path.parent().map(Path::to_path_buf);
-        if self.file.as_ref().and_then(folder) != path.parent().map(Path::to_path_buf) {
+        if relinked.is_empty()
+            && self.file.as_ref().and_then(folder) != path.parent().map(Path::to_path_buf)
+        {
             self.core.forget_linked_files();
         }
         self.file = Some(FileOnDisk {
@@ -864,7 +926,68 @@ impl Desktop {
         SaveResult::Saved {
             revision,
             name: file_name(path),
+            relinked: (!relinked.is_empty()).then_some(relinked),
         }
+    }
+
+    /// What a save of the case, written as `xmi`, to `path` rewrites of its
+    /// relative `href`s (module files plan SF8): none in the case's own
+    /// folder, or for a case with no folder, whose references name nothing
+    /// on disk yet; otherwise each document part whose file, found from the
+    /// case's folder, is named otherwise from the new one. Refused, with
+    /// the document part, when its file is not there now (AF-SAVE-008),
+    /// cannot be named from the new folder (AF-SAVE-009: another drive), or
+    /// is the file chosen (AF-SAVE-010: a linked file is never written,
+    /// SF5).
+    fn relinks(
+        &self,
+        path: &Path,
+        chosen: bool,
+        xmi: &str,
+    ) -> Result<Vec<af_api::contract::Relinked>, (&'static str, String)> {
+        let Some(old) = self.file.as_ref().and_then(|file| file.path.parent()) else {
+            return Ok(Vec::new());
+        };
+        let Some(new) = path.parent() else {
+            return Ok(Vec::new());
+        };
+        let moved = !same_file(old, new);
+        let parts = af_api::href_documents(xmi);
+        // SF5: the file chosen is never one the case cites, unless it is
+        // the case's own file, which a reference may name (#970).
+        if chosen {
+            let target = resolved(path);
+            let own = self.file.as_ref().and_then(|file| resolved(&file.path));
+            for part in &parts {
+                let cited = af_api::linked_path(old, part).and_then(|at| resolved(&at));
+                if target.is_some() && cited == target && cited != own {
+                    return Err((af_api::SAVE_OVER_LINKED, part.clone()));
+                }
+            }
+        }
+        if !moved {
+            return Ok(Vec::new());
+        }
+        let Ok(folder) = std::fs::canonicalize(new) else {
+            return Ok(Vec::new());
+        };
+        let mut relinked = Vec::new();
+        for part in parts {
+            let Some(at) = af_api::linked_path(old, &part) else {
+                // Absolute, or with a scheme: kept as it is.
+                continue;
+            };
+            let Ok(file) = std::fs::canonicalize(&at) else {
+                return Err((af_api::SAVE_LINKED_NOT_THERE, part));
+            };
+            let to = relative_from(&folder, &file)
+                .and_then(|segments| af_api::uri_of(&segments))
+                .ok_or_else(|| (af_api::SAVE_LINKED_NOT_NAMED, part.clone()))?;
+            if to != part {
+                relinked.push(af_api::contract::Relinked { from: part, to });
+            }
+        }
+        Ok(relinked)
     }
 
     /// Whether the file at `path` holds something other than what the
@@ -974,6 +1097,41 @@ impl Desktop {
             })
         )
     }
+}
+
+/// `path` with its links and `..` resolved, or, for a file not there yet,
+/// its folder resolved and its name after it: where a write to `path` would
+/// land. `None` when neither is there.
+fn resolved(path: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(path).ok().or_else(|| {
+        let folder = std::fs::canonicalize(path.parent()?).ok()?;
+        Some(folder.join(path.file_name()?))
+    })
+}
+
+/// The names on the way from the folder `folder` to the file `file`, both
+/// resolved, `..` to go up (module files plan SF8). `None` when they share
+/// no root (another drive) or a name is not text.
+fn relative_from(folder: &Path, file: &Path) -> Option<Vec<String>> {
+    use std::path::Component;
+    let from: Vec<Component<'_>> = folder.components().collect();
+    let to: Vec<Component<'_>> = file.components().collect();
+    let rooted = |components: &[Component<'_>]| {
+        components
+            .iter()
+            .take_while(|c| matches!(c, Component::Prefix(_) | Component::RootDir))
+            .count()
+    };
+    let roots = rooted(&from);
+    if roots == 0 || roots != rooted(&to) || from[..roots] != to[..roots] {
+        return None;
+    }
+    let shared = from.iter().zip(&to).take_while(|(a, b)| a == b).count();
+    let mut segments: Vec<String> = vec!["..".to_owned(); from.len() - shared];
+    for component in &to[shared..] {
+        segments.push(component.as_os_str().to_str()?.to_owned());
+    }
+    Some(segments)
 }
 
 /// Whether `a` and `b` name one file, whichever spelling of its path.
@@ -1560,6 +1718,7 @@ async fn save_review_markdown(
     Ok(SaveResult::Saved {
         revision: 0,
         name: file_name(&path),
+        relinked: None,
     })
 }
 
@@ -1639,6 +1798,7 @@ fn export_with(
     Ok(SaveResult::Saved {
         revision: 0,
         name: file_name(&path),
+        relinked: None,
     })
 }
 
@@ -3605,7 +3765,7 @@ mod tests {
         let review_revision = desktop.core.review_revision().unwrap_or_default();
         assert!(matches!(
             desktop.save_review_to(&beside, revision, review_revision + 1, 2.0),
-            SaveResult::Refused { ref code } if code == "AF-REPORT-009"
+            SaveResult::Refused { ref code, .. } if code == "AF-REPORT-009"
         ));
         assert!(!beside.exists());
         let saved = desktop.save_review_to(&beside, revision, review_revision, 2.0);
@@ -3718,7 +3878,8 @@ mod tests {
         assert_eq!(
             desktop.save_to(&copy, asked, true),
             SaveResult::Refused {
-                code: "AF-SAVE-006".to_owned()
+                code: "AF-SAVE-006".to_owned(),
+                document: None
             }
         );
         assert_eq!(std::fs::read(&copy).unwrap_or_default(), before);
@@ -3739,7 +3900,8 @@ mod tests {
         assert_eq!(
             save(&mut desktop, &copy),
             SaveResult::Refused {
-                code: "AF-SAVE-004".to_owned()
+                code: "AF-SAVE-004".to_owned(),
+                document: None
             }
         );
         assert_eq!(std::fs::read(&copy).unwrap_or_default(), theirs);
@@ -3793,7 +3955,8 @@ mod tests {
         assert_eq!(
             save(&mut desktop, &copy),
             SaveResult::Refused {
-                code: "AF-SAVE-004".to_owned()
+                code: "AF-SAVE-004".to_owned(),
+                document: None
             }
         );
         assert_eq!(std::fs::read(&copy).unwrap_or_default(), theirs);
@@ -3822,7 +3985,8 @@ mod tests {
             assert_eq!(
                 desktop.save_to(&copy, revision, chosen),
                 SaveResult::Refused {
-                    code: "AF-SAVE-005".to_owned()
+                    code: "AF-SAVE-005".to_owned(),
+                    document: None
                 }
             );
         }
@@ -3937,7 +4101,8 @@ mod tests {
         assert_eq!(
             desktop.save_to(&blocked, revision, true),
             SaveResult::Refused {
-                code: "AF-SAVE-005".to_owned()
+                code: "AF-SAVE-005".to_owned(),
+                document: None
             }
         );
         assert!(blocked.join("inside").is_dir(), "what was there is there");
@@ -3972,7 +4137,8 @@ mod tests {
         assert_eq!(
             save(&mut desktop, &copy),
             SaveResult::Refused {
-                code: "AF-SAVE-001".to_owned()
+                code: "AF-SAVE-001".to_owned(),
+                document: None
             }
         );
         assert_eq!(std::fs::read(&copy).unwrap_or_default(), bytes);
@@ -4448,7 +4614,8 @@ mod tests {
         assert_eq!(
             save(&mut desktop, &file),
             SaveResult::Refused {
-                code: "AF-SAVE-004".to_owned()
+                code: "AF-SAVE-004".to_owned(),
+                document: None
             }
         );
         assert_eq!(
@@ -4670,5 +4837,50 @@ mod tests {
                 af_api::contract::ReviewResult::Refused { ref code, .. } if code == "AF-REVIEW-043"
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod relative_tests {
+    use super::relative_from;
+    use std::path::Path;
+
+    #[test]
+    fn a_file_is_named_from_a_folder_by_the_names_on_the_way() {
+        let root = std::env::temp_dir();
+        let names = |list: &[&str]| {
+            list.iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            relative_from(
+                &root.join("dst").join("deeper"),
+                &root.join("src").join("x.sacm")
+            ),
+            Some(names(&["..", "..", "src", "x.sacm"]))
+        );
+        assert_eq!(
+            relative_from(&root.join("src"), &root.join("src").join("x.sacm")),
+            Some(names(&["x.sacm"]))
+        );
+        // Not rooted: no way from one to the other is known.
+        assert_eq!(relative_from(Path::new("a"), &root.join("x.sacm")), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_on_another_drive_cannot_be_named_relatively() {
+        assert_eq!(
+            relative_from(
+                Path::new(r"\\?\C:\cases"),
+                Path::new(r"\\?\D:\modules\x.sacm")
+            ),
+            None
+        );
+        assert_eq!(
+            relative_from(Path::new(r"C:\cases"), Path::new(r"D:\modules\x.sacm")),
+            None
+        );
     }
 }

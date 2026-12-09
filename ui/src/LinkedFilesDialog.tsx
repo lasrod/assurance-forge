@@ -23,9 +23,22 @@ export function linkedFileName(document: string): string {
   }
 }
 
-/** A row's state, in words: read, not read, or not read and why. */
+/**
+ * Whether the document part `document` names the case's own file, `caseName`
+ * (#970): a single segment of that name, beside the case. The browser
+ * knows no folders, so only that form is caught; the desktop and af-mcp
+ * compare the paths resolved.
+ */
+export function linkedIsOwnFile(document: string, caseName: string | null): boolean {
+  if (caseName === null) return false;
+  const path = document.split('?')[0] ?? '';
+  const segments = path.split(/[/\\]/).filter((segment) => segment !== '' && segment !== '.');
+  return segments.length === 1 && linkedFileName(document) === caseName;
+}
+
+/** A row's state, in words: read (and changed since the review or the recovery copy recorded it), not read, or not read and why. */
 export function linkedState(file: LinkedFile, t: T): string {
-  if (file.state === 'read') return t('linkedRead');
+  if (file.state === 'read') return t(file.changed ? 'linkedReadChanged' : 'linkedRead');
   if (file.state === 'unread') return t('linkedUnread');
   return t('linkedFailed', { reason: linkedReason(file, t) });
 }
@@ -163,6 +176,52 @@ export function LinkedFilesDialog({
             </li>
           );
         })}
+      </ul>
+    </Dialog>
+  );
+}
+
+/**
+ * Before the browser's first save of an opening, the files the case cites
+ * by a path from its folder (SF8 of docs/roadmap/modular-files.md): the
+ * browser knows no folders, so it rewrites nothing, and the user keeps them
+ * where the references name them from the file saved, and confirms.
+ */
+export function LinkedSaveDialog({
+  files,
+  t,
+  onSave,
+  onCancel,
+}: {
+  /** The document parts cited by a relative reference, or null when closed. */
+  files: string[] | null;
+  t: T;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Dialog
+      title={t('linkedSaveTitle')}
+      open={files !== null}
+      onOpenChange={(next) => {
+        if (!next) onCancel();
+      }}
+      actions={(close) => (
+        <>
+          <Button onClick={close}>{t('cancel')}</Button>
+          <Button variant="primary" onClick={onSave} data-testid="linked-save-confirm">
+            {t('linkedSaveConfirm')}
+          </Button>
+        </>
+      )}
+    >
+      <p>{t('linkedSaveIntro')}</p>
+      <ul className="af-linked-save" data-testid="linked-save-files">
+        {(files ?? []).map((file) => (
+          <li key={file} className="datum-mono">
+            {file}
+          </li>
+        ))}
       </ul>
     </Dialog>
   );
