@@ -20,15 +20,25 @@
 //! are meaningful against the node's review packet (milestone 4, step 3;
 //! [`packet`], [`Mark`]).
 //!
+//! A finding may say which kind of doubt it is (CR4 of
+//! `docs/roadmap/challenge-round.md`): it is then a challenge, resolved as
+//! fixed, refuted or recorded in the case, and a node a challenge looked at
+//! and found nothing in is marked so ([`challenge`]).
+//!
 //! It does no I/O and has no clock: every time is given by the caller, in
 //! milliseconds since 1970.
 
 use std::collections::BTreeSet;
 
+pub mod challenge;
 pub mod packet;
 pub mod proposal;
 pub mod report;
 pub mod request;
+pub use challenge::{
+    CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
+    NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Outcome, RECORDED_ALREADY, REFUTED_WITHOUT_NOTE,
+};
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
     NOT_THE_PACKETS_NODE, Packet, PacketPackage, PacketPass, PrecheckOutcome, PrecheckResult,
@@ -42,7 +52,8 @@ pub use proposal::{
     Rebased, Renamed, Since, kept_descriptions,
 };
 pub use request::{
-    REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestStatus, Scope as RequestScope,
+    REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestKind, RequestStatus,
+    Scope as RequestScope,
 };
 
 use af_gsn::view::{Node, View};
@@ -202,11 +213,15 @@ fn statement(document: &Document, id: &str) -> Vec<Text> {
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum Status {
     Open,
-    /// Resolved at `at`, by `by`, with an optional note of how.
+    /// Resolved at `at`, by `by`, with an optional note of how; a
+    /// challenge with how it ended (CR7), which a finding with no `doubt`
+    /// has none of.
     Resolved {
         at: f64,
         by: Option<String>,
         note: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<Outcome>,
     },
 }
 
@@ -246,6 +261,10 @@ pub struct Finding {
     /// again after an edit of what it says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub still_applies: Option<StillApplies>,
+    /// The kind of doubt it is, which makes it a challenge (CR4); `None`
+    /// for a finding as FI1 has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<Doubt>,
 }
 
 /// An agent's word that an open finding of an earlier review still applies
@@ -261,12 +280,14 @@ pub struct StillApplies {
     pub client: Option<String>,
 }
 
-/// What a finding says: the guidelines it cites, its problem and repair.
+/// What a finding says: the guidelines it cites, its problem and repair,
+/// and the kind of doubt it is, if it is a challenge (CR4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Content {
     pub guidelines: Vec<String>,
     pub problem: String,
     pub repair: Option<String>,
+    pub doubt: Option<Doubt>,
 }
 
 /// Why a finding is stale (FI4).
@@ -352,6 +373,11 @@ pub struct Review {
     /// The number of the last request id given, as `last` is of findings.
     #[serde(default, skip_serializing_if = "is_zero")]
     last_request: u32,
+    /// The nodes a challenge looked at and found nothing in (CR6), in the
+    /// order marked, each a mark with no pass. Not written when there are
+    /// none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    challenged: Vec<Mark>,
     /// The proposal open, if one is (PP8). Not kept.
     #[serde(skip)]
     open: Option<String>,
@@ -414,6 +440,7 @@ impl Review {
     pub fn is_empty(&self) -> bool {
         self.findings.is_empty()
             && self.marks.is_empty()
+            && self.challenged.is_empty()
             && self.requests.is_empty()
             && self.held().next().is_none()
     }
@@ -469,9 +496,7 @@ impl Review {
             ));
         }
         if let Some(open) = self.findings.iter().find(|finding| {
-            finding.node == node
-                && finding.pass.as_deref() == pass
-                && finding.status == Status::Open
+            finding.node == node && finding.pass.as_deref() == pass && finding.is_open_in(case.view)
         }) {
             return Err(Refusal::new(PASS_HAS_FINDINGS, vec![open.id.clone()]));
         }
@@ -598,6 +623,7 @@ impl Review {
         self.last = kept.last.max(highest).max(self.last);
         self.findings = kept.findings;
         self.marks = kept.marks;
+        self.challenged = kept.challenged;
         self.revision += 1;
     }
 
@@ -643,6 +669,11 @@ impl Review {
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let (guidelines, pass) = checked(case, at_node, &content.guidelines)?;
         let problem = problem(&content.problem)?;
+        // CR4: an agent filing on a node of the challenge request active
+        // says which kind of doubt it is.
+        if client.is_some() && content.doubt.is_none() {
+            self.doubt_needed(node)?;
+        }
         let id = self.last.saturating_add(1);
         self.last = id;
         self.findings.push(Finding {
@@ -660,6 +691,7 @@ impl Review {
             status: Status::Open,
             client: client_of(client),
             still_applies: None,
+            doubt: content.doubt,
         });
         self.revision += 1;
         let index = self.findings.len() - 1;
@@ -705,13 +737,20 @@ impl Review {
         let problem = problem(&content.problem)?;
         let repair = text(content.repair.as_deref());
         let finding = &mut self.findings[index];
+        // A challenge resolved ended one of CR7's ways, which a finding with
+        // no doubt does not: whether it is one is not changed once resolved.
+        if finding.status != Status::Open && finding.doubt.is_some() != content.doubt.is_some() {
+            return Err(Refusal::new(OUTCOME_NOT_OF_FINDING, vec![id.to_owned()]));
+        }
         if finding.guidelines == guidelines
             && finding.problem == problem
             && finding.repair == repair
             && finding.sccg_version == version
+            && finding.doubt == content.doubt
         {
             return Ok(&self.findings[index]);
         }
+        finding.doubt = content.doubt;
         finding.sccg_version = version;
         finding.guidelines = guidelines;
         finding.pass = pass;
@@ -728,6 +767,11 @@ impl Review {
     /// Resolves finding `id`, by `by`, with an optional note of how. A
     /// resolved finding is resolved again with the new note. An agent's
     /// word that it still applies (MF18) goes: it was given before.
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-050` for a challenge, which is resolved one of CR7's
+    /// ways ([`Review::resolve_challenge`], [`Review::recorded`]).
     pub fn resolve(
         &mut self,
         id: &str,
@@ -737,16 +781,38 @@ impl Review {
     ) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
+        if self.findings[index].doubt.is_some() {
+            return Err(Refusal::new(OUTCOME_NOT_OF_FINDING, vec![id.to_owned()]));
+        }
+        Ok(self.resolve_at(index, by, note, None, at))
+    }
+
+    /// Resolves the finding at `index` with `outcome`, as
+    /// [`Review::resolve`] says.
+    fn resolve_at(
+        &mut self,
+        index: usize,
+        by: Option<&str>,
+        note: Option<&str>,
+        outcome: Option<Outcome>,
+        at: f64,
+    ) -> &Finding {
         let (by, note) = (text(by), text(note));
         let finding = &mut self.findings[index];
-        // Resolved already, by the same and with the same note: no change.
-        if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, .. } if *was_by == by && *was_note == note)
+        // Resolved already, by the same, with the same note and outcome: no
+        // change.
+        if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, outcome: was, .. } if *was_by == by && *was_note == note && *was == outcome)
         {
-            finding.status = Status::Resolved { at, by, note };
+            finding.status = Status::Resolved {
+                at,
+                by,
+                note,
+                outcome,
+            };
             finding.still_applies = None;
             self.revision += 1;
         }
-        Ok(&self.findings[index])
+        &self.findings[index]
     }
 
     /// Opens finding `id` again.
@@ -916,12 +982,16 @@ impl Review {
 
     /// Takes away the mark of the pass finding `index` is open in (PK7): a
     /// pass with an open finding has not found nothing.
+    /// A challenge open on a node takes away its mark of CR6 too.
     fn unmark(&mut self, index: usize) {
         let finding = &self.findings[index];
         if finding.status != Status::Open {
             return;
         }
         let (node, pass) = (finding.node.clone(), finding.pass.clone());
+        if finding.doubt.is_some() {
+            self.challenged.retain(|mark| mark.node != node);
+        }
         self.marks
             .retain(|mark| !(mark.node == node && mark.pass == pass));
     }

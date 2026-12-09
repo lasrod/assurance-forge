@@ -9,13 +9,14 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::{AcpKind, TextField};
 use af_gsn::view::view;
+use af_review::challenge::Ending;
 use af_review::report::{
     self, BYTES_MAX, COMMAND_UNKNOWN, FIELD_UNKNOWN, ID_TWICE, MALFORMED, NOT_A_REPORT,
     PASS_NOT_IN_PROFILE, TOO_LARGE, VERSION_UNKNOWN,
 };
 use af_review::{
-    Case, Content, ProposalState, ProposalStatus, RequestScope, RequestStatus, Review, State,
-    Status,
+    Case, Content, Doubt, ProposalState, ProposalStatus, RequestKind, RequestScope, RequestStatus,
+    Review, State, Status,
 };
 use af_sccg::{Catalogue, built_in};
 use af_session::{Command, PatternBall, PatternTopic, PatternValue, Session, Step};
@@ -100,6 +101,7 @@ fn reviewed() -> (Review, Session) {
             guidelines: claim.clone(),
             problem: "Vague.".to_owned(),
             repair: Some("Say which hazard.".to_owned()),
+            doubt: None,
         };
         review
             .file_by(
@@ -287,6 +289,7 @@ fn rr1_rr5_a_review_reads_back_with_nothing_lost() {
                 guidelines: claim,
                 problem: "Again.".to_owned(),
                 repair: None,
+                doubt: None,
             },
             None,
             11.0,
@@ -668,8 +671,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 10.into())),
-        (VERSION_UNKNOWN, vec!["10".to_owned()])
+        refusal(&changed(|value| value["version"] = 11.into())),
+        (VERSION_UNKNOWN, vec!["11".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -898,6 +901,7 @@ fn mf8_a_findings_client_is_kept_and_version_1_still_reads() {
                     guidelines: claim,
                     problem: "Unbounded.".to_owned(),
                     repair: None,
+                    doubt: None,
                 },
                 None,
                 Some("Claude Code"),
@@ -950,6 +954,7 @@ fn an_unnamed_clients_filing_is_an_agents_and_older_reports_keep_who_filed() {
             guidelines: claim,
             problem: "Unbounded.".to_owned(),
             repair: None,
+            doubt: None,
         };
         review
             .file_by(at, "G1", content, None, Some(""), 11.0)
@@ -1290,4 +1295,193 @@ fn au8_why_is_written_as_version_8_and_refused_before_it() {
         .0,
         MALFORMED
     );
+}
+
+/// `reviewed`, with challenges (the challenge round, CR3 to CR7): a
+/// challenge request R4 of G1's branch, active; F3 a challenge on G1,
+/// refuted; F4 one on G2, recorded as CG1; F5 one on Sn1, open; G1 marked
+/// as challenged with nothing found after F3 was refuted.
+fn challenged() -> (Review, Session) {
+    let (mut review, case) = reviewed();
+    let su1 = |doubt| Content {
+        guidelines: vec!["SU.1".to_owned()],
+        problem: "It may not hold.".to_owned(),
+        repair: Some("Show it.".to_owned()),
+        doubt: Some(doubt),
+    };
+    let shown = view(case.document(), "en");
+    let at = Case {
+        document: case.document(),
+        view: &shown,
+        catalogue: catalogue(),
+    };
+    let done = (|| {
+        review
+            .ask_for(
+                at,
+                RequestKind::Challenge,
+                RequestScope::Branch,
+                vec!["G1".to_owned(), "G2".to_owned(), "Sn1".to_owned()],
+                Some("Ana"),
+                12.0,
+            )
+            .map(|_| ())?;
+        review
+            .file(at, "G1", su1(Doubt::Rebutting), None, 13.0)
+            .map(|_| ())?;
+        review
+            .file_by(
+                at,
+                "G2",
+                su1(Doubt::Undercutting),
+                None,
+                Some("Claude Code"),
+                14.0,
+            )
+            .map(|_| ())?;
+        review
+            .file(at, "Sn1", su1(Doubt::Undermining), Some("Ana"), 15.0)
+            .map(|_| ())?;
+        review
+            .resolve_challenge(
+                &shown,
+                "F3",
+                Ending::Refuted,
+                Some("Bo"),
+                Some("Tested."),
+                16.0,
+            )
+            .map(|_| ())?;
+        review
+            .recorded(&shown, "F4", "CG1", Some("Dee"), None, 17.0)
+            .map(|_| ())?;
+        review
+            .mark_challenged(at, "G1", Some("Eve"), 18.0)
+            .map(|_| ())
+    })();
+    done.unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (review, case)
+}
+
+#[test]
+fn cr3_cr7_a_review_with_challenges_is_version_10_and_reads_back() {
+    let (review, case) = challenged();
+    let bytes = written(&review, case.document());
+    fixture("report-v10.json", &bytes);
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 10);
+    assert_eq!(value["requests"][3]["kind"], "challenge");
+    assert!(value["requests"][0].get("kind").is_none());
+    assert_eq!(value["findings"][2]["doubt"], "rebutting");
+    assert!(value["findings"][0].get("doubt").is_none());
+    assert_eq!(value["findings"][2]["status"]["outcome"], "refuted");
+    assert_eq!(value["findings"][3]["status"]["outcome"], "recorded");
+    assert_eq!(value["findings"][3]["status"]["counterGoal"], "CG1");
+    assert_eq!(value["challenged"][0]["node"], "G1");
+    assert_eq!(
+        value["reviewers"],
+        serde_json::json!(["Ana", "Bo", "Cy", "Dee", "Eve"])
+    );
+    let back = read_back(&bytes, case.document());
+    assert_eq!(back.findings(), review.findings());
+    assert_eq!(back.requests(), review.requests());
+    assert_eq!(back.challenge_marks(), review.challenge_marks());
+    assert!(back.holds_challenges());
+    // The fixture is read back by this build too.
+    let held = std::fs::read(format!(
+        "{}/tests/fixtures/report-v10.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        read_back(&held, case.document()).findings(),
+        review.findings()
+    );
+}
+
+#[test]
+fn cr3_cr7_an_earlier_version_holding_a_challenge_is_refused() {
+    let (review, case) = challenged();
+    let bytes = written(&review, case.document());
+    let ten: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    // Each field of version 10, alone in a version 9 file, is one it does
+    // not have.
+    let only = |keep: &str| {
+        let mut value = ten.clone();
+        value["version"] = 9.into();
+        if keep != "kind" {
+            for request in value["requests"].as_array_mut().into_iter().flatten() {
+                request
+                    .as_object_mut()
+                    .map(|request| request.remove("kind"));
+            }
+        }
+        for finding in value["findings"].as_array_mut().into_iter().flatten() {
+            if keep != "doubt" {
+                finding
+                    .as_object_mut()
+                    .map(|finding| finding.remove("doubt"));
+            }
+            if let Some(status) = finding["status"].as_object_mut() {
+                if keep != "outcome" {
+                    status.remove("outcome");
+                }
+                if keep != "counterGoal" {
+                    status.remove("counterGoal");
+                }
+            }
+        }
+        if keep != "challenged" {
+            value
+                .as_object_mut()
+                .map(|value| value.remove("challenged"));
+        }
+        serde_json::to_vec(&value).unwrap_or_default()
+    };
+    for field in ["kind", "doubt", "outcome", "counterGoal", "challenged"] {
+        assert_eq!(
+            refusal(&only(field)),
+            (FIELD_UNKNOWN, vec![field.to_owned(), String::new()]),
+            "{field}"
+        );
+    }
+    // With none of them, version 9 reads.
+    let none = only("none");
+    assert!(with_case(case.document(), |at| report::read(&none, at)).is_ok());
+    // A recorded one names its counter goal, and only a challenge has an
+    // outcome.
+    for change in [
+        |value: &mut Value| {
+            value["findings"][3]["status"]
+                .as_object_mut()
+                .map(|status| status.remove("counterGoal"));
+        },
+        |value: &mut Value| value["findings"][2]["status"]["counterGoal"] = "CG9".into(),
+        |value: &mut Value| {
+            value["findings"][2]
+                .as_object_mut()
+                .map(|finding| finding.remove("doubt"));
+        },
+        |value: &mut Value| value["findings"][3]["status"]["counterGoal"] = " ".into(),
+    ] {
+        let mut value = ten.clone();
+        change(&mut value);
+        let (code, _) = refusal(&serde_json::to_vec(&value).unwrap_or_default());
+        assert_eq!(code, MALFORMED);
+    }
+    // A node challenged twice.
+    let mut twice = ten.clone();
+    let mark = twice["challenged"][0].clone();
+    if let Some(list) = twice["challenged"].as_array_mut() {
+        list.push(mark);
+    }
+    assert_eq!(
+        refusal(&serde_json::to_vec(&twice).unwrap_or_default()),
+        (ID_TWICE, vec!["G1/challenge".to_owned()])
+    );
+    // A review with no challenge is still written as before.
+    let (plain, case) = reviewed();
+    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 5);
 }

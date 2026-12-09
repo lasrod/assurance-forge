@@ -85,6 +85,7 @@ fn content(guidelines: &[String], problem: &str) -> Content {
         guidelines: guidelines.to_vec(),
         problem: problem.to_owned(),
         repair: None,
+        doubt: None,
     }
 }
 
@@ -263,6 +264,7 @@ fn fi3_an_edit_is_checked_for_what_it_changes() {
         guidelines: filed.guidelines.clone(),
         problem: filed.problem.clone(),
         repair: None,
+        doubt: None,
     };
     let unchanged = review.edit(held.case(), "F1", same, 2000.0).cloned();
     assert_eq!(unchanged.map(|finding| finding.edited_at), Ok(None));
@@ -276,6 +278,7 @@ fn fi3_an_edit_is_checked_for_what_it_changes() {
                 guidelines: pass[..2].to_vec(),
                 problem: "Vaguer.".to_owned(),
                 repair: Some("Say what is mitigated.".to_owned()),
+                doubt: None,
             },
             2000.0,
         )
@@ -489,7 +492,8 @@ fn resolve_reopen_and_remove_and_ids_are_never_given_twice() {
         Status::Resolved {
             at: 3000.0,
             by: Some("Bo".to_owned()),
-            note: Some("Reworded.".to_owned())
+            note: Some("Reworded.".to_owned()),
+            outcome: None,
         }
     );
     let revision = review.revision();

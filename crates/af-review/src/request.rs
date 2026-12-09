@@ -5,6 +5,10 @@
 //! user withdraws it, or dismisses it once every node is checked. How far it
 //! has come is the review's own, its marks and findings since it was asked,
 //! and is not kept.
+//!
+//! A request is of a review or of a challenge (CR3 of
+//! `docs/roadmap/challenge-round.md`): one asked before challenges were
+//! is a review's.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +22,26 @@ pub const REQUEST_UNKNOWN: &str = "AF-REVIEW-035";
 pub const REQUEST_ENDED: &str = "AF-REVIEW-036";
 /// A review request with no node.
 pub const REQUEST_EMPTY: &str = "AF-REVIEW-037";
+
+/// What a review request asks for (CR3).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RequestKind {
+    /// A review against the node's SCCG profile, pass by pass (DL16).
+    #[default]
+    Review,
+    /// A challenge: what could make each claim, step of reasoning or piece
+    /// of evidence fail, filed as findings with a kind of doubt (CR4).
+    Challenge,
+}
+
+impl RequestKind {
+    /// Whether it is a review's, the kind a request has when none is
+    /// written.
+    pub fn is_review(&self) -> bool {
+        *self == Self::Review
+    }
+}
 
 /// What a review request covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +91,10 @@ pub struct Request {
     /// Nested, not flattened: its `at` is when it ended, not when it was
     /// asked.
     pub status: RequestStatus,
+    /// A review's or a challenge's; not written for a review's, so a
+    /// request kept before CR3 reads as one.
+    #[serde(default, skip_serializing_if = "RequestKind::is_review")]
+    pub kind: RequestKind,
 }
 
 impl Review {
@@ -98,6 +126,20 @@ impl Review {
         by: Option<&str>,
         at: f64,
     ) -> Result<&Request, Refusal> {
+        self.ask_for(case, RequestKind::Review, scope, nodes, by, at)
+    }
+
+    /// [`Review::ask`], for a review or a challenge (CR3): one request is
+    /// active at a time, of either kind.
+    pub fn ask_for(
+        &mut self,
+        case: Case<'_>,
+        kind: RequestKind,
+        scope: Scope,
+        nodes: Vec<String>,
+        by: Option<&str>,
+        at: f64,
+    ) -> Result<&Request, Refusal> {
         self.not_proposing(PROPOSING)?;
         if nodes.is_empty() {
             return Err(Refusal::new(REQUEST_EMPTY, Vec::new()));
@@ -118,6 +160,7 @@ impl Review {
             by: text(by),
             at,
             status: RequestStatus::Active,
+            kind,
         });
         self.revision += 1;
         Ok(&self.requests[self.requests.len() - 1])

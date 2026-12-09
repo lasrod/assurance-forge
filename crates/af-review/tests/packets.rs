@@ -538,6 +538,7 @@ fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
                 guidelines: vec!["CL.1".to_owned()],
                 problem: "Mitigated how far?".to_owned(),
                 repair: None,
+                doubt: None,
             },
             Some("Ada"),
             1.0,
@@ -615,6 +616,7 @@ fn v29_the_history_leaves_out_the_findings_of_the_review_it_is_read_for() {
                     guidelines: vec![guideline.to_owned()],
                     problem: problem.to_owned(),
                     repair: None,
+                    doubt: None,
                 },
                 None,
                 1.0,
@@ -708,6 +710,7 @@ fn content(guidelines: &[&str]) -> Content {
         guidelines: guidelines.iter().map(|id| (*id).to_owned()).collect(),
         problem: "A problem.".to_owned(),
         repair: None,
+        doubt: None,
     }
 }
 

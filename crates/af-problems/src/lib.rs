@@ -319,7 +319,8 @@ pub const REVIEW_STALE: &str = "AF-REVIEW-102";
 /// its node, by its id (`finding`) and its problem's first line
 /// (`problem`), and the agent that filed it (`client`), if one did (FI5),
 /// with its guideline ids, joined by ", ", as the requirement.
-/// A resolved finding is no problem; nor is one whose node is gone, which
+/// A resolved finding is no problem, but a challenge recorded whose counter
+/// goal is no longer in the case; nor is one whose node is gone, which
 /// the Review tab lists apart. The list is ordered again as [`problems`]
 /// orders it.
 pub fn with_review(
@@ -337,7 +338,9 @@ pub fn with_review(
         catalogue,
     };
     for finding in review.findings() {
-        if finding.status != af_review::Status::Open {
+        // A challenge recorded whose counter goal is gone is open again
+        // (CR7 of the challenge round).
+        if !finding.is_open_in(view) {
             continue;
         }
         let code = match review.state(case, finding) {

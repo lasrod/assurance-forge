@@ -1,0 +1,95 @@
+{
+  "format": "assurance-forge-review",
+  "version": 5,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "prechecks.sacm.xmi",
+    "digest": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0"
+  },
+  "savedAt": 1764000000005.0,
+  "reviewers": [
+    "Ana",
+    "Bo"
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "node": "G2",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Vague.",
+      "repair": "Say which.",
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.11.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G2",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Loss of braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "open"
+      }
+    },
+    {
+      "id": "F2",
+      "node": "G3",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Also vague.",
+      "repair": null,
+      "reviewer": null,
+      "filedAt": 1764000000001.0,
+      "editedAt": null,
+      "sccgVersion": "0.11.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1764000000002.0,
+        "by": "Bo",
+        "note": "Reworded."
+      }
+    }
+  ],
+  "marks": [],
+  "proposals": [],
+  "requests": [
+    {
+      "id": "R1",
+      "scope": "branch",
+      "nodes": [
+        "G2",
+        "G4"
+      ],
+      "by": "Ana",
+      "at": 1764000000003.0,
+      "status": {
+        "state": "active"
+      }
+    }
+  ],
+  "next": {
+    "finding": 3,
+    "proposal": 1,
+    "request": 2
+  }
+}

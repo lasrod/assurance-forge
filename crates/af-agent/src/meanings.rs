@@ -259,6 +259,35 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REVIEW-044",
         "The proposal is stale: a file the case cites, which it was made with (the second argument), is not read now with the same content. It changed, is not there, or has not been read again in this opening. The proposal is the first argument; it is current again once that file is read as it was, or once it is made again.",
     ),
+    // The challenge round (docs/roadmap/challenge-round.md, CR3 to CR7).
+    (
+        "AF-REVIEW-045",
+        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with its kind of doubt. Where file_finding takes no kind of doubt, tell the user that this version files no challenge from an agent.",
+    ),
+    (
+        "AF-REVIEW-046",
+        "The challenge (the argument) is refuted only with a note that says why it does not hold. Only the user resolves findings, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-047",
+        "The challenge is not recorded in the case: a counter goal cannot be made on its node. The code of the rule that refuses it is the first argument, the node the second. Only the user records challenges, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-048",
+        "The node (the first argument) is not marked as challenged with nothing found: its review profile (the second argument) has no SU.1, the guideline a challenge applies. Challenge claims, strategies and evidence.",
+    ),
+    (
+        "AF-REVIEW-049",
+        "The node is not marked as challenged with nothing found: a challenge on it, the finding whose id is the argument, is open.",
+    ),
+    (
+        "AF-REVIEW-050",
+        "The finding (the argument) is resolved the other way: a challenge, which says its kind of doubt, ends fixed, refuted or recorded in the case, and a finding with none is resolved as before, nor made one or the other once resolved. Only the user resolves findings, in Assurance Forge.",
+    ),
+    (
+        "AF-REVIEW-051",
+        "The challenge (the first argument) is recorded in the case already, as the counter goal whose id is the second argument, which is still there.",
+    ),
     (
         "AF-REVIEW-035",
         "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",

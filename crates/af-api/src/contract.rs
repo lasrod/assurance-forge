@@ -2417,7 +2417,8 @@ pub enum FoundRecovery {
         findings: u32,
         /// How many review proposals it carries (PP11).
         proposals: u32,
-        /// How many passes it carries as having found nothing (PK8).
+        /// How many passes it carries as having found nothing (PK8), and
+        /// nodes challenged with nothing found (CR6 of the challenge round).
         marks: u32,
         /// How many review requests it carries (DL16).
         requests: u32,
@@ -3273,6 +3274,12 @@ pub struct Review {
     pub request_nodes: Vec<ReviewRequestNode>,
     /// The id the next request will be given: `R1`, `R2`, ….
     pub next_request: String,
+    /// The nodes a challenge found nothing in (CR6 of the challenge
+    /// round), each a mark with no pass and its state against the case as
+    /// shown; absent for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub challenged: Option<Vec<ReviewMark>>,
 }
 
 /// A node of the active review request, with what checking it takes
@@ -3289,6 +3296,13 @@ pub struct ReviewRequestNode {
     /// The ids of the profile's passes, in its order; empty for a profile
     /// with none, which is checked at its first finding or mark.
     pub passes: Vec<String>,
+    /// For a challenge request (CR6 of the challenge round): whether the
+    /// node is checked, marked as challenged with nothing found or
+    /// challenged by a finding filed since the request; absent for a
+    /// review request, whose nodes are checked by their passes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub challenged: Option<bool>,
 }
 
 /// A review request as the review keeps it (DL16): its nodes by SACM id,
@@ -3303,6 +3317,104 @@ pub struct ReviewRequestKept {
     pub by: Option<String>,
     pub at: f64,
     pub status: ReviewRequestStatus,
+    /// `challenge` for a challenge request (CR3 of the challenge round);
+    /// absent for a review request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub kind: Option<RequestKind>,
+}
+
+/// What a review request asks for (CR3 of the challenge round).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum RequestKind {
+    Review,
+    Challenge,
+}
+
+/// The kind of doubt a challenge is (CR4 of the challenge round).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Doubt {
+    /// The claim may be false.
+    Rebutting,
+    /// The reasoning may not follow.
+    Undercutting,
+    /// The evidence may not show what is claimed.
+    Undermining,
+}
+
+impl From<Doubt> for af_review::Doubt {
+    fn from(doubt: Doubt) -> Self {
+        match doubt {
+            Doubt::Rebutting => Self::Rebutting,
+            Doubt::Undercutting => Self::Undercutting,
+            Doubt::Undermining => Self::Undermining,
+        }
+    }
+}
+
+impl From<af_review::Doubt> for Doubt {
+    fn from(doubt: af_review::Doubt) -> Self {
+        match doubt {
+            af_review::Doubt::Rebutting => Self::Rebutting,
+            af_review::Doubt::Undercutting => Self::Undercutting,
+            af_review::Doubt::Undermining => Self::Undermining,
+        }
+    }
+}
+
+/// How a challenge ended (CR7 of the challenge round).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ChallengeOutcome {
+    /// The case was changed to answer it.
+    Fixed,
+    /// It does not hold: the note says why.
+    Refuted,
+    /// It stays, as a counter goal in the case.
+    Recorded,
+}
+
+/// How a person ends a challenge without a change to the case here (CR7):
+/// recording is `record_challenge`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum ChallengeEnding {
+    Fixed,
+    Refuted,
+}
+
+/// A challenge recorded in the case (CR7), or why it was not.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(tag = "result", rename_all = "camelCase")]
+pub enum RecordResult {
+    /// The counter goal `counterGoal` was made on the finding's node with
+    /// its problem as its statement, one change Undo takes back: the case
+    /// is at `revision`, and the review, where the finding is recorded, at
+    /// `reviewRevision`.
+    #[serde(rename_all = "camelCase")]
+    Recorded {
+        revision: u32,
+        review_revision: u32,
+        counter_goal: String,
+        created: Vec<String>,
+        changed: Vec<String>,
+        deleted: Vec<String>,
+    },
+    /// Nothing changed: an `AF-REVIEW-*` code (`AF-REVIEW-047` with the
+    /// code of the rule that refuses the counter goal, W29), or an
+    /// `AF-EDIT-*` code of the case (nothing open, another revision, libSACM
+    /// refused), with what it names.
+    Refused {
+        code: String,
+        arguments: Vec<String>,
+    },
 }
 
 /// Whether a review request is active, and how it ended (DL16).
@@ -3352,6 +3464,12 @@ pub struct Unmarked {
     pub node: String,
     /// The pass; null where the profile has no passes.
     pub pass: Option<String>,
+    /// True for the mark of a node challenged with nothing found (CR6 of
+    /// the challenge round), which a challenge filed, edited, reopened or
+    /// confirmed on it takes away; absent for a pass's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub challenge: Option<bool>,
 }
 
 /// A node's review packet (PK1), or why there is none.
@@ -3687,6 +3805,17 @@ pub struct ReviewFinding {
     /// The last time a later review's agent said it still applies, citing
     /// it instead of filing it again (MF18); null until one has.
     pub still_applies: Option<StillApplies>,
+    /// The kind of doubt it is, which makes it a challenge (CR4 of the
+    /// challenge round); absent for a finding with none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub doubt: Option<Doubt>,
+    /// True when it is recorded in the case and its counter goal is no
+    /// longer in the case shown: it is shown open again (CR7), worked out
+    /// at each revision. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub recorded_gone: Option<bool>,
 }
 
 /// An agent's word that a finding of an earlier review still applies
@@ -3735,6 +3864,15 @@ pub enum FindingStatus {
         at: f64,
         by: Option<String>,
         note: Option<String>,
+        /// How a challenge ended (CR7); absent for a finding with no doubt.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        outcome: Option<ChallengeOutcome>,
+        /// The SACM id of the counter goal a challenge recorded is (CR7);
+        /// absent for any other.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        counter_goal: Option<String>,
     },
 }
 
@@ -4397,6 +4535,11 @@ pub fn typescript() -> String {
         AgentFiled::decl(&cfg),
         ReviewAsk::decl(&cfg),
         ReviewScope::decl(&cfg),
+        RequestKind::decl(&cfg),
+        Doubt::decl(&cfg),
+        ChallengeOutcome::decl(&cfg),
+        ChallengeEnding::decl(&cfg),
+        RecordResult::decl(&cfg),
         ReviewRequestKept::decl(&cfg),
         ReviewRequestNode::decl(&cfg),
         ReviewRequestStatus::decl(&cfg),

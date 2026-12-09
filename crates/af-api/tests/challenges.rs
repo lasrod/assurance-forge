@@ -1,0 +1,460 @@
+//! Challenges in the core (the challenge round, G1;
+//! `docs/roadmap/challenge-round.md`): a challenge request (CR3), a
+//! challenge filed with its kind of doubt (CR4), a node marked as challenged
+//! with nothing found (CR6), a challenge refuted with its reason and
+//! recorded in the case as a counter goal, one change Undo takes back, open
+//! again while it is undone (CR7); the recovery copy's version 13, and a
+//! copy and a report of the build before them still read.
+
+use af_api::contract::{
+    ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingStatus, OpenResult,
+    RecordResult, RequestKind, ReviewFinding, ReviewOpened, ReviewResult, ReviewScope,
+};
+use af_api::{Core, FoundRecovery, RecoveryCopy};
+use af_layout::Style;
+
+const AT: f64 = 1_764_000_000_000.0;
+
+fn testdata(name: &str) -> Vec<u8> {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"))
+}
+
+fn opened_with(bytes: &[u8]) -> Core {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+/// prechecks.sacm.xmi: G1 argued over S1 into G2, G3 and G5; G4 under G2,
+/// with Sn1 to Sn6 under it.
+fn opened() -> Core {
+    opened_with(&testdata("prechecks.sacm.xmi"))
+}
+
+fn su1() -> Vec<String> {
+    vec!["SU.1".to_owned()]
+}
+
+fn done(result: ReviewResult) -> Result<Option<String>, (String, Vec<String>)> {
+    match result {
+        ReviewResult::Done { finding, .. } => Ok(finding),
+        ReviewResult::Refused { code, arguments } => Err((code, arguments)),
+    }
+}
+
+fn filed(core: &mut Core, node: &str, problem: &str, doubt: Doubt) -> String {
+    done(core.file_challenge(
+        node,
+        &su1(),
+        problem,
+        Some("Show it."),
+        doubt,
+        Some("Ana"),
+        AT,
+    ))
+    .ok()
+    .flatten()
+    .unwrap_or_else(|| panic!("setup: filed on {node}"))
+}
+
+fn finding(core: &Core, id: &str) -> ReviewFinding {
+    core.review()
+        .and_then(|review| review.findings.into_iter().find(|finding| finding.id == id))
+        .unwrap_or_else(|| panic!("{id}"))
+}
+
+/// The review findings the problem list holds, by their ids.
+fn listed(core: &mut Core) -> Vec<String> {
+    core.problems()
+        .map(|problems| problems.problems)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|problem| problem.code.starts_with("AF-REVIEW-10"))
+        .filter_map(|problem| {
+            problem
+                .arguments
+                .into_iter()
+                .find(|argument| argument.name == "finding")
+                .map(|argument| format!("{:?}", argument.value))
+        })
+        .collect()
+}
+
+/// The review's revision now.
+fn review_now(core: &Core) -> Option<u32> {
+    core.review().map(|review| review.revision)
+}
+
+fn statement(core: &Core, id: &str) -> Option<String> {
+    core.element(id).and_then(|element| element.statement)
+}
+
+#[test]
+fn cr7_a_challenge_recorded_is_a_counter_goal_undo_takes_back() {
+    for node in ["G2", "S1"] {
+        let mut core = opened();
+        let id = filed(
+            &mut core,
+            node,
+            "A hazard may be missing.",
+            Doubt::Undercutting,
+        );
+        assert_eq!(finding(&core, &id).doubt, Some(Doubt::Undercutting));
+        // An open proposal adding a Goal: the counter goal takes the id it
+        // was given, so it is made again with another and the review moves.
+        assert!(matches!(
+            core.start_proposal(None, Some("Ana"), AT),
+            EditResult::Shown { .. }
+        ));
+        assert!(matches!(
+            core.add(Some("S1"), ElementKind::Goal, core.revision()),
+            EditResult::Applied { .. }
+        ));
+        assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+        let review_before = review_now(&core);
+        let revision = core.revision();
+        let recorded = core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision);
+        let RecordResult::Recorded {
+            counter_goal,
+            created,
+            revision: after,
+            review_revision,
+            ..
+        } = recorded
+        else {
+            panic!("{node}: {recorded:?}");
+        };
+        assert_eq!(after, revision + 1);
+        // The review's revision answered is the one it is at after the
+        // change, open proposals made again included.
+        assert_eq!(review_now(&core), Some(review_revision));
+        assert_ne!(review_before, Some(review_revision), "{node}");
+        assert!(created.contains(&counter_goal));
+        // Its statement is the finding's problem, for the user to edit.
+        assert_eq!(
+            statement(&core, &counter_goal).as_deref(),
+            Some("A hazard may be missing.")
+        );
+        let shown = finding(&core, &id);
+        assert!(matches!(
+            &shown.status,
+            FindingStatus::Resolved {
+                outcome: Some(ChallengeOutcome::Recorded),
+                counter_goal: Some(made),
+                ..
+            } if *made == counter_goal
+        ));
+        assert_eq!(shown.recorded_gone, None);
+        assert!(
+            listed(&mut core).is_empty(),
+            "{node}: recorded is no problem"
+        );
+        // Recorded again while the counter goal is there: refused.
+        let again = core.record_challenge(&id, None, None, AT + 2.0, core.revision());
+        assert!(
+            matches!(&again, RecordResult::Refused { code, .. } if code == "AF-REVIEW-051"),
+            "{again:?}"
+        );
+        // One undo takes back the counter goal and its statement: the
+        // finding is open again, and a problem again, until it is redone.
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+        assert!(core.element(&counter_goal).is_none());
+        assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+        assert_eq!(listed(&mut core).len(), 1, "{node}");
+        assert!(matches!(core.redo(), EditResult::Applied { .. }));
+        assert_eq!(finding(&core, &id).recorded_gone, None);
+        assert!(listed(&mut core).is_empty());
+    }
+}
+
+#[test]
+fn cr7_what_is_not_recorded_changes_nothing() {
+    let mut core = opened();
+    let plain = done(core.file_finding("G2", &su1(), "Vague.", None, None, AT))
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| panic!("setup"));
+    let revision = core.revision();
+    // A finding with no doubt is no challenge to record.
+    assert!(matches!(
+        core.record_challenge(&plain, None, None, AT, revision),
+        RecordResult::Refused { code, arguments } if code == "AF-REVIEW-050" && arguments == [plain.clone()]
+    ));
+    // The menu's revision, as an add's.
+    let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+    assert!(matches!(
+        core.record_challenge(&id, None, None, AT, revision + 7),
+        RecordResult::Refused { code, .. } if code == "AF-EDIT-009"
+    ));
+    assert_eq!(core.revision(), revision);
+}
+
+/// A Strategy that is the reasoning of two inferences: no one inference to
+/// challenge it through (W29, AF-EDIT-004).
+const TWO_INFERENCES: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/>
+      <description xmi:id="d_G1"><content><value lang="en" content="The brake is safe."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1"/>
+      <description xmi:id="d_S1"><content><value lang="en" content="Argue over each hazard."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G3" target="G1" reasoning="S1"><name content="I2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+#[test]
+fn cr7_a_challenge_on_a_node_that_cannot_be_challenged_is_not_recorded() {
+    let mut core = opened_with(TWO_INFERENCES.as_bytes());
+    let id = filed(
+        &mut core,
+        "S1",
+        "The hazards may not all be listed.",
+        Doubt::Undercutting,
+    );
+    let revision = core.revision();
+    let refused = core.record_challenge(&id, None, None, AT, revision);
+    assert_eq!(
+        refused,
+        RecordResult::Refused {
+            code: "AF-REVIEW-047".to_owned(),
+            arguments: vec!["AF-EDIT-004".to_owned(), "S1".to_owned()],
+        }
+    );
+    // Nothing changed: the case, and the finding, open.
+    assert_eq!(core.revision(), revision);
+    assert!(matches!(finding(&core, &id).status, FindingStatus::Open));
+}
+
+#[test]
+fn cr3_cr6_cr7_a_challenge_request_its_marks_and_its_endings() {
+    let mut core = opened();
+    assert_eq!(
+        done(core.ask_challenge(
+            ReviewScope::Branch,
+            vec!["G2".to_owned(), "G4".to_owned()],
+            Some("Ana"),
+            AT
+        )),
+        Ok(Some("R1".to_owned()))
+    );
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(review.requests[0].kind, Some(RequestKind::Challenge));
+    assert_eq!(
+        review
+            .request_nodes
+            .iter()
+            .map(|node| node.challenged)
+            .collect::<Vec<_>>(),
+        [Some(false), Some(false)]
+    );
+    // G4 marked as challenged with nothing found; G2 challenged.
+    assert_eq!(
+        done(core.mark_challenged("G4", Some("Ana"), AT + 1.0)),
+        Ok(None)
+    );
+    // A mark on G2, which the challenge filed on it takes away: the answer
+    // says so.
+    assert_eq!(done(core.mark_challenged("G2", None, AT + 1.0)), Ok(None));
+    let filing = core.file_challenge(
+        "G2",
+        &su1(),
+        "Wear is not argued.",
+        Some("Show it."),
+        Doubt::Rebutting,
+        Some("Ana"),
+        AT,
+    );
+    let ReviewResult::Done {
+        finding: Some(id),
+        unmarked,
+        ..
+    } = filing
+    else {
+        panic!("{filing:?}");
+    };
+    assert_eq!(
+        unmarked,
+        [af_api::contract::Unmarked {
+            node: "G2".to_owned(),
+            pass: None,
+            challenge: Some(true),
+        }]
+    );
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(
+        review
+            .request_nodes
+            .iter()
+            .map(|node| node.challenged)
+            .collect::<Vec<_>>(),
+        [Some(true), Some(true)]
+    );
+    let marks = review.challenged.unwrap_or_default();
+    assert_eq!(marks.len(), 1);
+    assert_eq!(marks[0].node.id, "G4");
+    assert_eq!(marks[0].pass, None);
+    // While G2's challenge is open it is not marked; the reason is a code.
+    assert!(matches!(
+        done(core.mark_challenged("G2", None, AT + 2.0)),
+        Err((code, arguments)) if code == "AF-REVIEW-049" && arguments == [id.clone()]
+    ));
+    // Refuted only with a reason.
+    assert!(matches!(
+        done(core.resolve_challenge(&id, ChallengeEnding::Refuted, Some("Bo"), None, AT + 3.0)),
+        Err((code, _)) if code == "AF-REVIEW-046"
+    ));
+    // Nor resolved as a finding with no doubt is.
+    assert!(matches!(
+        done(core.resolve_finding(&id, Some("Bo"), Some("Done."), AT + 3.0)),
+        Err((code, _)) if code == "AF-REVIEW-050"
+    ));
+    assert!(
+        done(core.resolve_challenge(
+            &id,
+            ChallengeEnding::Refuted,
+            Some("Bo"),
+            Some("Wear is tested."),
+            AT + 4.0
+        ))
+        .is_ok()
+    );
+    assert!(matches!(
+        finding(&core, &id).status,
+        FindingStatus::Resolved {
+            outcome: Some(ChallengeOutcome::Refuted),
+            counter_goal: None,
+            ..
+        }
+    ));
+    // An edit keeps its kind of doubt.
+    assert!(
+        done(core.edit_finding(&id, &su1(), "Wear is not argued at all.", None, AT + 5.0)).is_ok()
+    );
+    assert_eq!(finding(&core, &id).doubt, Some(Doubt::Rebutting));
+    // Evidence has SU.1: marked, and the mark removed.
+    assert!(matches!(
+        done(core.mark_challenged("Sn1", None, AT + 6.0)),
+        Ok(None)
+    ));
+    assert!(done(core.remove_challenge_mark("Sn1")).is_ok());
+}
+
+#[test]
+fn cr7_the_recovery_copy_keeps_challenges_as_version_13() {
+    let mut core = opened();
+    let _ = core.ask_challenge(ReviewScope::Element, vec!["G2".to_owned()], None, AT);
+    let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+    let _ = core.mark_challenged("G4", None, AT + 1.0);
+    let recorded = core.record_challenge(&id, None, None, AT + 2.0, core.revision());
+    assert!(
+        matches!(recorded, RecordResult::Recorded { .. }),
+        "{recorded:?}"
+    );
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 3.0) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 13);
+    assert!(matches!(
+        opened().read_recovery(copy.as_bytes()),
+        FoundRecovery::Found {
+            findings: 1,
+            marks: 1,
+            requests: 1,
+            ..
+        }
+    ));
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    let review = again.review().unwrap_or_else(|| panic!("review"));
+    assert_eq!(review.requests[0].kind, Some(RequestKind::Challenge));
+    assert_eq!(review.challenged.map(|marks| marks.len()), Some(1));
+    assert!(matches!(
+        &review.findings[0].status,
+        FindingStatus::Resolved {
+            outcome: Some(ChallengeOutcome::Recorded),
+            ..
+        }
+    ));
+    // An earlier version holding challenges is not read: a build before
+    // them would drop them.
+    for version in 1..13 {
+        let older = copy.replace("\"version\":13", &format!("\"version\":{version}"));
+        assert_ne!(older, copy, "setup");
+        assert!(
+            matches!(
+                opened().read_recovery(older.as_bytes()),
+                FoundRecovery::Unreadable { .. }
+            ),
+            "version {version}"
+        );
+    }
+}
+
+#[test]
+fn a_copy_and_a_report_of_the_build_before_challenges_still_read() {
+    // Written by main at 11334f43, before the challenge round: F1 open on
+    // G2, F2 resolved on G3, R1 of G2's branch active.
+    let copy = fixture("recovery-v7-before-challenges.json");
+    let mut core = opened();
+    assert!(matches!(
+        core.read_recovery(&copy),
+        FoundRecovery::Found {
+            findings: 2,
+            requests: 1,
+            ..
+        }
+    ));
+    assert!(!matches!(core.restore(&copy), EditResult::Refused { .. }));
+    let check = |core: &Core| {
+        let review = core.review().unwrap_or_else(|| panic!("review"));
+        assert_eq!(review.findings.len(), 2);
+        assert!(
+            review
+                .findings
+                .iter()
+                .all(|finding| finding.doubt.is_none())
+        );
+        assert!(matches!(
+            &review.findings[1].status,
+            FindingStatus::Resolved { outcome: None, note: Some(note), .. } if note == "Reworded."
+        ));
+        assert_eq!(review.requests[0].kind, None);
+        assert_eq!(review.request_nodes[0].challenged, None);
+        assert_eq!(review.challenged, None);
+    };
+    check(&core);
+    // Its copy now is the same version: nothing it holds is new.
+    let again = match core.recovery_copy("prechecks.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    assert!(again.contains("\"version\":7"), "{again}");
+    let report = fixture("report-v5-before-challenges.json");
+    let mut core = opened();
+    assert!(matches!(
+        core.open_review(&report, AT),
+        ReviewOpened::Opened { .. }
+    ));
+    check(&core);
+}

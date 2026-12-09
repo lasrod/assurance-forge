@@ -63,6 +63,7 @@ fn content() -> Content {
         guidelines: first_guideline(),
         problem: "Vague.".to_owned(),
         repair: None,
+        doubt: None,
     }
 }
 
@@ -381,7 +382,8 @@ fn pp5_an_accept_is_one_undo_step_and_resolves_the_finding_it_answers() {
         Some(Status::Resolved {
             at: 4.0,
             by: Some("Bo".to_owned()),
-            note: Some("Proposal P1 accepted".to_owned())
+            note: Some("Proposal P1 accepted".to_owned()),
+            outcome: None,
         })
     );
 
