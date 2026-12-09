@@ -2654,6 +2654,11 @@ reads: boolean,
  */
 files: boolean, 
 /**
+ * It may read the user's pattern library, in some session: the user
+ * included it when they allowed reading (TP15, #900).
+ */
+library: boolean, 
+/**
  * Its latest requests, most recent last: at most 20.
  */
 requests: Array<AgentRequest>, };

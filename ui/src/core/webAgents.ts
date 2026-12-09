@@ -75,7 +75,9 @@ export interface WorkerAgents {
   reply(instance: string, call: string): Promise<AgentReplied>;
   state(on: boolean, listening: boolean, failed: string | null): Promise<ShellAgents>;
   set(on: boolean, always: string[]): Promise<void>;
-  answer(id: string, answer: AgentAnswer): Promise<void>;
+  answer(id: string, answer: AgentAnswer, library: boolean): Promise<void>;
+  /** The user stops sharing their pattern library with a client (#900). */
+  withdrawLibrary(client: string): Promise<void>;
   tell(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
   /** The library's patterns, for `patterns` and `pattern` (#900). */
   tellPatterns(patterns: LibraryPattern[]): Promise<void>;
@@ -317,8 +319,12 @@ export function createWebAgents(options: WebAgentsOptions): WebAgents {
       }
       return state();
     },
-    answer: async (id, answer) => {
-      await worker.answer(id, answer);
+    answer: async (id, answer, library) => {
+      await worker.answer(id, answer, library);
+      return state();
+    },
+    withdrawLibrary: async (client) => {
+      await worker.withdrawLibrary(client);
       return state();
     },
     tell: (asked, selected, caseName) => worker.tell(asked, selected, caseName ?? null),

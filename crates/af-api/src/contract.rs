@@ -3697,6 +3697,9 @@ pub struct AgentClient {
     pub reads: bool,
     /// It may file in the case's review.
     pub files: bool,
+    /// It may read the user's pattern library, in some session: the user
+    /// included it when they allowed reading (TP15, #900).
+    pub library: bool,
     /// Its latest requests, most recent last: at most 20.
     pub requests: Vec<AgentRequest>,
 }

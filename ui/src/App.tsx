@@ -799,10 +799,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       if (state?.on && !state.failed) doc.say({ kind: 'agentsTurnedOn' });
       if (!state?.on || state.failed || state.pairing) setAgentsShown(true);
     });
-  const answerAgent = (id: string, answer: AgentAnswer) => {
+  const answerAgent = (id: string, answer: AgentAnswer, library: boolean) => {
     const link = core?.agents;
     if (!link) return;
-    link.answer(id, answer).then(
+    link.answer(id, answer, library).then(
       (state) => {
         setAgents(state);
         // Always for this client is kept per user (DL7).
@@ -4737,6 +4737,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 }
               : undefined
           }
+          onWithdrawLibrary={(client) => {
+            const link = core?.agents;
+            if (!link) return;
+            link.withdrawLibrary(client).then(setAgents, () => {
+              link.state().then(setAgents, () => undefined);
+            });
+          }}
           onClose={() => setAgentsShown(false)}
         />
       )}

@@ -107,6 +107,11 @@ pub mod codes {
     /// listed it, or there is no application: on a file af-mcp has no
     /// library (TP15, #900).
     pub const LIBRARY_UNKNOWN: &str = "AF-MCP-025";
+    /// `pattern`: the key given, which is the argument, names a pattern of
+    /// the application's library, and the user has not shared their
+    /// library with this client: they did not include it when they allowed
+    /// reading, or stopped sharing it since (TP15, #900).
+    pub const LIBRARY_NOT_SHARED: &str = "AF-MCP-026";
 }
 
 /// At most this many rows in one page (MF6).
@@ -1410,8 +1415,9 @@ pub struct Patterns {
     pub in_case: Vec<PatternListed>,
     /// The patterns of the library the application shows (its Patterns
     /// tab), each by its key, when af-mcp reaches the application over the
-    /// desktop or the web link (TP15, #900). Absent on a file, and when the
-    /// application has none.
+    /// desktop or the web link (TP15, #900). Absent on a file, when the
+    /// user has not shared their library with the client (AF-MCP-026), and
+    /// when it is empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub library: Vec<PatternListed>,
     /// The pattern files in the folders this server was allowed, by path.
@@ -1714,7 +1720,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         Nothing,
         Patterns,
-        "The GSN patterns you may use with propose's usePattern: those used in the case open, each by copy (the SACM id of its pattern package); with the application open, the patterns of its library (its Patterns tab), each by library (a key) with its source (shipped, folder or picked); and the pattern files in the folders this server was allowed, by path. Each with its name, identifier, version and intent."
+        "The GSN patterns you may use with propose's usePattern: those used in the case open, each by copy (the SACM id of its pattern package); with the application open and when the user shared it with you, the patterns of its library (its Patterns tab), each by library (a key) with its source (shipped, folder or picked); and the pattern files in the folders this server was allowed, by path. Each with its name, identifier, version and intent."
     ),
     tool!(
         "pattern",

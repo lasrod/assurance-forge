@@ -267,8 +267,10 @@ export interface AgentsLink {
   openFile?(which: AgentFile): Promise<void>;
   /** Agents (MCP) on or off, with the clients always allowed to file, as the page keeps them (DL5, DL7). */
   set(on: boolean, always: string[]): Promise<Agents>;
-  /** The user's answer to the question `id`. */
-  answer(id: string, answer: AgentAnswer): Promise<Agents>;
+  /** The user's answer to the question `id`, with `library` whether they included their pattern library in a question to read (TP15, #900). */
+  answer(id: string, answer: AgentAnswer, library: boolean): Promise<Agents>;
+  /** The user stops sharing their pattern library with `client`, by its MCP name; reading the case stays (TP15, #900). */
+  withdrawLibrary(client: string): Promise<Agents>;
   /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
   listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
   /** The user's active review request and the node selected now, for an agent's `review_request` (DL16); in the browser, the case's name as the page shows it, which answers name it by (the desktop knows its own). */

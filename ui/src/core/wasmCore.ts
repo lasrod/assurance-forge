@@ -221,6 +221,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     state: (on: boolean, listening: boolean, failed: string | null) => worker('agentsState')(on, listening, failed),
     set: setting('setAgents') as WasmCalls['setAgents'],
     answer: worker('answerAgent'),
+    withdrawLibrary: worker('withdrawAgentLibrary'),
     tell: worker('tellAgents'),
     // Given again to a core started in place of one stopped, as a setting is.
     tellPatterns: setting('tellAgentsPatterns') as WasmCalls['tellAgentsPatterns'],

@@ -62,6 +62,9 @@ pub mod codes {
     pub const FILING_ALLOWED: &str = "AF-SEC-009";
     /// A client's filing was refused, with the refusal's code.
     pub const FILING_REFUSED: &str = "AF-SEC-010";
+    /// The user stopped sharing their pattern library with a client
+    /// (TP15, #900).
+    pub const LIBRARY_WITHDRAWN: &str = "AF-SEC-011";
 }
 
 /// One line of the log.
@@ -80,6 +83,10 @@ pub struct Entry {
     /// A grant's answer: `once`, `whileOpen`, `always` or `notNow`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer: Option<String>,
+    /// A grant to read that included the user's pattern library: `true`
+    /// (TP15, #900).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library: Option<bool>,
     /// A filing's tool.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
@@ -109,16 +116,25 @@ impl Entry {
         })
     }
 
-    /// The user's answer `answer` to the question `ask`: a line for each
+    /// The user's answer `answer` to the question `ask`, with `library`
+    /// whether they included their pattern library: a line for each
     /// session it was handed to, as each is answered with it
     /// (`af_agent::grants`).
     #[must_use]
-    pub fn grant(ask: &af_agent::grants::Ask, answer: af_agent::grants::Answer) -> Vec<Self> {
-        let code = if answer == af_agent::grants::Answer::NotNow {
+    pub fn grant(
+        ask: &af_agent::grants::Ask,
+        answer: af_agent::grants::Answer,
+        library: bool,
+    ) -> Vec<Self> {
+        let refused = answer == af_agent::grants::Answer::NotNow;
+        let code = if refused {
             codes::GRANT_REFUSED
         } else {
             codes::GRANT_GIVEN
         };
+        // As the grants take it: only a reading allowed shares the library.
+        let library =
+            (library && !refused && ask.need == af_agent::grants::Need::Read).then_some(true);
         ask.sessions
             .iter()
             .map(|session| Self {
@@ -126,9 +142,19 @@ impl Entry {
                 session: Some(session.clone()),
                 need: word(&ask.need),
                 answer: word(&answer),
+                library,
                 ..Self::new(code)
             })
             .collect()
+    }
+
+    /// The user stopped sharing their pattern library with `client`.
+    #[must_use]
+    pub fn library_withdrawn(client: &str) -> Self {
+        Self {
+            client: Some(client.to_owned()),
+            ..Self::new(codes::LIBRARY_WITHDRAWN)
+        }
     }
 
     /// What became of `call`, a filing, answered with `reply`.

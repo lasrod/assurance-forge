@@ -28,6 +28,10 @@ export interface FakeAgentsHook {
   withdraw(id: string): void;
   /** How the question `id` was answered, or null while it waits. */
   answered(id: string): AgentAnswer | null;
+  /** Whether the question `id` was answered with the pattern library included, or null while it waits (TP15, #900). */
+  answeredLibrary(id: string): boolean | null;
+  /** The clients the user stopped sharing the pattern library with, in order (TP15, #900). */
+  withdrawn(): string[];
   /** What the page last set: on, and the clients always allowed to file. */
   setting(): { on: boolean; always: string[] };
   /** What the page last told the shell for `review_request` (DL16): the active review request and the node selected. */
@@ -36,7 +40,8 @@ export interface FakeAgentsHook {
    * A scripted agent's call, by the client `client` in the af-mcp session
    * `session`, answered on the core as the link answers af-mcp's: listed,
    * and what it files told to the page. The script answers the core's own
-   * questions to read (While this case is open) and to file (Always).
+   * questions to read (While this case is open, without the pattern
+   * library) and to file (Always).
    */
   call(client: string, session: string, tool: string, args?: Record<string, unknown>): Promise<FakeAgentsReply>;
   /** The link as the shell has it: not listening, why, and the browser's pairing. */
@@ -63,6 +68,8 @@ declare global {
 export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const state: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [] };
   const answers = new Map<string, AgentAnswer>();
+  const libraries = new Map<string, boolean>();
+  const withdrawn: string[] = [];
   let told: { asked: ReviewAsk | null; selected: string | null } = { asked: null, selected: null };
   let next = 0;
   const changes = new Set<() => void>();
@@ -73,7 +80,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const client = (name: string) => {
     let found = state.clients.find((each) => each.name === name);
     if (!found) {
-      found = { name, title: null, reads: false, files: false, requests: [] };
+      found = { name, title: null, reads: false, files: false, library: false, requests: [] };
       state.clients.push(found);
     }
     found.title = titles.get(name) ?? null;
@@ -100,6 +107,8 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       state.asks = state.asks.filter((each) => each.id !== id);
     },
     answered: (id) => answers.get(id) ?? null,
+    answeredLibrary: (id) => libraries.get(id) ?? null,
+    withdrawn: () => [...withdrawn],
     setting: () => ({ on: state.on, always: [...state.always] }),
     told: () => structuredClone(told),
     call: async (name, session, tool, args = {}) => {
@@ -114,8 +123,8 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       for (let tries = 0; tries < 3; tries += 1) {
         const reply = replied.reply as { reply: string; code?: string; arguments?: string[] };
         const ask = reply.reply === 'refused' ? reply.arguments?.[0] : undefined;
-        if (reply.code === 'AF-MCP-004' && ask) await core.answer(ask, 'whileOpen');
-        else if (reply.code === 'AF-MCP-009' && ask) await core.answer(ask, 'always');
+        if (reply.code === 'AF-MCP-004' && ask) await core.answer(ask, 'whileOpen', false);
+        else if (reply.code === 'AF-MCP-009' && ask) await core.answer(ask, 'always', false);
         else break;
         replied = await send();
       }
@@ -168,15 +177,19 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       }
       return copy();
     },
-    answer: async (id, answer) => {
+    answer: async (id, answer, library) => {
       const ask = state.asks.find((each) => each.id === id);
       if (!ask) throw new Error('AF-MCP-011');
       answers.set(id, answer);
+      libraries.set(id, library);
       state.asks = state.asks.filter((each) => each.id !== id);
       const asked = client(ask.client);
       if (answer !== 'notNow') {
-        if (ask.need === 'read') asked.reads = true;
-        else asked.files = true;
+        if (ask.need === 'read') {
+          asked.reads = true;
+          // As the grants take it: only a reading allowed shares the library.
+          if (library) asked.library = true;
+        } else asked.files = true;
       }
       if (answer === 'always' && ask.need === 'file' && !state.always.includes(ask.client)) state.always.push(ask.client);
       return copy();
@@ -184,6 +197,12 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     tell: async (asked, selected, caseName) => {
       told = { asked: asked ? structuredClone(asked) : null, selected };
       await core?.tell(asked, selected, caseName ?? null);
+    },
+    withdrawLibrary: async (name) => {
+      withdrawn.push(name);
+      client(name).library = false;
+      await core?.withdrawLibrary(name);
+      return copy();
     },
     tellPatterns: async (patterns) => {
       await core?.tellPatterns(patterns);

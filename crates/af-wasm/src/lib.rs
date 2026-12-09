@@ -195,18 +195,26 @@ impl WasmCore {
     }
 
     /// The user's answer to the question `id` (DL6, DL7): `once`,
-    /// `whileOpen`, `always` or `notNow`.
+    /// `whileOpen`, `always` or `notNow`, with `library` whether they
+    /// included their pattern library (TP15, #900).
     ///
     /// # Errors
     ///
     /// The refusal's code: AF-MCP-011 for a question there is not.
     #[wasm_bindgen(js_name = answerAgent)]
-    pub fn answer_agent(&mut self, id: &str, answer: &str) -> Result<(), JsError> {
+    pub fn answer_agent(&mut self, id: &str, answer: &str, library: bool) -> Result<(), JsError> {
         let answer = serde_json::from_value(serde_json::Value::String(answer.to_owned()))
             .map_err(|_| JsError::new(af_agent_malformed()))?;
         self.agents
-            .answer_ask(id, answer)
+            .answer_ask(id, answer, library)
             .map_err(|refusal| JsError::new(&refusal.code))
+    }
+
+    /// The user stopped sharing their pattern library with `client` (TP15,
+    /// #900): reading the case stays.
+    #[wasm_bindgen(js_name = withdrawAgentLibrary)]
+    pub fn withdraw_agent_library(&mut self, client: &str) {
+        self.agents.withdraw_library(client);
     }
 
     /// The user's active review request (`ReviewAsk` as JSON, or none), the

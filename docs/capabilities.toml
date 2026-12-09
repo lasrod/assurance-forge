@@ -1302,7 +1302,7 @@ docs = ["docs/roadmap/pattern-templates.md", "docs/standards/sacm-gsn-mapping.md
 [[capability]]
 id = "AF-PAT-106"
 title = "Patterns for agents"
-description = "An agent lists and reads the patterns used in the case, the library the application shows (over the desktop and the web link) and the pattern files in the folders it is allowed, proposes a use of one by its file or its copy, and proposes a whole new pattern, which accepted in the Review tab opens as a new pattern not saved; no pattern file is written for it."
+description = "An agent lists and reads the patterns used in the case, the library the application shows (over the desktop and the web link, when the user includes it in the grant to read) and the pattern files in the folders it is allowed, proposes a use of one by its file or its copy, and proposes a whole new pattern, which accepted in the Review tab opens as a new pattern not saved; no pattern file is written for it."
 status = "available"
 milestone = "later"
 tests = [
@@ -1313,7 +1313,9 @@ tests = [
   "crates/af-desktop/tests/link.rs::an_agent_reads_the_library_the_page_told_over_the_link",
   "crates/af-api/tests/agent_library.rs::the_library_the_page_told_is_listed_by_key_and_read_with_its_text",
   "crates/af-api/tests/agent_library.rs::a_place_on_disk_is_never_a_key",
-  "ui/e2e/web-agents.spec.ts::an agent reads the library the Patterns tab lists, by key, without the tab shown (TP15, #900)",
+  "ui/e2e/web-agents.spec.ts::reading the case alone never shows the library: its patterns are not listed and a key is refused (TP15, #900)",
+  "ui/e2e/web-agents.spec.ts::with the library included, an agent reads it by key without the tab shown, until the user stops it (TP15, #900)",
+  "crates/af-agent/tests/grants.rs::the_library_is_read_only_when_the_user_included_it_with_reading",
   "crates/af-mcp/tests/stdio.rs::with_the_application_open_an_agent_proposes_a_use_then_another_by_its_copy",
   "crates/af-mcp/tests/stdio.rs::with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one",
   "crates/af-gsn/tests/use_pattern.rs::a_copy_is_taken_out_as_the_pattern_it_is",

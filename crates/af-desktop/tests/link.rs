@@ -85,10 +85,16 @@ impl Open {
     }
 
     fn answer(&self, id: &str, given: Answer) {
+        self.answer_with_library(id, given, false);
+    }
+
+    /// The user's answer, with the pattern library included or not (TP15,
+    /// #900).
+    fn answer_with_library(&self, id: &str, given: Answer, library: bool) {
         self.desktop
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .answer_ask(id, given)
+            .answer_ask(id, given, library)
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     }
 
@@ -1054,6 +1060,40 @@ fn a_grant_refused_is_logged() {
 }
 
 #[test]
+fn a_library_shared_and_stopped_is_logged() {
+    // SD13, TP15 (#900): a grant to read that includes the pattern
+    // library says so; the user stopping it is its own line.
+    let open = open("log-library");
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "patterns", json!({})));
+    open.answer_with_library(&asked[0], Answer::WhileOpen, true);
+    let withdraw = |client: &str| {
+        open.desktop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .withdraw_agent_library(client);
+    };
+    withdraw("scripted");
+    // Nothing shared is nothing stopped: no line.
+    withdraw("scripted");
+    let lines = logged(&log, 2);
+    assert_eq!(
+        lines,
+        [
+            json!({ "time": lines[0]["time"], "code": "AF-SEC-007", "client": "scripted",
+                    "session": "s1", "need": "read", "answer": "whileOpen", "library": true }),
+            json!({ "time": lines[1]["time"], "code": "AF-SEC-011", "client": "scripted",
+                    "session": null }),
+        ]
+    );
+}
+
+#[test]
 fn the_log_is_capped_and_its_oldest_lines_dropped() {
     // SD13: capped by size, the oldest dropped.
     use af_desktop::security_log::{BYTES_MAX, Entry, FILE, OLDER, SecurityLog};
@@ -1136,11 +1176,25 @@ fn an_agent_reads_the_library_the_page_told_over_the_link() {
             name: "argument-over-each-item.sacm".to_owned(),
             text: text.clone(),
         }]);
-    // Read once the user lets the client read the case.
+    // Read once the user lets the client read the case, and only when they
+    // include their library: in s1 they do not.
     let (code, asked) = refused(call(&mut link, "s1", "patterns", json!({})));
     assert_eq!(code, "AF-MCP-004");
     open.answer(&asked[0], Answer::Once);
-    let patterns = answer(call(&mut link, "s1", "patterns", json!({})));
+    let unshared = answer(call(&mut link, "s1", "patterns", json!({})));
+    assert!(unshared.get("library").is_none(), "{unshared}");
+    assert!(unshared["in_case"].is_array(), "{unshared}");
+    let agents = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .agents();
+    assert!(agents.clients.iter().all(|client| !client.library));
+    // In s2 they do.
+    let (code, asked) = refused(call(&mut link, "s2", "patterns", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer_with_library(&asked[0], Answer::Once, true);
+    let patterns = answer(call(&mut link, "s2", "patterns", json!({})));
     // Keyed by source, name and a digest of the text: a key never names
     // another file once the library changes.
     let key = patterns["library"][0]["library"]
@@ -1157,12 +1211,12 @@ fn an_agent_reads_the_library_the_page_told_over_the_link() {
         patterns["library"][0]["identifier"],
         "argument-over-each-item"
     );
-    let read = answer(call(&mut link, "s1", "pattern", json!({ "library": key })));
+    let read = answer(call(&mut link, "s2", "pattern", json!({ "library": key })));
     assert_eq!(read["text"].as_str(), Some(text.as_str()));
     // A key the library does not hold.
     let (code, arguments) = refused(call(
         &mut link,
-        "s1",
+        "s2",
         "pattern",
         json!({ "library": "folder1/gone.sacm" }),
     ));
@@ -1170,4 +1224,33 @@ fn an_agent_reads_the_library_the_page_told_over_the_link() {
         (code.as_str(), arguments),
         ("AF-MCP-025", vec!["folder1/gone.sacm".to_owned()])
     );
+    // The session that reads the case without the library is refused the
+    // key it was never shown, as not shared.
+    let (code, arguments) = refused(call(&mut link, "s1", "pattern", json!({ "library": key })));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-026", vec![key.clone()])
+    );
+    // The application shows the client shares the library; once the user
+    // stops it, the library is hidden and its keys refused, and reading
+    // the case stays.
+    let shares = || {
+        open.desktop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .agents()
+            .clients
+            .iter()
+            .any(|client| client.library)
+    };
+    assert!(shares());
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .withdraw_agent_library("scripted");
+    assert!(!shares());
+    let patterns = answer(call(&mut link, "s2", "patterns", json!({})));
+    assert!(patterns.get("library").is_none(), "{patterns}");
+    let (code, _) = refused(call(&mut link, "s2", "pattern", json!({ "library": key })));
+    assert_eq!(code, "AF-MCP-026");
 }
