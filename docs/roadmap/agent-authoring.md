@@ -287,7 +287,7 @@ Rebased is a proposal made again on the case after another was accepted and
 still current (`rebased` in `review_changes`, with its ids now). The case
 in each run had a top goal with its scope and "acceptably safe" as context,
 a strategy over the four hazards with the hazard log as context, a goal per
-hazard, H2 split by a second strategy, a Solution per evidence report, and
+hazard, H2 split by a second strategy, a Solution per report it used, and
 assumptions where a report's result rests on one (the haul drive's own case;
 the daily and weekly tests the FMEA's rate needs).
 
@@ -298,7 +298,7 @@ the daily and weekly tests the FMEA's rate needs).
   firmware 2.1.0; it proposed H4 as an undeveloped goal because the log has
   it open, and added an undeveloped goal for the closing force below 0 °C,
   which EV-01 says it did not test; it worded EV-07's Solution for the Lower
-  Station only; it connected an existing Solution as a second parent rather
+  Station only (in run 1 it left EV-07 out for that reason); it connected an existing Solution as a second parent rather
   than adding it again (EV-05 and EV-06 support two goals each). Every
   proposal carried a why naming the reports, their issue and what they show.
 - A rejection's note was read and answered at once. Run 2's P3, 22 changes,
