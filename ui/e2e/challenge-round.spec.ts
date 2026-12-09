@@ -300,7 +300,7 @@ for (const language of ['en', 'ja'] as const) {
       await page.getByTestId('review-resolve-start').click();
       const form = page.getByTestId('review-challenge-resolve');
       await form.getByRole('radio').nth(1).check();
-      await page.getByTestId('review-detail').screenshot({ path: shot('resolve') });
+      await page.getByTestId('review-detail').screenshot({ path: shot('ending') });
       await form.getByTestId('review-resolve-note').fill(language === 'en' ? 'Rain is covered by test T7.' : '雨天は試験 T7 で確認済み。');
       await form.getByTestId('review-challenge-end').click();
       await rows.filter({ hasText: `${rain} ·` }).click();
