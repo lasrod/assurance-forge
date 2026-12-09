@@ -286,6 +286,19 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(problemTip(node, 'ja')).toMatch(/^GSN 1:6\.3\.7/);
   });
 
+  it('words a line part of its own confidence argument (#954): the Claim, then the line', () => {
+    const circular = problem({
+      severity: 'warning',
+      code: 'AF-GSN-035',
+      requirement: 'GSN3-ACP-005',
+      elements: [element('ACP5', 'ACP5', 'goal'), element('G3', 'G3', 'goal'), element('Sn2', 'Sn2', 'solution')],
+    });
+    expect(wordProblem(circular, 'en')).toBe('Goal ACP5 is the confidence argument of the line from Goal G3 to Solution Sn2, but holds that line in its own argument: the confidence is circular.');
+    expect(wordProblem(circular, 'ja')).toBe('ゴール ACP5 は ゴール G3 から ソリューション Sn2 への線の確信論証ですが、自身の論証にその線を含んでいるため、確信が循環しています。');
+    expect(problemTip(circular, 'en')).toMatch(/^GSN 1:5\.1\.1/);
+    expect(problemTip(circular, 'ja')).toMatch(/^GSN 1:5\.1\.1/);
+  });
+
   it('words the CSE register’s', () => {
     const g3 = problem({ source: 'cse', code: 'AF-REG-004', elements: [element('G3', 'G3', 'goal')] });
     expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.');

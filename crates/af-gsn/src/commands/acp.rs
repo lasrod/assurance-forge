@@ -12,7 +12,7 @@
 //! package, such as a confidence argument kept when its ACP was removed
 //! (W36; A8, A9). Then only the relationship's `metaClaim` changes.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use sacm::edit::{
     self, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue, DeleteElement,
@@ -182,22 +182,59 @@ fn acp_goals(
 /// argument too, so naming one of its goals would make it its own, through a
 /// chain of ACPs as directly.
 fn above<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
+    reach(view, id, Toward::Up)
+}
+
+/// The node `id` and every node whose argument it holds, as [`above`]
+/// reads it the other way (#954): every node below it by `SupportedBy`,
+/// `InContextOf` or neutral lines, and the confidence argument of each line
+/// that hangs from one of them, the Claim of each ACP E11 draws on it and
+/// what is below that, through any chain of ACPs. A line from a node of it
+/// to `id` would make each such line part of its own confidence argument
+/// where an ACP is on the way, as [`above`] refuses a link (AF-EDIT-034).
+pub(crate) fn within<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
+    reach(view, id, Toward::Down)
+}
+
+/// Which way [`reach`] follows lines and ACPs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Toward {
+    /// From a line's lower end to its upper end, and from an ACP's Claim to
+    /// the upper end of its line.
+    Up,
+    /// From a line's upper end to its lower end, and from the upper end of
+    /// an ACP's line to its Claim.
+    Down,
+}
+
+/// The node `id` and every node reached from it by lines other than
+/// challenges and by ACPs, `toward` up or down. Each step is looked up, not
+/// searched for: a search of every line for each node grew with the square
+/// of the case (H4).
+fn reach<'v>(view: &'v View, id: &'v str, toward: Toward) -> HashSet<&'v str> {
+    let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
+    let lines = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind != EdgeKind::Challenge)
+        .map(|edge| (edge.from.as_str(), edge.to.as_str()));
+    let acps = view
+        .acps
+        .iter()
+        .map(|acp| (acp.from.as_str(), acp.claim.as_str()));
+    for (upper, lower) in lines.chain(acps) {
+        let (at, to) = match toward {
+            Toward::Up => (lower, upper),
+            Toward::Down => (upper, lower),
+        };
+        next.entry(at).or_default().push(to);
+    }
     let mut found: HashSet<&str> = HashSet::from([id]);
     let mut todo = vec![id];
     while let Some(at) = todo.pop() {
-        let lines = view
-            .edges
-            .iter()
-            .filter(|edge| edge.kind != EdgeKind::Challenge && edge.to == at)
-            .map(|edge| edge.from.as_str());
-        let acps = view
-            .acps
-            .iter()
-            .filter(|acp| acp.claim == at)
-            .map(|acp| acp.from.as_str());
-        for upper in lines.chain(acps) {
-            if found.insert(upper) {
-                todo.push(upper);
+        for &to in next.get(at).into_iter().flatten() {
+            if found.insert(to) {
+                todo.push(to);
             }
         }
     }

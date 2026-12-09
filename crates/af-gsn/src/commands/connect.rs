@@ -19,7 +19,7 @@ use sacm::edit::{
 };
 use sacm::model::{AssertionDeclaration, Document, ElementId, LangString, ReferenceEnd};
 
-use super::move_node::{Strategies, below};
+use super::move_node::{Strategies, Under};
 use super::named::{Names, deleted_by, unnamed};
 use super::{AddError, Nodes, Refusal, argument_package, changeable, held_place, package_of};
 use crate::view::{EdgeKind, NodeKind, View};
@@ -72,7 +72,7 @@ pub fn connect_targets(
     id: &str,
 ) -> Result<ConnectTargets, Refusal> {
     let connector = Connector::of(document, view, id)?;
-    let under = below(view, id).nodes;
+    let under = Under::of(view, id);
     let strategies = Strategies::of(document, view);
     let index = Nodes::of(view);
     let names = Names::new(document);
@@ -132,7 +132,7 @@ pub fn connect_node(
     to: &str,
 ) -> Result<Connected, AddError> {
     let connector = Connector::of(document, view, id).map_err(AddError::Refused)?;
-    let under = below(view, id).nodes;
+    let under = Under::of(view, id);
     let strategies = Strategies::of(document, view);
     let develops = connector
         .onto(document, &Nodes::of(view), &under, &strategies, to)
@@ -270,17 +270,21 @@ impl Connector {
         &self,
         document: &Document,
         nodes: &Nodes<'_>,
-        under: &HashSet<&str>,
+        under: &Under<'_>,
         strategies: &Strategies,
         to: &str,
     ) -> Result<bool, Refusal> {
         // §1:2.2.2: no loop. What is under the node, by any line, cannot be
-        // above it too.
-        if under.contains(to) {
+        // above it too; nor what is in the confidence argument of a line
+        // under it (#954).
+        if under.drawn.contains(to) {
             return Err(Refusal::UnderItself);
         }
         if self.parents.contains(to) {
             return Err(Refusal::AlreadyThere);
+        }
+        if under.held.contains(to) {
+            return Err(Refusal::ConfidenceOfItself);
         }
         // Looked up, not searched for: a search of every node for each
         // place made the menu grow with the square of the case (H4).

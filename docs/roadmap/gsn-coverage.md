@@ -98,7 +98,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 
 | Construct | Rust tool | Evidence | SACM carrier | C++ | Plan |
 |---|---|---|---|---|---|
-| ACP on SupportedBy and InContextOf (Table 1:5-1) | Built: added with a description, a goal in this module or a confidence argument, linked to a goal, removed | E11, W33 to W36, R17; `acps.rs` | `Assertion.metaClaim` (gap row 5) | Supported with tags of its own (AF-ACP-001, 002) | [ACP plan](milestone-2-acps.md), done |
+| ACP on SupportedBy and InContextOf (Table 1:5-1) | Built: added with a description, a goal in this module or a confidence argument, linked to a goal, removed; a circular confidence argument refused (AF-EDIT-034, AF-EDIT-122) and reported (AF-GSN-035, #954) | E11, W33 to W36, R17; `acps.rs` | `Assertion.metaClaim` (gap row 5) | Supported with tags of its own (AF-ACP-001, 002) | [ACP plan](milestone-2-acps.md), done |
 | ACP on a Solution or a Context (§1:5.2.2, Table 1:5-2) | Blocked: the menu says it comes with SACM 2.4 (AF-EDIT-030) | W33 | None: gap row 7 (SACM24-83) | Supported with tags of its own (AF-ACP-005) | [Blocked](#blocked-by-sacm-23): the user decides later (gap row 7) |
 | ACP identifier (§1:5.2.3) | Built: the confidence Claim's identifier, `ACP1` | W34, A4 | The Claim's identifier (T1) | Supported (AF-ACP-003) | Done |
 | `ACP1[Module]` when the argument is elsewhere | Built | E11's label; `af-layout` | The Claim's package | Not drawn (AF-ACP-009) | Done |

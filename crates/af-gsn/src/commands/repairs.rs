@@ -309,7 +309,10 @@ fn found<'v>(
         | Rule::ContractTopSupported
         // A defeat no challenge targets (DF6, G7): a challenge added, or
         // the defeat cleared (W88), is the author's to choose.
-        | Rule::DefeatUnchallenged => Vec::new(),
+        | Rule::DefeatUnchallenged
+        // A line part of its own confidence argument (#954): which line,
+        // or which ACP, goes is the author's to say.
+        | Rule::CircularConfidence => Vec::new(),
         // W65 (TP20): in a case, the ball goes, with its label.
         Rule::BallOnInstantiated if !pattern => {
             match (finding.relationship.as_deref(), finding.nodes.as_slice()) {

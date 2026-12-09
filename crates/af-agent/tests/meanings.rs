@@ -119,6 +119,9 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-018",
         "AF-EDIT-019",
         "AF-EDIT-020",
+        // A move or a connection into the confidence argument of a line
+        // under the node (#954).
+        "AF-EDIT-122",
         // An ACP added, linked or removed refused, as propose's addAcp,
         // linkAcp and removeAcp meet it (W33 to W36, #949).
         "AF-EDIT-027",

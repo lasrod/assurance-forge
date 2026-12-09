@@ -45,6 +45,11 @@
 //! contracts, comes back to where it began (§1:4.5.2, §2:9.4.2 step 1); and a
 //! goal cited at the top of a contract that is supported in its own module
 //! (§1:4.3.2, §2:9.4.3).
+//!
+//! AF-GSN-035 (#954) is a line part of its own confidence argument: the
+//! argument of an ACP's Claim holds the line, below it or through a chain of
+//! ACPs, as W36 refuses a link (AF-EDIT-034). GSN v3 §1:5 is silent on
+//! circular confidence, so it is a warning.
 
 use std::collections::{HashMap, HashSet};
 
@@ -164,6 +169,14 @@ pub enum Rule {
     /// may say so; the editor marks only what a challenge targets (W87).
     /// Not an away element, which shows the defeat of what it cites (DF7).
     DefeatUnchallenged,
+    /// AF-GSN-035: a line is part of its own confidence argument: the Claim
+    /// of an ACP E11 draws on it holds, below it by `SupportedBy`,
+    /// `InContextOf` or neutral lines, or through the confidence argument of
+    /// a line there in turn, the line's upper end (#954). W36 refuses such a
+    /// link (AF-EDIT-034), and a connection or a move refuses to close one
+    /// (AF-EDIT-122); a file from another tool may hold one. GSN v3 §1:5
+    /// does not say whether confidence may be circular.
+    CircularConfidence,
 }
 
 /// How much a [`Finding`] of a [`Rule`] matters.
@@ -179,7 +192,7 @@ pub enum Severity {
 
 impl Rule {
     /// Every rule, in the order of their codes.
-    pub const ALL: [Rule; 27] = [
+    pub const ALL: [Rule; 28] = [
         Rule::Cycle,
         Rule::LeafSupported,
         Rule::LeafHasContext,
@@ -207,6 +220,7 @@ impl Rule {
         Rule::CycleAcrossModules,
         Rule::ContractTopSupported,
         Rule::DefeatUnchallenged,
+        Rule::CircularConfidence,
     ];
 
     /// The code, such as `AF-GSN-001`.
@@ -239,6 +253,7 @@ impl Rule {
             Rule::CycleAcrossModules => "AF-GSN-025",
             Rule::ContractTopSupported => "AF-GSN-026",
             Rule::DefeatUnchallenged => "AF-GSN-034",
+            Rule::CircularConfidence => "AF-GSN-035",
         }
     }
 
@@ -290,6 +305,9 @@ impl Rule {
             // The defeated decorator (Tables 1:6-1, 1:6-2), applied where
             // a valid challenge has defeated what it targets (§1:6.3.7).
             Rule::DefeatUnchallenged => "GSN3-DIA-007",
+            // The ACP associates the line with a confidence argument about
+            // it, which cannot then be an argument holding the line.
+            Rule::CircularConfidence => "GSN3-ACP-005",
         }
     }
 
@@ -308,7 +326,8 @@ impl Rule {
             | Rule::AwayTextDiffers
             | Rule::AwayNotPublished
             | Rule::AwayOutsideContract
-            | Rule::DefeatUnchallenged => Severity::Warning,
+            | Rule::DefeatUnchallenged
+            | Rule::CircularConfidence => Severity::Warning,
             Rule::PatternNotation => Severity::Info,
             _ => Severity::Error,
         }
@@ -327,7 +346,9 @@ pub struct Finding {
     /// The SACM ids of the nodes it is about. For a relationship, the node
     /// the arrow leaves and the one it points at, or only the first for a
     /// challenge of a line (AF-GSN-034); for a cycle or a shared
-    /// identifier, every node, in document order.
+    /// identifier, every node, in document order; for a line part of its
+    /// own confidence argument (AF-GSN-035), the ACP's Claim, then the
+    /// line's two ends.
     pub nodes: Vec<String>,
     /// The SACM id of the relationship it is about, if it is about one.
     pub relationship: Option<String>,
@@ -406,7 +427,8 @@ impl OwnText {
 /// relationship, then per node, then identifiers, then the Pattern
 /// Extension's (per node, then per line), then away elements' own texts,
 /// then the Modular Extension's, then defeats no challenge targets (per
-/// node, then per line), then cycles, each in document order.
+/// node, then per line), then cycles, each in document order, then lines
+/// part of their own confidence argument, in the order of the view's ACPs.
 pub fn check(document: &Document, view: &View) -> Vec<Finding> {
     check_in(document, view, !crate::pattern::is_pattern(document), true)
 }
@@ -779,7 +801,60 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
                 relationship: None,
             }),
     );
+
+    // AF-GSN-035: lines part of their own confidence argument (#954).
+    findings.extend(circular_confidence(view));
     findings
+}
+
+/// AF-GSN-035: each ACP the view draws whose Claim holds the upper end of
+/// its line, below it by lines other than challenges or through the
+/// confidence argument of a line there, through any chain of ACPs: the
+/// Claim and the line's ends, in that order, and the line's relationship,
+/// in the order of [`View::acps`]. Found as the strongly connected parts of
+/// those lines and ACPs: an ACP whose Claim is in its line's upper end's.
+fn circular_confidence(view: &View) -> Vec<Finding> {
+    let index: HashMap<&str, usize> = view
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(at, node)| (node.id.as_str(), at))
+        .collect();
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); view.nodes.len()];
+    let lines = view
+        .edges
+        .iter()
+        .filter(|edge| edge.kind != EdgeKind::Challenge)
+        .map(|edge| (edge.from.as_str(), edge.to.as_str()));
+    let acps = view
+        .acps
+        .iter()
+        .map(|acp| (acp.from.as_str(), acp.claim.as_str()));
+    for (upper, lower) in lines.chain(acps) {
+        if let (Some(&upper), Some(&lower)) = (index.get(upper), index.get(lower)) {
+            next[upper].push(lower);
+        }
+    }
+    let mut part = vec![usize::MAX; view.nodes.len()];
+    for (at, set) in strongly_connected(&next).into_iter().enumerate() {
+        for node in set {
+            part[node] = at;
+        }
+    }
+    view.acps
+        .iter()
+        .filter(
+            |acp| match (index.get(acp.from.as_str()), index.get(acp.claim.as_str())) {
+                (Some(&from), Some(&claim)) => part[from] == part[claim],
+                _ => false,
+            },
+        )
+        .map(|acp| Finding {
+            rule: Rule::CircularConfidence,
+            nodes: vec![acp.claim.clone(), acp.from.clone(), acp.to.clone()],
+            relationship: Some(acp.relationship.clone()),
+        })
+        .collect()
 }
 
 /// The top away goals of every contract module `view` draws, each with the

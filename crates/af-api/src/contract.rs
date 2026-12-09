@@ -1823,7 +1823,7 @@ pub struct MoveTarget {
     /// The SACM id of the node.
     pub id: String,
     /// Why the moved node cannot go under it (`AF-EDIT-001` to `AF-EDIT-004`,
-    /// `AF-EDIT-018` to `AF-EDIT-020`, `AF-EDIT-025`; and, from the
+    /// `AF-EDIT-018` to `AF-EDIT-020`, `AF-EDIT-025`, `AF-EDIT-122`; and, from the
     /// operations the move would make there, `AF-EDIT-005`, `AF-EDIT-015`,
     /// `AF-EDIT-017`, `AF-EDIT-116` or `AF-EDIT-120`), or null when it can.
     /// The frontend words it.
@@ -1843,7 +1843,7 @@ pub struct MoveTarget {
 /// Where the node `id` may be given another parent, at `revision` (W47 to
 /// W50). Each node's `refusal` is one of `AF-EDIT-001`, `AF-EDIT-003`,
 /// `AF-EDIT-004`, `AF-EDIT-011`, `AF-EDIT-015`, `AF-EDIT-018` to
-/// `AF-EDIT-020`, or null when the node can take it.
+/// `AF-EDIT-020`, `AF-EDIT-122`, or null when the node can take it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]

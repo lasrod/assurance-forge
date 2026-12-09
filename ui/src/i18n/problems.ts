@@ -46,6 +46,7 @@ const en: Words = {
   'AF-GSN-034': '{a} is marked defeated, but no challenge targets it.',
   'AF-GSN-034-line': 'The line from {a} to {b} is marked defeated, but no challenge targets it.',
   'AF-GSN-034-challenge': 'The challenge from {a} is marked defeated, but no challenge targets it.',
+  'AF-GSN-035': '{a} is the confidence argument of the line from {b} to {c}, but holds that line in its own argument: the confidence is circular.',
   'AF-GSN-027': '{all} uses {token}, which no parameter declares.',
   'AF-GSN-027-many': '{all} use {token}, which no parameter declares.',
   'AF-GSN-028': 'No name, statement or label uses the parameter {token}.',
@@ -145,6 +146,7 @@ const ja: Words = {
   'AF-GSN-034': '{a} は反駁済みですが、これを対象とする異議がありません。',
   'AF-GSN-034-line': '{a} から {b} への線は反駁済みですが、これを対象とする異議がありません。',
   'AF-GSN-034-challenge': '{a} からの異議は反駁済みですが、これを対象とする異議がありません。',
+  'AF-GSN-035': '{a} は {b} から {c} への線の確信論証ですが、自身の論証にその線を含んでいるため、確信が循環しています。',
   'AF-GSN-027': '{all} が使う {token} を宣言するパラメータがありません。',
   'AF-GSN-027-many': '{all} が使う {token} を宣言するパラメータがありません。',
   'AF-GSN-028': 'パラメータ {token} を使う名前・説明・ラベルがありません。',
@@ -236,6 +238,7 @@ const enTips: Words = {
   'AF-GSN-023': 'GSN 1:4.7.3',
   'AF-GSN-024': 'GSN 1:4.7.3',
   'AF-GSN-034': 'GSN 1:6.3.7, 1:6.3.11: defeat is the outcome of a valid challenge. Challenge it, or clear the defeat where its menu offers it.',
+  'AF-GSN-035': 'GSN 1:5.1.1: a confidence argument argues about the line its ACP is on. Remove the ACP, or a line that closes the circle.',
   'AF-VIEW-019': 'It cites nothing, an undrawn element, another module’s away element, a kind no away element repeats, or interface citations not ending in the publishing module.',
   'AF-VIEW-023': 'The tag is kept as the file has it.',
   'AF-VIEW-024': 'The tag is kept as the file has it.',
@@ -260,6 +263,7 @@ const jaTips: Words = {
   'AF-GSN-023': 'GSN 1:4.7.3',
   'AF-GSN-024': 'GSN 1:4.7.3',
   'AF-GSN-034': 'GSN 1:6.3.7、1:6.3.11：反駁は妥当な異議の結果です。異議を唱えるか、メニューで外せる場合は反駁済みの印を外します。',
+  'AF-GSN-035': 'GSN 1:5.1.1：確信論証は、その ACP が付いた線について論じます。ACP か、循環を閉じる線を削除します。',
   'AF-VIEW-019': '何も引用していないか、描かない要素、別のモジュールの外部要素、外部要素が繰り返せない種類の要素、または公開するモジュールで終わらないインターフェースの引用を引用しています。',
   'AF-VIEW-023': 'タグはファイルのとおりに残しています。',
   'AF-VIEW-024': 'タグはファイルのとおりに残しています。',
@@ -349,7 +353,7 @@ export type WordedProblem = Pick<Problem, 'code' | 'arguments' | 'elements'>;
 /** The problem in words, without its code: what the Problems panel shows, and an export's viewer (X7). */
 export function wordProblem(problem: WordedProblem, language: Language): string {
   const words = language === 'ja' ? ja : en;
-  const [a, b] = problem.elements;
+  const [a, b, c] = problem.elements;
   const argument = (name: string) => problem.arguments.find((each) => each.name === name)?.value.value;
   const end = argument('end');
   const key = variant(problem, end !== undefined);
@@ -358,6 +362,8 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
     const values: Record<string, string> = {
       a: a ? elementName(a, language) : '',
       b: b ? elementName(b, language) : '',
+      // The lower end of a line part of its own confidence argument (AF-GSN-035).
+      c: c ? elementName(c, language) : '',
       kindA: KINDS[language][a?.kind ?? 'neutral'],
       kindB: KINDS[language][b?.kind ?? 'neutral'],
       all: problem.elements.map((element) => elementName(element, language)).join(LIST[language]),
