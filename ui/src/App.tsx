@@ -322,6 +322,19 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
   return said;
 }
 
+/** Each state the document is set to says something new: its own key, for the status line's polite region. */
+const messageKeys = new WeakMap<DocumentState, number>();
+let messagesSaid = 0;
+function messageKey(state: DocumentState): number {
+  let key = messageKeys.get(state);
+  if (key === undefined) {
+    messagesSaid += 1;
+    key = messagesSaid;
+    messageKeys.set(state, key);
+  }
+  return key;
+}
+
 function message(state: DocumentState, t: T, language: Language): { text: string; tone?: 'error' } {
   switch (state.kind) {
     case 'starting':
@@ -4773,8 +4786,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             last edit's (UT3). Kept mounted, as its live region must be in the
             page before its text; empty while a file opens. */}
         <StatusBarMessage
-          // A new edit's message is news even in the same words ("Name changed." twice).
-          messageKey={`${status.text}|${doc.history?.revision ?? ''}`}
+          // Each message is news, even in the same words ("Name changed." twice, a save refused twice).
+          messageKey={messageKey(state)}
           action={
             !(openingShown.progress && doc.opening) && statusUndo !== null
               ? // A test id is a button's attribute, which the action's type leaves unnamed.

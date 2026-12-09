@@ -336,7 +336,7 @@ test('a file with no argument elements says so in each panel, in a few words', a
       [/^(Evidence|証拠)$/, noEvidence],
       [/^(Review|レビュー)$/, noReview],
     ] as const) {
-      await page.getByRole('tab', { name: tab }).or(page.getByRole('button', { name: tab })).filter({ visible: true }).first().click();
+      await page.getByRole('tab', { name: tab }).or(page.locator('.datum-rail').getByRole('button', { name: tab })).filter({ visible: true }).first().click();
       await expect(page.getByText(text, { exact: true })).toBeVisible();
     }
   }

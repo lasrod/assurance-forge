@@ -264,7 +264,7 @@ test('a review changed is checked from the moment it changes, and choosing a fin
   await page.goto(`/?sample=prechecks.sacm.xmi&slowChecks=${slow}`);
   await expect.poll(() => revision(page), { timeout: 20 * slow }).toBe(1);
   await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: 20 * slow });
-  await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name: /^Review/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
   await expect(review).toBeVisible();
   await select(/ G3$/, 'G3');
   await expect(reviewNote).toHaveCount(0, { timeout: 20 * slow });

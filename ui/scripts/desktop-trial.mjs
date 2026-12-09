@@ -142,7 +142,7 @@ console.log('status bar:', await page.getByTestId('status').textContent());
 // The user accepts the agent's proposal in the Review tab.
 const panel = page.getByTestId('review-panel');
 const name = /^(Review)( ?[(（]\d+[)）])?$/;
-await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
 await panel.waitFor();
 await shot('review-findings');
 await panel.getByRole('radio', { name: /^Proposals / }).click();

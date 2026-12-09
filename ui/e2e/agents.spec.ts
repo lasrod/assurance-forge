@@ -180,7 +180,7 @@ test('a proposal an agent files is announced, and View chooses it in the Review 
   await opened(page);
   await keptProposal(page);
   // The Review tab counts what waits on the user: the undecided proposal too.
-  await expect(page.getByRole('tab', { name: 'Review (1)' }).or(page.getByRole('button', { name: 'Review (1)' })).first()).toBeAttached();
+  await expect(page.getByRole('tab', { name: 'Review (1)' }).or(page.locator('.datum-rail').getByRole('button', { name: 'Review (1)' })).first()).toBeAttached();
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG1$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null }));
@@ -268,7 +268,7 @@ test('a proposal shown from Element Properties leaves the selection where the us
   await opened(page);
   await keptFinding(page);
   // P1 answers F1 on G3 and changes G5 alone.
-  await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review \(/ })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name: /^Review/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review \(/ })).filter({ visible: true }).first().click();
   await page.getByTestId('review-list').getByRole('option', { name: /^F1 / }).click();
   await page.getByTestId('review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');

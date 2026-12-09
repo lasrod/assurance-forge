@@ -236,7 +236,7 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   await expect(page.locator('[data-testid=element-review-pass][data-pass=structure]')).toContainText('Nothing found · by the agent claude-code');
   // The Problems panel.
   const problems = /^Problems( \(\d+\))?$/;
-  await page.getByRole('tab', { name: problems }).or(page.getByRole('button', { name: problems })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name: problems }).or(page.locator('.datum-rail').getByRole('button', { name: problems })).filter({ visible: true }).first().click();
   await expect(page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on Goal G3' })).toContainText('Finding F1 on Goal G3, by the agent claude-code: Vague.');
   // The Review tab.
   const name = /^Review( \(\d+\))?$/;

@@ -145,7 +145,7 @@ const detail = page.getByTestId('review-proposal');
 async function proposalsShown() {
   if (!(await panel.isVisible().catch(() => false))) {
     const name = /^(Review)( ?[(（]\d+[)）])?$/;
-    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+    await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
     await panel.waitFor();
   }
   const radio = panel.getByRole('radio', { name: /^Proposals / });

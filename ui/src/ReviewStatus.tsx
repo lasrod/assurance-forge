@@ -46,7 +46,7 @@ export function ReviewStatus({ shown, t, onOpen }: { shown: ReviewStatusShown; t
   return (
     <StatusBarButton
       tone={warning ? 'warning' : undefined}
-      // The count is text in the button, after the bar, so its name reads "Review R1 3 of 5 checked".
+      // The count is text in the button, after the bar, so its name reads "Review R1: 3 of 5 checked".
       progress={
         working
           ? {

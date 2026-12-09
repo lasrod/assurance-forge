@@ -99,7 +99,7 @@ test('the status bar says the request is waiting, in progress, quiet, without ag
   // Picked up: in progress, the count in an inline bar.
   expect((await call(page, 'review_request')).code).toBeNull();
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'working');
-  await expect(reviewStatus(page)).toHaveAccessibleName('Review R1 0 of 1 checked');
+  await expect(reviewStatus(page)).toHaveAccessibleName('Review R1: 0 of 1 checked');
   await expect(reviewStatus(page).locator('.datum-progress-track')).toBeVisible();
   // One pass filed of a claim's: being checked, not checked (RP2).
   expect((await fileIn(page, 0)).code).toBeNull();
