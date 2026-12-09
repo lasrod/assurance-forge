@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from './i18n/messages';
 import type { Review } from './core/Core';
-import { holdsNotices, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
+import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 
 const row = (id: string, level: number, reference = false) => ({ id, level, reference });
@@ -126,8 +126,8 @@ describe('what a request covers, and how far it has come (DL16)', () => {
   });
 });
 
-describe('the state of a review request, derived from the review and the calls heard (RP1, RP3)', () => {
-  const ask = { nodes: ['G2', 'Sn1'], at: 10_000 };
+describe('the state of a review request, derived from the review and what agents did on it (RP1, RP3, step 2)', () => {
+  const ask = { id: 'R2', nodes: ['G2', 'Sn1'], at: 10_000 };
   const requestNodes: Review['requestNodes'] = [
     { id: 'G2', profile: 'claim_review', passes: ['p1', 'p2'] },
     { id: 'Sn1', profile: 'evidence_review', passes: [] },
@@ -139,23 +139,56 @@ describe('the state of a review request, derived from the review and the calls h
       marks: [],
       findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, state: { state: 'current' }, profile: null, stillApplies: null }) as unknown as Review['findings'][number]),
     });
-  const link = (more: Partial<AgentsLinkState> = {}): AgentsLinkState => ({ on: true, listening: true, pairing: null, paired: false, calls: [], ...more });
+  const link = (more: Partial<AgentsLinkState> = {}): AgentsLinkState => ({ on: true, listening: true, pairing: null, paired: false, activity: null, ...more });
+  const did = (pickedUp: number, last = pickedUp) => ({ pickedUp, last });
 
-  it('waits until an agent calls or files since the request', () => {
+  it('waits until an agent calls for it or files since the request', () => {
     expect(requestState(ask, progress(), link(), 20_000)).toEqual({ state: 'waiting' });
-    // A call from before the request is not this one's.
-    expect(requestState(ask, progress(), link({ calls: [9_000] }), 20_000)).toEqual({ state: 'waiting' });
-    expect(pickedUp(ask, progress(), [9_000])).toBe(false);
-    expect(pickedUp(ask, progress(), [10_000])).toBe(true);
-    expect(pickedUp(ask, progress([['G2', 11_000, 'p1']]), [])).toBe(true);
+    expect(pickedUp(ask, progress(), null)).toBe(false);
+    expect(pickedUp(ask, progress(), did(10_000))).toBe(true);
+    expect(requestState(ask, progress(), link({ activity: did(10_000) }), 20_000)).toEqual({ state: 'working' });
+    expect(pickedUp(ask, progress([['G2', 11_000, 'p1']]), null)).toBe(true);
   });
 
-  it('is in progress while the last call is within two minutes, and quiet after, by the minute', () => {
-    expect(requestState(ask, progress(), link({ calls: [9_000, 12_000] }), 12_000 + QUIET_AFTER)).toEqual({ state: 'working' });
-    expect(requestState(ask, progress(), link({ calls: [12_000] }), 12_000 + QUIET_AFTER + 1)).toEqual({ state: 'quiet', minutes: 2 });
-    expect(requestState(ask, progress(), link({ calls: [12_000] }), 12_000 + 4 * 60_000 + 30_000)).toEqual({ state: 'quiet', minutes: 4 });
-    // A filing is a call too.
-    expect(requestState(ask, progress([['G2', 30_000, 'p1']]), link({ calls: [12_000] }), 30_000 + 60_000)).toEqual({ state: 'working' });
+  it('takes only what the core said of this request: not an earlier one, nor one asked before it', () => {
+    const activity = { request: 'R2', client: 'claude-code', title: null, pickedUp: 12_000, last: 13_000, node: 'G2' };
+    expect(activityOf(ask, activity)).toBe(activity);
+    expect(activityOf(ask, { ...activity, request: 'R1' })).toBeNull();
+    // R2 again, after a report was opened in place of the review: an older R2's.
+    expect(activityOf({ id: 'R2', at: 14_000 }, activity)).toBeNull();
+    expect(activityOf(ask, null)).toBeNull();
+  });
+
+  it('is in progress while the last call for it is within two minutes, and quiet after, by the minute', () => {
+    expect(requestState(ask, progress(), link({ activity: did(11_000, 12_000) }), 12_000 + QUIET_AFTER)).toEqual({ state: 'working' });
+    expect(requestState(ask, progress(), link({ activity: did(12_000) }), 12_000 + QUIET_AFTER + 1)).toEqual({ state: 'quiet', minutes: 2 });
+    expect(requestState(ask, progress(), link({ activity: did(12_000) }), 12_000 + 4 * 60_000 + 30_000)).toEqual({ state: 'quiet', minutes: 4 });
+    // A filing is activity too.
+    expect(requestState(ask, progress([['G2', 30_000, 'p1']]), link({ activity: did(12_000) }), 30_000 + 60_000)).toEqual({ state: 'working' });
+  });
+
+  it('says the node being checked while it is worked on or quiet, until that node is checked', () => {
+    const working = { state: 'working' } as const;
+    expect(checkingNode(working, progress(), 'G2')).toBe('G2');
+    expect(checkingNode({ state: 'quiet', minutes: 3 }, progress(), 'G2')).toBe('G2');
+    // One pass of two filed: still being checked.
+    expect(checkingNode(working, progress([['G2', 11_000, 'p1']]), 'G2')).toBe('G2');
+    // Both: checked, and no longer said.
+    expect(
+      checkingNode(
+        working,
+        progress([
+          ['G2', 11_000, 'p1'],
+          ['G2', 12_000, 'p2'],
+        ]),
+        'G2',
+      ),
+    ).toBeNull();
+    expect(checkingNode(working, progress(), null)).toBeNull();
+    // A node the request does not count, or a state that is not worked on.
+    expect(checkingNode(working, progress(), 'G9')).toBeNull();
+    for (const state of [{ state: 'waiting' }, { state: 'off' }, { state: 'unreachable' }, { state: 'unpaired' }, { state: 'done' }] as const)
+      expect(checkingNode(state, progress(), 'G2')).toBeNull();
   });
 
   it('says the agents are off, not listening or not paired, as known; done before any', () => {
@@ -166,7 +199,7 @@ describe('the state of a review request, derived from the review and the calls h
     expect(requestState(ask, progress(), link({ listening: false, pairing: { state: 'dialing' }, paired: true }), 20_000)).toEqual({ state: 'unpaired' });
     expect(requestState(ask, progress(), link({ listening: false, pairing: { state: 'blocked' } }), 20_000)).toEqual({ state: 'unpaired' });
     expect(requestState(ask, progress(), link({ pairing: { state: 'refused' } }), 20_000)).toEqual({ state: 'unpaired' });
-    expect(requestState(ask, progress(), link({ pairing: { state: 'connected' }, calls: [15_000] }), 20_000)).toEqual({ state: 'working' });
+    expect(requestState(ask, progress(), link({ pairing: { state: 'connected' }, activity: did(15_000) }), 20_000)).toEqual({ state: 'working' });
     const done = progress([
       ['G2', 11_000, 'p1'],
       ['G2', 12_000, 'p2'],

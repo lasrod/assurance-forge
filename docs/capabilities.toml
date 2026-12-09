@@ -1062,6 +1062,26 @@ tests = [
 docs = ["docs/roadmap/review-progress.md"]
 
 [[capability]]
+id = "AF-AI-110"
+title = "Where the agent is in a review"
+description = "In the desktop and the web application, the Review tab says which node the user's agent is checking, measured from the calls the application answers, and the diagram marks each requested node as to check, being checked or checked, as a status over the diagram that leaves its GSN as it is."
+status = "available"
+milestone = 5
+tests = [
+  "crates/af-api/tests/review_activity.rs::a_session_that_takes_the_request_picks_it_up_and_its_calls_are_activity",
+  "crates/af-api/tests/review_activity.rs::a_pass_reviewer_that_never_took_the_request_is_heard_on_its_nodes",
+  "crates/af-api/tests/review_activity.rs::a_new_request_starts_anew_and_a_stopped_session_is_not_heard",
+  "crates/af-api/tests/review_activity.rs::the_activity_is_ids_and_times_only",
+  "crates/af-desktop/tests/link.rs::the_page_is_given_where_the_agent_is_on_the_request",
+  "crates/af-mcp/tests/web.rs::the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing",
+  "ui/src/canvas/draw.test.ts::marks a node to check, being checked and checked at its top left corner, told apart by shape",
+  "ui/e2e/review-checking.spec.ts::the strip says the node an agent is checking, and the diagram marks each node to check, being checked and checked",
+  "ui/e2e/review-checking.spec.ts::quiet is measured from what agents did on the request, not from any call",
+  "ui/e2e/review-checking.spec.ts::in Japanese, the strip says the node being checked and the legend names the three marks",
+]
+docs = ["docs/roadmap/review-progress.md"]
+
+[[capability]]
 id = "AF-AI-109"
 title = "A log of what agents were let do"
 description = "The desktop application keeps a log of security events: Agents (MCP) turned on or off, each connection to its local link let in or refused, each grant given or refused and each filing allowed or refused, with the time, the client and its session, never the case's text, in a file of its data folder the user opens in a text editor."

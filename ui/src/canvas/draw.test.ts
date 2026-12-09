@@ -26,6 +26,8 @@ import {
   pan,
   problemMarkCentre,
   problemMarkSize,
+  requestedMarkCentre,
+  requestedMarkSize,
   toDiagram,
   zoomAbout,
   type Families,
@@ -69,6 +71,8 @@ function recorder() {
   const paths: { x: number; y: number; width: number; height: number }[] = [];
   /** Each outline stroked as a rectangle, with the dash pattern it was stroked in. */
   const outlines: { style: string; dash: number[] }[] = [];
+  /** Each arc added to a path: its centre, radius and angles. */
+  const arcs: { x: number; y: number; radius: number; start: number; end: number }[] = [];
   let dash: number[] = [];
   let lineWidth = 1;
   let font = '10px x';
@@ -98,6 +102,7 @@ function recorder() {
           };
         if (name === 'strokeRect') return () => outlines.push({ style: strokeStyle, dash });
         if (name === 'rect') return (x: number, y: number, width: number, height: number) => paths.push({ x, y, width, height });
+        if (name === 'arc') return (x: number, y: number, radius: number, start: number, end: number) => arcs.push({ x, y, radius, start, end });
         if (name === 'fillRect') return (x: number, y: number, width: number, height: number) => rects.push({ style: fillStyle, x, y, width, height });
         return () => undefined;
       },
@@ -110,7 +115,7 @@ function recorder() {
       },
     },
   ) as unknown as CanvasRenderingContext2D;
-  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines };
+  return { context, texts, fonts, fills, strokes, widths, dashes, rects, paths, outlines, arcs };
 }
 
 const palette: Palette = {
@@ -462,27 +467,76 @@ describe('a proposal open', () => {
 describe('a review request', () => {
   const at = { scale: 1, offsetX: 0, offsetY: 0 };
   const size = { width: 800, height: 600, dpr: 1 };
-  const requested = { nodes: new Set(['G1']), checked: new Set<string>() };
-
-  it('outlines a node to check in dots, and a checked one whole with a tick', () => {
-    const toCheck = recorder();
-    draw(toCheck.context, diagram, at, palette, families, size, { selected: null, hovered: null, requested });
-    expect(toCheck.strokes.filter((style) => style === '#05c')).toHaveLength(1);
-    // Dots: a dash far shorter than its gap.
-    const dotted = toCheck.dashes.find((pattern) => pattern.length === 2);
-    expect(dotted && dotted[0]! < dotted[1]!).toBe(true);
-    expect(toCheck.fills).not.toContain('#05c');
-
-    const checked = recorder();
-    draw(checked.context, diagram, at, palette, families, size, {
+  const requested = { nodes: new Set(['G1']), checked: new Set<string>(), being: new Set<string>() };
+  const drawn = (marks: { checked?: string[]; being?: string[] }, viewport = at) => {
+    const drawing = recorder();
+    draw(drawing.context, diagram, viewport, palette, families, size, {
       selected: null,
       hovered: null,
-      requested: { nodes: requested.nodes, checked: new Set(['G1']) },
+      requested: { nodes: requested.nodes, checked: new Set(marks.checked ?? []), being: new Set(marks.being ?? []) },
     });
-    // The whole outline, and the tick's disc in the request's colour, its stroke in the node's fill.
-    expect(checked.dashes.some((pattern) => pattern.length === 2)).toBe(false);
+    return drawing;
+  };
+  const whole = (arc: { start: number; end: number }) => arc.start === 0 && arc.end === Math.PI * 2;
+  // The mark's arcs: those centred on the top left corner of the outline, 6 px outside the node.
+  const markArcs = (drawing: ReturnType<typeof recorder>, x = -6, y = -6) => drawing.arcs.filter((arc) => arc.x === x && arc.y === y);
+
+  it('outlines a node in dots whatever its check', () => {
+    for (const marks of [{}, { being: ['G1'] }, { checked: ['G1'] }]) {
+      const drawing = drawn(marks);
+      // Dots: a dash far shorter than its gap.
+      const dotted = drawing.dashes.find((pattern) => pattern.length === 2);
+      expect(dotted && dotted[0]! < dotted[1]!).toBe(true);
+      expect(drawing.strokes).toContain('#05c');
+    }
+  });
+
+  it('marks a node to check, being checked and checked at its top left corner, told apart by shape', () => {
+    // To check: a ring on the node's fill, and nothing filled in the request's colour.
+    const toCheck = drawn({});
+    expect(markArcs(toCheck).length).toBeGreaterThan(0);
+    expect(markArcs(toCheck).every(whole)).toBe(true);
+    expect(toCheck.fills).toContain(palette.fill);
+    expect(toCheck.fills).not.toContain('#05c');
+
+    // Being checked: the ring, and its left half filled in the request's colour.
+    const being = drawn({ being: ['G1'] });
+    expect(being.fills).toContain('#05c');
+    expect(markArcs(being).some((arc) => arc.start === Math.PI / 2 && arc.end === (Math.PI * 3) / 2)).toBe(true);
+    expect(markArcs(being).some(whole)).toBe(true);
+
+    // Checked: a disc in the request's colour, with its tick in the node's fill; no half.
+    const checked = drawn({ checked: ['G1'], being: ['G1'] });
     expect(checked.fills).toContain('#05c');
     expect(checked.strokes).toContain(palette.fill);
+    expect(markArcs(checked).every(whole)).toBe(true);
+    expect(markArcs(checked)).toHaveLength(1);
+  });
+
+  it('draws the mark in CSS px whatever the zoom, smaller far out, and clear of the problem mark at 25%', () => {
+    expect(requestedMarkSize(1)).toBe(14);
+    expect(requestedMarkSize(0.5)).toBe(14);
+    expect(requestedMarkSize(0.25)).toBe(8);
+    expect(requestedMarkSize(0.1)).toBe(8);
+    expect(requestedMarkSize(0.25)).toBeLessThanOrEqual(problemMarkSize(0.25));
+    const far = { scale: 0.25, offsetX: 100, offsetY: 100 };
+    // At 25%, its radius is 4 px, as drawn, 6 px outside the node's corner.
+    expect(markArcs(drawn({ checked: ['G1'] }, far), 94, 94).map((arc) => arc.radius)).toEqual([4]);
+    // Beside the problem mark of the same node, of every shape a node has, never on it.
+    const shapes: DiagramNode['shape'][] = [
+      { type: 'rectangle', rect: { x: 0, y: 0, width: 200, height: 80 } },
+      { type: 'ellipse', rect: { x: 0, y: 0, width: 120, height: 60 } },
+      { type: 'circle', rect: { x: 0, y: 0, width: 50, height: 50 } },
+      { type: 'parallelogram', rect: { x: 0, y: 0, width: 200, height: 80 }, skew: 20 },
+      { type: 'roundedRectangle', rect: { x: 0, y: 0, width: 200, height: 80 }, radius: 16 },
+    ];
+    for (const shape of shapes) {
+      const shaped = { ...diagram.nodes[0]!, shape };
+      const ours = requestedMarkCentre(shaped, far);
+      const theirs = problemMarkCentre(shaped, far);
+      const reach = (requestedMarkSize(0.25) + problemMarkSize(0.25)) / 2;
+      expect(Math.hypot(ours.x - theirs.x, ours.y - theirs.y), shape.type).toBeGreaterThan(reach);
+    }
   });
 
   it('is not drawn while a proposal is', () => {
@@ -494,7 +548,15 @@ describe('a review request', () => {
       proposed: { added: new Set(['G1']), changed: new Set() },
     });
     expect(both.strokes).not.toContain('#05c');
+    expect(both.fills).not.toContain('#05c');
     expect(both.outlines).toEqual([{ style: '#08f', dash: [] }]);
+  });
+
+  it('is not drawn with no request open', () => {
+    const none = recorder();
+    draw(none.context, diagram, at, palette, families, size, { selected: null, hovered: null, requested: null });
+    expect(none.strokes).not.toContain('#05c');
+    expect(none.fills).not.toContain('#05c');
   });
 });
 

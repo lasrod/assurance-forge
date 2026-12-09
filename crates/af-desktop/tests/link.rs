@@ -605,6 +605,58 @@ fn review_request_reads_what_the_user_asked_and_the_selection_once_granted() {
     assert_eq!(gone["selected"], Value::Null, "{gone}");
 }
 
+/// Where the agent is (step 2 of `docs/roadmap/review-progress.md`): the
+/// desktop gives its page what agents did on the active review request,
+/// as the link answered them, by ids only (DL10).
+#[test]
+fn the_page_is_given_where_the_agent_is_on_the_request() {
+    let open = open("review-activity");
+    let mut link = open.link();
+    let activity = || {
+        open.desktop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .agents()
+            .activity
+    };
+    let request = af_api::contract::ReviewAsk {
+        id: "R1".to_owned(),
+        scope: af_api::contract::ReviewScope::Branch,
+        nodes: vec!["G2".to_owned(), "G4".to_owned()],
+        at: 1_764_000_000_000.0,
+    };
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(Some(&request), None);
+    assert_eq!(activity(), None, "asked, not picked up");
+    let (_, asked) = refused(call(
+        &mut link,
+        "pass-1",
+        "review_packet",
+        json!({ "node": "G4" }),
+    ));
+    open.answer(&asked[0], Answer::Once);
+    answer(call(
+        &mut link,
+        "pass-1",
+        "review_packet",
+        json!({ "node": "G4" }),
+    ));
+    let read = activity().unwrap_or_else(|| panic!("no activity"));
+    assert_eq!(read.request, "R1");
+    assert_eq!(read.client, "scripted");
+    assert_eq!(read.title.as_deref(), Some("Scripted client"));
+    assert_eq!(read.node.as_deref(), Some("G4"));
+    assert_eq!(read.picked_up, 1_764_000_000_000.0);
+    // The request gone: nothing.
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .tell_agents(None, None);
+    assert_eq!(activity(), None);
+}
+
 #[test]
 fn an_agent_files_while_the_user_looks_at_a_proposal() {
     let open = open("while-open");

@@ -70,8 +70,12 @@ export interface Marks {
   proposed?: ProposedMarks | null;
   /**
    * The nodes of the user's active review request (DL16): a dotted outline
-   * with round corners for a node still to check, and a whole one with a
-   * tick for a node checked since it was asked. Not drawn with a proposal
+   * with round corners around each, and at its top left corner a mark of
+   * its check (step 2 of docs/roadmap/review-progress.md): a ring to check,
+   * a half-filled disc being checked, a disc with a tick checked. Status
+   * the application lays over the diagram, as the problem marks are, never
+   * GSN notation: the node's shape, border and decorators are as they
+   * were. Drawn only while a request is open, and not with a proposal
    * open, which has marks of its own.
    */
   requested?: RequestedMarks | null;
@@ -90,11 +94,15 @@ export interface CutMarks {
   chosen: ReadonlySet<string>;
 }
 
-/** The nodes a review request covers, and those of them checked (DL16). */
+/** The nodes a review request covers, those of them checked, and those being checked: some passes filed, not all (DL16, RP2). */
 export interface RequestedMarks {
   nodes: ReadonlySet<string>;
   checked: ReadonlySet<string>;
+  being?: ReadonlySet<string>;
 }
+
+/** Where a requested node's check stands, as its mark shows it. */
+export type RequestedCheck = 'toCheck' | 'being' | 'checked';
 
 export interface ProposedMarks {
   added: ReadonlySet<string>;
@@ -105,10 +113,30 @@ export interface ProposedMarks {
 
 /** How far outside its shape a proposed node's outline is, in CSS px, whatever the zoom. */
 const PROPOSED_GAP = 5;
-/** How far outside its shape a requested node's outline is, its corners' radius, and its tick's, in CSS px whatever the zoom. */
+/** How far outside its shape a requested node's outline is, and its corners' radius, in CSS px whatever the zoom. */
 const REQUESTED_GAP = 6;
 const REQUESTED_RADIUS = 8;
-const REQUESTED_TICK = 7;
+
+/** A requested node's mark's size, in CSS px: this at 50% and nearer, whatever the zoom. Smaller than a problem mark. */
+export const REQUESTED_MARK = 14;
+/** Its smallest, zoomed far out: as a problem mark's, so the two are seen side by side. */
+export const REQUESTED_MARK_SMALLEST = 8;
+
+/** A requested node's mark's size at `scale`: 14 px from 50%, shrinking to 8 px by about 29%. */
+export function requestedMarkSize(scale: number): number {
+  return clamp(REQUESTED_MARK * 2 * scale, REQUESTED_MARK_SMALLEST, REQUESTED_MARK);
+}
+
+/**
+ * Where a requested node's mark is, in CSS px of the canvas: its centre on
+ * the top left corner of the request's outline, a few pixels outside the
+ * node's shape, so it covers nothing GSN draws; the problem mark is at the
+ * shape's top right.
+ */
+export function requestedMarkCentre(node: DiagramNode, viewport: Viewport): Point {
+  const { rect } = node.shape;
+  return { x: rect.x * viewport.scale + viewport.offsetX - REQUESTED_GAP, y: rect.y * viewport.scale + viewport.offsetY - REQUESTED_GAP };
+}
 
 /** What a node's problem mark shows: its worst problem's severity (PL4). */
 export type ProblemMarkSeverity = 'error' | 'warning';
@@ -603,7 +631,7 @@ export function draw(
     drawn.nodes += 1;
   }
   context.globalAlpha = 1;
-  if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, palette, marks.requested, scale, visible);
+  if (marks.requested && !marks.proposed && !move) drawRequestedMarks(context, diagram, viewport, palette, marks.requested, size, visible);
   if (marks.proposed && !move) drawProposedMarks(context, diagram, palette, marks.proposed, scale, visible);
   if (marks.problems && marks.problems.size > 0 && !move) drawProblemMarks(context, diagram, viewport, palette, marks.problems, size);
   if (cuts && !move) drawCutMarks(context, diagram, palette, cuts, scale, visible);
@@ -652,52 +680,97 @@ function drawProposedMarks(
 
 /**
  * The nodes of the user's review request (DL16): an outline with round
- * corners a few pixels outside each node's shape, dotted while the node is
- * still to check, and whole with a tick at its top left corner once it is
- * checked, so progress is seen without the colour. The problem mark is at
- * the top right.
+ * corners a few pixels outside each node's shape, dotted, and at its top
+ * left corner a mark of the node's check, in the request's colour and told
+ * apart by shape, so it is seen without the colour (step 2 of
+ * docs/roadmap/review-progress.md): a ring to check, a ring half filled
+ * being checked, a disc with a tick checked. The problem mark is at the top
+ * right. The outline and the marks are the application's status over the
+ * diagram, never GSN notation: nothing of the node's own is changed.
  */
 function drawRequestedMarks(
   context: CanvasRenderingContext2D,
   diagram: Diagram,
+  viewport: Viewport,
   palette: Palette,
   requested: RequestedMarks,
-  scale: number,
+  size: { width: number; height: number; dpr: number },
   visible: Rect,
 ) {
+  const { scale } = viewport;
   context.save();
   context.strokeStyle = palette.requested;
   context.lineCap = 'round';
   const gap = REQUESTED_GAP / scale;
   const radius = REQUESTED_RADIUS / scale;
-  const tick = REQUESTED_TICK / scale;
+  context.lineWidth = 2 / scale;
+  context.setLineDash([0.5 / scale, 4.5 / scale]);
+  const shown: DiagramNode[] = [];
   for (const node of diagram.nodes) {
     if (!requested.nodes.has(node.id) || !overlaps(node.bounds, visible)) continue;
-    const checked = requested.checked.has(node.id);
     const { rect } = node.shape;
-    const x = rect.x - gap;
-    const y = rect.y - gap;
-    context.lineWidth = 2 / scale;
-    context.setLineDash(checked ? [] : [0.5 / scale, 4.5 / scale]);
     context.beginPath();
-    context.roundRect(x, y, rect.width + gap * 2, rect.height + gap * 2, radius);
+    context.roundRect(rect.x - gap, rect.y - gap, rect.width + gap * 2, rect.height + gap * 2, radius);
     context.stroke();
-    if (!checked) continue;
-    context.setLineDash([]);
-    context.fillStyle = palette.requested;
-    context.beginPath();
-    context.arc(x, y, tick, 0, Math.PI * 2);
-    context.fill();
-    context.strokeStyle = palette.fill;
-    context.lineWidth = 1.75 / scale;
-    context.beginPath();
-    context.moveTo(x - tick * 0.45, y + tick * 0.05);
-    context.lineTo(x - tick * 0.1, y + tick * 0.4);
-    context.lineTo(x + tick * 0.5, y - tick * 0.35);
-    context.stroke();
-    context.strokeStyle = palette.requested;
+    shown.push(node);
+  }
+  // The marks over every outline, in CSS px whatever the zoom.
+  context.setLineDash([]);
+  context.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  const half = requestedMarkSize(scale) / 2;
+  for (const node of shown) {
+    const { x, y } = requestedMarkCentre(node, viewport);
+    if (x < -half || y < -half || x > size.width + half || y > size.height + half) continue;
+    const check: RequestedCheck = requested.checked.has(node.id) ? 'checked' : requested.being?.has(node.id) ? 'being' : 'toCheck';
+    drawRequestedMark(context, palette, check, x, y, half);
   }
   context.restore();
+}
+
+/**
+ * One requested node's mark, centred at `x`, `y` in CSS px, `half` across:
+ * a ring on the node's fill to check; the same ring with its left half
+ * filled being checked; a filled disc with a tick in the node's fill
+ * checked.
+ */
+function drawRequestedMark(context: CanvasRenderingContext2D, palette: Palette, check: RequestedCheck, x: number, y: number, half: number) {
+  const ring = half > 5 ? 1.5 : 1.25;
+  const inner = half - ring / 2;
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  if (check === 'checked') {
+    context.fillStyle = palette.requested;
+    context.beginPath();
+    context.arc(x, y, half, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = palette.fill;
+    context.lineWidth = half > 5 ? 1.75 : 1.25;
+    context.beginPath();
+    context.moveTo(x - half * 0.45, y + half * 0.05);
+    context.lineTo(x - half * 0.1, y + half * 0.4);
+    context.lineTo(x + half * 0.5, y - half * 0.35);
+    context.stroke();
+    return;
+  }
+  // A ring on the node's fill, so the outline's dots do not show through.
+  context.fillStyle = palette.fill;
+  context.beginPath();
+  context.arc(x, y, half, 0, Math.PI * 2);
+  context.fill();
+  if (check === 'being') {
+    // Its left half filled: begun, not done.
+    context.fillStyle = palette.requested;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.arc(x, y, inner, Math.PI / 2, (Math.PI * 3) / 2);
+    context.closePath();
+    context.fill();
+  }
+  context.strokeStyle = palette.requested;
+  context.lineWidth = ring;
+  context.beginPath();
+  context.arc(x, y, inner, 0, Math.PI * 2);
+  context.stroke();
 }
 
 /**

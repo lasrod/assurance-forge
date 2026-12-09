@@ -589,7 +589,24 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     texts_in(&overview, &mut case_text);
 
     // Filing is asked for apart, and arrives in the page as it is filed.
+    // The page asked for a review of G3: what the agent does on it is
+    // measured where it is answered, and given with the agents (step 2 of
+    // docs/roadmap/review-progress.md).
+    lock().side.tell(
+        Some(&af_api::contract::ReviewAsk {
+            id: "R1".to_owned(),
+            scope: af_api::contract::ReviewScope::Element,
+            nodes: vec!["G3".to_owned()],
+            at: 0.0,
+        }),
+        None,
+    );
     let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let activity = lock().side.agents(true, true, None).activity;
+    assert_eq!(
+        activity.map(|read| (read.request, read.node)),
+        Some(("R1".to_owned(), Some("G3".to_owned())))
+    );
     let pass = &packet["packet"]["passes"][0];
     let finding = json!({
         "packet": packet["packet_ref"],

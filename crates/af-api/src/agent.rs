@@ -1018,6 +1018,18 @@ impl Core {
             .unwrap_or_default()
     }
 
+    /// The review request the af-mcp session `session` took with
+    /// `review_request` (RP8), if it took one: what its calls are for
+    /// (step 2 of `docs/roadmap/review-progress.md`).
+    pub(crate) fn request_taken(&self, session: &str) -> Option<&str> {
+        self.open
+            .as_ref()?
+            .sessions
+            .taken
+            .get(session)
+            .map(String::as_str)
+    }
+
     /// The review af-mcp saved on a file (`save_review`) ends (MF17): what
     /// it filed is an earlier review's from now on, a prior finding in the
     /// packets of the same session.

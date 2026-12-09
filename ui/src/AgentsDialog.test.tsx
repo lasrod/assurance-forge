@@ -32,7 +32,7 @@ const client = (name: string, library: boolean) => ({ name, title: null, reads: 
 
 function shown(clients: Agents['clients'], language: Language = 'en') {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
-  const agents: Agents = { on: true, listening: true, failed: null, asks: [], clients, always: [] };
+  const agents: Agents = { on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null };
   act(() =>
     root.render(
       <AgentsDialog

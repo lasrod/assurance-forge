@@ -304,7 +304,7 @@ export function DiagramCanvas({
       dragging: drag?.id ?? null,
       proposed: proposed ? { added: [...proposed.added], changed: [...proposed.changed], theirs: [...(proposed.theirs ?? [])] } : null,
       // As drawn: none while a proposal's marks are.
-      requested: requested && !proposed ? { nodes: [...requested.nodes], checked: [...requested.checked] } : null,
+      requested: requested && !proposed ? { nodes: [...requested.nodes], checked: [...requested.checked], being: [...(requested.being ?? [])] } : null,
     });
   }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, problems, proposed, requested]);
 

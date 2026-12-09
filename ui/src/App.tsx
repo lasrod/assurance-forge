@@ -95,7 +95,7 @@ import {
   type PanelId,
   type ProblemFilters,
 } from './layout';
-import { holdsNotices, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, requestWhat, wholeCase } from './reviewRequest';
+import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, requestNodes, requestProgress, requestState, requestWhat, wholeCase } from './reviewRequest';
 import { ReviewStatus, reviewStatusText } from './ReviewStatus';
 import { ReviewRequestStrip } from './ReviewRequestStrip';
 import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shortcuts';
@@ -997,13 +997,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // in the case, and a neutral node, which has no profile and so no packet,
   // cannot be: they are left out, of the count and of the marks.
   const reviewProgress = useMemo(() => (reviewAsk ? requestProgress(reviewAsk, review) : null), [reviewAsk, review]);
-  // When each agent call the page heard was answered: what waiting, in
-  // progress and quiet are read from (RP3). A refused call is not, such as
-  // AF-MCP-024 to an agent stopped on a request the user replaced.
-  const agentCalls = useMemo(
-    () => (agents?.clients ?? []).flatMap((client) => client.requests.filter((request) => request.code === null).map((request) => request.at)),
-    [agents],
-  );
+  // What agents did on the request, as the core measured it from the
+  // calls it answered (step 2): what waiting, in progress and quiet are
+  // read from (RP3), and the node being checked. Not any call: a call for
+  // another request, or for none, is not activity on this one.
+  const reviewActivity = reviewAsk ? activityOf(reviewAsk, agents?.activity) : null;
   // In the browser, whether af-mcp was paired since agents were turned on:
   // dialing again is then a pairing lost, not one still to be made.
   const [agentsPaired, setAgentsPaired] = useState(false);
@@ -1018,7 +1016,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       ? requestState(
           reviewAsk,
           reviewProgress,
-          { on: agentsReach, listening: agents?.listening ?? false, pairing: agents?.pairing ?? null, paired: agentsPaired, calls: agentCalls },
+          { on: agentsReach, listening: agents?.listening ?? false, pairing: agents?.pairing ?? null, paired: agentsPaired, activity: reviewActivity },
           now,
         )
       : null;
@@ -1037,9 +1035,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewStateKey]);
   const requestedMarks = useMemo<RequestedMarks | null>(
-    () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked } : null),
+    () => (reviewProgress ? { nodes: new Set(reviewProgress.nodes), checked: reviewProgress.checked, being: reviewProgress.being } : null),
     [reviewProgress],
   );
+  // "Checking G5" in the strip (step 2): the node an agent last read a
+  // packet of or filed on, while it is not checked yet.
+  const reviewCheckingNode = checkingNode(reviewState, reviewProgress, reviewActivity?.node);
   /**
    * Cancel review (RP4 to RP7): the request ends, and with it its review;
    * the core refuses agents its nodes until the user asks again. What was
@@ -1089,7 +1090,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // What Cancel review asks first, once something was picked up (RP5):
   // what stays, and that the agent is stopped in its own chat.
   const confirmCancel =
-    reviewAsk && reviewProgress && pickedUp(reviewAsk, reviewProgress, agentCalls)
+    reviewAsk && reviewProgress && pickedUp(reviewAsk, reviewProgress, reviewActivity)
       ? reviewProgress.filed
         ? t('reviewCancelConfirm', { id: reviewAsk.id, count: reviewProgress.findings })
         : t('reviewCancelConfirmNothing', { id: reviewAsk.id })
@@ -4014,6 +4015,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                               checked: reviewProgress.checked.size,
                               total: reviewProgress.nodes.length,
                               done: reviewProgress.done,
+                              // By its identifier, as the plan's strip says it: "Checking G5".
+                              checking: reviewCheckingNode === null ? null : (outline.find((row) => row.id === reviewCheckingNode && !row.reference)?.identifier ?? nodeName(reviewCheckingNode)),
                               reach: agentsReach,
                               marked: !proposalOpen,
                               // The review changes nothing while a proposal is open (PP8),

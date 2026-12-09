@@ -18,7 +18,9 @@ use af_agent::{
     Call as Tool, InApplication, OutcomeAnswer, Refusal, Request, Status, codes, modes,
 };
 
-use crate::contract::{AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, Agents};
+use crate::contract::{
+    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, Agents, ReviewActivity,
+};
 use crate::{AgentContext, Core};
 
 /// What the page is to be told, once the call is answered.
@@ -44,6 +46,21 @@ pub struct AgentSide {
     /// The user's active review request and the node selected, as the page
     /// told them (DL16): what `review_request` answers.
     held: InApplication,
+    /// What agents did on that request, once one called for it (step 2 of
+    /// `docs/roadmap/review-progress.md`).
+    activity: Option<Activity>,
+}
+
+/// What agents did on the active review request, as [`ReviewActivity`]
+/// gives it, with the request's time: a request asked again has the same
+/// id only after a report was opened in place of the review.
+struct Activity {
+    request: String,
+    asked: u64,
+    client: String,
+    picked_up: f64,
+    last: f64,
+    node: Option<String>,
 }
 
 impl AgentSide {
@@ -77,12 +94,9 @@ impl AgentSide {
         // What the user is shown of a client's requests (DL10): not its
         // polls of `status` and `outcome`, which would crowd out the rest.
         if !matches!(call.tool.as_str(), "status" | "outcome") {
-            self.grants.record(
-                &client,
-                &call.tool,
-                call.at,
-                answered.as_ref().err().map(|refusal| refusal.code.as_str()),
-            );
+            let refused = answered.as_ref().err().map(|refusal| refusal.code.as_str());
+            self.grants.record(&client, &call.tool, call.at, refused);
+            self.heard(core, &call, refused);
             self.events.push(AgentEvent::Changed);
         }
         match answered {
@@ -224,6 +238,50 @@ impl AgentSide {
         checked
     }
 
+    /// Records `call` as activity on the active review request, if it is
+    /// for it ([`ReviewActivity`]): made since the request was asked, not
+    /// refused as stopped, and from a session that took the request or
+    /// naming one of its nodes. `refused` is its refusal's code.
+    fn heard(&mut self, core: &Core, call: &Call, refused: Option<&str>) {
+        let Some(asked) = self.held.asked.as_ref() else {
+            return;
+        };
+        if refused == Some(codes::REVIEW_STOPPED) || call.at < asked.at as f64 {
+            return;
+        }
+        let node = named_node(call).filter(|node| asked.nodes.contains(node));
+        let took = call
+            .session
+            .as_deref()
+            .filter(|session| !session.is_empty())
+            .and_then(|session| core.request_taken(session))
+            == Some(asked.id.as_str());
+        if !took && node.is_none() {
+            return;
+        }
+        let client = call.client.clone().unwrap_or_default();
+        match self.activity.as_mut() {
+            Some(activity) if activity.request == asked.id && activity.asked == asked.at => {
+                activity.client = client;
+                activity.picked_up = activity.picked_up.min(call.at);
+                activity.last = activity.last.max(call.at);
+                if node.is_some() {
+                    activity.node = node;
+                }
+            }
+            _ => {
+                self.activity = Some(Activity {
+                    request: asked.id.clone(),
+                    asked: asked.at,
+                    client,
+                    picked_up: call.at,
+                    last: call.at,
+                    node,
+                });
+            }
+        }
+    }
+
     /// Tells the page what `client` filed (DL8).
     fn filed(
         &mut self,
@@ -250,17 +308,28 @@ impl AgentSide {
     pub fn case_changed(&mut self) {
         self.grants.case_changed();
         self.held = InApplication::default();
+        self.activity = None;
         self.events.push(AgentEvent::Changed);
     }
 
     /// The user's active review request and the node selected now, as the
     /// page holds them (DL16): what an agent's `review_request` is
-    /// answered from. Each replaces what was told before.
+    /// answered from. Each replaces what was told before; what agents did
+    /// on the request goes once another is told, or none.
     pub fn tell(&mut self, asked: Option<&crate::contract::ReviewAsk>, selected: Option<String>) {
         self.held = InApplication {
             asked: asked.map(af_agent::AskedReview::from),
             selected,
         };
+        let same = |activity: &Activity| {
+            self.held
+                .asked
+                .as_ref()
+                .is_some_and(|asked| asked.id == activity.request && asked.at == activity.asked)
+        };
+        if !self.activity.as_ref().is_some_and(same) {
+            self.activity = None;
+        }
     }
 
     /// The agents as the page shows them (DL5, DL10), with the shell's
@@ -305,6 +374,14 @@ impl AgentSide {
                 })
                 .collect(),
             always: grants.always().map(str::to_owned).collect(),
+            activity: self.activity.as_ref().map(|activity| ReviewActivity {
+                request: activity.request.clone(),
+                client: activity.client.clone(),
+                title: self.titles.get(&activity.client).cloned(),
+                picked_up: activity.picked_up,
+                last: activity.last,
+                node: activity.node.clone(),
+            }),
         }
     }
 
@@ -409,6 +486,20 @@ fn shown(call: &Call) -> String {
 /// `value` as an answer's JSON.
 fn json(value: &impl serde::Serialize) -> Result<serde_json::Value, Refusal> {
     serde_json::to_value(value).map_err(|_| Refusal::new(codes::ARGUMENT, Vec::new()))
+}
+
+/// The node `call` reads a packet of, or files on from a packet: what
+/// [`ReviewActivity`] says the agent is on. Read from its arguments, as
+/// they were sent, whether or not they are answered.
+fn named_node(call: &Call) -> Option<String> {
+    let arguments = call.arguments.as_ref()?;
+    match call.tool.as_str() {
+        "review_packet" => arguments.get("node")?.as_str().map(str::to_owned),
+        "file_finding" | "mark_nothing_found" | "cite_finding" => {
+            packet_node(arguments.get("packet")?.as_str()?)
+        }
+        _ => None,
+    }
 }
 
 /// The node a packet reference names (MF7), for what the page says.

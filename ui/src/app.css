@@ -930,27 +930,56 @@
     gap: var(--datum-space-4);
   }
 
+  /* A node's outline as the canvas draws it, with the mark of its check at its top left corner (draw.ts). */
   .af-review-request-swatch {
     position: relative;
     display: inline-block;
     width: 18px;
     height: 12px;
+    margin-inline-start: 4px;
     border: 2px dotted var(--af-diagram-requested);
     border-radius: 4px;
   }
 
-  .af-review-request-swatch[data-checked] {
-    border-style: solid;
+  /* To check: a ring on the node's fill. */
+  .af-review-request-mark {
+    position: absolute;
+    top: -6px;
+    left: -6px;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    border: 1.5px solid var(--af-diagram-requested);
+    border-radius: 50%;
+    background: var(--af-diagram-fill);
   }
 
-  .af-review-request-swatch[data-checked] > svg {
-    position: absolute;
-    top: -7px;
-    left: -7px;
-    border-radius: 50%;
-    padding: 1px;
+  /* Being checked: the ring with its left half filled. */
+  .af-review-request-mark[data-being] {
+    background: linear-gradient(to right, var(--af-diagram-requested) 50%, var(--af-diagram-fill) 50%);
+  }
+
+  /* Checked: a disc with a tick in the node's fill. */
+  .af-review-request-mark[data-checked] {
     background: var(--af-diagram-requested);
     color: var(--af-diagram-fill);
+  }
+
+  @media (forced-colors: active) {
+    .af-review-request-mark[data-being] {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: linear-gradient(to right, Highlight 50%, Canvas 50%);
+    }
+
+    .af-review-request-mark[data-checked] {
+      forced-color-adjust: none;
+      border-color: Highlight;
+      background: Highlight;
+      color: Canvas;
+    }
   }
 
   /* The element's statement as it is now, under a finding's title. */
