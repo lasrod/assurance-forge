@@ -29,7 +29,7 @@ const drawn = async (page: Page, id: string) =>
 async function perModule(page: Page, language: 'en' | 'ja', navigatorName: string, problemsName: string) {
   await opened(page, `&lang=${language}`);
   // No AF-GSN-009: each module has its own namespace (§1:4.2.2).
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(page.getByRole('listbox', { name: problemsName })).toBeVisible();
   await expect(problems(page, problemsName).filter({ hasText: 'AF-GSN-009' })).toHaveCount(0);
 

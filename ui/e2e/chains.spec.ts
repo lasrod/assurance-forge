@@ -37,7 +37,7 @@ async function opened(page: Page, { report = REPORT, size = { bottom: 26 }, widt
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report) });
   const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
   await expect(row(page, 'P3')).toHaveCount(1);
 }
@@ -59,7 +59,7 @@ test('each says what it is built on, and the first accepts the chain as one chan
   await expect(accept).toHaveAttribute('aria-disabled', 'true');
   await expect(accept).toHaveAccessibleDescription('Accepted with P1, or once P1 is accepted.');
   await accept.click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: 'Accepted with P1, or once P1 is accepted.' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'Accepted with P1, or once P1 is accepted.' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('review-proposal-accept-chain')).toHaveCount(0);
   // The first, previewed as it is chosen, accepts the chain from the bar.

@@ -21,7 +21,7 @@ async function opened(page: Page, query = '&lang=en') {
 
 test('the candidates are information in a Guidelines source, by check and guideline', async ({ page }) => {
   await opened(page);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(toggle(page, 'Guidelines')).toHaveText(/5$/);
   await expect(row(page, 'Goal G2 is supported directly by a sub-claim')).toContainText('check-explicit-strategy · AR.2');
   await expect(row(page, 'Goal G3 has no evidence below it')).toContainText('check-evidence-trace · EV.1');
@@ -38,7 +38,7 @@ test('the candidates are information in a Guidelines source, by check and guidel
 
 test('choosing a candidate selects its node, says what it means, and opens its guideline', async ({ page }) => {
   await opened(page);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await row(page, 'Goal G3 has no evidence below it').click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
   const note = page.getByTestId('problem-precheck');
@@ -72,7 +72,7 @@ test('Element Properties lists the selected node’s candidates, each guideline 
 
 test('in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(row(page, '（EV.1 の候補）', '問題')).toHaveCount(1);
   await expect(row(page, '（AR.2 の候補）', '問題')).toHaveCount(1);
 });

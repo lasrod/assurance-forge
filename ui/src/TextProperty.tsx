@@ -6,7 +6,7 @@
 // (DATUM's draft and commit). What the draft does is decided in textDraft.ts.
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { FieldLabelRow } from './design';
+import { FieldLabel } from './design';
 import { afterAnswer, followAnswer, followValue, standing, toSend, type TextOutcome } from './textDraft';
 
 export interface TextPropertyProps {
@@ -156,15 +156,13 @@ export function TextProperty({ label, value, of, onCommit, hint, multiline = fal
     onKeyDown,
   };
   return (
-    <div className="af-text-property" data-multiline={multiline ? '' : undefined} data-help={help ? '' : undefined}>
+    // Prose has its label above it, as in DATUM's field; a single line, beside it.
+    <div className={multiline ? 'af-text-property datum-field' : 'af-text-property'} data-multiline={multiline ? '' : undefined} data-help={help ? '' : undefined}>
       {help ? (
         // One item of the grid, so the (?) stays beside its word.
-        <FieldLabelRow>
-          <label className="af-text-label" htmlFor={id}>
-            {label}
-          </label>
-          {help}
-        </FieldLabelRow>
+        <FieldLabel htmlFor={id} className="af-field-label-row" toggletip={help}>
+          {label}
+        </FieldLabel>
       ) : (
         <label className="af-text-label" htmlFor={id}>
           {label}

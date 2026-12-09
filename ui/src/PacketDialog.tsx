@@ -8,7 +8,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { PacketPackageShown, PacketResult, ReviewFinding, ReviewMark, ReviewPacket } from './core/Core';
-import { Button, Dialog, HelpTip } from './design';
+import { Button, Dialog, Field, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
 import { agentName } from './agentNames';
 
@@ -422,24 +422,20 @@ export function PacketDialog({
                 </ul>
               </section>
             )}
-            <div className="af-text-property" data-multiline="">
-              <label className="af-text-label" htmlFor={intentId}>
-                {t('packetIntent')}
-              </label>
-              <textarea
-                id={intentId}
-                className="datum-input af-text-input"
-                rows={2}
-                value={intent}
-                placeholder={t('packetIntentHint')}
-                onChange={(event) => {
-                  setIntent(event.target.value);
-                  setCopied(null);
-                }}
-                onBlur={() => setApplied(intent)}
-                data-testid="packet-intent"
-              />
-            </div>
+            <Field
+              multiline
+              id={intentId}
+              label={t('packetIntent')}
+              rows={2}
+              value={intent}
+              placeholder={t('packetIntentHint')}
+              onChange={(event) => {
+                setIntent(event.target.value);
+                setCopied(null);
+              }}
+              onBlur={() => setApplied(intent)}
+              data-testid="packet-intent"
+            />
           </>
         )}
       </div>

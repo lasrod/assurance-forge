@@ -123,7 +123,7 @@ test.describe('the unavailable checkbox (UT4)', () => {
 
   test('stays in the Tab order, is announced as unavailable with its reason, and says why on focus, hover and click', async ({ page }) => {
     const mark = await publicOfBa1(page);
-    const reason = page.getByRole('tooltip').filter({ hasText: REASON });
+    const reason = page.locator('.datum-tooltip').filter({ hasText: REASON });
     await expect(mark).toBeChecked();
     await expect(mark).toBeDisabled();
     await expect(mark).toHaveAttribute('aria-disabled', 'true');
@@ -158,7 +158,7 @@ test.describe('the unavailable checkbox (UT4)', () => {
     await page.getByTestId('element-public').getByRole('button', { name: 'About Public' }).click();
     await expect(page.getByText('Other modules can cite it.')).toBeVisible();
     await mark.click({ force: true });
-    await expect(page.getByRole('tooltip').filter({ hasText: REASON })).toBeVisible();
+    await expect(page.locator('.datum-tooltip').filter({ hasText: REASON })).toBeVisible();
     await expect(page.getByText('Other modules can cite it.')).toBeHidden();
   });
 });

@@ -76,10 +76,10 @@ test('A choice is asked by its alternatives, holds its label’s m, and builds o
   await expect(testing).toHaveAccessibleDescription('1 of 3 chosen: clear one to choose another');
   // A click on it says why, and changes nothing; Escape closes the reason.
   await testing.click({ force: true });
-  await expect(page.getByRole('tooltip', { name: '1 of 3 chosen: clear one to choose another' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: '1 of 3 chosen: clear one to choose another' })).toBeVisible();
   await expect(testing).not.toBeChecked();
   await testing.press('Escape');
-  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  await expect(page.locator('.datum-tooltip')).toHaveCount(0);
   // The preview: G1, the analysis Goal and its evidence; no diamond.
   const picture = page.getByTestId('use-pattern-picture');
   await expect(picture).toHaveAttribute('data-nodes', '3');

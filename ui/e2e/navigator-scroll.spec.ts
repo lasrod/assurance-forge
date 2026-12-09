@@ -137,7 +137,7 @@ test("a module opened from an away goal brings the element it cites into the Nav
 test("a Problems row brings its node into the Navigator's view", async ({ page }) => {
   await opened(page);
   await showModule(page, /^Sensing Argument/, 'pkg_sensing');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   // In view: left where it is.
   const before = await scrollToMiddle(page, 's_G2');
   await problems(page).filter({ hasText: 'Goal [Sensing]G2 is supported directly' }).click();

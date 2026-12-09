@@ -18,7 +18,7 @@ async function opened(page: Page, query = '') {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${SAMPLE}${query}`);
   await expect.poll(() => revision(page)).toBe(1);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(list(page, query.includes('lang=ja') ? '問題' : 'Problems')).toBeVisible();
 }
 

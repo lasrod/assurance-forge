@@ -341,7 +341,7 @@ test('A use an agent proposes is named in Review by its pattern, version and Goa
     await expect.poll(async () => (await hook(page))?.revision).toBe(1);
     await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(report)) });
     const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
-    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+    await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
     const panel = page.getByTestId('review-panel');
     const row = panel.getByRole('option', { name: /^P1 / });
     await expect(row).toContainText(words);

@@ -110,7 +110,7 @@ test('a supported goal is not offered the mark, and the menu is in Japanese too'
 
 test('a marked goal supported in its module is an error under GSN3-MOD-013, with no repair', async ({ page }) => {
   await opened(page, CHECKS);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const supported = problems(page).filter({ hasText: 'AF-GSN-020' });
   await expect(supported).toHaveCount(1);
   await expect(supported).toContainText('Goal G1 is marked to be supported by contract, yet it is supported in its own module');

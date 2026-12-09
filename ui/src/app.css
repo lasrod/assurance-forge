@@ -1594,9 +1594,17 @@
   }
 
   /* The label at the size of the other labels beside it, (?) or none. */
-  .af-text-property > .af-field-label-row {
+  .af-text-property > .af-field-label-row,
+  .af-text-property > .af-field-label-row > .datum-field-label {
     font-size: inherit;
     line-height: inherit;
+  }
+
+  /* The interface's label rows are above their control, or centred on it by
+     the grid at the labels' own size: none is moved down to a field's first
+     line, as DATUM moves a label in a grid that aligns to the start. */
+  .af-field-label-row {
+    padding-block-start: 0;
   }
 
   .af-text-label {
@@ -1624,21 +1632,15 @@
     font-family: var(--datum-font-family-mono);
   }
 
-  /* Prose grows with what it says, where the browser can size a field to its
-     content; elsewhere it is three lines and scrolls. */
+  /* Prose is DATUM's text area, which grows with what it says from its rows
+     to 10 lines, then scrolls (--datum-textarea-rows sets where it starts). */
   textarea.af-text-input {
-    display: block;
-    padding-block: var(--datum-space-4);
-    resize: vertical;
-    field-sizing: content;
-    min-block-size: calc(3 * var(--datum-type-control-line-height) + 2 * var(--datum-space-4) + 2px);
-    max-block-size: 40vh;
     overflow-wrap: anywhere;
   }
 
   /* Prose asked to start at two lines, as a pattern's topics do. */
   textarea.af-text-input[rows="2"] {
-    min-block-size: calc(2 * var(--datum-type-control-line-height) + 2 * var(--datum-space-4) + 2px);
+    --datum-textarea-rows: 2;
   }
 
   /* An open on its way (P7): its bar and Cancel on one row in the status
@@ -1956,25 +1958,6 @@
   .af-problems .datum-list-item-meta {
     white-space: nowrap;
     font-family: var(--datum-font-family-mono);
-  }
-
-  /* The status bar's counts open the Problems panel: text that is a button. */
-  .af-status-button {
-    font: inherit;
-    color: inherit;
-    background: none;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-  }
-
-  .af-status-button:hover {
-    text-decoration: underline;
-  }
-
-  .af-status-button:focus-visible {
-    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
-    outline-offset: 2px;
   }
 
   /* A contract module's form, beside the zoom controls: its diagram or its

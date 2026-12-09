@@ -10,13 +10,17 @@
 import './styles.css';
 
 export {
+  Button,
+  Checkbox,
   ContextMenu,
   DatumRoot,
   Field,
+  FieldLabel,
   ListBox,
   Menu,
   MenuBar,
   MenuBarMenu,
+  MenuItem,
   MenuSection,
   MenuSeparator,
   Notice,
@@ -31,7 +35,8 @@ export {
   Submenu,
   Status,
   StatusBar,
-  StatusBarSpacer,
+  StatusBarButton,
+  StatusBarMessage,
   Table,
   Toolbar,
   ToolbarGroup,
@@ -42,6 +47,7 @@ export {
   useContextMenu,
 } from '@assurance-forge/datum-react';
 export type {
+  ButtonProps,
   ContextMenuSource,
   QuantityDef,
   SelectItem,
@@ -66,20 +72,13 @@ export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 // the names the interface has used since they were stand-ins here.
 export { HelpTip, type HelpTipProps } from './HelpTip';
 export { Consequence, type ConsequenceAction, type ConsequenceConfirm, type ConsequenceProps } from './Consequence';
-// Until DATUM has a multi-line field with a toggletip: its label line, as DATUM's Field draws it.
-export { FieldLabelRow } from './FieldLabelRow';
-// Until DATUM has an action beside a status message, and a reason on an
-// unavailable Button and Checkbox: their stand-ins (UT3, UT4). Button and
-// Checkbox are DATUM's, with the reason added.
-export { StatusAction } from './StatusAction';
-export { Button, Checkbox, type ButtonProps, type CheckboxProps } from './Unavailable';
 // Until DATUM's Dialog has a toggletip by its title (UT2): DATUM's Dialog,
 // with the toggletip drawn there but outside the title, so it is not part of
 // the dialog's name.
 export { Dialog, type DialogProps } from './Dialog';
-// Until DATUM has a menu item that says why it is unavailable when it is
-// chosen (UT5): DATUM's MenuItem, with the reason added.
-export { MenuItem, type MenuItemProps } from './MenuItem';
+// A label row with no <label> in it, such as a count and its (?): DATUM's
+// label row (FieldLabel draws it round a <label>), for a line that names no control.
+export { FieldLabelRow } from './FieldLabelRow';
 export {
   Check,
   CircleHelp,

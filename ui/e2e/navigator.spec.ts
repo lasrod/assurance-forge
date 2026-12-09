@@ -164,7 +164,7 @@ test('a node chosen in the tree stays in view when a dock then opens beside the 
   await expect.poll(async () => (await hook(page)).selected).toBe(edge.id);
   // Element Properties shown again: the canvas narrows, and the node chosen
   // is kept in view, which keeping the view's centre alone would not do.
-  await page.getByRole('button', { name: 'Element Properties', exact: true }).click();
+  await page.getByRole('button', { name: 'Element', exact: true }).click();
   await expect(page.getByTestId('element-properties')).toBeVisible();
   await expect.poll(async () => (await canvas.boundingBox())!.width).toBeLessThan(wide + 1);
   const size = (await canvas.boundingBox())!;

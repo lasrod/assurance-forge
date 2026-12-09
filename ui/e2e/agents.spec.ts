@@ -152,7 +152,7 @@ test('what an agent files is said, and the agent is named in the status bar and 
   await expect(page.getByTestId('status')).toHaveText('Claude Code filed F1 on Goal G3');
   const connected = page.getByTestId('agent-connected');
   await expect(connected).toHaveText('Agent: Claude Code');
-  await connected.getByRole('button').click();
+  await connected.click();
   const listed = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-client');
   await expect(listed).toHaveAttribute('data-client', 'Claude Code');
   await expect(listed).toContainText('may not read the case · may not file');
@@ -294,7 +294,7 @@ test('a finding the user resolved is not asked about again when reopened', async
   await expect(notice).toBeVisible();
   // Resolved in the Review tab, without answering the notice.
   const name = /^Review( \(\d+\))?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('option').first().click();
   await page.getByTestId('review-resolve-start').click();
   await page.getByTestId('review-resolve').click();

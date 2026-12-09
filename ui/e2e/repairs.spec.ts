@@ -17,7 +17,7 @@ async function opened(page: Page, sample: string, query = '') {
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   // The status bar's counts open the panel.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
 }
 
 test('a cycle offers each of its lines, and one removed breaks it', async ({ page }) => {
@@ -75,18 +75,27 @@ test('a problem whose repair cannot be made here says why', async ({ page }) => 
   await page.goto('/');
   await page.getByTestId('open-file').setInputFiles({ name: 'challenged.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xml) });
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await rows(page).filter({ hasText: 'AF-GSN-005' }).click();
   await expect(offered(page)).toHaveCount(0);
   // Repair is there, unavailable: no sentence stands, and it says why when tried (PP4).
   const refused = page.getByTestId('problem-repair-refused');
-  await expect(refused).toHaveText('Repair', { useInnerText: true });
+  // What is seen: its reason is its description, read and not shown.
+  await expect
+    .poll(() =>
+      refused.evaluate((element) => {
+        const seen = element.cloneNode(true) as HTMLElement;
+        seen.querySelectorAll('.datum-visually-hidden').forEach((hidden) => hidden.remove());
+        return seen.textContent?.trim();
+      }),
+    )
+    .toBe('Repair');
   const repair = refused.getByRole('button', { name: 'Repair' });
   await expect(repair).toHaveAttribute('aria-disabled', 'true');
   const why = 'This line is challenged, so it is not removed on its own. Remove or move the challenge first.';
   await expect(repair).toHaveAccessibleDescription(why);
   await repair.click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: why })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: why })).toBeVisible();
   expect((await hook(page)).revision).toBe(1);
 });
 
@@ -114,7 +123,7 @@ test('a shared identifier is renumbered from its problem, and Undo takes it back
   await page.goto('/');
   await page.getByTestId('open-file').setInputFiles({ name: 'shared.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xml) });
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const shared = rows(page).filter({ hasText: 'AF-GSN-009' });
   await shared.click();
   await expect(offered(page).getByRole('button')).toHaveText('Keep G1 on the first, renumber the others: b as G2');
@@ -149,7 +158,7 @@ async function openXml(page: Page, xml: string, query = '') {
   await page.goto(`/${query}`);
   await page.getByTestId('open-file').setInputFiles({ name: 'strategy.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(xml) });
   await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
 }
 
 test('a Strategy at an end is made the reasoning between its Goals, and Undo takes it back', async ({ page }) => {

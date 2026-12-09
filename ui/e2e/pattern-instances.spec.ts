@@ -123,7 +123,7 @@ test('A token left in an instance is a warning with no repair', async ({ page })
   await statement.fill('{command} checks its arguments and acts only on the open case.');
   await statement.press('ControlOrMeta+Enter');
   await expect.poll(async () => (await hook(page)).revision).toBe(3);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const left = problems(page).filter({ hasText: 'AF-GSN-033' });
   await expect(left).toHaveCount(1);
   await expect(left).toContainText('Goal G2 still holds {command}, a parameter of its pattern left unfilled.');

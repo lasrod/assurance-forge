@@ -130,7 +130,7 @@ test('an away goal is added from a module and a row of its table, read-only, ope
   await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
   await expect(count(page)).toHaveText('2 goals');
   // Support or context, one choice, as a module reference's (R5): support first.
-  const join = dialog(page).getByRole('group', { name: 'Joined' });
+  const join = dialog(page).getByRole('radiogroup', { name: 'Joined' });
   await expect(join.getByRole('radio', { name: 'In support' })).toBeChecked();
   await expect(join.getByRole('radio', { name: 'As context' })).toBeEnabled();
   // A row chosen with the pointer.
@@ -307,7 +307,7 @@ test('an away goal may be joined as context, and an away assumption is joined as
   await opened(page, '&theme=dark&lang=en');
   const before = await nodes(page);
   await (await menuOf(page, 'G1')).getByRole('menuitem', { name: 'Add Away Goal…' }).click();
-  await dialog(page).getByRole('group', { name: 'Joined' }).getByRole('radio', { name: 'As context' }).check();
+  await dialog(page).getByRole('radiogroup', { name: 'Joined' }).getByRole('radio', { name: 'As context' }).check();
   await dialog(page).getByTestId('away-confirm').click();
   await expect(status(page)).toHaveText('Away Goal BG1 of module Braking added.');
   const context = await hook(page);

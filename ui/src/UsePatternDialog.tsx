@@ -23,7 +23,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 
 import { PreviewPicture } from './canvas/PreviewPicture';
 import type { FormBall, FormChoice, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
-import { Button, Checkbox, Dialog, Field, FieldLabelRow, HelpTip, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
+import { Button, Checkbox, Dialog, Field, FieldLabel, HelpTip, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
 import {
   answerKey,
@@ -536,14 +536,15 @@ function Ball({
       <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${ball.identifier}`}>
         <legend className="datum-field-label datum-mono">{ball.identifier}</legend>
         <p className="af-use-pattern-node">{ball.statement}</p>
-        <SegmentedControl<HollowAnswer>
+        <SegmentedControl<Exclude<HollowAnswer, ''>>
           legend={t('usePatternMissingHollow', { identifier: ball.identifier })}
           options={[
             { value: 'include', label: t('usePatternInclude') },
             { value: 'leave', label: t('usePatternLeaveOut') },
           ]}
-          // None chosen until the user answers (§2:8.2.6).
-          value={answer}
+          // None chosen until the user answers (§2:8.2.6): a question the pattern's use needs answered.
+          value={answer === '' ? null : answer}
+          required
           onChange={(value) =>
             change((now) => ({
               ...now,
@@ -565,15 +566,16 @@ function Ball({
       <p id={statementId} className="af-use-pattern-node">
         {ball.statement}
       </p>
-      <div className="af-text-property" data-multiline="">
-        <FieldLabelRow>
-          <label className="af-text-label" htmlFor={listId}>
-            {columns.length > 0
-              ? t('usePatternInstances', { identifier: ball.identifier, columns: columns.join(', ') })
-              : t('usePatternInstancesNoColumns', { identifier: ball.identifier })}
-          </label>
-          {columns.length > 1 && <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" />}
-        </FieldLabelRow>
+      <div className="af-text-property datum-field" data-multiline="">
+        <FieldLabel
+          htmlFor={listId}
+          className="af-field-label-row"
+          toggletip={columns.length > 1 ? <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" /> : undefined}
+        >
+          {columns.length > 0
+            ? t('usePatternInstances', { identifier: ball.identifier, columns: columns.join(', ') })
+            : t('usePatternInstancesNoColumns', { identifier: ball.identifier })}
+        </FieldLabel>
         <textarea
           id={listId}
           className="datum-input af-text-input af-use-pattern-list"

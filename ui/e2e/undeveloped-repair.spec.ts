@@ -129,7 +129,7 @@ test('the problem of an assumption joined by a support line offers its repair, w
   await opened(page);
   expect(await line(page, 'cl_sub_1', 'cl_assumption_1')).toBe('supportedBy');
   // The status bar's counts open the panel.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const problems = page.getByRole('listbox', { name: 'Problems' });
   const rows = problems.getByRole('option');
   const before = await rows.count();
@@ -181,7 +181,7 @@ test('the mark and the repair are worded in Japanese', async ({ page }) => {
   expect(await marked(page, 'cl_sub_2')).toBe(false);
   await expect(status(page)).toHaveText('cl_sub_2 の未展開の印を外しました。');
   await expect(mark(page)).toHaveCount(0);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await page.getByRole('option').filter({ hasText: 'AF-GSN-004' }).click();
   await page.getByTestId('problem-repair').getByRole('button').click();
   await expect.poll(async () => (await hook(page)).revision).toBe(3);

@@ -22,7 +22,7 @@ async function expectCanvasFillsCentre(page: Page) {
 // stacked above the Argument Navigator, Element Properties at the end,
 // Problems at the bottom, with the Glossary as a tab beside it.
 for (const dock of [
-  { name: 'Element Properties', hide: 'Hide element properties', reopen: 'Element Properties', grows: 'width' as const, startsClosed: false },
+  { name: 'Element Properties', hide: 'Hide element properties', reopen: 'Element', grows: 'width' as const, startsClosed: false },
   // Problems starts closed while it has no problem list (src/layout.ts).
   { name: 'Problems', hide: 'Hide problems, glossary, evidence, guidelines, review and patterns', reopen: 'Show problems, glossary, evidence, guidelines, review and patterns', grows: 'height' as const, startsClosed: true },
 ]) {
@@ -88,8 +88,9 @@ test('at the medium width the side panels are tabs in one dock, and the canvas f
   // 56rem: DATUM's medium tier merges the side docks, and a stacked dock's views become tabs.
   await page.setViewportSize({ width: 900, height: 800 });
   await opened(page);
-  for (const tab of ['Element Properties', 'Case Explorer', 'Argument Navigator']) {
-    await expect(page.getByRole('tab', { name: tab })).toBeVisible();
+  // A tab's label is a word or two (DATUM decision 0039): Element Properties' is Element.
+  for (const tab of ['Element', 'Case Explorer', 'Argument Navigator']) {
+    await expect(page.getByRole('tab', { name: tab, exact: true })).toBeVisible();
   }
   await page.getByRole('tab', { name: 'Argument Navigator' }).click();
   await expect(page.getByRole('tab', { name: 'Argument Navigator' })).toHaveAttribute('aria-selected', 'true');

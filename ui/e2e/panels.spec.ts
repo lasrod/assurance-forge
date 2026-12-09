@@ -134,7 +134,7 @@ test('opening something in a panel that is off turns it on', async ({ page }) =>
   await expect(tab(page, /^Problems/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Problems/ })).toHaveCount(0);
   // The status bar's counts open the Problems panel: on again, and shown.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(page.getByRole('listbox', { name: 'Problems' })).toBeVisible();
   await expect(tab(page, /^Problems/)).toHaveAttribute('aria-selected', 'true');
   expect(await checked(page)).toContain('Problems');

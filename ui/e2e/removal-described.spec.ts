@@ -99,10 +99,10 @@ test('screenshots of the refusal, the described case and the way that is allowed
   await opened(page);
   await shot('1-argument');
   // The declaration is not drawn (E6): the Problems panel names it.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'AF-VIEW-008' }).first()).toBeVisible();
   await shot('1b-problems-declaration');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const menu = await menuOf(page, 'G6');
   await shot('2-menu-remove');
   await menu.getByRole('menuitem', { name: 'Remove' }).click();

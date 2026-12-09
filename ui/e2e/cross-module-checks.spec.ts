@@ -18,7 +18,7 @@ async function opened(page: Page, query: string) {
   await page.goto(`/?sample=${CHECKS}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
 }
 
 test('a circle of support across modules and a supported goal a contract cites are errors in the Problems panel', async ({ page }) => {

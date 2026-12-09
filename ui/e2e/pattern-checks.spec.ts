@@ -30,7 +30,7 @@ async function opened(page: Page, sample: string, query = '') {
 }
 
 async function problemsPanel(page: Page) {
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
 }
 
 /** A third of the way along the last segment of the line `relationship` draws into `to`, in page coordinates. */

@@ -312,7 +312,7 @@ test('Resize: when a panel closes and reopens, the canvas keeps its view centre'
     })
     .toBeCloseTo(middle.x, 3);
 
-  await page.getByRole('button', { name: 'Element Properties', exact: true }).click();
+  await page.getByRole('button', { name: 'Element', exact: true }).click();
   await expect.poll(async () => (await canvasCentre(page)).x).toBeCloseTo(centreBefore.x, 0);
   const centre = await canvasCentre(page);
   const still = await diagramAt(page, centre.x, centre.y);

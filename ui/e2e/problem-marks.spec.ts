@@ -99,7 +99,7 @@ test('a click on a mark chooses its problem in the Problems panel, which opens, 
 
 test('the marks follow the filters: a kind turned off takes its marks away', async ({ page }) => {
   await opened(page);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const red = async (id: string) => {
     const { r, g } = await colour(page, onFill(await markOf(page, id), 0));
     return r - g;
@@ -169,7 +169,7 @@ test('a mark whose problem is far down a long list brings it into view', async (
   await page.goto('/?sample=safety-case-sanitized-strict.sacm.xmi&lang=en&theme=light');
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   // The last warning in the list that names a node of the diagram.
   const drawn = new Set((await hook(page)).diagram!.diagram.nodes.map((node) => node.id));
   const texts = await list(page).getByRole('option').allTextContents();
@@ -199,7 +199,7 @@ test('a mark whose problem is far down a long list brings it into view', async (
 
 test('a filter that takes away the mark under the pointer takes its tip away too', async ({ page }) => {
   await opened(page);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const at = await markOf(page, 'cl_sub_2');
   await page.mouse.move(at.x, at.y);
   await expect(page.getByTestId('problem-mark-tip')).toBeVisible();

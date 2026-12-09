@@ -15,12 +15,12 @@
     "package": "node scripts/package.mjs"
   },
   "dependencies": {
-    "@assurance-forge/datum-charts": "0.4.0-rc.3",
-    "@assurance-forge/datum-css": "0.4.0-rc.3",
-    "@assurance-forge/datum-fonts": "0.4.0-rc.3",
-    "@assurance-forge/datum-quantity": "0.4.0-rc.3",
-    "@assurance-forge/datum-react": "0.4.0-rc.3",
-    "@assurance-forge/datum-tokens": "0.4.0-rc.3",
+    "@assurance-forge/datum-charts": "0.4.0-rc.5",
+    "@assurance-forge/datum-css": "0.4.0-rc.5",
+    "@assurance-forge/datum-fonts": "0.4.0-rc.5",
+    "@assurance-forge/datum-quantity": "0.4.0-rc.5",
+    "@assurance-forge/datum-react": "0.4.0-rc.5",
+    "@assurance-forge/datum-tokens": "0.4.0-rc.5",
     "@tauri-apps/api": "2.12.4",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

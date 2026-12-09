@@ -53,7 +53,7 @@ test('the desktop sets up each client with af-mcp beside the application, and Co
   await opened(page, '&lang=en&agents=fake');
   const dialog = await agentsDialog(page);
   await expect(dialog.getByRole('heading', { name: 'Set up your agent' })).toBeVisible();
-  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
   await expect(clients.getByRole('radio')).toHaveCount(4);
   for (const name of ['Claude Code', 'Claude Desktop', 'VS Code', 'Other MCP client']) {
     await expect(clients.getByRole('radio', { name, exact: true })).toHaveCount(1);
@@ -157,7 +157,7 @@ test('the browser names the program, af-mcp, and says where it comes from', asyn
   const text = dialog.getByTestId('agents-setup-text');
   await expect(text).toHaveText('claude mcp add -s user assurance-forge -- af-mcp');
   await expect(dialog.getByTestId('agents-setup-missing')).toHaveCount(0);
-  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
   await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
   await expect(text).toHaveText(JSON.stringify({ mcpServers: { 'assurance-forge': { command: 'af-mcp' } } }, null, 2));
   // No package in the browser: neither the bundle nor the plugin.
@@ -180,7 +180,7 @@ const opens = (page: Page) => page.evaluate(() => window.__assuranceForgeAgentsO
 test('the desktop offers the bundle and the plugin its package carries, and the shell opens them', async ({ page }) => {
   await opened(page, '&lang=en&agents=fake');
   const dialog = await agentsDialog(page);
-  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
   // Claude Code: the plugin's folder.
   await dialog.getByRole('button', { name: 'Show the plugin' }).click();
   await expect.poll(() => opens(page)).toEqual(['plugin']);
@@ -209,7 +209,7 @@ test('a file the shell could not open is said', async ({ page }) => {
   });
   await opened(page, '&lang=en&agents=fake');
   const dialog = await agentsDialog(page);
-  await dialog.getByRole('group', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await dialog.getByRole('radiogroup', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
   await dialog.getByRole('button', { name: 'Open the bundle' }).click();
   await expect(page.getByTestId('status')).toHaveText('Could not open the bundle.');
 });
@@ -230,7 +230,7 @@ test('a Windows path PowerShell or cmd would expand gets a command for each, eac
   // One (?) for the client, not one per shell.
   await expect(dialog.getByTestId('agents-setup-tip')).toHaveCount(1);
   // The JSON passes through no shell: one.
-  await dialog.getByRole('group', { name: 'Your agent' }).getByRole('radio', { name: 'VS Code', exact: true }).check();
+  await dialog.getByRole('radiogroup', { name: 'Your agent' }).getByRole('radio', { name: 'VS Code', exact: true }).check();
   await expect(texts).toHaveCount(1);
   await expect(dialog.getByTestId('agents-setup-shell')).toHaveCount(0);
 });
@@ -245,7 +245,7 @@ test('an AppImage gives no path to copy and says why', async ({ page }) => {
     temporary: 'appImage',
   });
   const dialog = await agentsDialog(page);
-  const clients = dialog.getByRole('group', { name: 'Your agent' });
+  const clients = dialog.getByRole('radiogroup', { name: 'Your agent' });
   for (const name of ['Claude Code', 'Claude Desktop', 'VS Code', 'Other MCP client']) {
     await clients.getByRole('radio', { name, exact: true }).check();
     await expect(dialog.getByTestId('agents-setup-text')).toHaveCount(0);
@@ -282,7 +282,7 @@ test('a translocated macOS application says to move it, and still offers the bun
   await page.keyboard.press('Escape');
   // Claude Desktop installs its own copy of the bundle; the plugin's folder would go.
   await expect(dialog.getByTestId('agents-file')).toHaveCount(0);
-  await dialog.getByRole('group', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+  await dialog.getByRole('radiogroup', { name: 'Your agent' }).getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
   await expect(dialog.getByRole('button', { name: 'Open the bundle' })).toBeVisible();
 });
 
@@ -290,7 +290,7 @@ test('the setup is in Japanese, the clients by their own names', async ({ page }
   await opened(page, '&lang=ja&agents=fake');
   const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
   await expect(dialog.getByRole('heading', { name: 'エージェントの設定' })).toBeVisible();
-  const clients = dialog.getByRole('group', { name: 'あなたのエージェント' });
+  const clients = dialog.getByRole('radiogroup', { name: 'あなたのエージェント' });
   await expect(clients.getByRole('radio')).toHaveCount(4);
   await expect(clients.getByRole('radio', { name: 'その他の MCP クライアント', exact: true })).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Claude Code の設定をコピー' }).click();

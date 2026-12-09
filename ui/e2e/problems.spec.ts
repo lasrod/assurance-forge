@@ -22,7 +22,7 @@ test('the status bar counts the problems and opens the panel, which lists them e
   // two pieces of evidence have no location (AF-REG-002).
   await expect(counts(page)).toHaveText('1 error, 1 warning');
   await expect(list(page)).toBeHidden();
-  await counts(page).getByRole('button').click();
+  await counts(page).click();
   await expect(list(page)).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Problems (4)', exact: true })).toHaveAttribute('aria-selected', 'true');
   const rows = list(page).getByRole('option');
@@ -38,7 +38,7 @@ test('the status bar counts the problems and opens the panel, which lists them e
 
 test('choosing a problem selects its element, and the keyboard moves through the list', async ({ page }) => {
   await opened(page);
-  await counts(page).getByRole('button').click();
+  await counts(page).click();
   const rows = list(page).getByRole('option');
   await rows.nth(1).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('cl_sub_2');
@@ -48,7 +48,7 @@ test('choosing a problem selects its element, and the keyboard moves through the
 
 test('the list follows an edit and its undo', async ({ page }) => {
   await opened(page);
-  await counts(page).getByRole('button').click();
+  await counts(page).click();
   // The dock opened takes height from the canvas: the whole diagram shown again.
   await page.getByRole('button', { name: 'Fit to view' }).click();
   // A Strategy added alone supports nothing yet: a third problem.
@@ -75,14 +75,14 @@ test('the list follows an edit and its undo', async ({ page }) => {
 test('a case with no problems says so', async ({ page }) => {
   await opened(page, 'no-problems.sacm.xmi');
   await expect(counts(page)).toHaveText('0 errors, 0 warnings');
-  await counts(page).getByRole('button').click();
+  await counts(page).click();
   await expect(page.getByText('No problems found.')).toBeVisible();
 });
 
 test('the problems are in Japanese', async ({ page }) => {
   await opened(page, SAMPLE, '&lang=ja');
   await expect(counts(page)).toHaveText('エラー 1 件、警告 1 件');
-  await counts(page).getByRole('button').click();
+  await counts(page).click();
   const rows = list(page, '問題').getByRole('option');
   await expect(rows.nth(0)).toContainText('前提 cl_assumption_1 に支持されています');
   await expect(rows.nth(1).getByRole('img', { name: '警告' })).toBeVisible();

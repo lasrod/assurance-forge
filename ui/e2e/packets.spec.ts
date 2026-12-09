@@ -161,7 +161,7 @@ test('what the packet is, behind a (?) by its title; its marks wait, saying why,
   await expect(mark).toHaveAttribute('aria-disabled', 'true');
   await expect(mark).toHaveAccessibleDescription('Not while a proposal is previewed.');
   await mark.click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
   await expect(packetPass(page, 'wording').getByTestId('packet-pass-standing')).toHaveText('Not reviewed');
 });
 

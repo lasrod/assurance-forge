@@ -1,53 +1,9 @@
-/* The stand-ins' looks (Unavailable.tsx, MenuItem.tsx, StatusAction.tsx, Dialog.tsx), on DATUM's
-   tokens and in DATUM's layer: they go with the stand-ins when DATUM has
-   them. HelpTip and Consequence are DATUM's Toggletip and
-   ConsequencePopover, which bring their own. */
+/* The stand-in's look (Dialog.tsx), on DATUM's tokens and in DATUM's
+   layer: it goes with the stand-in when DATUM has it. HelpTip and
+   Consequence are DATUM's Toggletip and ConsequencePopover, and Button,
+   Checkbox, MenuItem and the status bar's buttons are DATUM's, which bring
+   their own. */
 @layer datum.components {
-  /* --- An unavailable control's reason, beside it --- */
-  .af-tip {
-    position: fixed;
-    inset: auto;
-    z-index: 60;
-    margin: 0;
-    overflow-wrap: anywhere;
-    box-shadow:
-      0 4px 16px color-mix(in srgb, var(--datum-shadow-floating) 32%, transparent),
-      0 1px 3px color-mix(in srgb, var(--datum-shadow-floating) 20%, transparent);
-  }
-
-  /* --- An unavailable checkbox: as a disabled one looks, still in the Tab order --- */
-  .datum-checkbox:has(> input[aria-disabled="true"]) {
-    color: var(--datum-text-disabled);
-    cursor: not-allowed;
-  }
-
-  .datum-checkbox > input[aria-disabled="true"],
-  .datum-checkbox:hover > input[aria-disabled="true"]:not(:checked, :indeterminate) {
-    border-color: var(--datum-line-divider);
-    background: var(--datum-surface-panel);
-  }
-
-  .datum-checkbox > input[aria-disabled="true"]::before {
-    background: var(--datum-text-disabled);
-  }
-
-  /* --- An action beside the status line's message --- */
-  .af-status-action {
-    font: inherit;
-    color: var(--datum-text-link);
-    background: none;
-    border: none;
-    padding: 0;
-    margin-inline-start: var(--datum-space-8);
-    cursor: pointer;
-    text-decoration: underline;
-  }
-
-  .af-status-action:focus-visible {
-    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
-    outline-offset: 2px;
-  }
-
   /* --- A toggletip by a dialog's title (Dialog.tsx) ---
      It is the body's first child, not the title's, so it does not join the
      dialog's name; the title and the body flow inline, so it follows the
@@ -72,11 +28,5 @@
   /* A body left with nothing to say takes no room. */
   .datum-dialog-body:empty {
     display: none;
-  }
-
-  @media (forced-colors: active) {
-    .datum-checkbox:has(> input[aria-disabled="true"]) {
-      color: GrayText;
-    }
   }
 }

@@ -35,7 +35,7 @@ async function opened(page: Page) {
   await page.goto(`/?sample=${SAMPLE}&slowChecks=${SLOW}`);
   await expect.poll(() => revision(page), { timeout: 20 * SLOW }).toBe(1);
   await settled(page, 1);
-  await counts(page).getByRole('button').click();
+  await counts(page).click();
   await rows(page).filter({ hasText: 'AF-GSN-010' }).click();
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_sub_2');
 }
@@ -115,7 +115,7 @@ test('a problem list being made again is kept, dimmed and headed Checking…, an
 test('a check that is quick says nothing: no Checking…, no dimming', async ({ page }) => {
   await page.goto(`/?sample=${SAMPLE}`);
   await expect.poll(() => revision(page)).toBe(1);
-  await counts(page).getByRole('button').click();
+  await counts(page).click();
   await rows(page).filter({ hasText: 'AF-GSN-010' }).click();
   // Watched from before the edit until its list comes.
   await page.evaluate(() => {
