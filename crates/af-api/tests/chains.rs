@@ -872,3 +872,139 @@ fn au4_made_again_those_built_on_it_are_made_again_with_it() {
     ));
     assert_eq!(of(&core, after[1]).state, ProposalState::Current);
 }
+
+/// The review of `core` read back from its report and from its recovery
+/// copy, each into a newly opened case.
+fn read_back(core: &Core) -> (Core, Core) {
+    let json = match core.write_review("case.sacm.xmi", AT) {
+        af_api::contract::ReviewWrite::Written { json, .. } => json,
+        other => panic!("{other:?}"),
+    };
+    let mut reopened = opened();
+    assert!(
+        matches!(
+            reopened.open_review(json.as_bytes(), AT),
+            af_api::contract::ReviewOpened::Opened { .. }
+        ),
+        "{json}"
+    );
+    let copy = match core.recovery_copy("case.sacm.xmi", AT) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let mut restored = opened();
+    assert!(!matches!(
+        restored.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    (reopened, restored)
+}
+
+#[test]
+fn au4_removed_those_built_on_it_are_built_on_none_and_the_review_is_saved() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(
+        core.remove_proposal(&p1, AT),
+        EditResult::Reviewed { .. }
+    ));
+    // Built on none, held stale naming the one removed (#988).
+    assert_eq!(
+        held(&core, &p2),
+        ("AF-REVIEW-033".to_owned(), strings(&[&p2, &p1]))
+    );
+    assert_eq!(of(&core, &p2).after, None);
+    // Save Review reads back, and so does the recovery copy.
+    let (reopened, restored) = read_back(&core);
+    for again in [&reopened, &restored] {
+        let read = of(again, &p2);
+        assert_eq!((read.state, read.after), (ProposalState::Stale, None));
+    }
+    assert_eq!(
+        held(&restored, &p2),
+        ("AF-REVIEW-033".to_owned(), strings(&[&p2, &p1]))
+    );
+    // Made again on the case, it names a Goal the case has not: refused,
+    // and left as it is.
+    assert!(matches!(
+        core.remake_proposal(&p2, AT),
+        ReviewResult::Refused { .. }
+    ));
+    assert_eq!(of(&core, &p2).state, ProposalState::Stale);
+}
+
+#[test]
+fn au4_removed_a_chain_on_it_keeps_what_each_is_built_on_but_the_first() {
+    let mut core = opened();
+    let (p1, _) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let more = |element: &str| {
+        serde_json::json!([{ "command": "setText", "element": element, "field": "Statement",
+            "text": "More.", "language": "en" }])
+    };
+    let (p2, _) = propose(&mut core, &more("G1"), Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    let (p3, _) = propose(&mut core, &more("G2"), Some(&p2)).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(
+        core.remove_proposal(&p1, AT),
+        EditResult::Reviewed { .. }
+    ));
+    let expect = |core: &Core| {
+        assert_eq!(of(core, &p2).after, None);
+        assert_eq!(of(core, &p3).after.as_deref(), Some(p2.as_str()));
+        assert_eq!(of(core, &p2).state, ProposalState::Stale);
+        assert_eq!(of(core, &p3).state, ProposalState::Stale);
+    };
+    expect(&core);
+    assert_eq!(
+        held(&core, &p3),
+        ("AF-REVIEW-033".to_owned(), strings(&[&p3, &p2]))
+    );
+    let (reopened, restored) = read_back(&core);
+    expect(&reopened);
+    expect(&restored);
+    // Made again, P2 runs on the case, and P3 with it on what P2 leaves.
+    assert!(matches!(
+        core.remake_proposal(&p2, AT),
+        ReviewResult::Done { .. }
+    ));
+    assert_eq!(of(&core, &p2).state, ProposalState::Current);
+    let p3_now = of(&core, &p3);
+    assert_eq!(
+        (p3_now.state, p3_now.after),
+        (ProposalState::Current, Some(p2.clone()))
+    );
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    assert!(review.proposals.iter().all(|proposal| proposal.id != p1));
+}
+
+#[test]
+fn au4_rejected_those_built_on_it_still_name_it_and_the_review_is_saved() {
+    let mut core = opened();
+    let (p1, goal) = goal_under(&mut core, "G3", "Braking is commanded only by the driver.");
+    let solution = serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]);
+    let (p2, _) = propose(&mut core, &solution, Some(&p1)).unwrap_or_else(|r| panic!("{r:?}"));
+    assert!(matches!(
+        core.reject_proposal(&p1, None, None, AT),
+        ReviewResult::Done { .. }
+    ));
+    // Rejected, P1 is kept, so P2 still names it, and both read back.
+    let (reopened, restored) = read_back(&core);
+    for again in [&core, &reopened, &restored] {
+        let read = of(again, &p2);
+        assert_eq!(
+            (read.state, read.after),
+            (ProposalState::Stale, Some(p1.clone()))
+        );
+    }
+    // Then removed: P2 is built on none (#988), and both read back.
+    assert!(matches!(
+        core.remove_proposal(&p1, AT),
+        EditResult::Reviewed { .. }
+    ));
+    let (reopened, restored) = read_back(&core);
+    for again in [&core, &reopened, &restored] {
+        let read = of(again, &p2);
+        assert_eq!((read.state, read.after), (ProposalState::Stale, None));
+    }
+}

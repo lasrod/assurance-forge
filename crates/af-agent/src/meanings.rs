@@ -237,7 +237,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-033",
-        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal.",
+        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal. Once that one is removed, the proposal is built on none, and the user may make it again on the case as it is.",
     ),
     (
         "AF-REVIEW-034",

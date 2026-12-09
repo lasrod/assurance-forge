@@ -1409,15 +1409,29 @@ impl Review {
         }
         self.revision += 1;
         let removed = self.proposals.remove(index);
-        self.left_without(id);
+        self.removed_under(id);
         Ok(removed)
     }
 
-    /// The undecided proposals built on `id`, now rejected or removed, and
-    /// those built on them: stale, each naming the one it is built on
-    /// (AU4).
+    /// The undecided proposals built on `id`, now rejected, and those built
+    /// on them: stale, each naming the one it is built on (AU4).
     fn left_without(&mut self, id: &str) {
         self.held_built_on(id, PROPOSAL_AFTER_GONE, false);
+    }
+
+    /// The proposals built on `id`, now removed (#988): those built directly
+    /// on it are built on none, as no proposal of the review names one gone
+    /// (a report or copy that did would not be read back), and held stale
+    /// naming it, made against no case so that Make again runs each on the
+    /// case (PP7); those built on them keep what they are built on, held
+    /// stale naming it, as [`Review::dropped_under`] leaves them.
+    fn removed_under(&mut self, id: &str) {
+        self.held_built_on(id, PROPOSAL_AFTER_GONE, true);
+        for proposal in &mut self.proposals {
+            if proposal.after.as_deref() == Some(id) {
+                proposal.after = None;
+            }
+        }
     }
 
     /// The undecided proposals built on `id`, and on them, held stale with
