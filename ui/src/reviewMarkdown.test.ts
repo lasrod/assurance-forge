@@ -106,7 +106,7 @@ describe('reviewMarkdown', () => {
             reviewer: null,
             client: 'claude',
             status: { status: 'withdrawn', at: 4 },
-            amended: [{ at: 2, client: 'claude', guidelines: ['CL.1'], problem: 'Was *vague*.', repair: null }],
+            amended: [{ at: 2, client: 'claude', guidelines: ['CL.2'], problem: 'Was *vague*.', repair: 'Said *this*.' }],
           }),
         ],
       },
@@ -120,7 +120,7 @@ describe('reviewMarkdown', () => {
     });
     expect(text).toContain('mdWithdrawn');
     expect(text).not.toContain('mdResolved');
-    expect(text).toContain('  - mdEarlier(client=claude,time=t2): Was \\*vague\\*.');
+    expect(text).toContain(['  - mdEarlier(client=claude,time=t2): Was \\*vague\\*.', '    - mdRepair: Said \\*this\\*.', '    - CL.2'].join('\n'));
   });
 
   it('names an agent with no name as one, never as a person (#965)', () => {

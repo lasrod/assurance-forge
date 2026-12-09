@@ -89,6 +89,8 @@ for (const [language, amendedTag, earlier, withdrawnTag, withdrawnBy, showDone] 
     await expect(options.last()).toHaveAccessibleName(new RegExp(`^${second} ·`));
     await gone.click();
     await expect(page.getByTestId('review-finding-withdrawn')).toContainText(withdrawnBy);
+    // Its withdrawal stays: the person does not reopen it.
+    await expect(page.getByTestId('review-reopen')).toHaveCount(0);
     await expect(page.getByTestId('review-finding-problem')).toHaveText('Filed by mistake.');
     if (info.project.name === 'chromium') {
       await page.screenshot({ path: `${SHOTS}/withdrawn-${language}.png` });

@@ -837,6 +837,11 @@ impl Review {
     pub fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
+        // Withdrawn by its reviewer (#997), it stays so: the person files
+        // their own finding if they disagree.
+        if matches!(self.findings[index].status, Status::Withdrawn { .. }) {
+            return Err(Refusal::new(amend::FINDING_WITHDRAWN, vec![id.to_owned()]));
+        }
         if self.findings[index].status != Status::Open {
             self.findings[index].status = Status::Open;
             self.revision += 1;
@@ -913,6 +918,9 @@ impl Review {
                 CITED_ANOTHER_PASS,
                 vec![id.to_owned(), finding.pass.clone().unwrap_or_default()],
             ));
+        }
+        if matches!(finding.status, Status::Withdrawn { .. }) {
+            return Err(Refusal::new(amend::FINDING_WITHDRAWN, vec![id.to_owned()]));
         }
         if finding.status != Status::Open {
             return Err(Refusal::new(CITED_RESOLVED, vec![id.to_owned()]));

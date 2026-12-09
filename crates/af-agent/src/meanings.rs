@@ -310,7 +310,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-056",
-        "The finding (the argument) is withdrawn already: it is not amended or withdrawn again. File a new finding if a problem remains.",
+        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited or reopened. File a new finding if a problem remains.",
     ),
     (
         "AF-REVIEW-057",

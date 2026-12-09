@@ -301,3 +301,90 @@ fn the_recovery_copy_keeps_a_finding_amended_and_one_withdrawn() {
         FindingStatus::Withdrawn { .. }
     ));
 }
+
+/// The page is told of an amendment or a withdrawal as of a filing, by the
+/// code both shells answer with; an amendment that changes nothing is not
+/// one, and is not told (#997).
+#[test]
+fn the_page_is_told_of_what_changed_and_not_of_an_amendment_of_nothing() {
+    use af_api::agents::{AgentEvent, AgentSide, Call, Reply};
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    let call = |core: &mut Core, side: &mut AgentSide, tool: &str, arguments: serde_json::Value| {
+        let make = || Call {
+            tool: tool.to_owned(),
+            arguments: Some(arguments.clone()),
+            client: Some("Claude Code".to_owned()),
+            title: None,
+            session: Some("s1".to_owned()),
+            at: AT,
+        };
+        match side.reply(core, Some("prechecks.sacm.xmi"), "app-1", make()) {
+            Reply::Refused {
+                code,
+                arguments: asked,
+            } if code == "AF-MCP-004" || code == "AF-MCP-009" => {
+                side.answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
+                    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+                side.reply(core, Some("prechecks.sacm.xmi"), "app-1", make())
+            }
+            reply => reply,
+        }
+    };
+    let packet = match call(
+        &mut core,
+        &mut side,
+        "review_packet",
+        serde_json::json!({ "node": "G3" }),
+    ) {
+        Reply::Answer { answer } => answer,
+        refused => panic!("{refused:?}"),
+    };
+    let pass = &packet["packet"]["passes"][0];
+    let filed = call(
+        &mut core,
+        &mut side,
+        "file_finding",
+        serde_json::json!({ "packet": packet["packet_ref"], "pass": pass["id"],
+                            "guidelines": [pass["guideline_ids"][0]], "problem": "Vague." }),
+    );
+    assert!(matches!(filed, Reply::Answer { .. }), "{filed:?}");
+    let told = |side: &mut AgentSide| -> Vec<(String, Option<String>)> {
+        side.take_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                AgentEvent::Filed(filed) => Some((filed.kind, filed.id)),
+                AgentEvent::Changed => None,
+            })
+            .collect()
+    };
+    told(&mut side);
+    let same = call(
+        &mut core,
+        &mut side,
+        "amend_finding",
+        serde_json::json!({ "finding": "F1", "problem": "Vague." }),
+    );
+    assert!(matches!(same, Reply::Answer { .. }), "{same:?}");
+    assert!(told(&mut side).is_empty());
+    call(
+        &mut core,
+        &mut side,
+        "amend_finding",
+        serde_json::json!({ "finding": "F1", "problem": "Vaguer." }),
+    );
+    assert_eq!(
+        told(&mut side),
+        [("amended".to_owned(), Some("F1".to_owned()))]
+    );
+    call(
+        &mut core,
+        &mut side,
+        "withdraw_finding",
+        serde_json::json!({ "finding": "F1" }),
+    );
+    assert_eq!(
+        told(&mut side),
+        [("withdrawn".to_owned(), Some("F1".to_owned()))]
+    );
+}

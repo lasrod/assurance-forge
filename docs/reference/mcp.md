@@ -1901,7 +1901,7 @@ The 317 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-050 | The finding (the argument) is resolved the other way: a challenge, which says its kind of doubt, ends fixed, refuted or recorded in the case, and a finding with none is resolved as before, nor made one or the other once resolved. Only the user resolves findings, in Assurance Forge. |
 | AF-REVIEW-051 | The challenge (the first argument) is recorded in the case already, as the counter goal whose id is the second argument, which is still there. |
 | AF-REVIEW-055 | The finding (the argument) is resolved: the user acted on it, and it is theirs now. It is not amended or withdrawn; file a new finding if a problem remains. |
-| AF-REVIEW-056 | The finding (the argument) is withdrawn already: it is not amended or withdrawn again. File a new finding if a problem remains. |
+| AF-REVIEW-056 | The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited or reopened. File a new finding if a problem remains. |
 | AF-REVIEW-057 | The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn. |
 | AF-REVIEW-058 | Not a refusal: the finding was filed or amended as asked, and its text names a node identifier (the argument) that no node of the case has, though identifiers of its kind are there. Check it against the node's identifier (element gives it); if it is a slip, amend\_finding the finding. |
 | AF-REVIEW-035 | The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge. |

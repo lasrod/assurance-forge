@@ -529,7 +529,7 @@ export function ReviewPanel({
               </Button>
             )}
           </>
-        ) : (
+        ) : chosenFinding.status.status === 'withdrawn' ? null : (
           <Button data-testid="review-reopen" unavailable={held} reason={pausedReason} onClick={() => !paused && run(() => actions.reopen(chosenFinding.id))}>
             {t('reviewReopen')}
           </Button>

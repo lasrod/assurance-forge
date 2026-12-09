@@ -204,6 +204,7 @@ impl AgentSide {
                     Request::Review(_) => Some(None),
                     _ => None,
                 };
+                let before = core.review_revision();
                 let mut answered = answer_core(core, case, instance, request, call)?;
                 if let af_agent::Answer::Patterns(listed) = &mut answered {
                     if !library {
@@ -214,7 +215,11 @@ impl AgentSide {
                 if let Some(since) = since {
                     self.questions(&client, &session, since.as_deref(), &mut answer)?;
                 }
-                if let Some((kind, node)) = filing {
+                // An amendment that changed nothing is not one (#997).
+                let unchanged = core.review_revision() == before;
+                if let Some((kind, node)) =
+                    filing.filter(|(kind, _)| !(*kind == "amended" && unchanged))
+                {
                     self.filed(&shown(call), kind, &answer, node);
                 }
                 Ok(answer)

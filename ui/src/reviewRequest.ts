@@ -174,6 +174,8 @@ export function nodeChecks(
   };
   for (const mark of review?.marks ?? []) filed(mark.node.id, mark.state, mark.pass, mark.at)?.marks.push(mark);
   for (const finding of review?.findings ?? []) {
+    // Withdrawn by its reviewer, it was filed by mistake (#997).
+    if (finding.status.status === 'withdrawn') continue;
     // Filed since, or cited since as still applying (MF18).
     const asFiled = filed(finding.node.id, finding.state, finding.pass, finding.filedAt);
     const asCited = asFiled || !finding.stillApplies ? null : filed(finding.node.id, finding.state, finding.pass, finding.stillApplies.at);
@@ -205,6 +207,7 @@ export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Pr
   };
   for (const mark of review?.marks ?? []) filed(mark.node.id, mark.at);
   for (const finding of review?.findings ?? []) {
+    if (finding.status.status === 'withdrawn') continue;
     if (finding.filedAt >= ask.at && passes.has(finding.node.id)) findings += 1;
     filed(finding.node.id, finding.filedAt);
     if (finding.stillApplies) filed(finding.node.id, finding.stillApplies.at);

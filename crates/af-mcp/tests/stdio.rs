@@ -1015,7 +1015,11 @@ fn a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so(
     let (refused, said) = client.tool("withdraw_finding", json!({ "finding": "F2" }));
     assert!(refused, "{said}");
     assert_eq!(said["code"], "AF-REVIEW-056", "{said}");
-    assert!(said.to_string().contains("withdrawn already"), "{said}");
+    assert!(
+        said.to_string()
+            .contains("withdrawn by the reviewer that filed it"),
+        "{said}"
+    );
     let review = client.answered("review", json!({}));
     let statuses: Vec<&str> = review["findings"]
         .as_array()

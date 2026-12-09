@@ -64,7 +64,15 @@ describe('what a request covers, and how far it has come (DL16)', () => {
   const element = (id: string) => ({ id, identifier: id, kind: 'goal' as const });
   const mark = (node: string, at: number, pass: string | null = null) => ({ node: element(node), at, pass, state: { state: 'current' }, profile: null }) as Review['marks'][number];
   const finding = (node: string, filedAt: number, pass: string | null = null, cited: number | null = null) =>
-    ({ node: element(node), filedAt, pass, state: { state: 'current' }, profile: null, stillApplies: cited === null ? null : { at: cited, by: null, client: null } }) as Review['findings'][number];
+    ({
+      node: element(node),
+      filedAt,
+      pass,
+      status: { status: 'open' },
+      state: { state: 'current' },
+      profile: null,
+      stillApplies: cited === null ? null : { at: cited, by: null, client: null },
+    }) as Review['findings'][number];
   // G2 a claim of four passes; Sn1 and C1 of profiles with none; N1 a neutral node, with no profile.
   const CLAIM = ['p1', 'p2', 'p3', 'p4'];
   const requestNodes: Review['requestNodes'] = [
@@ -114,6 +122,15 @@ describe('what a request covers, and how far it has come (DL16)', () => {
     expect(all.lastFiled).toBe(1400);
   });
 
+  it('counts no finding its reviewer withdrew: it checks no pass and is not filed (#997)', () => {
+    const ask = { nodes: ['Sn1'], at: 1000 };
+    const withdrawn = { ...finding('Sn1', 1500), status: { status: 'withdrawn', at: 1600 } } as Review['findings'][number];
+    const progress = requestProgress(ask, { requestNodes, marks: [], findings: [withdrawn] });
+    expect([...progress.checked]).toEqual([]);
+    expect(progress.findings).toBe(0);
+    expect(progress.done).toBe(false);
+  });
+
   it('leaves out a node no packet is of, and counts none until the core has said the passes', () => {
     const progress = requestProgress({ nodes: ['Sn1', 'N1', 'Gone'], at: 0 }, { requestNodes, marks: [mark('Sn1', 1)], findings: [finding('N1', 2)] });
     expect(progress.nodes).toEqual(['Sn1']);
@@ -137,7 +154,7 @@ describe('the state of a review request, derived from the review and what agents
     requestProgress(ask, {
       requestNodes,
       marks: [],
-      findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, state: { state: 'current' }, profile: null, stillApplies: null }) as unknown as Review['findings'][number]),
+      findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, status: { status: 'open' }, state: { state: 'current' }, profile: null, stillApplies: null }) as unknown as Review['findings'][number]),
     });
   const link = (more: Partial<AgentsLinkState> = {}): AgentsLinkState => ({ on: true, listening: true, pairing: null, paired: false, activity: null, ...more });
   const did = (pickedUp: number, last = pickedUp) => ({ pickedUp, last });

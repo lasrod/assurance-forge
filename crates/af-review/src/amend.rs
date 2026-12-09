@@ -108,7 +108,10 @@ impl Review {
         let index = self.index(id)?;
         let finding = &self.findings[index];
         let (guidelines, pass, version) = match &amend.guidelines {
-            Some(asked) if *asked != finding.guidelines => {
+            Some(asked)
+                if asked.iter().collect::<BTreeSet<_>>()
+                    != finding.guidelines.iter().collect::<BTreeSet<_>>() =>
+            {
                 let at_node = case
                     .node(&finding.node)
                     .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![finding.node.clone()]))?;
@@ -200,9 +203,13 @@ pub fn unknown_identifiers(view: &View, texts: &[&str]) -> Vec<String> {
     let split = |word: &str| -> Option<(String, String)> {
         let digits = word.trim_start_matches(|each: char| each.is_ascii_alphabetic());
         let letters = &word[..word.len() - digits.len()];
+        // Digits, perhaps in parts: G1, or G1.2 as hierarchical numbering
+        // writes it.
         (!letters.is_empty()
             && !digits.is_empty()
-            && digits.chars().all(|each| each.is_ascii_digit()))
+            && digits
+                .split('.')
+                .all(|part| !part.is_empty() && part.chars().all(|each| each.is_ascii_digit())))
         .then(|| (letters.to_owned(), digits.to_owned()))
     };
     // An identifier of a module's node is written `[Module]G1`.
@@ -223,7 +230,10 @@ pub fn unknown_identifiers(view: &View, texts: &[&str]) -> Vec<String> {
         .collect();
     let mut unknown: Vec<String> = Vec::new();
     for text in texts {
-        for word in text.split(|each: char| !each.is_ascii_alphanumeric()) {
+        // A dot within a word is part of it; one that ends it ends a
+        // sentence.
+        for word in text.split(|each: char| !each.is_ascii_alphanumeric() && each != '.') {
+            let word = word.trim_matches('.');
             if let Some((letters, _)) = split(word)
                 && kinds.contains(&letters)
                 && !identifiers.contains(word)

@@ -213,6 +213,24 @@ fn a_withdrawn_finding_is_kept_withdrawn_and_is_not_open() {
         code(review.amend_by(case(&document, &shown), "F1", problem("x"), None, 3.0)),
         (FINDING_WITHDRAWN, vec!["F1".to_owned()])
     );
+    // The person does not reopen it, and a later review does not cite it:
+    // each is told it is withdrawn, not that the person acted on it.
+    assert_eq!(
+        code(review.reopen("F1")),
+        (FINDING_WITHDRAWN, vec!["F1".to_owned()])
+    );
+    assert_eq!(
+        code(review.still_applies_by(
+            "F1",
+            &finding.node,
+            finding.pass.as_deref(),
+            None,
+            Some("Claude Code"),
+            3.0
+        )),
+        (FINDING_WITHDRAWN, vec!["F1".to_owned()])
+    );
+    assert_eq!(review.findings()[0].status, Status::Withdrawn { at: 2.0 });
 }
 
 #[test]
@@ -306,4 +324,10 @@ fn an_identifier_no_node_has_is_named_and_others_are_not() {
         vec!["Sn15".to_owned(), "G7".to_owned()]
     );
     assert!(unknown_identifiers(&shown, &["Sn1 supports G2 under S1."]).is_empty());
+    // A dot within a word is hierarchical numbering; one after it ends a
+    // sentence.
+    assert_eq!(
+        unknown_identifiers(&shown, &["G1.2 differs from G1. So does Sn15."]),
+        vec!["G1.2".to_owned(), "Sn15".to_owned()]
+    );
 }
