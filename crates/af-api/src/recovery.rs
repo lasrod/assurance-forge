@@ -24,8 +24,11 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// `choices` (T9), version 11 why a proposal is proposed, with its `why`
 /// (AU8), version 12 the linked files read beside the case, and those a
 /// proposal was made with, with the digests of their bytes (`linked`;
-/// module files plan SF6); a copy is written as the earliest version that holds it, so a build before
-/// what it holds reads it, and one that would lose it sets it aside.
+/// module files plan SF6), version 13 a review with challenges (a
+/// request's `kind`, a finding's `doubt`, a challenge's `outcome`, the nodes
+/// `challenged` with nothing found; the challenge round, CR3 to CR7); a copy
+/// is written as the earliest version that holds it, so a build before what
+/// it holds reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
 const VERSION_REVIEW: u32 = 2;
 const VERSION_PROPOSALS: u32 = 3;
@@ -38,6 +41,7 @@ const VERSION_PATTERN: u32 = 9;
 const VERSION_CHOICES: u32 = 10;
 const VERSION_WHY: u32 = 11;
 const VERSION_LINKED: u32 = 12;
+const VERSION_CHALLENGES: u32 = 13;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -53,7 +57,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2 to 12 copy.
+    /// The review, in a version 2 to 13 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
     /// The linked files read beside the case when the copy was made, with
@@ -74,6 +78,7 @@ impl Envelope {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                Some(review) if review.holds_challenges() => VERSION_CHALLENGES,
                 _ if !linked.is_empty() => VERSION_LINKED,
                 Some(review) if linked_with(review) => VERSION_LINKED,
                 Some(review) if why(review) => VERSION_WHY,
@@ -145,6 +150,10 @@ impl Envelope {
         let linked =
             !envelope.linked.is_empty() || envelope.review.as_ref().is_some_and(linked_with);
         let known = match (envelope.version, &envelope.review) {
+            // Version 13 holds challenges, and whatever an earlier one
+            // holds; none before it holds one.
+            (VERSION_CHALLENGES, Some(review)) => review.holds_challenges(),
+            (_, Some(review)) if review.holds_challenges() => false,
             // Version 12 holds linked files, and whatever an earlier one
             // holds; none before it holds one.
             (VERSION_LINKED, _) => linked,

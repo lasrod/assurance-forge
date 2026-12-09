@@ -3829,10 +3829,11 @@ impl Core {
                     .review
                     .as_ref()
                     .map_or(0, |review| count(review.proposals().len())),
-                marks: envelope
-                    .review
-                    .as_ref()
-                    .map_or(0, |review| count(review.marks().len())),
+                // The nodes challenged with nothing found are marks too
+                // (CR6).
+                marks: envelope.review.as_ref().map_or(0, |review| {
+                    count(review.marks().len() + review.challenge_marks().len())
+                }),
                 requests: envelope
                     .review
                     .as_ref()
@@ -4309,6 +4310,8 @@ impl Core {
                     nodes: request.nodes.clone(),
                     by: request.by.clone(),
                     at: request.at,
+                    kind: (request.kind == af_review::RequestKind::Challenge)
+                        .then_some(contract::RequestKind::Challenge),
                     status: match request.status {
                         af_review::RequestStatus::Active => contract::ReviewRequestStatus::Active,
                         af_review::RequestStatus::Withdrawn { at } => {
@@ -4342,6 +4345,8 @@ impl Core {
                                     .or_insert_with(|| af_sccg::profile_of(catalogue, role))
                             });
                             contract::ReviewRequestNode {
+                                challenged: (request.kind == af_review::RequestKind::Challenge)
+                                    .then(|| open.review.challenge_checked(request, id)),
                                 id: id.clone(),
                                 profile: profile.map(|profile| profile.id.clone()),
                                 passes: profile
@@ -4359,6 +4364,19 @@ impl Core {
                 })
                 .unwrap_or_default(),
             next_request: open.review.next_request(),
+            challenged: (!open.review.challenge_marks().is_empty()).then(|| {
+                open.review
+                    .challenge_marks()
+                    .iter()
+                    .map(|mark| {
+                        convert::mark(
+                            mark,
+                            open.review.challenge_mark_state(case, mark),
+                            &open.view,
+                        )
+                    })
+                    .collect()
+            }),
             findings: open
                 .review
                 .findings()
@@ -4386,10 +4404,50 @@ impl Core {
         reviewer: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
+        self.file_with(node, guidelines, problem, repair, None, reviewer, at)
+    }
+
+    /// Files a challenge on the node `node`: a finding that says its kind
+    /// of doubt (CR4 of the challenge round), checked as [`Core::file_finding`]
+    /// checks one.
+    #[allow(clippy::too_many_arguments)]
+    pub fn file_challenge(
+        &mut self,
+        node: &str,
+        guidelines: &[String],
+        problem: &str,
+        repair: Option<&str>,
+        doubt: contract::Doubt,
+        reviewer: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.file_with(
+            node,
+            guidelines,
+            problem,
+            repair,
+            Some(doubt.into()),
+            reviewer,
+            at,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn file_with(
+        &mut self,
+        node: &str,
+        guidelines: &[String],
+        problem: &str,
+        repair: Option<&str>,
+        doubt: Option<af_review::Doubt>,
+        reviewer: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
         let content = af_review::Content {
             guidelines: guidelines.to_vec(),
             problem: problem.to_owned(),
             repair: repair.map(str::to_owned),
+            doubt,
         };
         self.reviewed(|review, case| {
             review
@@ -4398,7 +4456,8 @@ impl Core {
         })
     }
 
-    /// Changes what the finding `id` says (FI3).
+    /// Changes what the finding `id` says (FI3). A challenge keeps its
+    /// kind of doubt.
     pub fn edit_finding(
         &mut self,
         id: &str,
@@ -4407,10 +4466,16 @@ impl Core {
         repair: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
+        let doubt = self
+            .open
+            .as_ref()
+            .and_then(|open| open.review.finding(id))
+            .and_then(|finding| finding.doubt);
         let content = af_review::Content {
             guidelines: guidelines.to_vec(),
             problem: problem.to_owned(),
             repair: repair.map(str::to_owned),
+            doubt,
         };
         self.reviewed(|review, case| {
             review
@@ -4432,6 +4497,103 @@ impl Core {
                 .resolve(id, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
         })
+    }
+
+    /// Resolves the challenge `id` as fixed or refuted (CR7 of the
+    /// challenge round), by `by`, with a note: a refutation's is required
+    /// (`AF-REVIEW-046`). A finding with no kind of doubt is refused
+    /// (`AF-REVIEW-050`): it is resolved with [`Core::resolve_finding`].
+    pub fn resolve_challenge(
+        &mut self,
+        id: &str,
+        ending: contract::ChallengeEnding,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        let ending = match ending {
+            contract::ChallengeEnding::Fixed => af_review::challenge::Ending::Fixed,
+            contract::ChallengeEnding::Refuted => af_review::challenge::Ending::Refuted,
+        };
+        self.reviewed(|review, _| {
+            review
+                .resolve_challenge(id, ending, by, note, at)
+                .map(|finding| Some(finding.id.clone()))
+        })
+    }
+
+    /// Records the challenge `id` in the case (CR7 of the challenge round),
+    /// by `by`, with an optional note, as the case of `revision` showed it:
+    /// a counter goal on the finding's node (W31), or on the inference into
+    /// a Strategy (W29), with W31's command, its statement the finding's
+    /// problem for the user to edit, as one change Undo takes back; the
+    /// finding is resolved as recorded, naming it. Undone, the finding is
+    /// open again until it is redone (FI6): that is worked out from the
+    /// case, not kept.
+    pub fn record_challenge(
+        &mut self,
+        id: &str,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+        revision: u32,
+    ) -> contract::RecordResult {
+        let refused = |code: &str, arguments: Vec<String>| contract::RecordResult::Refused {
+            code: code.to_owned(),
+            arguments,
+        };
+        let Some(open) = self.open.as_mut() else {
+            return refused(NOTHING_OPEN, Vec::new());
+        };
+        if revision != self.revision {
+            return refused(OUT_OF_DATE, Vec::new());
+        }
+        let (node, problem) = match open.review.recordable(&open.view, id) {
+            Ok(finding) => (finding.node.clone(), finding.problem.clone()),
+            Err(refusal) => return refused(refusal.code, refusal.arguments),
+        };
+        let made = open.session.challenge_stated(
+            &open.view,
+            Challenged::Node(&node),
+            &problem,
+            &self.language,
+        );
+        let (added, record) = match made {
+            Ok(made) => made,
+            Err(commands::AddError::Refused(refusal)) => {
+                return refused(
+                    af_review::NOT_CHALLENGEABLE,
+                    vec![refusal.code().to_owned(), node],
+                );
+            }
+            Err(commands::AddError::Edit(error)) => {
+                return refused(edit_code(&error), Vec::new());
+            }
+        };
+        // Checked above, on the case as it was shown: not refused now.
+        let _ = open
+            .review
+            .recorded(&open.view, id, &added.element, by, note, at);
+        open.problems = None;
+        open.sessions.as_filed(&open.review);
+        let review_revision = open.review.revision();
+        match self.changed(&record, Some(added.element.clone())) {
+            EditResult::Applied {
+                revision,
+                created,
+                changed,
+                deleted,
+                ..
+            } => contract::RecordResult::Recorded {
+                revision,
+                review_revision,
+                counter_goal: added.element,
+                created,
+                changed,
+                deleted,
+            },
+            _ => refused(NOT_MADE, Vec::new()),
+        }
     }
 
     /// Opens the finding `id` again.
@@ -4520,6 +4682,22 @@ impl Core {
         })
     }
 
+    /// Marks the node `node` as challenged with nothing found, by `by`, at
+    /// `at` (CR6 of the challenge round).
+    pub fn mark_challenged(
+        &mut self,
+        node: &str,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, case| review.mark_challenged(case, node, by, at).map(|_| None))
+    }
+
+    /// Removes the mark of CR6 of the node `node`.
+    pub fn remove_challenge_mark(&mut self, node: &str) -> contract::ReviewResult {
+        self.reviewed(|review, _| review.remove_challenge_mark(node).map(|_| None))
+    }
+
     /// Removes the mark of the pass `pass` of the node `node` (PK7).
     pub fn remove_mark(&mut self, node: &str, pass: Option<&str>) -> contract::ReviewResult {
         self.reviewed(|review, _| review.remove_mark(node, pass).map(|_| None))
@@ -4535,9 +4713,33 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
+        self.ask_for(af_review::RequestKind::Review, scope, nodes, by, at)
+    }
+
+    /// Asks the user's own agent to challenge `nodes` (CR3 of the challenge
+    /// round), as [`Core::ask_review`] asks for a review: one request is
+    /// active at a time, of either kind.
+    pub fn ask_challenge(
+        &mut self,
+        scope: contract::ReviewScope,
+        nodes: Vec<String>,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.ask_for(af_review::RequestKind::Challenge, scope, nodes, by, at)
+    }
+
+    fn ask_for(
+        &mut self,
+        kind: af_review::RequestKind,
+        scope: contract::ReviewScope,
+        nodes: Vec<String>,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
         let result = self.reviewed(|review, case| {
             review
-                .ask(case, scope.into(), nodes, by, at)
+                .ask_for(case, kind, scope.into(), nodes, by, at)
                 .map(|request| Some(request.id.clone()))
         });
         // A new review starts: what agents filed in the one before is an
@@ -5836,7 +6038,7 @@ fn export_findings(
     review
         .findings()
         .iter()
-        .filter(|finding| finding.status == af_review::Status::Open)
+        .filter(|finding| finding.is_open_in(view))
         .filter_map(|finding| {
             let state = catalogue.map(|catalogue| {
                 let case = af_review::Case {

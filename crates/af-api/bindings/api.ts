@@ -2223,7 +2223,8 @@ findings: number,
  */
 proposals: number, 
 /**
- * How many passes it carries as having found nothing (PK8).
+ * How many passes it carries as having found nothing (PK8), and
+ * nodes challenged with nothing found (CR6 of the challenge round).
  */
 marks: number, 
 /**
@@ -2333,7 +2334,13 @@ requestNodes: Array<ReviewRequestNode>,
 /**
  * The id the next request will be given: `R1`, `R2`, ….
  */
-nextRequest: string, };
+nextRequest: string, 
+/**
+ * The nodes a challenge found nothing in (CR6 of the challenge
+ * round), each a mark with no pass and its state against the case as
+ * shown; absent for none.
+ */
+challenged?: Array<ReviewMark>, };
 
 export type ReviewFinding = { 
 /**
@@ -2375,7 +2382,18 @@ profile: string | null, status: FindingStatus, state: FindingState,
  * The last time a later review's agent said it still applies, citing
  * it instead of filing it again (MF18); null until one has.
  */
-stillApplies: StillApplies | null, };
+stillApplies: StillApplies | null, 
+/**
+ * The kind of doubt it is, which makes it a challenge (CR4 of the
+ * challenge round); absent for a finding with none.
+ */
+doubt?: Doubt, 
+/**
+ * True when it is recorded in the case and its counter goal is no
+ * longer in the case shown: it is shown open again (CR7), worked out
+ * at each revision. Absent otherwise.
+ */
+recordedGone?: boolean, };
 
 export type FiledAgainst = { 
 /**
@@ -2389,7 +2407,16 @@ statement: Array<FiledText>, };
 
 export type FiledText = { lang: string | null, text: string, };
 
-export type FindingStatus = { "status": "open" } | { "status": "resolved", at: number, by: string | null, note: string | null, };
+export type FindingStatus = { "status": "open" } | { "status": "resolved", at: number, by: string | null, note: string | null, 
+/**
+ * How a challenge ended (CR7); absent for a finding with no doubt.
+ */
+outcome?: ChallengeOutcome, 
+/**
+ * The SACM id of the counter goal a challenge recorded is (CR7);
+ * absent for any other.
+ */
+counterGoal?: string, };
 
 export type StillApplies = { 
 /**
@@ -2830,7 +2857,22 @@ at: number, };
 
 export type ReviewScope = "element" | "branch" | "case";
 
-export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, };
+export type RequestKind = "review" | "challenge";
+
+export type Doubt = "rebutting" | "undercutting" | "undermining";
+
+export type ChallengeOutcome = "fixed" | "refuted" | "recorded";
+
+export type ChallengeEnding = "fixed" | "refuted";
+
+export type RecordResult = { "result": "recorded", revision: number, reviewRevision: number, counterGoal: string, created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, arguments: Array<string>, };
+
+export type ReviewRequestKept = { id: string, scope: ReviewScope, nodes: Array<string>, by: string | null, at: number, status: ReviewRequestStatus, 
+/**
+ * `challenge` for a challenge request (CR3 of the challenge round);
+ * absent for a review request.
+ */
+kind?: RequestKind, };
 
 export type ReviewRequestNode = { 
 /**
@@ -2846,7 +2888,14 @@ profile: string | null,
  * The ids of the profile's passes, in its order; empty for a profile
  * with none, which is checked at its first finding or mark.
  */
-passes: Array<string>, };
+passes: Array<string>, 
+/**
+ * For a challenge request (CR6 of the challenge round): whether the
+ * node is checked, marked as challenged with nothing found or
+ * challenged by a finding filed since the request; absent for a
+ * review request, whose nodes are checked by their passes.
+ */
+challenged?: boolean, };
 
 export type ReviewRequestStatus = { "status": "active" } | { "status": "withdrawn", at: number, } | { "status": "dismissed", at: number, } | { "status": "replaced", at: number, };
 

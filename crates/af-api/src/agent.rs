@@ -1554,7 +1554,7 @@ impl Core {
         let findings = open.review.findings();
         let open_findings = findings
             .iter()
-            .filter(|finding| finding.status == af_review::Status::Open)
+            .filter(|finding| finding.is_open_in(&open.view))
             .count();
         let (architecture, contracts) =
             modules_overview(open.session.document(), &open.view, &self.language);
@@ -2303,6 +2303,8 @@ impl Core {
             guidelines: asked.guidelines,
             problem: asked.problem,
             repair: asked.repair,
+            // A kind of doubt over MCP is G2's (challenge round).
+            doubt: None,
         };
         let reviewer = asked.reviewer;
         let result = self.reviewed(|review, case| {

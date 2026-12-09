@@ -1740,7 +1740,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 305 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 312 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (27)
 
@@ -1774,7 +1774,7 @@ The 305 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-026 | The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key. |
 | AF-MCP-027 | The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file. |
 
-### AF-REVIEW (45)
+### AF-REVIEW (52)
 
 | Code | Meaning |
 |---|---|
@@ -1815,6 +1815,13 @@ The 305 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-042 | Not a refusal: the proposal gives this relationship (relationship, a line by its id, to the node or line to) other premises, and it keeps its description, which was written for the premises it had. The description may still name a premise taken out, or leave out one added; the user is told so in the application. Say so when you report the proposal. |
 | AF-REVIEW-043 | Why a proposal an agent filed is proposed is that agent's, given with propose: it is not changed in the application. The proposal is the argument. |
 | AF-REVIEW-044 | The proposal is stale: a file the case cites, which it was made with (the second argument), is not read now with the same content. It changed, is not there, or has not been read again in this opening. The proposal is the first argument; it is current again once that file is read as it was, or once it is made again. |
+| AF-REVIEW-045 | The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with its kind of doubt. |
+| AF-REVIEW-046 | The challenge (the argument) is refuted only with a note that says why it does not hold. Only the user resolves findings, in Assurance Forge. |
+| AF-REVIEW-047 | The challenge is not recorded in the case: a counter goal cannot be made on its node. The code of the rule that refuses it is the first argument, the node the second. Only the user records challenges, in Assurance Forge. |
+| AF-REVIEW-048 | The node (the first argument) is not marked as challenged with nothing found: its review profile (the second argument) has no SU.1, the guideline a challenge applies. Challenge claims, strategies and evidence. |
+| AF-REVIEW-049 | The node is not marked as challenged with nothing found: a challenge on it, the finding whose id is the argument, is open. |
+| AF-REVIEW-050 | The finding (the argument) is resolved the other way: a challenge, which says its kind of doubt, ends fixed, refuted or recorded in the case, and a finding with none is resolved as before, nor made one or the other once resolved. Only the user resolves findings, in Assurance Forge. |
+| AF-REVIEW-051 | The challenge (the first argument) is recorded in the case already, as the counter goal whose id is the second argument, which is still there. |
 | AF-REVIEW-035 | The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge. |
 | AF-REVIEW-036 | The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge. |
 | AF-REVIEW-037 | A review request must name at least one node. Only the user asks for reviews, in Assurance Forge. |

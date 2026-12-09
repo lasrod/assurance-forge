@@ -26,10 +26,10 @@ use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 
 use crate::proposal::ProposalStatus;
-use crate::request::{Request, RequestStatus, Scope};
+use crate::request::{Request, RequestKind, RequestStatus, Scope};
 use crate::{
-    Case, FiledAgainst, Finding, LinkedDigest, Mark, Proposal, Refusal, Review, Status,
-    StillApplies, Text,
+    Case, Doubt, FiledAgainst, Finding, LinkedDigest, Mark, Outcome, Proposal, Refusal, Review,
+    Status, StillApplies, Text,
 };
 
 /// What a report's `format` is.
@@ -48,8 +48,15 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// only for a review that holds one. Version 9 holds the linked files read
 /// beside the case and those each proposal was made with, with the digests
 /// of their bytes (`linked`; module files plan SF6), and is written only
-/// for a review saved with one read.
-pub const VERSION: u32 = 9;
+/// for a review saved with one read. Version 10 holds challenges (the
+/// challenge round, CR3 to CR7): a request's `kind`, a finding's `doubt`, a
+/// resolution's `outcome` and `counterGoal`, and the nodes challenged with
+/// nothing found (`challenged`); it is written only for a review that holds
+/// one.
+pub const VERSION: u32 = 10;
+/// The version written for a review that holds a linked file read, and no
+/// challenge.
+const VERSION_LINKED: u32 = 9;
 /// The version written for a review that holds a proposal's why, and no
 /// linked file.
 const VERSION_WHY: u32 = 8;
@@ -112,6 +119,10 @@ struct File {
     /// Version 4: the user's review requests (DL16); absent before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     requests: Option<Vec<RequestOut>>,
+    /// Version 10: the nodes a challenge found nothing in (CR6); absent for
+    /// none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    challenged: Vec<ChallengedOut>,
     next: Next,
 }
 
@@ -157,6 +168,10 @@ struct RequestOut {
     by: Option<String>,
     at: f64,
     status: RequestStatusOut,
+    /// Version 10: `challenge` for a challenge request (CR3); absent for a
+    /// review's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<RequestKind>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -183,7 +198,41 @@ enum FindingStatusOut {
         at: f64,
         by: Option<String>,
         note: Option<String>,
+        /// Version 10: how a challenge ended (CR7); absent for a finding
+        /// with no doubt.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        outcome: Option<OutcomeOut>,
+        /// Version 10: the counter goal a challenge recorded is, by its
+        /// SACM id; absent for any other.
+        #[serde(
+            default,
+            rename = "counterGoal",
+            skip_serializing_if = "Option::is_none"
+        )]
+        counter_goal: Option<String>,
     },
+}
+
+/// How a challenge ended (CR7), as a report writes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum OutcomeOut {
+    Fixed,
+    Refuted,
+    Recorded,
+}
+
+/// A node challenged with nothing found (CR6): a mark with no pass.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChallengedOut {
+    node: String,
+    by: Option<String>,
+    at: f64,
+    sccg_version: String,
+    filed_against: AgainstOut,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -208,6 +257,10 @@ struct FindingOut {
     /// applies (MF18), absent until one has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     still_applies: Option<StillAppliesOut>,
+    /// Version 10: the kind of doubt a challenge is (CR4); absent for a
+    /// finding with none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    doubt: Option<Doubt>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -388,7 +441,7 @@ pub fn write(
             name(&said.by);
         }
     }
-    for mark in &kept.marks {
+    for mark in kept.marks.iter().chain(&kept.challenged) {
         name(&mark.by);
     }
     for proposal in &kept.proposals {
@@ -406,10 +459,13 @@ pub fn write(
     let why = kept.proposals.iter().any(Proposal::needs_why_version);
     let linked = !review.linked_now().is_empty()
         || kept.proposals.iter().any(Proposal::needs_linked_version);
+    let challenged = kept.holds_challenges();
     let file = File {
         format: FORMAT.to_owned(),
-        version: if linked {
+        version: if challenged {
             VERSION
+        } else if linked {
+            VERSION_LINKED
         } else if why {
             VERSION_WHY
         } else if chosen {
@@ -435,6 +491,7 @@ pub fn write(
             .map(|proposal| proposal_out(proposal, &mut digests))
             .collect(),
         requests: Some(kept.requests.iter().map(request_out).collect()),
+        challenged: kept.challenged.iter().map(challenged_out).collect(),
         next: Next {
             finding: kept.last.saturating_add(1),
             proposal: kept.last_proposal.saturating_add(1),
@@ -611,6 +668,77 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["linked".to_owned(), String::new()],
         ));
     }
+    // Versions 1 to 9 have no challenges (CR3 to CR7): a request's `kind`,
+    // a finding's `doubt`, a resolution's `outcome` or `counterGoal`, or
+    // the nodes `challenged`, there is a field they do not have.
+    let items = |list: &str| -> Vec<&Value> {
+        value
+            .get(list)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .collect()
+    };
+    let challenge_field = [
+        (
+            "kind",
+            items("requests")
+                .iter()
+                .any(|item| item.get("kind").is_some()),
+        ),
+        (
+            "doubt",
+            items("findings")
+                .iter()
+                .any(|item| item.get("doubt").is_some()),
+        ),
+        (
+            "outcome",
+            items("findings")
+                .iter()
+                .any(|item| item["status"].get("outcome").is_some()),
+        ),
+        (
+            "counterGoal",
+            items("findings")
+                .iter()
+                .any(|item| item["status"].get("counterGoal").is_some()),
+        ),
+        ("challenged", value.get("challenged").is_some()),
+    ]
+    .into_iter()
+    .find(|(_, there)| *there);
+    if let Some((field, _)) = challenge_field
+        && version.is_some_and(|version| version < 10)
+    {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec![field.to_owned(), String::new()],
+        ));
+    }
+    // A challenge recorded names its counter goal, and only it does; only
+    // a challenge has an outcome (CR7).
+    for finding in &file.findings {
+        if let FindingStatusOut::Resolved {
+            outcome,
+            counter_goal,
+            ..
+        } = &finding.status
+        {
+            let recorded = *outcome == Some(OutcomeOut::Recorded);
+            if recorded != counter_goal.is_some()
+                || (outcome.is_some() && finding.doubt.is_none())
+                || counter_goal
+                    .as_ref()
+                    .is_some_and(|goal| goal.trim().is_empty())
+            {
+                return Err(Refusal::new(
+                    MALFORMED,
+                    vec![format!("{} outcome", finding.id)],
+                ));
+            }
+        }
+    }
     // A why is written only when given, and never blank: a blank one is
     // no why this build wrote.
     let blank_why = value
@@ -688,6 +816,26 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             ));
         }
     }
+    let mut challenged = HashSet::new();
+    for mark in &file.challenged {
+        if !challenged.insert(mark.node.as_str()) {
+            return Err(Refusal::new(
+                ID_TWICE,
+                vec![format!("{}/challenge", mark.node)],
+            ));
+        }
+        // A role its catalogue does not have is no mark this build wrote.
+        if mark.sccg_version == case.catalogue.sccg_version
+            && !ROLES
+                .iter()
+                .any(|each| each.as_str() == mark.filed_against.role)
+        {
+            return Err(Refusal::new(
+                MALFORMED,
+                vec![format!("{} role {}", mark.node, mark.filed_against.role)],
+            ));
+        }
+    }
     for finding in &file.findings {
         in_profile(
             case.catalogue,
@@ -749,6 +897,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     let mut review = Review::new();
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
+    review.challenged = file.challenged.into_iter().map(challenged_in).collect();
     review.proposals = proposals;
     review.set_linked_recorded(file.case.linked);
     // A request names a node, as asking checks (AF-REVIEW-037); one no
@@ -1027,12 +1176,27 @@ fn finding_out(finding: &Finding) -> FindingOut {
         }),
         status: match &finding.status {
             Status::Open => FindingStatusOut::Open {},
-            Status::Resolved { at, by, note } => FindingStatusOut::Resolved {
+            Status::Resolved {
+                at,
+                by,
+                note,
+                outcome,
+            } => FindingStatusOut::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
+                outcome: outcome.as_ref().map(|outcome| match outcome {
+                    Outcome::Fixed => OutcomeOut::Fixed,
+                    Outcome::Refuted => OutcomeOut::Refuted,
+                    Outcome::Recorded { .. } => OutcomeOut::Recorded,
+                }),
+                counter_goal: match outcome {
+                    Some(Outcome::Recorded { counter_goal }) => Some(counter_goal.clone()),
+                    _ => None,
+                },
             },
         },
+        doubt: finding.doubt,
     }
 }
 
@@ -1057,8 +1221,50 @@ fn finding_in(finding: FindingOut) -> Finding {
         }),
         status: match finding.status {
             FindingStatusOut::Open {} => Status::Open,
-            FindingStatusOut::Resolved { at, by, note } => Status::Resolved { at, by, note },
+            FindingStatusOut::Resolved {
+                at,
+                by,
+                note,
+                outcome,
+                counter_goal,
+            } => Status::Resolved {
+                at,
+                by,
+                note,
+                // Read checks a recorded one names its counter goal.
+                outcome: outcome.map(|outcome| match outcome {
+                    OutcomeOut::Fixed => Outcome::Fixed,
+                    OutcomeOut::Refuted => Outcome::Refuted,
+                    OutcomeOut::Recorded => Outcome::Recorded {
+                        counter_goal: counter_goal.unwrap_or_default(),
+                    },
+                }),
+            },
         },
+        doubt: finding.doubt,
+    }
+}
+
+fn challenged_out(mark: &Mark) -> ChallengedOut {
+    ChallengedOut {
+        node: mark.node.clone(),
+        by: mark.by.clone(),
+        at: mark.at,
+        sccg_version: mark.sccg_version.clone(),
+        filed_against: against_out(&mark.filed_against),
+        client: mark.client.clone(),
+    }
+}
+
+fn challenged_in(mark: ChallengedOut) -> Mark {
+    Mark {
+        node: mark.node,
+        pass: None,
+        by: mark.by,
+        at: mark.at,
+        sccg_version: mark.sccg_version,
+        filed_against: against_in(mark.filed_against),
+        client: mark.client,
     }
 }
 
@@ -1099,6 +1305,7 @@ fn request_out(request: &Request) -> RequestOut {
             RequestStatus::Dismissed { at } => RequestStatusOut::Dismissed { at },
             RequestStatus::Replaced { at } => RequestStatusOut::Replaced { at },
         },
+        kind: (!request.kind.is_review()).then_some(request.kind),
     }
 }
 
@@ -1115,6 +1322,7 @@ fn request_in(request: RequestOut) -> Request {
             RequestStatusOut::Dismissed { at } => RequestStatus::Dismissed { at },
             RequestStatusOut::Replaced { at } => RequestStatus::Replaced { at },
         },
+        kind: request.kind.unwrap_or_default(),
     }
 }
 

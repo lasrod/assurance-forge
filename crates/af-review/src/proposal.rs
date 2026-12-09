@@ -998,7 +998,7 @@ impl Review {
                 .finding(&answers)
                 .is_some_and(|finding| finding.status == crate::Status::Open)
         {
-            self.resolve(&answers, by, Some(note), at)?;
+            self.resolve_answered(&answers, by, Some(note), at)?;
         }
         Ok(text)
     }
@@ -1195,7 +1195,7 @@ impl Review {
                 .finding(&answers)
                 .is_some_and(|finding| finding.status == crate::Status::Open)
             {
-                self.resolve(&answers, by, Some(note), at)?;
+                self.resolve_answered(&answers, by, Some(note), at)?;
             }
         }
         Ok(record)
@@ -1264,7 +1264,7 @@ impl Review {
                     .finding(&answers)
                     .is_some_and(|finding| finding.status == crate::Status::Open)
             {
-                self.resolve(&answers, by, Some(note), at)?;
+                self.resolve_answered(&answers, by, Some(note), at)?;
             }
         }
         Ok(record)

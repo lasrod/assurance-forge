@@ -351,12 +351,32 @@ pub(crate) fn finding(
         },
         status: match &finding.status {
             af_review::Status::Open => FindingStatus::Open,
-            af_review::Status::Resolved { at, by, note } => FindingStatus::Resolved {
+            af_review::Status::Resolved {
+                at,
+                by,
+                note,
+                outcome,
+            } => FindingStatus::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
+                outcome: outcome.as_ref().map(|outcome| match outcome {
+                    af_review::Outcome::Fixed => crate::contract::ChallengeOutcome::Fixed,
+                    af_review::Outcome::Refuted => crate::contract::ChallengeOutcome::Refuted,
+                    af_review::Outcome::Recorded { .. } => {
+                        crate::contract::ChallengeOutcome::Recorded
+                    }
+                }),
+                counter_goal: match outcome {
+                    Some(af_review::Outcome::Recorded { counter_goal }) => {
+                        Some(counter_goal.clone())
+                    }
+                    _ => None,
+                },
             },
         },
+        doubt: finding.doubt.map(Into::into),
+        recorded_gone: finding.recorded_gone(view).then_some(true),
         state: finding_state(state),
         still_applies: finding
             .still_applies

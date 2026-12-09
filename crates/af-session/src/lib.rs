@@ -2205,6 +2205,63 @@ impl Session {
         Ok((added, record))
     }
 
+    /// Challenges `at` with a new counter goal (W29 to W31) whose statement
+    /// is `statement`, in `language`, as one command undo takes back: a
+    /// challenge recorded in the case (CR7 of
+    /// `docs/roadmap/challenge-round.md`). It is recorded as the
+    /// [`Command::Challenge`] that made the counter goal, and the record
+    /// lists the statement written with it.
+    ///
+    /// # Errors
+    ///
+    /// What [`commands::challenge`] refuses, then what [`commands::set_text`]
+    /// refuses of the new counter goal; the document and the revision are
+    /// then unchanged.
+    pub fn challenge_stated(
+        &mut self,
+        view: &View,
+        at: Challenged<'_>,
+        statement: &str,
+        language: &str,
+    ) -> Result<(Added, ChangeRecord), AddError> {
+        let before = self.document.clone();
+        let added = commands::challenge(&mut self.document, view, at, ElementKind::Goal)?;
+        let now = gsn_view::view(&self.document, language);
+        let set = match commands::set_text(
+            &mut self.document,
+            &now,
+            &added.element,
+            TextField::Statement,
+            statement,
+            language,
+        ) {
+            Ok(set) => set,
+            Err(error) => {
+                self.document = before;
+                return Err(error);
+            }
+        };
+        let mut touched = Touched::of(&added.mutation);
+        if let TextSet::Changed(mutation) = &set {
+            touched.and(mutation);
+        }
+        let (id, line) = match at {
+            Challenged::Node(id) => (id, None),
+            Challenged::Line {
+                relationship,
+                from,
+                to,
+            } => (relationship, Some((from.to_owned(), to.to_owned()))),
+        };
+        let command = Command::Challenge {
+            at: id.to_owned(),
+            line,
+            kind: ElementKind::Goal,
+        };
+        let record = self.made_touched(before, command, touched, None)?;
+        Ok((added, record))
+    }
+
     /// Adds an assurance claim point of `kind` to `line` (W33, W34), as one
     /// command.
     ///
@@ -2929,6 +2986,18 @@ impl Session {
         mutation: &sacm::edit::BatchMutation,
         copy: Option<&str>,
     ) -> Result<ChangeRecord, InPatternPackage> {
+        self.made_touched(before, command, Touched::of(mutation), copy)
+    }
+
+    /// [`Session::made_giving`], of what one or more batches of one command
+    /// created, changed and deleted.
+    fn made_touched(
+        &mut self,
+        before: Document,
+        command: Command,
+        mutation: Touched,
+        copy: Option<&str>,
+    ) -> Result<ChangeRecord, InPatternPackage> {
         let ids = |list: &[sacm::model::ElementId]| {
             list.iter()
                 .map(|id| id.as_str().to_owned())
@@ -3107,6 +3176,59 @@ impl Session {
         };
         self.records.push(record.clone());
         record
+    }
+}
+
+/// What one command's batches created, changed and deleted, each id once:
+/// one changed after it was created is created.
+struct Touched {
+    created: Vec<sacm::model::ElementId>,
+    changed: Vec<sacm::model::ElementId>,
+    deleted: Vec<sacm::model::ElementId>,
+}
+
+impl Touched {
+    fn of(mutation: &sacm::edit::BatchMutation) -> Self {
+        Self {
+            created: mutation.created_ids().to_vec(),
+            changed: mutation.changed_ids().to_vec(),
+            deleted: mutation.deleted_ids().to_vec(),
+        }
+    }
+
+    /// With what the later batch `mutation` touched.
+    fn and(&mut self, mutation: &sacm::edit::BatchMutation) {
+        for id in mutation.created_ids() {
+            if !self.created.contains(id) {
+                self.created.push(id.clone());
+            }
+        }
+        for id in mutation.changed_ids() {
+            if !self.created.contains(id) && !self.changed.contains(id) {
+                self.changed.push(id.clone());
+            }
+        }
+        for id in mutation.deleted_ids() {
+            self.changed.retain(|each| each != id);
+            // Made and taken away in one command: neither, to its record.
+            let made = self.created.len();
+            self.created.retain(|each| each != id);
+            if made == self.created.len() && !self.deleted.contains(id) {
+                self.deleted.push(id.clone());
+            }
+        }
+    }
+
+    fn created_ids(&self) -> &[sacm::model::ElementId] {
+        &self.created
+    }
+
+    fn changed_ids(&self) -> &[sacm::model::ElementId] {
+        &self.changed
+    }
+
+    fn deleted_ids(&self) -> &[sacm::model::ElementId] {
+        &self.deleted
     }
 }
 

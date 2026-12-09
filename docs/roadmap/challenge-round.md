@@ -222,10 +222,19 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
 
 ## The goals
 
-- [ ] **G1.** In the core: a request's kind, a finding's `doubt`, the mark
+- [x] **G1.** In the core: a request's kind, a finding's `doubt`, the mark
       of CR6, and the three outcomes with their checks; the report's and
       the recovery copy's new version, earlier ones still read; fixtures
-      for each.
+      for each. Built on 9 December 2026: the codes are AF-REVIEW-045 (an
+      agent's finding with no doubt under a challenge request), 046 (refuted
+      with no note), 047 (recorded on a node that cannot be challenged, the
+      rule's code its argument), 048 (the mark on a profile without SU.1),
+      049 (the mark while a challenge is open), 050 (a challenge resolved as
+      a finding with no doubt is, or the other way round) and 051 (recorded
+      again while its counter goal is there); the report is version 10, the
+      recovery copy version 13; `af-api` has the calls G3's interface
+      makes (`ask_challenge`, `file_challenge`, `resolve_challenge`,
+      `mark_challenged`, `record_challenge`).
 - [ ] **G2.** For an agent: the setting and its two refusals,
       `review_request`'s kind, `file_finding` and `mark_nothing_found` for
       a challenge, the prompts `challenge_node` and `challenge_request`,

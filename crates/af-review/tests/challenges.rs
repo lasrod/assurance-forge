@@ -1,0 +1,583 @@
+//! Challenges (the challenge round, G1; `docs/roadmap/challenge-round.md`):
+//! a request's kind (CR3), a finding's kind of doubt and the agent's check
+//! of it (CR4), the mark of a node challenged with nothing found and when a
+//! challenge request's node is checked (CR6), and the three ways a challenge
+//! ends, a recorded one open again while its counter goal is not in the
+//! case (CR7).
+
+use af_gsn::commands::Challenged;
+use af_gsn::view::{View, view};
+use af_review::challenge::Ending;
+use af_review::{
+    CHALLENGE_OPEN, Case, Change, Content, DOUBT_NEEDED, Doubt, MARK_UNKNOWN,
+    NO_CHALLENGE_GUIDELINE, OUTCOME_NOT_OF_FINDING, Outcome, RECORDED_ALREADY,
+    REFUTED_WITHOUT_NOTE, RequestKind, RequestScope, Review, State, Status,
+};
+use af_sccg::{Catalogue, built_in};
+use af_session::Session;
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+
+const CASE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1"/>
+      <description xmi:id="d_G1"><content><value lang="en" content="The brake is safe."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1"/>
+      <description xmi:id="d_S1"><content><value lang="en" content="Argue over each hazard."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/>
+      <description xmi:id="d_G2"><content><value lang="en" content="Loss of braking is mitigated."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed"><name content="A1"/>
+      <description xmi:id="d_A1"><content><value lang="en" content="The road is dry."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/>
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report."/></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="A1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G2"><name content="E1"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+
+fn parse() -> Document {
+    match xmi::read(
+        CASE.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    }
+}
+
+fn catalogue() -> &'static Catalogue {
+    built_in().unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+fn case<'a>(document: &'a Document, view: &'a View) -> Case<'a> {
+    Case {
+        document,
+        view,
+        catalogue: catalogue(),
+    }
+}
+
+/// SU.1, which the claim, strategy and evidence profiles have.
+fn su1() -> Vec<String> {
+    vec!["SU.1".to_owned()]
+}
+
+fn challenge(problem: &str, doubt: Option<Doubt>) -> Content {
+    Content {
+        guidelines: su1(),
+        problem: problem.to_owned(),
+        repair: Some("Show it.".to_owned()),
+        doubt,
+    }
+}
+
+fn code<T: std::fmt::Debug>(result: Result<T, af_review::Refusal>) -> (&'static str, Vec<String>) {
+    match result {
+        Ok(done) => panic!("not refused: {done:?}"),
+        Err(refusal) => (refusal.code, refusal.arguments),
+    }
+}
+
+fn ok<T>(result: Result<T, af_review::Refusal>) -> T {
+    result.unwrap_or_else(|refusal| panic!("{refusal:?}"))
+}
+
+#[test]
+fn cr4_a_finding_says_its_kind_of_doubt_and_keeps_it() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let mut review = Review::new();
+    let filed = ok(review.file(
+        case(&document, &shown),
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        Some("Ana"),
+        1.0,
+    ));
+    assert_eq!(filed.doubt, Some(Doubt::Rebutting));
+    assert!(review.holds_challenges());
+    // Edited, its kind of doubt is what the edit says, while it is open.
+    ok(review.edit(
+        case(&document, &shown),
+        "F1",
+        challenge("The brake may fade.", Some(Doubt::Undercutting)),
+        2.0,
+    ));
+    assert_eq!(
+        review.finding("F1").and_then(|finding| finding.doubt),
+        Some(Doubt::Undercutting)
+    );
+    // A finding with none is as FI1 has it.
+    ok(review.file(
+        case(&document, &shown),
+        "G2",
+        challenge("Vague.", None),
+        None,
+        3.0,
+    ));
+    assert_eq!(review.finding("F2").and_then(|finding| finding.doubt), None);
+    // Once resolved, a challenge is not made a plain finding, nor the other
+    // way round: the way it ended would not fit.
+    ok(review.resolve_challenge("F1", Ending::Fixed, None, None, 4.0));
+    assert_eq!(
+        code(review.edit(
+            case(&document, &shown),
+            "F1",
+            challenge("The brake may fade.", None),
+            5.0
+        )),
+        (OUTCOME_NOT_OF_FINDING, vec!["F1".to_owned()])
+    );
+    ok(review.resolve("F2", None, None, 5.0));
+    assert_eq!(
+        code(review.edit(
+            case(&document, &shown),
+            "F2",
+            challenge("Vague.", Some(Doubt::Undermining)),
+            6.0
+        ))
+        .0,
+        OUTCOME_NOT_OF_FINDING
+    );
+}
+
+#[test]
+fn cr4_an_agent_says_the_kind_of_doubt_under_a_challenge_request() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let mut review = Review::new();
+    let at = case(&document, &shown);
+    ok(review.ask_for(
+        at,
+        RequestKind::Challenge,
+        RequestScope::Element,
+        vec!["G1".to_owned()],
+        None,
+        1.0,
+    ));
+    // An agent's finding on a node of it, with no kind of doubt: refused.
+    assert_eq!(
+        code(review.file_by(
+            at,
+            "G1",
+            challenge("Vague.", None),
+            None,
+            Some("Claude Code"),
+            2.0
+        )),
+        (DOUBT_NEEDED, vec!["R1".to_owned()])
+    );
+    assert!(review.findings().is_empty());
+    // With one, taken; a person's is taken either way; and an agent's on a
+    // node the request does not name is not this check's.
+    ok(review.file_by(
+        at,
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        None,
+        Some("Claude Code"),
+        3.0,
+    ));
+    ok(review.file(at, "G1", challenge("Vague.", None), None, 4.0));
+    ok(review.file_by(
+        at,
+        "G2",
+        challenge("Vague.", None),
+        None,
+        Some("Claude Code"),
+        5.0,
+    ));
+    // Under a review request, an agent's finding needs none.
+    ok(review.ask(at, RequestScope::Element, vec!["G1".to_owned()], None, 6.0));
+    ok(review.file_by(
+        at,
+        "G1",
+        challenge("Vague.", None),
+        None,
+        Some("Claude Code"),
+        7.0,
+    ));
+    assert_eq!(review.findings().len(), 4);
+}
+
+#[test]
+fn cr3_a_request_is_of_a_review_or_a_challenge_one_active_at_a_time() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let mut review = Review::new();
+    let at = case(&document, &shown);
+    ok(review.ask(at, RequestScope::Element, vec!["G1".to_owned()], None, 1.0));
+    assert_eq!(review.requests()[0].kind, RequestKind::Review);
+    assert!(
+        !review.holds_challenges(),
+        "a review request is no challenge"
+    );
+    ok(review.ask_for(
+        at,
+        RequestKind::Challenge,
+        RequestScope::Branch,
+        vec!["G1".to_owned(), "S1".to_owned()],
+        None,
+        2.0,
+    ));
+    assert_eq!(
+        review.active_request().map(|request| request.kind),
+        Some(RequestKind::Challenge)
+    );
+    assert_eq!(review.requests().len(), 2);
+    assert!(review.holds_challenges());
+    // A request kept before CR3 has no kind, and is a review's.
+    let kept: af_review::Request = serde_json::from_str(
+        r#"{"id":"R1","scope":"element","nodes":["G1"],"by":null,"at":1.0,"status":{"status":"active"}}"#,
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(kept.kind, RequestKind::Review);
+    let written = serde_json::to_value(&review.requests()[0]).unwrap_or_default();
+    assert!(written.get("kind").is_none(), "{written}");
+}
+
+#[test]
+fn cr6_a_node_challenged_with_nothing_found_is_marked_so() {
+    let mut session = Session::new(parse(), 1);
+    let shown = view(session.document(), "en");
+    let mut review = Review::new();
+    let at = case(session.document(), &shown);
+    // Claims, strategies and evidence have SU.1; an assumption's profile
+    // does not.
+    for node in ["G1", "S1", "Sn1"] {
+        ok(review.mark_challenged(at, node, Some("Ana"), 1.0));
+    }
+    assert_eq!(review.challenge_marks().len(), 3);
+    assert_eq!(review.challenge_marks()[0].pass, None);
+    let (refused, arguments) = code(review.mark_challenged(at, "A1", None, 1.0));
+    assert_eq!(refused, NO_CHALLENGE_GUIDELINE);
+    assert_eq!(arguments[0], "A1");
+    // Beside the pass marks, not among them.
+    assert!(review.marks().is_empty());
+    // A challenge filed on a node takes its mark away; while it is open the
+    // node is not marked again.
+    ok(review.file(
+        at,
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        None,
+        2.0,
+    ));
+    assert!(
+        review
+            .challenge_marks()
+            .iter()
+            .all(|mark| mark.node != "G1")
+    );
+    assert_eq!(
+        code(review.mark_challenged(at, "G1", None, 3.0)),
+        (CHALLENGE_OPEN, vec!["F1".to_owned()])
+    );
+    // A finding with no doubt is no challenge: it leaves the mark.
+    ok(review.file(at, "S1", challenge("Vague.", None), None, 3.0));
+    assert!(
+        review
+            .challenge_marks()
+            .iter()
+            .any(|mark| mark.node == "S1")
+    );
+    // Resolved, the node is marked again.
+    ok(review.resolve_challenge("F1", Ending::Fixed, None, None, 4.0));
+    ok(review.mark_challenged(at, "G1", None, 5.0));
+    // Removed by the reviewer; one not there is no mark.
+    ok(review.remove_challenge_mark("Sn1"));
+    assert_eq!(
+        code(review.remove_challenge_mark("Sn1")),
+        (MARK_UNKNOWN, vec!["Sn1".to_owned(), "challenge".to_owned()])
+    );
+    // Stale as a mark goes: the node's statement changed.
+    let mark = review
+        .challenge_marks()
+        .iter()
+        .find(|mark| mark.node == "G2")
+        .cloned();
+    assert!(mark.is_none(), "setup");
+    ok(review.mark_challenged(at, "G2", None, 6.0));
+    let now = view(session.document(), "en");
+    if let Err(error) = session.set_text(
+        &now,
+        "G2",
+        af_gsn::commands::TextField::Statement,
+        "Loss of braking is prevented.",
+        "en",
+    ) {
+        panic!("{error}");
+    }
+    let changed = view(session.document(), "en");
+    let at = case(session.document(), &changed);
+    let state = |review: &Review, node: &str| {
+        review
+            .challenge_marks()
+            .iter()
+            .find(|mark| mark.node == node)
+            .map(|mark| review.challenge_mark_state(at, mark))
+    };
+    assert_eq!(
+        state(&review, "G2"),
+        Some(State::Stale(vec![Change::Statement]))
+    );
+    assert_eq!(state(&review, "G1"), Some(State::Current));
+}
+
+#[test]
+fn cr6_a_challenge_requests_node_is_checked_by_a_mark_or_a_challenge_since() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let mut review = Review::new();
+    let at = case(&document, &shown);
+    // A mark made before the request does not check it.
+    ok(review.mark_challenged(at, "Sn1", None, 1.0));
+    ok(review.ask_for(
+        at,
+        RequestKind::Challenge,
+        RequestScope::Case,
+        vec![
+            "G1".to_owned(),
+            "S1".to_owned(),
+            "G2".to_owned(),
+            "Sn1".to_owned(),
+        ],
+        None,
+        2.0,
+    ));
+    ok(review.mark_challenged(at, "G1", None, 3.0));
+    ok(review.file(
+        at,
+        "S1",
+        challenge(
+            "The hazards may not all be listed.",
+            Some(Doubt::Undercutting),
+        ),
+        None,
+        4.0,
+    ));
+    // A finding with no doubt is no challenge.
+    ok(review.file(at, "G2", challenge("Vague.", None), None, 5.0));
+    let request = review
+        .active_request()
+        .cloned()
+        .unwrap_or_else(|| panic!("R1"));
+    let checked: Vec<bool> = request
+        .nodes
+        .iter()
+        .map(|node| review.challenge_checked(&request, node))
+        .collect();
+    assert_eq!(checked, [true, true, false, false]);
+    // A review request's nodes are checked by their passes, not this.
+    ok(review.ask(at, RequestScope::Element, vec!["G1".to_owned()], None, 6.0));
+    ok(review.mark_challenged(at, "G1", None, 7.0));
+    let asked = review
+        .active_request()
+        .cloned()
+        .unwrap_or_else(|| panic!("R2"));
+    assert!(!review.challenge_checked(&asked, "G1"));
+}
+
+#[test]
+fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let mut review = Review::new();
+    let at = case(&document, &shown);
+    ok(review.file(
+        at,
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        None,
+        1.0,
+    ));
+    ok(review.file(at, "G2", challenge("Vague.", None), None, 2.0));
+    // A challenge is not resolved as a plain finding is: it asks which way.
+    assert_eq!(
+        code(review.resolve("F1", Some("Bo"), Some("Done."), 3.0)),
+        (OUTCOME_NOT_OF_FINDING, vec!["F1".to_owned()])
+    );
+    // Nor a plain finding as a challenge.
+    assert_eq!(
+        code(review.resolve_challenge("F2", Ending::Fixed, None, None, 3.0)).0,
+        OUTCOME_NOT_OF_FINDING
+    );
+    // A refutation without a reason is a doubt set aside, not eliminated.
+    for note in [None, Some("  ")] {
+        assert_eq!(
+            code(review.resolve_challenge("F1", Ending::Refuted, Some("Bo"), note, 3.0)),
+            (REFUTED_WITHOUT_NOTE, vec!["F1".to_owned()])
+        );
+    }
+    assert_eq!(
+        review.finding("F1").map(|f| f.status.clone()),
+        Some(Status::Open)
+    );
+    ok(review.resolve_challenge(
+        "F1",
+        Ending::Refuted,
+        Some("Bo"),
+        Some("Fade is tested at 300 °C."),
+        4.0,
+    ));
+    assert_eq!(
+        review.finding("F1").map(|finding| finding.status.clone()),
+        Some(Status::Resolved {
+            at: 4.0,
+            by: Some("Bo".to_owned()),
+            note: Some("Fade is tested at 300 °C.".to_owned()),
+            outcome: Some(Outcome::Refuted),
+        })
+    );
+    // Fixed needs no note.
+    ok(review.reopen("F1"));
+    ok(review.resolve_challenge("F1", Ending::Fixed, None, None, 5.0));
+    assert!(matches!(
+        review.finding("F1").map(|finding| &finding.status),
+        Some(Status::Resolved {
+            outcome: Some(Outcome::Fixed),
+            ..
+        })
+    ));
+}
+
+#[test]
+fn cr7_a_proposal_that_answers_a_challenge_resolves_it_as_fixed() {
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    {
+        let shown = view(session.document(), "en");
+        let at = case(session.document(), &shown);
+        ok(review.file(
+            at,
+            "G1",
+            challenge("The brake may fade.", Some(Doubt::Rebutting)),
+            None,
+            1.0,
+        ));
+        ok(review.file(at, "G2", challenge("Vague.", None), None, 1.5));
+    }
+    for (finding, text, at) in [
+        ("F1", "The brake is safe when hot.", 2.0),
+        ("F2", "No loss.", 4.0),
+    ] {
+        let id = ok(review.start(session.document(), Some(finding), None, at))
+            .id
+            .clone();
+        let mut copy = Session::unbounded(session.document().clone(), session.revision());
+        let now = view(copy.document(), "en");
+        let node = if finding == "F1" { "G1" } else { "G2" };
+        if let Err(error) = copy.set_text(
+            &now,
+            node,
+            af_gsn::commands::TextField::Statement,
+            text,
+            "en",
+        ) {
+            panic!("{error}");
+        }
+        ok(review.record(copy.steps()));
+        ok(review.close(session.document(), copy.document(), at));
+        ok(review.accept(&id, &mut session, "en", Some("Accepted."), None, at + 1.0));
+    }
+    let outcome = |id: &str| match review.finding(id).map(|finding| &finding.status) {
+        Some(Status::Resolved { outcome, .. }) => outcome.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(outcome("F1"), Some(Outcome::Fixed));
+    // A finding with no doubt is resolved as before.
+    assert_eq!(outcome("F2"), None);
+}
+
+#[test]
+fn cr7_a_recorded_challenge_is_open_again_while_its_counter_goal_is_gone() {
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let before = view(session.document(), "en");
+    ok(review.file(
+        case(session.document(), &before),
+        "S1",
+        challenge(
+            "The hazards may not all be listed.",
+            Some(Doubt::Undercutting),
+        ),
+        None,
+        1.0,
+    ));
+    ok(review.file(
+        case(session.document(), &before),
+        "G2",
+        challenge("Vague.", None),
+        None,
+        1.5,
+    ));
+    // A finding with no doubt is not recorded.
+    assert_eq!(
+        code(review.recordable(&before, "F2")).0,
+        OUTCOME_NOT_OF_FINDING
+    );
+    ok(review.recordable(&before, "F1"));
+    let (added, record) = session
+        .challenge_stated(
+            &before,
+            Challenged::Node("S1"),
+            "The hazards may not all be listed.",
+            "en",
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    ok(review.recorded(&before, "F1", &added.element, Some("Ana"), None, 2.0));
+    assert!(record.created.contains(&added.element));
+    let recorded = view(session.document(), "en");
+    let finding = review
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    assert_eq!(
+        finding.status,
+        Status::Resolved {
+            at: 2.0,
+            by: Some("Ana".to_owned()),
+            note: None,
+            outcome: Some(Outcome::Recorded {
+                counter_goal: added.element.clone(),
+            }),
+        }
+    );
+    assert!(!finding.recorded_gone(&recorded));
+    assert!(!finding.is_open_in(&recorded));
+    // Recorded again while its counter goal is there: refused.
+    assert_eq!(
+        code(review.recordable(&recorded, "F1")),
+        (
+            RECORDED_ALREADY,
+            vec!["F1".to_owned(), added.element.clone()]
+        )
+    );
+    // Undone, the counter goal is gone: the finding is open again, worked
+    // out from the case; redone, it is recorded again.
+    assert!(session.undo().is_some());
+    let undone = view(session.document(), "en");
+    assert!(finding.recorded_gone(&undone));
+    assert!(finding.is_open_in(&undone));
+    // And may be recorded again.
+    ok(review.recordable(&undone, "F1"));
+    assert!(session.redo().is_some());
+    let redone = view(session.document(), "en");
+    assert!(!finding.is_open_in(&redone));
+    // A finding resolved otherwise, or open, is no recorded one gone.
+    let plain = review
+        .finding("F2")
+        .cloned()
+        .unwrap_or_else(|| panic!("F2"));
+    assert!(!plain.recorded_gone(&undone));
+    assert!(plain.is_open_in(&undone));
+}
