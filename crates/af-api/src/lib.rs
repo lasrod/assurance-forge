@@ -1329,7 +1329,10 @@ impl Core {
     pub fn linked_files(&self) -> Vec<contract::LinkedFile> {
         self.open
             .as_ref()
-            .map(|open| open.linked.list(open.case().document()))
+            .map(|open| {
+                open.linked
+                    .list(open.case().document(), open.review.linked_recorded())
+            })
             .unwrap_or_default()
     }
 
@@ -1387,6 +1390,10 @@ impl Core {
     /// its revision stays; the diagram is laid out again, as for another
     /// language, and the problem list made again.
     fn read_through(&mut self) {
+        // SF6: a proposal made with a linked file read otherwise is stale.
+        if let Some(open) = self.open.as_mut() {
+            open.review.set_linked(open.linked.digests());
+        }
         self.layout += 1;
         self.derive();
     }
@@ -3700,6 +3707,14 @@ impl Core {
                 match open.session.relink(&documents) {
                     Ok(record) => {
                         open.linked.rename(&documents);
+                        // The proposals made with them, and their
+                        // citations, name the same files (SF6).
+                        let pairs: Vec<(String, String)> = documents
+                            .iter()
+                            .map(|each| (each.from.clone(), each.to.clone()))
+                            .collect();
+                        open.review.rename_linked(&pairs);
+                        open.review.set_linked(open.linked.digests());
                         record
                     }
                     Err(_) => return false,
@@ -3761,7 +3776,15 @@ impl Core {
         let review =
             (!open.review.is_empty()).then(|| open.review.kept(open.case().document(), written_at));
         let copy = checked_xmi(open.case().document()).ok().and_then(|xmi| {
-            recovery::Envelope::new(name, &open.base, written_at, xmi, review).to_json()
+            recovery::Envelope::new(
+                name,
+                &open.base,
+                written_at,
+                xmi,
+                review,
+                open.linked.digests(),
+            )
+            .to_json()
         });
         match copy {
             // One larger than is read is not kept: it would be set aside.
@@ -3839,6 +3862,9 @@ impl Core {
         };
         let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review, &document);
+            // SF6: the linked files read when the copy was made, to say
+            // which changed since once read again.
+            open.review.set_linked_recorded(envelope.linked.clone());
             // As for a report opened (`open_review`): another review, whose
             // ids may be other findings'.
             open.sessions = agent::Sessions::default();

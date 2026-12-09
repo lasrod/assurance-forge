@@ -36,9 +36,9 @@ export function linkedIsOwnFile(document: string, caseName: string | null): bool
   return segments.length === 1 && linkedFileName(document) === caseName;
 }
 
-/** A row's state, in words: read, not read, or not read and why. */
+/** A row's state, in words: read (and changed since the review or the recovery copy recorded it), not read, or not read and why. */
 export function linkedState(file: LinkedFile, t: T): string {
-  if (file.state === 'read') return t('linkedRead');
+  if (file.state === 'read') return t(file.changed ? 'linkedReadChanged' : 'linkedRead');
   if (file.state === 'unread') return t('linkedUnread');
   return t('linkedFailed', { reason: linkedReason(file, t) });
 }

@@ -21,7 +21,7 @@ import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } fr
 import { definitionOf } from './terms';
 import { isMessageKey, type Language, type MessageKey } from './i18n/messages';
 import { roleText } from './GuidelinesPanel';
-import { proposalSummary, type TermName } from './proposalWords';
+import { proposalSummary, staleTag, type TermName } from './proposalWords';
 import { wordProblem } from './i18n/problems';
 import { TextProperty } from './TextProperty';
 import type { TextOutcome } from './textDraft';
@@ -786,7 +786,7 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
                 {proposal.state === 'stale' && (
                   <span className="af-finding-tag">
                     {' '}
-                    {t('proposalStaleTag')}
+                    {t(staleTag(proposal))}
                   </span>
                 )}
               </li>

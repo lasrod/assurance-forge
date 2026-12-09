@@ -37,7 +37,12 @@ cause: string | null,
  * the case's folder, which the user sees before choosing to read it.
  * Only the desktop fills it, for a case with a folder.
  */
-path: string | null, };
+path: string | null, 
+/**
+ * Read, and its bytes differ from those the review report opened or
+ * the recovery copy restored recorded (module files plan SF6).
+ */
+changed: boolean, };
 
 export type LinkedState = "unread" | "read" | "failed";
 

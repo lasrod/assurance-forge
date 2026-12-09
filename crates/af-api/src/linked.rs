@@ -31,6 +31,8 @@ pub(crate) enum Linked {
 #[derive(Default)]
 pub(crate) struct LinkedFiles {
     files: BTreeMap<String, Linked>,
+    /// The digest of each file read, of its bytes as handed in (SF6).
+    digests: BTreeMap<String, String>,
 }
 
 /// The document parts `document` cites by `href`, as written, in document
@@ -277,21 +279,44 @@ impl LinkedFiles {
             let to = documents
                 .iter()
                 .find(|each| each.from == part)
-                .map_or(part, |each| each.to.clone());
+                .map_or_else(|| part.clone(), |each| each.to.clone());
             // Two spellings of one file named anew alike: the one read is
             // kept.
             if !matches!(
                 (renamed.get(&to), &file),
                 (Some(Linked::Read(..)), Linked::Failed { .. })
             ) {
+                if let Some(digest) = self.digests.remove(&part) {
+                    self.digests.insert(to.clone(), digest);
+                }
                 renamed.insert(to, file);
+            } else {
+                self.digests.remove(&part);
             }
         }
         self.files = renamed;
     }
 
-    /// Each file `document` cites, with what it gave so far.
-    pub(crate) fn list(&self, document: &Document) -> Vec<LinkedFile> {
+    /// Each file read, by its document part, with the SHA-256 digest of its
+    /// bytes as read (SF6): what the review checks a proposal's against.
+    pub(crate) fn digests(&self) -> Vec<af_review::LinkedDigest> {
+        self.digests
+            .iter()
+            .map(|(document, digest)| af_review::LinkedDigest {
+                document: document.clone(),
+                digest: digest.clone(),
+            })
+            .collect()
+    }
+
+    /// Each file `document` cites, with what it gave so far, and whether
+    /// one read differs from what `recorded` (a report's or a recovery
+    /// copy's) says it was (SF6).
+    pub(crate) fn list(
+        &self,
+        document: &Document,
+        recorded: &[af_review::LinkedDigest],
+    ) -> Vec<LinkedFile> {
         cited(document)
             .into_iter()
             .map(|(part, citations)| {
@@ -310,6 +335,13 @@ impl LinkedFiles {
                         }
                     }
                 };
+                let changed = match (
+                    self.digests.get(&part),
+                    recorded.iter().find(|each| each.document == part),
+                ) {
+                    (Some(now), Some(then)) => *now != then.digest,
+                    _ => false,
+                };
                 LinkedFile {
                     document: part,
                     citations,
@@ -317,6 +349,7 @@ impl LinkedFiles {
                     code,
                     cause,
                     path: None,
+                    changed,
                 }
             })
             .collect()
@@ -338,12 +371,15 @@ impl LinkedFiles {
                 let elements = u32::try_from(linked.elements().count()).unwrap_or(u32::MAX);
                 self.files
                     .insert(part.to_owned(), Linked::Read(Box::new(linked), None));
+                self.digests
+                    .insert(part.to_owned(), crate::recovery::digest(bytes));
                 LinkResult::Read {
                     document: part.to_owned(),
                     elements,
                 }
             }
             Err(error) => {
+                self.digests.remove(part);
                 let cause = Some(error.code().as_str().to_owned());
                 self.files.insert(
                     part.to_owned(),
@@ -374,12 +410,14 @@ impl LinkedFiles {
                 cause: None,
             },
         );
+        self.digests.remove(part);
         true
     }
 
     /// Forgets every file read or tried: each is asked for again.
     pub(crate) fn forget(&mut self) {
         self.files.clear();
+        self.digests.clear();
     }
 
     /// Draws each file read in `language`, unless it is drawn in it

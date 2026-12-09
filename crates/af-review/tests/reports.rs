@@ -668,8 +668,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 9.into())),
-        (VERSION_UNKNOWN, vec!["9".to_owned()])
+        refusal(&changed(|value| value["version"] = 10.into())),
+        (VERSION_UNKNOWN, vec!["10".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(

@@ -14,7 +14,7 @@ import { Button, ChevronDown, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuIt
 import { firstLine } from './ElementProperties';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
-import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, type TermName } from './proposalWords';
+import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
 import { RecordedAs } from './ReviewerDialog';
 import { agentName } from './agentNames';
 import { actionable, type Freshness } from './checking';
@@ -157,7 +157,7 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
     proposal.id === open ? t('proposalPreviewingTag') : t(status === 'open' ? 'proposalWaitingTag' : status === 'accepted' ? 'proposalAcceptedTag' : 'proposalRejectedTag');
   const after = status === 'open' && proposal.after ? ` · ${t('proposalAfterTag', { id: proposal.after })}` : '';
   if (proposalChecking(proposal, checking) && proposal.id !== open) return `${word} · ${t('proposalCheckingTag')}${after}`;
-  return (status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t('proposalStaleTag')}` : word) + after;
+  return (status === 'open' && proposal.state === 'stale' && proposal.id !== open ? `${word} · ${t(staleTag(proposal))}` : word) + after;
 }
 
 /**
@@ -1151,7 +1151,8 @@ function ProposalDetail({
       )}
       {stale && (
         <p className="af-finding-stale" data-testid="review-proposal-stale">
-          {t('proposalStaleText')}
+          {/* A linked file read otherwise is said alone: the case did not change (SF6). */}
+          {proposal.held?.code !== 'AF-REVIEW-044' && t('proposalStaleText')}
           {proposalHeldWords(proposal, t, words.termName) && (
             <>
               {' '}

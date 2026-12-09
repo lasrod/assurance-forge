@@ -22,7 +22,9 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// proposed, with its `pattern` (TP18 b; pattern templates plan, T8),
 /// version 10 a use of a pattern that answers a choice, with usePattern's
 /// `choices` (T9), version 11 why a proposal is proposed, with its `why`
-/// (AU8); a copy is written as the earliest version that holds it, so a build before
+/// (AU8), version 12 the linked files read beside the case, and those a
+/// proposal was made with, with the digests of their bytes (`linked`;
+/// module files plan SF6); a copy is written as the earliest version that holds it, so a build before
 /// what it holds reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
 const VERSION_REVIEW: u32 = 2;
@@ -35,6 +37,7 @@ const VERSION_CITED: u32 = 8;
 const VERSION_PATTERN: u32 = 9;
 const VERSION_CHOICES: u32 = 10;
 const VERSION_WHY: u32 = 11;
+const VERSION_LINKED: u32 = 12;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -50,9 +53,13 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2 to 11 copy.
+    /// The review, in a version 2 to 12 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
+    /// The linked files read beside the case when the copy was made, with
+    /// their digests, in a version 12 copy (SF6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) linked: Vec<af_review::LinkedDigest>,
 }
 
 impl Envelope {
@@ -62,10 +69,13 @@ impl Envelope {
         written_at: f64,
         xmi: String,
         review: Option<af_review::Review>,
+        linked: Vec<af_review::LinkedDigest>,
     ) -> Self {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                _ if !linked.is_empty() => VERSION_LINKED,
+                Some(review) if linked_with(review) => VERSION_LINKED,
                 Some(review) if why(review) => VERSION_WHY,
                 Some(review) if chosen(review) => VERSION_CHOICES,
                 Some(review) if patterned(review) => VERSION_PATTERN,
@@ -83,6 +93,7 @@ impl Envelope {
             written_at,
             xmi,
             review,
+            linked,
         }
     }
 
@@ -131,7 +142,13 @@ impl Envelope {
         let proposals = |review: &af_review::Review| !review.proposals().is_empty();
         let marks = |review: &af_review::Review| !review.marks().is_empty();
         let requests = |review: &af_review::Review| !review.requests().is_empty();
+        let linked =
+            !envelope.linked.is_empty() || envelope.review.as_ref().is_some_and(linked_with);
         let known = match (envelope.version, &envelope.review) {
+            // Version 12 holds linked files, and whatever an earlier one
+            // holds; none before it holds one.
+            (VERSION_LINKED, _) => linked,
+            _ if linked => false,
             (VERSION, None) => true,
             (VERSION_WHY, Some(review)) => why(review),
             (_, Some(review)) if why(review) => false,
@@ -174,6 +191,15 @@ fn patterned(review: &af_review::Review) -> bool {
         .proposals()
         .iter()
         .any(af_review::Proposal::needs_patterns_version)
+}
+
+/// Whether `review` holds a proposal made with a linked file read: version
+/// 12.
+fn linked_with(review: &af_review::Review) -> bool {
+    review
+        .proposals()
+        .iter()
+        .any(af_review::Proposal::needs_linked_version)
 }
 
 /// Whether `review` holds why a proposal is proposed: version 11.
@@ -399,7 +425,14 @@ mod tests {
 
     #[test]
     fn an_envelope_reads_back_and_another_version_or_format_does_not() {
-        let envelope = Envelope::new("a.sacm", "sha256:00", 1.5e12, "<x/>".to_owned(), None);
+        let envelope = Envelope::new(
+            "a.sacm",
+            "sha256:00",
+            1.5e12,
+            "<x/>".to_owned(),
+            None,
+            Vec::new(),
+        );
         let json = envelope.to_json().unwrap_or_default();
         assert_eq!(Envelope::read(json.as_bytes()), Some(envelope));
         let later = json.replace("\"version\":1", "\"version\":5");
@@ -432,6 +465,7 @@ mod tests {
             1.5e12,
             "<x/>".to_owned(),
             Some(review.kept(&case, 1.0)),
+            Vec::new(),
         );
         let proposing_json = proposing.to_json().unwrap_or_default();
         assert!(proposing_json.contains("\"version\":3"), "{proposing_json}");
@@ -463,6 +497,7 @@ mod tests {
             1.5e12,
             "<x/>".to_owned(),
             Some(marked),
+            Vec::new(),
         );
         let marks_json = marks_only.to_json().unwrap_or_default();
         assert!(marks_json.contains("\"version\":4"), "{marks_json}");

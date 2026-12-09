@@ -124,6 +124,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-026",
         "The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key.",
     ),
+    (
+        "AF-MCP-027",
+        "The id (the argument) is qualified as file#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
@@ -250,6 +254,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-043",
         "Why a proposal an agent filed is proposed is that agent's, given with propose: it is not changed in the application. The proposal is the argument.",
+    ),
+    (
+        "AF-REVIEW-044",
+        "The proposal is stale: a file the case cites, which it was made with (the second argument), is not read now with the same content. It changed, is not there, or has not been read again in this opening. The proposal is the first argument; it is current again once that file is read as it was, or once it is made again.",
     ),
     (
         "AF-REVIEW-035",

@@ -87,6 +87,27 @@ fn sf8_saved_to_another_folder_each_reference_names_the_same_file() {
         desktop.read_linked_file("linked-steering.sacm.xmi"),
         LinkResult::Read { .. }
     ));
+    // A proposal made with it, citing one of its elements (SF6).
+    {
+        use af_api::contract::{EditResult, ElementKind};
+        let core = desktop.core_mut();
+        assert!(matches!(
+            core.start_proposal(None, None, 1.0),
+            EditResult::Shown { .. }
+        ));
+        let revision = core.revision();
+        assert!(matches!(
+            core.add_away(
+                "G1",
+                ElementKind::Goal,
+                "linked-steering.sacm.xmi#SG2",
+                false,
+                revision
+            ),
+            EditResult::Applied { .. }
+        ));
+        assert!(matches!(core.close_proposal(2.0), EditResult::Shown { .. }));
+    }
     let elsewhere = folder.join("dst").join("deeper");
     assert!(std::fs::create_dir_all(&elsewhere).is_ok(), "setup");
     let target = elsewhere.join("linked-case.sacm.xmi");
@@ -135,6 +156,13 @@ fn sf8_saved_to_another_folder_each_reference_names_the_same_file() {
     let listed = desktop.linked_files();
     assert_eq!(listed[0].document, "../../src/linked-steering.sacm.xmi");
     assert_eq!(listed[0].state, LinkedState::Read);
+    // The proposal made with it names it so too, and is still current.
+    let review = desktop.core_mut().review().expect("a review");
+    let proposal = &review.proposals[0];
+    assert_eq!(
+        (proposal.state, proposal.held.clone()),
+        (af_api::contract::ProposalState::Current, None)
+    );
     // The rewrite is one step, which undo takes back.
     assert!(matches!(
         desktop.core_mut().undo(),

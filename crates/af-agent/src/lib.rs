@@ -114,6 +114,11 @@ pub mod codes {
     /// library with this client: they did not include it when they allowed
     /// reading, or stopped sharing it since (TP15, #900).
     pub const LIBRARY_NOT_SHARED: &str = "AF-MCP-026";
+    /// `element`, `review_packet`: the id given, which is the argument, is
+    /// qualified `file#id`, an element of a file the case cites by `href`
+    /// (module files plan SF6). That file is read-only here, and not
+    /// reviewed in this case: read the away element that cites it.
+    pub const LINKED_ELEMENT: &str = "AF-MCP-027";
 }
 
 /// At most this many rows in one page (MF6).
@@ -1177,8 +1182,8 @@ pub struct Away {
     /// The SACM id of the element it repeats, read through interface
     /// citations: `element` and `review_packet` take it. For one read
     /// through to a linked file (`file`), that file's id behind its name
-    /// and `#` (`steering.sacm#SG1`), which they do not take: the linked
-    /// file is read-only here.
+    /// and `#` (`steering.sacm#SG1`), which they refuse with AF-MCP-027:
+    /// the linked file is read-only here, and not reviewed in this case.
     pub cites: String,
     /// The SACM id of the module it names: the argument package that holds
     /// the element cited, or the interface the citation goes through.

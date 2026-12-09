@@ -13,6 +13,7 @@ const file = (state: LinkedFile['state'], code: string | null = null, cause: str
   code,
   cause,
   path: null,
+  changed: false,
 });
 
 describe('a linked file (SF2 of docs/roadmap/modular-files.md)', () => {
@@ -30,6 +31,9 @@ describe('a linked file (SF2 of docs/roadmap/modular-files.md)', () => {
   it('says whether it is read, and why not, in both languages', () => {
     expect(linkedState(file('unread'), en)).toBe('Not read');
     expect(linkedState(file('read'), en)).toBe('Read');
+    // Read with bytes other than the review or the recovery copy recorded (SF6).
+    expect(linkedState({ ...file('read'), changed: true }, en)).toBe('Read, changed since the review or recovery copy recorded it');
+    expect(linkedState({ ...file('read'), changed: true }, ja)).toBe('読み込み済み (レビューまたは復旧用コピーの記録時から変更あり)');
     expect(linkedState(file('failed', 'AF-LINKED-001'), en)).toBe('Not read: no file is there');
     expect(linkedState(file('failed', 'AF-LINKED-007', 'SACM-XMI-001'), en)).toBe(
       'Not read: it is not SACM 2.3 that Assurance Forge reads (SACM-XMI-001)',

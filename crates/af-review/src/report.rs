@@ -28,7 +28,8 @@ use sha2::{Digest as _, Sha256};
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestStatus, Scope};
 use crate::{
-    Case, FiledAgainst, Finding, Mark, Proposal, Refusal, Review, Status, StillApplies, Text,
+    Case, FiledAgainst, Finding, LinkedDigest, Mark, Proposal, Refusal, Review, Status,
+    StillApplies, Text,
 };
 
 /// What a report's `format` is.
@@ -44,8 +45,14 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// use of a pattern that answers a choice (usePattern's `choices`; pattern
 /// templates plan, T9), and is written only for a review that holds one.
 /// Version 8 holds why a proposal is proposed (`why`, AU8), and is written
-/// only for a review that holds one.
-pub const VERSION: u32 = 8;
+/// only for a review that holds one. Version 9 holds the linked files read
+/// beside the case and those each proposal was made with, with the digests
+/// of their bytes (`linked`; module files plan SF6), and is written only
+/// for a review saved with one read.
+pub const VERSION: u32 = 9;
+/// The version written for a review that holds a proposal's why, and no
+/// linked file.
+const VERSION_WHY: u32 = 8;
 /// The version written for a review that holds a use answering a choice,
 /// and no proposal's why.
 const VERSION_CHOICES: u32 = 7;
@@ -115,6 +122,10 @@ struct CaseOut {
     file: String,
     /// Null for a case strict writing refuses.
     digest: Option<String>,
+    /// Version 9: the linked files read beside it when the report was
+    /// saved, with their digests (SF6); absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    linked: Vec<LinkedDigest>,
 }
 
 /// The numbers the next finding and proposal take.
@@ -266,6 +277,10 @@ struct ProposalOut {
     /// (AU8); absent for none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     why: Option<String>,
+    /// Version 9: the linked files it was made with, with their digests
+    /// (SF6); absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    linked: Vec<LinkedDigest>,
 }
 
 /// The digest of `document`: SHA-256 of its strict XMI, so two equal
@@ -389,10 +404,14 @@ pub fn write(
     let patterned = kept.proposals.iter().any(Proposal::needs_patterns_version);
     let chosen = kept.proposals.iter().any(Proposal::needs_choices_version);
     let why = kept.proposals.iter().any(Proposal::needs_why_version);
+    let linked = !review.linked_now().is_empty()
+        || kept.proposals.iter().any(Proposal::needs_linked_version);
     let file = File {
         format: FORMAT.to_owned(),
-        version: if why {
+        version: if linked {
             VERSION
+        } else if why {
+            VERSION_WHY
         } else if chosen {
             VERSION_CHOICES
         } else if patterned {
@@ -404,6 +423,7 @@ pub fn write(
         case: CaseOut {
             file: file.to_owned(),
             digest: case_digest,
+            linked: review.linked_now().to_vec(),
         },
         saved_at,
         reviewers: reviewers.into_iter().collect(),
@@ -576,6 +596,21 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["why".to_owned(), String::new()],
         ));
     }
+    // Versions 1 to 8 have no linked files (SF6): the case's or a
+    // proposal's `linked` there is a field they do not have.
+    let has_linked = value
+        .get("case")
+        .is_some_and(|case| case.get("linked").is_some())
+        || value
+            .get("proposals")
+            .and_then(Value::as_array)
+            .is_some_and(|items| items.iter().any(|item| item.get("linked").is_some()));
+    if version.is_some_and(|version| version < 9) && has_linked {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["linked".to_owned(), String::new()],
+        ));
+    }
     // A why is written only when given, and never blank: a blank one is
     // no why this build wrote.
     let blank_why = value
@@ -704,6 +739,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         made.after = proposal.after;
         made.pattern = proposal.pattern;
         made.why = proposal.why;
+        made.linked = proposal.linked;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;
@@ -714,6 +750,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.proposals = proposals;
+    review.set_linked_recorded(file.case.linked);
     // A request names a node, as asking checks (AF-REVIEW-037); one no
     // longer in the case is read, as a finding on it is (RR4).
     if requests.iter().any(|request| request.nodes.is_empty()) {
@@ -1109,6 +1146,7 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         after: proposal.after.clone(),
         pattern: proposal.pattern.clone(),
         why: proposal.why.clone(),
+        linked: proposal.linked.clone(),
         commands: proposal
             .steps
             .iter()

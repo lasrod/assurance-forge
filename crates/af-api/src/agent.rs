@@ -1690,6 +1690,10 @@ impl Core {
             .open
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        // SF6: an element of a linked file is not this case's to read.
+        if linked_element(open.case().document(), id) {
+            return Err(refused(codes::LINKED_ELEMENT, vec![id.to_owned()]));
+        }
         // An ACP's description is read as a node (AD1 of #847): no line
         // reaches it (R17), and it has no profile, so no finding or mark.
         let (node, description) = described(&open.view, id)
@@ -2205,6 +2209,12 @@ impl Core {
     ) -> Result<Answer, Refusal> {
         let node = asked.node.as_str();
         let intent = asked.intent.as_deref();
+        // SF6: an element of a linked file is not reviewed in this case.
+        if let Some(open) = self.open.as_ref()
+            && linked_element(open.case().document(), node)
+        {
+            return Err(refused(codes::LINKED_ELEMENT, vec![node.to_owned()]));
+        }
         match self.packet_for(node, intent, asked.pass.as_deref(), &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
                 let reference = PacketRef {
@@ -2821,4 +2831,16 @@ fn pattern_read(
             .collect(),
         text: None,
     })
+}
+
+/// Whether `id` is qualified `file#id`, naming an element of a file the
+/// case `document` cites by `href` (module files plan SF6), as an away
+/// element's `cites` gives one.
+fn linked_element(document: &sacm::model::Document, id: &str) -> bool {
+    document.get(id).is_none()
+        && id.split_once('#').is_some_and(|(part, _)| {
+            crate::linked::cited(document)
+                .iter()
+                .any(|(cited, _)| cited == part)
+        })
 }

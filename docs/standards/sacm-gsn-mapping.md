@@ -446,6 +446,10 @@ over one file only and over several files edited together.
   (AF-SAVE-012) rather than being left to name another file.
 - **Review and recovery** (SF6) record each linked file's SHA-256; a proposal
   is current only while they match, as well as the open file's (RR4).
+  Built on 9 December 2026: the digest is of the file's bytes as read, and
+  the files are recorded by their `href`'s document part, beside the case's
+  digest in the report (version 9) and the recovery copy (version 12); no
+  copy of another author's module is kept. Nothing of the mapping changes.
 
 ### GSN Metamodel files — read-only first, imported later (decided 2026-12-05)
 

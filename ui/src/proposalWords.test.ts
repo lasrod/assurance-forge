@@ -149,6 +149,10 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(proposalHeldWords(held('AF-REVIEW-014', '3', 'AF-EDIT-001'), enPattern, noTerms)).toBe('Change 3 can no longer be made on the pattern.');
     expect(proposalHeldWords(held('AF-REVIEW-017'), enPattern, noTerms)).toBe('It would now change nothing in the pattern.');
     expect(proposalHeldWords(held('AF-REVIEW-017'), jaPattern, noTerms)).toBe('この提案は、現在のパターンでは何も変更しません。');
+    // Made with a linked file not read now as it was (module files plan SF6).
+    expect(proposalHeldWords(held('AF-REVIEW-044', 'steering.sacm'), en, noTerms)).toBe(
+      'It was made with steering.sacm, which is not read now as it was: it changed, is missing, or has not been read again.',
+    );
     const renamed = proposal('P4', [], { renamed: [{ was: 'g_new', is: 'g_new_2', wasIdentifier: 'G6', isIdentifier: 'G7' }] });
     expect(proposalRenamedWords(renamed, enPattern)).toEqual(['Made again on the pattern as it is: G6 is now G7.']);
     // Outside a pattern file, the case, as before.
