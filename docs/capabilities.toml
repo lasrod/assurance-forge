@@ -1127,6 +1127,7 @@ tests = [
   "crates/af-mcp/tests/stdio.rs::in_the_application_an_agent_challenges_when_the_user_asks",
   "crates/af-mcp/tests/stdio.rs::on_a_file_an_agent_challenges_only_as_the_command_line_lets_it",
   "crates/af-mcp/tests/distribution.rs::the_challenger_may_call_only_what_the_pass_reviewer_may",
+  "ui/e2e/agent-challenges.spec.ts::with the setting kept at While it builds, an agent challenges at any time",
 ]
 docs = ["docs/roadmap/challenge-round.md"]
 
