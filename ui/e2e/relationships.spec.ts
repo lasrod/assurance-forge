@@ -100,10 +100,13 @@ test('a click on a line selects that line, and Element Properties shows it and i
   await expect(connection).toContainText('s_hazards');
   await expect(connection).toContainText('g_moving');
   await expect(connection).not.toContainText('g_trap');
-  // The SACM relationship is underneath GSN: its section starts closed.
+  // The SACM relationship is underneath GSN: its section starts closed. A
+  // closed section's body is hidden="until-found", content-visibility: hidden,
+  // which WebKit's visibility check does not count (#992 on): the button says it.
   const relationship = page.getByTestId('sacm-relationship');
-  await expect(relationship).toBeHidden();
-  await page.getByRole('button', { name: 'SACM relationship', exact: true }).click();
+  const relationshipSection = page.getByRole('button', { name: 'SACM relationship', exact: true });
+  await expect(relationshipSection).toHaveAttribute('aria-expanded', 'false');
+  await relationshipSection.click();
   await expect(relationship).toBeVisible();
   await expect(relationship).toContainText('AssertedInference');
   await expect(relationship).toContainText('g_top');
