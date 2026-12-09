@@ -1114,7 +1114,7 @@ impl Core {
             (Some(_), None, Some(_)) => {
                 return Err(refused(codes::ARGUMENT, vec!["library".to_owned()]));
             }
-            (None, None, Some(key)) => return self.library_pattern(key),
+            (None, None, Some(key)) => return self.library_pattern(of, key),
             (Some(copy), None, None) => copy,
             (None, None, None) => return Err(refused(codes::ARGUMENT, vec!["copy".to_owned()])),
         };
@@ -1137,13 +1137,14 @@ impl Core {
 
     /// `pattern` of the library's pattern `key` (TP15, #900): what a use of
     /// it asks, and its text, which `usePattern` carries as a file's.
-    fn library_pattern(&self, key: &str) -> Result<af_agent::PatternRead, Refusal> {
+    fn library_pattern(&self, of: Of, key: &str) -> Result<af_agent::PatternRead, Refusal> {
         let kept = self
             .library
             .iter()
             .find(|kept| kept.key == key)
             .ok_or_else(|| refused(codes::LIBRARY_UNKNOWN, vec![key.to_owned()]))?;
         let mut read = pattern_read(&kept.pattern, &self.language)?;
+        read.of = Some(of);
         read.library = Some(kept.key.clone());
         read.text = Some(kept.text.clone());
         Ok(read)
@@ -2279,8 +2280,10 @@ pub(crate) struct Kept {
     pub pattern: sacm::model::Document,
 }
 
-/// The largest text kept as a pattern of the library, as af-mcp reads none
-/// larger from a folder and the page none from a file (SD14).
+/// The largest text kept as a pattern of the library, in characters, as
+/// af-mcp reads no larger file from a folder and the page none from a file
+/// (SD14): a file of at most this many bytes, decoded, has at most this
+/// many characters, though a byte not UTF-8 grows to three as U+FFFD.
 const LIBRARY_TEXT_MAX: usize = 4 * 1024 * 1024;
 
 /// Whether `source` is one the page names: `shipped`, `picked`, or
@@ -2312,14 +2315,21 @@ fn bare_name(name: &str) -> bool {
 /// refused, never another file that took its folder's number or its name.
 /// One of an unknown source, with a name that is not bare, over its cap or
 /// that is no pattern file, is left out, as is a second with the key of
-/// one before (the same text).
-pub(crate) fn keyed(patterns: Vec<crate::contract::LibraryPattern>) -> Vec<Kept> {
+/// one before (the same text). A key `before` holds is taken from there,
+/// its text not read again.
+pub(crate) fn keyed(
+    patterns: Vec<crate::contract::LibraryPattern>,
+    mut before: Vec<Kept>,
+) -> Vec<Kept> {
     use sha2::{Digest as _, Sha256};
     let mut kept: Vec<Kept> = Vec::new();
     for pattern in patterns {
+        // Bytes first: no text of more than four bytes a character is
+        // counted.
         if !known_source(&pattern.source)
             || !bare_name(&pattern.name)
-            || pattern.text.len() > LIBRARY_TEXT_MAX
+            || pattern.text.len() > 4 * LIBRARY_TEXT_MAX
+            || pattern.text.chars().count() > LIBRARY_TEXT_MAX
         {
             continue;
         }
@@ -2330,6 +2340,10 @@ pub(crate) fn keyed(patterns: Vec<crate::contract::LibraryPattern>) -> Vec<Kept>
             .collect();
         let key = format!("{}/{}@{digest}", pattern.source, pattern.name);
         if kept.iter().any(|other| other.key == key) {
+            continue;
+        }
+        if let Some(at) = before.iter().position(|other| other.key == key) {
+            kept.push(before.swap_remove(at));
             continue;
         }
         let Some(read) = read_pattern_file(&pattern.text) else {

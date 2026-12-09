@@ -275,7 +275,7 @@ impl Core {
     /// holds a folder, leave the pattern out: the page names no place on
     /// disk; so does a text that is no pattern file, read here once.
     pub fn set_pattern_library(&mut self, patterns: Vec<contract::LibraryPattern>) {
-        self.library = agent::keyed(patterns);
+        self.library = agent::keyed(patterns, std::mem::take(&mut self.library));
     }
 
     /// Makes the open proposals again after each change of the case one a

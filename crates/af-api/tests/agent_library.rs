@@ -273,3 +273,52 @@ fn a_pattern_is_named_once_and_never_by_a_path_and_a_key() {
         Some(("AF-MCP-025".to_owned(), vec!["picked/use.sacm".to_owned()]))
     );
 }
+
+#[test]
+fn a_pattern_read_by_key_says_what_it_was_read_of_and_survives_being_told_again() {
+    let mut core = opened();
+    let text = shipped();
+    let told = || vec![pattern("shipped", "argument-over-each-item.sacm", &text)];
+    core.set_pattern_library(told());
+    let key = key("shipped", "argument-over-each-item.sacm", &text);
+    // `of`, as a copy's read has it: the case and its state.
+    let first = read(&mut core, &key).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(first.of.is_some(), "{first:?}");
+    // Told again unchanged, and beside another: the same answer.
+    core.set_pattern_library(told());
+    core.set_pattern_library(
+        [
+            told(),
+            vec![pattern(
+                "picked",
+                "use.sacm",
+                &testdata("pattern-use.sacm.xmi"),
+            )],
+        ]
+        .concat(),
+    );
+    let again = read(&mut core, &key).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(again, first);
+    assert_eq!(listed(&mut core).library.len(), 2);
+}
+
+#[test]
+fn the_cap_counts_characters_as_the_page_caps_bytes() {
+    // A file just under 4 MiB whose bytes were not UTF-8 decodes with each
+    // such byte as U+FFFD, three bytes: still listed, as the tab lists it.
+    let text = shipped();
+    let end = text.rfind('>').unwrap_or_default() + 1;
+    let head = &text[..end];
+    // The head, `<!--`, the padding and `-->`: the cap's characters exactly.
+    let padding = "\u{FFFD}".repeat(4 * 1024 * 1024 - head.chars().count() - 7);
+    let grown = format!("{head}<!--{padding}-->");
+    assert!(grown.len() > 4 * 1024 * 1024 && grown.chars().count() == 4 * 1024 * 1024);
+    let mut core = opened();
+    core.set_pattern_library(vec![pattern("picked", "grown.sacm", &grown)]);
+    assert_eq!(listed(&mut core).library.len(), 1);
+    // One character more than the cap is not.
+    let over = format!("{head}<!--{padding}x-->");
+    assert_eq!(over.chars().count(), 4 * 1024 * 1024 + 1);
+    core.set_pattern_library(vec![pattern("picked", "over.sacm", &over)]);
+    assert!(listed(&mut core).library.is_empty());
+}

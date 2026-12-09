@@ -336,7 +336,9 @@ impl AgentSide {
     /// (TP15, #900); reading the case stays. Whether it was shared.
     pub fn withdraw_library(&mut self, client: &str) -> bool {
         let withdrawn = self.grants.withdraw_library(client);
-        self.events.push(AgentEvent::Changed);
+        if withdrawn {
+            self.events.push(AgentEvent::Changed);
+        }
         withdrawn
     }
 
