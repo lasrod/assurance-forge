@@ -376,6 +376,26 @@ fn every_refusal_leaves_the_document_as_it_was() {
         "AF-EDIT-125"
     );
     assert_eq!(twice, before);
+
+    // Something outside the branch that names a relationship of it, a
+    // context on I2 drawn from G1's side (AF-EDIT-125).
+    let named = r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C9"><name content="Note" /><description xmi:id="d_C9"><content><value lang="en" content="A note on I2." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X9" source="C9" target="I2"><name content="X9" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut cited = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            named,
+            1,
+        )
+    });
+    let before = cited.clone();
+    let shown = view(&cited, "en");
+    assert_eq!(
+        refusal(instantiate(&mut cited, &shown, &asked("G1", &balls))),
+        "AF-EDIT-125"
+    );
+    assert_eq!(cited, before);
 }
 
 #[test]
