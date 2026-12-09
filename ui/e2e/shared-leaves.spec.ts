@@ -192,3 +192,46 @@ test('a drag of a copy is a move of the element, which is under several Goals: i
   await page.mouse.up();
   expect((await hook(page)).revision).toBe(1);
 });
+
+test('the copy in view is the one shown: Fit selection, the Navigator, a narrower centre and the menu key keep to it', async ({ page }) => {
+  await opened(page);
+  const last = (await drawn(page, 'Sn1')).find((copy) => copy.copyUnder === 'G6')!;
+  const first = (await drawn(page, 'Sn1')).find((copy) => copy.copyUnder === 'G2')!;
+  await clickNode(page, last);
+  await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
+  // Fit selection fits the copy clicked, not the first.
+  await page.keyboard.press('Shift+Digit2');
+  const canvasBox = async () => (await page.locator('canvas.af-canvas').boundingBox())!;
+  const onScreen = async (node: DiagramNode) => {
+    const view = (await hook(page)).viewport!;
+    const box = await canvasBox();
+    const { rect } = node.shape;
+    return { x: box.x + rect.x * view.scale + view.offsetX, y: box.y + rect.y * view.scale + view.offsetY, width: rect.width * view.scale, height: rect.height * view.scale };
+  };
+  const inView = async (node: DiagramNode) => {
+    const at = await onScreen(node);
+    const box = await canvasBox();
+    return at.x >= box.x - 1 && at.y >= box.y - 1 && at.x + at.width <= box.x + box.width + 1 && at.y + at.height <= box.y + box.height + 1;
+  };
+  await expect.poll(() => inView(last)).toBe(true);
+  expect(await inView(first)).toBe(false);
+  // Chosen in the Navigator, with a copy in view: the view stays.
+  const fitted = (await hook(page)).viewport;
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn1$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
+  expect((await hook(page)).viewport).toEqual(fitted);
+  // A narrower centre keeps that copy in view, not the first.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width - 240, height: size.height });
+  await expect.poll(async () => (await hook(page)).viewport?.offsetX).not.toBe(fitted?.offsetX);
+  await expect.poll(() => inView(last)).toBe(true);
+  expect(await inView(first)).toBe(false);
+  // The menu key opens the menu at the copy in view.
+  await page.locator('canvas.af-canvas').focus();
+  await page.keyboard.press('ContextMenu');
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  const placed = (await menu.boundingBox())!;
+  const at = await onScreen(last);
+  expect(within({ x: placed.x, y: placed.y }, { x: at.x - 2, y: at.y - 2, width: at.width + 4, height: at.height + 4 })).toBe(true);
+});

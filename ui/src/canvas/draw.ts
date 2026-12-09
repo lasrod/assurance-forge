@@ -565,6 +565,28 @@ export function drawnNode(diagram: Diagram, id: string, under: string | null = n
   return first;
 }
 
+/**
+ * The node drawn for `id` to point at in `viewport`, a canvas `width` by
+ * `height`: of a shared leaf's copies (#996), the one under `under` when it
+ * is wholly in view, else the first wholly in view, else the one under
+ * `under`, else the first. With no view, as `drawnNode`.
+ */
+export function copyToShow(
+  diagram: Diagram,
+  id: string,
+  viewport: Viewport | null,
+  width: number,
+  height: number,
+  under: string | null = null,
+): DiagramNode | undefined {
+  const copies = drawnNodes(diagram, id);
+  if (copies.length <= 1 || viewport === null) return drawnNode(diagram, id, under);
+  const inView = (node: DiagramNode) => reveal(viewport, node.bounds, width, height) === viewport;
+  const chosen = copies.find((node) => node.copyUnder === under);
+  if (chosen && inView(chosen)) return chosen;
+  return copies.find(inView) ?? chosen ?? copies[0];
+}
+
 /** Everything drawn for the node with this id or the edge with this key, or null when it is neither. */
 export function boundsOf(diagram: Diagram, id: string): Rect | null {
   const node = drawnNode(diagram, id);

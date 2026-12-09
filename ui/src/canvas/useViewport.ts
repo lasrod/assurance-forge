@@ -4,7 +4,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { DiagramAt, DiagramNode } from '../core/Core';
-import { boundsOf, drawnNodes, findEdge, fit, keepInPlace, reveal, zoomAbout, type Viewport } from './draw';
+import { boundsOf, copyToShow, drawnNode, findEdge, fit, keepInPlace, reveal, zoomAbout, type Viewport } from './draw';
 
 export interface ViewState {
   /** Diagram coordinates to canvas px; null until a new file is fitted. */
@@ -73,6 +73,9 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   // in view, which keeping the view's centre alone does not for a node
   // brought in only to the margin.
   const shown = useRef<string | null>(null);
+  // Of a shared leaf's copies (#996), the parent of the one shown: kept in
+  // view, not the first, as the centre narrows.
+  const shownUnder = useRef<string | null>(null);
 
   // The view is a fit the application made (a new file's, or Fit), which the
   // user has not moved since: it is made again when the diagram is laid out
@@ -104,7 +107,8 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
         if (!view) return view;
         const kept = { ...view, offsetX: view.offsetX + dx, offsetY: view.offsetY + dy };
         const on = diagramRef.current;
-        const bounds = id !== null && id === selectedRef.current && on ? boundsOf(on.diagram, id) : null;
+        const bounds =
+          id !== null && id === selectedRef.current && on ? (drawnNode(on.diagram, id, shownUnder.current)?.bounds ?? boundsOf(on.diagram, id)) : null;
         return bounds ? reveal(kept, bounds, after.width, after.height) : kept;
       });
     }
@@ -126,8 +130,10 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
   useLayoutEffect(() => {
     if (toShow === null || !viewport || !diagram || centreSize.width <= 0 || centreSize.height <= 0) return;
     setToShow(null);
-    const bounds = toShow === selected ? boundsOf(diagram.diagram, toShow) : null;
+    const copy = toShow === selected ? copyToShow(diagram.diagram, toShow, viewport, centreSize.width, centreSize.height) : undefined;
+    const bounds = toShow === selected ? (copy?.bounds ?? boundsOf(diagram.diagram, toShow)) : null;
     if (!bounds) return;
+    shownUnder.current = copy?.copyUnder ?? null;
     const shownView = reveal(viewport, bounds, centreSize.width, centreSize.height);
     if (shownView !== viewport) {
       fitted.current = false;
@@ -161,9 +167,11 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
     setToShow(null);
     const { width, height } = centreSize;
     // Of a shared leaf's copies (#996), one already in view is shown where it is.
-    const inView = drawnNodes(diagram!.diagram, id).some((node) => reveal(viewport, node.bounds, width, height) === viewport);
-    if (!inView && reveal(viewport, bounds, width, height) !== viewport) moveView((view) => view && reveal(view, bounds, width, height));
+    const copy = copyToShow(diagram!.diagram, id, viewport, width, height);
+    const target = copy?.bounds ?? bounds;
+    if (reveal(viewport, target, width, height) !== viewport) moveView((view) => view && reveal(view, target, width, height));
     shown.current = id;
+    shownUnder.current = copy?.copyUnder ?? null;
   };
 
   const refitIfFitted = useCallback(() => {

@@ -44,7 +44,7 @@ import {
 } from './data';
 import { linksOf } from './links';
 import { locationElement } from './locations';
-import { nameOf, nodeNamed, shownEdges, shownNodes, shownRows } from './subset';
+import { copiesOf, nameOf, nodeNamed, shownCopy, shownEdges, shownNodes, shownRows } from './subset';
 import { hasChildren, isTreeKey, placeOf, reachable, rowOfNode, step, toggle } from './tree';
 import { fit, panBy, PAN_STEP, reveal, viewBox, zoomAt, ZOOM_STEP, type Box, type Size, type View } from './view';
 import { fill, kindAndMarks, kindWords, languageOf, rowLabel, wordsFor, type Words } from './words';
@@ -346,7 +346,7 @@ function mountView(
   const nodes = shown.nodes;
   // The nodes the page shows (X5): every node, or the subset `show` names, at their places in the whole layout.
   const visible = shownNodes(nodes, options.show);
-  const rows = shownRows(shown.outline, visible);
+  const rows = shownRows(shown.outline, visible, nodes);
   const glossary: Term[] = glossaryOf(data);
   // The problems and findings on each node (X7), when the export chose them.
   const problems = problemsOf(data);
@@ -469,7 +469,13 @@ function mountView(
   marks.setAttribute('class', 'afv-marks');
   marks.setAttribute('aria-hidden', 'true');
   // The nodes the page marks (X5), under the selection and the focus.
-  const highlighted = new Set(options.highlight.map((name) => nodeNamed(nodes, name)).filter((index) => index >= 0 && visible[index]));
+  // A shared leaf named is highlighted at each copy shown (#996), as selecting it marks each.
+  const highlighted = new Set(
+    options.highlight.flatMap((name) => {
+      const index = nodeNamed(nodes, name);
+      return index < 0 ? [] : copiesOf(nodes, index).filter((at) => visible[at]);
+    }),
+  );
   for (const index of highlighted) {
     const mark = document.createElementNS(SVG, 'rect');
     mark.setAttribute('class', 'afv-highlight');
@@ -843,8 +849,8 @@ function mountView(
   const select = (index: number, keepRow = false, byReader = false, quiet = false) => {
     if (!visible[index]) return;
     kept.selected = nodes[index].id;
-    // A copy's row is its element's: the first copy's.
-    const own = rowOfNode(rows, folded, nodes.findIndex((node) => node.id === nodes[index].id));
+    // A copy's row is its element's: the first copy shown's.
+    const own = rowOfNode(rows, folded, shownCopy(nodes, index, visible));
     if (own) {
       folded = own.folded;
       if (!keepRow) at = own.row;
@@ -1084,7 +1090,9 @@ function mountView(
       status.textContent = fill(words.noSuchNode, { name: id.missing });
       return;
     }
-    const here = nodes.findIndex((node) => node.id === id);
+    // Of a shared leaf's copies (#996), the first shown.
+    const first = nodes.findIndex((node) => node.id === id);
+    const here = first < 0 ? first : shownCopy(nodes, first, visible);
     // A node the page does not show is none to the reader (X5).
     if (here >= 0 && !visible[here]) {
       status.textContent = fill(words.noSuchNode, { name: page.window.location.hash.slice(1) });
@@ -1143,13 +1151,15 @@ function mountView(
   showTree();
   // The page's selection (X5), unless a link names a node.
   const selectNamed = (name: string) => {
-    const index = nodeNamed(nodes, name);
+    const named = nodeNamed(nodes, name);
+    const index = named < 0 ? named : shownCopy(nodes, named, visible);
     if (index >= 0) select(index, false, false, true);
   };
   const hash = links ? page.window.location.hash : '';
   if (opening.follow && links && links.read(hash) !== null) follow();
   else if (opening.select !== null) {
-    const index = nodes.findIndex((node) => node.id === opening.select);
+    const first = nodes.findIndex((node) => node.id === opening.select);
+    const index = first < 0 ? first : shownCopy(nodes, first, visible);
     if (index >= 0) select(index, false, false, opening.keepView === true);
   } else if (opening.follow && options.selected !== null) selectNamed(options.selected);
   else if (!opening.follow) {

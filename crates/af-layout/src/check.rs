@@ -470,7 +470,13 @@ pub fn check(diagram: &Diagram) -> Report {
                 },
                 label.rough_box(),
             ];
-            for other in diagram.nodes.iter().filter(|other| other.id != node.id) {
+            // Every other node, a shared leaf's other copies (#996) among
+            // them, which have its id.
+            for other in diagram
+                .nodes
+                .iter()
+                .filter(|other| !std::ptr::eq(*other, node))
+            {
                 if drawn.iter().any(|rect| rect.overlaps(&other.bounds)) {
                     report.off_diagram_overlaps.push(OffDiagramOverlap {
                         node: node.id.clone(),
@@ -496,7 +502,11 @@ pub fn check(diagram: &Diagram) -> Report {
                 continue;
             };
             let drawn = label.rough_box();
-            for other in diagram.nodes.iter().filter(|other| other.id != node.id) {
+            for other in diagram
+                .nodes
+                .iter()
+                .filter(|other| !std::ptr::eq(*other, node))
+            {
                 if drawn.overlaps(&other.bounds) {
                     report.choice_label_overlaps.push(ChoiceLabelOverlap {
                         node: node.id.clone(),

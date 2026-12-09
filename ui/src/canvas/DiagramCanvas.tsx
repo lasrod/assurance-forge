@@ -7,8 +7,8 @@ import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import {
   boundsOf,
+  copyToShow,
   drawnKey,
-  drawnNode,
   draw,
   edgeKey,
   findEdge,
@@ -656,9 +656,11 @@ export function DiagramCanvas({
 
   const fitTo = useCallback(
     (id: string | null) => {
-      const { diagram: shown, size: area, onViewport: change } = latest.current;
+      const { diagram: shown, viewport: view, size: area, onViewport: change } = latest.current;
       if (!shown) return;
-      const bounds = id === null ? shown.diagram.bounds : boundsOf(shown.diagram, id);
+      // Of a shared leaf's copies (#996), the one last clicked while it is in view, else one in view.
+      const copy = id === null ? undefined : copyToShow(shown.diagram, id, view, area.width, area.height, pointedCopy.current);
+      const bounds = id === null ? shown.diagram.bounds : (copy?.bounds ?? boundsOf(shown.diagram, id));
       if (!bounds) return;
       change(fit(bounds, area.width, area.height));
     },
@@ -723,8 +725,8 @@ export function DiagramCanvas({
       // the middle of its bounds; with nothing selected, the canvas's at the
       // canvas's centre.
       const rect = event.currentTarget.getBoundingClientRect();
-      // Of a shared leaf's copies (#996), the one last clicked.
-      const node = selected ? drawnNode(diagram.diagram, selected, pointedCopy.current) : undefined;
+      // Of a shared leaf's copies (#996), the one last clicked while it is in view, else one in view.
+      const node = selected ? copyToShow(diagram.diagram, selected, viewport, rect.width, rect.height, pointedCopy.current) : undefined;
       const line = selected && !node ? findEdge(diagram.diagram, selected) : null;
       if (line) {
         const middle = {

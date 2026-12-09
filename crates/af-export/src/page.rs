@@ -318,6 +318,12 @@ fn view_data(
         let b = drawn.bounds;
         let mut entry = Map::new();
         entry.insert("id".into(), json!(node.id));
+        // A copy of a shared leaf (#996): the node it is drawn under, which
+        // a page showing a subset reads to show the copies under the nodes
+        // shown.
+        if let Some(under) = &drawn.copy_under {
+            entry.insert("copyUnder".into(), json!(under));
+        }
         entry.insert(
             "element".into(),
             json!(elements.get(at).copied().unwrap_or_default()),

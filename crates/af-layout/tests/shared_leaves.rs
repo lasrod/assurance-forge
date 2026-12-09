@@ -315,3 +315,47 @@ fn a_shared_goal_with_nothing_under_it_is_drawn_once() {
     assert_eq!(under(&diagram, "g4"), vec![None]);
     assert_eq!(under(&diagram, "s"), some(&["g2", "g3"]));
 }
+
+#[test]
+fn an_off_diagram_mark_over_another_copy_is_reported() {
+    // A split's off-diagram mark is drawn on each copy: a copy over another
+    // copy's mark is an overlap, though both are the same element.
+    let marks = [af_layout::OffDiagram {
+        node: "Sn1".to_owned(),
+        up: false,
+        label: "Diagram 2".to_owned(),
+    }];
+    let valid = engine(SharedLeaves::Copied).layout_split(&shared_leaves(), &marks);
+    assert!(check(&valid).is_valid(), "{:?}", check(&valid));
+    let at = |diagram: &Diagram, under: &str| {
+        diagram
+            .nodes
+            .iter()
+            .position(|node| node.id == "Sn1" && node.copy_under.as_deref() == Some(under))
+            .expect("a copy of Sn1")
+    };
+    let triangle = valid.nodes[at(&valid, "G2")]
+        .decorators
+        .iter()
+        .find_map(|decorator| match decorator {
+            af_layout::Decorator::OffDiagram { triangle, .. } => Some(*triangle),
+            _ => None,
+        })
+        .expect("an off-diagram mark on the copy under G2");
+    let mut covered = valid.clone();
+    let moved = at(&covered, "G3");
+    covered.nodes[moved].bounds = af_layout::Rect {
+        x: triangle[1].x,
+        y: triangle[1].y,
+        width: triangle[2].x - triangle[1].x,
+        height: triangle[0].y - triangle[1].y,
+    };
+    let report = check(&covered);
+    assert!(
+        report
+            .off_diagram_overlaps
+            .iter()
+            .any(|overlap| overlap.node == "Sn1" && overlap.other == "Sn1"),
+        "{report:?}"
+    );
+}

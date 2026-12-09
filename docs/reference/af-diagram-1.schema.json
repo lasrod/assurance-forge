@@ -81,6 +81,7 @@
       "required": ["id", "element", "kind", "identifier", "undeveloped", "uninstantiated", "public", "bounds"],
       "properties": {
         "id": { "type": "string", "description": "The SACM id: the same for each copy of a shared leaf (#996)." },
+        "copyUnder": { "type": "string", "description": "A copy of a shared leaf (#996): the SACM id of the node it is drawn under. Absent from any other node, and from a page written before copies were drawn." },
         "element": { "type": "string", "description": "The id of the node's <g> in the drawing." },
         "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "moduleReference", "contractReference", "choice", "neutral", "module", "contract"] },
         "identifier": { "type": "string", "description": "The GSN identifier." },

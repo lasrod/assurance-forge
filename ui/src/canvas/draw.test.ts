@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Diagram, DiagramEdge, DiagramNode } from '../core/Core';
 import {
   boundsOf,
+  copyToShow,
   cutEdge,
   drawnKey,
   drawnNode,
@@ -485,6 +486,22 @@ describe('a shared leaf drawn under each parent (#996)', () => {
     expect(drawnNode(shared, 'Sn1', 'nowhere')?.bounds.x).toBe(300);
     expect(drawnNode(shared, 'G1')?.copyUnder).toBeNull();
     expect(boundsOf(shared, 'Sn1')?.x).toBe(300);
+  });
+
+  it('is pointed at where a copy is in view: the one asked for, else the first in view', () => {
+    // The whole row in view: the copy asked for, else the first.
+    expect(copyToShow(shared, 'Sn1', view, 1200, 600, 'G2')?.copyUnder).toBe('G2');
+    expect(copyToShow(shared, 'Sn1', view, 1200, 600)?.copyUnder).toBe('G1');
+    // Only the copy under G3 in view: that one, whichever was asked for.
+    const right = { scale: 1, offsetX: -850, offsetY: 0 };
+    expect(copyToShow(shared, 'Sn1', right, 400, 600, 'G1')?.copyUnder).toBe('G3');
+    expect(copyToShow(shared, 'Sn1', right, 400, 600)?.copyUnder).toBe('G3');
+    // None in view: the one asked for, else the first; with no view, the same.
+    const away = { scale: 1, offsetX: 0, offsetY: -1000 };
+    expect(copyToShow(shared, 'Sn1', away, 1200, 600, 'G2')?.copyUnder).toBe('G2');
+    expect(copyToShow(shared, 'Sn1', away, 1200, 600)?.copyUnder).toBe('G1');
+    expect(copyToShow(shared, 'Sn1', null, 1200, 600, 'G3')?.copyUnder).toBe('G3');
+    expect(copyToShow(shared, 'G1', right, 400, 600)?.id).toBe('G1');
   });
 });
 
