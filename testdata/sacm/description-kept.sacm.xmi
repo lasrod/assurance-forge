@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A premise added to, or taken out of, a relationship with a description (W3, W27, #944). Written by hand on 9 December 2026. -->
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_kept">
+  <name content="DescriptionKept" />
+  <argumentPackage xmi:id="pkg_kept">
+    <name content="Kept" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="Each hazard is mitigated." /><value lang="ja" content="各ハザードは緩和されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1">
+      <name content="S1" />
+      <description xmi:id="d_S1"><content><value lang="en" content="Argument over each hazard." /><value lang="ja" content="各ハザードについての論証。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2">
+      <name content="G2" />
+      <description xmi:id="d_G2"><content><value lang="en" content="Hazard H1 is mitigated." /><value lang="ja" content="ハザード H1 は緩和されている。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3">
+      <name content="G3" />
+      <description xmi:id="d_G3"><content><value lang="en" content="The brakes are adequate." /><value lang="ja" content="ブレーキは十分である。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4">
+      <name content="G4" />
+      <description xmi:id="d_G4"><content><value lang="en" content="The brakes were tested." /><value lang="ja" content="ブレーキは試験された。" /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed">
+      <name content="A1" />
+      <description xmi:id="d_A1"><content><value lang="en" content="The road is dry." /><value lang="ja" content="路面は乾いている。" /></content></description>
+    </argumentElement>
+    <!-- Described, through S1: a Goal added under S1 keeps the description, and says so (W3). -->
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2" target="G1" reasoning="S1">
+      <name content="I1" />
+      <description xmi:id="d_I1"><content><value lang="en" content="H1 is the only hazard." /><value lang="ja" content="ハザードは H1 だけである。" /></content></description>
+    </argumentElement>
+    <!-- Described, with the Assumption A1 joined by support (AF-GSN-004): the repair keeps the description, and says so (W27). -->
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="G4 A1" target="G3">
+      <name content="I2" />
+      <description xmi:id="d_I2"><content><value lang="en" content="Tested on a dry road." /><value lang="ja" content="乾いた路面で試験した。" /></content></description>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

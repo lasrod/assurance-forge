@@ -95,6 +95,7 @@ fn make(document: &mut Document, repair: &Repair) {
         Repair::MakeContext {
             element,
             relationship,
+            ..
         } => repair_join(document, &now, element, relationship).map(|_| ()),
         Repair::RemoveLine {
             relationship,
@@ -313,6 +314,7 @@ fn af_gsn_004_is_joined_as_context_or_under_a_strategy_loses_its_line() {
         [Repair::MakeContext {
             element: "a".to_owned(),
             relationship: "i".to_owned(),
+            described: Vec::new(),
         }]
     );
     // U7: W27 does not say whether it is context of the Strategy or of its Goal.

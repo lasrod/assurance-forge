@@ -1260,6 +1260,7 @@ fn the_undeveloped_mark_is_set_where_it_can_be_and_a_wrong_join_is_repaired() {
             ProblemRepair::MakeContext {
                 element,
                 relationship,
+                ..
             },
         ] => (element.clone(), relationship.clone()),
         other => panic!("repairs: {other:?}"),
@@ -4338,5 +4339,66 @@ fn a_move_says_which_relationship_keeps_a_description_and_refuses_a_declared_one
     assert_eq!(
         (g1.refusal.as_deref(), g1.described),
         (Some("AF-EDIT-015"), Vec::new())
+    );
+}
+
+#[test]
+fn an_add_under_a_strategy_and_a_repair_say_which_relationship_keeps_a_description() {
+    // #944: a Goal added under S1 is one more premise of I1, and the repair
+    // of A1 takes it out of I2; each keeps its description, which the menu
+    // and the repair offered say by the node each relationship is to.
+    let mut core = core("en");
+    core.open(&testdata("sacm/description-kept.sacm.xmi"));
+    let menu = core
+        .add_choices(Some("S1"))
+        .unwrap_or_else(|| panic!("open"));
+    let said: Vec<(ElementKind, Option<String>, Vec<String>)> = menu
+        .choices
+        .iter()
+        .map(|choice| {
+            (
+                choice.kind,
+                choice.refusal.clone(),
+                choice.described.clone(),
+            )
+        })
+        .collect();
+    assert!(
+        said.contains(&(ElementKind::Goal, None, vec!["G1".to_owned()])),
+        "{said:?}"
+    );
+    // A context beside the Strategy joins no inference.
+    assert!(
+        menu.choices
+            .iter()
+            .filter(|choice| choice.kind != ElementKind::Goal)
+            .all(|choice| choice.described.is_empty()),
+        "{said:?}"
+    );
+    // Under a Goal, a new inference: nothing kept.
+    let under_g4 = core
+        .add_choices(Some("G4"))
+        .unwrap_or_else(|| panic!("open"));
+    assert!(
+        under_g4
+            .choices
+            .iter()
+            .all(|choice| choice.described.is_empty())
+    );
+
+    let problems = core.problems().unwrap_or_else(|| panic!("open"));
+    let repairs: Vec<&ProblemRepair> = problems
+        .problems
+        .iter()
+        .filter(|problem| problem.code == "AF-GSN-004")
+        .flat_map(|problem| &problem.repairs)
+        .collect();
+    assert_eq!(
+        repairs,
+        [&ProblemRepair::MakeContext {
+            element: "A1".to_owned(),
+            relationship: "I2".to_owned(),
+            described: vec!["G3".to_owned()],
+        }]
     );
 }

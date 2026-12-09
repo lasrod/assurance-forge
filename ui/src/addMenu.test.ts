@@ -7,7 +7,7 @@ const en = (key: Parameters<typeof translate>[1], values?: Record<string, string
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
 const KINDS: ElementKind[] = ['goal', 'strategy', 'solution', 'context', 'assumption', 'justification'];
 const choices = (refusal: (kind: ElementKind) => string | null): AddChoice[] =>
-  KINDS.map((kind) => ({ kind, refusal: refusal(kind), develops: false }));
+  KINDS.map((kind) => ({ kind, refusal: refusal(kind), develops: false, described: [] }));
 
 describe('the add menu', () => {
   it('lists the kinds that can be added, in the standard’s order, with no notes', () => {

@@ -244,6 +244,7 @@ export function ReviewPanel({
   request = null,
   freshness = 'current',
   proposalsChecking = false,
+  described = null,
 }: {
   review: Review | null;
   language: Language;
@@ -282,6 +283,12 @@ export function ReviewPanel({
    * and is not previewed, accepted or made again until it is made.
    */
   proposalsChecking?: boolean;
+  /**
+   * The proposal previewed, and the relationships it gives other premises
+   * that keep their description, by the identifier of what each is to
+   * (#945): as an agent's answer lists them (AF-REVIEW-042).
+   */
+  described?: ProposalDescribed | null;
 }) {
   // A review being read again may be of an older revision: what it offers waits for the new one.
   const acting = actionable(freshness);
@@ -775,6 +782,7 @@ export function ReviewPanel({
                 onFinding={showFinding}
                 findingKnown={(id) => findings.some((each) => each.id === id)}
                 checking={proposalsChecking}
+                described={proposalDescribed(proposal, described)}
               />
             ) : checkedNode ? (
               <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
@@ -1000,6 +1008,23 @@ function FindingDetail({
   );
 }
 
+/** The proposal previewed, and the relationships it gives other premises that keep their description (#945). */
+export interface ProposalDescribed {
+  id: string;
+  identifiers: readonly string[];
+}
+
+/**
+ * What the detail of `proposal` says it keeps (#945): the relationships the
+ * proposal previewed gives other premises that keep their description, when
+ * it is that one and still waits. Of any other nothing is known: it is not
+ * made on the case until it is previewed.
+ */
+export function proposalDescribed(proposal: ReviewProposal, described: ProposalDescribed | null): readonly string[] {
+  if (!described || described.id !== proposal.id || proposal.status.status !== 'open') return [];
+  return described.identifiers;
+}
+
 /** A proposal whole: who made it, what it answers, its changes in words with what they write; what can be done to it is in the bar (RT9). */
 function ProposalDetail({
   proposal,
@@ -1012,6 +1037,7 @@ function ProposalDetail({
   onFinding,
   findingKnown,
   checking = false,
+  described = [],
 }: {
   proposal: ReviewProposal;
   /** The proposal previewed, if one is. */
@@ -1025,6 +1051,8 @@ function ProposalDetail({
   onShow: (node: string) => void;
   onFinding: (id: string) => void;
   findingKnown: (id: string) => boolean;
+  /** Previewed: the relationships it gives other premises that keep their description (#945). */
+  described?: readonly string[];
 }) {
   const when = (at: number) => new Date(at).toLocaleString(language);
   const status = proposal.status.status;
@@ -1098,6 +1126,13 @@ function ProposalDetail({
             {line}
           </p>
         ))}
+      {/* A relationship it gives other premises keeps its description: said, and why it matters behind a (?) (#945). */}
+      {described.length > 0 && (
+        <p className="datum-meta" data-testid="review-proposal-described">
+          {t('proposalDescribed', { identifiers: described.join(', ') })}{' '}
+          <HelpTip label={t('proposalDescribedAbout')} text={t('proposalDescribedText')} data-testid="review-proposal-described-tip" />
+        </p>
+      )}
       {proposal.pattern ? (
         // A new pattern (T8): what its file says of itself, in place of
         // changes, of which it has none.

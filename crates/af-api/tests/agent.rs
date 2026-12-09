@@ -4096,3 +4096,33 @@ fn a_proposal_says_which_relationships_keep_a_description_written_for_other_prem
         "said only when there is one"
     );
 }
+
+#[test]
+fn the_proposal_open_says_which_relationships_keep_a_description_as_the_agent_is_told() {
+    // #945: the agent's proposal removing G3, opened in the application,
+    // says that I1 keeps its description, by the node it supports, as the
+    // agent's answer lists it (#936).
+    let mut core = opened_on("removal-described.sacm.xmi");
+    let state = state(&mut core);
+    let remove = serde_json::json!([{ "command": "remove", "element": "G3" }]);
+    let Ok(Answer::Proposed(proposed)) = propose(&mut core, remove, false, &state) else {
+        panic!("proposed");
+    };
+    let id = proposed.proposal.unwrap_or_else(|| panic!("filed"));
+    assert!(matches!(core.open_proposal(&id), EditResult::Shown { .. }));
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    assert_eq!(proposing.described, ["G1"]);
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    // A change that leaves every premise where it was says nothing.
+    let text = serde_json::json!([{
+        "command": "setText", "element": "G2", "field": "Statement",
+        "text": "Hardware faults are detected.", "language": "en"
+    }]);
+    let Ok(Answer::Proposed(proposed)) = propose(&mut core, text, false, &state) else {
+        panic!("text");
+    };
+    let id = proposed.proposal.unwrap_or_else(|| panic!("filed"));
+    assert!(matches!(core.open_proposal(&id), EditResult::Shown { .. }));
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    assert!(proposing.described.is_empty());
+}

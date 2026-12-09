@@ -140,7 +140,9 @@ pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
 pub use remove_line::{LineRemoval, LineRemoved, line_removable, line_removal, remove_line};
 pub use remove_pattern::{pattern_removal, remove_pattern};
 pub use renumber::{Renumbered, renumber, renumbering};
-pub use repair::{Repaired, repair_join, repairable, set_undeveloped, undeveloped_change};
+pub use repair::{
+    Repaired, repair_described, repair_join, repairable, set_undeveloped, undeveloped_change,
+};
 pub use repairs::{Repair, Repairs, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
@@ -704,13 +706,17 @@ impl Refusal {
 }
 
 /// One kind the menu lists.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub kind: ElementKind,
     /// Why it cannot be added, or `None` when it can.
     pub refusal: Option<Refusal>,
     /// Adding it also clears the parent Goal's undeveloped decorator (W11).
     pub develops: bool,
+    /// The relationship that gains it as a premise and keeps its
+    /// description, written for the premises it had (W3, W25, #944): said,
+    /// as a move's `described`. Empty when refused.
+    pub described: Vec<String>,
 }
 
 /// What an add made.
@@ -1053,7 +1059,10 @@ pub fn choices_in(
             Choice {
                 kind,
                 refusal: plan.as_ref().err().copied(),
-                develops: plan.is_ok_and(|plan| plan.develops),
+                develops: plan.as_ref().is_ok_and(|plan| plan.develops),
+                described: plan
+                    .map(|plan| plan.described(document))
+                    .unwrap_or_default(),
             }
         })
         .collect()
@@ -1263,6 +1272,24 @@ struct Plan {
     /// The package the new elements go into (W9).
     package: ElementId,
     develops: bool,
+}
+
+impl Plan {
+    /// W3: a Goal added under a Strategy, or a choice (W83), is one more
+    /// premise of its inference, which keeps its description (W25), written
+    /// for the premises it had: that inference, when it holds one (#944).
+    /// The first Goal takes the place held for it, adding no premise; a
+    /// context, an assumption or a justification joins no inference.
+    fn described(&self, document: &Document) -> Vec<String> {
+        match &self.parent {
+            Parent::Strategy {
+                inference: Some(inference),
+                placeholder: None,
+                ..
+            } => described(document, [inference]),
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// The rules of "What may be added where" in the plan, and W9.

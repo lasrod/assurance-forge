@@ -22,7 +22,7 @@ use sacm::model::Document;
 
 use super::renumber::Numbering;
 use super::{
-    Line, Refusal, balls, label_removal, line_removable, repairable, strategy_fold,
+    Line, Refusal, balls, label_removal, line_removable, repair_described, strategy_fold,
     undeveloped_change, uninstantiated_change,
 };
 use crate::view::{EdgeKind, MultiplicityKind, NodeKind, View};
@@ -32,10 +32,13 @@ use crate::wellformed::{Finding, Rule};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Repair {
     /// Join `element`, which `relationship` joins by a support line, as
-    /// context in its place (W27).
+    /// context in its place (W27). `described`: `relationship`, when it
+    /// stays without `element` and keeps its description, written for the
+    /// premises it had (W25, #944).
     MakeContext {
         element: String,
         relationship: String,
+        described: Vec<String>,
     },
     /// Remove the line from `from` to `to` of `relationship` (W37), or why
     /// it cannot be removed.
@@ -225,14 +228,15 @@ fn found<'v>(
         // repair (U7), and wherever else it cannot, the line goes.
         Rule::ContextualSupports => {
             let joined = finding.relationship.as_deref().and_then(|relationship| {
-                finding
-                    .nodes
-                    .iter()
-                    .find(|node| repairable(document, view, node, relationship).is_ok())
-                    .map(|element| Repair::MakeContext {
-                        element: element.clone(),
-                        relationship: relationship.to_owned(),
-                    })
+                finding.nodes.iter().find_map(|node| {
+                    repair_described(document, view, node, relationship)
+                        .ok()
+                        .map(|described| Repair::MakeContext {
+                            element: node.clone(),
+                            relationship: relationship.to_owned(),
+                            described,
+                        })
+                })
             });
             match joined {
                 Some(repair) => vec![repair],
