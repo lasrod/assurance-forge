@@ -203,7 +203,7 @@ link (SD13).
 | A review report | The user's files; beside the case for af-mcp | At most 64 MiB, read at most to it and one byte (SD14); strict: any unknown field, type, version, duplicate or command refused (RR3) | AF-REPORT-001 to 007, 012 |
 | A pattern file in the desktop's library | A folder the user keeps | Only a file directly in a folder kept (TP9); listed and its text read at most 4 MiB, UTF-8; opened as a case, read as a case file is, to its cap (SD14) | Not listed |
 | An agent's arguments | MCP, af-link, the web link | A closed schema per tool (MF9); limits and depths capped, refused above (MF6, MF14); a `state` of this answerer, opening and revision (MF13); a packet reference for filing (MF7) | AF-MCP-011, 012, 006 |
-| An agent's proposal | `propose` | Each command read as a report's (RR2), run on a copy (DL9); an element named must be in the case or an earlier command's `created` | AF-REVIEW-028, 029 |
+| An agent's proposal | `propose` | Each command read as a report's (RR2), run on a copy (DL9); an element named must be in the case, an earlier command's `created`, or a local name an earlier command gave with `as` (#999), its name checked against a pattern | AF-REVIEW-028, 029, 052 to 054, AF-MCP-011 |
 | A link line | af-link | One JSON line, at most 16 MiB (`LINE_MAX`); the first carries the token (DL2) | The connection is closed |
 | A web link message | The page | The opening request's `Origin`, `Host` and path (WL3); the pairing (WL5); messages at most 16 MiB (WL12) | 403; AF-MCP-020 to 022 |
 

@@ -228,8 +228,9 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
         assert!(!names.contains(&name), "{name}: {names:?}");
     }
     for variant in &variants {
-        // Every field is required, as a missing one is refused; `created` is
-        // not, nor is a field left out when not given: `usePattern`'s
+        // Every field is required, as a missing one is refused; `created` and
+        // `as`, a local name (#999), are not, nor is a field left out when
+        // not given: `usePattern`'s
         // pattern and copy, one of which it takes (T8); and nothing else is
         // taken.
         let fields: Vec<&String> = variant["properties"]
@@ -238,6 +239,7 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             .unwrap_or_default();
         let required = variant["required"].as_array().cloned().unwrap_or_default();
         assert!(fields.iter().any(|field| *field == "created"), "{variant}");
+        assert!(fields.iter().any(|field| *field == "as"), "{variant}");
         let left_out = if variant.pointer("/properties/command/const")
             == Some(&serde_json::json!("usePattern"))
         {
@@ -249,11 +251,13 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
         } else {
             0
         };
-        assert_eq!(required.len() + 1 + left_out, fields.len(), "{variant}");
-        assert!(
-            !required.contains(&serde_json::json!("created")),
-            "{variant}"
-        );
+        assert_eq!(required.len() + 2 + left_out, fields.len(), "{variant}");
+        for optional in ["created", "as"] {
+            assert!(
+                !required.contains(&serde_json::json!(optional)),
+                "{variant}"
+            );
+        }
         assert_eq!(variant["additionalProperties"], false, "{variant}");
     }
     // The kinds the commands name are described, by reference.

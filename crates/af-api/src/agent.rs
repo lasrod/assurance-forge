@@ -968,10 +968,17 @@ impl Core {
         // by AU2's rule (AU6).
         let then = self.state_then(&asked.state, &of.state, context.answerer)?;
         let mut steps = Vec::with_capacity(asked.commands.len());
+        // A local name each command gives with `as` (#999).
+        let mut names: Vec<Option<String>> = Vec::with_capacity(asked.commands.len());
         for (index, af_agent::ProposedCommand(mut command)) in
             asked.commands.into_iter().enumerate()
         {
             let place = format!("commands.{}", index + 1);
+            names.push(match command.remove("as") {
+                None => None,
+                Some(Value::String(name)) if local_name(&name) => Some(name),
+                Some(_) => return Err(refused(codes::ARGUMENT, vec![format!("{place}.as")])),
+            });
             command
                 .entry("created")
                 .or_insert_with(|| Value::Array(Vec::new()));
@@ -1000,6 +1007,19 @@ impl Core {
                 .answerable(asked.answers.as_deref())
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
+            // Local names (#999): each `$name` given the id its element has
+            // on the case the commands are made on, as copied from a preview.
+            let steps = open
+                .review
+                .named(
+                    steps,
+                    &names,
+                    asked.after.as_deref(),
+                    then.as_ref(),
+                    case,
+                    &language,
+                )
+                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             // Built on another (AU4): on the case as that one leaves it. On
             // the one the user has open too, as it is now: an edit of it
             // after this holds this stale until made again (AF-REVIEW-034;
@@ -1133,6 +1153,12 @@ impl Core {
         };
         self.not_stopped(&context, &reached)?;
         let removed: Vec<String> = removed.into_iter().map(|node| node.id).collect();
+        // Each local name, to the id of what it stands for (#999).
+        let named: BTreeMap<String, String> = names
+            .iter()
+            .zip(&created)
+            .filter_map(|(name, made)| Some((name.clone()?, made.first()?.clone())))
+            .collect();
         if asked.preview == Some(true) {
             return Ok(Answer::Proposed(Proposed {
                 of,
@@ -1141,6 +1167,7 @@ impl Core {
                 changed,
                 removed,
                 created,
+                named,
                 unpublished,
                 described,
                 pattern: None,
@@ -1172,6 +1199,7 @@ impl Core {
                 changed,
                 removed,
                 created,
+                named,
                 unpublished,
                 described,
                 pattern: None,
@@ -1465,6 +1493,7 @@ impl Core {
             changed: Vec::new(),
             removed: Vec::new(),
             created: Vec::new(),
+            named: BTreeMap::new(),
             unpublished: Vec::new(),
             described: Vec::new(),
             pattern: summary.clone(),
@@ -2836,4 +2865,17 @@ fn linked_element(document: &sacm::model::Document, id: &str) -> bool {
                 .iter()
                 .any(|(cited, _)| cited == part)
         })
+}
+
+/// Whether `name` may be a local name of a proposal's command (#999): a
+/// letter, then letters, digits, `_` or `-`, at most 64 in all.
+fn local_name(name: &str) -> bool {
+    name.len() <= 64
+        && name
+            .chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_alphabetic())
+        && name
+            .chars()
+            .all(|each| each.is_ascii_alphanumeric() || each == '_' || each == '-')
 }
