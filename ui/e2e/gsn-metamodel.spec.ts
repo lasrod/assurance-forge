@@ -20,7 +20,8 @@ async function opened(page: Page, language: string) {
 
 const WORDS = {
   en: {
-    readOnly: 'Read-only: a GSN Metamodel file. It is drawn, checked and reviewed, and never changed or saved over.',
+    readOnly: 'Read-only',
+    readOnlyTip: 'Read-only: a GSN Metamodel file. It is drawn, checked and reviewed, and never changed or saved over.',
     file: 'File',
     save: 'Save',
     saveReason: 'This GSN Metamodel file is open read-only. It is never saved over.',
@@ -30,7 +31,8 @@ const WORDS = {
     renameModule: 'Rename Module…',
   },
   ja: {
-    readOnly: '読み取り専用：GSN メタモデルのファイルです。図示・チェック・レビューはできますが、変更や上書き保存はしません。',
+    readOnly: '読み取り専用',
+    readOnlyTip: '読み取り専用：GSN メタモデルのファイルです。図示・チェック・レビューはできますが、変更や上書き保存はしません。',
     file: 'ファイル',
     save: '保存',
     saveReason: 'この GSN メタモデルのファイルは読み取り専用で開いています。上書き保存はしません。',
@@ -51,6 +53,10 @@ for (const language of ['en', 'ja'] as const) {
     const kinds = Object.fromEntries(state.diagram!.diagram.nodes.map((node) => [node.id, node.kind]));
     expect(kinds).toMatchObject({ G1: 'goal', S1: 'strategy', A1: 'assumption', J1: 'justification', Sn1: 'solution' });
     await expect(page.getByTestId('read-only')).toHaveText(words.readOnly);
+    // What it means is behind its (?), not in the status bar.
+    await page.getByTestId('read-only-tip').getByRole('button').click();
+    await expect(page.getByText(words.readOnlyTip)).toBeVisible();
+    await page.keyboard.press('Escape');
     mkdirSync(SHOTS, { recursive: true });
     await page.screenshot({ path: `${SHOTS}/gsn-metamodel-${language}.png` });
 

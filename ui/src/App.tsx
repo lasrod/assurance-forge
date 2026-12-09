@@ -5046,7 +5046,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           </StatusBarButton>
         )}
         {hasFile && fileReadOnly !== null && (
-          <Status data-testid="read-only">{t(fileReadOnly)}</Status>
+          // A label, with what it means behind its (?) (no sentence in the frame).
+          <Status>
+            <span data-testid="read-only">{t('readOnlyFile')}</span>
+            <HelpTip label={t('aboutReadOnlyFile')} text={t(fileReadOnly)} data-testid="read-only-tip" />
+          </Status>
         )}
         {modified && (
           <Status data-testid="modified">
