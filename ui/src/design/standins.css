@@ -30,3 +30,33 @@
     display: none;
   }
 }
+
+/* --- A radio group whose choices each have a (?) (ChoiceGroup.tsx) ---
+   DATUM's checkbox row with a round box and a dot for its mark; the
+   fieldset stacks the choices under its legend. */
+@layer datum.components {
+  .af-choice-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+
+  .af-choice-group > legend {
+    padding: 0;
+    margin-block-end: var(--datum-space-4);
+  }
+
+  .af-radio.datum-checkbox > input {
+    border-radius: 50%;
+  }
+
+  .af-radio.datum-checkbox > input::before {
+    inline-size: 6px;
+    block-size: 6px;
+    clip-path: circle(50%);
+  }
+}

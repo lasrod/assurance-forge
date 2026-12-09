@@ -2,11 +2,12 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
+import { findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
-import { connectedAgent, loadAgentChallenges, loadAgents, saveAgents } from './agents';
-import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
+import { connectedAgent, loadAgentChallenges, loadAgents, saveAgentChallenges, saveAgents } from './agents';
+import type { AgentAnswer, AgentChallenges, AgentFiled, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme } from './export/kitReadme';
@@ -215,6 +216,7 @@ const ACP = 'acp:';
 const ACP_NODE = 'acpNode';
 /** Ask an agent to review… (DL16). */
 const ASK_REVIEW = 'askReview';
+const ASK_CHALLENGE = 'askChallenge';
 /** Use pattern… on a Goal, or on the empty canvas (W80). */
 const USE_PATTERN = 'use-pattern';
 const INSTANTIATE = 'instantiate';
@@ -629,6 +631,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       };
     case 'reviewAsked':
       return { text: t('reviewAskedStatus', { id: state.id }) };
+    case 'challengeAsked':
+      return { text: t('challengeAskedStatus', { id: state.id }) };
+    case 'challengeRecorded':
+      return { text: t('challengeRecordedStatus', { id: state.finding, identifier: state.identifier }) };
     case 'pairingCopied':
       return { text: t('agentsPairingCopied') };
     case 'setupCopied':
@@ -643,7 +649,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
     case 'reviewCancelled':
-      return { text: t('reviewCancelledStatus', { id: state.id, count: state.findings }) };
+      return { text: t(state.challenge ? 'challengeCancelledStatus' : 'reviewCancelledStatus', { id: state.id, count: state.findings }) };
     case 'reviewRequestRefused':
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
@@ -845,6 +851,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       () => then?.(null),
     );
   };
+  // When an agent may challenge (CR11 of the challenge round), the Agents
+  // dialog's choice: kept per user once the core has it, so what the dialog
+  // shows is what the core holds.
+  const [agentChallenges, setAgentChallengesShown] = useState<AgentChallenges>(loadAgentChallenges);
+  const setAgentChallenges = (setting: AgentChallenges) => {
+    const link = core?.agents;
+    if (!link) return;
+    agentsHandedOver.current
+      .then(() => link.setChallenges(setting))
+      .then(
+        () => {
+          setAgentChallengesShown(setting);
+          saveAgentChallenges(setting);
+        },
+        () => undefined,
+      );
+  };
   // The review request's Turn on agents (R10 of the UI text plan): as the
   // dialog's checkbox. In the browser an agent pairs with a code, which the
   // dialog shows: it opens to show it. Not turned on, or on with its link
@@ -889,7 +912,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // one's are read (#737): nothing is filed on it, nor its packet opened.
   const detailsBehind = details !== null && behindSelection(details, selected);
   const selectedFindings =
-    selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && finding.status.status === 'open') : [];
+    selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && findingOpen(finding)) : [];
   // The node a finding is being filed on (FI8), with what is chosen already.
   const [filing, setFiling] = useState<Filing | null>(null);
   useEffect(() => {
@@ -1003,12 +1026,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const of = profile ?? review?.findings.find((finding) => finding.node.id === taken.node)?.profile ?? null;
     doc.say({ kind: 'markTaken', node: name, pass: passName(of, taken.pass) });
   };
-  const fileFinding = async (ids: string[], problem: string, repair: string): Promise<FindingRefusal | null> => {
+  const fileFinding = async (ids: string[], problem: string, repair: string, doubt: Doubt | null): Promise<FindingRefusal | null> => {
     if (!filing) return null;
     const fix = repair.trim() === '' ? null : repair;
     const editing = filing.edit;
+    // With a kind of doubt, a challenge (CR4 of the challenge round).
     const result = await doc.changeReview((on) =>
-      editing ? on.editFinding(editing, ids, problem, fix, Date.now()) : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
+      editing
+        ? on.editFinding(editing, ids, problem, fix, Date.now())
+        : doubt
+          ? on.fileChallenge(filing.node, ids, problem, fix, doubt, named, Date.now())
+          : on.fileFinding(filing.node, ids, problem, fix, named, Date.now()),
     );
     if (result.result === 'refused') return { code: result.code, text: reviewRefusal(result.code, result.arguments, t) };
     sayUnmarked(result, filing.profile);
@@ -1060,7 +1088,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const agentsReach = !!core?.agents && agents?.on === true;
   // Held with the file it was made on: one of an earlier file is none, from
   // the render that shows the new file.
-  const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; of: typeof opened } | null>(null);
+  const [askingFor, setAskingFor] = useState<{ about: AskReviewFor; kind: RequestKind; of: typeof opened } | null>(null);
   // File ▸ Close leaves `opened` as it was: with no case open there is no
   // request either.
   const caseOpen = diagram !== null;
@@ -1069,7 +1097,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (caseOpen) return;
     setAskingFor(null);
   }, [caseOpen]);
-  const setAskingReview = (about: AskReviewFor | null) => setAskingFor(about ? { about, of: opened } : null);
+  const askingKind: RequestKind = askingFor?.kind ?? 'review';
+  const setAskingReview = (about: AskReviewFor | null, kind: RequestKind = 'review') => setAskingFor(about ? { about, kind, of: opened } : null);
   // The review's active request, as the shell is told it. The review is of
   // the file open (`useReview`), so the shell is never told the last case's
   // request after the case changed.
@@ -1091,19 +1120,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const row = outline.find((candidate) => candidate.id === id && !candidate.reference);
     return row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : id;
   };
-  const startAskReview = (id: string) => {
-    setAskingReview({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length });
+  /** Ask an agent to review… or, with `challenge`, Ask an agent to challenge… (CR3 of the challenge round), about the node `id`. */
+  const startAskReview = (id: string, kind: RequestKind = 'review') => {
+    setAskingReview({ node: id, name: nodeName(id), under: nodesUnder(outline, id).length, whole: wholeCase(outline).length }, kind);
   };
   const askReview = async (scope: ReviewScope) => {
     const about = askingReview;
     if (!about) return;
+    const kind = askingKind;
     setAskingReview(null);
-    const result = await doc.changeReview((on) => on.askReview(scope, requestNodes(outline, about.node, scope), named, Date.now()));
+    const nodes = requestNodes(outline, about.node, scope);
+    const at = Date.now();
+    const result = await doc.changeReview((on) => (kind === 'challenge' ? on.askChallenge(scope, nodes, named, at) : on.askReview(scope, nodes, named, at)));
     if (result.result === 'refused') {
       doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
       return;
     }
-    doc.say({ kind: 'reviewAsked', id: result.finding ?? '' });
+    doc.say({ kind: kind === 'challenge' ? 'challengeAsked' : 'reviewAsked', id: result.finding ?? '' });
     // Where it is kept: the Review tab, with how to start it.
     showPanel('review');
   };
@@ -1111,7 +1144,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // profile has filed since it was asked, by anyone (RP2). A node no longer
   // in the case, and a neutral node, which has no profile and so no packet,
   // cannot be: they are left out, of the count and of the marks.
-  const reviewProgress = useMemo(() => (reviewAsk ? requestProgress(reviewAsk, review) : null), [reviewAsk, review]);
+  // A challenge request counts its nodes challenged, and the challenges
+  // open on them (CR10 of the challenge round).
+  const reviewKind: RequestKind = activeRequest?.kind ?? 'review';
+  const reviewProgress = useMemo(() => (reviewAsk ? requestProgress(reviewAsk, review, reviewKind) : null), [reviewAsk, review, reviewKind]);
   // What agents did on the request, as the core measured it from the
   // calls it answered (step 2): what waiting, in progress and quiet are
   // read from (RP3), and the node being checked. Not any call: a call for
@@ -1145,7 +1181,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (reviewStateKey === reviewStateSaid.current) return;
     reviewStateSaid.current = reviewStateKey;
     if (!reviewAsk || !reviewProgress || !reviewState || reviewState.state === 'done') return;
-    setReviewAnnounced(reviewStatusText({ id: reviewAsk.id, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }, t));
+    setReviewAnnounced(reviewStatusText({ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }, t));
     // Once per state of a request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reviewStateKey]);
@@ -1170,7 +1206,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
     else {
       // The status line says it, a polite region itself.
-      doc.say({ kind: 'reviewCancelled', id, findings });
+      doc.say({ kind: 'reviewCancelled', id, findings, challenge: reviewKind === 'challenge' });
     }
   };
   /** Dismiss, once every node is checked. The shell is then told none. */
@@ -1183,9 +1219,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // A request that finishes while the page watches is announced once, in
   // the one Notice (RP10, RP11): finished is read from the filings, never
   // said by the agent. One already done when the case is opened is not.
-  const [reviewFinished, setReviewFinished] = useState<{ id: string; checked: number; total: number } | null>(null);
+  const [reviewFinished, setReviewFinished] = useState<{ id: string; kind: RequestKind; checked: number; total: number } | null>(null);
   const reviewUnfinished = useRef(new Set<string>());
-  const finishedNow = reviewAsk && reviewProgress?.done ? { id: reviewAsk.id, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length } : null;
+  const finishedNow = reviewAsk && reviewProgress?.done ? { id: reviewAsk.id, kind: reviewKind, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length } : null;
   useEffect(() => {
     if (!reviewAsk || !reviewProgress) return;
     if (!reviewProgress.done) reviewUnfinished.current.add(reviewAsk.id);
@@ -1207,8 +1243,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const confirmCancel =
     reviewAsk && reviewProgress && pickedUp(reviewAsk, reviewProgress, reviewActivity)
       ? reviewProgress.filed
-        ? t('reviewCancelConfirm', { id: reviewAsk.id, count: reviewProgress.findings })
-        : t('reviewCancelConfirmNothing', { id: reviewAsk.id })
+        ? t(reviewKind === 'challenge' ? 'challengeCancelConfirm' : 'reviewCancelConfirm', { id: reviewAsk.id, count: reviewProgress.findings })
+        : t(reviewKind === 'challenge' ? 'challengeCancelConfirmNothing' : 'reviewCancelConfirmNothing', { id: reviewAsk.id })
       : null;
   // What the Review tab does to a finding (FI9); each answers why not, in words.
   const answered = async (run: Parameters<typeof doc.changeReview>[0]) => {
@@ -1234,6 +1270,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return null;
     },
     resolve: (id, note) => answered((on) => on.resolveFinding(id, named, note.trim() === '' ? null : note, Date.now())),
+    // A challenge's three endings (CR7 of the challenge round): fixed or
+    // refuted in the review, recorded as a counter goal in the case, one
+    // undo step, which the diagram then shows selected.
+    resolveChallenge: (id, ending, note) => answered((on) => on.resolveChallenge(id, ending, named, note.trim() === '' ? null : note, Date.now())),
+    recordChallenge: async (id, note) => {
+      if (!diagram) return t('reviewRefusedUnavailable');
+      const refused = await doc.recordChallenge(id, named, note.trim() === '' ? null : note, diagram.revision, followEdit);
+      return refused ? reviewRefusal(refused.code, refused.arguments, t) : null;
+    },
     reopen: (id) => answered((on) => on.reopenFinding(id)),
     // Said once done (RV5 of the UI text plan).
     confirm: async (id) => {
@@ -1581,7 +1626,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     showPanel('review');
   };
   // As the tab's list shows them at first: open, their node there.
-  const openFindings = review?.findings.filter((finding) => finding.status.status === 'open' && finding.state.state !== 'orphaned').length ?? 0;
+  const openFindings = review?.findings.filter((finding) => findingOpen(finding) && finding.state.state !== 'orphaned').length ?? 0;
   // What waits on the user in the review: open findings and undecided proposals.
   const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
   // The notice's View: what it names, chosen and shown in the Review tab. A
@@ -1600,6 +1645,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     guidelineTitle: (id: string) => (guidelines && guidelines !== 'unavailable' ? (guidelines.guidelines.find((each) => each.id === id)?.title ?? null) : null),
     statement: (id: string) => outline?.find((row) => row.id === id && !row.reference)?.statement ?? null,
     termName,
+    nodeName: (id: string) => (outline?.some((row) => row.id === id && !row.reference) ? nodeName(id) : null),
   };
   const viewAgentNews = () => {
     const target = noticeTarget(shownNews);
@@ -2664,6 +2710,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     }
     if (id === ASK_REVIEW) {
       if (menu.parent) startAskReview(menu.parent);
+      return;
+    }
+    if (id === ASK_CHALLENGE) {
+      if (menu.parent) startAskReview(menu.parent, 'challenge');
       return;
     }
     if (id === USE_PATTERN) {
@@ -4002,6 +4052,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         onPacket: development ? openPacket : null,
                         // Not while a proposal is open: the element and what is under it are the proposal's, which an agent does not read (DL11).
                         onAskReview: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id) : null,
+                        onAskChallenge: agentsReach && !proposalOpen && selectedElement ? () => startAskReview(selectedElement.id, 'challenge') : null,
                       }}
                       language={language}
                     />
@@ -4215,6 +4266,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                             key={reviewAsk.id}
                             request={{
                               id: reviewAsk.id,
+                              kind: reviewKind,
+                              open: reviewProgress.open,
                               what: requestWhat(reviewAsk, nodeName(reviewAsk.nodes[0] ?? ''), t),
                               checked: reviewProgress.checked.size,
                               total: reviewProgress.nodes.length,
@@ -4506,6 +4559,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
             )}
+            {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3). */}
+            {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
+              <MenuItem id={ASK_CHALLENGE}>{t('askChallenge')}</MenuItem>
+            )}
             {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (
               <MenuItem
                 id={REMOVE_CHOICE}
@@ -4763,7 +4820,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             version={`${doc.problems?.revision ?? 0}|${doc.problems?.reviewRevision ?? 0}|${language}`}
             t={t}
             fetch={fetchPacket}
-            openFindings={(review?.findings ?? []).filter((finding) => finding.node.id === packetFor.node && finding.status.status === 'open')}
+            openFindings={(review?.findings ?? []).filter((finding) => finding.node.id === packetFor.node && findingOpen(finding))}
             marks={(review?.marks ?? []).filter((mark) => mark.node.id === packetFor.node)}
             canMark={!proposalOpen}
             onMark={(pass) => marking(packetFor.node, packetFor.name, pass, true)}
@@ -4798,8 +4855,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         {hasFile && askingReview && (
           <AskReviewDialog
-            key={askingReview.node}
+            key={`${askingKind}:${askingReview.node}`}
             about={askingReview}
+            kind={askingKind}
             replacing={reviewAsk?.id ?? null}
             t={t}
             onAsk={(scope) => void askReview(scope)}
@@ -4947,7 +5005,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           // The request's state, whatever panel is open (RP1): opens the
           // Review tab at the request.
           <ReviewStatus
-            shown={{ id: reviewAsk.id, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }}
+            shown={{ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }}
             t={t}
             onOpen={() => showPanel('review')}
           />
@@ -4966,6 +5024,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           t={t}
           time={(at) => new Date(at).toLocaleTimeString(language)}
           onSet={setAgentsOn}
+          challenges={agentChallenges}
+          onChallenges={setAgentChallenges}
           onCopy={(code) => {
             navigator.clipboard?.writeText(code).then(
               () => doc.say({ kind: 'pairingCopied' }),
@@ -5015,7 +5075,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         ]}
       >
         {/* A request finished: one Notice in place of what each filing would say (RP11). */}
-        {reviewFinished ? t('reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
+        {reviewFinished ? t(reviewFinished.kind === 'challenge' ? 'challengeStatusFinished' : 'reviewStatusFinished', reviewFinished) : noticeText(shownNews, t, newsNames)}
       </Notice>
       <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={answerAgent} />
     </DatumRoot>

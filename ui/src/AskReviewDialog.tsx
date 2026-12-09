@@ -6,11 +6,13 @@
 // next is said in the status line once the request is recorded (DAR1, DAR2
 // of docs/roadmap/ui-text.md). Its (?) says what a review takes: about 2–3
 // minutes a claim, on the user's own subscription (RP13 of
-// docs/roadmap/review-progress.md).
+// docs/roadmap/review-progress.md). Ask an agent to challenge… is the same
+// dialog for a challenge request (CR3 of the challenge round), with the
+// same scopes.
 
 import { useState } from 'react';
 
-import type { ReviewScope } from './core/Core';
+import type { RequestKind, ReviewScope } from './core/Core';
 import { Button, Dialog, HelpTip, SegmentedControl } from './design';
 import type { MessageKey } from './i18n/messages';
 
@@ -28,12 +30,15 @@ export interface AskReviewFor {
 
 export function AskReviewDialog({
   about,
+  kind = 'review',
   replacing = null,
   t,
   onAsk,
   onClose,
 }: {
   about: AskReviewFor;
+  /** What is asked for: a review, or a challenge (CR3). */
+  kind?: RequestKind;
   /** The request active now, which this one replaces. */
   replacing?: string | null;
   t: T;
@@ -41,10 +46,13 @@ export function AskReviewDialog({
   onClose: () => void;
 }) {
   const [scope, setScope] = useState<ReviewScope>('element');
+  const challenge = kind === 'challenge';
   return (
     <Dialog
-      title={t('askReviewTitle', { node: about.name })}
-      titleTip={<HelpTip label={t('askReviewAbout')} text={t('askReviewTip')} data-testid="ask-review-tip" />}
+      title={t(challenge ? 'askChallengeTitle' : 'askReviewTitle', { node: about.name })}
+      titleTip={
+        <HelpTip label={t(challenge ? 'askChallengeAbout' : 'askReviewAbout')} text={t(challenge ? 'askChallengeTip' : 'askReviewTip')} data-testid="ask-review-tip" />
+      }
       open
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -60,7 +68,7 @@ export function AskReviewDialog({
       )}
     >
       <SegmentedControl<ReviewScope>
-        legend={t('askReviewWhat')}
+        legend={t(challenge ? 'askChallengeWhat' : 'askReviewWhat')}
         showLegend
         name="ask-review-scope"
         options={[

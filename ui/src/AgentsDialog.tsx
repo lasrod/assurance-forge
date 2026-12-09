@@ -5,12 +5,13 @@
 // called with what it may do and its latest requests. Never the case's
 // text: the requests are tools, times and codes. A client the user shared
 // their pattern library with says so, and the user can stop it there
-// (TP15, #900); reading the case stays.
+// (TP15, #900); reading the case stays. When an agent may challenge (CR11
+// of the challenge round): three choices, each with its (?).
 
 import { useState } from 'react';
-import { Button, Checkbox, Dialog, HelpTip, SegmentedControl } from './design';
+import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl } from './design';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
-import type { AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
+import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
 import { shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
 import { clientName } from './agentNames';
@@ -77,6 +78,8 @@ export function AgentsDialog({
   onCopySetup,
   onOpenFile,
   onWithdrawLibrary,
+  challenges = 'whenAsked',
+  onChallenges,
   onClose,
 }: {
   agents: Agents;
@@ -96,6 +99,10 @@ export function AgentsDialog({
   onOpenFile?: (which: AgentFile) => void;
   /** The user stops sharing their pattern library with a client, by its MCP name. */
   onWithdrawLibrary: (client: string) => void;
+  /** When an agent may challenge, as the core holds it (CR11). */
+  challenges?: AgentChallenges;
+  /** Sets it; none where it cannot be set. */
+  onChallenges?: (setting: AgentChallenges) => void;
   onClose: () => void;
 }) {
   const [client, setClient] = useState<SetupClient>('claudeCode');
@@ -156,6 +163,22 @@ export function AgentsDialog({
       <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
         {state}
       </p>
+      {/* When an agent may challenge (CR11): what each means behind its (?). */}
+      {onChallenges && (
+        <ChoiceGroup<AgentChallenges>
+          legend={t('agentsChallenges')}
+          name="agents-challenges"
+          value={challenges}
+          onChange={onChallenges}
+          choices={[
+            { value: 'whenAsked', label: t('agentsChallengesWhenAsked'), tip: { label: t('agentsChallengesWhenAskedAbout'), text: t('agentsChallengesWhenAskedTip') } },
+            { value: 'whileBuilding', label: t('agentsChallengesWhileBuilding'), tip: { label: t('agentsChallengesWhileBuildingAbout'), text: t('agentsChallengesWhileBuildingTip') } },
+            { value: 'never', label: t('agentsChallengesNever'), tip: { label: t('agentsChallengesNeverAbout'), text: t('agentsChallengesNeverTip') } },
+          ]}
+          className="af-agents-challenges"
+          data-testid="agents-challenges"
+        />
+      )}
       {/* The setup of each client (RA17): what Copy gives is what is shown. */}
       {/* The (?) beside the heading, so it is not part of its name. */}
       <div className="af-heading-tip">

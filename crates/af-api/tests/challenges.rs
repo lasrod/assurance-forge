@@ -458,3 +458,27 @@ fn a_copy_and_a_report_of_the_build_before_challenges_still_read() {
     ));
     check(&core);
 }
+
+#[test]
+fn cr6_a_node_whose_profile_has_no_su1_is_not_counted_in_a_challenge_request() {
+    // sacm_example_core_argument.sacm.xmi: ctx_1 is the Context of cl_top,
+    // whose profile (context_review) has no SU.1; cl_top's (claim_review)
+    // and ev_1's (evidence_review) have it.
+    let mut core = opened_with(&testdata("sacm_example_core_argument.sacm.xmi"));
+    let nodes = ["cl_top", "ctx_1", "ev_1"].map(str::to_owned).to_vec();
+    assert!(done(core.ask_challenge(ReviewScope::Case, nodes, None, AT)).is_ok());
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    let challenged: Vec<(&str, Option<&str>, Option<bool>)> = review
+        .request_nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node.profile.as_deref(), node.challenged))
+        .collect();
+    assert_eq!(
+        challenged,
+        [
+            ("cl_top", Some("claim_review"), Some(false)),
+            ("ctx_1", Some("context_review"), None),
+            ("ev_1", Some("evidence_review"), Some(false)),
+        ]
+    );
+}

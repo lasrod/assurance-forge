@@ -2104,4 +2104,36 @@
   .af-linked-file-path {
     overflow-wrap: anywhere;
   }
+
+  /* The challenge round (CR7, CR10, CR11 of docs/roadmap/challenge-round.md). */
+  /* How a challenge ends: the three choices on a row of their own, the note and the buttons under them. */
+  .af-challenge-resolve > .af-choice-group {
+    flex-basis: 100%;
+  }
+
+  /* The Challenges filter with Show done: each group's heading and count, then its list. */
+  .af-review-group + .af-review-group {
+    margin-block-start: var(--datum-space-8);
+  }
+
+  .af-review-group-heading {
+    margin: 0;
+    padding: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  /* A finding's kind of doubt and its (?), on one line. */
+  .af-finding-doubt {
+    display: flex;
+    align-items: end;
+    gap: var(--datum-space-4);
+  }
+
+  .af-finding-doubt-select {
+    flex: 1;
+  }
+
+  /* When an agent may challenge, in the Agents dialog. */
+  .af-agents-challenges {
+    margin-block: var(--datum-space-12);
+  }
 }

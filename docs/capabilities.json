@@ -1247,7 +1247,7 @@
     {
       "id": "AF-AI-114",
       "title": "An agent challenges a case when asked",
-      "description": "Once the case is written, the user's agent looks for what could make each node fail and files each doubt as a finding with its kind (rebutting, undercutting or undermining), or marks a node as challenged with nothing found, by the prompts challenge_node and challenge_request and the Claude Code plugin's challenge skill, each node in a fresh agent; the user ends each as fixed, refuted or recorded in the case. When an agent may challenge is a setting held by the core: by default only on a challenge request the user asked, and an agent's counter goal or counter evidence in a proposal is refused. Built for the agent; asking for a challenge, the setting's control, the Challenges filter and resolving a challenge in the interface are still to come (challenge round G3), and so is exporting the findings (G4).",
+      "description": "Once the case is written, the user's agent looks for what could make each node fail and files each doubt as a finding with its kind (rebutting, undercutting or undermining), or marks a node as challenged with nothing found, by the prompts challenge_node and challenge_request and the Claude Code plugin's challenge skill, each node in a fresh agent; the user ends each as fixed, refuted or recorded in the case. When an agent may challenge is a setting held by the core: by default only on a challenge request the user asked, and an agent's counter goal or counter evidence in a proposal is refused. The user asks for a challenge as for a review, sets when an agent may challenge in the Agents (MCP) dialog, gives a kind of doubt to a finding of their own, and works through the challenges under the Review tab's Challenges filter. Exporting the findings is still to come (challenge round G4).",
       "status": "in-progress",
       "milestone": 5,
       "tests": [
@@ -1260,7 +1260,10 @@
         "crates/af-mcp/tests/stdio.rs::in_the_application_an_agent_challenges_when_the_user_asks",
         "crates/af-mcp/tests/stdio.rs::on_a_file_an_agent_challenges_only_as_the_command_line_lets_it",
         "crates/af-mcp/tests/distribution.rs::the_challenger_may_call_only_what_the_pass_reviewer_may",
-        "ui/e2e/agent-challenges.spec.ts::with the setting kept at While it builds, an agent challenges at any time"
+        "ui/e2e/agent-challenges.spec.ts::with the setting kept at While it builds, an agent challenges at any time",
+        "ui/e2e/challenge-round.spec.ts::a challenge request: asked as a review is, its strip counting what was challenged and what is open",
+        "ui/e2e/challenge-round.spec.ts::the Challenges filter, the three endings, a counter goal that Undo takes back, and a person’s kind of doubt",
+        "ui/e2e/challenge-round.spec.ts::when an agent may challenge is set in Agents (MCP), kept, and taken by the core"
       ],
       "docs": [
         "docs/roadmap/challenge-round.md"

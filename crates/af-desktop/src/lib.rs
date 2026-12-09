@@ -2573,6 +2573,70 @@ fn ask_review(
 }
 
 #[tauri::command]
+fn ask_challenge(
+    scope: af_api::contract::ReviewScope,
+    nodes: Vec<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .ask_challenge(scope, nodes, by.as_deref(), at))
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+fn file_challenge(
+    node: String,
+    guidelines: Vec<String>,
+    problem: String,
+    repair: Option<String>,
+    doubt: af_api::contract::Doubt,
+    reviewer: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.file_challenge(
+        &node,
+        &guidelines,
+        &problem,
+        repair.as_deref(),
+        doubt,
+        reviewer.as_deref(),
+        at,
+    ))
+}
+
+#[tauri::command]
+fn resolve_challenge(
+    id: String,
+    ending: af_api::contract::ChallengeEnding,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .resolve_challenge(&id, ending, by.as_deref(), note.as_deref(), at))
+}
+
+#[tauri::command]
+fn record_challenge(
+    id: String,
+    by: Option<String>,
+    note: Option<String>,
+    at: f64,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::RecordResult, String> {
+    Ok(lock(&state)?
+        .core
+        .record_challenge(&id, by.as_deref(), note.as_deref(), at, revision))
+}
+
+#[tauri::command]
 fn withdraw_review_request(
     id: String,
     at: f64,
@@ -3263,6 +3327,10 @@ pub fn run(args: Args) -> i32 {
             mark_nothing_found,
             remove_mark,
             ask_review,
+            ask_challenge,
+            file_challenge,
+            resolve_challenge,
+            record_challenge,
             withdraw_review_request,
             dismiss_review_request,
             start_proposal,

@@ -248,9 +248,17 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       G3's. The plugin carries the method as the `challenge` skill and a
       `challenger` agent per node. A recorded challenge whose counter goal
       is gone is open for an agent too, and cited as open.
-- [ ] **G3.** The interface: Ask an agent to challenge…, the strip, the
+- [x] **G3.** The interface: Ask an agent to challenge…, the strip, the
       Challenges filter with its groups and counts, resolving as fixed,
       refuted or recorded, and the setting; both languages, browser tests.
+      Built on 10 December 2026 (ARCHITECTURE FI14 and the `ui/` row): a
+      challenge request counts only the nodes whose profile has SU.1, and
+      leaves what a review counts as checked as it was; its open count is
+      of the challenges open on its nodes, whenever filed. A node marked as
+      challenged with nothing found keeps its mark beside a challenge shown
+      open again, which counts among those open (G1's question). A person
+      gives a kind of doubt in the finding dialog, which cites SU.1 where
+      nothing else is chosen.
 - [ ] **G4.** Export Findings…, Markdown and CSV, of what the list shows.
 - [ ] **G5.** `build_case` (CR12), with the authoring plan's G6.
 - [ ] **G6.** The trial (CR13), written up here, and the setting's default

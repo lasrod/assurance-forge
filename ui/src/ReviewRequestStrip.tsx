@@ -10,17 +10,24 @@
 // reviewing (RP5). Its nodes are marked on the diagram, and the strip says
 // how: to check, being checked and checked, by the marks' shapes. While an
 // agent works on it, the node it is on: "Checking G5" (step 2). No
-// sentence stands in it.
+// sentence stands in it. A challenge request says so, its nodes challenged
+// and the challenges open on them: "Challenge request R3 · Goal G1 and the
+// 12 under it · 7 of 13 challenged · 9 open" (CR10 of the challenge round).
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button, Check, Consequence } from './design';
+import type { RequestKind } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 export interface ReviewRequestShown {
   id: string;
+  /** A review request, or a challenge request (CR3). */
+  kind?: RequestKind;
+  /** For a challenge request, the challenges open on its nodes (CR10). */
+  open?: number;
   /** What it covers, in words: "Goal G3 and the 4 under it". */
   what: string;
   checked: number;
@@ -57,6 +64,9 @@ export function ReviewRequestStrip({
   /** Turns Agents (MCP) on, when agents cannot reach the case; null where there is no such setting. */
   onTurnOn: (() => void) | null;
 }) {
+  const challenge = request.kind === 'challenge';
+  /** The strip's words, a challenge request's where it has its own. */
+  const word = (review: MessageKey, ofChallenge: MessageKey) => (challenge ? ofChallenge : review);
   // Not while a proposal is previewed: unavailable, saying why when tried (RQ5).
   const held = request.canDismiss ? undefined : t('previewingReason');
   const dismiss = () => {
@@ -109,18 +119,24 @@ export function ReviewRequestStrip({
     }
   };
   return (
-    <section ref={section} className="af-review-request" aria-label={t('reviewRequestTitle', { id: request.id })} data-testid="review-request" data-done={request.done}>
+    <section ref={section} className="af-review-request" aria-label={t(word('reviewRequestTitle', 'challengeRequestTitle'), { id: request.id })} data-testid="review-request" data-kind={request.kind ?? 'review'} data-done={request.done}>
       <div className="af-review-request-row">
         <p>
-          <strong>{t('reviewRequestTitle', { id: request.id })}</strong>
+          <strong>{t(word('reviewRequestTitle', 'challengeRequestTitle'), { id: request.id })}</strong>
           {' · '}
           <span data-testid="review-request-what">{request.what}</span>
           {' · '}
-          <span data-testid="review-request-progress">{t('reviewRequestProgress', { checked: request.checked, total: request.total })}</span>
+          <span data-testid="review-request-progress">{t(word('reviewRequestProgress', 'challengeRequestProgress'), { checked: request.checked, total: request.total })}</span>
+          {challenge && (
+            <>
+              {' · '}
+              <span data-testid="review-request-open">{t('challengeRequestOpen', { count: request.open ?? 0 })}</span>
+            </>
+          )}
           {request.checking !== null && (
             <>
               {' · '}
-              <span data-testid="review-request-checking">{t('reviewRequestChecking', { node: request.checking })}</span>
+              <span data-testid="review-request-checking">{t(word('reviewRequestChecking', 'challengeRequestChecking'), { node: request.checking })}</span>
             </>
           )}
         </p>
@@ -130,13 +146,13 @@ export function ReviewRequestStrip({
           </Button>
         ) : (
           <Button ref={cancelButton} data-testid="review-request-cancel" onClick={cancel}>
-            {t('reviewRequestCancel')}
+            {t(word('reviewRequestCancel', 'challengeRequestCancel'))}
           </Button>
         )}
         <Consequence
           open={asking && !request.done && request.confirmCancel !== null}
           anchor={cancelButton}
-          confirm={{ label: t('reviewRequestCancel'), keepLabel: t('reviewRequestKeep'), onConfirm: onCancel, risky: true }}
+          confirm={{ label: t(word('reviewRequestCancel', 'challengeRequestCancel')), keepLabel: t(word('reviewRequestKeep', 'challengeRequestKeep')), onConfirm: onCancel, risky: true }}
           onDismiss={() => setAsking(false)}
         >
           {request.confirmCancel}
@@ -146,7 +162,7 @@ export function ReviewRequestStrip({
         <div className="af-review-request-row">
           {!request.done &&
             (request.reach ? (
-              <Button data-testid="review-request-copy" onClick={() => onCopy(t('reviewRequestCopyText', { id: request.id }))}>
+              <Button data-testid="review-request-copy" onClick={() => onCopy(t(word('reviewRequestCopyText', 'challengeRequestCopyText'), { id: request.id }))}>
                 {t('reviewRequestCopy')}
               </Button>
             ) : (
@@ -165,21 +181,24 @@ export function ReviewRequestStrip({
                 <span className="af-review-request-swatch" aria-hidden="true">
                   <span className="af-review-request-mark" />
                 </span>
-                {t('reviewRequestLegendToCheck')}
+                {t(word('reviewRequestLegendToCheck', 'challengeRequestLegendToCheck'))}
               </span>
-              <span className="af-review-request-key" data-key="being">
-                <span className="af-review-request-swatch" aria-hidden="true">
-                  <span className="af-review-request-mark" data-being />
+              {/* A node is challenged or not: none is being checked. */}
+              {!challenge && (
+                <span className="af-review-request-key" data-key="being">
+                  <span className="af-review-request-swatch" aria-hidden="true">
+                    <span className="af-review-request-mark" data-being />
+                  </span>
+                  {t('reviewRequestLegendBeing')}
                 </span>
-                {t('reviewRequestLegendBeing')}
-              </span>
+              )}
               <span className="af-review-request-key" data-key="checked">
                 <span className="af-review-request-swatch" aria-hidden="true">
                   <span className="af-review-request-mark" data-checked>
                     <Check size={8} strokeWidth={3.5} />
                   </span>
                 </span>
-                {t('reviewRequestLegendChecked')}
+                {t(word('reviewRequestLegendChecked', 'challengeRequestLegendChecked'))}
               </span>
             </p>
           )}

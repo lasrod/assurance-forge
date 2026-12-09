@@ -635,6 +635,8 @@ export interface GuidelinesShown {
   onPacket: (() => void) | null;
   /** Ask the user's own agent to review the node (DL16); null where no agent can be reached: Agents (MCP) off, or the browser. */
   onAskReview: (() => void) | null;
+  /** Ask the user's own agent to challenge the node (CR3 of the challenge round); null where Ask an agent to review… is. */
+  onAskChallenge?: (() => void) | null;
 }
 
 /**
@@ -760,6 +762,11 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
             {guidelines.onAskReview && (
               <Button data-testid="element-review-ask" onClick={guidelines.onAskReview}>
                 {t('askReview')}
+              </Button>
+            )}
+            {guidelines.onAskChallenge && (
+              <Button data-testid="element-challenge-ask" onClick={guidelines.onAskChallenge}>
+                {t('askChallenge')}
               </Button>
             )}
             <Button
