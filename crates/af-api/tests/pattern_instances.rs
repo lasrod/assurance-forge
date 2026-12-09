@@ -290,6 +290,7 @@ fn an_agent_proposes_the_copys_removal_named_by_its_pattern() {
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     );

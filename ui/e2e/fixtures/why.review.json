@@ -1,0 +1,67 @@
+{
+  "format": "assurance-forge-review",
+  "version": 8,
+  "sccgVersion": "0.11.0",
+  "case": {
+    "file": "prechecks.sacm.xmi",
+    "digest": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0"
+  },
+  "savedAt": 1764000000000.0,
+  "reviewers": [
+    "Ana"
+  ],
+  "findings": [],
+  "marks": [],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": null,
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": null,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G3",
+          "field": "Statement",
+          "language": "en",
+          "text": "The brake stops the car within 40 m."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The brake test report measures 38 m at 100 km/h; the claim said only that the brake is adequate."
+    },
+    {
+      "id": "P2",
+      "answers": null,
+      "by": "Ana",
+      "madeAt": 1764000000000.0,
+      "editedAt": 1764000000000.0,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G3",
+          "field": "Statement",
+          "language": "en",
+          "text": "The brake stops the car in time."
+        }
+      ]
+    }
+  ],
+  "requests": [],
+  "next": {
+    "finding": 1,
+    "proposal": 3,
+    "request": 1
+  }
+}

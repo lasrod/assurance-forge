@@ -21,7 +21,8 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// applies, with its `stillApplies` (MF18), version 9 a new pattern
 /// proposed, with its `pattern` (TP18 b; pattern templates plan, T8),
 /// version 10 a use of a pattern that answers a choice, with usePattern's
-/// `choices` (T9); a copy is written as the earliest version that holds it, so a build before
+/// `choices` (T9), version 11 why a proposal is proposed, with its `why`
+/// (AU8); a copy is written as the earliest version that holds it, so a build before
 /// what it holds reads it, and one that would lose it sets it aside.
 const VERSION: u32 = 1;
 const VERSION_REVIEW: u32 = 2;
@@ -33,6 +34,7 @@ const VERSION_REQUESTS: u32 = 7;
 const VERSION_CITED: u32 = 8;
 const VERSION_PATTERN: u32 = 9;
 const VERSION_CHOICES: u32 = 10;
+const VERSION_WHY: u32 = 11;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -48,7 +50,7 @@ pub(crate) struct Envelope {
     pub(crate) written_at: f64,
     /// The document, by the checked write (S1).
     pub(crate) xmi: String,
-    /// The review, in a version 2 to 10 copy.
+    /// The review, in a version 2 to 11 copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) review: Option<af_review::Review>,
 }
@@ -64,6 +66,7 @@ impl Envelope {
         Self {
             format: FORMAT.to_owned(),
             version: match &review {
+                Some(review) if why(review) => VERSION_WHY,
                 Some(review) if chosen(review) => VERSION_CHOICES,
                 Some(review) if patterned(review) => VERSION_PATTERN,
                 Some(review) if cited(review) => VERSION_CITED,
@@ -123,12 +126,15 @@ impl Envelope {
         // and at most one active; a version 8 one a finding said to still
         // apply, which none before 8 holds; a version 9 one a new pattern
         // proposed, which none before 9 holds; a version 10 one a use
-        // answering a choice, which none before 10 holds.
+        // answering a choice, which none before 10 holds; a version 11 one a
+        // proposal's why, which none before 11 holds.
         let proposals = |review: &af_review::Review| !review.proposals().is_empty();
         let marks = |review: &af_review::Review| !review.marks().is_empty();
         let requests = |review: &af_review::Review| !review.requests().is_empty();
         let known = match (envelope.version, &envelope.review) {
             (VERSION, None) => true,
+            (VERSION_WHY, Some(review)) => why(review),
+            (_, Some(review)) if why(review) => false,
             (VERSION_CHOICES, Some(review)) => chosen(review),
             (_, Some(review)) if chosen(review) => false,
             (VERSION_PATTERN, Some(review)) => patterned(review),
@@ -168,6 +174,14 @@ fn patterned(review: &af_review::Review) -> bool {
         .proposals()
         .iter()
         .any(af_review::Proposal::needs_patterns_version)
+}
+
+/// Whether `review` holds why a proposal is proposed: version 11.
+fn why(review: &af_review::Review) -> bool {
+    review
+        .proposals()
+        .iter()
+        .any(af_review::Proposal::needs_why_version)
 }
 
 /// Whether `review` holds a use of a pattern that answers a choice:

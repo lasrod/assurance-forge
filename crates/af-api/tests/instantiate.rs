@@ -218,6 +218,7 @@ fn an_agent_proposes_instantiate_which_is_accepted_as_any_proposal() {
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     );

@@ -56,6 +56,7 @@ fn new_pattern(core: &mut Core, text: &str, preview: bool) -> Result<Answer, af_
             reviewer: None,
             after: None,
             new_pattern: Some(text.to_owned()),
+            why: None,
         }),
         context(),
     )
@@ -211,6 +212,7 @@ fn a_new_pattern_is_made_of_the_case_the_agent_read() {
                 reviewer: None,
                 after: None,
                 new_pattern: Some(testdata("pattern-use.sacm.xmi")),
+                why: None,
             }),
             context(),
         );
@@ -244,6 +246,7 @@ fn nothing_is_built_on_a_new_pattern() {
             reviewer: None,
             after: Some(id),
             new_pattern: None,
+            why: None,
         }),
         context(),
     );
@@ -282,6 +285,7 @@ fn the_report_keeps_a_new_pattern_in_version_6_and_an_older_report_is_not_read_w
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     );
@@ -421,6 +425,7 @@ fn propose(
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     )

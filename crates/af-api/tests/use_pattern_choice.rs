@@ -244,6 +244,7 @@ fn proposed(core: &mut Core, command: &serde_json::Value) -> Result<Answer, af_a
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     )

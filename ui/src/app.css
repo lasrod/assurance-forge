@@ -246,6 +246,15 @@
     font-weight: 600;
   }
 
+  /* Why it is proposed (AU8): one line, the rest in its title. */
+  .af-proposal-why {
+    max-inline-size: 48ch;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .af-proposal-step {
     display: inline-flex;
   }

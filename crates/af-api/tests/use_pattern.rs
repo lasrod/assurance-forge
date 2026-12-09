@@ -207,6 +207,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     );
@@ -268,6 +269,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     );
@@ -939,6 +941,7 @@ fn an_agent_proposes_a_use_with_answers_per_outer_instance() {
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     );

@@ -289,6 +289,7 @@ export function createWasmCalls(
       });
     },
     rejectProposal: async (id, by, note, at) => answered<ReviewResult>(core.rejectProposal(id, by ?? undefined, note ?? undefined, at)),
+    setProposalWhy: async (id, why) => answered<ReviewResult>(core.setProposalWhy(id, why ?? undefined)),
     remakeProposal: async (id, at) => answered<ReviewResult>(core.remakeProposal(id, at)),
     removeProposal: async (id, at) => answered<EditResult>(core.removeProposal(id, at)),
     proposing: async () => checked(() => parse<Proposing>(core.proposing())),

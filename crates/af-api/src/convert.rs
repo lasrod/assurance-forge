@@ -1106,6 +1106,7 @@ pub(crate) fn proposal(
         built_on_it: Vec::new(),
         // Read in the interface language by the caller (`proposed_pattern`).
         pattern: None,
+        why: proposal.why.clone(),
     }
 }
 

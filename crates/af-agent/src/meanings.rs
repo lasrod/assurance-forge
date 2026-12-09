@@ -248,6 +248,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "Not a refusal: the proposal gives this relationship (relationship, a line by its id, to the node or line to) other premises, and it keeps its description, which was written for the premises it had. The description may still name a premise taken out, or leave out one added; the user is told so in the application. Say so when you report the proposal.",
     ),
     (
+        "AF-REVIEW-043",
+        "Why a proposal an agent filed is proposed is that agent's, given with propose: it is not changed in the application. The proposal is the argument.",
+    ),
+    (
         "AF-REVIEW-035",
         "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
     ),

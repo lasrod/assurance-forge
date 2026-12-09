@@ -13,7 +13,8 @@ import type { Language, MessageKey } from './i18n/messages';
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /**
- * Says that the diagram shows a proposal previewed, whose it is, how many
+ * Says that the diagram shows a proposal previewed, whose it is, why it is
+ * proposed (AU8), how many
  * changes it makes (a button that shows them in the Review tab) and what it
  * removes; steps through the nodes it marks; and offers Back to the case.
  * That edits go into it is said once, as it starts (PB1 of
@@ -23,6 +24,7 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 export function ProposalBanner({
   id,
   client,
+  why = null,
   proposing,
   marked,
   language,
@@ -35,6 +37,8 @@ export function ProposalBanner({
   id: string;
   /** The agent that made it, in words, if one did. */
   client: string | null;
+  /** Why it is proposed, as whoever proposed it wrote it (AU8). */
+  why?: string | null;
   /** What it changes, of the revision shown; null until read. */
   proposing: Proposing | null;
   /** The nodes it marks on the diagram, added or changed, in the order stepped through. */
@@ -65,6 +69,12 @@ export function ProposalBanner({
         {client !== null ? t('proposalPreviewingFrom', { id, client }) : t('proposalPreviewing', { id })}
         {answers && <> · {t('proposalAnswersTag', { finding: answers })}</>}
       </span>
+      {/* Why, in one line; whole in its title (AU8). */}
+      {why && (
+        <span className="af-proposal-why" title={why} data-testid="proposal-why">
+          {t('proposalWhyTag', { why })}
+        </span>
+      )}
       {proposing && (
         <Button variant="ghost" data-testid="proposal-commands" onClick={onShowChanges}>
           {t('proposalCommands', { count: proposing.commands })}

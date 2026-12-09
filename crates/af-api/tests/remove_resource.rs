@@ -141,6 +141,7 @@ fn propose(core: &mut Core, command: serde_json::Value, preview: bool) -> Answer
             reviewer: None,
             after: None,
             new_pattern: None,
+            why: None,
         }),
         context(),
     )
@@ -195,6 +196,7 @@ fn w52_a_proposal_removing_a_cited_resource_is_refused_with_the_rules_code() {
                 reviewer: None,
                 after: None,
                 new_pattern: None,
+                why: None,
             }),
             context(),
         )

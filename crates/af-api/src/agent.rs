@@ -883,6 +883,7 @@ impl Core {
         let answers = asked.answers;
         let reviewer = asked.reviewer;
         let after = asked.after;
+        let why = asked.why;
         let result = self.reviewed(|review, case| {
             review
                 .propose(
@@ -892,6 +893,7 @@ impl Core {
                     reviewer.as_deref(),
                     context.client,
                     after.as_deref(),
+                    why.as_deref(),
                     context.at,
                 )
                 .map(|proposal| Some(proposal.id.clone()))
@@ -1206,6 +1208,7 @@ impl Core {
         }
         let answers = asked.answers;
         let reviewer = asked.reviewer;
+        let why = asked.why;
         let result = self.reviewed(|review, _| {
             review
                 .propose_pattern(
@@ -1213,6 +1216,7 @@ impl Core {
                     answers.as_deref(),
                     reviewer.as_deref(),
                     context.client,
+                    why.as_deref(),
                     context.at,
                 )
                 .map(|proposal| Some(proposal.id.clone()))
@@ -1830,6 +1834,16 @@ impl Core {
                     }
                 }),
                 after: proposal.after.clone(),
+                why: proposal.why.clone(),
+                decided_by: match &proposal.status {
+                    af_review::ProposalStatus::Open => None,
+                    af_review::ProposalStatus::Accepted { by, .. }
+                    | af_review::ProposalStatus::Rejected { by, .. } => by.clone(),
+                },
+                note: match &proposal.status {
+                    af_review::ProposalStatus::Rejected { note, .. } => note.clone(),
+                    _ => None,
+                },
                 new_pattern: proposal
                     .pattern
                     .as_deref()

@@ -104,6 +104,7 @@ const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewPropos
     chain: [],
     builtOnIt: [],
     pattern: null,
+    why: null,
     ...extra,
   }) as ReviewProposal;
 
@@ -142,14 +143,21 @@ describe('choosing an item shows it on the diagram or goes back to the case (RT9
 
 describe('what the bar offers for a proposal (RT9)', () => {
   it('offers Accept, Reject and Remove for one that waits, the chain for the first of one', () => {
-    expect(proposalOffers(proposal('P1'), null)).toEqual(['accept', 'reject', 'remove']);
-    expect(proposalOffers(proposal('P1', { chain: ['P1', 'P2'] }), null)).toEqual(['accept', 'acceptChain', 'reject', 'remove']);
+    expect(proposalOffers(proposal('P1'), null)).toEqual(['accept', 'reject', 'why', 'remove']);
+    expect(proposalOffers(proposal('P1', { chain: ['P1', 'P2'] }), null)).toEqual(['accept', 'acceptChain', 'reject', 'why', 'remove']);
     // Previewed, the same: it is closed first.
-    expect(proposalOffers(proposal('P1'), 'P1')).toEqual(['accept', 'reject', 'remove']);
+    expect(proposalOffers(proposal('P1'), 'P1')).toEqual(['accept', 'reject', 'why', 'remove']);
+  });
+
+  it("offers Say why… for a person's that waits, never for an agent's (AU8)", () => {
+    expect(proposalOffers(proposal('P1', { client: 'Claude Code', why: 'Because.' }), null)).toEqual(['accept', 'reject', 'remove']);
+    expect(proposalOffers(proposal('P1', { status: { status: 'rejected', at: 1, by: null, note: null } }), null)).not.toContain('why');
+    // Nor while it changes nothing: closed so, it is dropped with its why.
+    expect(proposalOffers(proposal('P1', { changes: [] }), 'P1')).not.toContain('why');
   });
 
   it('offers Check against the case now for a stale one, and nothing to undo an accept', () => {
-    expect(proposalOffers(proposal('P2', { state: 'stale' }), null)).toEqual(['remake', 'reject', 'remove']);
+    expect(proposalOffers(proposal('P2', { state: 'stale' }), null)).toEqual(['remake', 'reject', 'why', 'remove']);
     expect(proposalOffers(proposal('P3', { status: { status: 'accepted', at: 1, by: null, revision: 2 } }), null)).toEqual([]);
     expect(proposalOffers(proposal('P4', { status: { status: 'rejected', at: 1, by: null, note: null } }), null)).toEqual(['remove']);
   });

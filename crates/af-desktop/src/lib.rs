@@ -2406,6 +2406,15 @@ fn reject_proposal(
 }
 
 #[tauri::command]
+fn set_proposal_why(
+    id: String,
+    why: Option<String>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.set_proposal_why(&id, why.as_deref()))
+}
+
+#[tauri::command]
 fn remake_proposal(
     id: String,
     at: f64,
@@ -2982,6 +2991,7 @@ pub fn run(args: Args) -> i32 {
             open_proposed_pattern,
             accept_chain,
             reject_proposal,
+            set_proposal_why,
             remake_proposal,
             remove_proposal,
             proposing,

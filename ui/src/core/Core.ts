@@ -454,6 +454,8 @@ export interface Core {
   openProposedPattern(name: string, id: string): Promise<OpenResult>;
   /** Rejects the proposal `id`, which is not open, with an optional note (PP6). */
   rejectProposal(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  /** Sets why the proposal `id` is proposed (AU8), a person's while it waits; null or empty clears it. */
+  setProposalWhy(id: string, why: string | null): Promise<ReviewResult>;
   /** Makes the stale proposal `id` again on the case as it is (PP7). */
   remakeProposal(id: string, at: number): Promise<ReviewResult>;
   /** Removes the proposal `id`, open or rejected; the open one is closed first. */

@@ -80,6 +80,10 @@ pub const PROPOSAL_AFTER_EDITED: &str = "AF-REVIEW-034";
 /// proposal of commands named where a new pattern's is wanted is refused so
 /// too. The proposal is the argument.
 pub const PROPOSAL_PATTERN: &str = "AF-REVIEW-041";
+/// Why an agent's proposal is proposed is the agent's, given with
+/// `propose` (AU8): it is not changed in the interface. The proposal is the
+/// argument.
+pub const PROPOSAL_WHY_AGENTS: &str = "AF-REVIEW-043";
 /// Not a refusal: a relationship the proposal gives other premises, by a
 /// removal, a move, a connection or an add, keeps its description, which
 /// was written for the premises it had and may still name one taken out
@@ -229,6 +233,10 @@ pub struct Proposal {
     /// new pattern with no file, which the user saves where they choose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
+    /// Why it is proposed (AU8), as whoever proposed it wrote it: an agent
+    /// with `propose`, a person in the Review tab. `None` for none given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 impl Proposal {
@@ -258,6 +266,7 @@ impl Proposal {
             after: None,
             against: None,
             pattern: None,
+            why: None,
         }
     }
 
@@ -277,6 +286,13 @@ impl Proposal {
                     af_session::Command::UsePattern { copy: Some(_), .. }
                 )
             })
+    }
+
+    /// Whether it holds what a build before AU8 cannot read: why it is
+    /// proposed. A report holding one is written as version 8, a recovery
+    /// copy as version 11.
+    pub fn needs_why_version(&self) -> bool {
+        self.why.is_some()
     }
 
     /// Whether it holds what a build before T9 cannot read: a use of a
@@ -563,6 +579,7 @@ impl Review {
             after: None,
             against: Some(Arc::new(case.clone())),
             pattern: None,
+            why: None,
         });
         self.open = Some(id);
         self.started = true;
@@ -734,6 +751,7 @@ impl Review {
         by: Option<&str>,
         client: Option<&str>,
         after: Option<&str>,
+        why: Option<&str>,
         at: f64,
     ) -> Result<&Proposal, Refusal> {
         self.answerable(answers)?;
@@ -765,6 +783,7 @@ impl Review {
             after: after.map(str::to_owned),
             against: Some(Arc::new(case.clone())),
             pattern: None,
+            why: text(why),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -785,6 +804,7 @@ impl Review {
         answers: Option<&str>,
         by: Option<&str>,
         client: Option<&str>,
+        why: Option<&str>,
         at: f64,
     ) -> Result<&Proposal, Refusal> {
         self.answerable(answers)?;
@@ -804,6 +824,7 @@ impl Review {
             after: None,
             against: None,
             pattern: Some(text.to_owned()),
+            why: crate::text(why),
         });
         self.revision += 1;
         Ok(self.proposals.last().unwrap_or_else(|| unreachable!()))
@@ -1192,6 +1213,39 @@ impl Review {
         };
         self.left_without(id);
         self.revision += 1;
+        Ok(&self.proposals[index])
+    }
+
+    /// Sets why proposal `id` is proposed (AU8) to `why`, or to none when
+    /// it is empty. Only a person's proposal, made in the interface, is
+    /// given its why so; an agent's is the agent's, given with `propose`.
+    /// While a proposal is open, only that one (PP8). One that holds no
+    /// command yet is not given one: closed so, it is dropped (PP8), and
+    /// its why with it.
+    ///
+    /// # Errors
+    ///
+    /// [`PROPOSAL_UNKNOWN`]; [`PROPOSAL_DECIDED`] for one accepted or
+    /// rejected; [`PROPOSAL_WHY_AGENTS`] for one an agent filed;
+    /// [`PROPOSAL_EMPTY`] for one that holds no command; [`PROPOSAL_OPEN`]
+    /// while another is open.
+    pub fn set_why(&mut self, id: &str, why: Option<&str>) -> Result<&Proposal, Refusal> {
+        if self.open.as_deref().is_some_and(|open| open != id) {
+            return Err(Refusal::new(PROPOSAL_OPEN, Vec::new()));
+        }
+        let index = self.proposal_index(id)?;
+        undecided(&self.proposals[index])?;
+        if self.proposals[index].client.is_some() {
+            return Err(Refusal::new(PROPOSAL_WHY_AGENTS, vec![id.to_owned()]));
+        }
+        if self.proposals[index].steps.is_empty() {
+            return Err(Refusal::new(PROPOSAL_EMPTY, vec![id.to_owned()]));
+        }
+        let why = text(why);
+        if self.proposals[index].why != why {
+            self.proposals[index].why = why;
+            self.revision += 1;
+        }
         Ok(&self.proposals[index])
     }
 

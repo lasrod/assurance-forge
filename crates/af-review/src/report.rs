@@ -43,7 +43,12 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// before it reads it, as the recovery copy is written. Version 7 holds a
 /// use of a pattern that answers a choice (usePattern's `choices`; pattern
 /// templates plan, T9), and is written only for a review that holds one.
-pub const VERSION: u32 = 7;
+/// Version 8 holds why a proposal is proposed (`why`, AU8), and is written
+/// only for a review that holds one.
+pub const VERSION: u32 = 8;
+/// The version written for a review that holds a use answering a choice,
+/// and no proposal's why.
+const VERSION_CHOICES: u32 = 7;
 /// The version written for a review that holds a new pattern proposed, or
 /// a use by a copy, and no use answering a choice.
 const VERSION_PATTERN: u32 = 6;
@@ -257,6 +262,10 @@ struct ProposalOut {
     /// pattern (TP18 b), which has no commands; absent for any other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pattern: Option<String>,
+    /// Version 8: why it is proposed, as whoever proposed it wrote it
+    /// (AU8); absent for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    why: Option<String>,
 }
 
 /// The digest of `document`: SHA-256 of its strict XMI, so two equal
@@ -379,10 +388,13 @@ pub fn write(
     }
     let patterned = kept.proposals.iter().any(Proposal::needs_patterns_version);
     let chosen = kept.proposals.iter().any(Proposal::needs_choices_version);
+    let why = kept.proposals.iter().any(Proposal::needs_why_version);
     let file = File {
         format: FORMAT.to_owned(),
-        version: if chosen {
+        version: if why {
             VERSION
+        } else if chosen {
+            VERSION_CHOICES
         } else if patterned {
             VERSION_PATTERN
         } else {
@@ -552,6 +564,33 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["choices".to_owned(), String::new()],
         ));
     }
+    // Versions 1 to 7 have no proposal's `why` (AU8): one there, even null,
+    // is a field they do not have.
+    let has_why = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .is_some_and(|items| items.iter().any(|item| item.get("why").is_some()));
+    if version.is_some_and(|version| version < 8) && has_why {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["why".to_owned(), String::new()],
+        ));
+    }
+    // A why is written only when given, and never blank: a blank one is
+    // no why this build wrote.
+    let blank_why = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item.get("why")
+                    .and_then(Value::as_str)
+                    .is_some_and(|why| why.trim().is_empty())
+            })
+        });
+    if blank_why {
+        return Err(Refusal::new(MALFORMED, vec!["/proposals/why".to_owned()]));
+    }
     if patterns.iter().any(|item| {
         !item["pattern"].is_string()
             || item["commands"]
@@ -664,6 +703,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
         made.client = proposal.client;
         made.after = proposal.after;
         made.pattern = proposal.pattern;
+        made.why = proposal.why;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;
@@ -1068,6 +1108,7 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         client: proposal.client.clone(),
         after: proposal.after.clone(),
         pattern: proposal.pattern.clone(),
+        why: proposal.why.clone(),
         commands: proposal
             .steps
             .iter()
