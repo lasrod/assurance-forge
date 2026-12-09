@@ -109,6 +109,7 @@ const en: Words = {
   'SACM-REF-001': 'A reference names no element of the file.',
   'SACM-REF-002': 'A reference names an element of the wrong kind.',
   'SACM-REF-003': 'A reference names content the file keeps but this version does not read, so it is not checked.',
+  'SACM-SEC-004': 'The file has more findings than are listed: libSACM’s check stopped at its limit of {limit} on what it lists.',
   'SACM-XMI-004': 'An element has no id: it is given one, which a save writes.',
 };
 
@@ -208,6 +209,7 @@ const ja: Words = {
   'SACM-REF-001': '参照がファイル内のどの要素も指していません。',
   'SACM-REF-002': '参照が種類の異なる要素を指しています。',
   'SACM-REF-003': '参照が、ファイルには残っているがこのバージョンでは読めない内容を指しているため、確認していません。',
+  'SACM-SEC-004': 'ファイルには一覧にない指摘もあります。libSACM の確認が一覧の上限（{limit}）で止まりました。',
   'SACM-XMI-004': 'ID のない要素があります。ID を付けて読み込み、保存時に書き出します。',
 };
 
@@ -364,6 +366,8 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
       text: String(argument('text') ?? ''),
       name: String(argument('name') ?? ''),
       count: String(problem.elements.length),
+      // What libSACM's validation lists at most, in bytes, as MiB (SACM-SEC-004).
+      limit: `${Math.round(Number(argument('max') ?? 0) / (1024 * 1024))} MiB`,
       // A review finding (FI10): its id and its problem's first line.
       finding: String(argument('finding') ?? ''),
       problem: String(argument('problem') ?? ''),
@@ -386,7 +390,8 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
     };
     const sentence = known.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? `{${name}}`);
     // libSACM's own codes are general; the arguments say what is wrong.
-    return problem.code.startsWith('SACM-') ? withArguments(sentence, problem) : sentence;
+    // SACM-SEC-004's one argument, its limit, is in the sentence with its unit.
+    return problem.code.startsWith('SACM-') && problem.code !== 'SACM-SEC-004' ? withArguments(sentence, problem) : sentence;
   }
   return withArguments(fallback[language], problem);
 }
