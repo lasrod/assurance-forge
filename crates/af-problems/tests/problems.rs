@@ -572,3 +572,51 @@ fn a_defeat_no_challenge_targets_is_a_gsn_warning_with_its_requirement() {
         ]
     );
 }
+
+#[test]
+fn an_ev8_candidate_for_a_location_on_a_branch_names_the_branch_and_the_location() {
+    // Issue #998: the Guidelines' candidate says which branch, so the
+    // frontend can say to pin it; one found by EV.8's words names none.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="R1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2" referencedArtifactElement="R2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Tests"/><location xmi:id="l1"><value lang="en" content="https://github.com/o/r/blob/main/tests/braking.rs#L12"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Plan"/><location xmi:id="l2"><value lang="en" content="https://wiki.example.org/braking#sec-2"/></location></artifactElement>
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+    .into_document();
+    let found = problems(&[], &document, &view(&document, "en"), Options::default());
+    let ev8: Vec<&Problem> = found
+        .iter()
+        .filter(|problem| {
+            problem.source == Source::Guidelines && problem.code == "check-evidence-state-fixed"
+        })
+        .collect();
+    let text = |value: &str| af_problems::Value::Text(value.to_owned());
+    assert_eq!(ev8.len(), 2, "{found:#?}");
+    assert_eq!(ev8[0].elements, ["Sn1"]);
+    assert_eq!(
+        ev8[0].arguments,
+        [
+            ("branch".to_owned(), text("main")),
+            (
+                "location".to_owned(),
+                text("https://github.com/o/r/blob/main/tests/braking.rs#L12")
+            ),
+        ]
+    );
+    assert_eq!(ev8[1].elements, ["Sn2"]);
+    assert_eq!(ev8[1].arguments, []);
+}

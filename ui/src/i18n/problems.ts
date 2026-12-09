@@ -71,6 +71,7 @@ const en: Words = {
   'check-evidence-citation-precision': '{a} cites an artifact without a section, table, figure or test identifier: a candidate for EV.4.',
   'check-evidence-control-attributes': '{a} gives no owner, version, status, date or location: a candidate for EV.7.',
   'check-evidence-state-fixed': '{a} cites content that may change, with no fixed version: a candidate for EV.8.',
+  'check-evidence-state-fixed-branch': '{a} cites a location on the branch “{branch}”, which moves: a candidate for EV.8. Pin it to a tag or a commit.',
   'AF-REVIEW-101': 'Finding {finding} on {a}: {problem}',
   'AF-REVIEW-101-agent': 'Finding {finding} on {a}, by the agent {client}: {problem}',
   'AF-REVIEW-102': 'Finding {finding} on {a}, which has changed since it was filed: {problem}',
@@ -174,6 +175,7 @@ const ja: Words = {
   'check-evidence-citation-precision': '{a} は節・表・図・試験 ID を示さずに成果物を引用しています（EV.4 の候補）。',
   'check-evidence-control-attributes': '{a} には所有者・版・状態・日付・場所のいずれもありません（EV.7 の候補）。',
   'check-evidence-state-fixed': '{a} は変わりうる内容を、固定した版なしに引用しています（EV.8 の候補）。',
+  'check-evidence-state-fixed-branch': '{a} はブランチ「{branch}」上の場所を引用しており、その内容は動きます（EV.8 の候補）。タグかコミットに固定してください。',
   'AF-REVIEW-101': '{a} への指摘 {finding}：{problem}',
   'AF-REVIEW-101-agent': '{a} への指摘 {finding}（エージェント {client}）：{problem}',
   'AF-REVIEW-102': '{a} への指摘 {finding}（記録後に {a} が変更されました）：{problem}',
@@ -247,6 +249,7 @@ const enTips: Words = {
   'AF-VIEW-023': 'The tag is kept as the file has it.',
   'AF-VIEW-024': 'The tag is kept as the file has it.',
   'AF-VIEW-025': 'A label "m of n" is an upper bound of m. The tags are kept as the file has them.',
+  'check-evidence-state-fixed-branch': 'A URL cannot tell a branch from a tag: a version number (v0.7.0) reads as a tag, 7 to 40 hex digits as a commit.',
 };
 
 const jaTips: Words = {
@@ -272,6 +275,7 @@ const jaTips: Words = {
   'AF-VIEW-023': 'タグはファイルのとおりに残しています。',
   'AF-VIEW-024': 'タグはファイルのとおりに残しています。',
   'AF-VIEW-025': 'ラベル「m of n」は上限 m です。タグはファイルのとおりに残しています。',
+  'check-evidence-state-fixed-branch': 'URL ではブランチとタグを区別できません。版番号（v0.7.0）を含む参照はタグ、7〜40 桁の 16 進数はコミットとみなします。',
 };
 
 /** Every problem's words and every row's toggletip, by language: for the test of their length (UT11). */
@@ -280,7 +284,9 @@ export const PROBLEM_TIPS: Record<Language, Readonly<Words>> = { en: enTips, ja:
 
 /** What the problem row's toggletip says, or null when it has none: the standard's clause, and the rule. */
 export function problemTip(problem: Problem, language: Language): string | null {
-  return PROBLEM_TIPS[language][problem.code] ?? null;
+  const tips = PROBLEM_TIPS[language];
+  // A form of the code with a tip of its own (EV.8 on a branch, #998).
+  return tips[variant(problem, false)] ?? tips[problem.code] ?? null;
 }
 
 const fallback: Record<Language, string> = {
@@ -395,6 +401,8 @@ export function wordProblem(problem: WordedProblem, language: Language): string 
       contract: String(argument('contract') ?? ''),
       // A pattern's token, and the tokens a concrete node uses (AF-GSN-027 to 029).
       token: String(argument('token') ?? ''),
+      // The branch a location of a piece of evidence is on (EV.8, #998).
+      branch: String(argument('branch') ?? ''),
       tokens: String(argument('tokens') ?? '')
         .split(' {')
         .map((each, at) => (at === 0 ? each : `{${each}`))
@@ -425,6 +433,8 @@ function variant(problem: WordedProblem, hasEnd: boolean): string {
     return many ? 'AF-GSN-034-line' : 'AF-GSN-034-challenge';
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
   if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';
+  // A location on a branch (EV.8, #998): which branch, and to pin it.
+  if (problem.code === 'check-evidence-state-fixed' && problem.arguments.some((argument) => argument.name === 'branch')) return 'check-evidence-state-fixed-branch';
   if ((problem.code === 'AF-REVIEW-101' || problem.code === 'AF-REVIEW-102') && problem.arguments.some((argument) => argument.name === 'client')) return `${problem.code}-agent`;
   return problem.code;
 }

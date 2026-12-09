@@ -1906,7 +1906,7 @@ The 312 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | check-evidence-trace | The element has no evidence below it and is not marked undeveloped or to be supported by contract: a candidate finding under EV.1, for a reviewer to judge. |
 | check-evidence-citation-precision | The evidence cites an artifact without a section, table, figure or test identifier: a candidate finding under EV.4, for a reviewer to judge. |
 | check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
-| check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. |
+| check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
 
 ### AF-REG (4)
 

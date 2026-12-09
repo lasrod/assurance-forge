@@ -24,13 +24,23 @@ pub const STATE_FIXED: &str = "check-evidence-state-fixed";
 pub const CONTROL_FIELDS: [&str; 5] = ["owner", "version", "status", "date", "location"];
 
 /// A pre-check that fired: its id, the guideline it relates to, the node,
-/// and, for EV.7, the fields it names as missing.
+/// for EV.7, the fields it names as missing, and, for EV.8, the location
+/// on a branch that made it fire, when one did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Candidate {
     pub check: &'static str,
     pub guideline: String,
     pub element: String,
     pub missing: Vec<&'static str>,
+    pub moving: Option<Moving>,
+}
+
+/// A location on a branch of a hosted repository (V19, issue #998): the
+/// location as given, and the branch its URL names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moving {
+    pub location: String,
+    pub branch: String,
 }
 
 /// The candidates of `document`, whose view is `view`, for each node in the
@@ -65,25 +75,27 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
     let fixing = markers("EV.8", "fixing_marker");
 
     let mut found = Vec::new();
-    let mut candidate = |check: &'static str, element: &str, missing: Vec<&'static str>| {
-        found.push(Candidate {
-            check,
-            guideline: related(check),
-            element: element.to_owned(),
-            missing,
-        });
-    };
+    let mut candidate =
+        |check: &'static str, element: &str, missing: Vec<&'static str>, moving: Option<Moving>| {
+            found.push(Candidate {
+                check,
+                guideline: related(check),
+                element: element.to_owned(),
+                missing,
+                moving,
+            });
+        };
     let reaching = reaching_evidence(document, view);
     for node in &view.nodes {
         match role(view, node) {
             Some(Role::Claim) => {
                 if supported_by_claim(view, node) {
-                    candidate(EXPLICIT_STRATEGY, &node.id, Vec::new());
+                    candidate(EXPLICIT_STRATEGY, &node.id, Vec::new(), None);
                 }
                 // A goal left without support on purpose, undeveloped or to
                 // be supported by contract (MX18), is no candidate.
                 if !node.needs_support() && !reaching.contains(node.id.as_str()) {
-                    candidate(EVIDENCE_TRACE, &node.id, Vec::new());
+                    candidate(EVIDENCE_TRACE, &node.id, Vec::new(), None);
                 }
             }
             Some(Role::Evidence) => {
@@ -93,17 +105,22 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 // location included, says where in the artifact; nor does
                 // every location it cites by a fragment (V17).
                 if item.cites && !says(&precision) && !item.located_within() {
-                    candidate(CITATION_PRECISION, &node.id, Vec::new());
+                    candidate(CITATION_PRECISION, &node.id, Vec::new(), None);
                 }
                 // EV.7: it cites an item, which carries none of the five,
                 // read or stated. Evidence citing nothing has no item.
                 let has_location = !item.locations.is_empty();
                 if item.cites && !has_location && !item.version && !item.date && !says(&control) {
-                    candidate(CONTROL_ATTRIBUTES, &node.id, CONTROL_FIELDS.to_vec());
+                    candidate(CONTROL_ATTRIBUTES, &node.id, CONTROL_FIELDS.to_vec(), None);
                 }
-                // EV.8: a mutable source, and nothing that fixes it.
-                if says(&mutable) && !says(&fixing) && !item.version {
-                    candidate(STATE_FIXED, &node.id, Vec::new());
+                // EV.8: a location on a branch, which moves whatever else
+                // is said of it (issue #998); else a mutable source, and
+                // nothing that fixes it, a location on a tag or a commit
+                // included.
+                if let Some(moving) = item.moving() {
+                    candidate(STATE_FIXED, &node.id, Vec::new(), Some(moving));
+                } else if says(&mutable) && !says(&fixing) && !item.version && !item.pinned() {
+                    candidate(STATE_FIXED, &node.id, Vec::new(), None);
                 }
             }
             _ => {}
@@ -325,6 +342,35 @@ impl EvidenceItem {
                 .all(|values| values.iter().any(|value| points_within(value)))
     }
 
+    /// Its first location on a branch of a hosted repository, as the URL
+    /// that names the branch (V19).
+    fn moving(&self) -> Option<Moving> {
+        self.locations.iter().find_map(|location| {
+            references(location).find_map(|(address, reference)| match reference {
+                Reference::Branch(branch) => Some(Moving {
+                    location: address.to_owned(),
+                    branch: branch.to_owned(),
+                }),
+                Reference::Tag(_) | Reference::Commit(_) => None,
+            })
+        })
+    }
+
+    /// Whether every location of it is on a tag or a commit of a hosted
+    /// repository: EV.8's fixing markers `tag` and `commit`, said by the
+    /// URL (V19). One that is not, a wiki page or a file's path, is not
+    /// fixed by another's tag.
+    fn pinned(&self) -> bool {
+        !self.locations.is_empty()
+            && self.locations.iter().all(|location| {
+                let mut found = references(location).peekable();
+                found.peek().is_some()
+                    && found.all(|(_, reference)| {
+                        matches!(reference, Reference::Tag(_) | Reference::Commit(_))
+                    })
+            })
+    }
+
     /// Whether any of its texts holds one of `terms` (lower case): its name
     /// or statement as a word or words, a location as `location_says`
     /// reads it (V17).
@@ -461,20 +507,124 @@ fn is_address(part: &str) -> bool {
 /// value, or the fragment.
 fn parts_say(address: &str, terms: &[String]) -> bool {
     let (host, rest) = match address.split_once("://") {
-        Some((_, after)) => {
-            let end = after.find(['/', '?', '#']).unwrap_or(after.len());
-            let authority = &after[..end];
-            let host = authority
-                .rsplit_once('@')
-                .map_or(authority, |(_, host)| host);
-            (host, &after[end..])
-        }
+        Some((_, after)) => host_and_rest(after),
         None => ("", address),
     };
     host.split(['.', ':'])
         .chain(rest.split(['/', '\\', '?', '&', '=', '#', ';']))
         .map(str::trim)
         .any(|part| terms.iter().any(|term| term == part))
+}
+
+/// A URL's host, with its port, and what follows it, from what follows its
+/// `scheme://`.
+fn host_and_rest(after: &str) -> (&str, &str) {
+    let end = after.find(['/', '?', '#']).unwrap_or(after.len());
+    let authority = &after[..end];
+    let host = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    (host, &after[end..])
+}
+
+/// What a hosted repository's URL names a file or a folder at (V19, issue
+/// #998).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reference<'a> {
+    Branch(&'a str),
+    Tag(&'a str),
+    Commit(&'a str),
+}
+
+/// The references the URLs of a location name, each with its URL, read as
+/// `location_says` finds its addresses: the whole location when it starts
+/// as one, else each part between spaces that starts with a scheme.
+fn references(location: &str) -> impl Iterator<Item = (&str, Reference<'_>)> {
+    let location = location.trim();
+    let addresses: Vec<&str> = if starts_as_address(location) {
+        vec![location]
+    } else {
+        location
+            .split_whitespace()
+            .map(unpunctuated)
+            .filter(|part| starts_as_address(part))
+            .collect()
+    };
+    addresses
+        .into_iter()
+        .filter_map(|address| reference(address).map(|found| (address, found)))
+}
+
+/// The reference an `http` or `https` URL names, where it has a hosted
+/// repository's form: `<owner>/<repo>/blob|tree|raw|blame/<ref>` (GitHub,
+/// and GitLab's older form), `…/-/blob|tree|raw|blame/<ref>` (GitLab),
+/// `<owner>/<repo>/src|raw/branch|tag|commit/<ref>` (Gitea, Forgejo, which
+/// say which), `raw.githubusercontent.com/<owner>/<repo>/<ref>` and
+/// `bitbucket.org/<owner>/<repo>/src/<ref>`. A `<ref>` of `refs/heads/<name>`
+/// or `refs/tags/<name>` says which; any other is read by `named`.
+fn reference(address: &str) -> Option<Reference<'_>> {
+    let (scheme, after) = address.split_once("://")?;
+    if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")) {
+        return None;
+    }
+    let (host, rest) = host_and_rest(after);
+    let host = host.split(':').next().unwrap_or_default();
+    let path = rest.split(['?', '#']).next().unwrap_or_default();
+    let segments: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let at = |index: usize| segments.get(index).copied();
+    let is = |index: usize, names: &[&str]| {
+        at(index).is_some_and(|part| names.iter().any(|name| part.eq_ignore_ascii_case(name)))
+    };
+    const VIEWS: [&str; 4] = ["blob", "tree", "raw", "blame"];
+    let start = if host.eq_ignore_ascii_case("raw.githubusercontent.com") {
+        2
+    } else if host.eq_ignore_ascii_case("bitbucket.org") && is(2, &["src"]) {
+        3
+    } else if is(2, &["src", "raw"]) && is(3, &["branch", "tag", "commit"]) {
+        let name = at(4)?;
+        return Some(match segments[3].to_ascii_lowercase().as_str() {
+            "branch" => Reference::Branch(name),
+            "tag" => Reference::Tag(name),
+            _ => Reference::Commit(name),
+        });
+    } else if is(2, &VIEWS) {
+        3
+    } else {
+        // GitLab's `/-/`, after the group, its subgroups and the project.
+        (2..segments.len()).find(|&index| segments[index] == "-" && is(index + 1, &VIEWS))? + 2
+    };
+    let first = at(start)?;
+    if first == "refs" {
+        let name = at(start + 2)?;
+        return match at(start + 1)? {
+            "heads" => Some(Reference::Branch(name)),
+            "tags" => Some(Reference::Tag(name)),
+            _ => None,
+        };
+    }
+    Some(named(first))
+}
+
+/// What a reference named in a URL is taken as (V19): a commit when it is 7
+/// to 40 hexadecimal digits, or 64; a tag when it holds a version number, a
+/// digit, a dot and a digit (`v0.7.0`, `0.7.0`, `release-1.2`); else a
+/// branch (`main`, `develop`, `HEAD`). A URL cannot tell a tag from a branch:
+/// a branch named as a version is taken as a tag, and a tag with no version
+/// number as a branch.
+fn named(reference: &str) -> Reference<'_> {
+    let hex = reference.chars().all(|c| c.is_ascii_hexdigit());
+    if hex && ((7..=40).contains(&reference.len()) || reference.len() == 64) {
+        return Reference::Commit(reference);
+    }
+    let version = reference
+        .as_bytes()
+        .windows(3)
+        .any(|three| three[0].is_ascii_digit() && three[1] == b'.' && three[2].is_ascii_digit());
+    if version {
+        Reference::Tag(reference)
+    } else {
+        Reference::Branch(reference)
+    }
 }
 
 /// Whether `text` (lower case) holds any of `terms` as a word or words: not
@@ -496,7 +646,7 @@ fn contains_word(text: &str, term: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{contains_word, location_says, points_within};
+    use super::{Reference, contains_word, location_says, points_within, references};
 
     #[test]
     fn a_marker_is_found_as_a_word_not_inside_one() {
@@ -598,5 +748,102 @@ mod tests {
         assert!(!points_within("reports/vr-04.pdf#zoom=100"));
         assert!(!points_within("reports/vr-04.pdf#view=FitH&toolbar=0"));
         assert!(!points_within("index.html#top"));
+    }
+
+    #[test]
+    fn a_repository_url_names_a_branch_a_tag_or_a_commit() {
+        use Reference::{Branch, Commit, Tag};
+        fn first(location: &str) -> Option<Reference<'_>> {
+            references(location).next().map(|(_, reference)| reference)
+        }
+        // Issue #998: a branch, which moves.
+        assert_eq!(
+            first("https://github.com/o/r/blob/main/src/lib.rs#L12"),
+            Some(Branch("main"))
+        );
+        assert_eq!(
+            first("https://github.com/o/r/tree/develop/tests"),
+            Some(Branch("develop"))
+        );
+        assert_eq!(
+            first("https://gitlab.com/group/sub/project/-/blob/master/README.md"),
+            Some(Branch("master"))
+        );
+        assert_eq!(
+            first("https://raw.githubusercontent.com/o/r/main/x.rs"),
+            Some(Branch("main"))
+        );
+        assert_eq!(
+            first("https://github.com/o/r/blob/refs/heads/v1.2/x.rs"),
+            Some(Branch("v1.2"))
+        );
+        assert_eq!(
+            first("https://codeberg.org/o/r/src/branch/main/x.rs"),
+            Some(Branch("main"))
+        );
+        assert_eq!(
+            first("https://bitbucket.org/o/r/src/trunk/x.rs"),
+            Some(Branch("trunk"))
+        );
+        assert_eq!(
+            first("See https://github.com/o/r/blob/HEAD/x.rs, line 4."),
+            Some(Branch("HEAD"))
+        );
+        assert_eq!(first("https://github.com/o/r/tree/v1"), Some(Branch("v1")));
+        // A `-` in a GitHub path is no GitLab form.
+        assert_eq!(
+            first("https://github.com/o/r/blob/main/docs/-/notes.md"),
+            Some(Branch("main"))
+        );
+        // In prose, the URL is what names it.
+        assert_eq!(
+            references("Tests: https://github.com/o/r/blob/main/x.rs, and the plan.")
+                .map(|(address, _)| address)
+                .collect::<Vec<_>>(),
+            ["https://github.com/o/r/blob/main/x.rs"]
+        );
+        // A commit or a tag, which does not.
+        assert_eq!(
+            first("https://github.com/o/r/blob/0123abc/x.rs"),
+            Some(Commit("0123abc"))
+        );
+        assert_eq!(
+            first("https://github.com/o/r/blob/0123456789abcdef0123456789abcdef01234567/x.rs"),
+            Some(Commit("0123456789abcdef0123456789abcdef01234567"))
+        );
+        assert_eq!(
+            first("https://github.com/o/r/blob/v0.7.0/x.rs"),
+            Some(Tag("v0.7.0"))
+        );
+        assert_eq!(
+            first("https://github.com/o/r/tree/0.7.0"),
+            Some(Tag("0.7.0"))
+        );
+        assert_eq!(
+            first("https://gitlab.example.org/g/p/-/tree/release-1.2/docs"),
+            Some(Tag("release-1.2"))
+        );
+        assert_eq!(
+            first("https://github.com/o/r/blob/refs/tags/stable/x.rs"),
+            Some(Tag("stable"))
+        );
+        assert_eq!(
+            first("https://codeberg.org/o/r/src/tag/stable/x.rs"),
+            Some(Tag("stable"))
+        );
+        // No repository's form, or no URL: nothing.
+        for location in [
+            "crates/af-api/tests/blob/main.rs",
+            "blob/main/x.rs",
+            "https://example.org/docs/tree/main",
+            "https://example.org/reports/vr-04.pdf",
+            "https://github.com/o/r",
+            "https://github.com/o/r/commit/0123abc",
+            "https://github.com/o/r/releases/tag/v0.7.0",
+            "ftp://github.com/o/r/blob/main/x.rs",
+            "https://github.com/o/r/blob/",
+        ] {
+            assert_eq!(first(location), None, "{location}");
+        }
     }
 }
