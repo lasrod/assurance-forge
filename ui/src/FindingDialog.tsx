@@ -7,7 +7,7 @@
 // other checks becoming unavailable, with a (?) on each (DF1, DF2 of
 // docs/roadmap/ui-text.md).
 
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Guideline, GuidelineProfile, Guidelines } from './core/Core';
 import { Button, Checkbox, Dialog, Field, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -31,6 +31,15 @@ export interface Filing {
   /** The id of the finding edited; none when one is filed. */
   edit?: string;
 }
+
+/** Why a finding was not filed: the core's code, and its words (FI3). */
+export interface FindingRefusal {
+  code: string;
+  text: string;
+}
+
+/** The refusal about the problem's text, none written (#991): said at the Problem field. */
+const NO_PROBLEM = 'AF-REVIEW-008';
 
 /** The refusal codes' words (FI3): what the core named, in the dialog. */
 export function reviewRefusal(code: string, args: readonly string[], t: T): string {
@@ -125,8 +134,8 @@ export function FindingDialog({
   /** Who a finding filed is recorded as, and a way to change it (RT10); an edit keeps who filed it. */
   recorded?: ReactNode;
   onCancel: () => void;
-  /** Files it; answers why it was not filed, in words, or null. */
-  onFile: (guidelines: string[], problem: string, repair: string) => Promise<string | null>;
+  /** Files it; answers why it was not filed, or null. */
+  onFile: (guidelines: string[], problem: string, repair: string) => Promise<FindingRefusal | null>;
 }) {
   const open = filing !== null;
   // Started from the filing: the caller gives each filing a key of its own,
@@ -135,9 +144,15 @@ export function FindingDialog({
   const [query, setQuery] = useState('');
   const [problem, setProblem] = useState(filing?.problem ?? '');
   const [repair, setRepair] = useState(filing?.repair ?? '');
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<FindingRefusal | null>(null);
+  const problemField = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const problemId = useId();
+  // The refusal about the problem is said where it is put right: the field
+  // takes the focus once it has the refusal as its description (#991).
+  useEffect(() => {
+    if (refusal?.code === NO_PROBLEM) problemField.current?.focus();
+  }, [refusal]);
   const pickerId = useId();
   const repairId = useId();
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
@@ -168,6 +183,11 @@ export function FindingDialog({
   };
   // The published repair statements of what is chosen, each once.
   const repairs = [...new Set(chosen.flatMap((id) => byId.get(id)?.repairs.map((each) => each.statement) ?? []))];
+  // The refusal about the problem's text is the Problem field's error, under
+  // it and its description; any other stays below the form, the field not
+  // marked invalid by it (#991).
+  const problemRefusal = refusal?.code === NO_PROBLEM ? refusal.text : null;
+  const otherRefusal = refusal !== null && problemRefusal === null ? refusal.text : null;
   return (
     <Dialog
       title={filing.edit ? t('reviewEditTitle', { id: filing.edit, node: filing.name }) : t('reviewFileTitle', { node: filing.name })}
@@ -266,9 +286,11 @@ export function FindingDialog({
         <Field
           multiline
           id={problemId}
+          ref={problemField}
           label={t('reviewProblem')}
           value={problem}
-          aria-invalid={refusal !== null || undefined}
+          error={problemRefusal ?? undefined}
+          errorLabel={t('severityError')}
           onChange={(event) => {
             setProblem(event.target.value);
             setRefusal(null);
@@ -291,9 +313,9 @@ export function FindingDialog({
             </ul>
           </div>
         )}
-        {refusal && (
+        {otherRefusal && (
           <p className="af-finding-refusal" role="alert" data-testid="finding-refusal">
-            {refusal}
+            {otherRefusal}
           </p>
         )}
         {!filing.edit && recorded}

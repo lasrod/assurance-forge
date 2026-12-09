@@ -45,19 +45,24 @@ export interface MarkOutcome {
   revision: number | null;
 }
 
-/** Marks the Goal `id` undeveloped, or clears the mark, as asked at `revision`, and answers what the core made of it. */
-export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract?: boolean) => Promise<MarkOutcome>;
+/**
+ * Marks the Goal `id` undeveloped, or clears the mark, as asked at
+ * `revision`, and answers what the core made of it. `atControl`: what it
+ * replaced is said at the control too, so the status line, which shows it,
+ * leaves saying it to the popup (#990).
+ */
+export type OnUndeveloped = (id: string, undeveloped: boolean, revision: number, identifier: string, wasContract?: boolean, atControl?: boolean) => Promise<MarkOutcome>;
 
-/** Marks the Goal `id` to be supported by contract, or clears the mark (W70), as asked at `revision`; `wasUndeveloped`, the mark it replaces. */
-export type OnContract = (id: string, contract: boolean, revision: number, identifier: string, wasUndeveloped: boolean) => Promise<MarkOutcome>;
+/** Marks the Goal `id` to be supported by contract, or clears the mark (W70), as asked at `revision`; `wasUndeveloped`, the mark it replaces; `atControl`, as `OnUndeveloped`'s. */
+export type OnContract = (id: string, contract: boolean, revision: number, identifier: string, wasUndeveloped: boolean, atControl?: boolean) => Promise<MarkOutcome>;
 
 /**
  * Makes the node `id` public, or clears the mark (W67), as asked at
  * `revision`: `module`, the module that then shares only its public
  * elements, or all of them again (MX16); `cited`, the away elements that
- * narrowing reports, named.
+ * narrowing reports, named; `atControl`, as `OnUndeveloped`'s.
  */
-export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string) => Promise<MarkOutcome>;
+export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean) => Promise<MarkOutcome>;
 
 /** Takes back the edit that made `revision`, if it is still the last one once the edits on their way are answered. */
 export type OnUndo = (revision: number) => unknown;
@@ -943,15 +948,15 @@ function ElementSection({
     if (supportMarking !== null && supportMarking.id === details.id && supportMarking.made === null) return;
     const from = support;
     const { id, identifier } = details;
-    const run = () => {
-      if (to === 'undeveloped') return marks.onUndeveloped(id, true, revision, identifier, from === 'contract');
-      if (to === 'contract') return marks.onContract(id, true, revision, identifier, from === 'undeveloped');
-      return from === 'undeveloped' ? marks.onUndeveloped(id, false, revision, identifier) : marks.onContract(id, false, revision, identifier, false);
-    };
     const replaced =
       from !== 'none' && to !== 'none'
         ? { at: 'support' as const, text: (to === 'undeveloped' ? 'markedUndevelopedReplaced' : 'markedSupportedByContractReplaced') as MessageKey, values: { identifier } }
         : null;
+    const run = () => {
+      if (to === 'undeveloped') return marks.onUndeveloped(id, true, revision, identifier, from === 'contract', replaced !== null);
+      if (to === 'contract') return marks.onContract(id, true, revision, identifier, from === 'undeveloped', replaced !== null);
+      return from === 'undeveloped' ? marks.onUndeveloped(id, false, revision, identifier) : marks.onContract(id, false, revision, identifier, false);
+    };
     mark(setSupportMarking, to, run, replaced);
   };
   // The arrow keys move through a radio group and check each option they
@@ -1051,7 +1056,7 @@ function ElementSection({
             text: (to ? (cited ? 'madePublicNarrowedCited' : 'madePublicNarrowed') : 'clearedPublicShared') as MessageKey,
             values: { identifier, module, names: cited },
           };
-    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined), changed);
+    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null), changed);
   };
   const consequence = (at: Said['at'], anchor: RefObject<HTMLElement | null>) => (
     <Consequence

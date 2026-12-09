@@ -103,9 +103,13 @@ anchored at the control that was used, non-modal, takes no focus, its text a
 polite live region; one sentence and an Undo button, which F6 reaches and
 leaves again; Escape, the next interaction elsewhere (a press, a key, a
 wheel) or the next action closes it. The status line carries the same sentence with an
-Undo button, so a keyboard user who never sees the popup hears it and can
-undo from there. DATUM's `Notice` is not it: a Notice is for "something
-happened that the person did not do".
+Undo button, so a keyboard user who never sees the popup reads it and can
+undo from there. One voice per event (#990): the popup's sentence is said,
+and the status line shows the same message without saying it again (hidden
+from assistive technology for that message), since DATUM's
+`ConsequencePopover` cannot show its sentence without saying it. DATUM's
+`Notice` is not it: a Notice is for "something happened that the person did
+not do".
 
 **Unavailable with a reason (UT4).** DATUM's `Button` and `Checkbox`, since
 DATUM 0.4.0-rc.5 (stand-ins before), take `unavailable` and `reason`:
