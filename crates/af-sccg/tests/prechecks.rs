@@ -760,7 +760,8 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
     // no EV.8 candidates. Sn5 and Sn6 say "page" in their own prose, Sn5's
     // statement and Sn6's location beside its path: EV.8's marker, read as
     // SCCG gives it. Sn7 says it with a revision, which fixes it. Sn8 cites
-    // a wiki by its host, which the fragment beside it does not change.
+    // a wiki by its host, which the fragment beside it does not change. Sn9
+    // asks for the latest build by a query's value, which is read.
     let solution = |id: &str, statement: &str, cites: &str| {
         format!(
             r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{cites}"><name content="{id}"/><description xmi:id="d{id}"><content><value lang="en" content="{statement}"/></content></description></argumentElement>"#
@@ -780,6 +781,7 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
         solution("Sn6", "The braking verification report.", "R6"),
         solution("Sn7", "Page 3 of the braking report, rev C.", "R5"),
         solution("Sn8", "The braking verification plan.", "R7"),
+        solution("Sn9", "The braking verification report.", "R8"),
     ]
     .join("\n    ");
     let resources = [
@@ -790,6 +792,7 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
         resource("R5", "reports/vr-04.pdf"),
         resource("R6", "reports/vr-04.pdf, page 3"),
         resource("R7", "https://wiki.example.org/braking#page=2"),
+        resource("R8", "https://ci.example.org/braking/report?build=latest"),
     ]
     .join("\n    ");
     let document = parse(&format!(
@@ -799,7 +802,7 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
   <argumentPackage xmi:id="p"><name content="P"/>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
     {solutions}
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4 Sn5 Sn6 Sn7 Sn8" target="G1"><name content="AE1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4 Sn5 Sn6 Sn7 Sn8 Sn9" target="G1"><name content="AE1"/></argumentElement>
   </argumentPackage>
   <artifactPackage xmi:id="ap"><name content="Artifacts"/>
     {resources}
@@ -811,5 +814,5 @@ fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
         .filter(|(check, _)| check == "check-evidence-state-fixed")
         .map(|(_, element)| element)
         .collect();
-    assert_eq!(found, ["Sn5", "Sn6", "Sn8"]);
+    assert_eq!(found, ["Sn5", "Sn6", "Sn8", "Sn9"]);
 }
