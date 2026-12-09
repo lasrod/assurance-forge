@@ -2,3 +2,6 @@
 source "https://rubygems.org"
 
 gem "jekyll", "4.4.1"
+# Liquid 4 requires bigdecimal, which Ruby 3.4 no longer loads unless the
+# Gemfile names it (a bundled gem, not a default one).
+gem "bigdecimal"
