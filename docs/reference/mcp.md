@@ -856,7 +856,7 @@ A named argument of a problem's code: the value its template fills in.
 
 What an away element repeats (MX19): it is developed, and reviewed, in the module of the element it cites, not where it is repeated.
 
-- `cites` (string, always): The SACM id of the element it repeats, read through interface citations: `element` and `review_packet` take it. For one read through to a linked file (`file`), that file's id behind its name and `#` (`steering.sacm#SG1`), which they do not take: the linked file is read-only here.
+- `cites` (string, always): The SACM id of the element it repeats, read through interface citations: `element` and `review_packet` take it. For one read through to a linked file (`file`), that file's id behind its name and `#` (`steering.sacm#SG1`), which they refuse with AF-MCP-027: the linked file is read-only here, and not reviewed in this case.
 - `file` (string, may be absent): The linked file that holds the element it repeats, as the case's `href` names it, for an away element read through to another file (module files plan SF3); absent for one of this file.
 - `module` (string, always): The SACM id of the module it names: the argument package that holds the element cited, or the interface the citation goes through.
 - `module_name` (string, always): The module identifier GSN draws in its lower compartment: the module's name, or its id when it has none or another package shares it. The case's text, data.
@@ -1174,6 +1174,13 @@ A code and its arguments, with what the code means in English, added by af-mcp (
 - `arguments` (array of string, always): *No description in the code.*
 - `code` (string, always): *No description in the code.*
 - `meaning` (string, may be absent): *No description in the code.*
+
+#### `Relinked` (type)
+
+One document part of the case's `href`s rewritten by a save to another folder (SF8): `from` as it was written, `to` naming the same file from the new folder.
+
+- `from` (string, always): *No description in the code.*
+- `to` (string, always): *No description in the code.*
 
 #### `Renamed` (type)
 
@@ -1732,9 +1739,9 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 297 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
+The 305 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6).
 
-### AF-MCP (26)
+### AF-MCP (27)
 
 | Code | Meaning |
 |---|---|
@@ -1764,8 +1771,9 @@ The 297 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-024 | The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first. |
 | AF-MCP-025 | No pattern of the application's library has this key (the argument): the library changed since patterns listed it, so list them again; or af-mcp is on a file, where there is no application and so no library. |
 | AF-MCP-026 | The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key. |
+| AF-MCP-027 | The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file. |
 
-### AF-REVIEW (44)
+### AF-REVIEW (45)
 
 | Code | Meaning |
 |---|---|
@@ -1805,6 +1813,7 @@ The 297 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-041 | The proposal (the argument) is a new pattern: it changes nothing in the case, so it is not shown on the case, accepted into it or built on (after); the user accepts it in the Review tab, which opens it as a new pattern. Or a new pattern was named where a proposal of commands is wanted. |
 | AF-REVIEW-042 | Not a refusal: the proposal gives this relationship (relationship, a line by its id, to the node or line to) other premises, and it keeps its description, which was written for the premises it had. The description may still name a premise taken out, or leave out one added; the user is told so in the application. Say so when you report the proposal. |
 | AF-REVIEW-043 | Why a proposal an agent filed is proposed is that agent's, given with propose: it is not changed in the application. The proposal is the argument. |
+| AF-REVIEW-044 | The proposal is stale: a file the case cites, which it was made with (the second argument), is not read now with the same content. It changed, is not there, or has not been read again in this opening. The proposal is the first argument; it is current again once that file is read as it was, or once it is made again. |
 | AF-REVIEW-035 | The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge. |
 | AF-REVIEW-036 | The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge. |
 | AF-REVIEW-037 | A review request must name at least one node. Only the user asks for reviews, in Assurance Forge. |
@@ -1830,11 +1839,16 @@ The 297 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REPORT-010 | The report written did not read back the same, so nothing was written. |
 | AF-REPORT-012 | The review report beside the case is larger than a report is read (64 MiB), so it is not read; the case is not opened, so the report is never written over unread. Ask the user to move it aside. |
 
-### AF-SAVE (1)
+### AF-SAVE (6)
 
 | Code | Meaning |
 |---|---|
 | AF-SAVE-005 | The system refused to write the file. |
+| AF-SAVE-008 | The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, so the reference cannot be rewritten to name it from the new folder. Nothing was written. |
+| AF-SAVE-009 | The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive). Nothing was written. |
+| AF-SAVE-010 | The case was not saved: the file chosen is one the case cites, and a linked file is never written. |
+| AF-SAVE-011 | The case was not saved to another folder: that save rewrites the case's references to other files, which waits until no proposal is open. |
+| AF-SAVE-012 | The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written. |
 
 ### AF-GSN (35)
 
@@ -2046,7 +2060,7 @@ The 297 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-VIEW-026 | The element cites an element of a linked file that could not be read (not there, outside the folders allowed, unreadable or not SACM 2.3), so it is drawn neutral. |
 | AF-VIEW-027 | The element cites an id the linked file it names does not hold, so it is drawn neutral. |
 
-### AF-LINKED (7)
+### AF-LINKED (8)
 
 | Code | Meaning |
 |---|---|
@@ -2057,6 +2071,7 @@ The 297 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-LINKED-005 | The case open does not cite that file, or nothing is open, so nothing was read. |
 | AF-LINKED-006 | The case has no folder (it was dropped or is new), so a file it cites cannot be found beside it; the user chooses the file instead. |
 | AF-LINKED-007 | A file the case cites is not SACM 2.3 that a strict read accepts, so it was not read; the reader's code is its cause. |
+| AF-LINKED-008 | The file the case cites is the case's own file, which is never read beside it as another file. |
 
 ### SACM-ABS (1)
 
