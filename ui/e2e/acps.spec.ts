@@ -384,3 +384,48 @@ test('a goal in this module is worded in Japanese', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'ACP5 とその確信論証（1）を削除' }).click();
   await expect(status(page)).toHaveText('ACP5 とその確信論証を削除しました。');
 });
+
+// ===== Risk and confidence told apart (A11; G8) =====
+
+/** Selects the node `id` with a click on the canvas. */
+async function select(page: Page, id: string) {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+  const at = await toPage(page, { x: node.bounds.x + node.bounds.width / 2, y: node.bounds.y + node.bounds.height / 2 });
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+test('a confidence argument says whose it is in Element Properties, and its module in the Case Explorer', async ({ page }) => {
+  await opened(page);
+  const confidence = explorer(page).getByRole('treeitem', { name: /^Confidence/ });
+  await expect(confidence).toContainText('Confidence argument');
+  await expect(explorer(page).getByRole('treeitem', { name: /^MainArgument/ })).not.toContainText('Confidence argument');
+
+  // A node under ACP2's goal, and ACP4, a goal of the line's own module.
+  await select(page, 'Sn3');
+  await expect(page.getByTestId('element-confidence')).toHaveText('Confidence argument for ACP2[Confidence]');
+  await select(page, 'ACP4');
+  await expect(page.getByTestId('element-confidence')).toHaveText('Confidence argument for ACP4');
+  // The risk argument says nothing.
+  await select(page, 'G2');
+  await expect(page.getByTestId('element-confidence')).toHaveCount(0);
+
+  // Derived: its ACP removed, the package is an argument like any; Undo
+  // makes it a confidence argument again.
+  const at = await onLine(page, 'E1', 'Sn1');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Remove ACP2[Confidence]', exact: true }).click();
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual([]);
+  await expect(confidence).not.toContainText('Confidence argument');
+  await select(page, 'Sn3');
+  await expect(page.getByTestId('element-confidence')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(confidence).toContainText('Confidence argument');
+});
+
+test('a confidence argument is worded in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await expect(page.getByRole('tree', { name: 'ケースエクスプローラー' }).getByRole('treeitem', { name: /^Confidence/ })).toContainText('確信論証');
+  await select(page, 'Sn3');
+  await expect(page.getByTestId('element-confidence')).toHaveText('ACP2[Confidence] の確信論証');
+});

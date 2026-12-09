@@ -237,6 +237,11 @@ const RELATIONSHIPS: Record<EdgeKind, MessageKey> = {
 };
 
 /** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
+/** A11: what a node of a confidence argument is, such as "Confidence argument for ACP1, ACP2[Confidence]". */
+export function confidenceFor(labels: readonly string[], t: T): string {
+  return t('confidenceFor', { acps: labels.join(', ') });
+}
+
 export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription'>, t: T): string {
   // A confidence Claim an ACP shows: not a node of the argument.
   if (details.acpDescription) return t('acpDescription');
@@ -1040,6 +1045,17 @@ function ElementSection({
               {kindLabel(details, t)}
             </p>
           </div>
+          {/* A11: the confidence argument of an ACP, derived from the ACPs
+              that name it or a goal above it. A node of the risk argument
+              says nothing. */}
+          {details.confidenceFor.length > 0 && (
+            <div className="af-text-property">
+              <span className="af-text-label">{t('propertyArgument')}</span>
+              <p className="af-text-value" data-testid="element-confidence">
+                {confidenceFor(details.confidenceFor, t)}
+              </p>
+            </div>
+          )}
           {/* An instance (T5, R36): the pattern its abstractForm names, by
               its name and version, and the element, shown in the pattern's
               diagram, read only (TP14). */}

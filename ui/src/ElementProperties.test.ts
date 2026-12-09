@@ -4,6 +4,7 @@ import {
   instancePattern,
   behindSelection,
   consequenceShown,
+  confidenceFor,
   contractReason,
   kindLabel,
   markingShown,
@@ -178,5 +179,16 @@ describe('the pattern an instance names (T5, R36)', () => {
     expect(instancePattern(instance, ja)).toBe('Argument over each command（バージョン 1.1）');
     expect(instancePattern({ ...instance, name: null, version: null }, en)).toBe('argument-over-each-command');
     expect(instancePattern({ ...instance, name: null, identifier: null }, en)).toBe('pattern_commands (version 1.1)');
+  });
+});
+
+describe('a confidence argument (A11)', () => {
+  const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+  const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+
+  it('names the ACPs it argues confidence for, labelled as drawn, in both languages', () => {
+    expect(confidenceFor(['ACP1'], en)).toBe('Confidence argument for ACP1');
+    expect(confidenceFor(['ACP1', 'ACP2[Confidence]'], en)).toBe('Confidence argument for ACP1, ACP2[Confidence]');
+    expect(confidenceFor(['ACP1'], ja)).toBe('ACP1 の確信論証');
   });
 });

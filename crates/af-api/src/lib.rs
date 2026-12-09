@@ -840,9 +840,29 @@ impl Core {
         } else {
             commands::public_change(open.session.document(), view, id, !node.public).err()
         });
+        // A11: the ACPs whose confidence argument it is part of, labelled
+        // as the whole case draws them.
+        let confidence_for = view
+            .confidence
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| {
+                entry
+                    .acps
+                    .iter()
+                    .filter_map(|(relationship, claim)| {
+                        view.acps
+                            .iter()
+                            .find(|acp| &acp.relationship == relationship && &acp.claim == claim)
+                            .map(|acp| acp.label.clone())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Some(ElementDetails {
             package: view::argument_package_of(open.session.document(), id),
             acp_description: described.is_some(),
+            confidence_for,
             id: node.id.clone(),
             kind: convert::node_kind(node.kind),
             undeveloped: node.undeveloped,
@@ -1137,6 +1157,11 @@ impl Core {
             return Vec::new();
         };
         let mut packages = Vec::new();
+        // A11: derived from the ACPs of the whole case.
+        let confidence: std::collections::HashSet<String> =
+            view::confidence_modules(open.session.document(), &open.view)
+                .into_iter()
+                .collect();
         let mut stack: Vec<(sacm::model::SacmElement<'_>, u32)> = open
             .session
             .document()
@@ -1196,6 +1221,7 @@ impl Core {
                         element.id().as_str(),
                     ),
                 holds_modules: view::holds_modules(element),
+                confidence: confidence.contains(element.id().as_str()),
                 inside_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
                     .then(|| {
                         read_only().or_else(|| {

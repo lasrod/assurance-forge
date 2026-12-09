@@ -7,7 +7,9 @@ use af_gsn::commands::{
     AcpKind, AddError, Line, Refusal, acp_choices, acp_node_refusal, acp_removal, add_acp,
     link_acp, removal, remove, remove_acp,
 };
-use af_gsn::view::{Acp, Code, argument_package_of, of_package, view};
+use af_gsn::view::{
+    Acp, Code, Confidence, argument_package_of, confidence_modules, of_package, view,
+};
 use sacm::model::{Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -1317,4 +1319,155 @@ fn w35_a_local_goal_the_argument_took_in_stays() {
     assert!(document.get("ACP4").is_some());
     assert!(document.get("Sn4").is_some());
     assert!(meta_claims(&document, "X1").is_empty());
+}
+
+// ===== Risk and confidence told apart (A11, G8) =====
+
+fn confidence(id: &str, acps: &[(&str, &str)]) -> Confidence {
+    Confidence {
+        id: id.to_owned(),
+        acps: acps
+            .iter()
+            .map(|(relationship, claim)| ((*relationship).to_owned(), (*claim).to_owned()))
+            .collect(),
+    }
+}
+
+#[test]
+fn a11_a_confidence_argument_is_the_claim_an_acp_names_and_what_is_under_it() {
+    let document = sample("acps.sacm.xmi");
+    let shown = view(&document, "en");
+    // ACP4, a goal of the main package X1's ACP names, and Sn4 under it;
+    // ACP2, the confidence package's, and Sn3. ACP1 is a description, text
+    // and not a node; G1's argument is the risk argument.
+    assert_eq!(
+        shown.confidence,
+        [
+            confidence("ACP4", &[("X1", "ACP4")]),
+            confidence("Sn4", &[("X1", "ACP4")]),
+            confidence("ACP2", &[("E1", "ACP2")]),
+            confidence("Sn3", &[("E1", "ACP2")]),
+        ]
+    );
+    // The confidence package's only top goal is ACP2: a confidence module.
+    // The main package's top goals are G1 and ACP4: not one.
+    assert_eq!(confidence_modules(&document, &shown), ["argpkg_confidence"]);
+    // A package's diagram keeps what it draws.
+    let package =
+        of_package(&document, &shown, "argpkg_confidence").unwrap_or_else(|| panic!("a package"));
+    assert_eq!(
+        package.confidence,
+        [
+            confidence("ACP2", &[("E1", "ACP2")]),
+            confidence("Sn3", &[("E1", "ACP2")]),
+        ]
+    );
+}
+
+#[test]
+fn a11_nothing_is_stored_a_removal_or_a_link_changes_what_is_confidence() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    // Its ACP removed and the package kept: ACP2 is a top goal of its own,
+    // no longer a confidence argument, and its package no confidence module.
+    let mut kept = original.clone();
+    remove_acp(&mut kept, &shown, "E1", "ACP2", false).unwrap_or_else(|error| panic!("{error}"));
+    let after = view(&kept, "en");
+    assert!(
+        !after
+            .confidence
+            .iter()
+            .any(|entry| entry.id == "ACP2" || entry.id == "Sn3")
+    );
+    assert!(confidence_modules(&kept, &after).is_empty());
+    // Linked from two lines: the confidence argument of both, in the order
+    // of the ACPs.
+    let mut linked = original.clone();
+    link_acp(&mut linked, &shown, line("X1", "G1", "C1"), "ACP2")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let after = view(&linked, "en");
+    let of_acp2 = after
+        .confidence
+        .iter()
+        .find(|entry| entry.id == "Sn3")
+        .unwrap_or_else(|| panic!("Sn3 is under ACP2"));
+    assert_eq!(
+        of_acp2.acps,
+        [
+            ("E1".to_owned(), "ACP2".to_owned()),
+            ("X1".to_owned(), "ACP2".to_owned())
+        ]
+    );
+    // A goal made in this module (A9) is one, and leaves the main package
+    // none: G1 is still its top goal.
+    let mut local = original.clone();
+    let added = add_acp(
+        &mut local,
+        &shown,
+        line("E2", "G3", "Sn2"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let after = view(&local, "en");
+    assert!(
+        after
+            .confidence
+            .iter()
+            .any(|entry| entry.id == added.element)
+    );
+    assert_eq!(confidence_modules(&local, &after), ["argpkg_confidence"]);
+}
+
+#[test]
+fn a11_the_cpp_applications_purpose_tag_is_kept_and_not_read() {
+    // The C++ application tagged a confidence package so. Here the main
+    // package carries it too, and a third package, whose goal no ACP names.
+    let tag = |id: &str| {
+        format!(
+            r#"<taggedValue xmi:id="{id}"><key><value content="assuranceForge.argumentPackage.purpose" /></key><content><value content="confidence" /></content></taggedValue>"#
+        )
+    };
+    let main_tag = tag("tv_main_purpose");
+    let other_tag = tag("tv_other_purpose");
+    let main = format!(
+        "<name content=\"MainArgument\" />
+    {main_tag}"
+    );
+    let other = format!(
+        r#"</argumentPackage>
+  <argumentPackage xmi:id="argpkg_other">
+    <name content="Other" />
+    {other_tag}
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="Unnamed" /></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    let document = changed(&[
+        (r#"<name content="MainArgument" />"#, main.as_str()),
+        (
+            "</argumentPackage>
+</sacm:AssuranceCasePackage>",
+            other.as_str(),
+        ),
+    ]);
+    let shown = view(&document, "en");
+    // Read as the ACPs say: the tag makes nothing a confidence argument.
+    assert_eq!(confidence_modules(&document, &shown), ["argpkg_confidence"]);
+    assert!(
+        !shown
+            .confidence
+            .iter()
+            .any(|entry| entry.id == "G9" || entry.id == "G1")
+    );
+    // Kept: written back with the file.
+    let written = xmi::write(&document, &WriteOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"));
+    assert_eq!(
+        written
+            .matches("assuranceForge.argumentPackage.purpose")
+            .count(),
+        2
+    );
+    assert_eq!(view(&read(written.as_bytes()), "en"), shown);
 }

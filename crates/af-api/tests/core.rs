@@ -1754,6 +1754,42 @@ fn a_goal_in_this_module_is_added_and_removed_in_one_undo_step_each() {
 }
 
 #[test]
+fn a_confidence_argument_is_told_apart_in_its_details_and_its_module_in_the_case_explorer() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/acps.sacm.xmi"));
+    let confidence_for = |core: &Core, id: &str| {
+        core.element(id)
+            .map(|details| details.confidence_for)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    let modules = |core: &Core| -> Vec<String> {
+        core.packages()
+            .into_iter()
+            .filter(|package| package.confidence)
+            .map(|package| package.id)
+            .collect()
+    };
+    // Labelled as the ACP is drawn: the claim and what is under it.
+    assert_eq!(confidence_for(&core, "ACP2"), ["ACP2[Confidence]"]);
+    assert_eq!(confidence_for(&core, "Sn3"), ["ACP2[Confidence]"]);
+    assert_eq!(confidence_for(&core, "Sn4"), ["ACP4"]);
+    // The risk argument, and a description, which is text.
+    assert!(confidence_for(&core, "G1").is_empty());
+    assert!(confidence_for(&core, "ACP1").is_empty());
+    assert_eq!(modules(&core), ["argpkg_confidence"]);
+
+    // Derived: its ACP removed, it is a goal of its own; Undo makes it one.
+    assert!(matches!(
+        core.remove_acp("E1", "ACP2", false, 1),
+        EditResult::Applied { .. }
+    ));
+    assert!(confidence_for(&core, "Sn3").is_empty());
+    assert!(modules(&core).is_empty());
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(modules(&core), ["argpkg_confidence"]);
+}
+
+#[test]
 fn a_removal_lists_an_acp_description_as_one() {
     let mut core = core("en");
     core.open(&testdata("sacm/acps.sacm.xmi"));

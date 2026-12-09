@@ -1424,6 +1424,25 @@ impl Core {
             .filter(|each| each.claim == id)
             .map(acp)
             .collect();
+        // A11: the ACPs whose confidence argument it is part of.
+        let confidence_for =
+            open.view
+                .confidence
+                .iter()
+                .find(|entry| entry.id == id)
+                .map(|entry| {
+                    entry
+                        .acps
+                        .iter()
+                        .filter_map(|(relationship, claim)| {
+                            open.view.acps.iter().find(|each| {
+                                &each.relationship == relationship && &each.claim == claim
+                            })
+                        })
+                        .map(acp)
+                        .collect()
+                })
+                .unwrap_or_default();
         // What a Solution cites, as the evidence register reads it.
         let evidence = (node.kind == af_gsn::view::NodeKind::Solution)
             .then(|| {
@@ -1491,6 +1510,7 @@ impl Core {
             below,
             acps,
             acp_of,
+            confidence_for,
             problems,
             findings,
             marks,

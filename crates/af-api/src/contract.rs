@@ -569,6 +569,11 @@ pub struct ElementDetails {
     /// A confidence Claim an ACP shows as its description (R17): it is not
     /// drawn as a node, and its text is the ACP's.
     pub acp_description: bool,
+    /// The labels of the ACPs whose confidence argument it is part of, such
+    /// as `ACP1` or `ACP2[Confidence]`: the Claim an ACP names, or a node
+    /// under it (A11 of the ACP plan, derived). Empty for a node of the risk
+    /// argument only, and for an ACP's description, which is text.
+    pub confidence_for: Vec<String>,
     /// A term context (T4): the term it names, and the texts it is drawn
     /// with while it has none of its own; null for any other node.
     pub term: Option<ElementTerm>,
@@ -899,6 +904,10 @@ pub struct Package {
     /// module of modules (MX21 a). New Module… on its row adds one inside
     /// it.
     pub holds_modules: bool,
+    /// Whether it is a confidence module: an argument package whose top
+    /// goals all are confidence arguments, Claims an ACP names (A11 of the
+    /// ACP plan, derived; nothing in the file says so).
+    pub confidence: bool,
     /// For an argument package, why no module can be added inside it:
     /// `AF-EDIT-087` when it holds an argument (MX21 a); null when one can.
     /// Null for every other package.

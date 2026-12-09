@@ -30,6 +30,13 @@ describe('packageKind', () => {
     expect(packageKind('ArgumentPackage', en, true, false)).toBe('Argument');
   });
 
+  it('words a confidence module as a confidence argument (A11)', () => {
+    expect(packageKind('ArgumentPackage', en, true, false, true)).toBe('Confidence argument');
+    expect(packageKind('ArgumentPackage', ja, true, false, true)).toBe('確信論証');
+    // Only an argument package is one.
+    expect(packageKind('ArgumentPackageInterface', en, false, false, true)).toBe('Argument interface');
+  });
+
   it('shows a class it does not know by its name', () => {
     expect(packageKind('SomethingNew', en)).toBe('SomethingNew');
     expect(packageKind('Interface', en)).toBe('Interface');

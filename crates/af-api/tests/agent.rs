@@ -2935,6 +2935,60 @@ fn element_carries_a_pattern_nodes_tokens_with_their_parameters() {
 
 // ===== Multiplicity and optionality (R18, E13; pattern plan G2) =====
 
+/// A11 (G8 of the ACP plan): `element` says which assurance claim points
+/// a node is the confidence argument of: the claim an ACP names and what is
+/// under it. A node of the risk argument has none, and the field is left out.
+#[test]
+fn element_says_which_acps_a_node_is_the_confidence_argument_of() {
+    let element = |core: &mut Core, id: &str| match answer(
+        core,
+        Request::Element(af_agent::ElementRequest { id: id.to_owned() }),
+    ) {
+        Answer::Element(element) => element,
+        other => panic!("{other:?}"),
+    };
+    let mut core = opened_sample("acps.sacm.xmi");
+    let labels = |element: &af_agent::Element| -> Vec<(String, String)> {
+        element
+            .confidence_for
+            .iter()
+            .map(|acp| (acp.relationship.clone(), acp.label.clone()))
+            .collect()
+    };
+    // The claim, and a node under it.
+    let claim = element(&mut core, "ACP2");
+    assert_eq!(
+        labels(&claim),
+        [("E1".to_owned(), "ACP2[Confidence]".to_owned())]
+    );
+    let below = element(&mut core, "Sn3");
+    assert_eq!(labels(&below), labels(&claim));
+    assert_eq!(below.confidence_for[0].kind, "supportedBy");
+    assert_eq!(
+        (
+            below.confidence_for[0].from.as_str(),
+            below.confidence_for[0].to.as_str()
+        ),
+        ("G2", "Sn1")
+    );
+    // A goal of the line's own package, and what is under it.
+    assert_eq!(
+        labels(&element(&mut core, "Sn4")),
+        [("X1".to_owned(), "ACP4".to_owned())]
+    );
+    // The risk argument: none, and nothing in the JSON.
+    let risk = element(&mut core, "G2");
+    assert!(risk.confidence_for.is_empty());
+    assert!(
+        Answer::Element(risk)
+            .to_value()
+            .get("confidence_for")
+            .is_none()
+    );
+    // An ACP's description is text, read with acp_of.
+    assert!(element(&mut core, "ACP1").confidence_for.is_empty());
+}
+
 fn opened_sample(name: &str) -> Core {
     let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));

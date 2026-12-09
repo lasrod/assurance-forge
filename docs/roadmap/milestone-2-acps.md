@@ -186,6 +186,11 @@ Read on 5 December 2026 from GSN v3 §1:5 and §2:10.
       (§1:5.2.3's order); the goal tagged `assuranceForge.gsn.acp` = `goal`,
       which is how removing its ACP tells a goal A9 made from one linked
       (proposed with G7).
-- [ ] **G8.** Risk and confidence told apart (A11): the view's field, Element
+- [x] **G8.** Risk and confidence told apart (A11): the view's field, Element
       Properties, the Case Explorer's mark, `element` over MCP with its
-      meaning; the C++ application's files read with their tag kept.
+      meaning; the C++ application's files read with their tag kept. Built 9
+      December 2026 (R38): the view's `confidence` and
+      `view::confidence_modules`; "Confidence argument for ACP1" in Element
+      Properties; "Confidence argument" as the Case Explorer row's kind;
+      `confidence_for` in `element`, described in the tool's text (no new
+      code, so no new meaning).

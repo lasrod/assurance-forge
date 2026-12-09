@@ -2717,7 +2717,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // packages under Patterns (TP14).
   const explorerWords = useMemo(() => ({ patterns: t('casePatterns'), version: (version: string) => t('usePatternVersion', { version }) }), [t]);
   const explorer = useMemo(() => {
-    const kind = (item: Package) => packageKind(item.kind, t, item.opens, item.holdsModules);
+    const kind = (item: Package) => packageKind(item.kind, t, item.opens, item.holdsModules, item.confidence);
     const built = explorerTree(packages, kind, explorerWords);
     return fileName === null ? [] : [{ value: FILE_ROW, label: <span title={fileName}>{fileName}</span>, textValue: fileName, children: built.nodes }];
   }, [packages, fileName, t, explorerWords]);

@@ -104,7 +104,7 @@ Tests named below are in `crates/af-gsn/tests/` unless a path is given.
 | `ACP1[Module]` when the argument is elsewhere | Built | E11's label; `af-layout` | The Claim's package | Not drawn (AF-ACP-009) | Done |
 | Confidence argument as text, or a goal in another module (§1:5.2.3) | Built | R17, W34, W36 | A description `Claim`; a `Claim` in another `ArgumentPackage` | Supported (AF-ACP-008) | Done |
 | Confidence argument as a goal in the local argument (§1:5.2.3) | Built: Add ACP with Goal in This Module makes a top goal `ACPn` in the line's package; Link ACP to offers the top goals of the line's own package too, but the one whose argument holds the line (AF-EDIT-034); removing the ACP keeps or deletes a goal it made, with what is under it | E11, W34 to W36; `acps.rs` `w34_a_local_goal_is_a_top_goal_of_the_lines_package`, `w35_a_local_goal_made_for_its_acp_is_kept_or_deleted_with_it`, `w36_a_line_may_name_a_top_goal_of_its_own_package`; `ui/e2e/acps.spec.ts` | A `Claim` in the line's `ArgumentPackage` | Supported (AF-ACP-008) | [ACP plan](milestone-2-acps.md#later-goals-decided) A9, A10, G7, decided (5 December 2026), built 9 December 2026 (AF-ACP-101) |
-| Risk and confidence arguments told apart | Not built: a confidence argument is the package an ACP names | — | None needed: derived from `metaClaim` (A11, decided 5 December 2026) | A tag of its own (AF-ACP-010) | [ACP plan](milestone-2-acps.md#later-goals-decided) A11, G8, decided (5 December 2026) |
+| Risk and confidence arguments told apart | Built: a confidence argument is the Claim an ACP names and what is under it, a confidence module a package whose top goals all are; said in Element Properties, on the Case Explorer's row and by `element` over MCP | R38; `acps.rs` `a11_*`, `core.rs`, `agent.rs`, `ui/e2e/acps.spec.ts` | None needed: derived from `metaClaim` (A11, decided 5 December 2026); the C++ tag kept and not read | A tag of its own (AF-ACP-010) | [ACP plan](milestone-2-acps.md#later-goals-decided) A11, G8, decided (5 December 2026), built 9 December 2026 |
 
 ## Dialectic Extension (§1:6)
 
@@ -152,7 +152,7 @@ which the modular plan keeps as they are (MX12).
 | Modules in separate files | Not built | [Module files plan](modular-files.md) (decided) |
 | Contract modules, architecture view | Contract modules read and drawn (K1), made and edited (K2); the architecture view built (K3) | [Contracts and architecture plan](modular-contracts.md) (decided) |
 | A goal of the local argument made or linked as an ACP's confidence argument | Built, 9 December 2026 | ACP plan A9, A10, G7 |
-| Risk and confidence arguments told apart (AF-ACP-010) | Not built | ACP plan A11, G8 (decided) |
+| Risk and confidence arguments told apart (AF-ACP-010) | Built, 9 December 2026 | ACP plan A11, G8 |
 | Defeated decorator on claims and relationships | Drawn (G5), marked and cleared (G6), the warning where no challenge targets it (G7), said to agents, reviewers and the outline (G8), 9 December 2026 | Challenges plan, Defeat (decided) |
 | Pattern definitions, templates, instantiation | A pattern file, its description and parameters built (T1 to T3), and its use in a case (T4); the library and a ball under a ball not built | [Pattern templates plan](pattern-templates.md), decided; template arguments (§1:3.5) after it |
 | Statement form checked | Not built | [Statement form plan](gsn-statement-form.md) (decided) |
@@ -197,9 +197,9 @@ the standards feedback is tracked in issue #200.
    decided by the user on 5 December 2026 (DF2). The challenges are built and defeat is half of what they are
    for. SACM 2.4 beta 1 moves defeat to `isDefeated`, and the decided
    carrier moves with it.
-6. **The ACP plan's G7 and G8.** Small: a local confidence goal (G7, built
-   9 December 2026), and risk and confidence arguments told apart without a
-   carrier.
+6. **The ACP plan's G7 and G8.** Small: a local confidence goal (G7), and
+   risk and confidence arguments told apart without a carrier (G8), both
+   built 9 December 2026.
 7. **Pattern G5 (choice), then modular M7 to M9.** Each has its decisions
    already decided.
 8. **Modular M10 and M11** (a module holding modules, identifiers per

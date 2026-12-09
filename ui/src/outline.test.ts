@@ -161,8 +161,8 @@ describe('packageTree', () => {
   it('calls a package by its name, else its id, with its kind in words', () => {
     const { nodes } = packageTree(
       [
-        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, pattern: false, patternVersion: null },
-        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, pattern: false, patternVersion: null },
+        { id: 'case', level: 1, kind: 'AssuranceCasePackage', name: 'Braking', elements: 1, removalRefusal: null, opens: false, architecture: true, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null },
+        { id: 'arg', level: 2, kind: 'ArgumentPackage', name: null, elements: 23, removalRefusal: 'AF-EDIT-061', opens: true, architecture: false, holdsModules: false, insideRefusal: null, confidence: false, pattern: false, patternVersion: null },
       ],
       (item) => `<${item.kind}>`,
     );

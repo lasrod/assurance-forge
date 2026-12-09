@@ -1059,6 +1059,13 @@ pub struct Element {
     /// node.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acp_of: Vec<Acp>,
+    /// The assurance claim points whose confidence argument this node is
+    /// part of (GSN v3 §1:5.1.1): the confidence claim an ACP names, or a
+    /// node under it by support or context lines. Derived from the ACPs,
+    /// nothing stored. Absent for a node of the risk argument only, and for
+    /// an ACP's description, which `acp_of` covers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub confidence_for: Vec<Acp>,
     pub problems: Vec<Problem>,
     pub findings: Vec<Finding>,
     pub marks: Vec<Mark>,
@@ -1650,7 +1657,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks (but for what this session filed in the review under way, which review lists), and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others. defeated says GSN's cross is on it: a challenge of it succeeded and it no longer holds (for an away element, the element it repeats is defeated); a line's defeated says the same of its relationship, which supports, or gives context to, nothing while the defeat stands. A defeated node is still reviewed. An ACP's description (node.description, and description in an acps entry) is read here too: the text an assurance claim point shows, with acp_of naming the lines it is about; it has no lines and no review packet. It argues confidence in a relationship (GSN v3 1:5.3.1) and is not a premise of the nodes at its line's ends: judge those nodes without it."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks (but for what this session filed in the review under way, which review lists), and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others. defeated says GSN's cross is on it: a challenge of it succeeded and it no longer holds (for an away element, the element it repeats is defeated); a line's defeated says the same of its relationship, which supports, or gives context to, nothing while the defeat stands. A defeated node is still reviewed. An ACP's description (node.description, and description in an acps entry) is read here too: the text an assurance claim point shows, with acp_of naming the lines it is about; it has no lines and no review packet. It argues confidence in a relationship (GSN v3 1:5.3.1) and is not a premise of the nodes at its line's ends: judge those nodes without it. confidence_for names the assurance claim points whose confidence argument a node is part of, the claim an ACP names or a node under it (GSN v3 1:5.1.1): it argues confidence in that relationship, not the risk argument; a node without it is of the risk argument."
     ),
     tool!(
         "argument_tree",

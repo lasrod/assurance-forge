@@ -500,6 +500,22 @@ pub struct Acp {
     pub package: Option<String>,
 }
 
+/// A11: a node of a confidence argument, which GSN v3 §1:5.1.1 defines by
+/// its ACP: the `Claim` an ACP's `metaClaim` names (E11), or a node under it
+/// by `SupportedBy`, `InContextOf` or neutral lines, as the diagram draws it
+/// below. Derived, nothing stored (ACP plan A11): any other node is of the
+/// risk argument. An ACP's description (R17) is text, not a node, and is not
+/// one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Confidence {
+    /// The node's SACM id.
+    pub id: String,
+    /// The ACPs whose confidence argument it is part of, each as its
+    /// relationship and its confidence `Claim`, in the order of
+    /// [`View::acps`].
+    pub acps: Vec<(String, String)>,
+}
+
 /// An argument element the view does not place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unplaced {
@@ -525,6 +541,8 @@ pub struct View {
     /// Goal would be drawn, though they are not: their text is edited as a
     /// node's is. In document order.
     pub descriptions: Vec<Node>,
+    /// The nodes of confidence arguments (A11), in the order of `nodes`.
+    pub confidence: Vec<Confidence>,
 }
 
 /// The tagged value that records an element's GSN type on import.
@@ -1157,6 +1175,7 @@ impl Builder {
         let position = |id: &str| order.get(id).copied().unwrap_or(usize::MAX);
         self.findings
             .sort_by_key(|finding| position(finding.element.as_str()));
+        let confidence = confidence_of(&self.nodes, &self.edges, &self.acps);
         View {
             nodes: self.nodes,
             edges: self.edges,
@@ -1164,8 +1183,104 @@ impl Builder {
             findings: self.findings,
             acps: self.acps,
             descriptions: self.descriptions,
+            confidence,
         }
     }
+}
+
+/// A11: the nodes of the confidence arguments `acps` name, in the order of
+/// `nodes`: each Claim an ACP names that is a node, and every node a
+/// `SupportedBy`, `InContextOf` or neutral line runs down to from one, to any
+/// depth. A challenge is not followed: it runs up, to what it challenges
+/// (E5), as [`branch`] does not follow one.
+fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence> {
+    let drawn: HashSet<&str> = nodes.iter().map(|node| node.id.as_str()).collect();
+    let mut of: HashMap<&str, Vec<(String, String)>> = HashMap::new();
+    for acp in acps {
+        if !drawn.contains(acp.claim.as_str()) {
+            continue;
+        }
+        let pair = (acp.relationship.clone(), acp.claim.clone());
+        let mut seen: HashSet<&str> = HashSet::from([acp.claim.as_str()]);
+        let mut todo = vec![acp.claim.as_str()];
+        while let Some(at) = todo.pop() {
+            let listed = of.entry(at).or_default();
+            if !listed.contains(&pair) {
+                listed.push(pair.clone());
+            }
+            for edge in edges {
+                if edge.from == at
+                    && edge.kind != EdgeKind::Challenge
+                    && !edge.to_relationship
+                    && seen.insert(edge.to.as_str())
+                {
+                    todo.push(edge.to.as_str());
+                }
+            }
+        }
+    }
+    nodes
+        .iter()
+        .filter_map(|node| {
+            of.remove(node.id.as_str()).map(|acps| Confidence {
+                id: node.id.clone(),
+                acps,
+            })
+        })
+        .collect()
+}
+
+/// A11: the argument packages that are confidence modules, in document
+/// order: each holds at least one top goal, and every top goal it holds is a
+/// confidence `Claim` an ACP names (E11). A top goal is a Goal the view draws
+/// that no `SupportedBy`, `InContextOf` or neutral line reaches and that
+/// challenges nothing, as Link ACP to offers one (W36). Derived, nothing
+/// stored: the C++ application's `assuranceForge.argumentPackage.purpose`
+/// tag is kept as any tagged value is, and not read. `whole` is the view of
+/// the whole case.
+pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
+    let reached: HashSet<&str> = whole
+        .edges
+        .iter()
+        .filter(|edge| edge.kind != EdgeKind::Challenge)
+        .map(|edge| edge.to.as_str())
+        .collect();
+    let challengers: HashSet<&str> = whole
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Challenge)
+        .map(|edge| edge.from.as_str())
+        .collect();
+    let named: HashSet<&str> = whole.acps.iter().map(|acp| acp.claim.as_str()).collect();
+    // Each package with a top goal: whether all of them are named.
+    let mut all_named: HashMap<String, bool> = HashMap::new();
+    for node in &whole.nodes {
+        if node.kind != NodeKind::Goal
+            || reached.contains(node.id.as_str())
+            || challengers.contains(node.id.as_str())
+        {
+            continue;
+        }
+        let Some(package) = document
+            .get(node.id.as_str())
+            .and_then(package_of)
+            .filter(|package| package.kind() == SacmKind::ArgumentPackage)
+        else {
+            continue;
+        };
+        let entry = all_named
+            .entry(package.id().as_str().to_owned())
+            .or_insert(true);
+        *entry = *entry && named.contains(node.id.as_str());
+    }
+    document
+        .elements()
+        .filter(|element| {
+            element.kind() == SacmKind::ArgumentPackage
+                && all_named.get(element.id().as_str()) == Some(&true)
+        })
+        .map(|element| element.id().as_str().to_owned())
+        .collect()
 }
 
 /// Draws one relationship that is not hidden (E1 to E11).
@@ -2697,9 +2812,16 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
         .filter(|node| acps.iter().any(|acp: &Acp| acp.claim == node.id))
         .cloned()
         .collect();
+    let confidence = whole
+        .confidence
+        .iter()
+        .filter(|entry| nodes.iter().any(|node: &Node| node.id == entry.id))
+        .cloned()
+        .collect();
     Some(View {
         acps,
         descriptions,
+        confidence,
         findings: whole
             .findings
             .iter()
@@ -2780,6 +2902,12 @@ pub fn branch(whole: &View, top: &str) -> View {
             .descriptions
             .iter()
             .filter(|node| claims.contains(node.id.as_str()))
+            .cloned()
+            .collect(),
+        confidence: whole
+            .confidence
+            .iter()
+            .filter(|entry| kept.contains(entry.id.as_str()))
             .cloned()
             .collect(),
         unplaced: Vec::new(),
