@@ -147,7 +147,7 @@ Notes on the table:
 
 ## 3. The tools
 
-Each tool as an agent is given it: its description, word for word, its arguments and its answer, from the JSON schemas af-mcp lists (made by `schemars` from the Rust types in `crates/af-agent/src/lib.rs`, with integer formats left out, DL20). *Refused with* lists the codes af-mcp and the application's side refuse the tool with; a refusal of the core, such as a node that is not there or a command the editor refuses, is passed on with the core's own code (MF9), and [section 6](#6-every-code-an-agent-can-meet) lists every code an agent can meet. Every refusal comes with its code's meaning (MF15).
+Each tool as an agent is given it: its description, word for word, its arguments and its answer, from the JSON schemas af-mcp lists (made by `schemars` from the Rust types in `crates/af-agent/src/lib.rs`, with integer formats left out, DL20). *Refused with* lists the codes af-mcp and the application's side refuse the tool with; a refusal of the core, such as a node that is not there or a command the editor refuses, is passed on with the core's own code (MF9), and [section 6](#6-every-code-an-agent-can-meet) lists every code an agent can meet. Every refusal comes with its code's meaning (MF15). The codes a tool meets for its grant, the case it needs and its mode are held to the code by tests; those particular to a tool are recorded in `af_agent::access` from reading the code, and no test makes each of them happen.
 
 ### `status`
 
@@ -192,7 +192,7 @@ None.
 
 `cases`: the SACM files in the allowed folders, by path.
 
-- `cases` (array of string, always): as the description above says.
+- `cases` (array of string, always): *No description in the code.*
 - `more` (boolean, always): More case files are there than are listed.
 
 **Refused with**
@@ -401,11 +401,12 @@ None.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
-- AF-MCP-026: The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key.
 
 ### `pattern`
 
 Reads only. Grant over a link: read, the pattern library apart. Case needed: yes. Modes: on a file: yes; over a link: yes.
+
+With `path`, af-mcp answers it itself, in every mode, with no grant and no case open (MF3), and refuses it only with AF-MCP-011, AF-MCP-002, AF-MCP-003. The grant and the case above, and the codes below other than these, are those of its other forms.
 
 > One pattern, by copy, library or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file or a pattern of the library, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead.
 
@@ -425,7 +426,7 @@ Reads only. Grant over a link: read, the pattern library apart. Case needed: yes
 - `library` (string, may be absent): For a pattern of the application's library: its key.
 - `of` ([`Of`](#of-type), may be absent): For a copy: the case it is in.
 - `path` (string, may be absent): *No description in the code.*
-- `pattern` ([`PatternSummary`](#patternsummary-type), always): as the description above says.
+- `pattern` ([`PatternSummary`](#patternsummary-type), always)
 - `text` (string, may be absent): For a file or a pattern of the library: its whole text, `usePattern`'s `pattern`. A copy is named by `copy` instead.
 - `top` (string, always): The SACM id of the pattern's top Goal, and its statement, tokens and all: what the Goal a use is made on stands for, and takes with `takeStatement`.
 - `top_statement` (string, may be absent): *No description in the code.*
@@ -559,7 +560,7 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: yes; ove
 `guidelines`: each guideline whole, as the catalogue publishes it, when asked for by id; otherwise with the fields of `PACKET_GUIDELINE_FIELDS` (MF14).
 
 - `guideline_fields` (array of string, always): *No description in the code.*
-- `guidelines` (array of any JSON value, always): as the description above says.
+- `guidelines` (array of any JSON value, always): *No description in the code.*
 - `sccg_version` (string, always): *No description in the code.*
 - `whole` (boolean, always): Each guideline is whole; when false, it has the fields of `guideline_fields`.
 
@@ -765,7 +766,7 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-M
 
 `outcome`: the ask, and how it ended: `waiting` while the user has not answered, `allowed` or `refused`.
 
-- `outcome` ([`Outcome`](#outcome-type), always): as the description above says.
+- `outcome` ([`Outcome`](#outcome-type), always)
 - `request` (string, always): *No description in the code.*
 
 **Refused with**
@@ -1074,7 +1075,7 @@ How an ask ended, as `outcome` says it.
 
 `outcome`: the ask, and how it ended: `waiting` while the user has not answered, `allowed` or `refused`.
 
-- `outcome` ([`Outcome`](#outcome-type), always): as the description above says.
+- `outcome` ([`Outcome`](#outcome-type), always)
 - `request` (string, always): *No description in the code.*
 
 #### `PatternListed` (type)
@@ -1250,234 +1251,234 @@ Every command also takes `created` (array of string, optional): The ids this com
 
 Add an element of `kind` under the node `parent`, or at the top level when it is null.
 
-- `kind` ([`ElementKind`](#elementkind-type), required): as the description above says.
+- `kind` ([`ElementKind`](#elementkind-type), required)
 - `package` (string, required, may be null): For a top-level Goal: the package it went into.
-- `parent` (string, required, may be null): as the description above says.
+- `parent` (string, required, may be null): named in the description above.
 
 ### `setText`
 
 Set the identifier, name or statement of the node `element` to `text`.
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `field` ([`TextField`](#textfield-type), required)
 - `language` (string, required): A language tag, such as `en` or `ja`: which of a statement's values is replaced (W17), as it is read (T3): the one tagged with it, else one of its primary language, else the first. The others are kept, each with its tag; the one replaced keeps its tag too, so text in a language the statement does not hold replaces its first value. A text written where there was none is tagged `en`.
-- `text` (string, required): as the description above says.
+- `text` (string, required): named in the description above.
 
 ### `setPatternText`
 
 Set the topic `topic` of the open pattern's description to `text` (W77; pattern templates plan, TP4): its name, identifier, version, alias, intent, motivation, participants, collaboration, applicability, consequences, implementation, examples, known uses or related patterns. Only in a pattern file (AF-EDIT-090). An element's own participant text is `setText` with the field `Participant` (W78).
 
 - `language` (string, required): A language tag, such as `en` or `ja`: which value of a topic held in several languages is replaced, as `setText` replaces a statement's (W17). The name, identifier and version are one text.
-- `text` (string, required): as the description above says.
-- `topic` ([`PatternTopic`](#patterntopic-type), required): as the description above says.
+- `text` (string, required): named in the description above.
+- `topic` ([`PatternTopic`](#patterntopic-type), required)
 
 ### `declareParameter`
 
 Declare `token`, a token in curly brackets such as `{command}` that the pattern's texts use, a parameter of the pattern: an abstract term written so, with `definition` unless it is empty, in the file's first glossary, or in one made for it named `newPackageName` (W79; pattern templates plan, TP5). Only in a pattern file (AF-EDIT-091). Its definition is then set with `setTermText`, and one no text uses removed with `removeTerm`.
 
-- `definition` (string, required): as the description above says.
-- `newPackageName` (string, required): as the description above says.
-- `token` (string, required): as the description above says.
+- `definition` (string, required): named in the description above.
+- `newPackageName` (string, required): named in the description above.
+- `token` (string, required): named in the description above.
 
 ### `usePattern`
 
 Use the pattern `pattern`, the text of a pattern file, on the Goal `goal`, or on a new top-level Goal in the argument package `package` (the one shown) when `goal` is null (W80, W81; pattern templates plan, TP10 to TP15). The pattern is copied into the case once per identifier and version, an abstract package below its root, and its structure built under the Goal: each instance concrete, its tokens replaced, numbered as an added node is, and linked by `abstractForm` to the copy's element when that is uninstantiated. `values` gives each parameter asked once; `balls` each ball's answer, by the SACM id of the pattern element it is on: a solid ball's instances, each its values, or whether a hollow ball's branch is built; a ball inside a solid ball's branch once per instance of it, `within` naming the instance (T7); `choices` each choice's answer, the alternatives the instance keeps, by the same ids and `within`, left out when the pattern has none (T9). The Goal takes the pattern's top statement when `takeStatement`. `language` is the one the pattern's texts are read in. One undo step. For a pattern the case holds a copy of already, `copy` names that copy, the pattern package, in place of `pattern`, which is then left out (T8; TP15): each ball's `element` is then the copy's own. One of the two, never both (AF-EDIT-109).
 
-- `balls` (array of [`PatternBall`](#patternball-type), required): as the description above says.
-- `choices` (array of [`PatternChoice`](#patternchoice-type), required): as the description above says.
-- `copy` (string, optional): as the description above says.
-- `goal` (string, required, may be null): as the description above says.
-- `language` (string, required): as the description above says.
-- `package` (string, required, may be null): as the description above says.
-- `pattern` (string, optional): as the description above says.
-- `takeStatement` (boolean, required): as the description above says.
-- `values` (array of [`PatternValue`](#patternvalue-type), required): as the description above says.
+- `balls` (array of [`PatternBall`](#patternball-type), required)
+- `choices` (array of [`PatternChoice`](#patternchoice-type), required)
+- `copy` (string, optional): named in the description above.
+- `goal` (string, required, may be null): named in the description above.
+- `language` (string, required): named in the description above.
+- `package` (string, required, may be null): named in the description above.
+- `pattern` (string, optional): named in the description above.
+- `takeStatement` (boolean, required): named in the description above.
+- `values` (array of [`PatternValue`](#patternvalue-type), required)
 
 ### `instantiate`
 
 Instantiate the pattern drawn inside the case at the node `element` (pattern templates plan, T10; TP17; W90): a node with pattern notation, or a Goal whose branch holds it. The branch below the nearest concrete Goal above the notation is moved, each element with its SACM id, into a new pattern package of the case, identified by the Goal's identifier at version 1, the Goal copied there as its top; then the package is used on the Goal as `usePattern` uses a copy, the Goal keeping its statement: `values`, `balls` and `choices` as `usePattern`'s, each ball and choice by the id of the moved element it is on. `language` is the one the texts are read in. One undo step: the move and the use.
 
-- `balls` (array of [`PatternBall`](#patternball-type), required): as the description above says.
-- `choices` (array of [`PatternChoice`](#patternchoice-type), required): as the description above says.
-- `element` (string, required): as the description above says.
-- `language` (string, required): as the description above says.
-- `values` (array of [`PatternValue`](#patternvalue-type), required): as the description above says.
+- `balls` (array of [`PatternBall`](#patternball-type), required)
+- `choices` (array of [`PatternChoice`](#patternchoice-type), required)
+- `element` (string, required): named in the description above.
+- `language` (string, required): named in the description above.
+- `values` (array of [`PatternValue`](#patternvalue-type), required)
 
 ### `remove`
 
 Remove the node `element` and what goes with it.
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `move`
 
 Move the node `element`, with what is under it, under the node `to`, or to the top level when it is null.
 
-- `element` (string, required): as the description above says.
-- `to` (string, required, may be null): as the description above says.
+- `element` (string, required): named in the description above.
+- `to` (string, required, may be null): named in the description above.
 
 ### `connect`
 
 Give the node `element` another parent, the node `to` (W47 to W50).
 
-- `element` (string, required): as the description above says.
-- `to` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
+- `to` (string, required): named in the description above.
 
 ### `moveToLine`
 
 Move the challenge the node `element` makes onto the line from `from` to `to` of `relationship`.
 
-- `element` (string, required): as the description above says.
-- `from` (string, required): as the description above says.
-- `relationship` (string, required): as the description above says.
-- `to` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
+- `from` (string, required): named in the description above.
+- `relationship` (string, required): named in the description above.
+- `to` (string, required): named in the description above.
 
 ### `setUndeveloped`
 
 Mark the Goal `element` undeveloped, or clear the mark.
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `undeveloped` (boolean, required): *No description in the code.*
 
 ### `setUninstantiated`
 
 Mark the node `element` uninstantiated, or clear the mark (W54).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `uninstantiated` (boolean, required): *No description in the code.*
 
 ### `setPublic`
 
 Make the node `element` public, or clear the mark (W67; modular plan MX16): a citation of it in its module's interface.
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `public` (boolean, required): *No description in the code.*
 
 ### `setSupportedByContract`
 
 Mark the Goal `element` to be supported by contract, or clear the mark (W70; modular plan MX18).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `supportedByContract` (boolean, required): *No description in the code.*
 
 ### `setMultiplicity`
 
 Set the ball of multiplicity (`many`) or optionality (`optional`) on the line from `from` to `to` of `relationship`, or remove it when `multiplicity` is null (W55). The ball is the element's at `to`.
 
-- `from` (string, required): as the description above says.
-- `multiplicity` ([`MultiplicityKind`](#multiplicitykind-type), required, may be null): as the description above says.
-- `relationship` (string, required): as the description above says.
-- `to` (string, required): as the description above says.
+- `from` (string, required): named in the description above.
+- `multiplicity` ([`MultiplicityKind`](#multiplicitykind-type), required, may be null)
+- `relationship` (string, required): named in the description above.
+- `to` (string, required): named in the description above.
 
 ### `repairJoin`
 
 Join the node `element` by context in place of the support line that `relationship` draws.
 
-- `element` (string, required): as the description above says.
-- `relationship` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
+- `relationship` (string, required): named in the description above.
 
 ### `addTermContext`
 
 Add the term `term` as context of the node `node` (W44).
 
-- `node` (string, required): as the description above says.
-- `term` (string, required): as the description above says.
+- `node` (string, required): named in the description above.
+- `term` (string, required): named in the description above.
 
 ### `challenge`
 
 Challenge the node, or the line of the relationship, `at` with a new element of `kind`.
 
-- `at` (string, required): as the description above says.
-- `kind` ([`ElementKind`](#elementkind-type), required): as the description above says.
+- `at` (string, required): named in the description above.
+- `kind` ([`ElementKind`](#elementkind-type), required)
 - `line` (array of exactly [string, string], required, may be null, at least this many items: 2, at most this many items: 2): For a line: the nodes it runs from and to.
 
 ### `setDefeated`
 
 Mark the node, or the first line of the relationship, `at` defeated (W87), or clear its defeat (W88), when `defeated` is false (DF1, DF2 of the challenges plan): only what a challenge targets is marked (DF6).
 
-- `at` (string, required): as the description above says.
-- `defeated` (boolean, required): as the description above says.
+- `at` (string, required): named in the description above.
+- `defeated` (boolean, required): named in the description above.
 - `line` (array of exactly [string, string], required, may be null, at least this many items: 2, at most this many items: 2): For a line: the nodes it runs from and to.
 
 ### `clearDeclaration`
 
 Set the declaration of the relationship `relationship`, a line's, back to `asserted` (W89, #940): not one declared `defeated` (DF8) or `asCited`.
 
-- `relationship` (string, required): as the description above says.
+- `relationship` (string, required): named in the description above.
 
 ### `addAcp`
 
 Add an assurance claim point of `kind` to the line from `from` to `to` of `relationship`; a confidence argument's package is named `packageName`.
 
-- `from` (string, required): as the description above says.
-- `kind` ([`AcpKind`](#acpkind-type), required): as the description above says.
-- `packageName` (string, required): as the description above says.
-- `relationship` (string, required): as the description above says.
-- `to` (string, required): as the description above says.
+- `from` (string, required): named in the description above.
+- `kind` ([`AcpKind`](#acpkind-type), required)
+- `packageName` (string, required): named in the description above.
+- `relationship` (string, required): named in the description above.
+- `to` (string, required): named in the description above.
 
 ### `linkAcp`
 
 Name the goal `claim`, the top goal of another argument package, as an assurance claim point of the line from `from` to `to` of `relationship`.
 
-- `claim` (string, required): as the description above says.
-- `from` (string, required): as the description above says.
-- `relationship` (string, required): as the description above says.
-- `to` (string, required): as the description above says.
+- `claim` (string, required): named in the description above.
+- `from` (string, required): named in the description above.
+- `relationship` (string, required): named in the description above.
+- `to` (string, required): named in the description above.
 
 ### `removeAcp`
 
 Remove the assurance claim point that `relationship` carries for the Claim `claim`, with its confidence argument when `withArgument`.
 
-- `claim` (string, required): as the description above says.
-- `relationship` (string, required): as the description above says.
-- `withArgument` (boolean, required): as the description above says.
+- `claim` (string, required): named in the description above.
+- `relationship` (string, required): named in the description above.
+- `withArgument` (boolean, required): named in the description above.
 
 ### `removeLine`
 
 Remove the line from `from` to `to` of `relationship`, the nodes at its ends staying (W37).
 
-- `from` (string, required): as the description above says.
-- `relationship` (string, required): as the description above says.
-- `to` (string, required): as the description above says.
+- `from` (string, required): named in the description above.
+- `relationship` (string, required): named in the description above.
+- `to` (string, required): named in the description above.
 
 ### `renumber`
 
 Renumber the nodes `elements`, which share one identifier: the first keeps it (W38).
 
-- `elements` (array of string, required): as the description above says.
+- `elements` (array of string, required): named in the description above.
 
 ### `foldStrategy`
 
 Make the Strategy `element` the reasoning of the one relationship above it (W39).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `addChoice`
 
 Add a choice below the Goal `element`, over its support lines, which become its alternatives (W83; pattern plan PT10, G5): GSN's solid diamond, carried as an `ArgumentReasoning` tagged `assuranceForge.gsn.role` = `Choice`. Only in a pattern file (AF-EDIT-069). Its label "m of n" is `setText` of its statement (W84), which writes `upperBound` = m.
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `removeChoice`
 
 Remove the choice `element`: its alternatives stay, supporting the Goal directly (W85). In a case too.
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `addTerm`
 
 Add a term written `text`, named `name`, to the terminology package `package`, or to the file's one; a package made for it is named `newPackageName` (W40).
 
-- `name` (string, required): as the description above says.
-- `newPackageName` (string, required): as the description above says.
-- `package` (string, required, may be null): as the description above says.
-- `text` (string, required): as the description above says.
+- `name` (string, required): named in the description above.
+- `newPackageName` (string, required): named in the description above.
+- `package` (string, required, may be null): named in the description above.
+- `text` (string, required): named in the description above.
 
 ### `setTermText`
 
 Set the name, text, definition or source of the term `element` (W41).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `field` ([`TermField`](#termfield-type), required)
 - `language` (string, required): The interface language: which of a definition's language values it changed (W17).
 - `text` (string, required): *No description in the code.*
@@ -1487,19 +1488,19 @@ Set the name, text, definition or source of the term `element` (W41).
 Set the categories of the term `element` (W41).
 
 - `categories` (array of string, required): *No description in the code.*
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `removeTerm`
 
 Remove the term `element` (W43).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `addCategory`
 
 Add a category named `name`, placed as a term is (W42).
 
-- `name` (string, required): as the description above says.
+- `name` (string, required): named in the description above.
 - `newPackageName` (string, required): *No description in the code.*
 - `package` (string, required, may be null): *No description in the code.*
 
@@ -1507,37 +1508,37 @@ Add a category named `name`, placed as a term is (W42).
 
 Rename the category `element` (W42).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `name` (string, required): *No description in the code.*
 
 ### `removeCategory`
 
 Remove the category `element` (W43).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `setEvidenceLocation`
 
 Set the location of the evidence `evidence`, in the `Resource` `resource` it cites, or in a new one (W45, W46).
 
-- `evidence` (string, required): as the description above says.
+- `evidence` (string, required): named in the description above.
 - `language` (string, required): The interface language: which of the location's values it changed (W17).
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
-- `resource` (string, required, may be null): as the description above says.
+- `resource` (string, required, may be null): named in the description above.
 - `text` (string, required): *No description in the code.*
 
 ### `removeResource`
 
 Remove the `Resource` `resource`, which nothing cites, with what it holds (W52).
 
-- `resource` (string, required): as the description above says.
+- `resource` (string, required): named in the description above.
 
 ### `setEvidenceArtifact`
 
 Set the version or the date of the `Artifact` `artifact` the evidence `evidence` cites, or of the only one it cites, or of a new one when it cites none; an empty text clears it (W53).
 
-- `artifact` (string, required, may be null): as the description above says.
-- `evidence` (string, required): as the description above says.
+- `artifact` (string, required, may be null): named in the description above.
+- `evidence` (string, required): named in the description above.
 - `field` ([`ArtifactField`](#artifactfield-type), required)
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
 - `text` (string, required): As typed, without the space around it: a date has no form (`2026-12-03` is usual).
@@ -1546,58 +1547,58 @@ Set the version or the date of the `Artifact` `artifact` the evidence `evidence`
 
 Add an empty argument package named `name` beside the argument package `beside`, or where W57 puts one when it is null.
 
-- `beside` (string, required, may be null): as the description above says.
-- `name` (string, required): as the description above says.
+- `beside` (string, required, may be null): named in the description above.
+- `name` (string, required): named in the description above.
 
 ### `addModuleInside`
 
 Add an empty argument package named `name` inside the argument package `inside`, which then holds modules: a module of modules, which holds no node (W57 as MX21 a extends it). Refused inside a package that holds an argument.
 
-- `inside` (string, required): as the description above says.
-- `name` (string, required): as the description above says.
+- `inside` (string, required): named in the description above.
+- `name` (string, required): named in the description above.
 
 ### `renameModule`
 
 Rename the argument package or contract module `element` (W58, W73).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 - `name` (string, required): *No description in the code.*
 
 ### `removeModule`
 
 Remove the argument package or contract module `element`, which holds nothing and which nothing refers to or into (W59, W73).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `removePattern`
 
 Remove the pattern package `element`, the copy of a pattern a use made, whole: refused while an element of the case names one of its elements by `abstractForm` (W82; pattern templates plan, TP14, T5), but a Goal that stands for its uninstantiated top, whose `abstractForm` is cleared in the same step (#880).
 
-- `element` (string, required): as the description above says.
+- `element` (string, required): named in the description above.
 
 ### `addAway`
 
 Add an away goal, solution, context, assumption or justification of `kind` under the node `parent`, citing the element `cites` of another module (W60 to W62, W66); or, with a contract module's id as `parent`, its top away goal on its canvas (W72): a goal joined by support, or as context when `asContext`; a solution always as evidence; a context, an assumption or a justification always as context. `asContext` is read for a goal alone, and any other kind is recorded with it false.
 
-- `asContext` (boolean, required): as the description above says.
-- `cites` (string, required): as the description above says.
-- `kind` ([`ElementKind`](#elementkind-type), required): as the description above says.
-- `parent` (string, required): as the description above says.
+- `asContext` (boolean, required): named in the description above.
+- `cites` (string, required): named in the description above.
+- `kind` ([`ElementKind`](#elementkind-type), required)
+- `parent` (string, required): named in the description above.
 
 ### `addModuleReference`
 
 Add a module reference under the node `parent`, naming the argument package `module` (W68): in support of a Goal, by evidence, or as context of a Goal or a Strategy when `asContext`.
 
-- `asContext` (boolean, required): as the description above says.
-- `module` (string, required): as the description above says.
-- `parent` (string, required): as the description above says.
+- `asContext` (boolean, required): named in the description above.
+- `module` (string, required): named in the description above.
+- `parent` (string, required): named in the description above.
 
 ### `addContractModule`
 
 Make a contract module named `name` relating the argument packages `participants`, two or more, each through its one interface (W71; contracts plan CA2, CA3, CA8). It is renamed and removed as a module is (`renameModule`, `removeModule`, W73), and its away elements are added by `addAway` with its id as the parent: its top away goal on its canvas, the rest under an away goal (W72).
 
-- `name` (string, required): as the description above says.
-- `participants` (array of string, required): as the description above says.
+- `name` (string, required): named in the description above.
+- `participants` (array of string, required): named in the description above.
 
 ### Types the commands use
 
@@ -1643,24 +1644,24 @@ One of:
 - A solid ball: one entry per instance, each the values of the parameters that vary per instance.
 
     - `ball` (`"many"`, required)
-    - `element` (string, required): as the description above says.
+    - `element` (string, required): named in the description above.
     - `instances` (array of array of [`PatternValue`](#patternvalue-type), required)
-    - `within` (array of integer, not negative, optional): as the description above says.
+    - `within` (array of integer, not negative, optional): named in the description above.
 
 - A hollow ball: whether its branch is built.
 
     - `ball` (`"optional"`, required)
-    - `element` (string, required): as the description above says.
+    - `element` (string, required): named in the description above.
     - `included` (boolean, required): *No description in the code.*
-    - `within` (array of integer, not negative, optional): as the description above says.
+    - `within` (array of integer, not negative, optional): named in the description above.
 
 #### `PatternChoice` (type)
 
 The answer for one choice of a pattern in a use (`usePattern`, T9): `element` the SACM id of the pattern's choice, `chosen` those of the alternatives the instance keeps, exactly `m` for a label "m of n" and one at least for any other (AF-EDIT-115). A choice inside a solid ball's branch is answered once per instance of it, `within` naming the instance as a ball's answer does; one inside an alternative only where that alternative is chosen.
 
-- `chosen` (array of string, required): as the description above says.
-- `element` (string, required): as the description above says.
-- `within` (array of integer, not negative, optional): as the description above says.
+- `chosen` (array of string, required): named in the description above.
+- `element` (string, required): named in the description above.
+- `within` (array of integer, not negative, optional): named in the description above.
 
 #### `PatternValue` (type)
 

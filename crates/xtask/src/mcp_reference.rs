@@ -393,7 +393,10 @@ out, DL20). *Refused with* lists the codes af-mcp and the application's side \
 refuse the tool with; a refusal of the core, such as a node that is not there or \
 a command the editor refuses, is passed on with the core's own code (MF9), and \
 [section 6](#6-every-code-an-agent-can-meet) lists every code an agent can meet. \
-Every refusal comes with its code's meaning (MF15).\n",
+Every refusal comes with its code's meaning (MF15). The codes a tool meets for \
+its grant, the case it needs and its mode are held to the code by tests; those \
+particular to a tool are recorded in `af_agent::access` from reading the code, \
+and no test makes each of them happen.\n",
     );
     for tool in af_agent::TOOLS {
         let access = access_of(tool.name);
@@ -422,6 +425,18 @@ Every refusal comes with its code's meaning (MF15).\n",
             },
             if access.case { "yes" } else { "no" },
         ));
+        if let Some(form) = access.own_form {
+            let codes: Vec<&str> = std::iter::once(af_agent::codes::ARGUMENT)
+                .chain(form.refusals.iter().copied())
+                .collect();
+            page.line(&format!(
+                "With `{}`, af-mcp answers it itself, in every mode, with no grant and \
+no case open (MF3), and refuses it only with {}. The grant and the case above, \
+and the codes below other than these, are those of its other forms.\n",
+                form.argument,
+                codes.join(", ")
+            ));
+        }
         page.line(&format!("> {}\n", verbatim(tool.description)));
         let input = &schemas.inputs[tool.name];
         page.line("**Arguments**\n");
@@ -540,17 +555,21 @@ fn values(definition: &Value) -> Option<Vec<(String, Option<String>)>> {
     Some(found)
 }
 
-/// Whether fields are given to a tool or by it.
+/// Whether fields are given to a tool, given in a command of `propose`, or
+/// given by a tool.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
     Given,
+    Command,
     Answered,
 }
 
 /// An object's fields, one item each: name, type, whether required (or,
 /// in an answer, always there), its limits and description. `skip` names
-/// fields said elsewhere. A field with no description of its own that the
-/// object's description names, in backticks, is described there.
+/// fields said elsewhere. In a command, whose description is written of
+/// its fields, a field with no description of its own and of no type the
+/// page describes that the command's description names, in backticks, is
+/// said to be named there, and is not a gap; anywhere else it is a gap.
 fn fields(page: &mut Writer, object: &Value, what: &str, skip: &[&str], side: Side) {
     let empty = Map::new();
     let properties = object
@@ -576,9 +595,9 @@ fn fields(page: &mut Writer, object: &Value, what: &str, skip: &[&str], side: Si
         let listed = required.contains(name.as_str());
         said.push(
             match (side, listed, nullable) {
-                (Side::Given, true, false) => "required",
-                (Side::Given, true, true) => "required, may be null",
-                (Side::Given, false, _) => "optional",
+                (Side::Given | Side::Command, true, false) => "required",
+                (Side::Given | Side::Command, true, true) => "required, may be null",
+                (Side::Given | Side::Command, false, _) => "optional",
                 (Side::Answered, true, false) => "always",
                 (Side::Answered, true, true) => "always, may be null",
                 (Side::Answered, false, _) => "may be absent",
@@ -587,23 +606,24 @@ fn fields(page: &mut Writer, object: &Value, what: &str, skip: &[&str], side: Si
         );
         said.extend(limits(schema));
         let description = schema.get("description").and_then(Value::as_str);
-        let named_above = object
-            .get("description")
-            .and_then(Value::as_str)
-            .is_some_and(|above| above.contains(&format!("`{name}`")));
-        // A field whose type is one value is said by it: a form's tag.
-        let text = if description.is_none() && schema.get("const").is_some() {
-            String::new()
-        } else if description.is_none() && named_above {
-            ": as the description above says.".to_owned()
-        } else if description.is_none() && described_type(schema) {
-            String::new()
-        } else {
-            format!(
-                ": {}",
-                page.described(description, format!("{what} `{name}`"))
-            )
-        };
+        let named_above = side == Side::Command
+            && object
+                .get("description")
+                .and_then(Value::as_str)
+                .is_some_and(|above| above.contains(&format!("`{name}`")));
+        // A field whose type is one value (a form's tag) or a type the page
+        // describes is said by its type.
+        let text =
+            if description.is_none() && (schema.get("const").is_some() || described_type(schema)) {
+                String::new()
+            } else if description.is_none() && named_above {
+                ": named in the description above.".to_owned()
+            } else {
+                format!(
+                    ": {}",
+                    page.described(description, format!("{what} `{name}`"))
+                )
+            };
         page.line(&format!("- `{name}` ({}){text}", said.join(", ")));
     }
     page.line("");
@@ -743,13 +763,13 @@ exactly the fields listed; a field may be null only where it says so. {described
             variant,
             &format!("`{name}` field"),
             &["command", "created"],
-            Side::Given,
+            Side::Command,
         );
     }
     page.line("### Types the commands use\n");
     for name in &schemas.of_commands {
         if let Some(definition) = schemas.definitions.get(name) {
-            definition_section(page, name, definition, Side::Given);
+            definition_section(page, name, definition, Side::Command);
         }
     }
 }

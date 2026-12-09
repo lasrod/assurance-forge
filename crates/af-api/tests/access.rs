@@ -198,16 +198,18 @@ fn the_library_is_refused_until_the_user_shares_it_as_recorded() {
     side.answer_ask(&ask[0], Answer::Once, false)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     for access in sent() {
+        // A key of the library is refused, and said to be.
         if access.tool == "pattern" {
             let refused = call(&mut core, &mut side, "pattern", json!({ "library": "k" }));
-            assert_eq!(
-                code(refused.as_ref()) == Some(codes::LIBRARY_NOT_SHARED),
-                access.library
-            );
+            assert!(access.library);
+            assert_eq!(code(refused.as_ref()), Some(codes::LIBRARY_NOT_SHARED));
+            assert!(access.refusals().contains(&codes::LIBRARY_NOT_SHARED));
         }
+        // The list is answered without it, and not said to be refused.
         if access.tool == "patterns" {
             assert!(access.library);
             assert_eq!(call(&mut core, &mut side, "patterns", json!({})), None);
+            assert!(!access.refusals().contains(&codes::LIBRARY_NOT_SHARED));
         }
     }
 }

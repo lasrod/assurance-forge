@@ -7,8 +7,11 @@
 //! af-mcp's `tests/access.rs` to the file mode.
 //!
 //! It records; it decides nothing. What a call needs is decided where it
-//! is answered, and a change there that this does not follow fails those
-//! tests.
+//! is answered. A change there to the modes, the case a tool needs, its
+//! grant or the library that this does not follow fails those tests. The
+//! codes particular to each tool ([`Access::particular`],
+//! [`OwnForm::refusals`]) are recorded from reading the code: no test
+//! makes each happen, and the page says so.
 
 use crate::codes;
 
@@ -42,8 +45,9 @@ pub struct Access {
     pub tool: &'static str,
     pub grant: Grant,
     /// It reads the user's pattern library, which the user shares only
-    /// with reading, when they include it (TP15, #900): a key of it is
-    /// refused (AF-MCP-026) and none is listed until they do.
+    /// with reading, when they include it (TP15, #900): until they do,
+    /// `patterns` lists none of it and `pattern` refuses a key of it
+    /// (AF-MCP-026, in its `particular`).
     pub library: bool,
     /// It needs a case open: refused with AF-MCP-001 when none is.
     pub case: bool,
@@ -56,11 +60,25 @@ pub struct Access {
     /// af-mcp answers it itself, in every mode: it is never sent over a
     /// link.
     pub own: bool,
+    /// A form of the tool af-mcp answers itself, in every mode, with no
+    /// grant and no case open, when given this argument.
+    pub own_form: Option<OwnForm>,
     /// The codes particular to the tool that af-mcp or the application's
     /// side refuses it with, beside those the fields above give and those
     /// every tool can meet ([`Access::refusals`]). The core's own codes,
     /// which a refusal of the core passes on (MF9), are not listed.
     pub particular: &'static [&'static str],
+}
+
+/// A form of a tool af-mcp answers itself (MF3): `pattern` with `path`,
+/// a pattern file of an allowed folder, which the application is allowed
+/// none of.
+#[derive(Clone, Copy, Debug)]
+pub struct OwnForm {
+    /// The argument that makes it this form.
+    pub argument: &'static str,
+    /// The codes it is refused with, beside AF-MCP-011.
+    pub refusals: &'static [&'static str],
 }
 
 impl Access {
@@ -79,9 +97,6 @@ impl Access {
                 said.extend([codes::ASKED_TO_READ, codes::ASKED_TO_FILE, codes::NOT_NOW])
             }
         }
-        if self.library {
-            said.push(codes::LIBRARY_NOT_SHARED);
-        }
         for mode in [self.file, self.link] {
             if let Mode::Refused(code) = mode {
                 said.push(code);
@@ -97,6 +112,9 @@ impl Access {
             said.push(codes::LINK_CLOSED);
         }
         said.extend(self.particular);
+        if let Some(form) = self.own_form {
+            said.extend(form.refusals);
+        }
         said.sort_unstable();
         said.dedup();
         said
@@ -124,6 +142,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[],
     },
     Access {
@@ -134,6 +153,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: Mode::Refused(codes::APPLICATION_DECIDES),
         own: false,
+        own_form: None,
         particular: &[codes::NOT_ALLOWED],
     },
     Access {
@@ -144,6 +164,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: Mode::Refused(codes::APPLICATION_DECIDES),
         own: false,
+        own_form: None,
         particular: &[
             codes::NOT_ALLOWED,
             codes::NOT_A_CASE,
@@ -158,6 +179,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[],
     },
     Access {
@@ -168,6 +190,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[],
     },
     Access {
@@ -178,6 +201,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::CURSOR],
     },
     Access {
@@ -188,6 +212,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::CURSOR],
     },
     // With no case open, af-mcp answers with the pattern files of its
@@ -200,10 +225,10 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[],
     },
-    // By `path`, af-mcp reads the file itself, in every mode, with no
-    // grant and no case (MF3): the application is allowed no folder.
+    // By `copy` or `library`; by `path`, af-mcp reads the file itself.
     Access {
         tool: "pattern",
         grant: Grant::Read,
@@ -212,11 +237,11 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
-        particular: &[
-            codes::NOT_ALLOWED,
-            codes::NOT_A_CASE,
-            codes::LIBRARY_UNKNOWN,
-        ],
+        own_form: Some(OwnForm {
+            argument: "path",
+            refusals: &[codes::NOT_ALLOWED, codes::NOT_A_CASE],
+        }),
+        particular: &[codes::LIBRARY_UNKNOWN, codes::LIBRARY_NOT_SHARED],
     },
     Access {
         tool: "review",
@@ -226,6 +251,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::CURSOR],
     },
     Access {
@@ -236,6 +262,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::CURSOR],
     },
     Access {
@@ -246,6 +273,7 @@ pub const ACCESS: &[Access] = &[
         file: Mode::Refused(codes::ONLY_IN_APPLICATION),
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::NOT_THE_LATEST_REQUEST],
     },
     Access {
@@ -256,6 +284,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[],
     },
     Access {
@@ -266,6 +295,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::REVIEW_STOPPED],
     },
     Access {
@@ -276,6 +306,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
     },
     Access {
@@ -286,6 +317,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
     },
     Access {
@@ -296,6 +328,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[
             codes::STATE_CHANGED,
             codes::NOT_PRIOR,
@@ -310,6 +343,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: Mode::Refused(codes::APPLICATION_DECIDES),
         own: false,
+        own_form: None,
         particular: &[codes::NOT_ALLOWED, codes::REPORT_CHANGED, NOT_WRITABLE],
     },
     Access {
@@ -320,6 +354,7 @@ pub const ACCESS: &[Access] = &[
         file: ANSWERED,
         link: ANSWERED,
         own: true,
+        own_form: None,
         particular: &[codes::WEB_PORT_TAKEN],
     },
     // Nothing is asked on a file, so no ask has an outcome there.
@@ -331,6 +366,7 @@ pub const ACCESS: &[Access] = &[
         file: Mode::Refused(codes::ARGUMENT),
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[],
     },
     Access {
@@ -341,6 +377,7 @@ pub const ACCESS: &[Access] = &[
         file: Mode::Refused(codes::NEEDS_APPLICATION),
         link: ANSWERED,
         own: false,
+        own_form: None,
         particular: &[
             codes::STATE_CHANGED,
             codes::PROPOSAL_IN_APP,

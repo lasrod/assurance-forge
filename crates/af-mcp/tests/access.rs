@@ -78,6 +78,26 @@ fn on_a_file_the_tools_refused_and_those_needing_a_case_are_those_recorded() {
             ),
         }
     }
+    // `pattern` by `path` is af-mcp's own: no case is needed, and it is
+    // refused only with the codes its form names.
+    let form = af_agent::access::access("pattern")
+        .and_then(|access| access.own_form)
+        .unwrap_or_else(|| panic!("pattern by path is recorded"));
+    assert_eq!(form.argument, "path");
+    for path in [
+        folder().join("missing.sacm.xmi"),
+        std::env::temp_dir().join("af-mcp-access-elsewhere.sacm.xmi"),
+    ] {
+        let code = server
+            .call("pattern", Some(&json!({ "path": path })), None, AT)
+            .err()
+            .map(|refusal| refusal.code);
+        assert!(
+            code.as_deref()
+                .is_some_and(|code| form.refusals.contains(&code)),
+            "{code:?}"
+        );
+    }
     // A case open: none is refused for the mode or for want of a case.
     assert_eq!(refused(&mut server, "open_case"), None, "setup");
     for access in on_file() {
