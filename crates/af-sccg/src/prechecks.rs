@@ -589,12 +589,9 @@ fn reference(address: &str) -> Option<Reference<'_>> {
         });
     } else if is(2, &VIEWS) {
         3
-    } else if let Some(dash) =
-        (2..segments.len()).find(|&index| segments[index] == "-" && is(index + 1, &VIEWS))
-    {
-        dash + 2
     } else {
-        return None;
+        // GitLab's `/-/`, after the group, its subgroups and the project.
+        (2..segments.len()).find(|&index| segments[index] == "-" && is(index + 1, &VIEWS))? + 2
     };
     let first = at(start)?;
     if first == "refs" {
