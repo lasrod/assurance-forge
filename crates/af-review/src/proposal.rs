@@ -504,10 +504,12 @@ impl Review {
                 .find(|(from, _)| from == part)
                 .map(|(_, to)| to.clone())
         };
+        let mut renamed = false;
         for proposal in &mut self.proposals {
             for linked in &mut proposal.linked {
                 if let Some(to) = to(&linked.document) {
                     linked.document = to;
+                    renamed = true;
                 }
             }
             for step in &mut proposal.steps {
@@ -516,6 +518,7 @@ impl Review {
                     && let Some(to) = to(part)
                 {
                     *cites = format!("{to}#{id}");
+                    renamed = true;
                 }
             }
         }
@@ -524,7 +527,10 @@ impl Review {
                 linked.document = to;
             }
         }
-        self.revision += 1;
+        // A change to save only when a proposal changed.
+        if renamed {
+            self.revision += 1;
+        }
     }
 
     /// The first linked file `proposal` was made with that is not read now
@@ -1597,7 +1603,8 @@ impl Review {
                     compose(&mut proposal.renamed, renamed);
                     proposal.held = None;
                     proposal.against = Some(Arc::clone(&shared));
-                    proposal.linked.clone_from(&self.linked_now);
+                    // Its linked files are kept: only it, made again or
+                    // edited itself, takes them as they are now (SF6).
                     carried.insert(this, own);
                 }
                 Some(Err(replayed)) => {

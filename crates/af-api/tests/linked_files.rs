@@ -605,3 +605,44 @@ fn sf6_an_agent_is_told_a_linked_files_element_is_not_read_here() {
         .is_ok()
     );
 }
+
+/// SF6: a recovery copy of a case with no review records the linked files
+/// too, and a report saved records them as read then: each is what a file
+/// read later is said changed against.
+#[test]
+fn sf6_a_file_changed_is_said_against_a_copy_with_no_review_and_the_report_saved() {
+    use af_api::RecoveryCopy;
+    use af_api::contract::{EditResult, ReviewWrite, TextField};
+    let changed = |core: &Core| {
+        core.linked_files()
+            .iter()
+            .any(|file| file.document == STEERING && file.changed)
+    };
+    let mut core = opened("linked-case.sacm.xmi");
+    let _ = core.link_file(STEERING, &sample(STEERING));
+    assert!(matches!(
+        core.set_text("G1", TextField::Statement, "The vehicle is safe."),
+        EditResult::Applied { .. }
+    ));
+    let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("linked-case.sacm.xmi", AT) else {
+        panic!("no copy");
+    };
+    assert!(!copy.contains("\"review\""), "setup: no review");
+    let mut restored = opened("linked-case.sacm.xmi");
+    let _ = restored.restore(copy.as_bytes());
+    let _ = restored.link_file(STEERING, &steering_changed());
+    assert!(changed(&restored), "changed since the copy");
+
+    // Nothing recorded until a report is saved; then what was read.
+    let _ = core.link_file(STEERING, &steering_changed());
+    assert!(!changed(&core));
+    let ReviewWrite::Written {
+        review_revision, ..
+    } = core.write_review("linked-case.sacm.xmi", AT)
+    else {
+        panic!("not written");
+    };
+    assert!(core.mark_review_saved(review_revision));
+    let _ = core.link_file(STEERING, &sample(STEERING));
+    assert!(changed(&core), "changed since the report saved");
+}

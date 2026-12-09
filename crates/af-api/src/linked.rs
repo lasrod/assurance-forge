@@ -275,6 +275,9 @@ impl LinkedFiles {
     /// another folder rewrote them to (SF8): each is the same file.
     pub(crate) fn rename(&mut self, documents: &[af_session::Relinked]) {
         let mut renamed = BTreeMap::new();
+        // Taken from the old names into a map of the new, so that a new
+        // name that is another file's old one takes nothing of that file's.
+        let mut digests = std::mem::take(&mut self.digests);
         for (part, file) in std::mem::take(&mut self.files) {
             let to = documents
                 .iter()
@@ -286,12 +289,15 @@ impl LinkedFiles {
                 (renamed.get(&to), &file),
                 (Some(Linked::Read(..)), Linked::Failed { .. })
             ) {
-                if let Some(digest) = self.digests.remove(&part) {
-                    self.digests.insert(to.clone(), digest);
+                match digests.remove(&part) {
+                    Some(digest) => {
+                        self.digests.insert(to.clone(), digest);
+                    }
+                    None => {
+                        self.digests.remove(&to);
+                    }
                 }
                 renamed.insert(to, file);
-            } else {
-                self.digests.remove(&part);
             }
         }
         self.files = renamed;
@@ -475,8 +481,44 @@ fn cites(document: &Document, part: &str) -> Result<(), &'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{href_documents, is_relative, linked_path, segments, uri_of};
+    use super::{Linked, LinkedFiles, href_documents, is_relative, linked_path, segments, uri_of};
     use std::path::Path;
+
+    /// SF6: renamed by a save to another folder where one file's new name
+    /// is another's old one, each keeps its own digest.
+    #[test]
+    fn a_rename_keeps_each_files_digest_with_it() {
+        let mut files = LinkedFiles::default();
+        for (part, digest) in [("a.sacm", "sha256:aa"), ("b.sacm", "sha256:bb")] {
+            files.files.insert(
+                part.to_owned(),
+                Linked::Read(Box::new(sacm::model::Document::new()), None),
+            );
+            files.digests.insert(part.to_owned(), digest.to_owned());
+        }
+        files.rename(&[
+            af_session::Relinked {
+                from: "a.sacm".to_owned(),
+                to: "b.sacm".to_owned(),
+            },
+            af_session::Relinked {
+                from: "b.sacm".to_owned(),
+                to: "c.sacm".to_owned(),
+            },
+        ]);
+        let digests: Vec<(String, String)> = files
+            .digests()
+            .into_iter()
+            .map(|each| (each.document, each.digest))
+            .collect();
+        assert_eq!(
+            digests,
+            [
+                ("b.sacm".to_owned(), "sha256:aa".to_owned()),
+                ("c.sacm".to_owned(), "sha256:bb".to_owned()),
+            ]
+        );
+    }
 
     #[test]
     fn every_href_of_a_file_is_found_with_its_document_part() {

@@ -172,6 +172,13 @@ fn sf8_saved_to_another_folder_each_reference_names_the_same_file() {
         desktop.linked_files()[0].document,
         "linked-steering.sacm.xmi"
     );
+    // The file read, and the proposal made with it, are named as before.
+    assert_eq!(desktop.linked_files()[0].state, LinkedState::Read);
+    let review = desktop.core_mut().review().expect("a review");
+    assert_eq!(
+        (review.proposals[0].state, review.proposals[0].held.clone()),
+        (af_api::contract::ProposalState::Current, None)
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }
 

@@ -3021,6 +3021,16 @@ impl Session {
         self.redo.last().map(|step| step.record.revision)
     }
 
+    /// The command [`Session::undo`] would take back.
+    pub fn undo_command(&self) -> Option<&Command> {
+        self.undo.last().map(|step| &step.record.command)
+    }
+
+    /// The command [`Session::redo`] would make again.
+    pub fn redo_command(&self) -> Option<&Command> {
+        self.redo.last().map(|step| &step.record.command)
+    }
+
     /// Takes back the last command: the document is again what it was before
     /// it. `None` when there is nothing to undo.
     pub fn undo(&mut self) -> Option<ChangeRecord> {

@@ -2906,8 +2906,12 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
+        let relinked = relink_of(open.session.undo_command(), true);
         match open.session.undo() {
-            Some(record) => self.changed(&record, None),
+            Some(record) => {
+                rename_linked(open, &relinked);
+                self.changed(&record, None)
+            }
             None => refused(NOTHING_TO_DO),
         }
     }
@@ -2917,8 +2921,12 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
+        let relinked = relink_of(open.session.redo_command(), false);
         match open.session.redo() {
-            Some(record) => self.changed(&record, None),
+            Some(record) => {
+                rename_linked(open, &relinked);
+                self.changed(&record, None)
+            }
             None => refused(NOTHING_TO_DO),
         }
     }
@@ -3534,6 +3542,10 @@ impl Core {
             Some(open) if open.review.revision() == review_revision => {
                 open.review_saved = open.review.kept_revision();
                 open.review_saved_empty = open.review.is_empty();
+                // SF6: the report saved records the linked files as read
+                // now, which a file changed since is then compared with.
+                let now = open.review.linked_now().to_vec();
+                open.review.set_linked_recorded(now);
                 true
             }
             _ => false,
@@ -3706,15 +3718,7 @@ impl Core {
             Some(open) if revision == self.revision && open.proposed.is_none() => {
                 match open.session.relink(&documents) {
                     Ok(record) => {
-                        open.linked.rename(&documents);
-                        // The proposals made with them, and their
-                        // citations, name the same files (SF6).
-                        let pairs: Vec<(String, String)> = documents
-                            .iter()
-                            .map(|each| (each.from.clone(), each.to.clone()))
-                            .collect();
-                        open.review.rename_linked(&pairs);
-                        open.review.set_linked(open.linked.digests());
+                        rename_linked(open, &documents);
                         record
                     }
                     Err(_) => return false,
@@ -3860,11 +3864,16 @@ impl Core {
             Ok(read) => read,
             Err(code) => return refused(code),
         };
+        // SF6: the linked files read when the copy was made, to say which
+        // changed since once read again; also for a copy with no review.
+        if !envelope.linked.is_empty() {
+            open.review.set_linked_recorded(envelope.linked.clone());
+        }
         let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review, &document);
-            // SF6: the linked files read when the copy was made, to say
-            // which changed since once read again.
-            open.review.set_linked_recorded(envelope.linked.clone());
+            if !envelope.linked.is_empty() {
+                open.review.set_linked_recorded(envelope.linked.clone());
+            }
             // As for a report opened (`open_review`): another review, whose
             // ids may be other findings'.
             open.sessions = agent::Sessions::default();
@@ -6025,6 +6034,41 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
         xmi::read(xmi.as_bytes(), &ReadOptions::default().with_mode(Mode::Strict)),
         Ok(output) if output.document() == document
     )
+}
+
+/// The rewrites of a save to another folder that `command` made (SF8),
+/// each turned back when `back`, for an undo of it: none for any other.
+fn relink_of(command: Option<&af_session::Command>, back: bool) -> Vec<af_session::Relinked> {
+    match command {
+        Some(af_session::Command::Relink { documents }) => documents
+            .iter()
+            .map(|each| {
+                let (from, to) = if back {
+                    (each.to.clone(), each.from.clone())
+                } else {
+                    (each.from.clone(), each.to.clone())
+                };
+                af_session::Relinked { from, to }
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The linked files read, and the proposals made with them and their
+/// citations, named by `documents`' new names (SF8, SF6): each the same
+/// file. Nothing for no rewrite.
+fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) {
+    if documents.is_empty() {
+        return;
+    }
+    open.linked.rename(documents);
+    let pairs: Vec<(String, String)> = documents
+        .iter()
+        .map(|each| (each.from.clone(), each.to.clone()))
+        .collect();
+    open.review.rename_linked(&pairs);
+    open.review.set_linked(open.linked.digests());
 }
 
 /// The first file of `documents` to be named anew that an `href` of a
