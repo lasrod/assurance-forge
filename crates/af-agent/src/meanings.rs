@@ -643,11 +643,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-124",
-        "instantiate finds no Goal to hang the pattern from: there is no concrete Goal above the pattern notation (one not uninstantiated, with no ball on the line into it, and no pattern notation above it), or a node on the way up has more than one parent, so which branch is meant is not known. Ask on the Goal above the pattern instead.",
+        "instantiate finds no Goal to hang the pattern from: there is no concrete Goal above the pattern notation (one not uninstantiated, with no ball on the line into it, and no pattern notation above it), or a node between it and the notation has more than one parent, so which branch is meant is not known. Ask on the Goal above the pattern instead.",
     ),
     (
         "AF-EDIT-125",
-        "instantiate would move a branch the rest of the case names: a node of it has a parent outside it (a second parent), or an element outside it refers to one of its elements. Remove that line or reference first, or instantiate from a Goal whose branch is its own.",
+        "instantiate would move a branch the rest of the case names: a node of it has a parent outside it (a second parent), an element outside it refers to one of its elements, a context or assurance claim point sits on one of its lines, or the Goal's own context is also a node of it. Remove that line or reference first, or instantiate from a Goal whose branch is its own.",
     ),
     (
         "AF-EDIT-020",

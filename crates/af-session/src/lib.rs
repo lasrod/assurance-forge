@@ -708,8 +708,25 @@ impl Command {
             | Command::RemoveResource { resource: element }
             | Command::RenameModule { element, .. }
             | Command::RemoveModule { element }
-            | Command::RemovePattern { element }
-            | Command::Instantiate { element, .. } => vec![element],
+            | Command::RemovePattern { element } => vec![element],
+            // Its answers name the case's own elements, the branch's
+            // balls, choices and alternatives (T10), unlike a use's, which
+            // name the pattern's.
+            Command::Instantiate {
+                element,
+                balls,
+                choices,
+                ..
+            } => std::iter::once(element)
+                .chain(balls.iter_mut().map(|ball| match ball {
+                    PatternBall::Many { element, .. } | PatternBall::Optional { element, .. } => {
+                        element
+                    }
+                }))
+                .chain(choices.iter_mut().flat_map(|choice| {
+                    std::iter::once(&mut choice.element).chain(&mut choice.chosen)
+                }))
+                .collect(),
             Command::AddAway { parent, cites, .. } => vec![parent, cites],
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),

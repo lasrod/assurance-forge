@@ -4,7 +4,7 @@
 //! and a refusal changes neither the document nor the revision.
 
 use af_gsn::view::view;
-use af_session::{Command, PatternBall, PatternValue, RunError, Session, Step};
+use af_session::{Command, PatternBall, PatternChoice, PatternValue, RunError, Session, Step};
 use af_terms::scope::{pattern_package_id, pattern_packages};
 use sacm::model::Document;
 use sacm::xmi::{self, Mode, ReadOptions};
@@ -127,4 +127,22 @@ fn a_refusal_changes_neither_the_document_nor_the_revision() {
         Err(RunError::Refused("AF-EDIT-123"))
     );
     assert_eq!(session.revision(), 2);
+}
+
+#[test]
+fn the_answers_name_the_cases_own_elements() {
+    // A change to a ball's element makes a proposal of it stale (PP7,
+    // AF-MCP-006), as one to the node it is asked on does.
+    let mut command = instantiate("G1");
+    if let Command::Instantiate { choices, .. } = &mut command {
+        choices.push(PatternChoice {
+            element: "K1".to_owned(),
+            within: Vec::new(),
+            chosen: vec!["G5".to_owned()],
+        });
+    }
+    for id in ["G1", "G2", "C2", "G4", "Sn1", "K1", "G5"] {
+        assert!(command.names(id), "{id}");
+    }
+    assert!(!command.names("S1"));
 }

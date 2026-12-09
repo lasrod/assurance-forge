@@ -26,9 +26,12 @@
 //! answers name, the moved elements keeping their ids.
 //!
 //! Refused with a code, the document left as it was: in a pattern file
-//! (AF-EDIT-102), on what the view does not draw (AF-EDIT-011), with no
+//! (AF-EDIT-102), inside a pattern package the case holds (AF-EDIT-103), on
+//! what the view does not draw (AF-EDIT-011), with no
 //! pattern notation in the branch (AF-EDIT-123), with no Goal to hang it from
-//! (AF-EDIT-124), for a branch the rest of the case names (AF-EDIT-125), and
+//! or a fork below it (AF-EDIT-124), for a branch the rest of the case names,
+//! the Goal's own context reached from below or something on one of its
+//! lines among them (AF-EDIT-125), and
 //! for whatever Use pattern… refuses of the pattern the branch makes.
 
 use std::collections::HashSet;
@@ -90,7 +93,8 @@ fn notation(view: &View, node: &str) -> bool {
 ///
 /// # Errors
 ///
-/// AF-EDIT-102 in a pattern file; AF-EDIT-011 for what the view does not
+/// AF-EDIT-102 in a pattern file; AF-EDIT-103 inside a pattern package the
+/// case holds; AF-EDIT-011 for what the view does not
 /// draw; AF-EDIT-124 with no Goal to hang it from; AF-EDIT-123 when the
 /// Goal's branch holds no pattern notation; AF-EDIT-125 when the rest of the
 /// case names the branch.
@@ -105,7 +109,10 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
     if !view.nodes.iter().any(|each| each.id == node) {
         return Err(Refusal::NotANode);
     }
-    // Up from the node, one parent at a time.
+    // Up from the node, one parent at a time, to the root or to a node with
+    // more than one parent: a fork at or below the highest notation leaves
+    // no Goal above it to hang it from (AF-EDIT-124); one above the Goal is
+    // no concern of the branch, which the Goal keeps in the case.
     let mut chain = vec![node.to_owned()];
     loop {
         let at = chain.last().map_or("", String::as_str);
@@ -124,7 +131,7 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
                 }
                 chain.push(parent);
             }
-            _ => return Err(Refusal::InstantiateNoGoal),
+            _ => break,
         }
     }
     let highest = chain.iter().rposition(|each| notation(view, each));
@@ -163,6 +170,12 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
                 .map(|edge| edge.to.clone()),
         );
     }
+    // Nothing of a pattern package the case holds: its copies are not
+    // edited in the case (AF-EDIT-103).
+    let packaged = |each: &str| af_terms::scope::pattern_package_id(document, each).is_some();
+    if packaged(&top) || nodes.iter().any(|each| packaged(each)) {
+        return Err(Refusal::InPatternPackage);
+    }
     let below = |each: &str| nodes.contains(each);
     let holds = nodes.iter().any(|each| notation(view, each));
     if !holds {
@@ -172,6 +185,11 @@ fn branch(document: &Document, view: &View, node: &str) -> Result<Branch, Refusa
         .edges
         .iter()
         .filter(|edge| !edge.to_relationship && below(&edge.to))
+        // The Goal's own context stays with it, even where a node below
+        // also has it: then the line names what moves (AF-EDIT-125).
+        .filter(|edge| {
+            edge.from != top || edge.kind != EdgeKind::InContextOf || notation(view, &edge.to)
+        })
         .map(|edge| edge.relationship.clone())
         .collect();
     let mut moved = nodes.clone();

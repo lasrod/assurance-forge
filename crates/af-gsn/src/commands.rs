@@ -608,12 +608,15 @@ pub enum Refusal {
     InstantiateNothing,
     /// AF-EDIT-124: Instantiate… finds no Goal to instantiate the pattern
     /// notation on: no concrete Goal above it whose line in carries no ball
-    /// and that nothing of the pattern is above, or a node on the way up has
-    /// more than one parent, so which branch is meant is not known.
+    /// and that nothing of the pattern is above, or a node below that Goal
+    /// on the way up has more than one parent, so which branch is meant is
+    /// not known.
     InstantiateNoGoal,
     /// AF-EDIT-125: Instantiate… would move a branch that the rest of the
-    /// case names: a line into it from outside (a second parent), or an
-    /// element outside it that refers to one of its elements.
+    /// case names: a line into it from outside (a second parent), an
+    /// element outside it that refers to one of its elements (a context or
+    /// an assurance claim point on one of its lines among them), or the
+    /// Goal's own context also reached from below.
     InstantiateBranchShared,
 }
 

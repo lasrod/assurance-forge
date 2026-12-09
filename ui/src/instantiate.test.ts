@@ -37,4 +37,16 @@ describe('Instantiate…', () => {
     expect(instantiateOffered(diagram, 'C1')).toBe(false);
     expect(instantiateOffered(diagram, 'G9')).toBe(false);
   });
+
+  it('reads a ball on the line in as pattern notation, and a choice', () => {
+    // Sn3 is drawn plainly, on a hollow ball below G3; K4 is a choice.
+    const balled = {
+      nodes: [node('G3', 'goal'), node('Sn3', 'solution'), node('G4', 'goal'), node('K4', 'choice')],
+      edges: [edge('G3', 'Sn3', true), edge('G4', 'K4')],
+    } as unknown as Diagram;
+    expect(isPatternNotation(balled, 'Sn3')).toBe(true);
+    expect(instantiateOffered(balled, 'G3')).toBe(true);
+    expect(isPatternNotation(balled, 'K4')).toBe(true);
+    expect(instantiateOffered(balled, 'G4')).toBe(true);
+  });
 });

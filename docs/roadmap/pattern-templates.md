@@ -626,7 +626,8 @@ checked in the running application, and adds its mapping rows and codes.
       `af-session` runs it as a command (`instantiate`), so `propose` takes
       it. Refused, the document as it was: a branch with no notation
       (AF-EDIT-123), no Goal to hang it from, or a fork on the way up
-      (AF-EDIT-124), a branch the rest of the case names (AF-EDIT-125), and
+      below the Goal (AF-EDIT-124), a branch the rest of the case names,
+      something on one of its lines among them (AF-EDIT-125), and
       whatever Use pattern… refuses of it, the move taken back with the use.
       Proved on the 99-command argument drawn in a case
       (`pattern.sacm.xmi`, #670), instantiated with a list of commands and

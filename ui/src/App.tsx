@@ -102,7 +102,7 @@ import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from 
 import { MenuBar } from './MenuBar';
 import { ancestors, explorerTree, outlineTree, saidBeside } from './outline';
 import { UsePatternDialog, type UsePatternAsk } from './UsePatternDialog';
-import { instantiateOffered } from './instantiate';
+import { INSTANTIATE_UNREAD, instantiateOffered } from './instantiate';
 import { PatternsPanel } from './PatternsPanel';
 import { usePatternLibrary, type LibraryEntry } from './patternLibrary';
 import { packageKind } from './i18n/packages';
@@ -2396,11 +2396,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const startInstantiate = async (node: string) => {
     if (!core || !diagram) return;
     const revision = diagram.revision;
-    let read;
+    let read: Awaited<ReturnType<typeof core.instantiateForm>>;
     try {
       read = await core.instantiateForm(node);
     } catch {
-      return;
+      // Not silent: the dialog says the branch was not read.
+      read = { kind: 'refused', code: INSTANTIATE_UNREAD };
     }
     const goal = read.kind === 'form' ? read.goal : node;
     const row = outline.find((each) => each.id === goal && !each.reference);
@@ -4358,7 +4359,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <UsePatternDialog
             ask={useAsk}
             t={t}
-            refusal={(code) => (code === PATTERN_UNREADABLE ? t('unreadable') : refusalText(code, 'goal', t))}
+            refusal={(code) =>
+              code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
+            }
             preview={previewPattern}
             onApply={async (text, asked) => {
               if (!useAsk) return '';

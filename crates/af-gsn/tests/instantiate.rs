@@ -10,7 +10,7 @@ use af_gsn::commands::{
     pattern_form,
 };
 use af_gsn::pattern::{PatternTopic, pattern_text};
-use af_gsn::view::{EdgeKind, MultiplicityKind, View, view};
+use af_gsn::view::{EdgeKind, MultiplicityKind, View, pattern_view, view};
 use af_gsn::wellformed::check;
 use af_terms::scope::{pattern_package_id, pattern_packages};
 
@@ -414,4 +414,73 @@ fn nothing_is_left_to_instantiate_after_it() {
         refusal(branch_pattern(&document, &after, "G2")),
         "AF-EDIT-011"
     );
+    // Nor in the pattern's own view: a pattern package is not edited in the
+    // case (AF-EDIT-103).
+    let package = pattern_package_id(&document, "G2").expect("moved");
+    let inside = pattern_view(&document, package.as_str(), "en").expect("a pattern package");
+    let before = document.clone();
+    assert_eq!(
+        refusal(instantiate(&mut document, &inside, &asked("G2", &balls))),
+        "AF-EDIT-103"
+    );
+    assert_eq!(document, before);
+}
+
+#[test]
+fn a_second_parent_above_the_goal_is_no_concern_of_the_branch() {
+    // G1 supports two Goals; the branch below it is still G1's.
+    let parents = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G7"><name content="P1" /><description xmi:id="d_G7"><content><value lang="en" content="One claim G1 supports." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G8"><name content="P2" /><description xmi:id="d_G8"><content><value lang="en" content="Another claim G1 supports." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I7" source="G1" target="G7"><name content="I7" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I8" source="G1" target="G8"><name content="I8" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut document = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            parents,
+            1,
+        )
+    });
+    let shown = view(&document, "en");
+    assert_eq!(
+        instantiate_top(&document, &shown, "Sn1"),
+        Ok("G1".to_owned())
+    );
+    let balls = two_commands(1, 1);
+    instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let after = view(&document, "en");
+    for parent in ["G7", "G8"] {
+        assert!(
+            after
+                .edges
+                .iter()
+                .any(|edge| edge.from == parent && edge.to == "G1"),
+            "{parent}"
+        );
+    }
+    assert!(pattern_package_id(&document, "G2").is_some());
+}
+
+#[test]
+fn the_goals_own_context_reached_from_below_is_refused() {
+    // C0 is G1's context and S1's: moving it would take it from G1.
+    let context = r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C0"><name content="Shell" /><description xmi:id="d_C0"><content><value lang="en" content="The desktop shell." /></content></description></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X0" source="C0" target="G1"><name content="X0" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X5" source="C0" target="S1"><name content="X5" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#;
+    let mut document = variant(|text| {
+        text.replacen(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1""#,
+            context,
+            1,
+        )
+    });
+    let before = document.clone();
+    let shown = view(&document, "en");
+    let balls = two_commands(1, 1);
+    assert_eq!(
+        refusal(instantiate(&mut document, &shown, &asked("G1", &balls))),
+        "AF-EDIT-125"
+    );
+    assert_eq!(document, before);
 }
