@@ -4,7 +4,7 @@
 import { createElement, type ReactNode } from 'react';
 
 import type { OutlineRow, Package } from './core/Core';
-import type { TreeNode } from './design';
+import { X, type TreeNode } from './design';
 
 interface Levelled {
   id: string;
@@ -81,13 +81,29 @@ export function bareIdentifier(row: Pick<OutlineRow, 'identifier' | 'module'>): 
 }
 
 /**
+ * GSN's defeated decorator on a row (DF10 of the challenges plan): the
+ * diagram's cross before the row's text, its word as its tooltip, and the
+ * word after the text for a screen reader, as a reference row says it is one.
+ */
+function defeatedMark(label: ReactNode, words: string): ReactNode {
+  return createElement(
+    'span',
+    { className: 'af-tree-defeated', 'data-defeated': '' },
+    createElement('span', { className: 'af-tree-defeated-mark', 'aria-hidden': true, title: words }, createElement(X, { size: '1em', strokeWidth: 2.5 })),
+    label,
+    createElement('span', { className: 'af-visually-hidden' }, ` (${words})`),
+  );
+}
+
+/**
  * The argument's tree: each node by its name, or by its statement where the
  * name is the identifier again or there is none, with its GSN identifier
  * after it.
  * The identifier is always in its column, so a new element with no text yet
- * reads as an identifier, not as a description.
+ * reads as an identifier, not as a description. A defeated node's rows are
+ * marked, in `defeatedWords` for a screen reader.
  */
-export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'reference'): Built {
+export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'reference', defeatedWords = 'defeated'): Built {
   // A reference row (SP8) is the node again under another parent: its tree
   // value is its own, made of the parent's id and the node's, which stay as
   // they are while rows come and go around it; nodeOf gives the node. A
@@ -99,29 +115,35 @@ export function outlineTree(rows: readonly OutlineRow[], referenceWords = 'refer
     return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
-    // A choice has no identifier (R37): its label, as the diagram draws it,
-    // else its diamond.
-    if (row.kind === 'choice') {
-      const said = row.statement?.trim() || '◆';
-      return { label: named(said), textValue: said, meta: '' };
-    }
-    const bare = bareIdentifier(row);
-    const text = saidBeside(bare, row.name, row.statement);
-    const label = text.trim() === bare.trim() ? '' : text;
-    const textValue = label ? `${row.identifier} ${label}` : row.identifier;
-    if (!row.reference) return { label: named(label), textValue, meta: trailing(row.identifier) };
-    return {
-      label: createElement(
-        'span',
-        { className: 'af-tree-reference', title: label ? `${label} (${referenceWords})` : referenceWords },
-        createElement('span', { 'aria-hidden': true }, '↪ '),
-        label,
-        createElement('span', { className: 'af-visually-hidden' }, ` (${referenceWords})`),
-      ),
-      textValue,
-      meta: trailing(row.identifier),
-    };
+    const own = ownRow(row, referenceWords);
+    return row.defeated ? { ...own, label: defeatedMark(own.label, defeatedWords) } : own;
   });
+}
+
+/** A row's own part of its tree node, before a defeat is marked. */
+function ownRow(row: OutlineRow, referenceWords: string): Omit<TreeNode<string>, 'value' | 'children'> {
+  // A choice has no identifier (R37): its label, as the diagram draws it,
+  // else its diamond.
+  if (row.kind === 'choice') {
+    const said = row.statement?.trim() || '◆';
+    return { label: named(said), textValue: said, meta: '' };
+  }
+  const bare = bareIdentifier(row);
+  const text = saidBeside(bare, row.name, row.statement);
+  const label = text.trim() === bare.trim() ? '' : text;
+  const textValue = label ? `${row.identifier} ${label}` : row.identifier;
+  if (!row.reference) return { label: named(label), textValue, meta: trailing(row.identifier) };
+  return {
+    label: createElement(
+      'span',
+      { className: 'af-tree-reference', title: label ? `${label} (${referenceWords})` : referenceWords },
+      createElement('span', { 'aria-hidden': true }, '↪ '),
+      label,
+      createElement('span', { className: 'af-visually-hidden' }, ` (${referenceWords})`),
+    ),
+    textValue,
+    meta: trailing(row.identifier),
+  };
 }
 
 /**

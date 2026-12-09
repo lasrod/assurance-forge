@@ -682,7 +682,13 @@ module: string | null, name: string | null, statement: string | null,
  * diagram places it by (SP8): a leaf, whose children are under the
  * node's own row. Every node has one row that is not a reference.
  */
-reference: boolean, };
+reference: boolean, 
+/**
+ * GSN's defeated decorator is on the node (GSN v3 §1:6.2.4; challenges
+ * plan DF3, DF7): its own defeat, or, for an away element, the cited
+ * element's. The Navigator marks it (DF10).
+ */
+defeated: boolean, };
 
 export type Package = { 
 /**
@@ -1774,7 +1780,18 @@ package: string | null,
  * line is the one above, in the module that cites the evidence. Null
  * for the evidence's own lines.
  */
-away: CseAway | null, };
+away: CseAway | null, 
+/**
+ * Its relationship is defeated (GSN v3 Table 1:6-2; challenges plan
+ * DF4, DF10): the diagram crosses its first line, and the evidence no
+ * longer supports, or challenges, its claim while the defeat stands.
+ */
+defeated: boolean, 
+/**
+ * Its claim is defeated (DF3, DF7, DF10): a node drawn with the cross,
+ * or a defeated line.
+ */
+claimDefeated: boolean, };
 
 export type CseLine = { relationship: string, from: string, to: string, };
 

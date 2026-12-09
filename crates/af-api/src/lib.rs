@@ -1094,8 +1094,16 @@ impl Core {
     /// diagram is laid out from, so the two agree. `None` when nothing is
     /// open. It needs no fonts.
     pub fn outline(&self) -> Option<Outline> {
+        self.outline_placed().map(|(outline, _)| outline)
+    }
+
+    /// The outline, with the index in the view's edges of the line that
+    /// puts each row under the row above it (`af_layout::OutlineRow::edge`).
+    pub(crate) fn outline_placed(&self) -> Option<(Outline, Vec<Option<usize>>)> {
         let view = &self.open.as_ref()?.view;
-        let rows = af_layout::outline(view)
+        let laid = af_layout::outline(view);
+        let edges = laid.iter().map(|row| row.edge).collect();
+        let rows = laid
             .into_iter()
             .map(|row| {
                 let node = &view.nodes[row.node];
@@ -1109,13 +1117,17 @@ impl Core {
                     name: node.name.clone(),
                     statement: node.statement.clone(),
                     reference: row.reference,
+                    defeated: node.defeated,
                 }
             })
             .collect();
-        Some(Outline {
-            revision: self.revision,
-            rows,
-        })
+        Some((
+            Outline {
+                revision: self.revision,
+                rows,
+            },
+            edges,
+        ))
     }
 
     /// The packages of the open file, depth first in document order, for the
@@ -3728,6 +3740,8 @@ impl Core {
                     id: away.id,
                     module: away.module_name,
                 }),
+                defeated: pairing.defeated,
+                claim_defeated: pairing.claim_defeated,
             })
             .collect();
         Some(contract::CseRegister {

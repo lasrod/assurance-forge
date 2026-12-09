@@ -703,7 +703,7 @@
     {
       "id": "AF-DIA-005",
       "title": "Defeated decorator",
-      "description": "A claim or relationship declared defeated is drawn as what it is, with a cross over it, in the application and the SVG export; a goal, assumption or justification, or a support, context or challenge line, that a challenge targets is marked defeated and cleared again from its menu, one undo step each.",
+      "description": "A claim or relationship declared defeated is drawn as what it is, with a cross over it, in the application and the SVG export; a goal, assumption or justification, or a support, context or challenge line, that a challenge targets is marked defeated and cleared again from its menu, one undo step each. An agent reads the defeat through af-mcp, a defeated node is still reviewed with its packet saying so, the Claims and evidence tab marks a defeated relationship and claim, and the Argument Navigator marks a defeated node and says so to a screen reader.",
       "status": "available",
       "milestone": 2,
       "tests": [
@@ -720,7 +720,12 @@
         "crates/af-gsn/tests/defeat_commands.rs::df5_df6_what_may_not_be_marked_is_refused_and_left_as_it_was",
         "crates/af-api/tests/core.rs::defeat_is_marked_and_cleared_from_the_core_one_undo_step_each",
         "ui/e2e/defeat-commands.spec.ts::a node: Clear Defeat and Mark Defeated from its menu, each one undo step",
-        "ui/e2e/defeat-commands.spec.ts::a line: Clear Defeat and Mark Defeated from its menu, and why not where it cannot"
+        "ui/e2e/defeat-commands.spec.ts::a line: Clear Defeat and Mark Defeated from its menu, and why not where it cannot",
+        "crates/af-api/tests/agent.rs::df10_an_agent_reads_the_defeat_the_diagram_draws",
+        "crates/af-review/tests/packets.rs::df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated",
+        "crates/af-registers/tests/cse.rs::df10_a_pairing_says_whether_its_relationship_and_its_claim_are_defeated",
+        "ui/e2e/defeat-outline.spec.ts::the Argument Navigator marks a defeated node and names it defeated",
+        "ui/e2e/defeat-outline.spec.ts::the Claims and evidence tab marks a defeated relationship and a defeated claim"
       ],
       "docs": [
         "docs/roadmap/milestone-2-challenges.md#defeat-decided"

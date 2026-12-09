@@ -357,6 +357,10 @@ describe('the words (DX23)', () => {
     // To be supported by contract (M9); a page written before it was has no such field.
     expect(kindAndMarks(en, node('n', 'G2', { name: 'Braking', supportedByContract: true }))).toBe('Goal (To be supported by contract)');
     expect(kindAndMarks(wordsFor('ja'), node('n', 'G2', { name: '制動', supportedByContract: true }))).toBe('ゴール (契約による支持予定)');
+    // Defeated (DF10): said first, as the cross is over the whole node; a page written before has no such field.
+    expect(kindAndMarks(en, node('n', 'G2', { defeated: true, undeveloped: true }))).toBe('Goal (Defeated, Undeveloped)');
+    expect(kindAndMarks(wordsFor('ja'), node('n', 'A1', { kind: 'assumption', defeated: true }))).toBe('仮定 (反駁済み)');
+    expect(kindAndMarks(en, node('n', 'G2', { away: { module: 'M' }, defeated: true }))).toBe('Away goal (Defeated)');
     expect(kindWords(en, { kind: 'goal', away: { module: 'M' } })).toBe('Away goal');
     expect(kindWords(wordsFor('ja'), { kind: 'goal', away: { module: 'M' } })).toBe('外部ゴール');
   });

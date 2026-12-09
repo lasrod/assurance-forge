@@ -849,6 +849,10 @@ pub struct OutlineRow {
     /// diagram places it by (SP8): a leaf, whose children are under the
     /// node's own row. Every node has one row that is not a reference.
     pub reference: bool,
+    /// GSN's defeated decorator is on the node (GSN v3 §1:6.2.4; challenges
+    /// plan DF3, DF7): its own defeat, or, for an away element, the cited
+    /// element's. The Navigator marks it (DF10).
+    pub defeated: bool,
 }
 
 /// A package of the open file, for the Case Explorer. The packages come
@@ -2497,6 +2501,13 @@ pub struct CsePairing {
     /// line is the one above, in the module that cites the evidence. Null
     /// for the evidence's own lines.
     pub away: Option<CseAway>,
+    /// Its relationship is defeated (GSN v3 Table 1:6-2; challenges plan
+    /// DF4, DF10): the diagram crosses its first line, and the evidence no
+    /// longer supports, or challenges, its claim while the defeat stands.
+    pub defeated: bool,
+    /// Its claim is defeated (DF3, DF7, DF10): a node drawn with the cross,
+    /// or a defeated line.
+    pub claim_defeated: bool,
 }
 
 /// The away solution a pairing is made through (MX20).
