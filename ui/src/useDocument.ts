@@ -298,7 +298,7 @@ export interface Opening {
   phase: OpenPhase | null;
 }
 
-export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language) {
+export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language, sharedOnce = false) {
   // The core behind the two lanes (core/lanes.ts, RS5): the user's commands
   // and their answers first, the answers derived from a revision after.
   const [core, setCore] = useState<Laned | null>(null);
@@ -651,6 +651,28 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       current = false;
     };
   }, [core, language, showRelayout]);
+
+  // View ▸ Draw shared elements once (#996): given to the core before a
+  // file named at start opens, as the language is, and the diagram laid out
+  // again when it changes. Nothing of the case changes: the same revision.
+  useEffect(() => {
+    if (!core) return;
+    let current = true;
+    core
+      .setSharedLeaves(sharedOnce)
+      .then((changed) => (changed && current ? core.diagram() : undefined))
+      .then(
+        (next) => {
+          if (next !== undefined && current) showRelayout(next);
+        },
+        () => {
+          if (current) setState({ kind: 'relayoutFailed' });
+        },
+      );
+    return () => {
+      current = false;
+    };
+  }, [core, sharedOnce, showRelayout]);
 
   // The desktop application opens a file named on its command line.
   useEffect(() => {

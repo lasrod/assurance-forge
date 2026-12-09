@@ -11,6 +11,7 @@ Assurance cases in SACM 2.3 XMI, for tests and for trying the application.
 | `oasc-ja.sacm.xmi` | 581 | A variant of the same case, with English and Japanese text. |
 | `safety-case-sanitized-strict.sacm.xmi` | 1,090 | The largest case: 15 argument packages. |
 | `gallery-shared-support.sacm.xmi` | 31 | Layout gallery: a goal and evidence supporting more than one parent, at different depths. |
+| `shared-leaves.sacm.xmi` | 46 | Shared leaves (#996), as the first real use met them: one Solution used by five Goals, another by two, a Context and an Assumption each in the context of two Goals, and a Goal with its own Solution under two Goals. English and Japanese. Drawn with a copy of each shared leaf under each Goal by default, and the Goal once. |
 | `gallery-attachments.sacm.xmi` | 43 | Layout gallery: a goal and a strategy with several contexts, assumptions and justifications, and a context of two goals. |
 | `gallery-long-text.sacm.xmi` | 23 | Layout gallery: long names and a long statement, identifiers with no break opportunity, a URL. |
 | `gallery-japanese.sacm.xmi` | 23 | Layout gallery: statements in Japanese and English, Japanese mixed with Latin terms, one statement only in English. |

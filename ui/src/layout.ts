@@ -244,6 +244,36 @@ export function saveDevelopment(on: boolean) {
   }
 }
 
+/**
+ * View ▸ Draw shared elements once (#996), kept as Development mode is: in
+ * this browser, the user's own, and never in a file. Off until the user turns
+ * it on: a shared leaf is drawn under each node that uses it.
+ */
+const SHARED_ONCE_KEY = 'assurance-forge.shared-once.v1';
+
+/** A stored choice, checked: anything but `true` is off. */
+export function readSharedOnce(value: unknown): boolean {
+  return value === true;
+}
+
+export function loadSharedOnce(): boolean {
+  try {
+    const stored = localStorage.getItem(SHARED_ONCE_KEY);
+    if (stored !== null) return readSharedOnce(JSON.parse(stored));
+  } catch {
+    // No storage, or something unreadable in it: off.
+  }
+  return false;
+}
+
+export function saveSharedOnce(on: boolean) {
+  try {
+    localStorage.setItem(SHARED_ONCE_KEY, JSON.stringify(on));
+  } catch {
+    // Storage is a convenience.
+  }
+}
+
 /** A severity the Problems panel filters by (PL8). */
 export type SeverityFilter = 'error' | 'warning' | 'info';
 /** A source the Problems panel filters by: where to look, not which check found it (PL8). */

@@ -27,7 +27,8 @@ export function nodeNamed(nodes: readonly DiagramNode[], name: string): number {
 export function nameOf(nodes: readonly DiagramNode[], index: number): string {
   const node = nodes[index];
   const identifier = node.identifier.trim();
-  return identifier !== '' && nodeNamed(nodes, identifier) === index ? identifier : node.id;
+  // A shared leaf's copies (#996) are one node: each is named as the first is.
+  return identifier !== '' && nodes[nodeNamed(nodes, identifier)]?.id === node.id ? identifier : node.id;
 }
 
 /** The names in an attribute's value: separated by spaces or commas. */
@@ -35,13 +36,17 @@ export function namesIn(value: string | null): string[] {
   return (value ?? '').split(/[\s,]+/).filter(Boolean);
 }
 
-/** Whether each of `nodes` is shown: every node without `names`, else the nodes they name. */
+/** Whether each of `nodes` is shown: every node without `names`, else the nodes they name, each with its copies (#996). */
 export function shownNodes(nodes: readonly DiagramNode[], names: readonly string[] | null): boolean[] {
   if (names === null) return nodes.map(() => true);
   const shown = nodes.map(() => false);
   for (const name of names) {
     const index = nodeNamed(nodes, name);
-    if (index >= 0) shown[index] = true;
+    if (index < 0) continue;
+    // A shared leaf's copies (#996) are one node: shown together.
+    nodes.forEach((node, other) => {
+      if (node.id === nodes[index].id) shown[other] = true;
+    });
   }
   return shown;
 }

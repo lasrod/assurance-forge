@@ -3,13 +3,16 @@
 //! change is judged: run it before and after, and compare.
 //!
 //! ```text
-//! cargo run --release -p af-layout --example gallery -- <out-dir> [--fonts <dir>]
+//! cargo run --release -p af-layout --example gallery -- <out-dir> [--fonts <dir>] [--shared-leaves-once]
 //! ```
 //!
 //! `--fonts` names a folder with DATUM's measured faces (`FACE_FILES`),
 //! such as `ui/node_modules/@assurance-forge/datum-fonts/dist/measured`, so
 //! the layout is the one the application makes. Without it, the test faces in
 //! `testdata/fonts` are used, whose Japanese is only a subset.
+//! `--shared-leaves-once` draws a shared leaf once, with a line from each
+//! parent, as View ▸ Draw shared elements once does (#996), where the
+//! default draws it under each parent.
 //!
 //! Each `<name>.svg` is the SVG export's (`af-export`, X1 of the diagram
 //! export plan), with the faces subset and embedded, and with the lines the
@@ -28,7 +31,7 @@ use std::time::Instant;
 use std::collections::HashSet;
 
 use af_layout::svg::{Theme, Words};
-use af_layout::{Diagram, Engine, FaceName, Fonts, Report, Style};
+use af_layout::{Diagram, Engine, FaceName, Fonts, Report, SharedLeaves, Style};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 /// DATUM's measured faces, in the order `Fonts::new` takes them.
@@ -160,7 +163,7 @@ fn picture(
 
 /// The gallery: file in `testdata/sacm`, the language its text is shown in,
 /// and what it is there to show.
-const FIXTURES: [(&str, &str, &str); 20] = [
+const FIXTURES: [(&str, &str, &str); 21] = [
     (
         "sacm_example_core_argument.sacm.xmi",
         "en",
@@ -175,6 +178,11 @@ const FIXTURES: [(&str, &str, &str); 20] = [
         "gallery-shared-support.sacm.xmi",
         "en",
         "support and evidence shared at different depths",
+    ),
+    (
+        "shared-leaves.sacm.xmi",
+        "en",
+        "a Solution, a Context and an Assumption shared by several Goals, drawn under each (#996)",
     ),
     (
         "gallery-attachments.sacm.xmi",
@@ -294,14 +302,17 @@ fn run() -> Result<(), String> {
     let mut args = std::env::args().skip(1);
     let mut out = None;
     let mut faces = None;
+    let mut shared = SharedLeaves::Copied;
     while let Some(arg) = args.next() {
         if arg == "--fonts" {
             faces = Some(args.next().ok_or("--fonts needs a folder")?);
+        } else if arg == "--shared-leaves-once" {
+            shared = SharedLeaves::Once;
         } else {
             out = Some(arg);
         }
     }
-    let out = out.ok_or("usage: gallery <out-dir> [--fonts <dir>]")?;
+    let out = out.ok_or("usage: gallery <out-dir> [--fonts <dir>] [--shared-leaves-once]")?;
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
     let test_faces = [
         "IBMPlexSans-Regular.ttf",
@@ -383,6 +394,7 @@ fn run() -> Result<(), String> {
         let mut diagram = None;
         for _ in 0..RUNS {
             let mut engine = Engine::new(fonts()?, Style::default());
+            engine.set_shared_leaves(shared);
             let start = Instant::now();
             let first = lay(&mut engine);
             cold.push(start.elapsed().as_secs_f64() * 1000.0);

@@ -312,7 +312,9 @@ fn view_data(
         let Some(node) = view.nodes.iter().find(|node| node.id == drawn.id) else {
             continue;
         };
-        index.insert(node.id.as_str(), nodes.len());
+        // A shared leaf's copies (#996) are one node to the outline: its
+        // first, as the canvas reveals the first.
+        index.entry(node.id.as_str()).or_insert(nodes.len());
         let b = drawn.bounds;
         let mut entry = Map::new();
         entry.insert("id".into(), json!(node.id));

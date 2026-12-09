@@ -10,6 +10,7 @@ import {
   loadPanels,
   panelOn,
   readDevelopment,
+  readSharedOnce,
   readLayout,
   readPanels,
   readProblemFilters,
@@ -137,6 +138,14 @@ describe('readProblemFilters (PL8)', () => {
     expect(readProblemFilters({ severities: ['info', 'nonsense'], sources: ['glossary', 3] })).toEqual({ severities: ['info'], sources: ['glossary'] });
     expect(readProblemFilters({ severities: 'info' })).toEqual({ severities: [], sources: [] });
     expect(readProblemFilters(null)).toEqual(DEFAULT_FILTERS);
+  });
+});
+
+describe('readSharedOnce (#996)', () => {
+  it('draws shared leaves once only when the stored choice is true', () => {
+    expect(readSharedOnce(true)).toBe(true);
+    expect(readSharedOnce('true')).toBe(false);
+    expect(readSharedOnce(null)).toBe(false);
   });
 });
 

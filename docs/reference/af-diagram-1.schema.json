@@ -14,7 +14,7 @@
     "drawing": { "$ref": "#/$defs/element", "description": "The diagram drawn as an SVG tree (DX1, DX11 b): an <svg> holding <title>, <desc>, the ground, the edges (class af-edges) and the nodes (class af-nodes), each node a <g> with an id." },
     "nodes": {
       "type": "array",
-      "description": "Each node drawn, in the drawing's order.",
+      "description": "Each node drawn, in the drawing's order. A shared leaf drawn under each node that uses it (#996) is here once for each copy, with the same id; the outline names the first.",
       "items": { "$ref": "#/$defs/node" }
     },
     "outline": {
@@ -80,7 +80,7 @@
       "type": "object",
       "required": ["id", "element", "kind", "identifier", "undeveloped", "uninstantiated", "public", "bounds"],
       "properties": {
-        "id": { "type": "string", "description": "The SACM id." },
+        "id": { "type": "string", "description": "The SACM id: the same for each copy of a shared leaf (#996)." },
         "element": { "type": "string", "description": "The id of the node's <g> in the drawing." },
         "kind": { "enum": ["goal", "strategy", "solution", "context", "assumption", "justification", "moduleReference", "contractReference", "choice", "neutral", "module", "contract"] },
         "identifier": { "type": "string", "description": "The GSN identifier." },

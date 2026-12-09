@@ -3,6 +3,9 @@ import type { Diagram, DiagramEdge, DiagramNode } from '../core/Core';
 import {
   boundsOf,
   cutEdge,
+  drawnKey,
+  drawnNode,
+  drawnNodes,
   keepInPlace,
   reveal,
   draw,
@@ -143,6 +146,7 @@ function node(id: string, x: number): DiagramNode {
   const rect = { x, y: 0, width: 200, height: 80 };
   return {
     id,
+    copyUnder: null,
     package: null,
     kind: 'goal',
     shape: { type: 'rectangle', rect },
@@ -446,6 +450,41 @@ describe('selected and hovered', () => {
     });
     expect(hovered.fills).toEqual(['#eee']);
     expect(hovered.strokes).toEqual(['#000']);
+  });
+});
+
+describe('a shared leaf drawn under each parent (#996)', () => {
+  const copy = (under: string, x: number): DiagramNode => ({ ...node('Sn1', x), kind: 'solution', copyUnder: under });
+  const shared: Diagram = {
+    nodes: [node('G1', 0), copy('G1', 300), copy('G2', 600), copy('G3', 900)],
+    edges: [],
+    bounds: { x: 0, y: 0, width: 1100, height: 80 },
+  };
+  const view = { scale: 1, offsetX: 0, offsetY: 0 };
+  const size = { width: 1200, height: 600, dpr: 1 };
+
+  it('selected, marks every copy: the one element', () => {
+    const selected = recorder();
+    draw(selected.context, shared, view, palette, families, size, { selected: 'Sn1', hovered: null });
+    expect(selected.fills).toEqual(['#fefefe', '#def', '#def', '#def']);
+    const none = recorder();
+    draw(none.context, shared, view, palette, families, size);
+    expect(none.fills).toEqual(['#fefefe', '#fefefe', '#fefefe', '#fefefe']);
+  });
+
+  it('a click on any copy is the element; each copy is keyed by the parent it is under', () => {
+    expect(hitId(shared, view, 700, 40)).toBe('Sn1');
+    expect(hitTest(shared, view, 700, 40)?.copyUnder).toBe('G2');
+    expect(shared.nodes.map(drawnKey)).toEqual(['G1', 'Sn1 G1', 'Sn1 G2', 'Sn1 G3']);
+  });
+
+  it('is found by its id, the copy asked for or else the first', () => {
+    expect(drawnNodes(shared, 'Sn1').map((each) => each.copyUnder)).toEqual(['G1', 'G2', 'G3']);
+    expect(drawnNode(shared, 'Sn1', 'G3')?.bounds.x).toBe(900);
+    expect(drawnNode(shared, 'Sn1')?.bounds.x).toBe(300);
+    expect(drawnNode(shared, 'Sn1', 'nowhere')?.bounds.x).toBe(300);
+    expect(drawnNode(shared, 'G1')?.copyUnder).toBeNull();
+    expect(boundsOf(shared, 'Sn1')?.x).toBe(300);
   });
 });
 

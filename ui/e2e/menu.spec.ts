@@ -38,11 +38,11 @@ test('Ctrl+O opens the file chooser', async ({ page }) => {
   expect(await chooser).toBeTruthy();
 });
 
-test('View holds the panels, Agents (MCP)… and Appearance; File holds New Case, New Pattern…, Open…, Open Recent, Save, Linked Files…, the review items, Export and Close', async ({ page }) => {
+test('View holds the panels, Draw shared elements once, Agents (MCP)… and Appearance; File holds New Case, New Pattern…, Open…, Open Recent, Save, Linked Files…, the review items, Export and Close', async ({ page }) => {
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
-  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Development mode']);
+  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Draw shared elements once', 'Development mode']);
   // Agents (MCP)… in the browser too, since milestone 5, step 3.
   await expect(view.getByRole('menuitem')).toHaveText(['Agents (MCP)…', 'Appearance']);
   await page.keyboard.press('Escape');

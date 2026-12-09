@@ -320,7 +320,7 @@ pub fn check(diagram: &Diagram) -> Report {
             .map(|pair| (pair[1].x - pair[0].x).hypot(pair[1].y - pair[0].y))
             .sum::<f32>();
         for node in &diagram.nodes {
-            if node.id == edge.from || (!edge.to_relationship && node.id == edge.to) {
+            if node.is_end_of(edge) {
                 continue;
             }
             if passes_through(points, &edge.bounds, node)

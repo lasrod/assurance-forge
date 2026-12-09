@@ -508,6 +508,10 @@ pub struct OffDiagram {
 pub struct DiagramNode {
     /// The SACM id.
     pub id: String,
+    /// A copy of a shared leaf (#996): the SACM id of the node it is drawn
+    /// under. Each copy has the element's `id`; together they key the node
+    /// drawn. `None` for a node drawn once.
+    pub copy_under: Option<String>,
     /// In a package's diagram, the SACM id of the other argument package the
     /// node belongs to, whose name its `Package` line shows.
     pub package: Option<String>,
@@ -538,6 +542,20 @@ pub struct DiagramNode {
 }
 
 impl DiagramNode {
+    /// Whether `edge` starts or ends at this node as drawn: for a copy of a
+    /// shared leaf, only the line from the node it is drawn under (#996).
+    pub fn is_end_of(&self, edge: &DiagramEdge) -> bool {
+        if self.id == edge.from {
+            return true;
+        }
+        !edge.to_relationship
+            && self.id == edge.to
+            && self
+                .copy_under
+                .as_ref()
+                .is_none_or(|parent| *parent == edge.from)
+    }
+
     /// Whether `rect` is drawn over the node: over its bounds, or, for a
     /// module or contract reference, over its rectangle or a tab, so a ball
     /// on the line into the top beside the tab is clear of it.

@@ -1073,6 +1073,13 @@ export type DiagramNode = {
  */
 id: string, 
 /**
+ * A copy of a shared leaf (#996): the SACM id of the node it is drawn
+ * under. Every copy has the element's `id`, and selecting, editing and
+ * marking act on the id, so on every copy; the id and this key the node
+ * drawn. Null for a node drawn once.
+ */
+copyUnder: string | null, 
+/**
  * In a package's diagram, the SACM id of the other argument package the
  * node belongs to, whose name its `package` lines show; null otherwise.
  */

@@ -7,6 +7,8 @@ import { report } from '../testHook';
 import { badgeLabel, comesWith, edgePan, HOLD_MS, readableAt, type DragEnd } from './drag';
 import {
   boundsOf,
+  drawnKey,
+  drawnNode,
   draw,
   edgeKey,
   findEdge,
@@ -310,25 +312,29 @@ export function DiagramCanvas({
 
   // The problem mark under the pointer, told once each time it changes; the
   // view or the diagram changing takes the pointer off it, as for a term.
+  // Its node's id, and the copy's key (#996): each copy of a shared leaf has
+  // its mark, and the tip is at the one pointed at.
   const problemHovered = useRef<string | null>(null);
-  const pointProblem = (node: string | null) => {
-    if (problemHovered.current === node) return;
-    problemHovered.current = node;
-    if (!node || !diagram || !viewport) {
+  const problemHoveredCopy = useRef<string | null>(null);
+  const pointProblem = (shape: DiagramNode | null) => {
+    const key = shape ? drawnKey(shape) : null;
+    if (problemHoveredCopy.current === key) return;
+    problemHoveredCopy.current = key;
+    problemHovered.current = shape?.id ?? null;
+    if (!shape || !diagram || !viewport) {
       onProblemHover?.(null);
       return;
     }
-    const shape = diagram.diagram.nodes.find((candidate) => candidate.id === node);
     const rect = canvas.current?.getBoundingClientRect();
-    if (!shape) return;
     const centre = problemMarkCentre(shape, viewport);
     const mark = problemMarkSize(viewport.scale);
     const half = mark / 2;
-    onProblemHover?.({ node, box: { x: centre.x - half + (rect?.left ?? 0), y: centre.y - half + (rect?.top ?? 0), width: mark, height: mark } });
+    onProblemHover?.({ node: shape.id, box: { x: centre.x - half + (rect?.left ?? 0), y: centre.y - half + (rect?.top ?? 0), width: mark, height: mark } });
   };
   useEffect(() => {
     if (problemHovered.current === null) return;
     problemHovered.current = null;
+    problemHoveredCopy.current = null;
     onProblemHover?.(null);
   }, [viewport, diagram]); // eslint-disable-line react-hooks/exhaustive-deps
   // A filter turned off takes a mark away from under the pointer: its tip goes too.
@@ -336,6 +342,7 @@ export function DiagramCanvas({
     const pointed = problemHovered.current;
     if (pointed === null || problems?.has(pointed)) return;
     problemHovered.current = null;
+    problemHoveredCopy.current = null;
     onProblemHover?.(null);
   }, [problems]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -428,6 +435,9 @@ export function DiagramCanvas({
   // place. Only the first such event within a second is the key's: a press
   // of a pointer, or a later one (a screen reader's), asks as it should.
   const menuKeyed = useRef<number | null>(null);
+  // Of a shared leaf's copies (#996), the parent of the one last clicked:
+  // the menu key opens the menu there.
+  const pointedCopy = useRef<string | null>(null);
   const local = (event: PointerEvent<HTMLCanvasElement> | MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
@@ -498,7 +508,7 @@ export function DiagramCanvas({
         const line = move?.lines && !node ? hitOneEdge(diagram.diagram, viewport, point.x, point.y).edge : null;
         // A problem mark is over its node, and over a use of a term there.
         const mark = move ? null : hitProblemMark(diagram.diagram, viewport, point.x, point.y, problems);
-        pointProblem(mark?.id ?? null);
+        pointProblem(mark);
         setHovered(mark ? mark.id : move?.lines ? (node?.id ?? (line ? edgeKey(line) : null)) : hitId(diagram.diagram, viewport, point.x, point.y));
         pointTerm(onTermHover && !move && !mark ? hitTerm(diagram.diagram, viewport, point.x, point.y) : null);
       }
@@ -629,6 +639,7 @@ export function DiagramCanvas({
       onTermClick(pointedOf(term));
       return;
     }
+    pointedCopy.current = hitTest(diagram.diagram, viewport, point.x, point.y)?.copyUnder ?? null;
     onSelect(hitId(diagram.diagram, viewport, point.x, point.y));
   };
 
@@ -677,6 +688,7 @@ export function DiagramCanvas({
     event.currentTarget.focus();
     const point = local(event);
     const node = hitTest(diagram.diagram, viewport, point.x, point.y);
+    if (node) pointedCopy.current = node.copyUnder;
     // A line's menu challenges it: on a trunk several lines share, it is not
     // said which, and no menu opens.
     // An ACP, square or label, is of its line: the line's menu opens.
@@ -711,7 +723,8 @@ export function DiagramCanvas({
       // the middle of its bounds; with nothing selected, the canvas's at the
       // canvas's centre.
       const rect = event.currentTarget.getBoundingClientRect();
-      const node = selected ? diagram.diagram.nodes.find((candidate) => candidate.id === selected) : undefined;
+      // Of a shared leaf's copies (#996), the one last clicked.
+      const node = selected ? drawnNode(diagram.diagram, selected, pointedCopy.current) : undefined;
       const line = selected && !node ? findEdge(diagram.diagram, selected) : null;
       if (line) {
         const middle = {

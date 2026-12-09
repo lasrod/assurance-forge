@@ -435,6 +435,7 @@ export function createWasmCalls(
     openReviewBytes: async (bytes, at) => answered<ReviewOpened>(core.openReview(bytes, at)),
     setLanguage: async (language) => core.setLanguage(language),
     setCseProblems: async (on) => core.setCseProblems(on),
+    setSharedLeaves: async (once) => core.setSharedLeaves(once),
     setStyle: async (style) =>
       core.setStyle(style.textSize, style.textLineHeight, style.identifierSize, style.identifierLineHeight),
     recoveryFound: (name) => recovery.found(name),

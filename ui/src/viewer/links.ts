@@ -14,10 +14,14 @@ import { distinctNodes, type DiagramNode, type DiagramView } from './data';
  * The node the identifier `identifier` names alone in `nodes`, or -1: the one
  * node that has it, or, where away elements repeat it (they show the
  * identifier of what they cite), the one node that has it and is not one.
+ * A shared leaf's copies (#996) are one node, named by the first.
  */
 export function ownerOf(nodes: readonly DiagramNode[], identifier: string): number {
   if (identifier === '') return -1;
-  const having = nodes.map((node, index) => ({ node, index })).filter(({ node }) => node.identifier.trim() === identifier);
+  // A shared leaf's copies (#996) are one node: its first.
+  const having = nodes
+    .map((node, index) => ({ node, index }))
+    .filter(({ node, index }) => node.identifier.trim() === identifier && nodes.findIndex((each) => each.id === node.id) === index);
   if (having.length === 1) return having[0].index;
   const own = having.filter(({ node }) => !node.away);
   return own.length === 1 ? own[0].index : -1;

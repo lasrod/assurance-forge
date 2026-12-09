@@ -538,9 +538,36 @@ export function hitId(diagram: Diagram, viewport: Viewport, x: number, y: number
   return edge ? edgeKey(edge) : null;
 }
 
+/**
+ * What keys a node as drawn: its SACM id, and, for a copy of a shared leaf
+ * (#996), the node it is drawn under, after a space, which no XML id holds.
+ */
+export function drawnKey(node: Pick<DiagramNode, 'id' | 'copyUnder'>): string {
+  return node.copyUnder === null ? node.id : `${node.id} ${node.copyUnder}`;
+}
+
+/** Every node drawn for `id`: each copy of a shared leaf (#996), else the one node, else none. */
+export function drawnNodes(diagram: Diagram, id: string): DiagramNode[] {
+  return diagram.nodes.filter((node) => node.id === id);
+}
+
+/**
+ * The node drawn for `id`: of a shared leaf's copies (#996), the one under
+ * `under` when that is one of them, else the first.
+ */
+export function drawnNode(diagram: Diagram, id: string, under: string | null = null): DiagramNode | undefined {
+  let first: DiagramNode | undefined;
+  for (const node of diagram.nodes) {
+    if (node.id !== id) continue;
+    if (node.copyUnder === under) return node;
+    first ??= node;
+  }
+  return first;
+}
+
 /** Everything drawn for the node with this id or the edge with this key, or null when it is neither. */
 export function boundsOf(diagram: Diagram, id: string): Rect | null {
-  const node = diagram.nodes.find((candidate) => candidate.id === id);
+  const node = drawnNode(diagram, id);
   return node ? node.bounds : (findEdge(diagram, id)?.bounds ?? null);
 }
 

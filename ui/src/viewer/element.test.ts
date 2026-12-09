@@ -64,6 +64,15 @@ describe('show (DX12)', () => {
     expect(shownNodes(nodes, [])).toEqual([false, false, false, false]);
   });
 
+  it('draws every copy of a shared leaf it names (#996)', () => {
+    const copies = [node('g1', 'G1'), node('sn', 'Sn1'), node('g2', 'G2'), node('sn', 'Sn1')];
+    expect(shownNodes(copies, ['Sn1'])).toEqual([false, true, false, true]);
+    // Named by its identifier, which names the one element: the first copy.
+    expect(nodeNamed(copies, 'Sn1')).toBe(1);
+    expect(nameOf(copies, 3)).toBe('Sn1');
+    expect(shownEdges([{ relationship: 'e2', from: 'g2', to: 'sn' }], 1, copies, shownNodes(copies, ['G2', 'Sn1']))).toEqual([true]);
+  });
+
   it('draws a line between two nodes shown, and a challenge of a line drawn', () => {
     expect(shownEdges(edges, 4, nodes, [true, true, false, false])).toEqual([true, false, false, false]);
     expect(shownEdges(edges, 4, nodes, [true, true, true, true])).toEqual([true, true, true, true]);

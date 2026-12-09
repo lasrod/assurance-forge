@@ -469,11 +469,25 @@ fn every_fixtures_data_is_of_its_format_and_schema_with_every_node_drawn_and_out
                 );
             }
         }
+        // A shared leaf's copies (#996) are one node: the outline names
+        // the first.
+        let elements: std::collections::BTreeSet<&str> = nodes
+            .iter()
+            .filter_map(|node| node["id"].as_str())
+            .collect();
         assert_eq!(
             listed.len(),
-            nodes.len(),
+            elements.len(),
             "{file}: every node in the outline"
         );
+        for &node in &listed {
+            let id = nodes[node]["id"].as_str();
+            assert_eq!(
+                nodes.iter().position(|each| each["id"].as_str() == id),
+                Some(node),
+                "{file}: the outline names a shared leaf's first copy"
+            );
+        }
         // The drawing is the SVG export's (DX11): the same tree.
         assert_eq!(data["drawing"]["name"], "svg");
         assert_eq!(data["drawing"]["attributes"]["class"], "af-diagram");

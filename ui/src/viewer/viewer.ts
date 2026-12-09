@@ -490,6 +490,11 @@ function mountView(
     problemMarks.append(problemMark(document, node.mark, worst));
   });
   svg.append(problemMarks);
+  // A shared leaf drawn under each node that uses it (#996): selecting one
+  // copy marks every copy, as the application does.
+  const copyMarks = document.createElementNS(SVG, 'g');
+  copyMarks.setAttribute('aria-hidden', 'true');
+  marks.append(copyMarks);
   const selectionMark = document.createElementNS(SVG, 'rect');
   selectionMark.setAttribute('class', 'afv-selection afv-hide');
   const ring = document.createElementNS(SVG, 'rect');
@@ -606,6 +611,18 @@ function mountView(
     apply();
   };
   const boxOf = (index: number): Box => nodes[index].bounds;
+  /** The other copies of the node at `index`, each marked as it is (#996); none for null. */
+  const markCopies = (index: number | null) => {
+    copyMarks.replaceChildren();
+    if (index === null) return;
+    nodes.forEach((node, other) => {
+      if (other === index || node.id !== nodes[index].id || !visible[other]) return;
+      const mark = document.createElementNS(SVG, 'rect');
+      mark.setAttribute('class', 'afv-selection');
+      setRect(mark, node.bounds, 3);
+      copyMarks.append(mark);
+    });
+  };
 
   /** The rows as they are: those under a collapsed row hidden, each branch saying whether it is expanded, the tab stop on `at`, and the ring in the drawing round its node while the tree has the focus. */
   const showTree = () => {
@@ -826,7 +843,8 @@ function mountView(
   const select = (index: number, keepRow = false, byReader = false, quiet = false) => {
     if (!visible[index]) return;
     kept.selected = nodes[index].id;
-    const own = rowOfNode(rows, folded, index);
+    // A copy's row is its element's: the first copy's.
+    const own = rowOfNode(rows, folded, nodes.findIndex((node) => node.id === nodes[index].id));
     if (own) {
       folded = own.folded;
       if (!keepRow) at = own.row;
@@ -835,6 +853,7 @@ function mountView(
     showTree();
     if (own) scrollToRow(own.row);
     setRect(selectionMark, boxOf(index), 3);
+    markCopies(index);
     showDetails(index);
     status.textContent = '';
     // A node no link names alone leaves the address naming none, not another.
@@ -1151,6 +1170,7 @@ function mountView(
       kept.selected = null;
       items.forEach((item) => item.setAttribute('aria-selected', 'false'));
       setRect(selectionMark, null, 3);
+      markCopies(null);
       closeDetails(false);
     },
   };

@@ -6,7 +6,7 @@
 use af_gsn::view::{EdgeKind, Multiplicity, MultiplicityKind, NodeKind, View, view};
 use af_layout::{
     Arrowhead, Decorator, Diagram, DiagramEdge, DiagramNode, Engine, Font, Fonts, LineStyle,
-    Placement, Point, Style, TextRole, Weight, check,
+    Placement, Point, SharedLeaves, Style, TextRole, Weight, check,
 };
 use sacm::xmi::{self, Mode, ReadOptions};
 use std::collections::HashMap;
@@ -89,6 +89,27 @@ fn node<'a>(diagram: &'a Diagram, id: &str) -> &'a DiagramNode {
         Some(node) => node,
         None => panic!("no node {id}"),
     }
+}
+
+/// The node `edge` points at as drawn: for a shared leaf (#996), the copy
+/// under the node the line is from.
+fn to_node<'a>(diagram: &'a Diagram, edge: &DiagramEdge) -> &'a DiagramNode {
+    match diagram
+        .nodes
+        .iter()
+        .find(|node| node.id == edge.to && node.is_end_of(edge))
+    {
+        Some(node) => node,
+        None => panic!("no node {} for the line from {}", edge.to, edge.from),
+    }
+}
+
+/// An engine that draws a shared leaf once, with a line from each parent,
+/// as before #996: what the tests of second parents' lines measure.
+fn engine_once() -> Engine {
+    let mut engine = engine();
+    engine.set_shared_leaves(SharedLeaves::Once);
+    engine
 }
 
 /// Whether `point` is inside the node's shape, by the ray from its centre.
@@ -359,10 +380,17 @@ fn every_node_and_edge_of_the_view_is_drawn() {
     for name in SAMPLES {
         let view = sample_view(name, "en");
         let diagram = engine().layout(&view);
-        let ids: Vec<&str> = diagram.nodes.iter().map(|node| node.id.as_str()).collect();
+        // A shared leaf's copies (#996) are next to each other, where it is
+        // in the view's order.
+        let mut ids: Vec<&str> = diagram.nodes.iter().map(|node| node.id.as_str()).collect();
+        ids.dedup();
         let expected: Vec<&str> = view.nodes.iter().map(|node| node.id.as_str()).collect();
         assert_eq!(ids, expected, "{name}");
         assert_eq!(diagram.edges.len(), view.edges.len(), "{name}");
+        let once = engine_once().layout(&view);
+        let ids: Vec<&str> = once.nodes.iter().map(|node| node.id.as_str()).collect();
+        assert_eq!(ids, expected, "{name}: drawn once");
+        assert!(once.nodes.iter().all(|node| node.copy_under.is_none()));
     }
 }
 
@@ -434,7 +462,7 @@ fn edges_start_and_end_on_their_nodes_outlines() {
                 );
                 continue;
             }
-            let to = node(&diagram, &edge.to);
+            let to = to_node(&diagram, edge);
             assert!(
                 on_outline_or_mark(to, tip),
                 "{name}: {} ends off {}",
@@ -452,7 +480,7 @@ fn children_sit_below_their_parent_and_context_beside_it() {
         let mut placed = 0;
         for edge in diagram.edges.iter().filter(|edge| !edge.to_relationship) {
             let parent = node(&diagram, &edge.from);
-            let child = node(&diagram, &edge.to);
+            let child = to_node(&diagram, edge);
             match edge.placement {
                 Placement::Below => {
                     assert!(
@@ -533,7 +561,9 @@ fn the_large_case_draws_its_justifications_as_ellipses() {
         .iter()
         .filter(|node| node.kind == NodeKind::Justification)
         .filter(|node| matches!(node.shape.kind, af_layout::ShapeKind::Ellipse))
-        .count();
+        .map(|node| node.id.as_str())
+        .collect::<std::collections::HashSet<_>>()
+        .len();
     assert_eq!(ellipses, 13);
     let neutral = diagram
         .nodes
@@ -824,7 +854,7 @@ fn a_line_that_closes_a_cycle_goes_around_the_nodes_and_keeps_its_direction() {
 fn a_node_supported_from_two_rows_hangs_below_the_lower() {
     // Sn3 supports G2 directly and through G5, a row lower. It sits below
     // G5, so every line of support into it runs down.
-    let diagram = engine().layout(&sample_view("gallery-shared-support.sacm.xmi", "en"));
+    let diagram = engine_once().layout(&sample_view("gallery-shared-support.sacm.xmi", "en"));
     let (g2, g5, sn3) = (
         node(&diagram, "G2"),
         node(&diagram, "G5"),
@@ -1781,7 +1811,7 @@ fn sp10_a_routed_context_line_does_not_land_on_the_line_that_placed_the_context(
         ]
         .concat(),
     );
-    let diagram = engine().layout(&view);
+    let diagram = engine_once().layout(&view);
     let tip = |from: &str| {
         diagram
             .edges

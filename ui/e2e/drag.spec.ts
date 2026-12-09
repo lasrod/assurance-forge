@@ -147,6 +147,17 @@ test('a node that cannot be moved says why at once, and nothing follows the poin
   const counts = new Map<string, number>();
   for (const edge of diagram!.diagram.edges) counts.set(edge.to, (counts.get(edge.to) ?? 0) + 1);
   const shared = [...counts].find(([, count]) => count > 1)![0];
+  // Zoomed in until its text is readable, where a press on it may drag it:
+  // the shared leaves drawn under each parent (#996) make the fit smaller.
+  for (let step = 0; step < 10 && (await hook(page)).viewport!.scale < 0.6; step += 1) {
+    const at = await nodeCentre(page, shared);
+    const before = (await hook(page)).viewport!.scale;
+    await page.mouse.move(at.x, at.y);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -50);
+    await page.keyboard.up('Control');
+    await expect.poll(async () => (await hook(page)).viewport!.scale).toBeGreaterThan(before);
+  }
   const start = await nodeCentre(page, shared);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -162,8 +173,13 @@ test('a node that cannot be moved says why at once, and nothing follows the poin
   expect((await hook(page)).revision).toBe(1);
 
   // A Goal's menu still opens.
-  const goal = diagram!.diagram.nodes.find((node) => node.kind === 'goal')!;
-  const at = await nodeCentre(page, goal.id);
+  // One in view: the view was zoomed in and panned.
+  const area = (await canvas(page).boundingBox())!;
+  let at = { x: -1, y: -1 };
+  for (const goal of diagram!.diagram.nodes.filter((node) => node.kind === 'goal')) {
+    at = await nodeCentre(page, goal.id);
+    if (at.x > area.x + 10 && at.x < area.x + area.width - 10 && at.y > area.y + 10 && at.y < area.y + area.height - 10) break;
+  }
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await expect(page.getByRole('menu')).toBeVisible();
 });

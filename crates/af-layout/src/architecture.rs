@@ -367,6 +367,7 @@ pub(crate) fn layout(
         }
         nodes.push(DiagramNode {
             id: node.id.clone(),
+            copy_under: None,
             package: None,
             kind: node.kind,
             shape,

@@ -4,7 +4,7 @@
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { DiagramAt, DiagramNode } from '../core/Core';
-import { boundsOf, findEdge, fit, keepInPlace, reveal, zoomAbout, type Viewport } from './draw';
+import { boundsOf, drawnNodes, findEdge, fit, keepInPlace, reveal, zoomAbout, type Viewport } from './draw';
 
 export interface ViewState {
   /** Diagram coordinates to canvas px; null until a new file is fitted. */
@@ -160,7 +160,9 @@ export function useViewport(diagram: DiagramAt | null, opened: number): ViewStat
     }
     setToShow(null);
     const { width, height } = centreSize;
-    if (reveal(viewport, bounds, width, height) !== viewport) moveView((view) => view && reveal(view, bounds, width, height));
+    // Of a shared leaf's copies (#996), one already in view is shown where it is.
+    const inView = drawnNodes(diagram!.diagram, id).some((node) => reveal(viewport, node.bounds, width, height) === viewport);
+    if (!inView && reveal(viewport, bounds, width, height) !== viewport) moveView((view) => view && reveal(view, bounds, width, height));
     shown.current = id;
   };
 

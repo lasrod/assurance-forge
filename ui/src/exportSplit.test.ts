@@ -21,6 +21,7 @@ const rect = { x: 0, y: 0, width: 10, height: 10 };
 function node(id: string, kind: Diagram['nodes'][number]['kind'], away = false): Diagram['nodes'][number] {
   return {
     id,
+    copyUnder: null,
     package: null,
     kind,
     shape: { type: 'rectangle', rect },

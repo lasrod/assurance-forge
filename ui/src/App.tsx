@@ -83,11 +83,13 @@ import {
   listedPanels,
   keptLayout,
   loadDevelopment,
+  loadSharedOnce,
   loadLayout,
   loadPanels,
   loadProblemFilters,
   panelOn,
   saveDevelopment,
+  saveSharedOnce,
   saveLayout,
   savePanels,
   saveProblemFilters,
@@ -667,7 +669,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
   const input = useRef<HTMLInputElement>(null);
 
-  const doc = useDocument(start, initialLanguage, language);
+  // View ▸ Draw shared elements once (#996): the core lays the diagram out
+  // again when it changes.
+  const [sharedOnce, setSharedOnceOn] = useState(loadSharedOnce);
+  const setSharedOnce = (on: boolean) => {
+    setSharedOnceOn(on);
+    saveSharedOnce(on);
+  };
+  const doc = useDocument(start, initialLanguage, language, sharedOnce);
   // A pattern file (R24): the pattern editor's commands are offered (TP19),
   // and the words that name the file open say "the pattern" (#838).
   const isPattern = doc.pattern !== null;
@@ -3717,6 +3726,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onAgents={core?.agents ? showAgents : null}
         development={development}
         onDevelopmentChange={setDevelopment}
+        sharedOnce={sharedOnce}
+        onSharedOnceChange={setSharedOnce}
       />
       <input
         ref={patternInput}
