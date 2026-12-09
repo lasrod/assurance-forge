@@ -423,7 +423,7 @@ over one file only and over several files edited together.
   file. A linked file that is missing, unreadable or lacks the id keeps R21's
   neutral drawing, with AF-VIEW-020 or a code that says which. Built on
   9 December 2026 (the plan's SF-2): R21 now reads it, with AF-VIEW-026 for a
-  file not read and AF-VIEW-027 for an id it does not hold.
+  file that could not be read and AF-VIEW-027 for an id it does not hold.
 - **Writing a citation** (SF4) into a linked file: `AddReference::new_href`
   with a URI relative to the open file.
 - **Saving elsewhere** (SF8): on the desktop, each relative `href` is
