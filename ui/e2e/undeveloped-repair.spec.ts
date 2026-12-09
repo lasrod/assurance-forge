@@ -173,8 +173,13 @@ test('a text left by a click on the mark is set, and then the mark is changed', 
 test('the mark and the repair are worded in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
   await select(page, 'cl_sub_2');
-  await option(page, 'なし').check();
+  // A click, not check(), as in the first test: cl_sub_2 is supported, so the
+  // row goes with the mark, and check() then waits for a radio that is gone
+  // (#957, in WebKit on CI, whose answer can arrive before check() looks).
+  await option(page, 'なし').click();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(status(page)).toHaveText('cl_sub_2 の未展開の印を外しました。');
+  await expect(mark(page)).toHaveCount(0);
   await page.getByTestId('problem-counts').getByRole('button').click();
   await page.getByRole('option').filter({ hasText: 'AF-GSN-004' }).click();
   await page.getByTestId('problem-repair').getByRole('button').click();
