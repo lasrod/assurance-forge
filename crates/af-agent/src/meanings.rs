@@ -535,8 +535,24 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-057",
         "Only a solid ball (many) has a label, and the line into the element carries none.",
     ),
-    // Link ACP to refused (W36), as propose's refusal names it for its
-    // linkAcp.
+    // An ACP added, linked or removed refused (W33 to W36), as propose's
+    // refusal names it for its addAcp, linkAcp and removeAcp.
+    (
+        "AF-EDIT-027",
+        "The line is one of several drawn for its relationship, as through a Strategy: a challenge, an ACP or a defeat goes on the relationship's first line only.",
+    ),
+    (
+        "AF-EDIT-029",
+        "GSN puts no ACP there: only on a SupportedBy or InContextOf line drawn as one, or on a Solution or a Context.",
+    ),
+    (
+        "AF-EDIT-030",
+        "An ACP on a Solution or a Context comes with SACM 2.4: SACM 2.3 cannot hold it. Put it on the line instead.",
+    ),
+    (
+        "AF-EDIT-031",
+        "The line carries no ACP the diagram draws for that Claim.",
+    ),
     (
         "AF-EDIT-033",
         "The goal is already an assurance claim point (ACP) of the line, so it is not linked again.",
