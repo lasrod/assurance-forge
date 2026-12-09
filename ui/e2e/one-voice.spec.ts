@@ -77,6 +77,8 @@ test('a mark Element Properties says at its control and in the status line is an
   await expect(status(page)).toHaveText(said);
   await settled(page);
   expect((await announced(page, from)).filter((each) => each.text.includes('made public'))).toHaveLength(1);
+  // Not said, it is still what the status line's Undo undoes.
+  await expect(page.getByTestId('status-undo')).toHaveAccessibleDescription(said);
 });
 
 test('an edit no popup says is announced by the status line', async ({ page }) => {

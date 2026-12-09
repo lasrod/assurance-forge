@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
@@ -1718,9 +1718,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const { addContractModule: addContractModuleWith, contractParticipants, contractTable: contractTableOf } = doc;
   const { challengeChoices, challenge: challengeWith, moveChallenge: moveChallengeWith } = doc;
   const { defeatChoice, setDefeated: setDefeatedWith, clearDeclaration: clearDeclarationWith } = doc;
-  // The revision of the last mark Element Properties says at its control as
-  // well as in the status line (UT3), set with the status line's message.
-  const [propertiesSaid, setPropertiesSaid] = useState<number | null>(null);
+  // The last mark Element Properties says at its control as well as in the
+  // status line (UT3): the revision it made, on the element `id`; set with
+  // the status line's message.
+  const [propertiesSaid, setPropertiesSaid] = useState<{ made: number; id: string } | null>(null);
+  useEffect(() => {
+    setPropertiesSaid(null);
+  }, [opened]);
   /**
    * The undeveloped mark of a Goal set or cleared; the view keeps the Goal
    * in place. `atControl`: a popup at the control says what it replaced.
@@ -1736,7 +1740,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         followEdit,
         (at) => {
           made = at;
-          if (atControl) setPropertiesSaid(at);
+          if (atControl) setPropertiesSaid({ made: at, id });
         },
         wasContract,
       );
@@ -1756,7 +1760,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       let made: number | null = null;
       const outcome = await setSupportedByContractWith(id, supportedByContract, revision, identifier, wasUndeveloped, followEdit, (at) => {
         made = at;
-        if (atControl) setPropertiesSaid(at);
+        if (atControl) setPropertiesSaid({ made: at, id });
       });
       return { outcome, revision: made };
     },
@@ -1773,7 +1777,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       let made: number | null = null;
       const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
         made = at;
-        if (atControl) setPropertiesSaid(at);
+        if (atControl) setPropertiesSaid({ made: at, id });
       });
       return { outcome, revision: made };
     },
@@ -3615,8 +3619,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const canvasSaidShown = canvasSaid !== null && statusUndo === canvasSaid.made && canvasSaidAnchor !== null;
   // One voice per event (#990): a message a popup says is not said again by
   // the status line, from the frame both show it in.
-  if (canvasSaidShown || (state.made !== undefined && state.made === propertiesSaid)) saidAtControl.add(state);
+  // Element Properties says it only while it still shows the element marked.
+  const propertiesSays = propertiesSaid !== null && state.made === propertiesSaid.made && selectedElement?.id === propertiesSaid.id;
+  if (canvasSaidShown || propertiesSays) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state);
+  // Its text, hidden from assistive technology while quiet, still describes its Undo.
+  const statusTextId = useId();
   const openingShown = useOpeningShown(doc.opening);
   // What a screen reader is told of an open: "Opening safety-case.sacm…"
   // once it is shown, and how it ended, once it has (P7).
@@ -4813,19 +4821,24 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           action={
             !(openingShown.progress && doc.opening) && statusUndo !== null
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
-                { label: t('undo'), onClick: () => void undoOf(statusUndo), ...{ 'data-testid': 'status-undo' } }
+                {
+                    label: t('undo'),
+                    onClick: () => void undoOf(statusUndo),
+                    'aria-describedby': statusQuiet ? statusTextId : undefined,
+                    ...{ 'data-testid': 'status-undo' },
+                  }
               : undefined
           }
         >
           {(openingShown.progress && doc.opening) || !status.text ? null : status.tone ? (
             // An error says so by its sign as well as its words; a message
             // that is only news is plain text, unlike the standing states.
-            <Status tone={status.tone} aria-hidden={statusQuiet || undefined} data-testid="status">
+            <Status tone={status.tone} id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
               {status.text}
             </Status>
           ) : (
             // Shown, and said by the popup alone where one says it (#990).
-            <span aria-hidden={statusQuiet || undefined} data-testid="status">
+            <span id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
               {status.text}
             </span>
           )}

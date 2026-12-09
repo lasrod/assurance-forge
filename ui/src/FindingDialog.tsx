@@ -7,7 +7,7 @@
 // other checks becoming unavailable, with a (?) on each (DF1, DF2 of
 // docs/roadmap/ui-text.md).
 
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Guideline, GuidelineProfile, Guidelines } from './core/Core';
 import { Button, Checkbox, Dialog, Field, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
@@ -148,6 +148,11 @@ export function FindingDialog({
   const problemField = useRef<HTMLTextAreaElement>(null);
   const [busy, setBusy] = useState(false);
   const problemId = useId();
+  // The refusal about the problem is said where it is put right: the field
+  // takes the focus once it has the refusal as its description (#991).
+  useEffect(() => {
+    if (refusal?.code === NO_PROBLEM) problemField.current?.focus();
+  }, [refusal]);
   const pickerId = useId();
   const repairId = useId();
   const profile = useMemo(() => catalogue.profiles.find((each) => each.id === filing?.profile), [catalogue, filing]);
@@ -170,8 +175,6 @@ export function FindingDialog({
     void onFile(chosen, problem, repair).then((why) => {
       setBusy(false);
       setRefusal(why);
-      // Said where it is put right: the field, which then reads it as its description (#991).
-      if (why?.code === NO_PROBLEM) problemField.current?.focus();
     });
   };
   const toggle = (id: string, on: boolean) => {

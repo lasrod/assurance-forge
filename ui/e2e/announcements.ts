@@ -2,7 +2,8 @@
 // text of a polite or assertive live region changes, as the specs record it
 // from the DOM. A region is a `status`, `alert` or `log` role or an
 // `aria-live` other than "off", the nearest one around a change; text inside
-// `aria-hidden="true"` is not in the accessibility tree, so it is not said.
+// `aria-hidden="true"`, hidden or inert is not in the accessibility tree, so
+// it is not said.
 // One record per region per frame, as a browser gathers a frame's changes
 // into one announcement; an emptied region says nothing.
 
@@ -43,8 +44,18 @@ export async function recordAnnouncements(page: Page): Promise<void> {
       if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
       if (!(node instanceof Element)) return '';
       if (node.getAttribute('aria-hidden') === 'true' || node.hasAttribute('hidden')) return '';
-      if (node instanceof HTMLElement && getComputedStyle(node).display === 'none') return '';
+      if (node instanceof HTMLElement) {
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.visibility === 'hidden') return '';
+      }
       return [...node.childNodes].map(spoken).join('');
+    };
+    /** Whether the region itself is out of the accessibility tree, or inert. */
+    const away = (region: Element): boolean => {
+      for (let at: Element | null = region; at; at = at.parentElement) {
+        if (at.getAttribute('aria-hidden') === 'true' || at.hasAttribute('hidden') || at.hasAttribute('inert')) return true;
+      }
+      return false;
     };
     const last = new Map<Element, string>();
     const changed = new Set<Element>();
@@ -54,7 +65,7 @@ export async function recordAnnouncements(page: Page): Promise<void> {
       pending = false;
       frame += 1;
       for (const region of changed) {
-        const text = spoken(region).replace(/\s+/g, ' ').trim();
+        const text = away(region) ? '' : spoken(region).replace(/\s+/g, ' ').trim();
         const before = last.get(region) ?? '';
         last.set(region, text);
         if (text !== '' && text !== before) said.push({ region: region.getAttribute('role') ?? 'live', text, frame });
