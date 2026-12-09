@@ -1021,7 +1021,7 @@ tests = [
 docs = ["docs/roadmap/agent-authoring.md"]
 
 [[capability]]
-id = "AF-AI-111"
+id = "AF-AI-112"
 title = "An agent waits for the user's decisions"
 description = "An agent asks what the user decided since it last read the review, and waits up to 50 seconds for it: proposals accepted, rejected with their notes, made again with their ids now or held stale with their reasons, findings resolved and its questions answered. af-mcp does the waiting; the application is asked again each second and holds nothing meanwhile, and the polls are not listed among the client's requests."
 status = "available"
