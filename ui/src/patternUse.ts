@@ -113,13 +113,17 @@ export function readList(text: string, columns: readonly string[]): ListRead {
  * A ball asked for one instance of the solid balls around it (T7): its
  * answer's key, that instance as the core names it (`within`: its row in
  * each outer ball's list, outermost first), and the labels of those rows,
- * outermost first, empty for a ball no solid ball holds.
+ * outermost first, empty for a ball no solid ball holds. As the dialog names
+ * that instance (#894): `outers`, the elements of those solid balls, and
+ * `scope`, the keys of their rows, both outermost first.
  */
 export interface Asked {
   ball: FormBall;
   key: string;
   within: number[];
   instance: string[];
+  outers: string[];
+  scope: string[];
 }
 
 /**
@@ -141,6 +145,8 @@ export interface AskedChoice {
   key: string;
   within: number[];
   instance: string[];
+  outers: string[];
+  scope: string[];
 }
 
 /** The tokens of a solid ball's columns. */
@@ -173,30 +179,30 @@ export function askedQuestions(
   answers: PatternAnswers,
 ): ({ kind: 'ball'; asked: Asked } | { kind: 'choice'; asked: AskedChoice })[] {
   const asked: ({ kind: 'ball'; asked: Asked } | { kind: 'choice'; asked: AskedChoice })[] = [];
-  const visit = (outer: string | null, alternative: string | null, scope: string[], within: number[], instance: string[]) => {
+  const visit = (outer: string | null, alternative: string | null, outers: string[], scope: string[], within: number[], instance: string[]) => {
     for (const ball of ballsInside(form, outer, alternative)) {
       const key = answerKey(ball.element, scope);
-      asked.push({ kind: 'ball', asked: { ball, key, within, instance } });
+      asked.push({ kind: 'ball', asked: { ball, key, within, instance, outers, scope } });
       if (ball.kind === 'optional') {
-        if (answers.hollow[key] === 'include') visit(ball.element, null, scope, within, instance);
+        if (answers.hollow[key] === 'include') visit(ball.element, null, outers, scope, within, instance);
         continue;
       }
       const read = readList(answers.lists[key] ?? '', columnsOf(ball));
       if (read.kind !== 'rows') continue;
       read.rows.forEach((_, row) => {
-        visit(ball.element, null, [...scope, read.keys[row] ?? ''], [...within, row], [...instance, read.labels[row] ?? '']);
+        visit(ball.element, null, [...outers, ball.element], [...scope, read.keys[row] ?? ''], [...within, row], [...instance, read.labels[row] ?? '']);
       });
     }
     for (const choice of choicesInside(form, outer, alternative)) {
       const key = answerKey(choice.element, scope);
-      asked.push({ kind: 'choice', asked: { choice, key, within, instance } });
+      asked.push({ kind: 'choice', asked: { choice, key, within, instance, outers, scope } });
       const chosen = answers.chosen[key] ?? [];
       for (const each of choice.alternatives) {
-        if (chosen.includes(each.element)) visit(choice.element, each.element, scope, within, instance);
+        if (chosen.includes(each.element)) visit(choice.element, each.element, outers, scope, within, instance);
       }
     }
   };
-  visit(null, null, [], [], []);
+  visit(null, null, [], [], [], []);
   return asked;
 }
 
@@ -206,44 +212,87 @@ export function choiceAnswered(choice: FormChoice, chosen: readonly string[]): b
 }
 
 /**
- * What is still to be answered, the first in the dialog's order. `instance`
- * names the outer instances a ball inside a solid ball's branch is asked
- * for, outermost first; empty otherwise.
+ * Where an answer is asked: for a ball or choice inside a solid ball's
+ * branch, the outer instances it is asked for, outermost first, as
+ * `instance` names them to the user, and as the dialog keys them (`outers`,
+ * the solid balls' elements, and `scope`, their rows' keys); all empty
+ * otherwise.
  */
+export interface MissingWhere {
+  instance: string[];
+  outers: string[];
+  scope: string[];
+}
+
+/** What is still to be answered, and where (#894). */
 export type Missing =
   | { kind: 'value'; token: string }
-  | { kind: 'list'; identifier: string; instance: string[] }
-  | { kind: 'line'; identifier: string; line: number; instance: string[] }
-  | { kind: 'hollow'; identifier: string; instance: string[] }
-  | { kind: 'choice'; identifier: string; bound: number | null; total: number; instance: string[] };
+  | ({ kind: 'list'; identifier: string } & MissingWhere)
+  | ({ kind: 'line'; identifier: string; line: number } & MissingWhere)
+  | ({ kind: 'hollow'; identifier: string } & MissingWhere)
+  | ({ kind: 'choice'; identifier: string; bound: number | null; total: number } & MissingWhere);
 
 /**
- * The first answer missing, in the dialog's order (parameters, then balls),
- * or null when every one is given. A solid ball's list needs one instance at
- * least: an empty field is not yet answered.
+ * Every answer missing, in the dialog's order (parameters, then balls and
+ * choices). A solid ball's list needs one instance at least: an empty field
+ * is not yet answered.
  */
-export function firstMissing(form: PatternForm, answers: PatternAnswers): Missing | null {
+export function allMissing(form: PatternForm, answers: PatternAnswers): Missing[] {
+  const missing: Missing[] = [];
   for (const parameter of form.parameters) {
-    if ((answers.values[parameter.token] ?? '').trim() === '') return { kind: 'value', token: parameter.token };
+    if ((answers.values[parameter.token] ?? '').trim() === '') missing.push({ kind: 'value', token: parameter.token });
   }
   for (const question of askedQuestions(form, answers)) {
+    const { key, instance, outers, scope } = question.asked;
+    const where = { instance, outers, scope };
     if (question.kind === 'choice') {
-      const { choice, key, instance } = question.asked;
+      const { choice } = question.asked;
       if (!choiceAnswered(choice, answers.chosen[key] ?? [])) {
-        return { kind: 'choice', identifier: choice.goal, bound: choice.bound, total: choice.alternatives.length, instance };
+        missing.push({ kind: 'choice', identifier: choice.goal, bound: choice.bound, total: choice.alternatives.length, ...where });
       }
       continue;
     }
-    const { ball, key, instance } = question.asked;
+    const { ball } = question.asked;
     if (ball.kind === 'many') {
       const read = readList(answers.lists[key] ?? '', columnsOf(ball));
-      if (read.kind === 'bad') return { kind: 'line', identifier: ball.identifier, line: read.line, instance };
-      if (read.rows.length === 0) return { kind: 'list', identifier: ball.identifier, instance };
+      if (read.kind === 'bad') missing.push({ kind: 'line', identifier: ball.identifier, line: read.line, ...where });
+      else if (read.rows.length === 0) missing.push({ kind: 'list', identifier: ball.identifier, ...where });
     } else if ((answers.hollow[key] ?? '') === '') {
-      return { kind: 'hollow', identifier: ball.identifier, instance };
+      missing.push({ kind: 'hollow', identifier: ball.identifier, ...where });
     }
   }
-  return null;
+  return missing;
+}
+
+/** The first answer missing, in the dialog's order, or null when every one is given. */
+export function firstMissing(form: PatternForm, answers: PatternAnswers): Missing | null {
+  return allMissing(form, answers)[0] ?? null;
+}
+
+/**
+ * How many of `missing` are asked inside line `line` of solid ball `ball`'s
+ * list, that list asked for the outer instances `scope` names (#894): the
+ * answers its master–detail row counts as still to give.
+ */
+export function missingInside(missing: readonly Missing[], ball: string, scope: readonly string[], line: string): number {
+  const depth = scope.length;
+  return missing.filter(
+    (each) =>
+      each.kind !== 'value' &&
+      each.outers[depth] === ball &&
+      each.scope[depth] === line &&
+      scope.every((part, at) => each.scope[at] === part),
+  ).length;
+}
+
+/**
+ * The rows that lead to `missing` (#894): for each solid ball around it,
+ * outermost first, that ball's answer key and the key of the row it is in.
+ * Selecting them shows the answer in every master–detail on its way.
+ */
+export function pathTo(missing: Missing): { list: string; line: string }[] {
+  if (missing.kind === 'value') return [];
+  return missing.scope.map((line, depth) => ({ list: answerKey(missing.outers[depth] ?? '', missing.scope.slice(0, depth)), line }));
 }
 
 /**

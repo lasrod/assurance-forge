@@ -529,12 +529,32 @@ checked in the running application, and adds its mapping rows and codes.
       out the Strategy above it; numbering stays node by node, outer rows
       first. The dialog and these choices were decided by the user on 8
       December 2026, as built; a master–detail layout for a long outer
-      list follows (#894). The fixtures are
+      list follows (#894, below). The fixtures are
       `pattern-file.sacm.xmi`, the 99-command pattern, used with a list of
       commands (each with its threats, tests and files claim), and
       `pattern-hazards.sacm.xmi`, shaped as Figure 2:8-1, used with Table
       2:8-1's fuel control software: three contributions to fuel
       starvation, two to fuel exhaustion.
+      *Master–detail, built on 10 December 2026* (#894, part of #709,
+      decided by the user on 8 December 2026 to follow T7 as its own
+      change). A solid ball's list of six lines or more whose branch holds
+      questions is answered master–detail: its lines in a listbox, each
+      with how many answers inside it are still to give, at any depth
+      ("3 to answer", or "Answered"), and how many lines are answered; beside
+      it, the section of the line selected alone, headed as the stacked
+      section is. Five lines or fewer stay stacked, as Figure 2:8-1's
+      hazards. The listbox is one tab stop before the section (WAI-ARIA
+      listbox: arrows, Home, End); the answers are the dialog's, kept by
+      line, so moving between lines loses none; the line selected follows
+      its key, and its row while its text alone changes. Ctrl+Enter, or a
+      press on Apply while an answer is missing, selects the line of each
+      list on the way to the first answer missing, so the section shown is
+      the one Apply's reason names. Side by side where the answers' column
+      has 28rem, the list above the section where it has not; while a
+      master–detail shows, the answers take three fifths of the dialog's
+      width and the preview two. No core change: what is missing, and
+      where, is read in the interface (`allMissing`, `missingInside`,
+      `pathTo` in `ui/src/patternUse.ts`).
 - [x] **T8. Agents.** `UsePattern` through `propose`, the patterns an agent
       can read, the meanings (TP15); building a pattern by proposals, and
       `NewPattern` opening an unsaved pattern on Accept (TP18); tested over
