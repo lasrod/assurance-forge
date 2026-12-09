@@ -535,6 +535,20 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EDIT-057",
         "Only a solid ball (many) has a label, and the line into the element carries none.",
     ),
+    // Link ACP to refused (W36), as propose's refusal names it for its
+    // linkAcp.
+    (
+        "AF-EDIT-033",
+        "The goal is already an assurance claim point (ACP) of the line, so it is not linked again.",
+    ),
+    (
+        "AF-EDIT-034",
+        "The line is part of the goal's own argument, directly or through the confidence argument of a line in it (a chain of ACPs), so that argument cannot be the line's confidence argument: linking it would make the confidence circular.",
+    ),
+    (
+        "AF-EDIT-035",
+        "An ACP links only to the top goal of an argument package: a Goal no SupportedBy, InContextOf or neutral line reaches, that challenges nothing, and that is not a citation.",
+    ),
     // An add, move or connection refused where the editor refuses it, as
     // propose's refusal names it, for an away element (W61) too.
     (

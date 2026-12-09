@@ -240,8 +240,9 @@ pub enum Refusal {
     NotAnAcp,
     /// AF-EDIT-033: the goal is already an ACP of the line (W36).
     AlreadyAnAcp,
-    /// AF-EDIT-034: the line is part of the goal's own argument, which
-    /// cannot be its own confidence argument (W36).
+    /// AF-EDIT-034: the line is part of the goal's own argument, directly
+    /// or through the confidence argument of a line in it, a chain of ACPs
+    /// among them, which cannot be its own confidence argument (W36, #949).
     AcpOfItself,
     /// AF-EDIT-035: an ACP names a goal that exists only when it is the top
     /// goal of an argument package (W36).
