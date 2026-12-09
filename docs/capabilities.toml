@@ -1578,16 +1578,30 @@ docs = ["docs/roadmap/modular-files.md"]
 id = "AF-ACP-101"
 title = "A local goal as a confidence argument"
 description = "An assurance claim point's confidence argument is a goal in the same module, made new or linked."
-status = "planned"
-milestone = "later"
+status = "available"
+milestone = 2
+tests = [
+  "crates/af-gsn/tests/acps.rs::w34_a_local_goal_is_a_top_goal_of_the_lines_package",
+  "crates/af-gsn/tests/acps.rs::w36_a_line_may_name_a_top_goal_of_its_own_package",
+  "crates/af-gsn/tests/acps.rs::w35_a_local_goal_made_for_its_acp_is_kept_or_deleted_with_it",
+  "ui/e2e/acps.spec.ts::a goal in this module is a top goal beside the argument, its name ready to type, and Undo takes it back",
+  "ui/e2e/acps.spec.ts::a goal linked from the line’s own module stays when its ACP is removed",
+]
 docs = ["docs/roadmap/milestone-2-acps.md"]
 
 [[capability]]
 id = "AF-ACP-010"
 title = "Risk and confidence arguments told apart"
 description = "Confidence arguments, and the modules that hold only them, are told apart from the risk argument."
-status = "planned"
-milestone = "later"
+status = "available"
+milestone = 2
+tests = [
+  "crates/af-gsn/tests/acps.rs::a11_a_confidence_argument_is_the_claim_an_acp_names_and_what_is_under_it",
+  "crates/af-gsn/tests/acps.rs::a11_nothing_is_stored_a_removal_or_a_link_changes_what_is_confidence",
+  "crates/af-gsn/tests/acps.rs::a11_the_cpp_applications_purpose_tag_is_kept_and_not_read",
+  "crates/af-api/tests/agent.rs::element_says_which_acps_a_node_is_the_confidence_argument_of",
+  "ui/e2e/acps.spec.ts::a confidence argument says whose it is in Element Properties, and its module in the Case Explorer",
+]
 docs = ["docs/roadmap/milestone-2-acps.md"]
 
 [[capability]]

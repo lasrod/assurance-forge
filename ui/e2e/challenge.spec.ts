@@ -90,6 +90,7 @@ test('a line is challenged by a Solution from its menu, by a right-click or the 
     // Unavailable until a challenge targets it (DF6).
     'Mark Defeated',
     'Add ACP with Description',
+    'Add ACP with Goal in This Module',
     'Add ACP with Confidence Argument',
     /^Remove Line/,
   ]);

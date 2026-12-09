@@ -2818,6 +2818,9 @@ const ENTRIES: &[Entry] = &[
             "acps.*.label",
             // A confidence claim's ACPs (#805), as `acps` gives them.
             "acp_of.*.label",
+            // The ACPs a node is the confidence argument of (A11), as
+            // `acps` gives them.
+            "confidence_for.*.label",
             "problems.*.arguments.*.value",
             "findings.*.node.identifier",
             "findings.*.problem",

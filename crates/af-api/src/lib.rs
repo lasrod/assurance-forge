@@ -840,9 +840,29 @@ impl Core {
         } else {
             commands::public_change(open.session.document(), view, id, !node.public).err()
         });
+        // A11: the ACPs whose confidence argument it is part of, labelled
+        // as the whole case draws them.
+        let confidence_for = view
+            .confidence
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| {
+                entry
+                    .acps
+                    .iter()
+                    .filter_map(|(relationship, claim)| {
+                        view.acps
+                            .iter()
+                            .find(|acp| &acp.relationship == relationship && &acp.claim == claim)
+                            .map(|acp| acp.label.clone())
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Some(ElementDetails {
             package: view::argument_package_of(open.session.document(), id),
             acp_description: described.is_some(),
+            confidence_for,
             id: node.id.clone(),
             kind: convert::node_kind(node.kind),
             undeveloped: node.undeveloped,
@@ -1137,6 +1157,11 @@ impl Core {
             return Vec::new();
         };
         let mut packages = Vec::new();
+        // A11: derived from the ACPs of the whole case.
+        let confidence: std::collections::HashSet<String> =
+            view::confidence_modules(open.session.document(), &open.view)
+                .into_iter()
+                .collect();
         let mut stack: Vec<(sacm::model::SacmElement<'_>, u32)> = open
             .session
             .document()
@@ -1196,6 +1221,7 @@ impl Core {
                         element.id().as_str(),
                     ),
                 holds_modules: view::holds_modules(element),
+                confidence: confidence.contains(element.id().as_str()),
                 inside_refusal: (element.kind() == sacm::model::ElementKind::ArgumentPackage)
                     .then(|| {
                         read_only().or_else(|| {
@@ -1414,6 +1440,7 @@ impl Core {
                 .map(|(kind, refusal)| AcpChoice {
                     kind: match kind {
                         commands::AcpKind::Description => AcpKind::Description,
+                        commands::AcpKind::LocalGoal => AcpKind::LocalGoal,
                         commands::AcpKind::Argument => AcpKind::Argument,
                     },
                     refusal: refusal.map(|refusal| refusal.code().to_owned()),
@@ -1568,6 +1595,7 @@ impl Core {
         };
         let kind = match kind {
             AcpKind::Description => commands::AcpKind::Description,
+            AcpKind::LocalGoal => commands::AcpKind::LocalGoal,
             AcpKind::Argument => commands::AcpKind::Argument,
         };
         match open.session.add_acp(&open.view, line, kind, package_name) {
@@ -1577,8 +1605,8 @@ impl Core {
         }
     }
 
-    /// Names the goal `claim`, the top goal of another argument package, as
-    /// an ACP of the line from `from` to `to` of `relationship` (W36), as
+    /// Names the goal `claim`, the top goal of an argument package, as an
+    /// ACP of the line from `from` to `to` of `relationship` (W36), as
     /// the menu of `revision` offered: one asked for at another revision is
     /// refused (AF-EDIT-009). Nothing is selected: the goal stays where it
     /// is.
@@ -1876,8 +1904,10 @@ impl Core {
             label,
             description: removal.description.and_then(|id| listed.node(id.as_str())),
             argument: removal.argument.map(|argument| ConfidenceArgument {
-                name: document
-                    .get(argument.package.as_str())
+                name: argument
+                    .package
+                    .as_deref()
+                    .and_then(|package| document.get(package))
                     .and_then(|package| package.name())
                     .and_then(|name| name.content())
                     .filter(|name| !name.trim().is_empty())

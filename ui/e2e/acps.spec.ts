@@ -1,7 +1,8 @@
 // Assurance claim points (milestone 2, step 7): a line's menu adds one with a
-// description or with a confidence argument in a package of its own; a click
-// on one shows its argument; a line's menu also links one to the top goal of
-// another package; a Solution or a Context says why not yet.
+// description, with a goal in the line's own module (A9), or with a
+// confidence argument in a package of its own; a click on one shows its
+// argument; a line's menu also links one to the top goal of a package, the
+// line's own among them; a Solution or a Context says why not yet.
 
 import { readFileSync } from 'node:fs';
 
@@ -57,8 +58,9 @@ test('a line takes an ACP with a description, whose text is ready to type, and U
     // Defeat follows a challenge (DF6): unavailable, nothing challenges it.
     'Mark Defeated',
     'Add ACP with Description',
+    'Add ACP with Goal in This Module',
     'Add ACP with Confidence Argument',
-    // The confidence package's top goal, ACP2, is another package's.
+    // The top goals of the packages: ACP4 of the line's own, ACP2 of another.
     'Link ACP to',
     // No ball to remove, and none is set in a case (W65).
     /^Remove Line/,
@@ -258,9 +260,16 @@ test('a confidence argument kept by a removal is linked back from the line’s m
     await page.mouse.click(at.x, at.y, { button: 'right' });
     await expect(menu()).toBeVisible();
   };
-  // On the line, it is this line's already: not offered.
+  // On the line, it is this line's already: not offered. ACP4, a top goal of
+  // the line's own package, is (A9).
   await openMenu();
-  await expect(menu().getByRole('menuitem', { name: 'Link ACP to' })).toHaveCount(0);
+  await menu().getByRole('menuitem', { name: 'Link ACP to' }).click();
+  await expect(page.getByRole('menuitem', { name: 'ACP4', exact: true })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'ACP2[Confidence]', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu()).toHaveCount(0);
+  await openMenu();
   await menu().getByRole('menuitem', { name: 'Remove ACP2[Confidence]', exact: true }).click();
   // Polled: the desktop's core answers after the click returns.
   await expect.poll(() => acpsOn(page, 'E1')).toEqual([]);
@@ -284,4 +293,139 @@ test('linking an ACP is worded in Japanese', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'ACP2[Confidence]' }).click();
   await expect(status(page)).toHaveText('ACP2[Confidence] をリンクしました。');
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP2[Confidence]']);
+});
+
+// ===== A goal of the local argument (A9, A10; G7) =====
+
+/** Adds an ACP with a goal in this module to the line E2, from its menu: the goal's SACM id. */
+async function localGoal(page: Page, item = 'Add ACP with Goal in This Module') {
+  const at = await onLine(page, 'E2', 'Sn2');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: item }).click();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5']);
+  return (await hook(page)).selected!;
+}
+
+const drawn = async (page: Page, id: string) => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === id);
+
+test('a goal in this module is a top goal beside the argument, its name ready to type, and Undo takes it back', async ({ page }) => {
+  await opened(page);
+  const goal = await localGoal(page);
+  await expect(status(page)).toHaveText('ACP5 added.');
+  // Drawn in the diagram shown, reached by no line, and labelled with no package.
+  expect(await drawn(page, goal)).toBe(true);
+  const edges = (await hook(page)).diagram!.diagram.edges;
+  expect(edges.some((edge) => edge.to === goal)).toBe(false);
+  expect(edges.find((edge) => edge.relationship === 'E2')!.acps[0].package).toBeNull();
+  expect(await shown(page)).toBeNull();
+  await expect(page.getByTestId('element-name')).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await canvas(page).focus();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
+  await expect.poll(() => drawn(page, goal)).toBe(false);
+});
+
+test('an ACP whose goal is in this module is removed alone, or with the goal it was made with', async ({ page }) => {
+  await opened(page);
+  const goal = await localGoal(page);
+  const menu = async () => {
+    const at = await onLine(page, 'E2', 'Sn2');
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    const line = page.getByRole('menu', { name: 'Line' });
+    await expect(line.getByRole('menuitem', { name: /^Remove ACP5/ })).toHaveText(['Remove ACP5', 'Remove ACP5 and its argument (1)']);
+    return line;
+  };
+
+  // With it: the goal goes too, in one undo step.
+  await (await menu()).getByRole('menuitem', { name: 'Remove ACP5 and its argument (1)' }).click();
+  await expect(status(page)).toHaveText('ACP5 and its confidence argument removed.');
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
+  await expect.poll(() => drawn(page, goal)).toBe(false);
+  await page.getByTestId('status-undo').click();
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5']);
+  await expect.poll(() => drawn(page, goal)).toBe(true);
+
+  // Alone: the goal stays, a top goal of the module.
+  await (await menu()).getByRole('menuitem', { name: 'Remove ACP5', exact: true }).click();
+  await expect(status(page)).toHaveText('ACP5 removed.');
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
+  expect(await drawn(page, goal)).toBe(true);
+});
+
+test('a goal linked from the line’s own module stays when its ACP is removed', async ({ page }) => {
+  await opened(page);
+  const at = await onLine(page, 'E2', 'Sn2');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Link ACP to' }).click();
+  // Not G1, whose argument holds the line (AF-EDIT-034).
+  await expect(page.getByRole('menuitem', { name: 'G1', exact: true })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'ACP4', exact: true }).click();
+  await expect(status(page)).toHaveText('ACP4 linked.');
+  await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP4']);
+
+  // Only the ACP is offered: the goal was not made with it (A10).
+  const again = await onLine(page, 'E2', 'Sn2');
+  await page.mouse.click(again.x, again.y, { button: 'right' });
+  const line = page.getByRole('menu', { name: 'Line' });
+  await expect(line.getByRole('menuitem', { name: 'Remove ACP4', exact: true })).toBeVisible();
+  await expect(line.getByRole('menuitem', { name: /^Remove ACP4 and/ })).toHaveCount(0);
+});
+
+test('a goal in this module is worded in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await localGoal(page, 'このモジュールのゴール付きの ACP を追加');
+  await expect(status(page)).toHaveText('ACP5 を追加しました。');
+  await page.keyboard.press('Escape');
+  const at = await onLine(page, 'E2', 'Sn2');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menuitem', { name: 'ACP5 とその確信論証（1）を削除' }).click();
+  await expect(status(page)).toHaveText('ACP5 とその確信論証を削除しました。');
+});
+
+// ===== Risk and confidence told apart (A11; G8) =====
+
+/** Selects the node `id` with a click on the canvas. */
+async function select(page: Page, id: string) {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id)!;
+  const at = await toPage(page, { x: node.bounds.x + node.bounds.width / 2, y: node.bounds.y + node.bounds.height / 2 });
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe(id);
+}
+
+test('a confidence argument says whose it is in Element Properties, and its module in the Case Explorer', async ({ page }) => {
+  await opened(page);
+  const confidence = explorer(page).getByRole('treeitem', { name: /^Confidence/ });
+  await expect(confidence).toContainText('Confidence argument');
+  await expect(explorer(page).getByRole('treeitem', { name: /^MainArgument/ })).not.toContainText('Confidence argument');
+
+  // A node under ACP2's goal, and ACP4, a goal of the line's own module.
+  await select(page, 'Sn3');
+  await expect(page.getByTestId('element-confidence')).toHaveText('Confidence argument for ACP2[Confidence]');
+  await select(page, 'ACP4');
+  await expect(page.getByTestId('element-confidence')).toHaveText('Confidence argument for ACP4');
+  // The risk argument says nothing.
+  await select(page, 'G2');
+  await expect(page.getByTestId('element-confidence')).toHaveCount(0);
+
+  // Derived: its ACP removed, the package is an argument like any; Undo
+  // makes it a confidence argument again.
+  const at = await onLine(page, 'E1', 'Sn1');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Remove ACP2[Confidence]', exact: true }).click();
+  await expect.poll(async () => acpsOn(page, 'E1')).toEqual([]);
+  await expect(confidence).not.toContainText('Confidence argument');
+  await select(page, 'Sn3');
+  await expect(page.getByTestId('element-confidence')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(confidence).toContainText('Confidence argument');
+});
+
+test('a confidence argument is worded in Japanese', async ({ page }) => {
+  await opened(page, '&lang=ja');
+  await expect(page.getByRole('tree', { name: 'ケースエクスプローラー' }).getByRole('treeitem', { name: /^Confidence/ })).toContainText('確信論証');
+  await select(page, 'Sn3');
+  await expect(page.getByTestId('element-confidence')).toHaveText('ACP2[Confidence] の確信論証');
 });

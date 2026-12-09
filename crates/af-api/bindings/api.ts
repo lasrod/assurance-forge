@@ -474,6 +474,13 @@ package: string | null,
  */
 acpDescription: boolean, 
 /**
+ * The labels of the ACPs whose confidence argument it is part of, such
+ * as `ACP1` or `ACP2[Confidence]`: the Claim an ACP names, or a node
+ * under it (A11 of the ACP plan, derived). Empty for a node of the risk
+ * argument only, and for an ACP's description, which is text.
+ */
+confidenceFor: Array<string>, 
+/**
  * A term context (T4): the term it names, and the texts it is drawn
  * with while it has none of its own; null for any other node.
  */
@@ -744,6 +751,12 @@ architecture: boolean,
  */
 holdsModules: boolean, 
 /**
+ * Whether it is a confidence module: an argument package whose top
+ * goals all are confidence arguments, Claims an ACP names (A11 of the
+ * ACP plan, derived; nothing in the file says so).
+ */
+confidence: boolean, 
+/**
  * For an argument package, why no module can be added inside it:
  * `AF-EDIT-087` when it holds an argument (MX21 a); null when one can.
  * Null for every other package.
@@ -798,7 +811,7 @@ centre: Point, radius: number,
  */
 label: TextLine | null, };
 
-export type AcpKind = "description" | "argument";
+export type AcpKind = "description" | "localGoal" | "argument";
 
 export type AcpChoice = { kind: AcpKind, 
 /**
@@ -1476,11 +1489,13 @@ interface: string, };
 
 export type ConfidenceArgument = { 
 /**
- * The SACM id of the package.
+ * The SACM id of its package, which goes with it; null for a goal of
+ * the line's own package, whose package stays (A10).
  */
-package: string, 
+package: string | null, 
 /**
- * The package's name; null when it has none, or a blank one.
+ * The package's name; null when it has none, or a blank one, or for a
+ * goal of the line's own package.
  */
 name: string | null, 
 /**
@@ -1505,8 +1520,9 @@ label: string,
  */
 description: RemovalNode | null, 
 /**
- * The confidence argument in a package of its own, which the user keeps
- * or deletes with the ACP; null when the Claim is in the line's package.
+ * The confidence argument, which the user keeps or deletes with the
+ * ACP: in a package of its own, or a goal of the line's package made for
+ * the ACP (A10); null for any other Claim in the line's package.
  */
 argument: ConfidenceArgument | null, 
 /**

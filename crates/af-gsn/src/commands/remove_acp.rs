@@ -8,7 +8,9 @@
 //! The relationship's `metaClaim` loses the confidence Claim. A description
 //! (R17) goes with it, since nothing else would show it. A confidence
 //! argument in a package of its own is kept or deleted with the ACP, as the
-//! user chooses. A goal of the line's own argument stays: only the ACP goes.
+//! user chooses; so is a goal of the line's own package the editor made for
+//! the ACP (A10), with what is under it, as removing the goal would take it
+//! (W18). Any other goal of the line's own package stays: only the ACP goes.
 
 use std::collections::HashSet;
 
@@ -18,8 +20,8 @@ use sacm::edit::{
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement};
 
 use super::named::unnamed;
-use super::{AddError, Refusal};
-use crate::view::{Code, View};
+use super::{AddError, Refusal, remove};
+use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
 /// What removing an ACP deletes, as the diagram draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,21 +30,25 @@ pub struct AcpRemoval {
     /// confidence argument, a goal of the line's argument, or a description
     /// another ACP also shows, which stays for that one.
     pub description: Option<String>,
-    /// The confidence argument in an argument package of its own, which may
-    /// be kept or deleted with the ACP. `None` when the Claim is in the
-    /// line's package.
+    /// The confidence argument, which may be kept or deleted with the ACP:
+    /// one in an argument package of its own, or a goal of the line's
+    /// package the editor made for the ACP (A10). `None` for any other
+    /// Claim in the line's package.
     pub argument: Option<ConfidenceArgument>,
 }
 
-/// A confidence argument in a package of its own (W34's "confidence
-/// argument").
+/// A confidence argument that may be deleted with its ACP: in a package of
+/// its own (W34's "confidence argument"), or a goal of the line's own package
+/// the editor made for the ACP (W34's "goal in this module", A10).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfidenceArgument {
-    /// The SACM id of the package.
-    pub package: String,
-    /// The nodes deleting it deletes: the confidence Claim, then the other
-    /// nodes the view draws in it, then the descriptions it holds, each in
-    /// document order.
+    /// The SACM id of its package, which goes with it; `None` for a goal of
+    /// the line's own package, whose package stays.
+    pub package: Option<String>,
+    /// The nodes deleting it deletes: the confidence Claim first. For a
+    /// package, then the other nodes the view draws in it, then the
+    /// descriptions it holds, each in document order; for a local goal, what
+    /// removing the goal deletes (W18), each after a node it is drawn under.
     pub nodes: Vec<String>,
     /// Why it cannot be deleted with the ACP, or `None`. The ACP may still be
     /// removed alone.
@@ -88,7 +94,7 @@ pub fn acp_removal(
             claim,
             package,
         )?),
-        None => None,
+        None => local_goal(document, view, relationship, claim),
     };
     Ok(AcpRemoval {
         description,
@@ -119,7 +125,14 @@ pub fn remove_acp(
             if let Some(refusal) = argument.refusal {
                 return Err(AddError::Refused(refusal));
             }
-            Some(argument.package)
+            match argument.package {
+                Some(package) => Some(package),
+                // A10: the goal goes as removing it takes it (W18), and the
+                // ACP with it, which that removal lists as its only one.
+                None => {
+                    return remove::remove(document, view, claim).map(|removed| removed.mutation);
+                }
+            }
         }
         _ => None,
     };
@@ -260,7 +273,7 @@ fn confidence_argument(
         })
     });
     Ok(ConfidenceArgument {
-        package: package.to_owned(),
+        package: Some(package.to_owned()),
         nodes,
         // #799: nor deleted while XMI metadata outside it names it or what
         // it holds.
@@ -268,6 +281,58 @@ fn confidence_argument(
             unnamed(document, [element.id()]).err()
         } else {
             Some(Refusal::Entangled)
+        },
+    })
+}
+
+/// A10: the goal of the line's own package the editor made as the ACP's
+/// confidence argument (tagged `assuranceForge.gsn.acp` = `goal`, W34, a
+/// mark linking it takes away, W36), with what removing it would delete
+/// (W18), and whether it may be deleted with the ACP: only when that removal
+/// takes this ACP and no other, and nothing the ACP's menu does not list,
+/// such as an interface's citation of it. `None` for any other Claim: a goal
+/// linked to the ACP stays, and so does one the argument has since taken in,
+/// which a line reaches, or which challenges something: it is part of the
+/// argument now, and no longer a top goal of its own.
+fn local_goal(
+    document: &Document,
+    view: &View,
+    relationship: &str,
+    claim: &str,
+) -> Option<ConfidenceArgument> {
+    let element = document.get(claim)?;
+    let goal = view
+        .nodes
+        .iter()
+        .any(|node| node.id == claim && node.kind == NodeKind::Goal);
+    // A top goal, as W36 offers one: reached by no line, challenging nothing.
+    let joined = view.edges.iter().any(|edge| {
+        if edge.kind == EdgeKind::Challenge {
+            edge.from == claim
+        } else {
+            edge.to == claim
+        }
+    });
+    if tagged_value(element, ACP_KEY) != Some(ACP_GOAL) || !goal || joined {
+        return None;
+    }
+    let ours = (relationship.to_owned(), claim.to_owned());
+    Some(match remove::removal(document, view, claim) {
+        Ok(removal) => {
+            let alone = removal.acps == [ours]
+                && removal.publications.is_empty()
+                && removal.interfaces.is_empty()
+                && removal.described.is_empty();
+            ConfidenceArgument {
+                package: None,
+                nodes: removal.nodes,
+                refusal: (!alone).then_some(Refusal::Entangled),
+            }
+        }
+        Err(refusal) => ConfidenceArgument {
+            package: None,
+            nodes: vec![claim.to_owned()],
+            refusal: Some(refusal),
         },
     })
 }

@@ -1599,18 +1599,19 @@ fn a_kept_confidence_argument_is_linked_back_in_one_undo_step() {
     ));
     assert_eq!(acps(&mut core), ["ACP1", "ACP4"]);
 
-    // The line's menu offers its top goal, labelled as the ACP would be.
+    // The line's menu offers its top goal, labelled as the ACP would be,
+    // after those of the line's own package (A9).
     let choices = core
         .acp_choices("E1", "G2", "Sn1")
         .unwrap_or_else(|| panic!("nothing open"));
     assert_eq!(choices.revision, 2);
     assert_eq!(
-        choices.goals,
-        [AcpGoal {
+        choices.goals.last(),
+        Some(&AcpGoal {
             claim: "ACP2".to_owned(),
             label: "ACP2[Confidence]".to_owned(),
             refusal: None,
-        }]
+        })
     );
 
     // Linked as the menu of its revision offered, in one undo step.
@@ -1631,7 +1632,10 @@ fn a_kept_confidence_argument_is_linked_back_in_one_undo_step() {
     let again = core
         .acp_choices("E1", "G2", "Sn1")
         .unwrap_or_else(|| panic!("nothing open"));
-    assert_eq!(again.goals[0].refusal.as_deref(), Some("AF-EDIT-033"));
+    assert_eq!(
+        again.goals.last().and_then(|goal| goal.refusal.as_deref()),
+        Some("AF-EDIT-033")
+    );
     assert!(matches!(
         core.link_acp("E1", "G2", "Sn1", "ACP2", 3),
         EditResult::Refused { ref code } if code == "AF-EDIT-033"
@@ -1663,6 +1667,126 @@ fn a_top_level_goal_goes_into_the_package_shown() {
             .is_some_and(|at| at.diagram.nodes.iter().any(|node| node.id == goal)),
         "drawn in the diagram shown"
     );
+}
+
+#[test]
+fn a_goal_in_this_module_is_added_and_removed_in_one_undo_step_each() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/acps.sacm.xmi"));
+    let choices = core
+        .acp_choices("E2", "G3", "Sn2")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let kinds: Vec<AcpKind> = choices.choices.iter().map(|choice| choice.kind).collect();
+    assert_eq!(
+        kinds,
+        [AcpKind::Description, AcpKind::LocalGoal, AcpKind::Argument]
+    );
+    // The line's own package's top goals are offered (A9): not G1, whose
+    // argument holds the line.
+    let offered: Vec<(&str, &str, Option<&str>)> = choices
+        .goals
+        .iter()
+        .map(|goal| {
+            (
+                goal.claim.as_str(),
+                goal.label.as_str(),
+                goal.refusal.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        offered,
+        [
+            ("G1", "G1", Some("AF-EDIT-034")),
+            ("ACP4", "ACP4", None),
+            ("ACP2", "ACP2[Confidence]", None)
+        ]
+    );
+    let nodes = |core: &mut Core| core.diagram().map(|at| at.diagram.nodes.len());
+    let before = nodes(&mut core);
+    let EditResult::Applied {
+        element: Some(goal),
+        revision: 2,
+        ..
+    } = core.add_acp("E2", "G3", "Sn2", AcpKind::LocalGoal, "unused", 1)
+    else {
+        panic!("not added");
+    };
+    // A goal of the line's package, drawn in the diagram shown, and the ACP
+    // labelled with its identifier alone.
+    let details = core.element(&goal).unwrap_or_else(|| panic!("no details"));
+    assert!(!details.acp_description);
+    assert_eq!(details.identifier, "ACP5");
+    assert_eq!(details.package.as_deref(), Some("argpkg_main"));
+    assert_eq!(nodes(&mut core), before.map(|count| count + 1));
+    let drawn = core.diagram().unwrap_or_else(|| panic!("no diagram"));
+    let on = drawn
+        .diagram
+        .edges
+        .iter()
+        .find(|edge| edge.relationship == "E2")
+        .unwrap_or_else(|| panic!("no E2"));
+    assert_eq!(on.acps[0].label.text, "ACP5");
+    assert_eq!(on.acps[0].package, None);
+
+    // Its removal offers to delete it, in the line's own package.
+    let removal = core
+        .acp_removal("E2", &goal)
+        .unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(removal.refusal, None);
+    let argument = removal.argument.unwrap_or_else(|| panic!("no argument"));
+    assert_eq!(argument.package, None);
+    assert_eq!(argument.name, None);
+    assert_eq!(argument.nodes.len(), 1);
+    assert_eq!(argument.refusal, None);
+    assert!(matches!(
+        core.remove_acp("E2", &goal, true, 2),
+        EditResult::Applied { revision: 3, .. }
+    ));
+    assert!(core.element(&goal).is_none());
+    assert_eq!(nodes(&mut core), before);
+    // Undone in one step each: the goal and its ACP are back, then gone.
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&goal).is_some());
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&goal).is_none());
+    assert_eq!(nodes(&mut core), before);
+}
+
+#[test]
+fn a_confidence_argument_is_told_apart_in_its_details_and_its_module_in_the_case_explorer() {
+    let mut core = core("en");
+    core.open(&testdata("sacm/acps.sacm.xmi"));
+    let confidence_for = |core: &Core, id: &str| {
+        core.element(id)
+            .map(|details| details.confidence_for)
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    let modules = |core: &Core| -> Vec<String> {
+        core.packages()
+            .into_iter()
+            .filter(|package| package.confidence)
+            .map(|package| package.id)
+            .collect()
+    };
+    // Labelled as the ACP is drawn: the claim and what is under it.
+    assert_eq!(confidence_for(&core, "ACP2"), ["ACP2[Confidence]"]);
+    assert_eq!(confidence_for(&core, "Sn3"), ["ACP2[Confidence]"]);
+    assert_eq!(confidence_for(&core, "Sn4"), ["ACP4"]);
+    // The risk argument, and a description, which is text.
+    assert!(confidence_for(&core, "G1").is_empty());
+    assert!(confidence_for(&core, "ACP1").is_empty());
+    assert_eq!(modules(&core), ["argpkg_confidence"]);
+
+    // Derived: its ACP removed, it is a goal of its own; Undo makes it one.
+    assert!(matches!(
+        core.remove_acp("E1", "ACP2", false, 1),
+        EditResult::Applied { .. }
+    ));
+    assert!(confidence_for(&core, "Sn3").is_empty());
+    assert!(modules(&core).is_empty());
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(modules(&core), ["argpkg_confidence"]);
 }
 
 #[test]

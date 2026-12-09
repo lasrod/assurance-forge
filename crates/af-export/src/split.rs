@@ -352,6 +352,12 @@ pub fn split(view: &View, cuts: &[&str]) -> Result<Vec<Fragment>, NotACut> {
                     .cloned()
                     .collect(),
                 descriptions: view.descriptions.clone(),
+                confidence: view
+                    .confidence
+                    .iter()
+                    .filter(|entry| drawn.iter().any(|&n| view.nodes[n].id == entry.id))
+                    .cloned()
+                    .collect(),
                 edges,
                 unplaced: Vec::new(),
                 findings: Vec::new(),

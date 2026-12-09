@@ -569,6 +569,11 @@ pub struct ElementDetails {
     /// A confidence Claim an ACP shows as its description (R17): it is not
     /// drawn as a node, and its text is the ACP's.
     pub acp_description: bool,
+    /// The labels of the ACPs whose confidence argument it is part of, such
+    /// as `ACP1` or `ACP2[Confidence]`: the Claim an ACP names, or a node
+    /// under it (A11 of the ACP plan, derived). Empty for a node of the risk
+    /// argument only, and for an ACP's description, which is text.
+    pub confidence_for: Vec<String>,
     /// A term context (T4): the term it names, and the texts it is drawn
     /// with while it has none of its own; null for any other node.
     pub term: Option<ElementTerm>,
@@ -899,6 +904,10 @@ pub struct Package {
     /// module of modules (MX21 a). New Module… on its row adds one inside
     /// it.
     pub holds_modules: bool,
+    /// Whether it is a confidence module: an argument package whose top
+    /// goals all are confidence arguments, Claims an ACP names (A11 of the
+    /// ACP plan, derived; nothing in the file says so).
+    pub confidence: bool,
     /// For an argument package, why no module can be added inside it:
     /// `AF-EDIT-087` when it holds an argument (MX21 a); null when one can.
     /// Null for every other package.
@@ -1661,8 +1670,9 @@ pub struct AcpRemoval {
     /// confidence argument, a goal of the line's argument, or a description
     /// another ACP also shows.
     pub description: Option<RemovalNode>,
-    /// The confidence argument in a package of its own, which the user keeps
-    /// or deletes with the ACP; null when the Claim is in the line's package.
+    /// The confidence argument, which the user keeps or deletes with the
+    /// ACP: in a package of its own, or a goal of the line's package made for
+    /// the ACP (A10); null for any other Claim in the line's package.
     pub argument: Option<ConfidenceArgument>,
     /// Why it cannot be removed (`AF-EDIT-031`), or null when it can. The
     /// frontend words it.
@@ -1700,15 +1710,18 @@ pub struct BallGone {
     pub marked: bool,
 }
 
-/// A confidence argument in an argument package of its own, as the removal
-/// of its ACP lists it.
+/// A confidence argument the removal of its ACP may delete, as it lists it:
+/// in an argument package of its own, or a goal of the line's own package
+/// made for the ACP (A10).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct ConfidenceArgument {
-    /// The SACM id of the package.
-    pub package: String,
-    /// The package's name; null when it has none, or a blank one.
+    /// The SACM id of its package, which goes with it; null for a goal of
+    /// the line's own package, whose package stays (A10).
+    pub package: Option<String>,
+    /// The package's name; null when it has none, or a blank one, or for a
+    /// goal of the line's own package.
     pub name: Option<String>,
     /// The nodes deleting it deletes: the confidence goal first.
     pub nodes: Vec<RemovalNode>,
@@ -1783,6 +1796,9 @@ pub struct MoveLine {
 pub enum AcpKind {
     /// A text, drawn only as the ACP.
     Description,
+    /// A goal in the line's own argument package, a top goal beside its
+    /// argument (A9).
+    LocalGoal,
     /// A confidence argument in a new argument package.
     Argument,
 }
@@ -1799,7 +1815,7 @@ pub struct AcpChoice {
 }
 
 /// A goal that exists, which an ACP of the line may name (W36): the top
-/// goal of another argument package.
+/// goal of an argument package, the line's own among them (A9).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]

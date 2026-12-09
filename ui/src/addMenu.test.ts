@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AddChoice, ElementDetails, ElementKind, RemovalCiter } from './core/Core';
-import { addItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './addMenu';
+import type { AcpChoice, AcpGoal, AddChoice, ElementDetails, ElementKind, RemovalCiter } from './core/Core';
+import { acpGoalItems, acpItems, addItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
@@ -151,5 +151,39 @@ describe('a node menu’s to-be-supported-by-contract item (W70, MX18)', () => {
   it('words the refusals in both languages', () => {
     expect(refusalText('AF-EDIT-077', 'goal', en)).toBe('A goal to be supported by contract has no support in its own module: clear the mark first to develop it here.');
     expect(refusalText('AF-EDIT-078', 'goal', ja)).toBe('契約による支持予定にできるのはゴールだけで、反論ゴールはできません。');
+  });
+});
+
+describe('the line menu’s ACP items', () => {
+  const kinds = (refusal: string | null): AcpChoice[] =>
+    (['description', 'localGoal', 'argument'] as const).map((kind) => ({ kind, refusal: kind === 'localGoal' ? refusal : null }));
+
+  it('offers a goal in this module between a description and a confidence argument (A9), in both languages', () => {
+    expect(acpItems(kinds(null), en).map((item) => [item.kind, item.label])).toEqual([
+      ['description', 'Add ACP with Description'],
+      ['localGoal', 'Add ACP with Goal in This Module'],
+      ['argument', 'Add ACP with Confidence Argument'],
+    ]);
+    expect(acpItems(kinds(null), ja).map((item) => item.label)).toEqual([
+      '説明付きの ACP を追加',
+      'このモジュールのゴール付きの ACP を追加',
+      '確信論証付きの ACP を追加',
+    ]);
+  });
+
+  it('leaves out a kind refused there, such as a goal in a package that holds modules', () => {
+    expect(acpItems(kinds('AF-EDIT-086'), en).map((item) => item.kind)).toEqual(['description', 'argument']);
+  });
+
+  it('links only to the goals the core offers: not one whose argument holds the line', () => {
+    const goals: AcpGoal[] = [
+      { claim: 'G1', label: 'G1', refusal: 'AF-EDIT-034' },
+      { claim: 'ACP4', label: 'ACP4', refusal: null },
+      { claim: 'ACP2', label: 'ACP2[Confidence]', refusal: null },
+    ];
+    expect(acpGoalItems(goals)).toEqual([
+      { claim: 'ACP4', label: 'ACP4' },
+      { claim: 'ACP2', label: 'ACP2[Confidence]' },
+    ]);
   });
 });

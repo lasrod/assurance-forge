@@ -179,9 +179,18 @@ Read on 5 December 2026 from GSN v3 §1:5 and §2:10.
 
 ### The goals
 
-- [ ] **G7.** A goal of the local argument (A9, A10): the W rows changed (W34,
+- [x] **G7.** A goal of the local argument (A9, A10): the W rows changed (W34,
       W35, W36), one undo step each, every refusal leaving the document as it
-      was; both languages, browser tests.
-- [ ] **G8.** Risk and confidence told apart (A11): the view's field, Element
+      was; both languages, browser tests. Built 9 December 2026: Add ACP with
+      Goal in This Module, between a description and a confidence argument
+      (§1:5.2.3's order); the goal tagged `assuranceForge.gsn.acp` = `goal`,
+      which is how removing its ACP tells a goal A9 made from one linked
+      (proposed with G7).
+- [x] **G8.** Risk and confidence told apart (A11): the view's field, Element
       Properties, the Case Explorer's mark, `element` over MCP with its
-      meaning; the C++ application's files read with their tag kept.
+      meaning; the C++ application's files read with their tag kept. Built 9
+      December 2026 (R38): the view's `confidence` and
+      `view::confidence_modules`; "Confidence argument for ACP1" in Element
+      Properties; "Confidence argument" as the Case Explorer row's kind;
+      `confidence_for` in `element`, described in the tool's text (no new
+      code, so no new meaning).

@@ -171,14 +171,18 @@ export function challengeItems(choices: readonly AddChoice[], t: T): AddItem[] {
     .map((choice) => ({ kind: choice.kind, label: t(choice.kind === 'solution' ? 'addCounterEvidence' : 'addCounterGoal') }));
 }
 
-/** The line menu's ACP items: the kinds of argument an ACP may be added with there. */
+const ACP_KIND_ITEMS: Record<AcpKind, MessageKey> = {
+  description: 'addAcpDescription',
+  localGoal: 'addAcpLocalGoal',
+  argument: 'addAcpArgument',
+};
+
+/** The line menu's ACP items: the kinds of argument an ACP may be added with there, in the core's order (GSN v3 §1:5.2.3's). */
 export function acpItems(choices: readonly AcpChoice[], t: T): { kind: AcpKind; label: string }[] {
-  return choices
-    .filter((choice) => choice.refusal === null)
-    .map((choice) => ({ kind: choice.kind, label: t(choice.kind === 'description' ? 'addAcpDescription' : 'addAcpArgument') }));
+  return choices.filter((choice) => choice.refusal === null).map((choice) => ({ kind: choice.kind, label: t(ACP_KIND_ITEMS[choice.kind]) }));
 }
 
-/** The line menu's goals an ACP may link to there (W36), in the core's order, labelled as the ACP would be. */
+/** The line menu's goals an ACP may link to there (W36), the line's own package's among them (A9), in the core's order, labelled as the ACP would be. */
 export function acpGoalItems(goals: readonly AcpGoal[]): { claim: string; label: string }[] {
   return goals.filter((goal) => goal.refusal === null).map((goal) => ({ claim: goal.claim, label: goal.label }));
 }

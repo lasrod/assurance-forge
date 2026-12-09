@@ -7,7 +7,9 @@ use af_gsn::commands::{
     AcpKind, AddError, Line, Refusal, acp_choices, acp_node_refusal, acp_removal, add_acp,
     link_acp, removal, remove, remove_acp,
 };
-use af_gsn::view::{Acp, Code, argument_package_of, of_package, view};
+use af_gsn::view::{
+    Acp, Code, Confidence, argument_package_of, confidence_modules, of_package, view,
+};
 use sacm::model::{Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
@@ -174,18 +176,27 @@ fn w33_a_support_or_context_line_takes_an_acp_on_its_first_line_only() {
         acp_choices(&document, &shown, line("E2", "G3", "Sn2")).identifier,
         "ACP5"
     );
-    assert_eq!(refusals(&document, line("E2", "G3", "Sn2")), [None, None]);
-    assert_eq!(refusals(&document, line("X1", "G1", "C1")), [None, None]);
+    assert_eq!(
+        refusals(&document, line("E2", "G3", "Sn2")),
+        [None, None, None]
+    );
+    assert_eq!(
+        refusals(&document, line("X1", "G1", "C1")),
+        [None, None, None]
+    );
     // An inference through a Strategy: on its first line, into S1, and not
     // on a premise's below it (GSN v3 §1:5.3.3).
-    assert_eq!(refusals(&document, line("I1", "G1", "S1")), [None, None]);
+    assert_eq!(
+        refusals(&document, line("I1", "G1", "S1")),
+        [None, None, None]
+    );
     assert_eq!(
         refusals(&document, line("I1", "S1", "G2")),
-        [Some(Refusal::NotTheFirstLine); 2]
+        [Some(Refusal::NotTheFirstLine); 3]
     );
     assert_eq!(
         refusals(&document, line("E2", "G1", "Sn2")),
-        [Some(Refusal::NotANode); 2]
+        [Some(Refusal::NotANode); 3]
     );
     // Not on a node, other than one SACM 2.4 will let it on.
     assert_eq!(acp_node_refusal(&shown, "Sn1"), Refusal::AcpNeedsSacm24);
@@ -204,9 +215,12 @@ fn w33_a_challenge_takes_no_acp() {
     );
     assert_eq!(
         refusals(&document, line("ch", "k", "g")),
-        [Some(Refusal::NotAnAcpPlace); 2]
+        [Some(Refusal::NotAnAcpPlace); 3]
     );
-    assert_eq!(refusals(&document, line("i", "g", "sub")), [None, None]);
+    assert_eq!(
+        refusals(&document, line("i", "g", "sub")),
+        [None, None, None]
+    );
 }
 
 fn strict(document: &Document) -> Document {
@@ -303,18 +317,83 @@ fn w34_a_confidence_argument_is_a_new_package_beside_the_lines() {
 fn w34_a_refused_acp_changes_nothing() {
     let original = sample("acps.sacm.xmi");
     let shown = view(&original, "en");
+    for kind in [AcpKind::Description, AcpKind::LocalGoal, AcpKind::Argument] {
+        let mut document = original.clone();
+        match add_acp(&mut document, &shown, line("I1", "S1", "G2"), kind, "x") {
+            Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::NotTheFirstLine),
+            other => panic!("{kind:?}: {other:?}"),
+        }
+        assert_eq!(document, original, "{kind:?}");
+    }
+}
+
+#[test]
+fn w34_a_local_goal_is_a_top_goal_of_the_lines_package() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
     let mut document = original.clone();
-    match add_acp(
+    let added = add_acp(
         &mut document,
         &shown,
-        line("I1", "S1", "G2"),
-        AcpKind::Argument,
-        "x",
-    ) {
-        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::NotTheFirstLine),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(document.elements().count(), original.elements().count());
+        line("E2", "G3", "Sn2"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let read_back = strict(&document);
+    let after = view(&read_back, "en");
+    // Labelled with its identifier alone: it is in the line's package
+    // (GSN v3 §1:5.2.3), and opens nothing else.
+    assert!(
+        after
+            .acps
+            .contains(&acp("E2", &added.element, "ACP5", None))
+    );
+    assert_eq!(
+        argument_package_of(&read_back, &added.element).as_deref(),
+        Some("argpkg_main")
+    );
+    // A Goal the diagram draws, reached by no line: a top goal beside the
+    // argument the line is in. Not a description.
+    let node = after
+        .nodes
+        .iter()
+        .find(|node| node.id == added.element)
+        .unwrap_or_else(|| panic!("the goal is a node"));
+    assert_eq!(node.kind, af_gsn::view::NodeKind::Goal);
+    assert!(!after.edges.iter().any(|edge| edge.to == added.element));
+    assert!(
+        !after
+            .descriptions
+            .iter()
+            .any(|description| description.id == added.element)
+    );
+    // Marked as made for its ACP (A10), which a linked goal is not.
+    let first = |text: Option<&sacm::model::MultiLangString>| {
+        text.and_then(|text| text.values().first())
+            .and_then(|value| value.content())
+            .map(str::to_owned)
+    };
+    let tagged = read_back
+        .get(added.element.as_str())
+        .and_then(|claim| {
+            claim
+                .tagged_values()
+                .find(|tag| first(tag.key()).as_deref() == Some("assuranceForge.gsn.acp"))
+        })
+        .and_then(|tag| first(tag.content()));
+    assert_eq!(tagged.as_deref(), Some("goal"));
+    // No package is made, and nothing else changed but the one node.
+    let packages = |document: &Document| {
+        document
+            .elements()
+            .filter(|element| element.kind() == SacmKind::ArgumentPackage)
+            .count()
+    };
+    assert_eq!(packages(&document), packages(&original));
+    assert_eq!(after.nodes.len(), shown.nodes.len() + 1);
+    assert_eq!(after.edges, shown.edges);
+    assert_eq!(after.acps.len(), shown.acps.len() + 1);
 }
 
 #[test]
@@ -745,7 +824,7 @@ fn w35_a_confidence_argument_is_kept_or_deleted_with_its_acp() {
     let argument = plan
         .argument
         .unwrap_or_else(|| panic!("ACP2 has a confidence argument"));
-    assert_eq!(argument.package, "argpkg_confidence");
+    assert_eq!(argument.package.as_deref(), Some("argpkg_confidence"));
     assert_eq!(argument.nodes, ["ACP2".to_owned(), "Sn3".to_owned()]);
     assert_eq!(argument.refusal, None);
 
@@ -871,42 +950,49 @@ fn goal(claim: &str, label: &str, refusal: Option<Refusal>) -> (String, String, 
 #[test]
 fn w36_a_line_may_name_the_top_goal_of_another_package() {
     let document = sample("acps.sacm.xmi");
-    // The confidence package's top goal, labelled as its ACP would be. G1
-    // and ACP4 are top goals of the line's own package, and not offered.
+    // The top goals of every package, labelled as its ACP would be: those of
+    // the line's own package without a package's name (A9). G1's argument
+    // holds the line.
     assert_eq!(
         goals(&document, line("E2", "G3", "Sn2")),
-        [goal("ACP2", "ACP2[Confidence]", None)]
+        [
+            goal("G1", "G1", Some(Refusal::AcpOfItself)),
+            goal("ACP4", "ACP4", None),
+            goal("ACP2", "ACP2[Confidence]", None)
+        ]
     );
     // Already this line's ACP.
     assert_eq!(
         goals(&document, line("E1", "G2", "Sn1")),
-        [goal(
-            "ACP2",
-            "ACP2[Confidence]",
-            Some(Refusal::AlreadyAnAcp)
-        )]
+        [
+            goal("G1", "G1", Some(Refusal::AcpOfItself)),
+            goal("ACP4", "ACP4", None),
+            goal("ACP2", "ACP2[Confidence]", Some(Refusal::AlreadyAnAcp))
+        ]
     );
     // What refuses the line refuses each goal.
     assert_eq!(
         goals(&document, line("I1", "S1", "G2")),
-        [goal(
-            "ACP2",
-            "ACP2[Confidence]",
-            Some(Refusal::NotTheFirstLine)
-        )]
+        [
+            goal("G1", "G1", Some(Refusal::NotTheFirstLine)),
+            goal("ACP4", "ACP4", Some(Refusal::NotTheFirstLine)),
+            goal("ACP2", "ACP2[Confidence]", Some(Refusal::NotTheFirstLine))
+        ]
     );
     // From the confidence package, the main package's top goals: the
-    // argument's, and the one of the confidence argument it holds itself.
+    // argument's, and the one of the confidence argument it holds itself;
+    // and its own, whose argument holds the line.
     assert_eq!(
         goals(&document, line("E3", "ACP2", "Sn3")),
         [
             goal("G1", "G1[MainArgument]", None),
-            goal("ACP4", "ACP4[MainArgument]", None)
+            goal("ACP4", "ACP4[MainArgument]", None),
+            goal("ACP2", "ACP2", Some(Refusal::AcpOfItself))
         ]
     );
     assert_eq!(Refusal::AlreadyAnAcp.code(), "AF-EDIT-033");
     assert_eq!(Refusal::AcpOfItself.code(), "AF-EDIT-034");
-    assert_eq!(Refusal::NotATopGoalElsewhere.code(), "AF-EDIT-035");
+    assert_eq!(Refusal::NotATopGoal.code(), "AF-EDIT-035");
 }
 
 #[test]
@@ -919,7 +1005,10 @@ fn w36_a_goal_whose_argument_holds_the_line_is_not_its_confidence_argument() {
     )]);
     assert_eq!(
         goals(&document, line("X1", "G1", "C1")),
-        [goal("ACP2", "ACP2[Confidence]", Some(Refusal::AcpOfItself))]
+        [
+            goal("ACP4", "ACP4", Some(Refusal::AlreadyAnAcp)),
+            goal("ACP2", "ACP2[Confidence]", Some(Refusal::AcpOfItself))
+        ]
     );
     let shown = view(&document, "en");
     let mut edited = document.clone();
@@ -958,11 +1047,11 @@ fn w36_linking_a_goal_adds_it_to_the_meta_claim_and_nothing_else() {
     // Now it is this line's: offered again, refused.
     assert_eq!(
         goals(&read_back, line("X1", "G1", "C1")),
-        [goal(
-            "ACP2",
-            "ACP2[Confidence]",
-            Some(Refusal::AlreadyAnAcp)
-        )]
+        [
+            goal("G1", "G1", Some(Refusal::AcpOfItself)),
+            goal("ACP4", "ACP4", Some(Refusal::AlreadyAnAcp)),
+            goal("ACP2", "ACP2[Confidence]", Some(Refusal::AlreadyAnAcp))
+        ]
     );
 }
 
@@ -976,7 +1065,11 @@ fn w36_a_confidence_argument_kept_by_a_removal_is_linked_back() {
     let kept = view(&document, "en");
     assert_eq!(
         goals(&document, line("E1", "G2", "Sn1")),
-        [goal("ACP2", "ACP2[Confidence]", None)]
+        [
+            goal("G1", "G1", Some(Refusal::AcpOfItself)),
+            goal("ACP4", "ACP4", None),
+            goal("ACP2", "ACP2[Confidence]", None)
+        ]
     );
     link_acp(&mut document, &kept, line("E1", "G2", "Sn1"), "ACP2")
         .unwrap_or_else(|error| panic!("{error}"));
@@ -987,14 +1080,18 @@ fn w36_a_confidence_argument_kept_by_a_removal_is_linked_back() {
 fn w36_only_a_goal_offered_is_linked() {
     let original = sample("acps.sacm.xmi");
     let shown = view(&original, "en");
-    // A top goal of the line's own package, a goal below the top, a
-    // Solution, and no element.
-    for claim in ["G1", "G2", "Sn3", "nothing"] {
+    // A goal below the top, a Solution, an ACP's description, and no
+    // element; and the top goal of the line's own argument (AF-EDIT-034).
+    for (claim, refused) in [
+        ("G2", Refusal::NotATopGoal),
+        ("Sn3", Refusal::NotATopGoal),
+        ("ACP1", Refusal::NotATopGoal),
+        ("nothing", Refusal::NotATopGoal),
+        ("G1", Refusal::AcpOfItself),
+    ] {
         let mut document = original.clone();
         match link_acp(&mut document, &shown, line("E2", "G3", "Sn2"), claim) {
-            Err(AddError::Refused(refusal)) => {
-                assert_eq!(refusal, Refusal::NotATopGoalElsewhere, "{claim}");
-            }
+            Err(AddError::Refused(refusal)) => assert_eq!(refusal, refused, "{claim}"),
             other => panic!("{claim}: {other:?}"),
         }
         assert_eq!(document, original);
@@ -1006,4 +1103,391 @@ fn w36_only_a_goal_offered_is_linked() {
         other => panic!("{other:?}"),
     }
     assert_eq!(document, original);
+}
+
+#[test]
+fn w36_a_line_may_name_a_top_goal_of_its_own_package() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    let mut document = original.clone();
+    // ACP4, the confidence goal X1 names, beside the main argument.
+    link_acp(&mut document, &shown, line("E2", "G3", "Sn2"), "ACP4")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let read_back = strict(&document);
+    assert_eq!(meta_claims(&read_back, "E2"), ["ACP4".to_owned()]);
+    let after = view(&read_back, "en");
+    // Labelled without a package's name, and opening nothing else.
+    assert!(after.acps.contains(&acp("E2", "ACP4", "ACP4", None)));
+    assert_eq!(after.nodes, shown.nodes);
+    assert_eq!(after.edges, shown.edges);
+    assert_eq!(read_back.elements().count(), original.elements().count());
+    // A goal A9 made is offered to another line as any top goal.
+    let mut made = original.clone();
+    let added = add_acp(
+        &mut made,
+        &shown,
+        line("E1", "G2", "Sn1"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(goals(&made, line("E2", "G3", "Sn2")).contains(&goal(&added.element, "ACP5", None)));
+    assert!(goals(&made, line("E1", "G2", "Sn1")).contains(&goal(
+        &added.element,
+        "ACP5",
+        Some(Refusal::AlreadyAnAcp)
+    )));
+}
+
+/// The fixture with ACP4, the goal of the main package X1's ACP names, marked
+/// as one the editor made for it (A9).
+fn made_locally(more: &[(&str, &str)]) -> Document {
+    let mut replacements = vec![(
+        r#"<name content="HazardLogTrusted" />"#,
+        r#"<name content="HazardLogTrusted" />
+      <taggedValue xmi:id="tv_ACP4_acp"><key><value content="assuranceForge.gsn.acp" /></key><content><value content="goal" /></content></taggedValue>"#,
+    )];
+    replacements.extend_from_slice(more);
+    changed(&replacements)
+}
+
+#[test]
+fn w35_a_local_goal_made_for_its_acp_is_kept_or_deleted_with_it() {
+    let original = made_locally(&[]);
+    let shown = view(&original, "en");
+    let plan = acp_removal(&original, &shown, "X1", "ACP4").unwrap_or_else(|why| panic!("{why:?}"));
+    assert_eq!(plan.description, None);
+    let argument = plan
+        .argument
+        .unwrap_or_else(|| panic!("ACP4 was made for X1's ACP"));
+    // With what is under it, and in no package of its own.
+    assert_eq!(argument.package, None);
+    assert_eq!(argument.nodes, ["ACP4".to_owned(), "Sn4".to_owned()]);
+    assert_eq!(argument.refusal, None);
+
+    // Kept: the goal stays, a top goal of the argument's package.
+    let mut kept = original.clone();
+    remove_acp(&mut kept, &shown, "X1", "ACP4", false).unwrap_or_else(|error| panic!("{error}"));
+    let after = view(&strict(&kept), "en");
+    assert!(meta_claims(&kept, "X1").is_empty());
+    assert_eq!(after.nodes, shown.nodes);
+    assert_eq!(after.edges, shown.edges);
+    assert!(!after.acps.iter().any(|acp| acp.relationship == "X1"));
+
+    // Deleted: the goal and what is under it, and nothing else.
+    let mut deleted = original.clone();
+    remove_acp(&mut deleted, &shown, "X1", "ACP4", true).unwrap_or_else(|error| panic!("{error}"));
+    let read_back = strict(&deleted);
+    for id in ["ACP4", "Sn4", "E4"] {
+        assert!(read_back.get(id).is_none(), "{id} is deleted");
+    }
+    assert!(meta_claims(&read_back, "X1").is_empty());
+    assert!(read_back.get("X1").is_some());
+    let after = view(&read_back, "en");
+    let left: Vec<&str> = shown
+        .nodes
+        .iter()
+        .map(|node| node.id.as_str())
+        .filter(|id| !["ACP4", "Sn4"].contains(id))
+        .collect();
+    assert_eq!(
+        after
+            .nodes
+            .iter()
+            .map(|node| node.id.as_str())
+            .collect::<Vec<_>>(),
+        left
+    );
+    assert_eq!(after.acps.len(), shown.acps.len() - 1);
+}
+
+#[test]
+fn w35_a_local_goal_another_acp_shows_is_not_deleted() {
+    // E2's ACP names ACP4 too: deleting it would take that ACP unlisted.
+    let original = made_locally(&[(
+        r#"xmi:id="E2" source="Sn2" target="G3""#,
+        r#"xmi:id="E2" source="Sn2" target="G3" metaClaim="ACP4""#,
+    )]);
+    let shown = view(&original, "en");
+    let plan = acp_removal(&original, &shown, "X1", "ACP4").unwrap_or_else(|why| panic!("{why:?}"));
+    let argument = plan.argument.unwrap_or_else(|| panic!("made for an ACP"));
+    assert_eq!(argument.refusal, Some(Refusal::Entangled));
+    let mut document = original.clone();
+    match remove_acp(&mut document, &shown, "X1", "ACP4", true) {
+        Err(AddError::Refused(refusal)) => assert_eq!(refusal, Refusal::Entangled),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(document, original);
+    // The ACP alone still goes, and the goal stays for E2's.
+    remove_acp(&mut document, &shown, "X1", "ACP4", false)
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(meta_claims(&document, "X1").is_empty());
+    assert_eq!(meta_claims(&document, "E2"), ["ACP4".to_owned()]);
+}
+
+#[test]
+fn w35_a_local_goal_added_then_removed_with_its_acp_leaves_the_case_as_it_was() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    let mut document = original.clone();
+    let added = add_acp(
+        &mut document,
+        &shown,
+        line("E2", "G3", "Sn2"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let with = view(&document, "en");
+    let plan =
+        acp_removal(&document, &with, "E2", &added.element).unwrap_or_else(|why| panic!("{why:?}"));
+    assert_eq!(
+        plan.argument
+            .map(|argument| (argument.package, argument.nodes, argument.refusal)),
+        Some((None, vec![added.element.clone()], None))
+    );
+    remove_acp(&mut document, &with, "E2", &added.element, true)
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(document.get(added.element.as_str()).is_none());
+    assert_eq!(view(&strict(&document), "en"), shown);
+}
+
+#[test]
+fn w36_linking_a_goal_made_for_an_acp_makes_it_one_linked() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    let mut document = original.clone();
+    let made = add_acp(
+        &mut document,
+        &shown,
+        line("E1", "G2", "Sn1"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .element;
+    // Kept when its ACP is removed, then linked from another line: it was
+    // not made for that one, so it stays when that ACP is removed (A10).
+    let at = view(&document, "en");
+    remove_acp(&mut document, &at, "E1", &made, false).unwrap_or_else(|error| panic!("{error}"));
+    let kept = view(&document, "en");
+    link_acp(&mut document, &kept, line("E2", "G3", "Sn2"), &made)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let linked = view(&strict(&document), "en");
+    let plan = acp_removal(&document, &linked, "E2", &made).unwrap_or_else(|why| panic!("{why:?}"));
+    assert_eq!(plan.argument, None);
+    // Linked while its own ACP is still on it: that one no longer deletes it
+    // either, since another line names it.
+    let mut twice = original.clone();
+    let again = add_acp(
+        &mut twice,
+        &shown,
+        line("E1", "G2", "Sn1"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"))
+    .element;
+    let at = view(&twice, "en");
+    link_acp(&mut twice, &at, line("E2", "G3", "Sn2"), &again)
+        .unwrap_or_else(|error| panic!("{error}"));
+    let both = view(&twice, "en");
+    for relationship in ["E1", "E2"] {
+        let plan = acp_removal(&twice, &both, relationship, &again)
+            .unwrap_or_else(|why| panic!("{why:?}"));
+        assert_eq!(plan.argument, None, "{relationship}");
+    }
+}
+
+#[test]
+fn w35_a_local_goal_the_argument_took_in_stays() {
+    // ACP4, made for X1's ACP, now supports G3 too: part of the argument.
+    let original = made_locally(&[(
+        r#"    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4""#,
+        r#"    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I9" source="ACP4" target="G3" />
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E4""#,
+    )]);
+    let shown = view(&original, "en");
+    assert!(
+        shown.edges.iter().any(|edge| edge.to == "ACP4"),
+        "setup: a line reaches ACP4"
+    );
+    let plan = acp_removal(&original, &shown, "X1", "ACP4").unwrap_or_else(|why| panic!("{why:?}"));
+    assert_eq!(plan.argument, None);
+    let mut document = original.clone();
+    remove_acp(&mut document, &shown, "X1", "ACP4", true).unwrap_or_else(|error| panic!("{error}"));
+    assert!(document.get("ACP4").is_some());
+    assert!(document.get("Sn4").is_some());
+    assert!(meta_claims(&document, "X1").is_empty());
+}
+
+// ===== Risk and confidence told apart (A11, G8) =====
+
+fn confidence(id: &str, acps: &[(&str, &str)]) -> Confidence {
+    Confidence {
+        id: id.to_owned(),
+        acps: acps
+            .iter()
+            .map(|(relationship, claim)| ((*relationship).to_owned(), (*claim).to_owned()))
+            .collect(),
+    }
+}
+
+#[test]
+fn a11_a_confidence_argument_is_the_claim_an_acp_names_and_what_is_under_it() {
+    let document = sample("acps.sacm.xmi");
+    let shown = view(&document, "en");
+    // ACP4, a goal of the main package X1's ACP names, and Sn4 under it;
+    // ACP2, the confidence package's, and Sn3. ACP1 is a description, text
+    // and not a node; G1's argument is the risk argument.
+    assert_eq!(
+        shown.confidence,
+        [
+            confidence("ACP4", &[("X1", "ACP4")]),
+            confidence("Sn4", &[("X1", "ACP4")]),
+            confidence("ACP2", &[("E1", "ACP2")]),
+            confidence("Sn3", &[("E1", "ACP2")]),
+        ]
+    );
+    // The confidence package's only top goal is ACP2: a confidence module.
+    // The main package's top goals are G1 and ACP4: not one.
+    assert_eq!(confidence_modules(&document, &shown), ["argpkg_confidence"]);
+    // A package's diagram keeps what it draws.
+    let package =
+        of_package(&document, &shown, "argpkg_confidence").unwrap_or_else(|| panic!("a package"));
+    assert_eq!(
+        package.confidence,
+        [
+            confidence("ACP2", &[("E1", "ACP2")]),
+            confidence("Sn3", &[("E1", "ACP2")]),
+        ]
+    );
+}
+
+#[test]
+fn a11_nothing_is_stored_a_removal_or_a_link_changes_what_is_confidence() {
+    let original = sample("acps.sacm.xmi");
+    let shown = view(&original, "en");
+    // Its ACP removed and the package kept: ACP2 is a top goal of its own,
+    // no longer a confidence argument, and its package no confidence module.
+    let mut kept = original.clone();
+    remove_acp(&mut kept, &shown, "E1", "ACP2", false).unwrap_or_else(|error| panic!("{error}"));
+    let after = view(&kept, "en");
+    assert!(
+        !after
+            .confidence
+            .iter()
+            .any(|entry| entry.id == "ACP2" || entry.id == "Sn3")
+    );
+    assert!(confidence_modules(&kept, &after).is_empty());
+    // Linked from two lines: the confidence argument of both, in the order
+    // of the ACPs.
+    let mut linked = original.clone();
+    link_acp(&mut linked, &shown, line("X1", "G1", "C1"), "ACP2")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let after = view(&linked, "en");
+    let of_acp2 = after
+        .confidence
+        .iter()
+        .find(|entry| entry.id == "Sn3")
+        .unwrap_or_else(|| panic!("Sn3 is under ACP2"));
+    assert_eq!(
+        of_acp2.acps,
+        [
+            ("E1".to_owned(), "ACP2".to_owned()),
+            ("X1".to_owned(), "ACP2".to_owned())
+        ]
+    );
+    // A goal made in this module (A9) is one, and leaves the main package
+    // none: G1 is still its top goal.
+    let mut local = original.clone();
+    let added = add_acp(
+        &mut local,
+        &shown,
+        line("E2", "G3", "Sn2"),
+        AcpKind::LocalGoal,
+        "unused",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let after = view(&local, "en");
+    assert!(
+        after
+            .confidence
+            .iter()
+            .any(|entry| entry.id == added.element)
+    );
+    assert_eq!(confidence_modules(&local, &after), ["argpkg_confidence"]);
+}
+
+#[test]
+fn a11_the_cpp_applications_purpose_tag_is_kept_and_not_read() {
+    // The C++ application tagged a confidence package so. Here the main
+    // package carries it too, and a third package, whose goal no ACP names.
+    let tag = |id: &str| {
+        format!(
+            r#"<taggedValue xmi:id="{id}"><key><value content="assuranceForge.argumentPackage.purpose" /></key><content><value content="confidence" /></content></taggedValue>"#
+        )
+    };
+    let main_tag = tag("tv_main_purpose");
+    let other_tag = tag("tv_other_purpose");
+    let main = format!(
+        "<name content=\"MainArgument\" />
+    {main_tag}"
+    );
+    let other = format!(
+        r#"</argumentPackage>
+  <argumentPackage xmi:id="argpkg_other">
+    <name content="Other" />
+    {other_tag}
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G9"><name content="Unnamed" /></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    let document = changed(&[
+        (r#"<name content="MainArgument" />"#, main.as_str()),
+        (
+            "</argumentPackage>
+</sacm:AssuranceCasePackage>",
+            other.as_str(),
+        ),
+    ]);
+    let shown = view(&document, "en");
+    // Read as the ACPs say: the tag makes nothing a confidence argument.
+    assert_eq!(confidence_modules(&document, &shown), ["argpkg_confidence"]);
+    assert!(
+        !shown
+            .confidence
+            .iter()
+            .any(|entry| entry.id == "G9" || entry.id == "G1")
+    );
+    // Kept: written back with the file.
+    let written = xmi::write(&document, &WriteOptions::default().with_mode(Mode::Strict))
+        .unwrap_or_else(|error| panic!("a strict write refused it: {error:?}"));
+    assert_eq!(
+        written
+            .matches("assuranceForge.argumentPackage.purpose")
+            .count(),
+        2
+    );
+    assert_eq!(view(&read(written.as_bytes()), "en"), shown);
+}
+
+#[test]
+fn a11_an_away_goal_in_a_confidence_module_is_not_one_of_its_top_goals() {
+    // An away goal citing G1, unconnected, in the confidence package: W36
+    // offers no citation as a top goal, and the package stays a confidence
+    // module.
+    let document = changed(&[(
+        r#"<name content="Confidence" />"#,
+        r#"<name content="Confidence" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AG1" isCitation="true" citedElement="G1" assertionDeclaration="asCited"><name content="AG1" /></argumentElement>"#,
+    )]);
+    let shown = view(&document, "en");
+    assert!(
+        shown
+            .nodes
+            .iter()
+            .any(|node| node.id == "AG1" && node.kind == af_gsn::view::NodeKind::Goal)
+    );
+    assert_eq!(confidence_modules(&document, &shown), ["argpkg_confidence"]);
 }
