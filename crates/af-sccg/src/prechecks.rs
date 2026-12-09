@@ -342,12 +342,13 @@ impl EvidenceItem {
                 .all(|values| values.iter().any(|value| points_within(value)))
     }
 
-    /// Its first location on a branch of a hosted repository (V19).
+    /// Its first location on a branch of a hosted repository, as the URL
+    /// that names the branch (V19).
     fn moving(&self) -> Option<Moving> {
         self.locations.iter().find_map(|location| {
-            references(location).find_map(|reference| match reference {
+            references(location).find_map(|(address, reference)| match reference {
                 Reference::Branch(branch) => Some(Moving {
-                    location: location.trim().to_owned(),
+                    location: address.to_owned(),
                     branch: branch.to_owned(),
                 }),
                 Reference::Tag(_) | Reference::Commit(_) => None,
@@ -355,14 +356,19 @@ impl EvidenceItem {
         })
     }
 
-    /// Whether a location of it is on a tag or a commit of a hosted
+    /// Whether every location of it is on a tag or a commit of a hosted
     /// repository: EV.8's fixing markers `tag` and `commit`, said by the
-    /// URL (V19).
+    /// URL (V19). One that is not, a wiki page or a file's path, is not
+    /// fixed by another's tag.
     fn pinned(&self) -> bool {
-        self.locations.iter().any(|location| {
-            references(location)
-                .any(|reference| matches!(reference, Reference::Tag(_) | Reference::Commit(_)))
-        })
+        !self.locations.is_empty()
+            && self.locations.iter().all(|location| {
+                let mut found = references(location).peekable();
+                found.peek().is_some()
+                    && found.all(|(_, reference)| {
+                        matches!(reference, Reference::Tag(_) | Reference::Commit(_))
+                    })
+            })
     }
 
     /// Whether any of its texts holds one of `terms` (lower case): its name
@@ -530,10 +536,10 @@ enum Reference<'a> {
     Commit(&'a str),
 }
 
-/// The references the URLs of a location name, read as `location_says`
-/// finds its addresses: the whole location when it starts as one, else each
-/// part between spaces that starts with a scheme.
-fn references(location: &str) -> impl Iterator<Item = Reference<'_>> {
+/// The references the URLs of a location name, each with its URL, read as
+/// `location_says` finds its addresses: the whole location when it starts
+/// as one, else each part between spaces that starts with a scheme.
+fn references(location: &str) -> impl Iterator<Item = (&str, Reference<'_>)> {
     let location = location.trim();
     let addresses: Vec<&str> = if starts_as_address(location) {
         vec![location]
@@ -544,7 +550,9 @@ fn references(location: &str) -> impl Iterator<Item = Reference<'_>> {
             .filter(|part| starts_as_address(part))
             .collect()
     };
-    addresses.into_iter().filter_map(reference)
+    addresses
+        .into_iter()
+        .filter_map(|address| reference(address).map(|found| (address, found)))
 }
 
 /// The reference an `http` or `https` URL names, where it has a hosted
@@ -579,14 +587,12 @@ fn reference(address: &str) -> Option<Reference<'_>> {
             "tag" => Reference::Tag(name),
             _ => Reference::Commit(name),
         });
-    } else if let Some(dash) = segments.iter().skip(2).position(|part| *part == "-") {
-        let dash = dash + 2;
-        if !is(dash + 1, &VIEWS) {
-            return None;
-        }
-        dash + 2
     } else if is(2, &VIEWS) {
         3
+    } else if let Some(dash) =
+        (2..segments.len()).find(|&index| segments[index] == "-" && is(index + 1, &VIEWS))
+    {
+        dash + 2
     } else {
         return None;
     };
@@ -751,7 +757,7 @@ mod tests {
     fn a_repository_url_names_a_branch_a_tag_or_a_commit() {
         use Reference::{Branch, Commit, Tag};
         fn first(location: &str) -> Option<Reference<'_>> {
-            references(location).next()
+            references(location).next().map(|(_, reference)| reference)
         }
         // Issue #998: a branch, which moves.
         assert_eq!(
@@ -787,6 +793,18 @@ mod tests {
             Some(Branch("HEAD"))
         );
         assert_eq!(first("https://github.com/o/r/tree/v1"), Some(Branch("v1")));
+        // A `-` in a GitHub path is no GitLab form.
+        assert_eq!(
+            first("https://github.com/o/r/blob/main/docs/-/notes.md"),
+            Some(Branch("main"))
+        );
+        // In prose, the URL is what names it.
+        assert_eq!(
+            references("Tests: https://github.com/o/r/blob/main/x.rs, and the plan.")
+                .map(|(address, _)| address)
+                .collect::<Vec<_>>(),
+            ["https://github.com/o/r/blob/main/x.rs"]
+        );
         // A commit or a tag, which does not.
         assert_eq!(
             first("https://github.com/o/r/blob/0123abc/x.rs"),

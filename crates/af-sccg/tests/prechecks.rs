@@ -656,6 +656,8 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
     // fix what it claims, not where it points. Sn3 to Sn5 are on a commit or
     // a tag; Sn6 is no repository's URL, Sn7 a file's path. Sn9 says
     // "latest", EV.8's marker, but its location is on a tag, which fixes it.
+    // Sn10 says it too, and cites the tag and a wiki page, which the tag
+    // does not fix.
     let solution = |id: &str, statement: &str, cites: &str| {
         format!(
             r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{cites}"><name content="{id}"/><description xmi:id="d{id}"><content><value lang="en" content="{statement}"/></content></description></argumentElement>"#
@@ -676,6 +678,7 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
         solution("Sn7", "The braking tests.", "R7"),
         solution("Sn8", "The braking tests of version 0.7.0.", "R1 A1"),
         solution("Sn9", "The latest braking tests.", "R4"),
+        solution("Sn10", "The latest braking plan.", "R4 R8"),
     ]
     .join("\n    ");
     let resources = [
@@ -689,6 +692,7 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
         resource("R5", "https://github.com/o/r/blob/0.7.0/tests/braking.rs#L12"),
         resource("R6", "https://example.org/reports/braking.pdf#sec-3"),
         resource("R7", "crates/af-api/tests/braking.rs#L12"),
+        resource("R8", "https://wiki.example.org/braking#sec-2"),
     ]
     .join("\n    ");
     let document = parse(&format!(
@@ -698,7 +702,7 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
   <argumentPackage xmi:id="p"><name content="P"/>
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
     {solutions}
-    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4 Sn5 Sn6 Sn7 Sn8 Sn9" target="G1"><name content="AE1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4 Sn5 Sn6 Sn7 Sn8 Sn9 Sn10" target="G1"><name content="AE1"/></argumentElement>
   </argumentPackage>
   <artifactPackage xmi:id="ap"><name content="Artifacts"/>
     <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version="0.7.0"><name content="Braking tests"/></artifactElement>
@@ -744,6 +748,7 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
                 "main",
                 "https://github.com/o/r/blob/main/tests/braking.rs#L12"
             ),
+            ("Sn10".to_owned(), None),
         ]
     );
 }

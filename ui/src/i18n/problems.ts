@@ -249,7 +249,7 @@ const enTips: Words = {
   'AF-VIEW-023': 'The tag is kept as the file has it.',
   'AF-VIEW-024': 'The tag is kept as the file has it.',
   'AF-VIEW-025': 'A label "m of n" is an upper bound of m. The tags are kept as the file has them.',
-  'check-evidence-state-fixed-branch': 'A URL cannot tell a branch from a tag: a reference with a version number, such as v0.7.0, is read as a tag, and 7 to 40 hexadecimal digits as a commit.',
+  'check-evidence-state-fixed-branch': 'A URL cannot tell a branch from a tag: a version number (v0.7.0) reads as a tag, 7 to 40 hex digits as a commit.',
 };
 
 const jaTips: Words = {
@@ -275,7 +275,7 @@ const jaTips: Words = {
   'AF-VIEW-023': 'タグはファイルのとおりに残しています。',
   'AF-VIEW-024': 'タグはファイルのとおりに残しています。',
   'AF-VIEW-025': 'ラベル「m of n」は上限 m です。タグはファイルのとおりに残しています。',
-  'check-evidence-state-fixed-branch': 'URL からはブランチとタグを区別できません。v0.7.0 のように版番号を含む参照はタグ、7〜40 桁の 16 進数はコミットとみなします。',
+  'check-evidence-state-fixed-branch': 'URL ではブランチとタグを区別できません。版番号（v0.7.0）を含む参照はタグ、7〜40 桁の 16 進数はコミットとみなします。',
 };
 
 /** Every problem's words and every row's toggletip, by language: for the test of their length (UT11). */
