@@ -327,6 +327,7 @@ fn a_pattern_package_is_checked_on_its_own() {
             package: None,
             values: &values,
             balls: &balls,
+            choices: &[],
             take_statement: true,
             language: "en",
         },
@@ -424,6 +425,7 @@ fn the_terms_of_two_pattern_packages_are_each_their_own() {
                 package: None,
                 values: &values,
                 balls: &balls,
+                choices: &[],
                 take_statement: false,
                 language: "en",
             },
@@ -474,6 +476,7 @@ fn a_pattern_packages_own_defect_is_found_in_it() {
             package: None,
             values: &values,
             balls: &balls,
+            choices: &[],
             take_statement: false,
             language: "en",
         },
@@ -510,5 +513,62 @@ fn a_pattern_packages_own_defect_is_found_in_it() {
                     == Some(used.copy.as_str())
             ),
         "{clash:?}"
+    );
+}
+
+/// An AF-GSN-034 problem: its elements, its relationship, its arguments.
+type Defeat = (
+    Vec<String>,
+    Option<String>,
+    Vec<(String, af_problems::Value)>,
+);
+
+#[test]
+fn a_defeat_no_challenge_targets_is_a_gsn_warning_with_its_requirement() {
+    // G7 of the challenges plan (DF6): AF-GSN-034, a warning under the
+    // defeated decorator's requirement; a line says it is one.
+    let found: Vec<Problem> = list("defeat.sacm.xmi")
+        .into_iter()
+        .filter(|problem| problem.code == "AF-GSN-034")
+        .collect();
+    let line = || {
+        vec![(
+            "line".to_owned(),
+            af_problems::Value::Text("true".to_owned()),
+        )]
+    };
+    let said: Vec<Defeat> = found
+        .iter()
+        .map(|problem| {
+            assert_eq!(problem.source, Source::Gsn);
+            assert_eq!(problem.severity, Severity::Warning);
+            assert_eq!(problem.requirement.as_deref(), Some("GSN3-DIA-007"));
+            (
+                problem.elements.clone(),
+                problem.relationship.clone(),
+                problem.arguments.clone(),
+            )
+        })
+        .collect();
+    let node = |id: &str| (vec![id.to_owned()], None, Vec::new());
+    assert_eq!(
+        said,
+        vec![
+            node("A1"),
+            node("J1"),
+            node("G3"),
+            node("G4"),
+            node("G5"),
+            (
+                vec!["G1".to_owned(), "C1".to_owned()],
+                Some("X1".to_owned()),
+                line()
+            ),
+            (
+                vec!["CG3".to_owned(), "G6".to_owned()],
+                Some("CH4".to_owned()),
+                line()
+            ),
+        ]
     );
 }

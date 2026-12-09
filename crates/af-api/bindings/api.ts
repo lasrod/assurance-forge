@@ -71,7 +71,11 @@ parameters: Array<FormParameter>,
 /**
  * The balls, in the pattern's order from its top.
  */
-balls: Array<FormBall>, };
+balls: Array<FormBall>, 
+/**
+ * The choices, in the pattern's order from its top (T9).
+ */
+choices: Array<FormChoice>, };
 
 export type FormParameter = { token: string, definition: string | null, };
 
@@ -100,11 +104,59 @@ label: string | null,
 parameters: Array<FormParameter>, 
 /**
  * The element of the innermost other ball whose branch holds this one
- * (T7): it is asked once per instance of each solid ball around it,
- * and only where each hollow ball around it is included. Null for a
- * ball no other ball holds.
+ * (T7), or of the choice one of whose alternatives' branches holds it,
+ * `alternative` naming that alternative (T9): it is asked once per
+ * instance of each solid ball around it, and only where each hollow
+ * ball around it is included and each alternative around it chosen.
+ * Null for a ball nothing holds.
  */
-within: string | null, };
+within: string | null, 
+/**
+ * When `within` is a choice: the SACM id of the alternative whose
+ * branch holds it.
+ */
+alternative: string | null, };
+
+export type FormChoice = { 
+/**
+ * The SACM id, in the pattern, of the choice.
+ */
+element: string, 
+/**
+ * The GSN identifier of the Goal above it, which names it.
+ */
+goal: string, 
+/**
+ * Its label, as written.
+ */
+label: string | null, 
+/**
+ * How many alternatives to choose: `m` of a label "m of n"; null for
+ * any other label or none, one at least.
+ */
+bound: number | null, 
+/**
+ * Its alternatives, in the pattern's order.
+ */
+alternatives: Array<FormAlternative>, 
+/**
+ * As a ball's `within` and `alternative`.
+ */
+within: string | null, alternative: string | null, };
+
+export type FormAlternative = { 
+/**
+ * The SACM id, in the pattern, of the Goal.
+ */
+element: string, 
+/**
+ * Its GSN identifier in the pattern.
+ */
+identifier: string, 
+/**
+ * Its statement, its tokens as written.
+ */
+statement: string | null, };
 
 export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
 
@@ -161,6 +213,10 @@ values: Array<PatternValue>,
  */
 balls: Array<PatternBall>, 
 /**
+ * The answer for each choice (T9); empty for a pattern with none.
+ */
+choices: Array<PatternChoice>, 
+/**
  * Whether the Goal takes the pattern's top statement, its tokens
  * replaced; it keeps its own otherwise.
  */
@@ -169,6 +225,8 @@ takeStatement: boolean, };
 export type PatternValue = { token: string, value: string, };
 
 export type PatternBall = { "ball": "many", element: string, within: Array<number>, instances: Array<Array<PatternValue>>, } | { "ball": "optional", element: string, within: Array<number>, included: boolean, };
+
+export type PatternChoice = { element: string, within: Array<number>, chosen: Array<string>, };
 
 export type OpenedFile = { name: string, result: OpenResult, };
 
@@ -624,7 +682,13 @@ module: string | null, name: string | null, statement: string | null,
  * diagram places it by (SP8): a leaf, whose children are under the
  * node's own row. Every node has one row that is not a reference.
  */
-reference: boolean, };
+reference: boolean, 
+/**
+ * GSN's defeated decorator is on the node (GSN v3 §1:6.2.4; challenges
+ * plan DF3, DF7): its own defeat, or, for an away element, the cited
+ * element's. The Navigator marks it (DF10).
+ */
+defeated: boolean, };
 
 export type Package = { 
 /**
@@ -1347,6 +1411,8 @@ nodes: Array<RemovalNode>,
 acps: Array<string>, 
 /**
  * Why it cannot be removed (`AF-EDIT-011`, `AF-EDIT-015`,
+ * `AF-EDIT-120` when a line that would lose it as a premise is
+ * challenged, `AF-EDIT-116` when that line is defeated,
  * `AF-EDIT-068` when away elements cite what it would delete, or
  * `AF-EDIT-005` when a Strategy kept has no package to hold the place
  * of its next Goal), or null when it can. The frontend words it.
@@ -1367,7 +1433,14 @@ publications: Array<RemovalPublication>,
  * nothing by those citations, goes too, so they share everything
  * again (MX16), by their module identifiers.
  */
-sharedAgain: Array<string>, };
+sharedAgain: Array<string>, 
+/**
+ * The relationships that stay, losing a premise, and keep their
+ * description, which may still speak of what went (W18, #929): by the
+ * identifier of what each is to (its target, or for a challenge of a
+ * line the node that line leaves), each once.
+ */
+described: Array<string>, };
 
 export type RemovalPublication = { 
 /**
@@ -1707,7 +1780,18 @@ package: string | null,
  * line is the one above, in the module that cites the evidence. Null
  * for the evidence's own lines.
  */
-away: CseAway | null, };
+away: CseAway | null, 
+/**
+ * Its relationship is defeated (GSN v3 Table 1:6-2; challenges plan
+ * DF4, DF10): the diagram crosses its first line, and the evidence no
+ * longer supports, or challenges, its claim while the defeat stands.
+ */
+defeated: boolean, 
+/**
+ * Its claim is defeated (DF3, DF7, DF10): a node drawn with the cross,
+ * or a defeated line.
+ */
+claimDefeated: boolean, };
 
 export type CseLine = { relationship: string, from: string, to: string, };
 

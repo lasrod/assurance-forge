@@ -860,6 +860,12 @@ pub struct NodeRef {
     /// for a node.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub description: bool,
+    /// GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4;
+    /// challenges plan DF3, DF7, DF10): a challenge of it succeeded and it
+    /// no longer holds; for an away element, the element it repeats is
+    /// defeated. It is still reviewed. Absent when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defeated: bool,
 }
 
 /// A line to or from a node.
@@ -874,6 +880,12 @@ pub struct Line {
     /// multiplicity or optionality (R18, E13). Absent on most lines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiplicity: Option<Multiplicity>,
+    /// The relationship that draws it is defeated (GSN v3 Table 1:6-2;
+    /// challenges plan DF4, DF10): a challenge of it succeeded, and the
+    /// diagram crosses its first line. It supports, or gives context to,
+    /// nothing while the defeat stands. Absent when it is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defeated: bool,
 }
 
 /// GSN's multiplicity or optionality on a line (Pattern Extension, Table
@@ -1001,6 +1013,15 @@ pub struct Element {
     pub name: Option<String>,
     pub statement: Option<String>,
     pub undeveloped: bool,
+    /// GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4;
+    /// challenges plan DF3, DF7, DF10): a challenge of the goal, assumption
+    /// or justification succeeded, and it no longer holds. For an away
+    /// element, the defeat of the element it repeats. Its kind and its
+    /// undeveloped mark above are those the defeat replaced. It is still
+    /// reviewed. `propose` marks and clears it with `setDefeated`, on a node
+    /// a challenge targets.
+    #[serde(default)]
+    pub defeated: bool,
     /// The to-be-supported-by-contract mark (GSN v3 Table 1:4-1; modular
     /// plan MX18): the goal's support is to come from another module by a
     /// contract not yet named, so nothing supports it here (1:4.3.2).
@@ -1163,6 +1184,12 @@ pub struct TreeRow {
     pub statement: Option<String>,
     /// The node again under another parent (SP8).
     pub reference: bool,
+    /// The line that puts this row under the row above it is defeated: the
+    /// support or context line the outline places it by, or its own
+    /// challenge of that node or of a line from it (DF4, DF10). Never on the
+    /// first row of a tree from a node, which has no row above it here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub line_defeated: bool,
     /// The uninstantiated mark: the node is part of a pattern (R13).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub uninstantiated: bool,
@@ -1365,14 +1392,54 @@ pub struct FormBall {
     /// values give these tokens.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub columns: Vec<FormParameter>,
-    /// The element of the innermost ball whose branch holds this one (T7):
-    /// it is answered once per instance of each solid ball around it, each
-    /// answer naming the instance by `within`, the index of its row in each
-    /// solid ball's answer around it, outermost first; and only where each
-    /// hollow ball around it is included. Absent for a ball no ball holds,
+    /// The element of the innermost ball whose branch holds this one (T7),
+    /// or of the choice one of whose alternatives' branches holds it, with
+    /// `alternative` (T9): it is answered once per instance of each solid
+    /// ball around it, each answer naming the instance by `within`, the
+    /// index of its row in each solid ball's answer around it, outermost
+    /// first; and only where each hollow ball around it is included and
+    /// each alternative around it chosen. Absent for a ball nothing holds,
     /// answered once with no `within`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<String>,
+    /// When `within` is a choice: the alternative whose branch holds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternative: Option<String>,
+}
+
+/// A choice a use answers (T9): by `element`, a choice's answer in
+/// `usePattern`'s `choices`, `{"element": ..., "chosen": [...]}`, `chosen`
+/// the `element`s of the alternatives the instance keeps, and `within` as a
+/// ball's answer has it. The use builds the alternatives chosen and no
+/// choice.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FormChoice {
+    /// The SACM id of the pattern's choice: the answer's `element`.
+    pub element: String,
+    /// The GSN identifier of the Goal above the choice.
+    pub goal: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// How many to choose, exactly: `m` of a label "m of n". Absent for any
+    /// other label or none: one at least, up to all (AF-EDIT-115 otherwise).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound: Option<u32>,
+    pub alternatives: Vec<FormAlternative>,
+    /// As a ball's `within` and `alternative`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternative: Option<String>,
+}
+
+/// An alternative of a choice (T9): a Goal of the pattern.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FormAlternative {
+    /// Its SACM id: what a choice's answer gives in `chosen`.
+    pub element: String,
+    pub identifier: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statement: Option<String>,
 }
 
 /// `pattern`: what a use of one pattern asks (TP11), in the pattern's
@@ -1398,6 +1465,10 @@ pub struct PatternRead {
     pub values: Vec<FormParameter>,
     /// The balls: `usePattern`'s `balls`.
     pub balls: Vec<FormBall>,
+    /// The choices: `usePattern`'s `choices` (T9). Absent for a pattern
+    /// with none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<FormChoice>,
     /// For a file: its whole text, `usePattern`'s `pattern`. A copy is
     /// named by `copy` instead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1425,6 +1496,10 @@ pub struct RequestedNode {
     /// it has no profile.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub description: bool,
+    /// The node is defeated, or repeats one that is (DF3, DF7): it is still
+    /// reviewed, as what the argument says of it now (DF10).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub defeated: bool,
 }
 
 /// The user's active review request (DL16).
@@ -1554,14 +1629,14 @@ pub const TOOLS: &[Tool] = &[
         true,
         ElementRequest,
         Element,
-        "A node of the case: its texts, the lines to and from it, its problems, findings and marks (but for what this session filed in the review under way, which review lists), and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others. An ACP's description (node.description, and description in an acps entry) is read here too: the text an assurance claim point shows, with acp_of naming the lines it is about; it has no lines and no review packet. It argues confidence in a relationship (GSN v3 1:5.3.1) and is not a premise of the nodes at its line's ends: judge those nodes without it."
+        "A node of the case: its texts, the lines to and from it, its problems, findings and marks (but for what this session filed in the review under way, which review lists), and for a Solution the ids of the resources and artifacts it cites. For an away element, away gives the element it repeats (its texts are that element's) and the module it names; it is developed and reviewed there. For a module or contract reference, names gives the module (whose whole argument it stands for) or the contract module it names. For a node of a contract module, contract_module names it: a contract module relates the interfaces of modules, its away elements cite what those publish, and an away goal there may be supported by others. defeated says GSN's cross is on it: a challenge of it succeeded and it no longer holds (for an away element, the element it repeats is defeated); a line's defeated says the same of its relationship, which supports, or gives context to, nothing while the defeat stands. A defeated node is still reviewed. An ACP's description (node.description, and description in an acps entry) is read here too: the text an assurance claim point shows, with acp_of naming the lines it is about; it has no lines and no review packet. It argues confidence in a relationship (GSN v3 1:5.3.1) and is not a premise of the nodes at its line's ends: judge those nodes without it."
     ),
     tool!(
         "argument_tree",
         true,
         TreeRequest,
         Tree,
-        "The argument as a tree, from a node or the top, to a depth of at most 6, paged. A module or contract reference's row says, in names, what it names; a row of a contract module's node says which, in contract_module."
+        "The argument as a tree, from a node or the top, to a depth of at most 6, paged. A row's node says defeated when GSN's cross is on it; its line_defeated, when the cross is on the line that puts it under the row above it (the support or context line it is placed by, or its own challenge, a challenge of a line too); a tree from a node says none on its first row. A module or contract reference's row says, in names, what it names; a row of a contract module's node says which, in contract_module."
     ),
     tool!(
         "problems",
@@ -1582,7 +1657,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PatternRequest,
         PatternRead,
-        "One pattern, by copy or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within). For a file, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
+        "One pattern, by copy or path as patterns lists it: what its file says of itself, and what a use asks, in the pattern's order from its top: the parameters asked once (values), and each ball (balls), a solid ball's instances with the parameters each gives (columns), a hollow ball included or not, and a ball inside another's branch once per instance of the solid balls around it (within), and each choice (choices), the alternatives to keep, how many (bound) and where it is asked (within, alternative). For a file, its whole text, which usePattern carries as pattern; a copy is named by usePattern's copy instead."
     ),
     tool!(
         "review",
@@ -1596,7 +1671,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         WhichRequest,
         ReviewRequested,
-        "What the user asked to be reviewed in Assurance Forge (their active review request: the nodes, in the argument's order, and its scope), and the node selected there now (an ACP's description is marked description, and has no profile: read it with element). Call it without request when the user asks you to review their request, or what they asked for, in Assurance Forge. Give request (R1, R2, ...) only when the user names one: a request that is not the active one is refused. Needs the application open: refused on a file."
+        "What the user asked to be reviewed in Assurance Forge (their active review request: the nodes, in the argument's order, each marked defeated when GSN's cross is on it, and still reviewed, and its scope), and the node selected there now (an ACP's description is marked description, and has no profile: read it with element). Call it without request when the user asks you to review their request, or what they asked for, in Assurance Forge. Give request (R1, R2, ...) only when the user names one: a request that is not the active one is refused. Needs the application open: refused on a file."
     ),
     tool!(
         "guidelines",
@@ -1610,7 +1685,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         PacketRequest,
         Packet,
-        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp_of). Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats. An ACP's description has none either (AF-REVIEW-040): read it with element."
+        "A node's review packet: its profile, passes, guidelines (each by its rule and review prompts; guidelines gives one whole), data packages and pre-checks, and the reference to file findings from it. With pass, only that pass and its guidelines, with the same reference; with passes_only, only the node, its profile, its passes and the merge rule. A confidence claim's element names each assurance claim point that shows it (acp_of). A defeated node is reviewed too: its element says defeated, and line_defeated when every line under its one parent is; in a package's lists an element says defeated when its node is, and line_defeated when the line that puts it in that list is. Its prior findings are earlier reviews': not what this session filed in the review under way, which review lists. That review ends when save_review saves it or a new review request starts; a finding a person resolved or edited is a prior finding at once. An away element has none: it is reviewed where it belongs, and the refusal names the element it repeats. An ACP's description has none either (AF-REVIEW-040): read it with element."
     ),
     tool!(
         "file_finding",

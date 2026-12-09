@@ -1340,3 +1340,78 @@ fn mx18_a_goal_to_be_supported_by_contract_is_deliberately_undeveloped_in_its_pa
         false
     );
 }
+
+const DEFEAT: &str = include_str!("../../../testdata/sacm/defeat.sacm.xmi");
+
+/// The entry of `id` in a list field.
+fn entry<'a>(value: &'a Value, id: &str) -> &'a Value {
+    value
+        .as_array()
+        .and_then(|items| items.iter().find(|item| item["element_id"] == id))
+        .unwrap_or_else(|| panic!("no {id} in {value}"))
+}
+
+#[test]
+fn df10_a_defeated_node_is_reviewed_and_its_packet_says_what_is_defeated() {
+    let held = Held::new(parse(DEFEAT), "en");
+    // A defeated goal has its profile, as the goal it was (DF3), and its
+    // packet says it is defeated, beside the node as acp_of is.
+    let g2 = held.built("G2");
+    assert_eq!(g2.profile.id, "claim_review");
+    assert!(g2.element.defeated);
+    let element = serde_json::to_value(&g2.element).unwrap_or_default();
+    assert_eq!(element["defeated"], true);
+    // Its challenge CH1 stands: the counter goal is listed as it was.
+    let challengers = field(&g2, "CHILDREN", "child_elements");
+    assert!(entry(challengers, "CG1").get("line_defeated").is_none());
+    // A package's own fields hold no mark of SCCG's not naming (PK2): the
+    // counter goal's PARENT is the defeated goal, without the word.
+    let cg1 = held.built("CG1");
+    assert_eq!(field(&cg1, "PARENT", "element_id"), "G2");
+    let parent = package(&cg1, "PARENT").data.clone().unwrap_or_default();
+    assert!(parent.get("defeated").is_none(), "{parent:?}");
+    // A defeated assumption and justification too.
+    assert!(held.built("A1").element.defeated);
+    assert!(held.built("J1").element.defeated);
+    // A node that is not defeated says nothing of it.
+    let g1 = held.built("G1");
+    assert!(!g1.element.defeated);
+    let element = serde_json::to_value(&g1.element).unwrap_or_default();
+    assert!(element.get("defeated").is_none(), "{element}");
+    // In G1's lists: a defeated node, and the defeated line that lists one.
+    let children = field(&g1, "CHILDREN", "child_elements");
+    // G4 is under the defeated inference I2; the Strategy S1 is not.
+    assert_eq!(entry(children, "G4")["line_defeated"], true);
+    assert_eq!(entry(children, "G4")["defeated"], true);
+    assert!(entry(children, "S1").get("line_defeated").is_none());
+    let contexts = field(&g1, "DIRECT_CONTEXT", "context_elements");
+    assert_eq!(entry(contexts, "C1")["line_defeated"], true);
+    let assumptions = field(&g1, "DIRECT_CONTEXT", "assumptions");
+    assert_eq!(entry(assumptions, "A1")["defeated"], true);
+    assert!(entry(assumptions, "A1").get("line_defeated").is_none());
+    // A node under its one parent by a defeated line only: G4, under G1 by
+    // I2; the counter goal CG3, whose challenge CH4 of G6 is defeated. Its
+    // packet says so beside the node; PARENT's fields carry no mark (PK2).
+    let g4 = held.built("G4");
+    assert!(g4.element.line_defeated);
+    assert_eq!(field(&g4, "PARENT", "element_id"), "G1");
+    assert!(held.built("CG3").element.line_defeated);
+    assert!(!g2.element.line_defeated && !g1.element.line_defeated);
+    assert!(!held.built("CG1").element.line_defeated);
+    // G6: its evidence's line E1 is defeated, and so is the challenge CH4.
+    let g6 = held.built("G6");
+    let children = field(&g6, "CHILDREN", "child_elements");
+    assert_eq!(entry(children, "Sn1")["line_defeated"], true);
+    assert_eq!(entry(children, "CG3")["line_defeated"], true);
+    // A defeated line supports nothing: the evidence path does not go
+    // through it, as EV.1's trace does not (DF4).
+    assert_eq!(
+        ids(field(&g6, "EVIDENCE_PATH", "evidence_items")),
+        Vec::<&str>::new()
+    );
+    // An away goal of a defeated goal is marked in its parent's lists (DF7).
+    let v1 = held.built("V1");
+    let children = field(&v1, "CHILDREN", "child_elements");
+    assert_eq!(entry(children, "AG2")["defeated"], true);
+    assert!(entry(children, "AG2").get("away").is_some());
+}

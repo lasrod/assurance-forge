@@ -43,6 +43,9 @@ const en: Words = {
   'AF-GSN-025': 'Circular support across modules: {all} support each other through away elements, references or contracts.',
   'AF-GSN-025-self': 'Circular support across modules: {a} supports itself through away elements, references or contracts.',
   'AF-GSN-026': '{a} is supported in its own module, yet the contract module {contract} cites it as a goal requiring support.',
+  'AF-GSN-034': '{a} is marked defeated, but no challenge targets it.',
+  'AF-GSN-034-line': 'The line from {a} to {b} is marked defeated, but no challenge targets it.',
+  'AF-GSN-034-challenge': 'The challenge from {a} is marked defeated, but no challenge targets it.',
   'AF-GSN-027': '{all} uses {token}, which no parameter declares.',
   'AF-GSN-027-many': '{all} use {token}, which no parameter declares.',
   'AF-GSN-028': 'No name, statement or label uses the parameter {token}.',
@@ -139,6 +142,9 @@ const ja: Words = {
   'AF-GSN-025': 'モジュールをまたぐ循環した支持：{all} が外部要素・参照・契約を通じて互いを支持しています。',
   'AF-GSN-025-self': 'モジュールをまたぐ循環した支持：{a} が外部要素・参照・契約を通じて自分自身を支持しています。',
   'AF-GSN-026': '{a} は自身のモジュールで支持されていますが、契約モジュール {contract} が支持を要するゴールとして引用しています。',
+  'AF-GSN-034': '{a} は反駁済みですが、これを対象とする異議がありません。',
+  'AF-GSN-034-line': '{a} から {b} への線は反駁済みですが、これを対象とする異議がありません。',
+  'AF-GSN-034-challenge': '{a} からの異議は反駁済みですが、これを対象とする異議がありません。',
   'AF-GSN-027': '{all} が使う {token} を宣言するパラメータがありません。',
   'AF-GSN-027-many': '{all} が使う {token} を宣言するパラメータがありません。',
   'AF-GSN-028': 'パラメータ {token} を使う名前・説明・ラベルがありません。',
@@ -229,6 +235,7 @@ const enTips: Words = {
   'AF-GSN-022': 'GSN Table 1:4-1',
   'AF-GSN-023': 'GSN 1:4.7.3',
   'AF-GSN-024': 'GSN 1:4.7.3',
+  'AF-GSN-034': 'GSN 1:6.3.7, 1:6.3.11: defeat is the outcome of a valid challenge. Challenge it, or clear the defeat where its menu offers it.',
   'AF-VIEW-019': 'It cites nothing, an undrawn element, another module’s away element, a kind no away element repeats, or interface citations not ending in the publishing module.',
   'AF-VIEW-023': 'The tag is kept as the file has it.',
   'AF-VIEW-024': 'The tag is kept as the file has it.',
@@ -252,6 +259,7 @@ const jaTips: Words = {
   'AF-GSN-022': 'GSN 表 1:4-1',
   'AF-GSN-023': 'GSN 1:4.7.3',
   'AF-GSN-024': 'GSN 1:4.7.3',
+  'AF-GSN-034': 'GSN 1:6.3.7、1:6.3.11：反駁は妥当な異議の結果です。異議を唱えるか、メニューで外せる場合は反駁済みの印を外します。',
   'AF-VIEW-019': '何も引用していないか、描かない要素、別のモジュールの外部要素、外部要素が繰り返せない種類の要素、または公開するモジュールで終わらないインターフェースの引用を引用しています。',
   'AF-VIEW-023': 'タグはファイルのとおりに残しています。',
   'AF-VIEW-024': 'タグはファイルのとおりに残しています。',
@@ -398,6 +406,9 @@ function variant(problem: WordedProblem, hasEnd: boolean): string {
   if (problem.code === 'AF-GSN-033' && problem.arguments.some((argument) => argument.name === 'tokens' && String(argument.value.value).includes(' {')))
     return 'AF-GSN-033-many';
   if (problem.code === 'AF-GSN-030') return problem.elements.length === 0 ? 'AF-GSN-030-none' : many ? 'AF-GSN-030-many' : problem.code;
+  // A defeated line, or a challenge of a line, which names only its challenger (G7).
+  if (problem.code === 'AF-GSN-034' && problem.arguments.some((argument) => argument.name === 'line'))
+    return many ? 'AF-GSN-034-line' : 'AF-GSN-034-challenge';
   if (problem.code === 'AF-VIEW-009' && hasEnd) return 'AF-VIEW-009-end';
   if (problem.code === 'AF-REG-003' && !problem.arguments.some((argument) => argument.name === 'name')) return 'AF-REG-003-id';
   if ((problem.code === 'AF-REVIEW-101' || problem.code === 'AF-REVIEW-102') && problem.arguments.some((argument) => argument.name === 'client')) return `${problem.code}-agent`;

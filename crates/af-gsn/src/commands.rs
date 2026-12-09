@@ -121,6 +121,7 @@ pub use choice::{ChoicePlan, add_choice, choice_addable, choice_removable, remov
 pub use connect::{ConnectTarget, ConnectTargets, Connected, connect_node, connect_targets};
 pub use contract::{set_supported_by_contract, supported_by_contract_change};
 pub use contract_module::{Participant, add_contract_module, contract_participants};
+pub(crate) use defeat::challenged_targets;
 pub use defeat::{defeat_change, set_defeated};
 pub use fold::{Fold, Folded, fold_strategy, strategy_fold};
 pub use module::{add_module, add_module_inside, module_removal, remove_module, rename_module};
@@ -144,8 +145,8 @@ pub use repairs::{Repair, Repairs, repairs};
 pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 pub use use_pattern::{
-    BallAnswer, FormBall, FormParameter, PatternForm, PatternUse, Used, content_key, pattern_form,
-    use_pattern,
+    BallAnswer, ChoiceAnswer, FormAlternative, FormBall, FormChoice, FormParameter, PatternForm,
+    PatternUse, Used, content_key, pattern_form, use_pattern,
 };
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
@@ -488,12 +489,18 @@ pub enum Refusal {
     /// other than Goals, Strategies, Solutions, Contexts, Assumptions and
     /// Justifications joined by support and context lines under one top
     /// Goal, such as an ACP, an away element, a challenge or a second root
-    /// (T4).
+    /// (T4); a choice is built (T9) where it is between Goals, below a Goal,
+    /// with no ball on the line into it, and asks no more alternatives than
+    /// it has.
     PatternNotBuilt,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing
     /// or empty, a ball not answered, or an answer for what the pattern
     /// does not have (TP11).
     PatternAnswers,
+    /// AF-EDIT-115: a choice is answered with a number of alternatives its
+    /// label does not allow: exactly `m` for "m of n", one at least for any
+    /// other label or none (T9; GSN v3 Table 1:3-1).
+    PatternChoiceCount,
     /// AF-EDIT-102: a pattern is used in a case, not in a pattern: a pattern
     /// that uses another is out of the plan's scope.
     PatternInPattern,
@@ -570,6 +577,10 @@ pub enum Refusal {
     /// declaration it replaced (DF1, DF2's tag), as in a file from another
     /// tool: which declaration to restore is not known.
     DefeatUnrecorded,
+    /// AF-EDIT-120: a line the removal would take a premise out of is
+    /// challenged: a challenge of "A and B support C" is not one of "B
+    /// supports C" (W18, #929).
+    PremiseLineChallenged,
 }
 
 impl Refusal {
@@ -666,6 +677,7 @@ impl Refusal {
             Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
             Refusal::PatternNotBuilt => "AF-EDIT-100",
             Refusal::PatternAnswers => "AF-EDIT-101",
+            Refusal::PatternChoiceCount => "AF-EDIT-115",
             Refusal::PatternInPattern => "AF-EDIT-102",
             Refusal::InPatternPackage => "AF-EDIT-103",
             Refusal::NoCaseForPattern => "AF-EDIT-104",
@@ -686,6 +698,7 @@ impl Refusal {
             Refusal::NotDefeatable => "AF-EDIT-117",
             Refusal::NotChallenged => "AF-EDIT-118",
             Refusal::DefeatUnrecorded => "AF-EDIT-119",
+            Refusal::PremiseLineChallenged => "AF-EDIT-120",
         }
     }
 }
@@ -1512,15 +1525,21 @@ pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Re
 pub(crate) fn deletable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     retargetable(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
-    let plain = element
-        .assertion_declaration()
-        .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
-        && !element.is_abstract()
-        && !element.is_citation();
-    if !plain {
+    if !plain(element) {
         return Err(Refusal::Entangled);
     }
     Ok(())
+}
+
+/// W25: the relationship `element` says nothing but that its sources
+/// support its target: declared `asserted` (or not declared), not abstract
+/// and not a citation.
+pub(crate) fn plain(element: SacmElement<'_>) -> bool {
+    element
+        .assertion_declaration()
+        .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
+        && !element.is_abstract()
+        && !element.is_citation()
 }
 
 /// The nodes of a view by their SACM id, made once for the many places a

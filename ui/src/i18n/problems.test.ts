@@ -273,6 +273,19 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(problemTip(left, 'ja')).toMatch(/^GSN 1:3\.1\.3/);
   });
 
+  it('words a defeat no challenge targets (G7): a node, a line, a challenge of a line', () => {
+    const line = [{ name: 'line', value: { type: 'text' as const, value: 'true' } }];
+    const node = problem({ severity: 'warning', code: 'AF-GSN-034', requirement: 'GSN3-DIA-007', elements: [element('A1', 'A1', 'assumption')] });
+    expect(wordProblem(node, 'en')).toBe('Assumption A1 is marked defeated, but no challenge targets it.');
+    expect(wordProblem(node, 'ja')).toBe('前提 A1 は反駁済みですが、これを対象とする異議がありません。');
+    const between = { ...node, arguments: line, elements: [element('G1', 'G1', 'goal'), element('C1', 'C1', 'context')] };
+    expect(wordProblem(between, 'en')).toBe('The line from Goal G1 to Context C1 is marked defeated, but no challenge targets it.');
+    const challenge = { ...node, arguments: line, elements: [element('CG3', 'CG3', 'goal')] };
+    expect(wordProblem(challenge, 'en')).toBe('The challenge from Goal CG3 is marked defeated, but no challenge targets it.');
+    expect(problemTip(node, 'en')).toMatch(/^GSN 1:6\.3\.7/);
+    expect(problemTip(node, 'ja')).toMatch(/^GSN 1:6\.3\.7/);
+  });
+
   it('words the CSE register’s', () => {
     const g3 = problem({ source: 'cse', code: 'AF-REG-004', elements: [element('G3', 'G3', 'goal')] });
     expect(wordProblem(g3, 'en')).toBe('Goal G3 has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract.');

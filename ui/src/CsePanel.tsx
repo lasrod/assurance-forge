@@ -7,12 +7,14 @@
 // the diagram is the row chosen here (CS7). A pairing through an away
 // solution pairs the evidence it cites with the claim of the away solution's
 // module, on the away solution's line, and says where the evidence is from
-// (modular plan MX20).
+// (modular plan MX20). A defeated claim, and a defeated relationship, are
+// marked with GSN's cross, each with its words as its name (challenges plan
+// DF10).
 
 import { useMemo, useState } from 'react';
 import { edgeKey } from './canvas/draw';
 import type { CsePairing, CseRegister, CseSide, EvidenceTarget } from './core/Core';
-import { CircleMinus, Table, type TableColumn, type TableSort } from './design';
+import { CircleMinus, Table, X, type TableColumn, type TableSort } from './design';
 import { sortedRows, targetText } from './EvidencePanel';
 import type { Language, MessageKey } from './i18n/messages';
 import { saidBeside } from './outline';
@@ -80,6 +82,15 @@ export function stanceText(pairing: CsePairing, t: T): string {
   return pairing.via ? t('cseSupportsVia', { strategy: pairing.via.identifier }) : t('cseSupports');
 }
 
+/** GSN's cross on a cell (DF10), named by `words`: the cell's own words are left as they are. */
+function defeatedMark(words: string, testId: string) {
+  return (
+    <span className="af-cse-defeated" role="img" aria-label={words} title={words} data-testid={testId}>
+      <X aria-hidden size="1em" />
+    </span>
+  );
+}
+
 /** The labels of its relationship's ACPs; empty when it has none. */
 export function acps(pairing: CsePairing): string {
   return pairing.acps.map((acp) => acp.label).join(', ');
@@ -110,7 +121,8 @@ export function cseSortKeys(all: readonly CsePairing[], t: T): Record<string, So
   return {
     claim: (row) => claimText(row, t),
     evidence: (row) => [evidenceSideText(row.evidence), awayText(row, t)].filter(Boolean).join(' '),
-    stance: (row) => stanceText(row, t),
+    // A defeated relationship sorts after the live ones of its stance.
+    stance: (row) => [stanceText(row, t), row.defeated ? t('cseRelationshipDefeated') : ''].filter(Boolean).join(' '),
     acps,
     shares: (row) => shares(row, all, t),
   };
@@ -162,6 +174,7 @@ export function CsePanel({
         cell: (row) => (row.claim.type === 'node' ? named(row.claim.identifier, saidBeside(row.claim.identifier, row.claimName, row.claimStatement)) : claimText(row, t)),
         share: 2.5,
         minWidth: '11rem',
+        icon: (row) => (row.claimDefeated ? defeatedMark(t('cseClaimDefeated'), 'cse-claim-defeated') : null),
         sortable: true,
         rowHeader: true,
       },
@@ -191,7 +204,15 @@ export function CsePanel({
         minWidth: '11rem',
         sortable: true,
       },
-      { id: 'stance', header: t('cseStance'), cell: (row) => stanceText(row, t), share: 1.25, minWidth: '8rem', sortable: true },
+      {
+        id: 'stance',
+        header: t('cseStance'),
+        cell: (row) => stanceText(row, t),
+        icon: (row) => (row.defeated ? defeatedMark(t('cseRelationshipDefeated'), 'cse-relationship-defeated') : null),
+        share: 1.25,
+        minWidth: '8rem',
+        sortable: true,
+      },
       {
         id: 'acps',
         header: t('cseAcps'),

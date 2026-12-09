@@ -251,5 +251,28 @@ undeveloped. SACM 2.4 beta 1 moves defeat to a flag of its own.
       (DF6) and AF-EDIT-119, the last for a defeat that records no
       declaration it replaced, which the plan does not settle: proposed,
       not decided.
-- [ ] **G7.** The warning of DF6 in the problem list, with its requirement.
-- [ ] **G8.** What an agent and review see (DF10).
+- [x] **G7.** The warning of DF6 in the problem list, with its requirement.
+      Built 9 December 2026: AF-GSN-034, a GSN warning under GSN3-DIA-007,
+      once per defeated node and then once per defeated line that no
+      challenge targets, nor one of an away element repeating it, asked as
+      Mark Defeated asks it (`wellformed`, `commands::challenged`). An away
+      element is not reported (DF7); a defeated Claim of no known kind is.
+      No repair is offered. Its words in both languages, the fixture's
+      seven (`testdata/sacm/defeat.sacm.xmi`), and a browser test of the
+      Problems panel. The requirement, and reporting a neutral node, are
+      proposed, not decided.
+- [x] **G8.** What an agent and review see (DF10).
+      Built 9 December 2026. af-mcp's `element` says `defeated` of the
+      node, of each line and of every node it names; `argument_tree`'s rows
+      say it of their node and, as `line_defeated`, of the line that puts
+      them under the row above;
+      `review_request` marks a requested node that is defeated. A defeated
+      node keeps its profile and is reviewed: its packet says so beside the
+      node, with the defeat of the line to its one parent, and its lists mark a defeated element and a defeated line, the
+      evidence path going through no defeated line, as EV.1 does not (V34,
+      proposed). The claims register (Claims and evidence) says and marks
+      whether a pairing's relationship and its claim are defeated (V5). The
+      Argument Navigator marks a defeated node with the cross and says
+      "defeated" to a screen reader, in English and Japanese; the
+      interactive page's Navigator says the word. No new code. Mark Defeated and Clear Defeat reached
+      `propose` with G6.

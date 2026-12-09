@@ -671,6 +671,7 @@ impl Core {
                     .and_then(|(role, catalogue)| af_sccg::profile_of(catalogue, role))
                     .map(|profile| profile.id.clone()),
                 description,
+                defeated: node.is_some_and(|node| node.defeated),
             }
         };
         let request = held.asked.map(|asked| Requested {
@@ -1030,6 +1031,7 @@ impl Core {
             identifier: node.map(af_gsn::view::Node::shown_identifier),
             kind: node.map(|node| word(&convert::node_kind(node.kind))),
             description,
+            defeated: node.is_some_and(|node| node.defeated),
         }
     }
 
@@ -1345,6 +1347,7 @@ impl Core {
             node: self.node_ref(other),
             relationship: edge.relationship.clone(),
             multiplicity: edge.multiplicity.as_ref().map(multiplicity),
+            defeated: edge.defeated,
         };
         let above = open
             .view
@@ -1457,6 +1460,7 @@ impl Core {
             name: node.name.clone(),
             statement: node.statement.clone(),
             undeveloped: node.undeveloped,
+            defeated: node.defeated,
             supported_by_contract: node.supported_by_contract,
             uninstantiated: node.uninstantiated,
             public: node.public,
@@ -1486,9 +1490,9 @@ impl Core {
                 vec!["depth".to_owned(), depth.to_string()],
             ));
         }
-        let rows = self
-            .outline()
-            .map(|outline| outline.rows)
+        let (rows, placed) = self
+            .outline_placed()
+            .map(|(outline, placed)| (outline.rows, placed))
             .unwrap_or_default();
         let (start, base) = match asked.from.as_deref() {
             None => (0, 0),
@@ -1530,6 +1534,17 @@ impl Core {
             .filter(|node| node.supported_by_contract)
             .map(|node| node.id.as_str())
             .collect();
+        // GSN's cross on the line that puts a row under the row above it
+        // (DF10): the line the diagram places it by, or a reference's.
+        let line_defeated = |index: usize| {
+            placed
+                .get(index)
+                .copied()
+                .flatten()
+                .zip(view)
+                .and_then(|(edge, view)| view.edges.get(edge))
+                .is_some_and(|edge| edge.defeated)
+        };
         let aways: HashMap<&str, &af_gsn::view::Away> = view
             .into_iter()
             .flat_map(|view| &view.nodes)
@@ -1590,6 +1605,8 @@ impl Core {
                 text: said,
                 statement: statement.filter(|statement| !statement.trim().is_empty()),
                 reference: row.reference,
+                // The start row of a tree from a node has no row above it.
+                line_defeated: !(asked.from.is_some() && index == start) && line_defeated(index),
                 uninstantiated: uninstantiated.contains(row.id.as_str()),
                 supported_by_contract: by_contract.contains(row.id.as_str()),
                 public: public.contains(row.id.as_str()),
@@ -2267,6 +2284,28 @@ fn pattern_read(
                 label: ball.label,
                 columns: ball.parameters.into_iter().map(parameter).collect(),
                 within: ball.within,
+                alternative: ball.alternative,
+            })
+            .collect(),
+        choices: form
+            .choices
+            .into_iter()
+            .map(|choice| af_agent::FormChoice {
+                element: choice.element,
+                goal: choice.goal,
+                label: choice.label,
+                bound: choice.bound,
+                alternatives: choice
+                    .alternatives
+                    .into_iter()
+                    .map(|each| af_agent::FormAlternative {
+                        element: each.element,
+                        identifier: each.identifier,
+                        statement: each.statement,
+                    })
+                    .collect(),
+                within: choice.within,
+                alternative: choice.alternative,
             })
             .collect(),
         text: None,

@@ -238,3 +238,65 @@ fn a_goal_whose_only_support_is_defeated_has_no_evidence() {
     assert!(unsupported.contains(&"G6".to_owned()), "{unsupported:?}");
     assert!(!unsupported.contains(&"G1".to_owned()), "{unsupported:?}");
 }
+
+#[test]
+fn df10_a_pairing_says_whether_its_relationship_and_its_claim_are_defeated() {
+    let path = format!(
+        "{}/../../testdata/sacm/defeat.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let document = match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let drawn = view(&document, "en");
+    let found = pairings(&document, &drawn);
+    // Each pairing as evidence, relationship, and its two defeats.
+    let read: Vec<(&str, &str, bool, bool)> = found
+        .iter()
+        .map(|pairing| {
+            (
+                pairing.evidence.identifier.as_str(),
+                pairing.line.relationship.as_str(),
+                pairing.defeated,
+                pairing.claim_defeated,
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            // Sn1's support of G6 is defeated (E1); G6 is not.
+            ("Sn1", "E1", true, false),
+            // CSn1 challenges the defeated inference I2: its claim is defeated.
+            ("CSn1", "CH2", false, true),
+        ]
+    );
+    // A claim node defeated: evidence supporting a defeated goal.
+    let text = String::from_utf8(bytes).unwrap_or_default().replacen(
+        r#"xmi:id="E1" source="Sn1" target="G6" assertionDeclaration="defeated""#,
+        r#"xmi:id="E1" source="Sn1" target="G2""#,
+        1,
+    );
+    let document = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let drawn = view(&document, "en");
+    let sn1 = pairings(&document, &drawn)
+        .into_iter()
+        .find(|pairing| pairing.evidence.identifier == "Sn1")
+        .unwrap_or_else(|| panic!("no Sn1"));
+    assert_eq!(
+        (
+            sn1.line.relationship.as_str(),
+            sn1.defeated,
+            sn1.claim_defeated
+        ),
+        ("E1", false, true)
+    );
+}

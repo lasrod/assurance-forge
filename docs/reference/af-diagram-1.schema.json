@@ -91,6 +91,7 @@
         "uninstantiated": { "type": "boolean" },
         "public": { "type": "boolean", "description": "An interface of its module cites it (the public decorator)." },
         "supportedByContract": { "type": "boolean", "description": "A goal to be supported by contract (the decorator of GSN v3 Table 1:4-1), never also undeveloped. Written since M9 of the modular plan; a page written before has none, which means false." },
+        "defeated": { "type": "boolean", "description": "GSN's defeated decorator is drawn on it (GSN v3 Table 1:6-1): a defeated goal, assumption or justification, or an away element of one. Written only when true, since G8 of the challenges plan; absent means false." },
         "away": {
           "type": "object",
           "description": "An away element: the module identifier it names.",

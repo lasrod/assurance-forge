@@ -107,6 +107,7 @@ problem names the element once, not once per relationship.
 | AF-GSN-031 | Warning | GSN3-PAT-009 | In a pattern file, no identifier or no version (TP3, TP8, T3) |
 | AF-GSN-032 | Information | GSN3-PAT-009 | In a pattern file, no intent, applicability or consequences (§1:3.4.1, §1:3.4.9; TP8, T3) |
 | AF-GSN-033 | Warning | GSN3-PAT-014 | In a case, a token its pattern declares left in an instance of a pattern element (§1:3.1.3; R36, T5) |
+| AF-GSN-034 | Warning | GSN3-DIA-007 | A node or line marked defeated that no challenge targets, nor one of an away element repeating it; not an away element (§1:6.3.7, §1:6.3.11; challenges plan DF6, G7) |
 
 - Each edge is reported for the first of AF-GSN-002 to 006 it breaks, not
   for each, so every bad premise of a relationship is named.

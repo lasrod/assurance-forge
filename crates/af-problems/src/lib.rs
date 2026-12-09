@@ -187,7 +187,8 @@ pub fn problems(
 /// its module does not publish (AF-GSN-016), `module`, that module's
 /// identifier (MX5); for a goal cited at the top of a contract that is
 /// supported in its own module (AF-GSN-026), `contract`, the contract
-/// module's identifier (R28).
+/// module's identifier (R28); for a defeated line no challenge targets
+/// (AF-GSN-034), `line`.
 fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Problem {
     let arguments = if finding.rule == wellformed::Rule::AwayTextDiffers {
         let differs: Vec<&str> = finding
@@ -209,6 +210,10 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
             .and_then(|contract| af_gsn::view::module_identifier(document, &contract))
             .map(|contract| vec![("contract".to_owned(), Value::Text(contract))])
             .unwrap_or_default()
+    } else if finding.rule == wellformed::Rule::DefeatUnchallenged && finding.relationship.is_some()
+    {
+        // A defeated line, not a node (G7): `line`, so the words say so.
+        vec![("line".to_owned(), Value::Text("true".to_owned()))]
     } else {
         Vec::new()
     };

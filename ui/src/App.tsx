@@ -381,6 +381,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       if (state.acps.length > 0) said.push(t('removedWithAcps', { acps: state.acps.join(', ') }));
       if (state.publications.length > 0) said.push(t('removedFromInterface', { identifiers: state.publications.join(', ') }));
       for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
+      // A line that lost it as a premise keeps its description (#929).
+      if (state.described.length > 0) said.push(t('removedKeptDescription', { identifiers: state.described.join(', ') }));
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'moved': {
@@ -2195,7 +2197,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     (id: string, at: AnchorRect | null = null) => {
       void removal(id).then((answer) => {
         if (!answer) return;
-        const more = answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0;
+        const more =
+          answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0 || answer.described.length > 0;
         const where = drawnAt(id) ?? at;
         const shownIn = diagram?.package ?? null;
         removeWith(answer, followEdit, more ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined);
@@ -2666,7 +2669,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
 
   // The Argument Navigator: the tree the diagram is laid out from. It and the
   // canvas share one selection, so the tree is the canvas's parallel structure.
-  const argument = useMemo(() => outlineTree(outline, t('outlineReference')), [outline, t]);
+  const argument = useMemo(() => outlineTree(outline, t('outlineReference'), t('outlineDefeated')), [outline, t]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   // A new file's tree starts open, as the C++ application's does. The same
   // file in another language, or at a new revision, keeps the branches the
