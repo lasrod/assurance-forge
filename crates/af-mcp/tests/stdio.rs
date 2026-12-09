@@ -5566,6 +5566,17 @@ fn a_case_is_read_in_the_language_asked_or_in_its_own() {
             vec!["sv".to_owned(), "en".to_owned(), "ja".to_owned()]
         )
     );
+    // One not shaped as a language tag is a wrong argument.
+    assert_eq!(
+        client.refused(
+            "open_case",
+            json!({ "path": "oasc-ja.sacm.xmi", "language": "Japanese please" })
+        ),
+        (
+            "AF-MCP-011".to_owned(),
+            vec!["language".to_owned(), "Japanese please".to_owned()]
+        )
+    );
     let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
     assert_eq!(state, opened["of"]["state"]);
 
@@ -5645,5 +5656,32 @@ fn a_case_whose_own_language_is_not_english_is_read_in_it() {
     assert_eq!(opened["languages"], json!(["ja", "en"]), "{opened}");
     let element = client.answered("element", json!({ "id": "G4" }));
     assert_eq!(element["statement"], G4_ENGLISH, "{element}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_case_whose_texts_name_no_language_says_none() {
+    // The sample with no `lang` at all: nothing to choose, and no language
+    // claimed for it.
+    let folder = scratch("no-language", &[]);
+    let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/sacm/sacm_example_core_argument.sacm.xmi");
+    let untagged = std::fs::read_to_string(&sample)
+        .unwrap_or_default()
+        .replace(" lang=\"en\"", "");
+    assert!(std::fs::write(folder.join("untagged.sacm.xmi"), untagged).is_ok());
+    let mut client = Client::start(&[&folder], STATELESS);
+    let opened = client.answered("open_case", json!({ "path": "untagged.sacm.xmi" }));
+    assert_eq!(opened.get("language"), None, "{opened}");
+    assert_eq!(opened["languages"], json!([]), "{opened}");
+    let overview = client.answered("case_overview", json!({}));
+    assert_eq!(overview.get("language"), None, "{overview}");
+    assert_eq!(
+        client.refused(
+            "open_case",
+            json!({ "path": "untagged.sacm.xmi", "language": "en" })
+        ),
+        ("AF-MCP-031".to_owned(), vec!["en".to_owned()])
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }

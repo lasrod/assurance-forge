@@ -1675,6 +1675,7 @@ impl Core {
             .count();
         let (architecture, contracts) =
             modules_overview(open.session.document(), &open.view, &self.language);
+        let languages = af_terms::text::languages(open.session.document());
         Ok(Overview {
             of,
             packages,
@@ -1688,8 +1689,8 @@ impl Core {
             // A node challenged with nothing found (CR6) is a mark too.
             marks: crate::count(open.review.marks().len() + open.review.challenge_marks().len()),
             proposals: crate::count(open.review.proposals().len()),
-            language: self.language.clone(),
-            languages: af_terms::text::languages(open.session.document()),
+            language: af_terms::text::read_language(&languages, &self.language).map(str::to_owned),
+            languages,
             pattern: summary_of(open.session.document(), &open.view, &self.language),
         })
     }

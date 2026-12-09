@@ -130,7 +130,7 @@ pub fn in_language_index(
 pub fn languages(document: &Document) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut add = |value: &LangString| {
-        if let Some(lang) = value.lang().map(str::trim).filter(|lang| is_tag(lang))
+        if let Some(lang) = value.lang().filter(|lang| is_tag(lang))
             && value_text(document, value).is_some()
             && !found.iter().any(|known| known.eq_ignore_ascii_case(lang))
         {
@@ -167,26 +167,41 @@ pub fn is_tag(tag: &str) -> bool {
         })
 }
 
-/// Which of `languages` a reader asking for `asked` reads, as T3 picks a
-/// value: the one that is `asked`, ignoring case, else the first with its
-/// primary subtag (`ja` for `ja-JP`, `ja-JP` for `ja`). `None` when the
-/// case holds no text in it.
+/// Which of `languages` a reader asking for `asked` reads: the one that is
+/// `asked`, ignoring case; else, as BCP 47's lookup does, the one that is
+/// `asked` with its last subtags taken off (`zh-Hant` for `zh-Hant-TW`);
+/// else the first with its primary subtag (`ja-JP` for `ja`), as T3 picks
+/// a value. `None` when the case holds no text in it.
 pub fn held_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str> {
+    let mut tag = asked;
+    while !tag.is_empty() {
+        if let Some(found) = languages.iter().find(|lang| lang.eq_ignore_ascii_case(tag)) {
+            return Some(found);
+        }
+        tag = tag.rfind('-').map_or("", |at| &tag[..at]);
+    }
     let primary = |tag: &str| {
         tag.split('-')
             .next()
             .unwrap_or_default()
             .to_ascii_lowercase()
     };
-    let wanted = primary(asked.trim());
+    let wanted = primary(asked);
     if wanted.is_empty() {
         return None;
     }
     languages
         .iter()
-        .find(|lang| lang.eq_ignore_ascii_case(asked.trim()))
-        .or_else(|| languages.iter().find(|lang| primary(lang) == wanted))
+        .find(|lang| primary(lang) == wanted)
         .map(String::as_str)
+}
+
+/// The language a reader asking for `asked` reads the case in: the one of
+/// `languages` it asks for ([`held_language`]), else the case's own, the
+/// first, in which T3 reads a text that has none in `asked`. `None` when
+/// the case's texts name no language.
+pub fn read_language<'a>(languages: &'a [String], asked: &str) -> Option<&'a str> {
+    held_language(languages, asked).or_else(|| languages.first().map(String::as_str))
 }
 
 #[cfg(test)]
@@ -200,6 +215,13 @@ mod tests {
         assert_eq!(held_language(&languages, "ja"), Some("ja-JP"));
         assert_eq!(held_language(&languages, "en-GB"), Some("en"));
         assert_eq!(held_language(&languages, "sv"), None);
+        assert_eq!(read_language(&languages, "sv"), Some("en"));
+        assert_eq!(read_language(&[], "sv"), None);
+        // A script asked for is the script read, not the first of the
+        // language.
+        let chinese = ["zh-Hans".to_owned(), "zh-Hant".to_owned()];
+        assert_eq!(held_language(&chinese, "zh-Hant-TW"), Some("zh-Hant"));
+        assert_eq!(held_language(&chinese, "zh-TW"), Some("zh-Hans"));
         assert_eq!(held_language(&languages, ""), None);
         assert_eq!(held_language(&[], "en"), None);
     }

@@ -213,14 +213,14 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 **Arguments**
 
 - `discard_review` (boolean, optional): Open it even though the review open has changes not saved, which are then lost; refused otherwise (AF-MCP-016).
-- `language` (string, optional): The language to read the case's texts in, a BCP 47 tag of one of the languages it holds (`languages` of the answer): `ja` reads a case written in English and Japanese in Japanese. Absent, the case's own, the first it holds. One it holds no text in is refused (AF-MCP-031).
+- `language` (string, optional): The language to read the case's texts in, a BCP 47 tag of one of the languages it holds (`languages` of the answer): `ja` reads a case written in English and Japanese in Japanese. Absent, the case's own, the first it holds. One it holds no text in is refused (AF-MCP-031); one not shaped as a language tag too (AF-MCP-011).
 - `path` (string, required): The case file, by its path: opened only when, resolved, it is inside a folder af-mcp was allowed (MF3); `cases` lists those there.
 
 **Answer**
 
 `open_case`: the case opened, and the review beside it if one was read.
 
-- `language` (string, always): The language the case's texts are read in (#806).
+- `language` (string, may be absent): The language the case's texts are read in (#806). Absent when its texts name no language.
 - `languages` (array of string, always): The languages the case's texts are held in, its own first: one is read by opening the case again with it as `language`.
 - `nodes` (integer, not negative, always): *No description in the code.*
 - `of` ([`Of`](#of-type), always)
@@ -234,7 +234,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 - AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-013: The application decides which case is open and when the review is saved: over the link, cases, open\_case and save\_review are refused. The case is the one open in the application, and the user saves the review there.
 - AF-MCP-016: The review has findings or marks that are not saved: save\_review first, or give discard\_review: true to drop them.
-- AF-MCP-031: The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first. The case open was not changed. Open it with one of those as language, or without language to read it in its own.
+- AF-MCP-031: The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own.
 
 ### `case_overview`
 
@@ -255,7 +255,7 @@ None.
 - `contracts` (array of [`ContractTable`](#contracttable-type), may be absent): Each contract module as its contract table (GSN v3 Table 2:9-1): its participants, the goals it matches, the context and solutions it holds to be consistent, and the away element references between its participant modules. Absent when there is none.
 - `findings_open` (integer, not negative, always): *No description in the code.*
 - `findings_resolved` (integer, not negative, always): *No description in the code.*
-- `language` (string, always): The language the case's texts are read in (#806): the one `open_case` was given on a file, the interface language over a link. A text not held in it is read in the first language it has.
+- `language` (string, may be absent): The language the case's texts are read in (#806): the one `open_case` was given on a file; over a link, the one Assurance Forge shows the user, or the case's own when it holds no text in that one. A text not held in it is read in the first language it has. Absent when the case's texts name no language.
 - `languages` (array of string, always): The languages the case's texts are held in, its own first.
 - `marks` (integer, not negative, always): *No description in the code.*
 - `nodes` (array of [`Count`](#count-type), always): The nodes the diagram draws, by GSN kind.
@@ -1950,7 +1950,7 @@ The 323 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-028 | The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it. |
 | AF-MCP-029 | The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge. |
 | AF-MCP-030 | The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge. |
-| AF-MCP-031 | The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first. The case open was not changed. Open it with one of those as language, or without language to read it in its own. |
+| AF-MCP-031 | The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own. |
 
 ### AF-REVIEW (59)
 

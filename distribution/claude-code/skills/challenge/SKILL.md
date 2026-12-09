@@ -58,8 +58,8 @@ case's texts are read in and the `languages` it holds. On a file, when the
 user writes in, or asks for, another language the case holds, open it with
 that `language` before anything is filed, or after `save_review`. In the
 application, the case is read in the language Assurance Forge shows: for
-another, the user switches it there. Reviewers file in the language the
-case is read in, and you sum up in it.
+another, the user switches it there. Reviewers file in the language of
+the case's texts as they read them, and you sum up in it.
 
 ## Each node
 

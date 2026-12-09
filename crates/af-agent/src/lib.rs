@@ -325,7 +325,7 @@ pub struct OpenCase {
     /// the languages it holds (`languages` of the answer): `ja` reads a
     /// case written in English and Japanese in Japanese. Absent, the
     /// case's own, the first it holds. One it holds no text in is refused
-    /// (AF-MCP-031).
+    /// (AF-MCP-031); one not shaped as a language tag too (AF-MCP-011).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
 }
@@ -818,8 +818,10 @@ pub struct Opened {
     pub nodes: u32,
     /// The report beside the case, opened as the review so far (RR6).
     pub review: Option<String>,
-    /// The language the case's texts are read in (#806).
-    pub language: String,
+    /// The language the case's texts are read in (#806). Absent when its
+    /// texts name no language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// The languages the case's texts are held in, its own first: one is
     /// read by opening the case again with it as `language`.
     pub languages: Vec<String>,
@@ -862,9 +864,12 @@ pub struct Overview {
     pub marks: u32,
     pub proposals: u32,
     /// The language the case's texts are read in (#806): the one
-    /// `open_case` was given on a file, the interface language over a link.
-    /// A text not held in it is read in the first language it has.
-    pub language: String,
+    /// `open_case` was given on a file; over a link, the one Assurance
+    /// Forge shows the user, or the case's own when it holds no text in
+    /// that one. A text not held in it is read in the first language it
+    /// has. Absent when the case's texts name no language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// The languages the case's texts are held in, its own first.
     pub languages: Vec<String>,
     /// Present when the file is a pattern, not a case: every package at its

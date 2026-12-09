@@ -92,6 +92,13 @@ fn the_overview_names_the_language_read_and_the_languages_the_case_holds() {
     let overview = answer(&mut core, Request::CaseOverview);
     assert_eq!(overview["language"], "ja", "{overview}");
     assert_eq!(overview["languages"], serde_json::json!(["en", "ja"]));
+
+    // An interface language the case holds no text in: each text is read
+    // in its first language, the case's own, and that is the one named.
+    core.set_language("sv");
+    let overview = answer(&mut core, Request::CaseOverview);
+    assert_eq!(overview["language"], "en", "{overview}");
+    assert_eq!(element(&mut core, "G4")["statement"], ENGLISH);
 }
 
 #[test]

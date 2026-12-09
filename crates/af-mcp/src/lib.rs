@@ -619,7 +619,7 @@ impl Server {
                 if !text.contains("isAbstract") {
                     return None;
                 }
-                af_api::agent_pattern_listed(&text, path, "en")
+                af_api::agent_pattern_listed(&text, path, self.core.language())
             })
             .collect();
         (files, more)
@@ -644,7 +644,7 @@ impl Server {
     /// asks, and its text, which `usePattern` carries.
     fn pattern_file(&self, given: &str) -> Result<af_agent::PatternRead, Refusal> {
         let text = self.pattern_text(given)?;
-        af_api::agent_pattern_file(&text, given, "en")
+        af_api::agent_pattern_file(&text, given, self.core.language())
     }
 
     fn cases(&self) -> Result<Cases, Refusal> {
@@ -748,19 +748,28 @@ impl Server {
         // (#806): never a language fixed here.
         let languages = core.case_languages();
         let language = match asked.language.as_deref() {
-            Some(asked) => af_terms::text::held_language(&languages, asked)
-                .ok_or_else(|| {
-                    let mut arguments = vec![asked.to_owned()];
-                    arguments.extend(languages.iter().cloned());
-                    Refusal::new(codes::LANGUAGE_NOT_HELD, arguments)
-                })?
-                .to_owned(),
-            None => languages
-                .first()
-                .cloned()
-                .unwrap_or_else(|| af_terms::text::DEFAULT_LANGUAGE.to_owned()),
+            Some(asked) if !af_terms::text::is_tag(asked) => {
+                return Err(Refusal::new(
+                    codes::ARGUMENT,
+                    vec!["language".to_owned(), asked.to_owned()],
+                ));
+            }
+            Some(asked) => Some(
+                af_terms::text::held_language(&languages, asked)
+                    .ok_or_else(|| {
+                        let mut arguments = vec![asked.to_owned()];
+                        arguments.extend(languages.iter().cloned());
+                        Refusal::new(codes::LANGUAGE_NOT_HELD, arguments)
+                    })?
+                    .to_owned(),
+            ),
+            None => languages.first().cloned(),
         };
-        core.set_language(&language);
+        core.set_language(
+            language
+                .as_deref()
+                .unwrap_or(af_terms::text::DEFAULT_LANGUAGE),
+        );
         // The files it cites by `href`, beside it (modular-files plan SF2):
         // read only inside a folder this server is allowed (SF6).
         self.link_files(&mut core, &path);

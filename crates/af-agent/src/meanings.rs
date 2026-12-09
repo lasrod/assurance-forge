@@ -142,7 +142,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-031",
-        "The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first. The case open was not changed. Open it with one of those as language, or without language to read it in its own.",
+        "The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own.",
     ),
     // The review (milestone 4).
     (
