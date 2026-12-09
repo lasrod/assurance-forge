@@ -275,16 +275,12 @@ impl Connector {
         to: &str,
     ) -> Result<bool, Refusal> {
         // §1:2.2.2: no loop. What is under the node, by any line, cannot be
-        // above it too; nor what is in the confidence argument of a line
-        // under it (#954).
+        // above it too.
         if under.drawn.contains(to) {
             return Err(Refusal::UnderItself);
         }
         if self.parents.contains(to) {
             return Err(Refusal::AlreadyThere);
-        }
-        if under.held.contains(to) {
-            return Err(Refusal::ConfidenceOfItself);
         }
         // Looked up, not searched for: a search of every node for each
         // place made the menu grow with the square of the case (H4).
@@ -335,6 +331,12 @@ impl Connector {
         let element = document.get(to).ok_or(Refusal::NotANode)?;
         if argument_package(element).as_ref() != Some(&self.package) {
             return Err(Refusal::OtherPackage);
+        }
+        // #954: a place GSN would take, which closes a circle through an
+        // ACP; asked last, so a place no node of the kind could take gives
+        // that reason.
+        if under.held.contains(to) {
+            return Err(Refusal::ConfidenceOfItself);
         }
         Ok(develops)
     }

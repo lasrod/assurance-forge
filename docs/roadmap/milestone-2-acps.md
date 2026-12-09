@@ -203,5 +203,7 @@ Read on 5 December 2026 from GSN v3 §1:5 and §2:10.
       GSN3-ACP-005, no repair), naming the ACP's Claim and the line. GSN v3
       §1:5 does not say whether confidence may be circular, so the user
       decides; an add makes a new node, under which nothing is yet, and
-      cannot close the circle. Left out: a circle through an away element or
-      a module reference, which W36 does not follow either.
+      cannot close the circle. Lines are followed as W36 follows them:
+      `SupportedBy`, `InContextOf` and neutral, not challenges. Left out: a
+      circle through an away element or a module reference, which W36 does
+      not follow either.

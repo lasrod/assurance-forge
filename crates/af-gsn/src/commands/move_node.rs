@@ -443,9 +443,6 @@ impl Mover {
         if self.parent.as_deref() == Some(to) {
             return Err(Refusal::AlreadyThere);
         }
-        if under.held.contains(to) {
-            return Err(Refusal::ConfidenceOfItself);
-        }
         // Looked up, not searched for: a search of every node for each
         // place made the menu grow with the square of the case (H4).
         let node = nodes.get(to).ok_or(Refusal::KindUnknown)?;
@@ -509,6 +506,12 @@ impl Mover {
         let element = document.get(to).ok_or(Refusal::KindUnknown)?;
         if argument_package(element).as_ref() != Some(&self.package) {
             return Err(Refusal::OtherPackage);
+        }
+        // #954: a place GSN would take, which closes a circle through an
+        // ACP; asked last, so a place no node of the kind could take gives
+        // that reason.
+        if under.held.contains(to) {
+            return Err(Refusal::ConfidenceOfItself);
         }
         Ok(develops)
     }

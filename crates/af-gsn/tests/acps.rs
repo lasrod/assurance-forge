@@ -1727,14 +1727,16 @@ fn w22_a_node_is_not_moved_under_the_confidence_argument_of_a_line_under_it() {
     };
     assert_eq!(refusal_at(&acp5), Some(Refusal::ConfidenceOfItself));
     assert_eq!(refusal_at(&acp6), Some(Refusal::ConfidenceOfItself));
-    // G2's argument holds E1, whose confidence argument is ACP2's (E11).
+    // A place no node could take says that first: the Solution under ACP5
+    // is a leaf, and ACP2[Confidence], whose argument G2's holds (E1), is
+    // in another package.
+    assert_eq!(refusal_at(&solution), Some(Refusal::Leaf));
     let g2 = af_gsn::commands::move_targets(&document, &shown, "G2")
         .unwrap_or_else(|refusal| panic!("G2 moves: {refusal:?}"));
     assert!(
         g2.nodes
             .iter()
-            .any(|target| target.node == "ACP2"
-                && target.refusal == Some(Refusal::ConfidenceOfItself)),
+            .any(|target| target.node == "ACP2" && target.refusal == Some(Refusal::OtherPackage)),
         "{:?}",
         g2.nodes
     );

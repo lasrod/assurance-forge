@@ -2296,9 +2296,9 @@ was refused. Nothing changes.
 | AF-EDIT-117 | Only a node drawn as a Goal (a counter goal too), an Assumption or a Justification, and a line drawn as `SupportedBy`, `InContextOf` or a challenge, is marked defeated: a Strategy, a Solution or a Context has no declaration to hold it in SACM 2.3 (gap row 3), and a module, a contract or a reference to one is no assertion (W87; DF5) |
 | AF-EDIT-118 | Nothing challenges the node or line: defeat is the outcome of a valid challenge, so only what a challenge targets is marked defeated (W87; DF6) |
 | AF-EDIT-119 | The defeat records no declaration it replaced (no tag `assuranceForge.gsn.declaration`, or one whose values name none or disagree), as in a file from another tool: Clear Defeat would have to guess it (W88; proposed 9 December 2026) |
+| AF-EDIT-120 | A node is one of several sources of a relationship that a challenge targets: removing it, moving it or repairing its join would take it out, and a challenge of "A and B support C" is not one of "B supports C" (W18, #929; W25, W28, #937; as W37 refuses a challenged line, AF-EDIT-038) |
 | AF-EDIT-121 | A line's declaration is not cleared: it is declared `asCited`, or is a citation, so its declaration is that of the relationship it cites (W89, #940) |
 | AF-EDIT-122 | The place is in the confidence argument of a line the node's own argument holds, through an ACP on it or a chain of them: under it, that line would be part of its own confidence argument (W22, W48, #954) |
-| AF-EDIT-120 | A node is one of several sources of a relationship that a challenge targets: removing it, moving it or repairing its join would take it out, and a challenge of "A and B support C" is not one of "B supports C" (W18, #929; W25, W28, #937; as W37 refuses a challenged line, AF-EDIT-038) |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.
