@@ -34,7 +34,7 @@ async function opened(page: Page, language: 'en' | 'ja' = 'en') {
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(REPORT) });
   const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
   await expect(row(page, 'P2')).toHaveCount(1);
 }

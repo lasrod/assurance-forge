@@ -66,7 +66,7 @@ test('a finding filed from Element Properties is listed on its node and in the P
   await expect(findings.getByRole('button', { name: 'CL.1' })).toBeVisible();
   // A warning in the Review source, and its count in the status bar.
   await expect(page.getByTestId('problem-counts')).toHaveText('0 errors, 1 warning');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const row = page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on Goal G3' });
   await expect(row).toContainText('“Mitigated” says nothing of how far.');
   // Filing is not an edit of the document.

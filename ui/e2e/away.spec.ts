@@ -116,7 +116,7 @@ for (const [theme, lang] of [
 
 test('the citations that are not away elements are said in the Problems panel', async ({ page }) => {
   await opened(page, '&lang=en');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(rows.filter({ hasText: /cites_own is a citation that is not an away element/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /names_nothing is a citation but not an away element/ })).toHaveCount(1);
@@ -148,7 +148,7 @@ test('a click on an away solution or context selects it, and its module opens th
 
 test('the Problems panel says it in Japanese', async ({ page }) => {
   await opened(page, '&lang=ja');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: '問題' }).getByRole('option');
   await expect(rows.filter({ hasText: /other_file は別のファイルの要素を引用しています/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /names_nothing は引用ですが外部要素ではないため/ })).toHaveCount(1);

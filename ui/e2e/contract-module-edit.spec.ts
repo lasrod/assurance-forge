@@ -77,7 +77,7 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(create).toHaveAttribute('aria-disabled', 'true');
   // Unavailable, not disabled: a click is taken, and says why.
   await create.click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: 'A contract module relates two or more modules.' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'A contract module relates two or more modules.' })).toBeVisible();
   await expect(create).toHaveAccessibleDescription('A contract module relates two or more modules.');
   await expect.poll(() => revision(page)).toBe(1);
   await name.fill('Braking supply');
@@ -109,7 +109,7 @@ test('a contract module is made between two modules, given away elements, emptie
   await expect(dialog(page)).toHaveAccessibleName('Add an away goal under Braking supply');
   await expect(rows(page).first()).toBeVisible();
   // The top away goal supports nothing and is no context: by support, fixed.
-  const join = dialog(page).getByRole('group', { name: 'Joined' });
+  const join = dialog(page).getByRole('radiogroup', { name: 'Joined' });
   await expect(join.getByRole('radio', { name: 'In support' })).toBeChecked();
   await expect(join.getByRole('radio', { name: 'As context' })).toBeDisabled();
   const goal = rows(page).filter({ hasText: 'G2' });
@@ -193,7 +193,7 @@ test('a module without an interface is unavailable in the dialog and says why', 
   await steering.click({ force: true });
   await expect(steering).not.toBeChecked();
   const why = 'This module has no interface: make one of its elements public first.';
-  await expect(page.getByRole('tooltip').filter({ hasText: why })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: why })).toBeVisible();
   await expect(steering).toHaveAccessibleDescription(why);
   await page.screenshot({ path: test.info().outputPath('contract-module-unavailable.png') });
 });

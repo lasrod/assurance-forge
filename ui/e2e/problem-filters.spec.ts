@@ -16,7 +16,7 @@ async function opened(page: Page, sample = 'problems-registers.sacm.xmi', query 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(() => revision(page)).toBe(1);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
 }
 
 test('each severity and source is a toggle with its count, all on at first', async ({ page }) => {
@@ -58,13 +58,13 @@ test('the filters are kept for the user, from one file to the next', async ({ pa
   await expect(rows(page)).toHaveCount(2);
   await page.reload();
   await expect.poll(() => revision(page)).toBe(1);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(toggle(page, 'Information')).toHaveAttribute('aria-pressed', 'false');
   await expect(rows(page)).toHaveCount(2);
   // Another file: the same filters. The core sample shows its error and warning.
   await page.goto('/?sample=sacm_example_core_argument.sacm.xmi');
   await expect.poll(() => revision(page)).toBe(1);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(rows(page)).toHaveCount(2);
   await expect(page.getByTestId('problems-filtered')).toContainText('Showing 2 of 4.');
 });
@@ -75,7 +75,7 @@ test('a source turned off stays offered while it has no problems, and turned on 
   // A case with no glossary: no glossary problems, the toggle still there.
   await page.goto('/?sample=sacm_example_core_argument.sacm.xmi');
   await expect.poll(() => revision(page)).toBe(1);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(toggle(page, 'Glossary')).toHaveAttribute('aria-pressed', 'false');
   // From the keyboard: the toggle stays, on, with the focus.
   await toggle(page, 'Glossary').focus();
@@ -127,7 +127,7 @@ test('the status bar says how many errors and warnings the filters hide, and ope
   await page.reload();
   await expect.poll(() => revision(page)).toBe(1);
   await expect(hidden).toHaveText('2 errors and warnings hidden by filters');
-  await hidden.getByRole('button').click();
+  await hidden.click();
   await expect(filters(page)).toBeVisible();
   await page.getByTestId('problems-filtered').getByRole('button', { name: 'Show all' }).click();
   await expect(hidden).toHaveCount(0);

@@ -48,7 +48,7 @@ test('a Goal added under a Strategy whose inference has a description says it ke
 
 test('the repair of an assumption joined by a described support line says the line keeps its description', async ({ page }) => {
   await opened(page);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await rows.filter({ hasText: 'AF-GSN-004' }).click();
   const repair = page.getByTestId('problem-repair').getByRole('button');
@@ -63,7 +63,7 @@ test('both are said in Japanese', async ({ page }) => {
   await (await menuOf(page, 'S1')).getByRole('menuitem', { name: 'ゴールを追加', exact: true }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toContainText(KEPT_JA.replace('{to}', 'G1'));
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await page.getByRole('listbox', { name: '問題' }).getByRole('option').filter({ hasText: 'AF-GSN-004' }).click();
   await page.getByTestId('problem-repair').getByRole('button').click();
   await expect.poll(() => revision(page)).toBe(3);

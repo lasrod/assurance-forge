@@ -43,7 +43,7 @@ async function proposedAndViewed(page: Page, commands: Record<string, unknown>[]
 
 async function reviewTab(page: Page) {
   const name = /^Review( ?\(\d+\))?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(page.getByTestId('review-panel')).toBeVisible();
 }
 

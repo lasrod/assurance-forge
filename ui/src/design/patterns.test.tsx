@@ -1,20 +1,18 @@
 // @vitest-environment happy-dom
 //
 // The toggletip and the popup at a control (UT2, UT3 of
-// docs/roadmap/ui-text.md), DATUM's under the interface's names, and the
-// stand-in for an unavailable control's reason (UT4), in a document: what a
+// docs/roadmap/ui-text.md), DATUM's under the interface's names, and an
+// unavailable control's reason (UT4), DATUM's, in a document: what a
 // keyboard, a pointer and a screen reader meet. The browser checks are
 // e2e/ui-patterns.spec.ts.
 
 import { act, createRef, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TOGGLETIP_DELAY } from '@assurance-forge/datum-react';
+import { Button, Checkbox, TOGGLETIP_DELAY } from '@assurance-forge/datum-react';
 import { Consequence } from './Consequence';
 import { Dialog } from './Dialog';
 import { HelpTip } from './HelpTip';
-import { placeBelow, TIP_CLOSE_DELAY, TIP_DELAY } from './tip';
-import { Button, Checkbox } from './Unavailable';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -189,19 +187,16 @@ describe('HelpTip, the toggletip (UT2)', () => {
   });
 });
 
-describe('unavailable with a reason (UT4)', () => {
+describe('unavailable with a reason (UT4), DATUM’s Button and Checkbox', () => {
+  // How the reason is shown is DATUM's, and tested there; the browser checks
+  // are e2e/ui-patterns.spec.ts. Here: what the interface relies on.
   const description = (control: Element) =>
     (control.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent)
       .join(' ');
-  const shown = (control: Element) => {
-    const tip = document.getElementById(control.getAttribute('aria-describedby')!.split(' ').at(-1)!)!;
-    // Placed by its control: hidden until it is.
-    return !tip.hidden && tip.style.visibility === 'visible';
-  };
 
-  it('keeps a checkbox in the Tab order, announced as unavailable, its reason its description', () => {
+  it('keeps a checkbox in the Tab order, announced as unavailable, its reason its description, and a click changes nothing', () => {
     const changed = vi.fn();
     render(<Checkbox label="Undeveloped" checked={false} unavailable reason="A supported Goal is not undeveloped." onChange={changed} />);
     const box = document.querySelector('input')!;
@@ -209,47 +204,28 @@ describe('unavailable with a reason (UT4)', () => {
     expect(box.tabIndex).toBe(0);
     expect(box.getAttribute('aria-disabled')).toBe('true');
     expect(description(box)).toBe('A supported Goal is not undeveloped.');
-    act(() => box.focus());
-    expect(document.activeElement).toBe(box);
-  });
-
-  it('shows the reason on focus, on a click, which changes nothing, and on hover', () => {
-    const changed = vi.fn();
-    render(<Checkbox label="Undeveloped" checked={false} unavailable reason="A supported Goal is not undeveloped." onChange={changed} />);
-    const box = document.querySelector('input')!;
-    expect(shown(box)).toBe(false);
-    act(() => box.focus());
-    expect(shown(box)).toBe(true);
-    act(() => box.blur());
-    expect(shown(box)).toBe(false);
     act(() => box.click());
     expect(box.checked).toBe(false);
     expect(changed).not.toHaveBeenCalled();
-    expect(shown(box)).toBe(true);
-    key(box, 'Escape');
-    expect(shown(box)).toBe(false);
-    pointer(box.closest('label')!, true);
-    wait(TIP_DELAY);
-    expect(shown(box)).toBe(true);
   });
 
-  it('keeps a button in the Tab order, its reason its description, and a click does nothing but show it', () => {
+  it('keeps a button in the Tab order, its reason after its own description, and a click does nothing', () => {
     const clicked = vi.fn();
     render(
-      <Button unavailable reason="Not while a proposal is previewed." aria-describedby="other" onClick={clicked}>
-        File finding…
-      </Button>,
+      <>
+        <span id="other">Other.</span>
+        <Button unavailable reason="Not while a proposal is previewed." aria-describedby="other" onClick={clicked}>
+          File finding…
+        </Button>
+      </>,
     );
     const button = document.querySelector('button')!;
     expect(button.disabled).toBe(false);
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.getAttribute('aria-describedby')!.split(' ')[0]).toBe('other');
-    expect(description(button).trim()).toBe('Not while a proposal is previewed.');
+    expect(description(button)).toBe('Other. Not while a proposal is previewed.');
     act(() => button.click());
     expect(clicked).not.toHaveBeenCalled();
-    expect(shown(button)).toBe(true);
-    press(document.body);
-    expect(shown(button)).toBe(false);
   });
 
   it('stays the same control, with the focus, as it becomes unavailable and available again', () => {
@@ -277,36 +253,7 @@ describe('unavailable with a reason (UT4)', () => {
     expect(box.hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('stays open while the pointer moves from the label to the reason and back', () => {
-    render(<Checkbox label="Undeveloped" checked={false} unavailable reason="A supported Goal is not undeveloped." onChange={() => undefined} />);
-    const box = document.querySelector('input')!;
-    const label = box.closest('label')!;
-    pointer(label, true);
-    wait(TIP_DELAY);
-    const tip = document.getElementById(box.getAttribute('aria-describedby')!)!;
-    pointer(label, false, tip);
-    pointer(tip, true, label);
-    pointer(tip, false, label);
-    pointer(label, true, tip);
-    wait(10 * TIP_CLOSE_DELAY);
-    expect(shown(box)).toBe(true);
-    pointer(label, false);
-    wait(TIP_CLOSE_DELAY);
-    expect(shown(box)).toBe(false);
-  });
-
-  it('keeps the caller’s own handlers', () => {
-    const captured = vi.fn();
-    render(
-      <Button unavailable reason="Not while a proposal is previewed." onClickCapture={captured}>
-        File finding…
-      </Button>,
-    );
-    act(() => document.querySelector('button')!.click());
-    expect(captured).toHaveBeenCalledOnce();
-  });
-
-  it('is DATUM’s own control where it is available', () => {
+  it('is an ordinary control where it is available', () => {
     const clicked = vi.fn();
     render(
       <>
@@ -324,47 +271,6 @@ describe('unavailable with a reason (UT4)', () => {
     const box = document.querySelector('input')!;
     act(() => box.click());
     expect(box.checked).toBe(true);
-  });
-
-  it('is one open at a time with a toggletip beside it, whichever is pressed', () => {
-    render(
-      <>
-        <HelpTip label="About Undeveloped" text="One." />
-        <Checkbox label="Undeveloped" checked={false} unavailable reason="Two." onChange={() => undefined} />
-      </>,
-    );
-    const help = byName('About Undeveloped');
-    const box = document.querySelector('input')!;
-    act(() => help.click());
-    press(box);
-    act(() => box.click());
-    expect(live(help).textContent).toBe('');
-    expect(shown(box)).toBe(true);
-    press(help);
-    act(() => help.click());
-    expect(live(help).textContent).toBe('One.');
-    expect(shown(box)).toBe(false);
-  });
-
-  it('is one open at a time with a toggletip beside it, opened with no press: by the keyboard or on hover', async () => {
-    render(
-      <>
-        <HelpTip label="About Undeveloped" text="One." />
-        <Checkbox label="Undeveloped" checked={false} unavailable reason="Two." onChange={() => undefined} />
-      </>,
-    );
-    const help = byName('About Undeveloped');
-    const box = document.querySelector('input')!;
-    // The toggletip open, the reason opens on hover: the toggletip closes.
-    act(() => help.click());
-    pointer(box.closest('label')!, true);
-    wait(TIP_DELAY);
-    expect(shown(box)).toBe(true);
-    expect(live(help).textContent).toBe('');
-    // The reason open, the toggletip opens from the keyboard: the reason closes.
-    await act(async () => help.click());
-    expect(live(help).textContent).toBe('One.');
-    expect(shown(box)).toBe(false);
   });
 });
 
@@ -494,19 +400,5 @@ describe('Consequence, the popup at the control (UT3)', () => {
     expect(onUndo).toHaveBeenCalledOnce();
     expect(isOpen()).toBe(false);
     expect(document.activeElement).toBe(box);
-  });
-});
-
-describe('placeBelow, where a tip or a popup goes', () => {
-  const room = { width: 1000, height: 800 };
-
-  it('goes below the control, start-aligned', () => {
-    expect(placeBelow({ x: 100, y: 100, width: 20, height: 20 }, { width: 200, height: 40 }, room)).toEqual({ x: 100, y: 124 });
-  });
-
-  it('goes above where it does not fit below, and stays in the window', () => {
-    expect(placeBelow({ x: 100, y: 760, width: 20, height: 20 }, { width: 200, height: 40 }, room)).toEqual({ x: 100, y: 716 });
-    expect(placeBelow({ x: 950, y: 100, width: 20, height: 20 }, { width: 200, height: 40 }, room)).toEqual({ x: 792, y: 124 });
-    expect(placeBelow({ x: 2, y: 100, width: 20, height: 20 }, { width: 200, height: 40 }, room).x).toBe(8);
   });
 });

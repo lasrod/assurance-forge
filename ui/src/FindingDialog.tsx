@@ -263,29 +263,19 @@ export function FindingDialog({
             })}
           </div>
         </div>
-        <div className="af-text-property" data-multiline="">
-          <label className="af-text-label" htmlFor={problemId}>
-            {t('reviewProblem')}
-          </label>
-          <textarea
-            id={problemId}
-            className="datum-input af-text-input"
-            rows={3}
-            value={problem}
-            aria-invalid={refusal !== null || undefined}
-            onChange={(event) => {
-              setProblem(event.target.value);
-              setRefusal(null);
-            }}
-            data-testid="finding-problem"
-          />
-        </div>
-        <div className="af-text-property" data-multiline="">
-          <label className="af-text-label" htmlFor={repairId}>
-            {t('reviewRepair')}
-          </label>
-          <textarea id={repairId} className="datum-input af-text-input" rows={2} value={repair} onChange={(event) => setRepair(event.target.value)} data-testid="finding-repair" />
-        </div>
+        <Field
+          multiline
+          id={problemId}
+          label={t('reviewProblem')}
+          value={problem}
+          aria-invalid={refusal !== null || undefined}
+          onChange={(event) => {
+            setProblem(event.target.value);
+            setRefusal(null);
+          }}
+          data-testid="finding-problem"
+        />
+        <Field multiline id={repairId} label={t('reviewRepair')} rows={2} value={repair} onChange={(event) => setRepair(event.target.value)} data-testid="finding-repair" />
         {repairs.length > 0 && (
           <div className="af-finding-repairs" data-testid="finding-repairs">
             <p className="datum-meta">{t('reviewPublishedRepairs')}</p>

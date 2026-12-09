@@ -194,7 +194,7 @@ test('while a proposal is shown, the export says to close it first', async ({ pa
   const item = page.getByRole('menuitem', { name: /^Diagram as SVG…/ });
   await expect(item).toHaveAttribute('aria-disabled', 'true');
   // Why, when it is chosen (UT5): no line under its name.
-  await expect(item).toHaveText('Diagram as SVG…');
+  await expect(item.locator('[slot="label"]')).toHaveText('Diagram as SVG…');
   await expect(item).toHaveAccessibleDescription('Not while previewing a proposal');
 });
 
@@ -284,7 +284,7 @@ test('X2: split at nodes picked in the list and the picture, a file for each par
   await expect(dialog.getByTestId('export-split')).toHaveCount(0);
   // How to pick: behind a (?) by Split, which is not part of the choice's name (X6 of the UI text plan).
   const about = dialog.getByTestId('export-split-tip');
-  await expect(dialog.getByRole('group', { name: 'Split', exact: true })).toBeVisible();
+  await expect(dialog.getByRole('radiogroup', { name: 'Split', exact: true })).toBeVisible();
   await about.getByRole('button', { name: 'About splitting' }).click();
   await expect(await toggletipSaid(about)).toHaveText('Click a goal or strategy to start a part there.');
   await page.keyboard.press('Escape');

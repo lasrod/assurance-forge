@@ -84,7 +84,7 @@ test('a line is challenged by a Solution from its menu, by a right-click or the 
   await expect(menu).toBeVisible();
   // A line's menu challenges it, adds an ACP, or removes it: nothing is
   // added under a line, and in a case no ball is set on one (W65).
-  await expect(menu.getByRole('menuitem')).toHaveText([
+  await expect(menu.getByRole('menuitem').locator('[slot="label"]')).toHaveText([
     'Add Counter Goal',
     'Add Counter Evidence',
     // Unavailable until a challenge targets it (DF6).

@@ -53,7 +53,7 @@ async function openReport(page: Page, text: string) {
 /** How many findings the Review tab counts. */
 async function findingCount(page: Page) {
   const name = /^Review( \(\d+\))?$/;
-  const tab = page.getByRole('tab', { name }).or(page.getByRole('button', { name })).first();
+  const tab = page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).first();
   const text = (await tab.textContent()) ?? '';
   return Number(/\((\d+)\)/.exec(text)?.[1] ?? 0);
 }
@@ -89,7 +89,7 @@ test('a review emptied since it was saved is still not saved, and closing asks',
   await expect(unsavedReview(page)).toHaveCount(0);
   // The finding removed: the report on disk still holds it.
   const name = /^Review( \(\d+\))?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('option').first().click();
   await page.getByTestId('review-more').click();
   await page.getByRole('menuitem', { name: 'Remove…' }).click();
@@ -196,7 +196,7 @@ for (const theme of ['light', 'dark']) {
     json.findings[0].stillApplies = { at: Date.UTC(2026, 11, 7, 3, 0), by: null, client: 'claude-code' };
     await openReport(page, JSON.stringify(json));
     const name = /^Review( \(\d+\))?$/;
-    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+    await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
     const row = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first();
     await expect(row).toContainText('cited again');
     await row.click();
@@ -236,11 +236,11 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   await expect(page.locator('[data-testid=element-review-pass][data-pass=structure]')).toContainText('Nothing found · by the agent claude-code');
   // The Problems panel.
   const problems = /^Problems( \(\d+\))?$/;
-  await page.getByRole('tab', { name: problems }).or(page.getByRole('button', { name: problems })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name: problems }).or(page.locator('.datum-rail').getByRole('button', { name: problems })).filter({ visible: true }).first().click();
   await expect(page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1 on Goal G3' })).toContainText('Finding F1 on Goal G3, by the agent claude-code: Vague.');
   // The Review tab.
   const name = /^Review( \(\d+\))?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   const row = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first();
   await expect(row).toContainText('by the agent claude-code');
   await row.click();

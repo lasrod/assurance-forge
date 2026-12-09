@@ -119,7 +119,7 @@ test('a module is not made inside a module that holds an argument: the item says
   const menu = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
   const inside = menu.getByRole('menuitem', { name: /^New Module Inside…/ });
   await expect(inside).toHaveAttribute('aria-disabled', 'true');
-  await expect(inside).toHaveText('New Module Inside…');
+  await expect(inside.locator('[slot="label"]')).toHaveText('New Module Inside…');
   await inside.click({ force: true });
   await expect((await menuReason(inside)).shown).toHaveText('Holds an argument');
   await page.keyboard.press('Escape');
@@ -137,7 +137,7 @@ test('a file that mixes them is drawn as it is, says SACM-PKG-001, and takes nei
   const ids = (await hook(page)).diagram!.diagram.nodes.map((node) => node.id).sort();
   expect(ids).toEqual(['SG1', 'SG2']);
   // The problem list says libSACM's SACM-PKG-001.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const problems = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(problems.filter({ hasText: 'A package holds an element SACM 2.3 does not allow in it.' })).not.toHaveCount(0);
 

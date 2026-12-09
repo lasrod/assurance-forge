@@ -31,7 +31,7 @@ async function select(page: Page, name: RegExp, id: string) {
 
 async function reviewTab(page: Page) {
   const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
 }
 

@@ -88,7 +88,9 @@ test('an open shows its phases in order, then the diagram, then the problem list
   expect(await page.evaluate(() => window.__assuranceForgeReads?.problems ?? null)).toBeNull();
   await expect(page.getByTestId('status')).toHaveText('8 nodes, 7 edges');
   await expect(page.getByTestId('opening')).toHaveCount(0);
-  await expect(page.getByTestId('open-announced')).toHaveText('8 nodes, 7 edges');
+  // How it ended is the status line's, a polite region of its own: not said twice.
+  await expect(page.getByTestId('open-announced')).toHaveText('');
+  await expect(page.getByTestId('status').locator('xpath=ancestor::*[@role="status"][1]')).toHaveText('8 nodes, 7 edges');
   // The counts wait for the list, said to be checked meanwhile.
   await expect(page.getByTestId('problem-counts')).toHaveText('Checking…');
   await expect(page.getByTestId('problem-counts')).toHaveText('1 error, 1 warning', { timeout: 3 * CHECK });
@@ -144,7 +146,7 @@ test('Cancel stops the worker: nothing is open after it, said so, and the next o
   const took = await page.evaluate(() => window.__cancelTook);
   expect((took?.shown ?? Infinity) - (took?.asked ?? 0)).toBeLessThan(PHASE);
   await expect(page.getByTestId('status')).toHaveText(`Opening ${LARGE} was cancelled`);
-  await expect(page.getByTestId('open-announced')).toHaveText(`Opening ${LARGE} was cancelled`);
+  await expect(page.getByTestId('open-announced')).toHaveText('');
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 0, edges: 0 });
   await expect(page.getByTestId('opening')).toHaveCount(0);
 

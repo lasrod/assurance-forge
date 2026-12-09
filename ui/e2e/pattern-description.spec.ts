@@ -121,7 +121,7 @@ test('Pattern Properties shows the fixture’s description, sets every topic, an
 
   // G2's own participant text, in Element Properties.
   await select(page, 'G2');
-  await page.getByRole('tab', { name: 'Element Properties' }).click();
+  await page.getByRole('tab', { name: 'Element', exact: true }).click();
   await expect(participant(page)).toHaveValue('The claim made once for each command C1 lists.');
   await apply(page, participant(page), 'One claim per command C1 lists.', true);
   await expect(status(page)).toHaveText('Participant description changed.');
@@ -139,7 +139,7 @@ test('Pattern Properties shows the fixture’s description, sets every topic, an
   await page.getByRole('tab', { name: 'Pattern', exact: true }).click();
   for (const [name, written] of WRITTEN) await expect(topic(page, name)).toHaveValue(written);
   await select(page, 'G2');
-  await page.getByRole('tab', { name: 'Element Properties' }).click();
+  await page.getByRole('tab', { name: 'Element', exact: true }).click();
   await expect(participant(page)).toHaveValue('One claim per command C1 lists.');
   await select(page, 'C2');
   await expect(participant(page)).toHaveValue('The threat entry of the command.');
@@ -153,7 +153,7 @@ test('in Japanese the description reads in Japanese, and a Japanese edit keeps t
   await expect(status(page)).toHaveText('意図を変更しました。');
   await apply(page, topic(page, 'applicability'), 'コマンドが一覧にあるシェル。', true);
   await select(page, 'G2');
-  await page.getByRole('tab', { name: '要素プロパティ' }).click();
+  await page.getByRole('tab', { name: '要素', exact: true }).click();
   await expect(participant(page)).toHaveValue('C1 が挙げるコマンドごとに 1 度ずつ立てる主張。');
   await apply(page, participant(page), 'コマンドごとの主張。', true);
   const text = await saved(page, { file: 'ファイル', save: '保存' });
@@ -168,7 +168,7 @@ test('in Japanese the description reads in Japanese, and a Japanese edit keeps t
   await expect(topic(page, 'intent')).toHaveValue('Argue that each command of a shell is safe by one branch per command.');
   await expect(topic(page, 'applicability')).toHaveValue('A shell whose commands are listed, each with the arguments it accepts.');
   await select(page, 'G2');
-  await page.getByRole('tab', { name: 'Element Properties' }).click();
+  await page.getByRole('tab', { name: 'Element', exact: true }).click();
   await expect(participant(page)).toHaveValue('The claim made once for each command C1 lists.');
 });
 

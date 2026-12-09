@@ -152,7 +152,7 @@ test('what an agent files is said, and the agent is named in the status bar and 
   await expect(page.getByTestId('status')).toHaveText('Claude Code filed F1 on Goal G3');
   const connected = page.getByTestId('agent-connected');
   await expect(connected).toHaveText('Agent: Claude Code');
-  await connected.getByRole('button').click();
+  await connected.click();
   const listed = page.getByRole('dialog', { name: 'Agents (MCP)' }).getByTestId('agents-client');
   await expect(listed).toHaveAttribute('data-client', 'Claude Code');
   await expect(listed).toContainText('may not read the case · may not file');
@@ -180,7 +180,7 @@ test('a proposal an agent files is announced, and View chooses it in the Review 
   await opened(page);
   await keptProposal(page);
   // The Review tab counts what waits on the user: the undecided proposal too.
-  await expect(page.getByRole('tab', { name: 'Review (1)' }).or(page.getByRole('button', { name: 'Review (1)' })).first()).toBeAttached();
+  await expect(page.getByRole('tab', { name: 'Review (1)' }).or(page.locator('.datum-rail').getByRole('button', { name: 'Review (1)' })).first()).toBeAttached();
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG1$/ }).first().click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G1');
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'proposal', id: 'P1', node: null }));
@@ -268,7 +268,7 @@ test('a proposal shown from Element Properties leaves the selection where the us
   await opened(page);
   await keptFinding(page);
   // P1 answers F1 on G3 and changes G5 alone.
-  await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review \(/ })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name: /^Review/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review \(/ })).filter({ visible: true }).first().click();
   await page.getByTestId('review-list').getByRole('option', { name: /^F1 / }).click();
   await page.getByTestId('review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
@@ -294,7 +294,7 @@ test('a finding the user resolved is not asked about again when reopened', async
   await expect(notice).toBeVisible();
   // Resolved in the Review tab, without answering the notice.
   const name = /^Review( \(\d+\))?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('option').first().click();
   await page.getByTestId('review-resolve-start').click();
   await page.getByTestId('review-resolve').click();

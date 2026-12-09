@@ -172,7 +172,7 @@ test('a contract mark out of date on a supported goal keeps the choice, with a w
   await expect(option(page, 'Undeveloped')).toHaveAttribute('aria-disabled', 'true');
   await expect(option(page, 'Undeveloped')).toHaveAccessibleDescription('A supported Goal is not undeveloped.');
   await option(page, 'Undeveloped').click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: 'A supported Goal is not undeveloped.' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'A supported Goal is not undeveloped.' })).toBeVisible();
   expect(await revision(page)).toBe(1);
   // None clears it, and the row goes with the mark.
   // From the keyboard: the row goes with the mark, and its focus with it.
@@ -195,7 +195,7 @@ test('By contract is unavailable on a counter goal, saying why', async ({ page }
   // Chosen, it changes nothing and says why.
   const before = await revision(page);
   await contract.click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: 'A counter goal is not supported by contract.' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'A counter goal is not supported by contract.' })).toBeVisible();
   await page.waitForTimeout(300);
   expect(await revision(page)).toBe(before);
   await expect(option(page, 'None')).toBeChecked();
@@ -220,8 +220,10 @@ test('By contract is unavailable on a goal of a contract module, saying why', as
   const contract = option(page, 'By contract');
   await expect(contract).toHaveAttribute('aria-disabled', 'true');
   await expect(contract).toHaveAccessibleDescription('Not in a contract module.');
-  await contract.focus();
-  await expect(page.getByRole('tooltip').filter({ hasText: 'Not in a contract module.' })).toBeVisible();
+  // A press says why, and chooses nothing.
+  await contract.click({ force: true });
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'Not in a contract module.' })).toBeVisible();
+  await expect(contract).not.toBeChecked();
 });
 
 test('the choice speaks Japanese', async ({ page }) => {

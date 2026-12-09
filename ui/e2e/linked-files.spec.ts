@@ -119,7 +119,7 @@ test('once the linked file is read, the away elements citing it are drawn from i
   await opened(page);
   // Before: neutral, each said not read.
   expect(await awayModule(page, 'away_SG1')).toBeNull();
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const problems = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(problems.filter({ hasText: /away_SG1 cites an element of another file, which is not read/ })).toHaveCount(1);
 
@@ -161,7 +161,7 @@ test('read through in Japanese', async ({ page }) => {
   await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText('読み込み済み');
   await page.getByTestId('linked-close').click();
   await expect.poll(() => awayModule(page, 'away_SG1')).toBe('Steering');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const problems = page.getByRole('listbox', { name: '問題' }).getByRole('option');
   await expect(problems.filter({ hasText: /cites_no_element はリンクされたファイルにない要素を引用している/ })).toHaveCount(1);
   await page.screenshot({ path: `${SHOTS}/web-linked-drawn-ja.png` });

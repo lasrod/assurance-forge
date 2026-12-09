@@ -1321,7 +1321,7 @@ function ElementSection({
             />
           ) : (
             details.participant && (
-              <div className="af-text-property" data-multiline="" data-help="" data-testid="element-participant-case">
+              <div className="af-text-property datum-field" data-multiline="" data-help="" data-testid="element-participant-case">
                 <FieldLabelRow>
                   <span className="af-text-label">{t('propertyParticipant')}</span>
                   <HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />
@@ -1449,7 +1449,7 @@ function RelationshipSection({
         key={details.id}
         title={t('sectionRelationship')}
         defaultOpen={declared || openLine === details.id}
-        onToggle={(event) => onOpenLine(event.currentTarget.open ? details.id : null)}
+        onOpenChange={(open) => onOpenLine(open ? details.id : null)}
       >
         <PropertyGrid data-values="text" className="af-properties" data-testid="sacm-relationship">
           <PropertyRow label={t('propertySacmClass')} value={details.class} mono />

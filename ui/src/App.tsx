@@ -59,10 +59,10 @@ import {
   PanelRightOpen,
   SegmentedControl,
   Status,
-  StatusAction,
   StatusBar,
+  StatusBarButton,
+  StatusBarMessage,
   Notice,
-  StatusBarSpacer,
   Submenu,
   Tree,
   Workspace,
@@ -320,6 +320,19 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
   if (ball.marked) said.push(t('ballWentMarked', { identifier }));
   if (ball.labelled) said.push(t('multiplicityLabelRemoved'));
   return said;
+}
+
+/** Each state the document is set to says something new: its own key, for the status line's polite region. */
+const messageKeys = new WeakMap<DocumentState, number>();
+let messagesSaid = 0;
+function messageKey(state: DocumentState): number {
+  let key = messageKeys.get(state);
+  if (key === undefined) {
+    messagesSaid += 1;
+    key = messagesSaid;
+    messageKeys.set(state, key);
+  }
+  return key;
 }
 
 function message(state: DocumentState, t: T, language: Language): { text: string; tone?: 'error' } {
@@ -1095,9 +1108,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           now,
         )
       : null;
-  // What the status bar says, said once more for a screen reader as the
-  // state changes (WCAG 4.1.3): not each count or minute, and not
-  // finished, which the Notice says; and a cancel, with what stays.
+  // What the status bar's review button says, said for a screen reader as
+  // the state changes (WCAG 4.1.3): not each count or minute, and not
+  // finished, which the Notice says. A cancel is the status line's.
   const [reviewAnnounced, setReviewAnnounced] = useState('');
   const reviewStateSaid = useRef<string | null>(null);
   const reviewStateKey = reviewAsk && reviewState ? `${reviewAsk.id} ${reviewState.state}` : null;
@@ -1129,8 +1142,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const result = await doc.changeReview((on) => on.withdrawReviewRequest(id, Date.now()));
     if (result.result === 'refused') doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
     else {
+      // The status line says it, a polite region itself.
       doc.say({ kind: 'reviewCancelled', id, findings });
-      setReviewAnnounced(t('reviewCancelledStatus', { id, count: findings }));
     }
   };
   /** Dismiss, once every node is checked. The shell is then told none. */
@@ -3594,10 +3607,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       announcing.current = true;
       setOpenAnnounced(openingSaid);
     } else if (!opening && announcing.current) {
+      // How it ended is the status line's to say, a polite region itself.
       announcing.current = false;
-      setOpenAnnounced(status.text);
+      setOpenAnnounced('');
     }
-  }, [openingSaid, opening, status.text]);
+  }, [openingSaid, opening]);
   const connected = connectedAgent(agents, now);
   // The add menu is named after what it adds to: "Goal G3", or "Add" on the empty canvas.
   const menuNode = addMenu?.parent ? diagram?.diagram.nodes.find((node) => node.id === addMenu.parent) : undefined;
@@ -3904,7 +3918,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             end={dockOf({
               min: 14,
               icons: { hide: <PanelRightClose />, show: <PanelRightOpen /> },
-              views: [{ id: 'elementProperties', label: t('elementProperties'), content: (
+              // A tab's label is a word or two, the full name its panel's title, so a
+              // narrow dock's tabs fit on one row (DATUM decision 0039).
+              views: [{ id: 'elementProperties', label: t('elementPropertiesTab'), title: t('elementProperties'), nameInText: t('elementPropertiesInText'), content: (
                     <ElementProperties
                       details={details}
                       selected={selected}
@@ -3944,6 +3960,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       {
                         id: 'patternProperties',
                         label: t('patternPropertiesTab'),
+                        title: t('patternProperties'),
+                        nameInText: t('patternPropertiesInText'),
                         content: (
                           <PatternProperties
                             pattern={doc.pattern}
@@ -4278,6 +4296,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             label={addMenuLabel}
             open={addMenu !== null}
             position={addMenu?.at ?? null}
+            // Opened on the canvas: only a scroll that moves it closes the menu,
+            // not one of a panel beside it, such as the tree bringing a row into view.
+            anchor={addMenu ? document.querySelector('canvas.af-canvas') : null}
             openedBy={addMenu?.source}
             onOpenChange={(open) => {
               if (!open) {
@@ -4758,21 +4779,32 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
       </div>
       <StatusBar>
-        {openingShown.progress && doc.opening ? (
+        {openingShown.progress && doc.opening && (
           <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} />
-        ) : (
-          <>
-            {/* Nothing to say, as beside the Welcome screen: not even its sign. */}
-            <Status tone={status.tone} className={status.text ? undefined : 'af-status-quiet'} data-testid="status">
+        )}
+        {/* The bar's flexible middle: the message, and Undo while it is the
+            last edit's (UT3). Kept mounted, as its live region must be in the
+            page before its text; empty while a file opens. */}
+        <StatusBarMessage
+          // Each message is news, even in the same words ("Name changed." twice, a save refused twice).
+          messageKey={messageKey(state)}
+          action={
+            !(openingShown.progress && doc.opening) && statusUndo !== null
+              ? // A test id is a button's attribute, which the action's type leaves unnamed.
+                { label: t('undo'), onClick: () => void undoOf(statusUndo), ...{ 'data-testid': 'status-undo' } }
+              : undefined
+          }
+        >
+          {(openingShown.progress && doc.opening) || !status.text ? null : status.tone ? (
+            // An error says so by its sign as well as its words; a message
+            // that is only news is plain text, unlike the standing states.
+            <Status tone={status.tone} data-testid="status">
               {status.text}
             </Status>
-            {statusUndo !== null && (
-              <StatusAction onClick={() => void undoOf(statusUndo)} data-testid="status-undo">
-                {t('undo')}
-              </StatusAction>
-            )}
-          </>
-        )}
+          ) : (
+            <span data-testid="status">{status.text}</span>
+          )}
+        </StatusBarMessage>
         {/* The open's start and its end, said politely (P7). */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="open-announced">
           {openAnnounced}
@@ -4784,12 +4816,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewAnnounced}
         </span>
-        <StatusBarSpacer />
         {hasFile && linkedUnread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).
-          <StatusAction onClick={() => setLinkedShown(true)} data-testid="linked-status">
+          <StatusBarButton onClick={() => setLinkedShown(true)} data-testid="linked-status">
             {t('linkedStatus', { count: linkedUnread })}
-          </StatusAction>
+          </StatusBarButton>
         )}
         {hasFile && shownCopy && (
           // A pattern's copy shown (TP14): its diagram is read only.
@@ -4810,7 +4841,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           // The counts open the Problems panel (P8). After an open they come
           // with the problem list, after the diagram (RS7); a list that
           // could not be read is said to be.
-          <Status
+          <StatusBarButton
             tone={
               problemsFreshness === 'checking'
                 ? undefined
@@ -4822,31 +4853,24 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                       ? 'warning'
                       : undefined
             }
+            title={problemsFreshness === 'checking' ? t('checkingTip') : t('problemsShow')}
+            onClick={() => showPanel('problems')}
             data-testid="problem-counts"
           >
-            <button
-              type="button"
-              className="af-status-button"
-              title={problemsFreshness === 'checking' ? t('checkingTip') : t('problemsShow')}
-              onClick={() => showPanel('problems')}
-            >
-              {/* The list being made again: its counts wait for it (RS10). */}
-              {problemsFreshness === 'checking'
-                ? t('checking')
-                : !doc.problems
-                  ? t('problemsUnread')
-                  : t('findings', { errors: t('countErrors', { count: doc.problems.counts.errors }), warnings: t('countWarnings', { count: doc.problems.counts.warnings }) })}
-            </button>
-          </Status>
+            {/* The list being made again: its counts wait for it (RS10). */}
+            {problemsFreshness === 'checking'
+              ? t('checking')
+              : !doc.problems
+                ? t('problemsUnread')
+                : t('findings', { errors: t('countErrors', { count: doc.problems.counts.errors }), warnings: t('countWarnings', { count: doc.problems.counts.warnings }) })}
+          </StatusBarButton>
         )}
         {hasFile && hiddenMarks.count > 0 && (
           // The filters hide errors or warnings that would mark the diagram
           // (PL4): said, since the filters are kept from one session to the next.
-          <Status tone={hiddenMarks.error ? 'error' : 'warning'} data-testid="problems-hidden">
-            <button type="button" className="af-status-button" title={t('problemsHiddenTip')} onClick={() => showPanel('problems')}>
-              {t('problemsHidden', { count: hiddenMarks.count })}
-            </button>
-          </Status>
+          <StatusBarButton tone={hiddenMarks.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
+            {t('problemsHidden', { count: hiddenMarks.count })}
+          </StatusBarButton>
         )}
         {modified && (
           <Status data-testid="modified">
@@ -4869,11 +4893,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         {connected !== null && (
           // An agent called lately (DL10): the dialog says what it did.
-          <Status data-testid="agent-connected">
-            <button type="button" className="af-status-button" title={t('agentsStatusTip')} onClick={showAgents}>
-              {t('agentsStatus', { client: clientName(connected, t) })}
-            </button>
-          </Status>
+          <StatusBarButton title={t('agentsStatusTip')} onClick={showAgents} data-testid="agent-connected">
+            {t('agentsStatus', { client: clientName(connected, t) })}
+          </StatusBarButton>
         )}
         {viewport && diagram && <Status data-testid="zoom">{t('zoom', { percent: Math.round(viewport.scale * 100) })}</Status>}
       </StatusBar>

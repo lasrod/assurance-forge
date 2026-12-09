@@ -134,7 +134,7 @@ test('File ▸ New Pattern… asks for the name, identifier and version, and ope
   await label.press('Enter');
   await expect.poll(() => ball(page, goal)).toEqual({ kind: 'many', label: 'one per hazard' });
   // No pattern notation problem in a pattern (AF-GSN-011).
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'AF-GSN-011' })).toHaveCount(0);
 });
 

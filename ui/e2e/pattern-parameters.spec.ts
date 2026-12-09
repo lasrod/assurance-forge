@@ -38,9 +38,9 @@ async function select(page: Page, id: string) {
 }
 
 /** G1's statement set to `text` in Element Properties, as the user does. */
-async function statement(page: Page, text: string, tab = 'Element Properties') {
+async function statement(page: Page, text: string, tab = 'Element') {
   await select(page, 'G1');
-  await page.getByRole('tab', { name: tab }).click();
+  await page.getByRole('tab', { name: tab, exact: true }).click();
   const before = (await revision(page))!;
   const field = page.getByTestId('element-statement');
   await field.fill(text);
@@ -97,7 +97,7 @@ test('Pattern Properties lists the parameters, declares a token, sets its defini
   await expect(page.getByTestId('pattern-parameter-state-1')).toHaveText('Not used');
   await expect(definition(page, 1)).toHaveValue('An item of the desktop shell.');
   // Problems says it too, with the same repair; choosing it leaves the diagram's selection be.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const unused = rows(page).filter({ hasText: 'AF-GSN-028' });
   await expect(unused).toContainText('No name, statement or label uses the parameter {item}.');
   await unused.click();
@@ -114,7 +114,7 @@ test('Pattern Properties lists the parameters, declares a token, sets its defini
 test('the token checks are listed with their repairs, and a repair declares the token', async ({ page, browserName }) => {
   await opened(page);
   await statement(page, 'Every {item} of the desktop shell is checked.');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const undeclared = rows(page).filter({ hasText: 'AF-GSN-027' });
   await expect(undeclared).toHaveCount(1);
   await expect(undeclared).toContainText('Goal G1 uses {item}, which no parameter declares.');
@@ -180,12 +180,12 @@ test('in Japanese, the parameters, the token check and the Glossary are worded s
   await page.getByRole('tab', { name: 'パターン', exact: true }).click();
   await expect(count(page)).toHaveText('1 個のパラメータ');
   await expect(definition(page, 0)).toHaveValue('デスクトップシェルがインターフェースに提供するコマンド。');
-  await statement(page, '{item} を検査する。', '要素プロパティ');
+  await statement(page, '{item} を検査する。', '要素');
   await page.getByRole('tab', { name: 'パターン', exact: true }).click();
   await expect(page.getByTestId('pattern-parameter-state-0')).toHaveText('未宣言');
   await expect(action(page, 0)).toHaveText('宣言');
   await screenshot(page, 'ja-pattern-properties-parameters', browserName);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const undeclared = rows(page).filter({ hasText: 'AF-GSN-027' });
   await expect(undeclared).toContainText('ゴール G1 が使う {item} を宣言するパラメータがありません。');
   await undeclared.click();

@@ -47,18 +47,19 @@ test('View holds the panels, Agents (MCP)… and Appearance; File holds New Case
   await expect(view.getByRole('menuitem')).toHaveText(['Agents (MCP)…', 'Appearance']);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  // From the start of each: an unavailable item's reason is its description, inside it.
   await expect(page.getByRole('menu', { name: 'File' }).getByRole('menuitem')).toHaveText([
-    'New Case',
-    'New Pattern…',
+    /^New Case/,
+    /^New Pattern…/,
     /^Open…/,
     /^Open Recent/,
     /^Save/,
-    'Linked Files…',
-    'Open Review…',
-    'Save Review',
-    'Export Review as Markdown…',
-    'Export',
-    'Close',
+    /^Linked Files…/,
+    /^Open Review…/,
+    /^Save Review/,
+    /^Export Review as Markdown…/,
+    /^Export/,
+    /^Close/,
   ]);
 });
 

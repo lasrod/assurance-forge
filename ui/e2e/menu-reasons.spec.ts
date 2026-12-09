@@ -51,7 +51,7 @@ test.describe('an unavailable menu item (UT5)', () => {
     const previewed = (await hook(page)).revision;
     const why = 'Not while previewing a proposal';
     await expect(item).toHaveAttribute('aria-disabled', 'true');
-    await expect(item).toHaveText('Diagram as SVG…');
+    await expect(item.locator('[slot="label"]')).toHaveText('Diagram as SVG…');
     await expect(item).toHaveAccessibleDescription(why);
     const { shown, said } = await menuReason(item);
     await expect(shown).toBeHidden();
@@ -76,13 +76,17 @@ test.describe('an unavailable menu item (UT5)', () => {
     await expect(shown).toBeHidden();
     await page.keyboard.press(' ');
     await expect(shown).toBeVisible();
-    // The focus moving to the next item closes it; that one is unavailable too, and says why on hover.
+    // The focus moving to the next item closes it; that one is unavailable too, and says why after a rest.
+    // By the keyboard: a pointer that jumps onto another item while the keyboard leads does not
+    // move the focus (React Aria's menus), though one that moves across the menu does.
     const next = page.getByRole('menuitem', { name: 'Interactive Diagram…' });
-    await next.hover();
-    await expect(shown).toBeHidden();
+    await page.keyboard.press('ArrowDown');
+    await expect(next).toBeFocused();
     const nextReason = await menuReason(next);
-    await expect(nextReason.shown).toBeVisible({ timeout: HOVER_MS * 3 });
-    // Hovered, not chosen: nothing is announced.
+    // The same words: one tip, now beside the next item.
+    await expect.poll(() => beside(next, nextReason.shown), { timeout: HOVER_MS * 3 }).toBe(true);
+    await expect(page.locator('.datum-tooltip')).toHaveCount(1);
+    // Focused, not chosen: nothing is announced.
     await expect(nextReason.said).toHaveText('');
     expect((await hook(page)).revision).toBe(previewed);
   });
@@ -92,7 +96,7 @@ test.describe('an unavailable menu item (UT5)', () => {
     await row(page, 'Vehicle Argument').click({ button: 'right' });
     const menu = page.getByRole('menu', { name: 'Case Explorer: Vehicle' });
     // No line under any item.
-    await expect(menu.getByRole('menuitem')).toHaveText(['New Module…', 'New Module Inside…', 'New Contract Module…', 'Rename Module…', 'Remove Module']);
+    await expect(menu.getByRole('menuitem').locator('[slot="label"]')).toHaveText(['New Module…', 'New Module Inside…', 'New Contract Module…', 'Rename Module…', 'Remove Module']);
     const remove = menu.getByRole('menuitem', { name: 'Remove Module' });
     await remove.click({ force: true });
     const removal = await menuReason(remove);

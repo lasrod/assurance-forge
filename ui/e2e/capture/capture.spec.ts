@@ -230,7 +230,7 @@ test('10 the claims and evidence register of a large case, and in Japanese', asy
 test('11 the problems of the registers and the glossary', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await opened(page, 'problems-registers.sacm.xmi', '&lang=en&theme=light');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const list = page.getByRole('listbox', { name: 'Problems' });
   await expect(list).toBeVisible();
   await tallerDock(page);
@@ -247,7 +247,7 @@ test('11 the problems of the registers and the glossary', async ({ page }) => {
 test('12 the problem filters', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=light');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await tallerDock(page);
   const toolbar = page.getByRole('toolbar', { name: 'Problem filters' });
   await shot(page, 'app-12a-filters-all', 'The large case: every problem, with each severity and source and its count.');
@@ -272,7 +272,7 @@ test('13 the problem marks on the diagram', async ({ page }) => {
   await opened(page, 'safety-case-sanitized-strict.sacm.xmi', '&lang=en&theme=dark');
   await shot(page, 'app-13c-marks-large-dark', 'The large case at fit in the dark theme: the marks at their smallest, 8 px, at 10%.');
   // The marks follow the filters: the file's warnings turned off.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: /^File/ }).click();
   await expect(page.getByTestId('problems-filtered')).toBeVisible();
   await shot(page, 'app-13d-marks-follow-filters', 'The same with File turned off in the Problems panel: the 162 SACM-MULT-001 warnings hidden, and their marks with them.');
@@ -292,7 +292,7 @@ test('14 the SCCG guidelines', async ({ page }) => {
   await expect(page.getByTestId('element-review')).toBeVisible();
   await shot(page, 'app-14c-element-review', 'Goal cl_sub_1 selected: its SCCG role and profile, and File finding…, in the Review section of Element Properties.');
   await opened(page, 'prechecks.sacm.xmi', '&lang=en&theme=light');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bSn2$/ }).click();
   await expect(page.getByTestId('element-sccg-candidates')).toBeVisible();
   await shot(page, 'app-14d-prechecks', 'prechecks.sacm.xmi: SCCG pre-check candidates in the Problems list (Guidelines source, information), and Solution Sn2 selected with its two candidates in Element Properties.');

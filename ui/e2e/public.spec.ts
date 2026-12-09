@@ -337,7 +337,7 @@ test.describe('the Public checkbox in Element Properties (UT8, R2)', () => {
 test.describe('accepting an agent’s proposal that sets a public mark (#753)', () => {
   const reviewTab = async (page: Page) => {
     const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
-    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+    await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
     await expect(page.getByTestId('review-panel')).toBeVisible();
   };
 

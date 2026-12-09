@@ -38,7 +38,7 @@ async function file(page: Page, guideline: string, problem: string) {
 
 async function reviewTab(page: Page) {
   const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
 }
 
@@ -205,7 +205,7 @@ test('while a proposal is previewed the review waits, saying why when tried, and
   await expect(propose).toHaveAttribute('aria-disabled', 'true');
   await expect(propose).toHaveAccessibleDescription('Not while a proposal is previewed.');
   await propose.click({ force: true });
-  await expect(page.getByRole('tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
+  await expect(page.locator('.datum-tooltip').filter({ hasText: 'Not while a proposal is previewed.' })).toBeVisible();
   await expect(banner(page)).toContainText('Previewing P1');
   await select(page, /\bG1$/, 'G1');
   await page.getByTestId('proposal-step-next').click();

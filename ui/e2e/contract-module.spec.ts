@@ -123,7 +123,7 @@ test('a contract reference opens its contract module from either tab and from El
 
 test('what a contract module may not hold is said in the Problems panel', async ({ page }) => {
   await opened(page, CHECKS);
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const published = problems(page).filter({ hasText: 'AF-GSN-023' });
   await expect(published).toHaveCount(1);
   await expect(published).toContainText('AF-GSN-023 · GSN3-MOD-012');

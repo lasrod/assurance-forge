@@ -4,7 +4,6 @@
 
 import { Toggletip } from '@assurance-forge/datum-react';
 import { useEffect, useRef } from 'react';
-import { closeTip } from './tip';
 
 interface Common {
   /** The button's accessible name: what it is about, such as "About Undeveloped". */
@@ -43,24 +42,14 @@ export type HelpTipProps = Common &
  * text (WCAG 1.4.13). Escape, a press outside and the focus leaving close
  * it, and focus stays on the button. Its text is a polite live region, in
  * the page from the start, so a screen reader says it without the focus
- * moving. One is open at a time, an unavailable control's reason included.
+ * moving. One is open at a time, an unavailable control's reason included
+ * (DATUM keeps that rule).
  *
  * Put it straight after the word it is about: DATUM joins it to that word,
  * so it never wraps alone.
  */
 export function HelpTip({ label, text, tone = 'info', warningLead, lang, tabbable = true, 'data-testid': testId }: HelpTipProps) {
   const host = useRef<HTMLSpanElement>(null);
-  // DATUM's toggletips keep one open among themselves; a reason open beside
-  // one closes as it opens (and claimTip closes it the other way round).
-  useEffect(() => {
-    const button = host.current?.querySelector('button');
-    if (!button) return;
-    const watch = new MutationObserver(() => {
-      if (button.getAttribute('aria-expanded') === 'true') closeTip();
-    });
-    watch.observe(button, { attributes: true, attributeFilter: ['aria-expanded'] });
-    return () => watch.disconnect();
-  }, []);
   // DATUM's Toggletip takes no tabIndex: set on its button.
   useEffect(() => {
     const button = host.current?.querySelector('button');

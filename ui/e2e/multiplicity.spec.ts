@@ -97,7 +97,7 @@ test('the label follows the language shown', async ({ page, browserName }, info)
 
 test('what the file records and the diagram does not draw is said in the Problems panel', async ({ page }) => {
   await opened(page, 'multiplicity.sacm.xmi', '&lang=en');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(rows.filter({ hasText: /The multiplicity of .*Unknown is not drawn: its value/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /The multiplicity of .*Shared is not drawn: several lines reach it/ })).toHaveCount(1);
@@ -106,7 +106,7 @@ test('what the file records and the diagram does not draw is said in the Problem
 
 test('the Problems panel says it in Japanese', async ({ page }) => {
   await opened(page, 'multiplicity.sacm.xmi', '&lang=ja');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: '問題' }).getByRole('option');
   await expect(rows.filter({ hasText: /Shared の多重度は描いていません/ })).toHaveCount(1);
 });

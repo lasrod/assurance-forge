@@ -131,7 +131,7 @@ test.describe('a module too large to fit whole', () => {
   test('a Problems row for a node the module shown does not draw opens the whole case with it brought into view', async ({ page }) => {
     await opened(page, LARGE);
     await showModule(page, /^Vehicle Argument/, 'pkg_vehicle');
-    await page.getByTestId('problem-counts').getByRole('button').click();
+    await page.getByTestId('problem-counts').click();
     await problems(page).filter({ hasText: 'G101' }).filter({ hasText: 'undeveloped' }).click();
     expectBroughtIn(await openedWith(page, null, 's_G101'));
   });
@@ -153,7 +153,7 @@ test.describe('a module that fits whole', () => {
   test('a Problems row for a node the module shown does not draw opens the whole case as the fit', async ({ page }) => {
     await opened(page, 'cross-module-checks.sacm.xmi');
     await showModule(page, /^Braking Argument/, 'pkg_braking');
-    await page.getByTestId('problem-counts').getByRole('button').click();
+    await page.getByTestId('problem-counts').click();
     await problems(page).filter({ hasText: 'AF-GSN-026' }).click();
     expectTheFit(await openedWith(page, null, 'v_G3'));
   });

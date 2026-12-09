@@ -107,26 +107,29 @@ Undo button, so a keyboard user who never sees the popup hears it and can
 undo from there. DATUM's `Notice` is not it: a Notice is for "something
 happened that the person did not do".
 
-**Unavailable with a reason (UT4).** `Button` and `Checkbox` take
-`unavailable` and `reason`: aria-disabled, in the Tab order, the reason shown
-as a toggletip on hover, on focus and on a click or Space, and given as the
-control's description. A `SegmentedControl` option's `unavailable` already
-does this in DATUM. A `MenuItem` takes `unavailable` and `reason` (UT5): no
+**Unavailable with a reason (UT4).** DATUM's `Button` and `Checkbox`, since
+DATUM 0.4.0-rc.5 (stand-ins before), take `unavailable` and `reason`:
+aria-disabled, in the Tab order, the reason shown under the control on
+hover, on focus and on a click or Space, which does nothing else, and given
+as the control's description. A `SegmentedControl` option's `unavailable`
+does the same. DATUM's `MenuItem` takes `unavailable` and `reason` (UT5): no
 line under it; chosen (a click, Enter or Space) or pointed at, the reason
 shows beside the menu, which stays open, and is said politely when chosen.
+The status line is DATUM's `StatusBarMessage`, a polite live region with
+Undo after it, and the standing states beside it (the problem counts, the
+review, linked files, an agent) are DATUM's `StatusBarButton`.
 
 **What DATUM lacks.** Named here for the DATUM maintainer; the interface
 uses stand-ins in `ui/src/design/` until they come. DATUM 0.4.0-rc.3 brought
 the toggletip (`Toggletip`), the popup at a control (`ConsequencePopover`)
 and a toggletip beside a `Field`'s or a `Checkbox`'s label (their
-`toggletip` slot), which were on this list:
+`toggletip` slot), and DATUM 0.4.0-rc.5 a status message with an action
+(`StatusBarMessage`) and status-bar buttons (`StatusBarButton`), a reason on
+an unavailable `Button`, `Checkbox` and `MenuItem`, and a multi-line `Field`
+with its label row (`FieldLabel`), which were on this list:
 
 | Component | What it is | Today |
 |---|---|---|
-| A status message with an action | The status line's Undo | `Status` is a span; a button can be put in it, but DATUM has no rule for it |
-| `Checkbox` `unavailable` with a reason | UT4 on a checkbox | `Checkbox` has `disabled` only |
-| A reason on `Button`'s `unavailable` | UT4 on a button | `Button` has `unavailable`, with no reason shown |
-| An unavailable `MenuItem` that reports being chosen | UT5: the reason said when an unavailable item is chosen | An unavailable item's action is dropped, for the item and the menu (DATUM 0.4.0-rc.3: "choosing it does nothing"); its reason is a standing `note`. A stand-in in `ui/src/design/MenuItem.tsx` since U3 |
 | A toggletip by a `Dialog`'s title | UT2 by a dialog's title (DA1, DR1, DPk1, DAA3) | `Dialog`'s title is a heading the dialog is named by: a toggletip in it joins the name. A stand-in in `ui/src/design/Dialog.tsx` since U5 puts it first in the body and draws it on the title's line. The body is the dialog's description, so the tip's label starts it; a slot by the title, outside both, would not |
 | A toggletip by a `Select`'s label | UT2 by Module (DA2) | `Select` has no `toggletip`, as `Field` and `Checkbox` have. Since U5 the away dialog hides the select's label and draws one of its own with the tip, which focuses the select when pressed |
 | A toggletip in a `ListBox` row | UT2 on a problem row (U8) | A row is an option, whose children a screen reader does not read as controls, and each (?) in it would be a Tab stop. Since U8 the Problems panel puts DATUM's `Toggletip` in the row's meta and `HelpTip` takes every one but that of the list's stop row (the chosen one, else the first) out of the Tab order; a slot in the row, reached from it as a grid's cell is, would be DATUM's |
@@ -516,16 +519,16 @@ operation changes.
       screen reader's description; a browser test of each. The DATUM
       components they stand in for are named to the DATUM maintainer.
       With DATUM 0.4.0-rc.3, `HelpTip` and `Consequence` are DATUM's
-      `Toggletip` and `ConsequencePopover` under the same names; the
-      reason on `Button` and `Checkbox` and the status line's action are
-      still stand-ins (part of #761).
+      `Toggletip` and `ConsequencePopover` under the same names; with
+      0.4.0-rc.5 the reason on `Button` and `Checkbox` and the status
+      line's action are DATUM's too (part of #761).
 - [x] **U2. Element Properties** (UT7, UT8; R1 to R3; EP1 to EP19).
 - [x] **U3. Menus and the status bar** (UT5; MN1 to MN9, SB1 to SB13). The
       status line's messages with Undo, and the tooltips shortened. No line
       under an unavailable menu item: chosen (a click, Enter or Space) or
       pointed at, it says why beside the menu, which stays open, and the
       reason is its description and said politely when chosen; a stand-in
-      `MenuItem` in `ui/src/design/` until DATUM has one. Every edit's
+      `MenuItem` in `ui/src/design/` until DATUM 0.4.0-rc.5 had one. Every edit's
       message in the status line, a proposal accepted included, has Undo
       while it is the last edit (part of #761).
 - [x] **U4. No confirm for undoable edits** (R4, R6; DPu1, DPu2, DRm1 to

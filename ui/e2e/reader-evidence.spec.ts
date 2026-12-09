@@ -36,7 +36,7 @@ async function opened(page: Page, language: Language = 'en') {
   await page.goto(`/?sample=${SAMPLE}&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await page.getByTestId('open-review-file').setInputFiles({ name: 'export-reading.review.json', mimeType: 'application/json', buffer: Buffer.from(REPORT) });
-  await expect(page.getByRole('tab', { name: WORDS[language].review }).or(page.getByRole('button', { name: WORDS[language].review })).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByRole('tab', { name: WORDS[language].review }).or(page.locator('.datum-rail').getByRole('button', { name: WORDS[language].review })).filter({ visible: true }).first()).toBeVisible();
 }
 
 /** File ▸ Export ▸ `item`'s dialog, opened. */

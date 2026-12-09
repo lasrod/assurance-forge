@@ -171,7 +171,7 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   await expect(strip(page).getByTestId('review-request-cancel')).toHaveText('Cancel review');
   await expect(strip(page).getByTestId('review-request-cancel')).not.toHaveAttribute('title');
   // The tab's name counts what waits on the user: the request is not that.
-  await expect(page.getByRole('tab', { name: 'Review', exact: true }).or(page.getByRole('button', { name: 'Review', exact: true })).first()).toBeAttached();
+  await expect(page.getByRole('tab', { name: 'Review', exact: true }).or(page.locator('.datum-rail').getByRole('button', { name: 'Review', exact: true })).first()).toBeAttached();
   // Its nodes marked on the diagram, none checked yet.
   await expect.poll(() => requested(page)).toEqual({ nodes: ['G2', 'G4', 'Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6'], checked: [], being: [] });
   // Nothing written to the clipboard.
@@ -390,7 +390,7 @@ test('the review report keeps the request: opened again, it is shown, marked and
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect(strip(page)).toHaveCount(0);
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(report) });
-  await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name: /^Review/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
   await expect(strip(page)).toContainText('Review request R2');
   await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G2');
   await expect.poll(() => requested(page)).toEqual({ nodes: ['G2'], checked: [], being: [] });

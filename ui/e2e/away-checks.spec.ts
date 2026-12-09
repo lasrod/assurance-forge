@@ -28,7 +28,7 @@ async function opened(page: Page, sample: string, query = '') {
 }
 
 async function problemsPanel(page: Page) {
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
 }
 
 test('a line from an away goal is an error under GSN3-MOD-003, repaired by removing the line', async ({ page }) => {

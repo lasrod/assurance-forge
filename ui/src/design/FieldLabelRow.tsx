@@ -1,8 +1,7 @@
-// A field's label with its (?) straight after the word, laid out as DATUM's
-// Field lays out its own (.datum-field-label-row): the toggletip's hit area
-// keeps above the control under it, and only DATUM's 8px is before the
-// glyph. Until DATUM has a multi-line field with a toggletip, the
-// interface's own text fields (TextProperty) use it.
+// A label row with no <label> in it: a text that names no control, such as
+// a read-only property's name or a count, and the (?) after its last word,
+// as DATUM draws a field's label row (.datum-field-label-row). A row that
+// labels a control is DATUM's FieldLabel.
 
 import type { ReactNode } from 'react';
 

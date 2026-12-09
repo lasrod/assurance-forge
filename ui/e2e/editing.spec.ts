@@ -62,7 +62,7 @@ test('a right-click on a goal lists the six kinds, the two counters, Move and Re
   const usePattern = menu.getByRole('menuitem', { name: 'Use pattern…' });
   await expect(usePattern).toHaveAttribute('aria-disabled', 'true');
   for (const item of await menu.getByRole('menuitem').all()) {
-    if (!['Use pattern…', 'Mark Defeated'].includes((await item.textContent()) ?? '')) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
+    if (!['Use pattern…', 'Mark Defeated'].includes((await item.locator('[slot="label"]').textContent()) ?? '')) await expect(item).not.toHaveAttribute('aria-disabled', 'true');
   }
   // No notes: an add item says only what it adds. Remove names its key.
   for (const kind of KINDS) await expect(menu.getByRole('menuitem', { name: kind })).toHaveAccessibleDescription('');

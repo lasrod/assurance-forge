@@ -66,7 +66,7 @@ async function opened(page: Page, recent = false) {
   }
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(REPORT) });
   const name = /^Review( \(\d+\))?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
   await expect(row(page, 'P4')).toHaveCount(1, { timeout: 20 * SLOW });
   await expect(panel(page).getByTestId('checking-note')).toHaveCount(0, { timeout: 20 * SLOW });

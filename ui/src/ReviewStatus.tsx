@@ -2,13 +2,11 @@
 // docs/roadmap/review-progress.md): the active review request's state in
 // the status bar, whatever panel is open, as a button that opens the Review
 // tab at the request. Waiting, quiet and disconnected are said in words,
-// with a warning tone only for quiet and disconnected; in progress, an
-// inline bar holds the count. No animation: the count changing is the
-// motion. A status-bar item that is a button is a gap in DATUM: until it
-// has one, the interface's own `af-status-button` inside DATUM's Status, as
-// the problem counts are.
+// with a warning tone only for quiet and disconnected; in progress, a
+// count beside a bar. No animation: the count changing is the motion.
+// DATUM's status-bar button, as the problem counts are.
 
-import { ProgressBar, Status } from './design';
+import { StatusBarButton } from './design';
 import type { MessageKey } from './i18n/messages';
 import type { RequestState } from './reviewRequest';
 
@@ -44,30 +42,27 @@ export function reviewStatusText({ id, state, checked, total }: ReviewStatusShow
 export function ReviewStatus({ shown, t, onOpen }: { shown: ReviewStatusShown; t: T; onOpen: () => void }) {
   const { state } = shown;
   const warning = state.state === 'quiet' || state.state === 'off' || state.state === 'unreachable' || state.state === 'unpaired';
+  const working = state.state === 'working';
   return (
-    <Status tone={warning ? 'warning' : undefined} data-testid="review-status" data-state={state.state}>
-      <button
-        type="button"
-        className="af-status-button af-review-status"
-        title={t('reviewStatusTip')}
-        // In a button the bar is only seen: its count is said in the name.
-        aria-label={state.state === 'working' ? reviewStatusText(shown, t) : undefined}
-        onClick={onOpen}
-      >
-        {state.state === 'working' ? (
-          <span aria-hidden="true">
-            <ProgressBar
-              inline
-              label={t('reviewStatusLabel', { id: shown.id })}
-              value={shown.checked}
-              maxValue={Math.max(shown.total, 1)}
-              valueLabel={t('reviewRequestProgress', { checked: shown.checked, total: shown.total })}
-            />
-          </span>
-        ) : (
-          reviewStatusText(shown, t)
-        )}
-      </button>
-    </Status>
+    <StatusBarButton
+      tone={warning ? 'warning' : undefined}
+      // The count is text in the button, after the bar, so its name reads "Review R1: 3 of 5 checked".
+      progress={
+        working
+          ? {
+              value: shown.checked,
+              max: Math.max(shown.total, 1),
+              valueLabel: t('reviewRequestProgress', { checked: shown.checked, total: shown.total }),
+              longestValueLabel: t('reviewRequestProgress', { checked: shown.total, total: shown.total }),
+            }
+          : undefined
+      }
+      title={t('reviewStatusTip')}
+      onClick={onOpen}
+      data-testid="review-status"
+      data-state={state.state}
+    >
+      {working ? t('reviewStatusLabel', { id: shown.id }) : reviewStatusText(shown, t)}
+    </StatusBarButton>
   );
 }

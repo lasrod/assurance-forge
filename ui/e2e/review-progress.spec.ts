@@ -91,16 +91,16 @@ test('the status bar says the request is waiting, in progress, quiet, without ag
   await expect(page.getByTestId('review-announced')).toHaveText('Review R1: waiting for your agent');
 
   // Whatever panel is open: from the Problems panel, it opens the Review tab at the request.
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await expect(strip(page)).toBeHidden();
-  await reviewStatus(page).getByRole('button').click();
+  await reviewStatus(page).click();
   await expect(strip(page)).toBeVisible();
 
   // Picked up: in progress, the count in an inline bar.
   expect((await call(page, 'review_request')).code).toBeNull();
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'working');
-  await expect(reviewStatus(page).getByRole('button')).toHaveAccessibleName('Review R1: 0 of 1 checked');
-  await expect(reviewStatus(page).locator('.datum-progress')).toBeVisible();
+  await expect(reviewStatus(page)).toHaveAccessibleName('Review R1: 0 of 1 checked');
+  await expect(reviewStatus(page).locator('.datum-progress-track')).toBeVisible();
   // One pass filed of a claim's: being checked, not checked (RP2).
   expect((await fileIn(page, 0)).code).toBeNull();
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
@@ -198,8 +198,9 @@ test('Cancel review acts at once while nothing is picked up, and says so', async
   await expect(strip(page)).toHaveCount(0);
   await expect(reviewStatus(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Review R1 cancelled. 0 findings kept.');
-  // Said for a screen reader too, and focus is not lost to the page.
-  await expect(page.getByTestId('review-announced')).toHaveText('Review R1 cancelled. 0 findings kept.');
+  // Said for a screen reader by the status line, a polite region, once; and focus is not lost to the page.
+  await expect(page.getByTestId('status').locator('xpath=ancestor::*[@role="status"][1]')).toHaveText('Review R1 cancelled. 0 findings kept.');
+  await expect(page.getByTestId('review-announced')).not.toHaveText('Review R1 cancelled. 0 findings kept.');
   await expect.poll(() => focusKept(page)).toBe(true);
   // Refused to the agent all the same.
   const refused = await call(page, 'review_packet', { node: 'G3' });
@@ -275,7 +276,7 @@ test('a run that finishes is announced by one Notice; the notices of its filings
   await expect(agentNotice(page)).toHaveCount(1);
   await expect(agentNotice(page)).toContainText('Review R1 finished: 1 of 1 checked');
   await expect(agentNotice(page)).not.toContainText('View it now?');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await agentNotice(page).getByRole('button', { name: 'View' }).click();
   await expect(agentNotice(page)).toHaveCount(0);
   await expect(strip(page)).toBeVisible();

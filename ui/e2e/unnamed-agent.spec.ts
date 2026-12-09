@@ -48,7 +48,7 @@ for (const [language, made, tag, agents] of [
     });
     expect(proposed.code).toBeNull();
     const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
-    await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+    await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
     await expect(panel(page)).toBeVisible();
     // Listed as an agent's, never as a person's.
     const row = panel(page).getByRole('option', { name: /^P1 ·/ });

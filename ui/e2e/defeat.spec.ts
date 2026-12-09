@@ -91,7 +91,7 @@ test('the cross is drawn in the dark theme too', async ({ page, browserName }) =
 
 test('a defeated claim of no recorded kind is said in the Problems panel', async ({ page }) => {
   await opened(page, '&lang=en');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   await expect(rows.filter({ hasText: /G5 is drawn neutral: it is defeated with no record of its kind/ })).toHaveCount(1);
   // AF-VIEW-011 is retired: no defeated line is reported as not drawn.
@@ -103,7 +103,7 @@ test('a defeat no challenge targets is a warning in the Problems panel', async (
   // targets; G2, I2 and E1 are challenged, and an away element shows a
   // defeat without being defeated on its own (DF7).
   await opened(page, '&lang=en');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   const unchallenged = rows.filter({ hasText: /is marked defeated, but no challenge targets it\./ });
   await expect(unchallenged).toHaveCount(7);
@@ -119,7 +119,7 @@ test('a defeat no challenge targets is a warning in the Problems panel', async (
 
 test('the Problems panel says it in Japanese', async ({ page, browserName }) => {
   await opened(page, '&lang=ja&theme=light');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   const rows = page.getByRole('listbox', { name: '問題' }).getByRole('option');
   await expect(rows.filter({ hasText: /G5 は反駁済みで元の要素の種類がファイルに記録されていない/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /反駁済みですが、これを対象とする異議がありません。/ })).toHaveCount(7);

@@ -38,7 +38,7 @@ async function file(page: Page, guideline: string, problem: string) {
 async function reviewTab(page: Page) {
   // A button while the dock is closed, a tab once it is open.
   const name = /^Review( \(\d+\))?$/;
-  await page.getByRole('tab', { name }).or(page.getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await expect(panel(page)).toBeVisible();
 }
 
@@ -223,7 +223,7 @@ test('a finding in the Problems panel opens in the Review tab', async ({ page })
   await opened(page);
   await select(page, /\bG3$/, 'G3');
   await file(page, 'CL.1', 'Vague.');
-  await page.getByTestId('problem-counts').getByRole('button').click();
+  await page.getByTestId('problem-counts').click();
   await page.getByRole('listbox', { name: 'Problems' }).getByRole('option').filter({ hasText: 'Finding F1' }).click();
   await page.getByTestId('problem-finding').getByRole('button', { name: 'Open F1 in Review' }).click();
   await expect(detail(page)).toContainText('F1 on Goal G3');

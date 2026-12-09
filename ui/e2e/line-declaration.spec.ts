@@ -110,7 +110,7 @@ test('a refused move names the declared line, in Japanese too', async ({ page })
 test('a described line shows its description, and an asserted one offers no clear', async ({ page }) => {
   await opened(page);
   await selectLine(page, 'I1', 'G3');
-  await page.getByText('SACM relationship', { exact: true }).click();
+  await page.getByRole('button', { name: 'SACM relationship', exact: true }).click();
   await expect(page.getByTestId('line-description')).toHaveText(/Hardware and software faults together are all the faults\./);
   await expect(page.getByTestId('line-declaration')).toContainText('Asserted');
   await expect(page.getByTestId('line-declaration-clear')).toHaveCount(0);
