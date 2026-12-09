@@ -551,7 +551,10 @@ fn au4_built_on_a_started_proposal_dropped_unchanged_is_built_on_none() {
         EditResult::Refused { .. }
     ));
     let restored = of(&again, &p2);
-    assert_eq!((restored.state, restored.after), (ProposalState::Current, None));
+    assert_eq!(
+        (restored.state, restored.after),
+        (ProposalState::Current, None)
+    );
     // Closed unchanged, the started one is dropped: P2 is built on none,
     // and the report reads back.
     assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));

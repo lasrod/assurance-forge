@@ -1112,7 +1112,10 @@ impl Review {
         let mut changed = true;
         let mut held = false;
         if !kept {
-            let steps = self.proposal(&id).map(|p| p.steps.clone()).unwrap_or_default();
+            let steps = self
+                .proposal(&id)
+                .map(|p| p.steps.clone())
+                .unwrap_or_default();
             self.dropped_under(&id, &steps, &opened, &built);
             self.proposals.retain(|proposal| proposal.id != id);
         } else if let Some(index) = self.proposals.iter().position(|proposal| proposal.id == id) {
