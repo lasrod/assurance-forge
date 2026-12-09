@@ -550,6 +550,64 @@ same to the byte. A strict read alone is about the same (2 to 4% less).
 the problem list and the removal preview of the top Goal 3% more, and an
 edit and the page's reads 4%.
 
+### libSACM 0.6.0, measured
+
+On 9 December 2026 Assurance Forge moved from libSACM 0.5.3 to 0.6.0. It
+is a release of limits and checks, not of speed: validation stops at
+64 MiB of findings (SACM-SEC-004, LIB-SEC-012), a read counts 160 bytes for
+each diagnostic it keeps (`SACM-SEC-003/kept-text`, LIB-SEC-022), the
+`Display` of a diagnostic or a refusal escapes control and format
+characters (LIB-SEC-014), and setting or deleting with many holders takes
+linear time (LIB-SEC-013). What libSACM reads, writes and reports is
+unchanged here: every file in `testdata/sacm` and the bench's twelve
+generated cases and its probe, read strictly by each version, give the same
+diagnostics, the same validation findings and the same bytes written
+strictly.
+
+The native bench without `--fonts`, on the user's Mac (Apple M2, 8 cores,
+macOS): both versions built once, at `b9de0bba` (0.5.3) and `fce37c42`
+(0.6.0 alone), then run in turn on the same cases (`--reuse`, the cases of
+the 0.5.2 run), each 5 times at every size (`--runs-large 5`). A first
+pair is not counted: its 0.5.3 run was disturbed, a third slower on one
+whole case, and the 0.6.0 run after it was not. Each value is the median
+of the 5 times, in milliseconds. (Each `bench.json` names `b9de0bba`: the
+bench reads the commit checked out when it runs, not the one built.)
+
+| Case | Operation | 0.5.3 | 0.6.0 |
+|---|---|--:|--:|
+| 2,000 nodes, plain | Open | 29.1 | 29.1 |
+| | Add | 3.26 | 3.28 |
+| | Text set | 1.97 | 1.98 |
+| | Undo | 1.68 | 1.68 |
+| | Redo | 1.68 | 1.68 |
+| | Problem list | 12.0 | 12.0 |
+| | Checked write | 35.5 | 35.0 |
+| | An edit and the page's reads | 26.1 | 26.0 |
+| 5,000 nodes, plain | Open | 77.1 | 77.2 |
+| | Add | 10.4 | 10.5 |
+| | Text set | 6.14 | 6.21 |
+| | Undo | 5.10 | 5.12 |
+| | Redo | 5.09 | 5.12 |
+| | Removal preview of the top Goal | 34.2 | 34.7 |
+| | Problem list | 52.9 | 52.9 |
+| | Checked write | 90.8 | 90.7 |
+| | Recovery copy | 92.4 | 91.8 |
+| | An edit and the page's reads | 91.4 | 91.3 |
+| 5,000 nodes, 50 proposals | Open, with its review report | 99.9 | 99.9 |
+| | The rebase, one proposal a slice | 2,520 | 2,530 |
+| | Its longest slice | 51.3 | 55.7 |
+
+**The same.** Across the bench's 16 cases, every operation over half a
+millisecond is within 5% either way, rounded, in the pair counted, but for
+seven. On
+the 5,000-node case with 50 proposals: the longest slice of the rebase 9%
+more (1% less in the pair not counted), the diagram as JSON 10% (3% more),
+and the add menu, the evidence register and the term uses, each under
+3 ms, 6 to 12% (6 to 11% in the other pair too). On the 2,000-node case
+with findings and duplicates, a finding filed and the problem list 6%
+(3% less), and the line menu 6%, 0.91 to 0.97 ms (the same). The rebase as a whole, and that case's open and problem list,
+are the same. The memory held is the same to the byte.
+
 ### Measured in the browser (P2)
 
 `pnpm --dir ui verify` (`ui/e2e/capture/timing.spec.ts`), on 4 December
