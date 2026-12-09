@@ -569,8 +569,9 @@ checked in the running application, and adds its mapping rows and codes.
       core each pattern's source, file name and text, never a path, in
       both shells (`tell_agents_patterns`, `tellAgentsPatterns`); over the
       desktop or the web link `patterns` lists them as `library`, each by
-      a key such as `shipped/argument-over-each-item.sacm` with its
-      `source`, and `pattern { library }` reads one with its text, which
+      a key such as `shipped/argument-over-each-item.sacm@1a2b3c4d5e6f`
+      (the last part a digest of the text, so that a key never reads
+      another file once the library changes) with its `source`, and `pattern { library }` reads one with its text, which
       `usePattern` carries as a file's. On a file af-mcp has no library: a
       key is refused with AF-MCP-025, as is one the library no longer
       holds. The key's form, reading the library while the tab is closed,

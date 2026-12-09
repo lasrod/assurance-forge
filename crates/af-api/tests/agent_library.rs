@@ -44,6 +44,18 @@ fn opened() -> Core {
     core
 }
 
+/// The key the core gives a pattern: `source/name@` and the first 12 hex
+/// digits of the SHA-256 of its text.
+fn key(source: &str, name: &str, text: &str) -> String {
+    use sha2::{Digest as _, Sha256};
+    let digest: String = Sha256::digest(text.as_bytes())
+        .iter()
+        .take(6)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("{source}/{name}@{digest}")
+}
+
 fn pattern(source: &str, name: &str, text: &str) -> LibraryPattern {
     LibraryPattern {
         source: source.to_owned(),
@@ -82,41 +94,45 @@ fn the_library_the_page_told_is_listed_by_key_and_read_with_its_text() {
     let json = serde_json::to_value(&before).unwrap_or_default();
     assert!(json.get("library").is_none(), "{json}");
 
+    let hazards_text = testdata("pattern-hazards.sacm.xmi");
+    let use_text = testdata("pattern-use.sacm.xmi");
     core.set_pattern_library(vec![
         pattern("shipped", "argument-over-each-item.sacm", &shipped()),
-        pattern(
-            "folder1",
-            "hazards.sacm",
-            &testdata("pattern-hazards.sacm.xmi"),
-        ),
-        // The same name in another folder, and again in the same one.
-        pattern("folder2", "hazards.sacm", &testdata("pattern-use.sacm.xmi")),
-        pattern(
-            "folder2",
-            "hazards.sacm",
-            &testdata("pattern-hazards.sacm.xmi"),
-        ),
-        pattern("picked", "use.sacm", &testdata("pattern-use.sacm.xmi")),
+        pattern("folder1", "hazards.sacm", &hazards_text),
+        // The same name in another folder, with other texts: each its own
+        // key, by its text.
+        pattern("folder2", "hazards.sacm", &use_text),
+        pattern("folder2", "hazards.sacm", &hazards_text),
+        // The same text under the same name twice: one pattern.
+        pattern("picked", "use.sacm", &use_text),
+        pattern("picked", "use.sacm", &use_text),
         // A text that is no pattern is not listed.
         pattern("picked", "case.sacm", &testdata("prechecks.sacm.xmi")),
     ]);
     let patterns = listed(&mut core);
-    let keys: Vec<(Option<&str>, Option<&str>)> = patterns
+    let keys: Vec<(Option<String>, Option<&str>)> = patterns
         .library
         .iter()
-        .map(|entry| (entry.library.as_deref(), entry.source.as_deref()))
+        .map(|entry| (entry.library.clone(), entry.source.as_deref()))
         .collect();
+    let hazards_key = key("folder1", "hazards.sacm", &hazards_text);
     assert_eq!(
         keys,
         [
             (
-                Some("shipped/argument-over-each-item.sacm"),
+                Some(key("shipped", "argument-over-each-item.sacm", &shipped())),
                 Some("shipped")
             ),
-            (Some("folder1/hazards.sacm"), Some("folder")),
-            (Some("folder2/hazards.sacm"), Some("folder")),
-            (Some("folder2/hazards.sacm~2"), Some("folder")),
-            (Some("picked/use.sacm"), Some("picked")),
+            (Some(hazards_key.clone()), Some("folder")),
+            (
+                Some(key("folder2", "hazards.sacm", &use_text)),
+                Some("folder")
+            ),
+            (
+                Some(key("folder2", "hazards.sacm", &hazards_text)),
+                Some("folder")
+            ),
+            (Some(key("picked", "use.sacm", &use_text)), Some("picked")),
         ]
     );
     let each = &patterns.library[0];
@@ -132,32 +148,39 @@ fn the_library_the_page_told_is_listed_by_key_and_read_with_its_text() {
 
     // Read by its key: what a use asks, and its text, which usePattern
     // carries as `pattern`.
-    let hazards = read(&mut core, "folder1/hazards.sacm").unwrap_or_else(|r| panic!("{r:?}"));
-    assert_eq!(hazards.library.as_deref(), Some("folder1/hazards.sacm"));
-    assert_eq!(
-        hazards.text.as_deref(),
-        Some(testdata("pattern-hazards.sacm.xmi").as_str())
-    );
+    let hazards = read(&mut core, &hazards_key).unwrap_or_else(|r| panic!("{r:?}"));
+    assert_eq!(hazards.library.as_deref(), Some(hazards_key.as_str()));
+    assert_eq!(hazards.text.as_deref(), Some(hazards_text.as_str()));
     assert_eq!(hazards.top, "G1");
     assert!(hazards.path.is_none() && hazards.copy.is_none());
     assert!(!hazards.balls.is_empty());
 
-    // Told again, the library is what was told last: a key gone is refused
-    // with AF-MCP-025, naming it.
+    // The first folder removed, the second is `folder1` now, with a file of
+    // the same name and other text: the key kept from before is refused
+    // with AF-MCP-025, never read as that other file.
+    core.set_pattern_library(vec![
+        pattern("shipped", "argument-over-each-item.sacm", &shipped()),
+        pattern("folder1", "hazards.sacm", &use_text),
+    ]);
+    assert_eq!(listed(&mut core).library.len(), 2);
+    let refusal = read(&mut core, &hazards_key).err();
+    assert_eq!(
+        refusal.map(|refusal| (refusal.code, refusal.arguments)),
+        Some(("AF-MCP-025".to_owned(), vec![hazards_key.clone()]))
+    );
+    // The same file there again, its text unchanged: its key reads it.
+    core.set_pattern_library(vec![pattern("folder1", "hazards.sacm", &hazards_text)]);
+    assert_eq!(
+        read(&mut core, &hazards_key)
+            .ok()
+            .and_then(|read| read.text),
+        Some(hazards_text.clone())
+    );
     core.set_pattern_library(vec![pattern(
         "shipped",
         "argument-over-each-item.sacm",
         &shipped(),
     )]);
-    assert_eq!(listed(&mut core).library.len(), 1);
-    let refusal = read(&mut core, "folder1/hazards.sacm").err();
-    assert_eq!(
-        refusal.map(|refusal| (refusal.code, refusal.arguments)),
-        Some((
-            "AF-MCP-025".to_owned(),
-            vec!["folder1/hazards.sacm".to_owned()]
-        ))
-    );
     // Kept from one file to the next.
     assert!(matches!(
         core.open(testdata("prechecks.sacm.xmi").as_bytes()),
@@ -181,15 +204,22 @@ fn a_place_on_disk_is_never_a_key() {
         pattern("folder1", "C:\\use.sacm", &text),
         pattern("picked", "..", &text),
         pattern("picked", "", &text),
-        // The one that is kept.
+        // The one that is kept: a colon is no folder.
         pattern("folder12", "use.sacm", &text),
+        pattern("folder12", "ISO 26262: use.sacm", &text),
     ]);
     let keys: Vec<Option<String>> = listed(&mut core)
         .library
         .into_iter()
         .map(|entry| entry.library)
         .collect();
-    assert_eq!(keys, [Some("folder12/use.sacm".to_owned())]);
+    assert_eq!(
+        keys,
+        [
+            Some(key("folder12", "use.sacm", &text)),
+            Some(key("folder12", "ISO 26262: use.sacm", &text))
+        ]
+    );
 }
 
 #[test]

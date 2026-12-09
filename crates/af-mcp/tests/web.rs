@@ -979,10 +979,19 @@ fn over_the_web_link_an_agent_reads_the_library_the_page_told() {
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let patterns = client.answered("patterns", json!({}));
     assert_eq!(patterns["of"]["mode"], "application", "{patterns}");
+    let key = patterns["library"][0]["library"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        key.strip_prefix("shipped/argument-over-each-item.sacm@")
+            .is_some_and(|digest| digest.len() == 12),
+        "{key}"
+    );
     assert_eq!(
         patterns["library"],
         json!([{
-            "library": "shipped/argument-over-each-item.sacm",
+            "library": key,
             "source": "shipped",
             "name": "Argument over each item",
             "identifier": "argument-over-each-item",
@@ -992,11 +1001,8 @@ fn over_the_web_link_an_agent_reads_the_library_the_page_told() {
         "{patterns}"
     );
     assert!(patterns["library"][0]["intent"].is_string());
-    let read = client.answered(
-        "pattern",
-        json!({ "library": "shipped/argument-over-each-item.sacm" }),
-    );
-    assert_eq!(read["library"], "shipped/argument-over-each-item.sacm");
+    let read = client.answered("pattern", json!({ "library": key }));
+    assert_eq!(read["library"], key.as_str());
     assert_eq!(read["text"].as_str(), Some(text.as_str()));
     assert!(
         read["balls"]

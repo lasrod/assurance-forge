@@ -1141,8 +1141,15 @@ fn an_agent_reads_the_library_the_page_told_over_the_link() {
     assert_eq!(code, "AF-MCP-004");
     open.answer(&asked[0], Answer::Once);
     let patterns = answer(call(&mut link, "s1", "patterns", json!({})));
-    assert_eq!(
-        patterns["library"][0]["library"], "shipped/argument-over-each-item.sacm",
+    // Keyed by source, name and a digest of the text: a key never names
+    // another file once the library changes.
+    let key = patterns["library"][0]["library"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        key.strip_prefix("shipped/argument-over-each-item.sacm@")
+            .is_some_and(|digest| digest.len() == 12),
         "{patterns}"
     );
     assert_eq!(patterns["library"][0]["source"], "shipped");
@@ -1150,12 +1157,7 @@ fn an_agent_reads_the_library_the_page_told_over_the_link() {
         patterns["library"][0]["identifier"],
         "argument-over-each-item"
     );
-    let read = answer(call(
-        &mut link,
-        "s1",
-        "pattern",
-        json!({ "library": "shipped/argument-over-each-item.sacm" }),
-    ));
+    let read = answer(call(&mut link, "s1", "pattern", json!({ "library": key })));
     assert_eq!(read["text"].as_str(), Some(text.as_str()));
     // A key the library does not hold.
     let (code, arguments) = refused(call(

@@ -222,11 +222,12 @@ test('an agent reads the library the Patterns tab lists, by key, without the tab
   await page.getByRole('alertdialog').getByRole('button', { name: 'Once' }).click();
   expect(await agent.answered('outcome', { request: asked.arguments[0] })).toMatchObject({ outcome: 'allowed' });
   // The Patterns tab was never shown: the page read the library as it started.
-  const key = 'shipped/argument-over-each-item.sacm';
+  // Keyed by source, name and a digest of the text.
   await expect
     .poll(async () => ((await agent!.answered('patterns')).library as { library: string }[] | undefined)?.map((each) => each.library))
-    .toEqual([key]);
+    .toEqual([expect.stringMatching(/^shipped\/argument-over-each-item\.sacm@[0-9a-f]{12}$/)]);
   const patterns = await agent.answered('patterns');
+  const key = (patterns.library as { library: string }[])[0].library;
   expect(patterns.library).toEqual([
     expect.objectContaining({ library: key, source: 'shipped', identifier: 'argument-over-each-item', version: '1.0', name: 'Argument over each item' }),
   ]);

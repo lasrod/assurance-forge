@@ -269,11 +269,11 @@ impl Core {
 
     /// The patterns of the library the page shows, for agents to read
     /// (`patterns` and `pattern`; TP15, #900), in place of what it told
-    /// before. Each is keyed `source/name`, `~2`, `~3`… after a name
-    /// repeated in one source. A source that is not `shipped`, `picked` or
-    /// `folder` and its number, and a name that is empty or holds a folder,
-    /// leave the pattern out: the page names no place on disk. Whether each
-    /// text is a pattern is read when an agent asks.
+    /// before. Each is keyed `source/name@digest`, the start of the SHA-256
+    /// of its text, so a key names one text. A source that is not `shipped`,
+    /// `picked` or `folder` and its number, and a name that is empty or
+    /// holds a folder, leave the pattern out: the page names no place on
+    /// disk; so does a text that is no pattern file, read here once.
     pub fn set_pattern_library(&mut self, patterns: Vec<contract::LibraryPattern>) {
         self.library = agent::keyed(patterns);
     }

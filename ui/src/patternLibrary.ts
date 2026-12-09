@@ -103,8 +103,9 @@ export interface AddedFiles {
 
 /**
  * A file read: the summary the core gave for it at a stamp, in a language,
- * or null when the reading failed, which the next listing tries again. No
- * text is kept: a file is read again only when its stamp changes.
+ * or null when the reading failed, which the next listing tries again. A
+ * file is read again only when its stamp changes; the text of a pattern read
+ * is kept beside it, by key, for agents (#900).
  */
 export interface Read {
   stamp: string;

@@ -4788,6 +4788,14 @@ fn with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one() 
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// Whether `key` is the key the core gives `source/name`: that, `@`, and 12
+/// hex digits of its text's digest.
+fn keyed_as(key: &str, prefix: &str) -> bool {
+    key.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_prefix('@'))
+        .is_some_and(|digest| digest.len() == 12 && digest.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 /// The library the application shows, as its page told its core (TP15,
 /// #900): each pattern's source, file name and text.
 fn told_library(app: &Application) {
@@ -4835,20 +4843,17 @@ fn over_the_link_an_agent_reads_the_applications_library_and_uses_a_pattern_of_i
         .iter()
         .filter_map(|entry| Some((entry["library"].as_str()?, entry["source"].as_str()?)))
         .collect();
-    assert_eq!(
-        keys,
-        [
-            ("folder1/hazards.sacm", "folder"),
-            ("picked/use.sacm", "picked")
-        ]
-    );
+    assert_eq!(keys.len(), 2, "{patterns}");
+    assert!(keyed_as(keys[0].0, "folder1/hazards.sacm") && keys[0].1 == "folder");
+    assert!(keyed_as(keys[1].0, "picked/use.sacm") && keys[1].1 == "picked");
+    let key = keys[0].0.to_owned();
     assert_eq!(library[0]["identifier"], "software-hazard-contributions");
     assert!(library.iter().all(|entry| entry.get("path").is_none()));
     assert!(listed_file(&patterns, "pattern-use.sacm.xmi").is_some());
 
     // Read by its key, with its text, and used as a file's text is.
-    let read = client.answered("pattern", json!({ "library": "folder1/hazards.sacm" }));
-    assert_eq!(read["library"], "folder1/hazards.sacm");
+    let read = client.answered("pattern", json!({ "library": key }));
+    assert_eq!(read["library"], key.as_str());
     assert_eq!(read["top"], "G1");
     let overview = client.answered("case_overview", json!({}));
     let used = json!({

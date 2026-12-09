@@ -1080,16 +1080,15 @@ impl Core {
         let library = self
             .library
             .iter()
-            .filter_map(|kept| {
-                let pattern = read_pattern_file(&kept.text)?;
+            .map(|kept| {
                 let mut entry = listed(
                     None,
                     None,
-                    af_gsn::pattern::pattern(&pattern, &self.language),
+                    af_gsn::pattern::pattern(&kept.pattern, &self.language),
                 );
                 entry.library = Some(kept.key.clone());
                 entry.source = Some(kept.source.clone());
-                Some(entry)
+                entry
             })
             .collect();
         af_agent::Patterns {
@@ -1144,9 +1143,7 @@ impl Core {
             .iter()
             .find(|kept| kept.key == key)
             .ok_or_else(|| refused(codes::LIBRARY_UNKNOWN, vec![key.to_owned()]))?;
-        let pattern = read_pattern_file(&kept.text)
-            .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
-        let mut read = pattern_read(&pattern, &self.language)?;
+        let mut read = pattern_read(&kept.pattern, &self.language)?;
         read.library = Some(kept.key.clone());
         read.text = Some(kept.text.clone());
         Ok(read)
@@ -2273,12 +2270,13 @@ fn pattern_summary(
 }
 
 /// A pattern of the library the page told (TP15, #900): its key, where it
-/// comes from, and its text.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// comes from, its text, and the text read as a pattern file, once.
+#[derive(Clone, Debug)]
 pub(crate) struct Kept {
     pub key: String,
     pub source: String,
     pub text: String,
+    pub pattern: sacm::model::Document,
 }
 
 /// The largest text kept as a pattern of the library, as af-mcp reads none
@@ -2304,15 +2302,19 @@ fn bare_name(name: &str) -> bool {
     !name.trim().is_empty()
         && name != "."
         && name != ".."
-        && !name.contains(['/', '\\', ':'])
+        && !name.contains(['/', '\\'])
         && !name.chars().any(char::is_control)
 }
 
-/// The library's patterns keyed `source/name` (TP15, #900), a name repeated
-/// in one source `~2`, `~3`… after it, in the order the page gave them; one
-/// of an unknown source, with a name that is not bare, or over its cap, is
-/// left out.
+/// The library's patterns keyed `source/name@digest` (TP15, #900), the
+/// digest the first 12 hex digits of the SHA-256 of the text: a key names
+/// one text, so one kept from an earlier listing reads that text or is
+/// refused, never another file that took its folder's number or its name.
+/// One of an unknown source, with a name that is not bare, over its cap or
+/// that is no pattern file, is left out, as is a second with the key of
+/// one before (the same text).
 pub(crate) fn keyed(patterns: Vec<crate::contract::LibraryPattern>) -> Vec<Kept> {
+    use sha2::{Digest as _, Sha256};
     let mut kept: Vec<Kept> = Vec::new();
     for pattern in patterns {
         if !known_source(&pattern.source)
@@ -2321,13 +2323,18 @@ pub(crate) fn keyed(patterns: Vec<crate::contract::LibraryPattern>) -> Vec<Kept>
         {
             continue;
         }
-        let base = format!("{}/{}", pattern.source, pattern.name);
-        let mut key = base.clone();
-        let mut repeat = 1;
-        while kept.iter().any(|other| other.key == key) {
-            repeat += 1;
-            key = format!("{base}~{repeat}");
+        let digest: String = Sha256::digest(pattern.text.as_bytes())
+            .iter()
+            .take(6)
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let key = format!("{}/{}@{digest}", pattern.source, pattern.name);
+        if kept.iter().any(|other| other.key == key) {
+            continue;
         }
+        let Some(read) = read_pattern_file(&pattern.text) else {
+            continue;
+        };
         kept.push(Kept {
             key,
             source: pattern
@@ -2335,6 +2342,7 @@ pub(crate) fn keyed(patterns: Vec<crate::contract::LibraryPattern>) -> Vec<Kept>
                 .trim_end_matches(|c: char| c.is_ascii_digit())
                 .to_owned(),
             text: pattern.text,
+            pattern: read,
         });
     }
     kept
