@@ -500,7 +500,33 @@ test('A long outer list is answered master–detail: one instance at a time, wit
   await expect(apply).toHaveAccessibleDescription('List the instances of C2 for cmd_03');
   await expect(section).toHaveAccessibleName('G2 cmd_03');
   await expect(dialog(page).getByTestId('use-pattern-answered-G2')).toHaveText('2 of 99 answered');
+  // The list scrolled away from the line already selected: asked again, it is brought back.
+  await section.getByTestId('use-pattern-list-Sn1').focus();
+  await master.evaluate((list) => (list.scrollTop = list.scrollHeight));
+  await expect(master.getByRole('option', { selected: true })).not.toBeInViewport();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(master.getByRole('option', { selected: true })).toBeInViewport();
   expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
+});
+
+test('Master–detail keeps the line selected when its text is mended, and as lines are added above it', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, NESTED);
+  const list = dialog(page).getByTestId('use-pattern-list-G2');
+  const names = commands(8);
+  await list.fill(names.join('\n'));
+  const master = dialog(page).getByRole('listbox', { name: 'Answers per instance of G2' });
+  const section = dialog(page).getByTestId('use-pattern-instance');
+  await master.getByRole('option', { name: /^cmd_05/ }).click();
+  await section.getByTestId('use-pattern-list-C2').fill('overwrite');
+  // A typo mended: the line, its answers and the selection go together.
+  await list.fill(names.map((name) => (name === 'cmd_05' ? 'cmd_5' : name)).join('\n'));
+  await expect(section).toHaveAccessibleName('G2 cmd_5');
+  await expect(section.getByTestId('use-pattern-list-C2')).toHaveValue('overwrite');
+  // A line added above: still cmd_5, now the sixth row.
+  await list.fill(['new_cmd', ...names.map((name) => (name === 'cmd_05' ? 'cmd_5' : name))].join('\n'));
+  await expect(section).toHaveAccessibleName('G2 cmd_5');
+  await expect(master.getByRole('option', { selected: true })).toHaveAccessibleName('cmd_5 2 to answer');
 });
 
 test('Master–detail answers each line its own, and Use pattern applies every one of them', async ({ page }) => {

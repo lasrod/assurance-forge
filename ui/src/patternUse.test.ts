@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from './core/Core';
-import { answerKey, askOf, askedBalls, askedChoices, carriedOver, emptyAnswers, filled, allMissing, firstMissing, missingInside, pathTo, readList, tokensOf } from './patternUse';
+import { answerKey, askOf, askedBalls, askedChoices, carriedOver, emptyAnswers, filled, allMissing, firstMissing, missingPerLine, pathTo, readList, selectionCarriedOver, tokensOf } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -99,26 +99,30 @@ describe('what is still to be answered', () => {
     const answers = emptyAnswers(form);
     expect(answers.hollow).toEqual({ A1: '' });
     expect(answers.takeStatement).toBe(false);
-    expect(firstMissing(form, answers)).toMatchObject({
+    expect(firstMissing(form, answers)).toEqual({
       kind: 'value',
       token: '{list}',
     });
     answers.values['{list}'] = '  ';
-    expect(firstMissing(form, answers)).toMatchObject({
+    expect(firstMissing(form, answers)).toEqual({
       kind: 'value',
       token: '{list}',
     });
     answers.values['{list}'] = 'the table';
-    expect(firstMissing(form, answers)).toMatchObject({
+    expect(firstMissing(form, answers)).toEqual({
       kind: 'hollow',
       identifier: 'A1',
       instance: [],
+      outers: [],
+      scope: [],
     });
     answers.hollow.A1 = 'leave';
-    expect(firstMissing(form, answers)).toMatchObject({
+    expect(firstMissing(form, answers)).toEqual({
       kind: 'list',
       identifier: 'G2',
       instance: [],
+      outers: [],
+      scope: [],
     });
     answers.lists.G2 = 'open_case';
     expect(firstMissing(form, answers)).toBeNull();
@@ -174,7 +178,7 @@ describe('a ball under a ball (T7)', () => {
     const answers = emptyAnswers(nested);
     expect(answers.lists).toEqual({ G2: '' });
     expect(answers.hollow).toEqual({});
-    expect(firstMissing(nested, answers)).toMatchObject({ kind: 'list', identifier: 'G2', instance: [] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'G2', instance: [], outers: [], scope: [] });
     answers.lists.G2 = 'open_case\nsave_case';
     expect(askedBalls(nested, answers).map((asked) => [asked.ball.element, asked.within, asked.instance])).toEqual([
       ['G2', [], []],
@@ -185,14 +189,14 @@ describe('a ball under a ball (T7)', () => {
       ['Sn1', [1], ['save_case']],
       ['G4', [1], ['save_case']],
     ]);
-    expect(firstMissing(nested, answers)).toMatchObject({ kind: 'list', identifier: 'C2', instance: ['open_case'] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['open_case'], outers: ['G2'], scope: ['1:open_case'] });
     answers.lists[answerKey('C2', ['1:open_case'])] = 'path traversal\nforged id';
     answers.lists[answerKey('Sn1', ['1:open_case'])] = 'refusal tests';
     answers.hollow[answerKey('G4', ['1:open_case'])] = 'include';
-    expect(firstMissing(nested, answers)).toMatchObject({ kind: 'list', identifier: 'C2', instance: ['save_case'] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'list', identifier: 'C2', instance: ['save_case'], outers: ['G2'], scope: ['1:save_case'] });
     answers.lists[answerKey('C2', ['1:save_case'])] = 'overwrite';
     answers.lists[answerKey('Sn1', ['1:save_case'])] = 'a\nb\nc';
-    expect(firstMissing(nested, answers)).toMatchObject({ kind: 'hollow', identifier: 'G4', instance: ['save_case'] });
+    expect(firstMissing(nested, answers)).toEqual({ kind: 'hollow', identifier: 'G4', instance: ['save_case'], outers: ['G2'], scope: ['1:save_case'] });
     answers.hollow[answerKey('G4', ['1:save_case'])] = 'leave';
     expect(firstMissing(nested, answers)).toBeNull();
     expect(askOf(nested, answers, 'g1')?.balls).toEqual([
@@ -229,16 +233,18 @@ describe('a ball under a ball (T7)', () => {
     expect(new Set(keys).size).toBe(2);
     // Each section and Apply's reason say which of the two.
     expect(askedBalls(nested, answers).filter((each) => each.ball.element === 'C2').map((each) => each.instance)).toEqual([['open_case'], ['open_case (2)']]);
-    expect(firstMissing(nested, { ...answers, lists: { ...answers.lists, [keys[0]!]: 'x', [answerKey('Sn1', ['1:open_case'])]: 'y' }, hollow: { [answerKey('G4', ['1:open_case'])]: 'leave' } })).toMatchObject({
+    expect(firstMissing(nested, { ...answers, lists: { ...answers.lists, [keys[0]!]: 'x', [answerKey('Sn1', ['1:open_case'])]: 'y' }, hollow: { [answerKey('G4', ['1:open_case'])]: 'leave' } })).toEqual({
       kind: 'list',
       identifier: 'C2',
       instance: ['open_case (2)'],
+      outers: ['G2'],
+      scope: ['2:open_case'],
     });
     const twoColumns: PatternForm = { ...nested, balls: [{ ...nested.balls[0]!, parameters: [{ token: '{a}', definition: null }, { token: '{b}', definition: null }] }, ...nested.balls.slice(1)] };
     const bad = emptyAnswers(twoColumns);
     bad.lists.G2 = 'one';
     expect(askedBalls(twoColumns, bad).map((each) => each.ball.element)).toEqual(['G2']);
-    expect(firstMissing(twoColumns, bad)).toMatchObject({ kind: 'line', identifier: 'G2', line: 1, instance: [] });
+    expect(firstMissing(twoColumns, bad)).toEqual({ kind: 'line', identifier: 'G2', line: 1, instance: [], outers: [], scope: [] });
   });
 
   it('gives no two scopes one key, a line holding what a key joins with included', () => {
@@ -316,13 +322,13 @@ describe('a choice (T9)', () => {
       ['Ch1', [0], ['overheating']],
       ['Ch1', [1], ['lock-up']],
     ]);
-    expect(firstMissing(choices, answers)).toMatchObject({ kind: 'choice', identifier: 'G2', bound: 1, total: 2, instance: ['overheating'] });
+    expect(firstMissing(choices, answers)).toEqual({ kind: 'choice', identifier: 'G2', bound: 1, total: 2, instance: ['overheating'], outers: ['G2'], scope: ['1:overheating'] });
     answers.chosen[answerKey('Ch1', ['1:overheating'])] = ['G3', 'G4'];
-    expect(firstMissing(choices, answers)).toMatchObject({ kind: 'choice', identifier: 'G2', bound: 1, total: 2, instance: ['overheating'] });
+    expect(firstMissing(choices, answers)).toEqual({ kind: 'choice', identifier: 'G2', bound: 1, total: 2, instance: ['overheating'], outers: ['G2'], scope: ['1:overheating'] });
     answers.chosen[answerKey('Ch1', ['1:overheating'])] = ['G3'];
     answers.chosen[answerKey('Ch1', ['1:lock-up'])] = ['G4'];
     // G4 chosen for lock-up: Ch2 is asked there, one at least.
-    expect(firstMissing(choices, answers)).toMatchObject({ kind: 'choice', identifier: 'G4', bound: null, total: 3, instance: ['lock-up'] });
+    expect(firstMissing(choices, answers)).toEqual({ kind: 'choice', identifier: 'G4', bound: null, total: 3, instance: ['lock-up'], outers: ['G2'], scope: ['1:lock-up'] });
     // Ticked in another order, sent in the pattern's.
     answers.chosen[answerKey('Ch2', ['1:lock-up'])] = ['G7', 'G5'];
     expect(firstMissing(choices, answers)).toBeNull();
@@ -399,23 +405,40 @@ describe('what is missing per outer instance (#894)', () => {
     expect(firstMissing(siblings, answers)).toEqual(missing[0]);
   });
 
-  it('counts what is missing inside one line of one list, at any depth below it', () => {
+  it('counts what is missing inside each line of one list, at any depth below it', () => {
     const answers = emptyAnswers(siblings);
     answers.lists.G2 = 'open_case\nsave_case';
     answers.lists.G5 = 'open_case';
     answers.lists[answerKey('C2', ['1:open_case'])] = 'path traversal\nforged id';
     const missing = allMissing(siblings, answers);
     // open_case under G2: two A3, Sn1 and G4; save_case: C2, Sn1 and G4.
-    expect(missingInside(missing, 'G2', [], '1:open_case')).toBe(4);
-    expect(missingInside(missing, 'G2', [], '1:save_case')).toBe(3);
+    expect(missingPerLine(missing, 'G2', [])).toEqual(new Map([['1:open_case', 4], ['1:save_case', 3]]));
     // The same line under G5 is another instance: its Sn5 alone.
-    expect(missingInside(missing, 'G5', [], '1:open_case')).toBe(1);
-    // One level down: each threat of open_case, its A3.
-    expect(missingInside(missing, 'C2', ['1:open_case'], '1:path traversal')).toBe(1);
-    expect(missingInside(missing, 'C2', ['1:save_case'], '1:path traversal')).toBe(0);
+    expect(missingPerLine(missing, 'G5', [])).toEqual(new Map([['1:open_case', 1]]));
+    // One level down: each threat of open_case, its A3; save_case has no threats yet.
+    expect(missingPerLine(missing, 'C2', ['1:open_case'])).toEqual(new Map([['1:path traversal', 1], ['1:forged id', 1]]));
+    expect(missingPerLine(missing, 'C2', ['1:save_case'])).toEqual(new Map());
     answers.hollow[answerKey('A3', ['1:open_case', '1:path traversal'])] = 'leave';
-    expect(missingInside(allMissing(siblings, answers), 'C2', ['1:open_case'], '1:path traversal')).toBe(0);
-    expect(missingInside(allMissing(siblings, answers), 'G2', [], '1:open_case')).toBe(3);
+    expect(missingPerLine(allMissing(siblings, answers), 'C2', ['1:open_case'])).toEqual(new Map([['1:forged id', 1]]));
+    expect(missingPerLine(allMissing(siblings, answers), 'G2', []).get('1:open_case')).toBe(3);
+    // The first `most` alone, as firstMissing asks.
+    expect(allMissing(siblings, answers, 2)).toEqual(allMissing(siblings, answers).slice(0, 2));
+  });
+
+  it('keeps a line selected when its text alone changes, in its list and in the lists inside it', () => {
+    const g2 = siblings.balls[0]!;
+    const selected = {
+      G2: { line: '1:open_case', row: 0 },
+      [answerKey('C2', ['1:open_case'])]: { line: '1:forged id', row: 1 },
+      [answerKey('C2', ['1:save_case'])]: { line: '1:overwrite', row: 0 },
+    };
+    expect(selectionCarriedOver(siblings, selected, g2, [], 'open_case\nsave_case', 'open_cases\nsave_case')).toEqual({
+      G2: { line: '1:open_cases', row: 0 },
+      [answerKey('C2', ['1:open_cases'])]: { line: '1:forged id', row: 1 },
+      [answerKey('C2', ['1:save_case'])]: { line: '1:overwrite', row: 0 },
+    });
+    // A line added: nothing renamed, the selection follows its key.
+    expect(selectionCarriedOver(siblings, selected, g2, [], 'open_case\nsave_case', 'new_case\nopen_case\nsave_case')).toBe(selected);
   });
 
   it('leads to the first missing answer through each list’s row on the way', () => {

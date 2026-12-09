@@ -39,9 +39,10 @@ import {
   columnsOf,
   emptyAnswers,
   filled,
-  missingInside,
+  missingPerLine,
   pathTo,
   readList,
+  selectionCarriedOver,
   type HollowAnswer,
   type Missing,
   type PatternAnswers,
@@ -66,16 +67,20 @@ interface Picked {
 }
 
 /**
- * What every master–detail reads (#894): each answer still missing, and the
- * line selected in each solid ball's list, by the list's answer key.
+ * What every master–detail reads (#894): each answer still missing, the line
+ * selected in each solid ball's list, by the list's answer key, and how many
+ * times the first answer missing was asked to be shown, so its line is
+ * brought into view each time.
  */
 interface MasterDetailState {
   missing: readonly Missing[];
   picked: Readonly<Record<string, Picked>>;
+  revealed: number;
   pick: (list: string, picked: Picked) => void;
+  repick: (next: (picked: Record<string, Picked>) => Record<string, Picked>) => void;
 }
 
-const MasterDetailContext = createContext<MasterDetailState>({ missing: [], picked: {}, pick: () => {} });
+const MasterDetailContext = createContext<MasterDetailState>({ missing: [], picked: {}, revealed: 0, pick: () => {}, repick: () => {} });
 
 /** The pattern file chosen and what the core read of it. */
 export interface UsePatternAsk {
@@ -214,6 +219,7 @@ function Answering({
   const [refused, setRefused] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [picked, setPicked] = useState<Record<string, Picked>>({});
+  const [revealed, setRevealed] = useState(0);
   const goal = ask.goal;
   const everyMissing = useMemo(() => allMissing(form, answers), [form, answers]);
   const missing = everyMissing[0] ?? null;
@@ -221,9 +227,11 @@ function Answering({
     () => ({
       missing: everyMissing,
       picked,
+      revealed,
       pick: (list, line) => setPicked((now) => ({ ...now, [list]: line })),
+      repick: setPicked,
     }),
-    [everyMissing, picked],
+    [everyMissing, picked, revealed],
   );
   /** Selects the line of each list on the way to the first answer missing, so it is shown. */
   const showMissing = () => {
@@ -238,6 +246,7 @@ function Answering({
       }
       return next;
     });
+    setRevealed((now) => now + 1);
   };
   const instantiate = ask.instantiate === true;
   const asked = useMemo(() => {
@@ -601,6 +610,7 @@ function Ball({
   const statementId = useId();
   const key = answerKey(ball.element, scope);
   const inside = holdsQuestions(form, ball.element);
+  const { repick } = useContext(MasterDetailContext);
   if (ball.kind === 'optional') {
     const answer = answers.hollow[key] ?? '';
     return (
@@ -657,8 +667,10 @@ function Ball({
           aria-invalid={read.kind === 'bad' || undefined}
           onChange={(event) => {
             const value = event.target.value;
-            // A line whose text alone changed keeps the answers inside it.
+            // A line whose text alone changed keeps the answers inside it, and stays selected.
+            const before = answers.lists[key] ?? '';
             change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, now.lists[key] ?? '', value));
+            repick((now) => selectionCarriedOver(form, now, ball, scope, before, value));
           }}
           data-testid={`use-pattern-list-${ball.identifier}`}
         />
@@ -730,12 +742,13 @@ function MasterDetail({
   t: T;
   change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
 }) {
-  const { missing, picked, pick } = useContext(MasterDetailContext);
+  const { missing, picked, revealed, pick } = useContext(MasterDetailContext);
   const listRef = useRef<HTMLDivElement>(null);
   const was = picked[listKey];
   const row = was === undefined ? 0 : read.keys.includes(was.line) ? read.keys.indexOf(was.line) : Math.min(was.row, read.keys.length - 1);
   const line = read.keys[row] ?? '';
-  const counts = read.keys.map((each) => missingInside(missing, ball.element, scope, each));
+  const perLine = missingPerLine(missing, ball.element, scope);
+  const counts = read.keys.map((each) => perLine.get(each) ?? 0);
   const answered = counts.filter((count) => count === 0).length;
   // The line selected stays in view in the list, chosen here or by the first
   // answer missing; the list alone scrolls, not the answers around it.
@@ -746,7 +759,11 @@ function MasterDetail({
     const top = option.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop;
     if (top < list.scrollTop) list.scrollTop = top;
     else if (top + option.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + option.offsetHeight - list.clientHeight;
-  }, [line]);
+  }, [line, revealed]);
+  // A line found by its row, its own gone: the line now there is the one selected from here on.
+  useEffect(() => {
+    if (was !== undefined && was.line !== line && line !== '') pick(listKey, { line, row });
+  }, [was, line, row, listKey, pick]);
   const label = t('usePatternAnswersBy', { identifier: ball.identifier });
   return (
     <div className="af-use-pattern-master-detail" data-testid="use-pattern-master-detail">

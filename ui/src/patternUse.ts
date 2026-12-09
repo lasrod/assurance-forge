@@ -234,15 +234,17 @@ export type Missing =
 
 /**
  * Every answer missing, in the dialog's order (parameters, then balls and
- * choices). A solid ball's list needs one instance at least: an empty field
- * is not yet answered.
+ * choices), or the first `most` of them. A solid ball's list needs one
+ * instance at least: an empty field is not yet answered.
  */
-export function allMissing(form: PatternForm, answers: PatternAnswers): Missing[] {
+export function allMissing(form: PatternForm, answers: PatternAnswers, most = Infinity): Missing[] {
   const missing: Missing[] = [];
   for (const parameter of form.parameters) {
+    if (missing.length >= most) return missing;
     if ((answers.values[parameter.token] ?? '').trim() === '') missing.push({ kind: 'value', token: parameter.token });
   }
   for (const question of askedQuestions(form, answers)) {
+    if (missing.length >= most) return missing;
     const { key, instance, outers, scope } = question.asked;
     const where = { instance, outers, scope };
     if (question.kind === 'choice') {
@@ -266,23 +268,24 @@ export function allMissing(form: PatternForm, answers: PatternAnswers): Missing[
 
 /** The first answer missing, in the dialog's order, or null when every one is given. */
 export function firstMissing(form: PatternForm, answers: PatternAnswers): Missing | null {
-  return allMissing(form, answers)[0] ?? null;
+  return allMissing(form, answers, 1)[0] ?? null;
 }
 
 /**
- * How many of `missing` are asked inside line `line` of solid ball `ball`'s
- * list, that list asked for the outer instances `scope` names (#894): the
- * answers its master–detail row counts as still to give.
+ * How many of `missing` are asked inside each line of solid ball `ball`'s
+ * list, that list asked for the outer instances `scope` names (#894), by
+ * the line's key, at any depth below it: the answers its master–detail row
+ * counts as still to give. A line with none is not in it.
  */
-export function missingInside(missing: readonly Missing[], ball: string, scope: readonly string[], line: string): number {
+export function missingPerLine(missing: readonly Missing[], ball: string, scope: readonly string[]): Map<string, number> {
   const depth = scope.length;
-  return missing.filter(
-    (each) =>
-      each.kind !== 'value' &&
-      each.outers[depth] === ball &&
-      each.scope[depth] === line &&
-      scope.every((part, at) => each.scope[at] === part),
-  ).length;
+  const counts = new Map<string, number>();
+  for (const each of missing) {
+    if (each.kind === 'value' || each.outers[depth] !== ball || !scope.every((part, at) => each.scope[at] === part)) continue;
+    const line = each.scope[depth];
+    if (line !== undefined) counts.set(line, (counts.get(line) ?? 0) + 1);
+  }
+  return counts;
 }
 
 /**
@@ -415,35 +418,77 @@ export function carriedOver(
   before: string,
   after: string,
 ): PatternAnswers {
+  const renamed = renamedLines(ball, before, after);
+  if (renamed.size === 0) return answers;
+  const below = ballsBelow(form, ball);
+  const moved = <T>(entries: Record<string, T>) => movedBelow(entries, below, scope, renamed);
+  return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow), chosen: moved(answers.chosen) };
+}
+
+/**
+ * The lines of solid ball `ball`'s list whose text alone changed from
+ * `before` to `after`, old key to new: none when a line was added or
+ * removed, or the list has a bad line.
+ */
+function renamedLines(ball: FormBall, before: string, after: string): Map<string, string> {
   const columns = columnsOf(ball);
   const old = readList(before, columns);
   const now = readList(after, columns);
-  if (old.kind !== 'rows' || now.kind !== 'rows' || old.keys.length !== now.keys.length) return answers;
   const renamed = new Map<string, string>();
+  if (old.kind !== 'rows' || now.kind !== 'rows' || old.keys.length !== now.keys.length) return renamed;
   old.keys.forEach((key, row) => {
     const next = now.keys[row] ?? key;
     if (next !== key && !now.keys.includes(key) && !old.keys.includes(next)) renamed.set(key, next);
   });
-  if (renamed.size === 0) return answers;
-  const below = ballsBelow(form, ball);
-  const moved = <T>(entries: Record<string, T>): Record<string, T> => {
-    const out: Record<string, T> = { ...entries };
-    for (const [key, value] of Object.entries(entries)) {
-      const parts = keyParts(key);
-      if (!parts) continue;
-      const [element, ...rest] = parts;
-      const line = rest[scope.length];
-      if (element === undefined || !below.has(element) || line === undefined || !scope.every((part, depth) => rest[depth] === part)) continue;
-      const next = renamed.get(line);
-      if (next === undefined) continue;
-      const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
-      // An answer already there is kept: an empty list or nothing chosen is none.
-      const there: unknown = out[target];
-      if (there !== undefined && there !== '' && !(Array.isArray(there) && there.length === 0)) continue;
-      out[target] = value;
-      delete out[key];
-    }
-    return out;
-  };
-  return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow), chosen: moved(answers.chosen) };
+  return renamed;
+}
+
+/**
+ * `entries` with each scoped key of an element in `below`, inside a line of
+ * `renamed` of the list asked for `scope`, moved to that line's new key;
+ * what is already at a new key is kept, an empty list or nothing chosen
+ * being nothing.
+ */
+function movedBelow<T>(entries: Record<string, T>, below: ReadonlySet<string>, scope: readonly string[], renamed: ReadonlyMap<string, string>): Record<string, T> {
+  const out: Record<string, T> = { ...entries };
+  for (const [key, value] of Object.entries(entries)) {
+    const parts = keyParts(key);
+    if (!parts) continue;
+    const [element, ...rest] = parts;
+    const line = rest[scope.length];
+    if (element === undefined || !below.has(element) || line === undefined || !scope.every((part, depth) => rest[depth] === part)) continue;
+    const next = renamed.get(line);
+    if (next === undefined) continue;
+    const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
+    const there: unknown = out[target];
+    if (there !== undefined && there !== '' && !(Array.isArray(there) && there.length === 0)) continue;
+    out[target] = value;
+    delete out[key];
+  }
+  return out;
+}
+
+/**
+ * The line selected in each master–detail (#894), by its list's answer key,
+ * once solid ball `ball`'s list, asked for `scope`, has changed from
+ * `before` to `after`, as {@link carriedOver} the answers: a line whose text
+ * alone changed stays selected under its new key, in this list and in the
+ * lists inside it.
+ */
+export function selectionCarriedOver<T extends { line: string }>(
+  form: PatternForm,
+  selected: Record<string, T>,
+  ball: FormBall,
+  scope: readonly string[],
+  before: string,
+  after: string,
+): Record<string, T> {
+  const renamed = renamedLines(ball, before, after);
+  if (renamed.size === 0) return selected;
+  const out = movedBelow(selected, ballsBelow(form, ball), scope, renamed);
+  const own = answerKey(ball.element, scope);
+  const mine = out[own];
+  const next = mine && renamed.get(mine.line);
+  if (mine && next !== undefined) out[own] = { ...mine, line: next };
+  return out;
 }

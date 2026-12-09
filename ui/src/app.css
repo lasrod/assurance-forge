@@ -1321,7 +1321,7 @@
     }
 
     .af-use-pattern-master-list {
-      max-block-size: min(24rem, calc(100dvh - 22rem));
+      max-block-size: max(8rem, min(24rem, calc(100dvh - 22rem)));
     }
 
     .af-use-pattern-master-detail-grid > .af-use-pattern-instance {
