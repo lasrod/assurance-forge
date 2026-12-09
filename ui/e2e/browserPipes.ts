@@ -86,15 +86,19 @@ export function releaseExitedBrowserPipes(executable: string): void {
       });
       this.once('exit', (code, signal) => {
         entry.exited = { code, signal, at: new Date() };
-        setTimeout(() => {
+        setTimeout(async () => {
           if (entry.closed) return;
-          say(
-            `browser pid=${this.pid} exited (code ${code}, signal ${signal}) but its pipes were still open ${GRACE_MS / 1000} s later: closing them so the worker can exit.`,
-          );
-          for (const stream of this.stdio) stream?.destroy();
+          say(`browser pid=${this.pid} exited (code ${code}, signal ${signal}) but its pipes were still open ${GRACE_MS / 1000} s later.`);
+          // Named before anything is stopped or closed: once the pipes close,
+          // the worker exits at once and a later answer is never written.
+          say(`left running by pid=${this.pid}: ${await leftBehind(this.pid!, entry.exited!.at, false)}`);
           // What it left would hold the browser's profile and run on, night
           // after night on the nightly run's machine: stopped, if it can be.
-          void leftBehind(this.pid!, entry.exited!.at, true).then((list) => say(`left running by pid=${this.pid}: ${list}`));
+          // Stopping it may close the pipes itself.
+          say(`stopping what pid=${this.pid} left: ${await leftBehind(this.pid!, entry.exited!.at, true)}`);
+          if (entry.closed) return;
+          say(`closing the pipes of pid=${this.pid} so the worker can exit.`);
+          for (const stream of this.stdio) stream?.destroy();
         }, GRACE_MS).unref();
       });
     }
