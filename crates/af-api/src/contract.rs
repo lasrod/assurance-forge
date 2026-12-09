@@ -764,6 +764,81 @@ pub struct RelationshipDetails {
     pub reasoning: Option<RelationshipEnd>,
     /// The view's codes about this relationship.
     pub codes: Vec<ViewCode>,
+    /// Its declaration (SACM 2.3 §11.8): `asserted` when the file gives
+    /// none; null for a literal a later libSACM adds. Shown in its
+    /// properties only: GSN has no notation for it on a line (E6,
+    /// AF-VIEW-008; #940).
+    pub declaration: Option<Declaration>,
+    /// For one declared `defeated`, the declaration the defeat replaced, as
+    /// DF1's tag records it; null otherwise, or when none is recorded.
+    pub replaced: Option<Declaration>,
+    /// It is abstract: part of a pattern.
+    pub is_abstract: bool,
+    /// It is a citation of a relationship elsewhere (E9).
+    pub cited: bool,
+    /// Its description, in the interface language; null when it has none.
+    pub description: Option<String>,
+    /// Why its declaration cannot be cleared, set back to `asserted` (W89):
+    /// `AF-EDIT-116` for one declared `defeated`, `AF-EDIT-121` for one
+    /// declared `asCited` or a citation, `AF-EDIT-015` when it would hide
+    /// a held place, `AF-EDIT-011` for a line the case's diagram does not
+    /// draw, as one of a pattern's copy; null when it can be, or is
+    /// `asserted` already.
+    pub clear_refusal: Option<String>,
+}
+
+/// A relationship's declaration, SACM 2.3's `AssertionDeclaration`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Declaration {
+    Asserted,
+    NeedsSupport,
+    Assumed,
+    Axiomatic,
+    Defeated,
+    AsCited,
+}
+
+/// What a line holds beyond its premises' support of its conclusion, which
+/// a change of its premises is refused for (`AF-EDIT-015`; #940).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum LineHolding {
+    /// Declared `assumed`.
+    Assumed,
+    /// Declared `axiomatic`.
+    Axiomatic,
+    /// Declared `needsSupport`.
+    NeedsSupport,
+    /// Declared `asCited`.
+    AsCited,
+    /// Abstract: part of a pattern.
+    Abstract,
+    /// A citation of a relationship elsewhere.
+    Cited,
+    /// It holds a description, written for its conclusion: moved whole to
+    /// another, it would be carried there unseen.
+    Described,
+}
+
+/// The line a change is refused for (`AF-EDIT-015`), and what it holds
+/// (#940): the refusal names it, and its properties show it and clear a
+/// declaration.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct HeldLine {
+    /// The SACM id of the relationship.
+    pub relationship: String,
+    pub holding: LineHolding,
+    /// The identifier of the node its lines leave: its Strategy, or the
+    /// node it supports or is context of.
+    pub from: String,
+    /// The identifiers of the nodes its lines go to, its premises or
+    /// context, in its order.
+    pub to: Vec<String>,
 }
 
 /// One end of a relationship.
@@ -1311,6 +1386,9 @@ pub struct AddChoice {
     /// premises it had (W3, W25, #944), by the identifier of what it is to,
     /// as a move's `described`. Empty when refused.
     pub described: Vec<String>,
+    /// With `AF-EDIT-015`, the line it is refused for when that is what the
+    /// line holds (#940); null otherwise.
+    pub held: Option<HeldLine>,
 }
 
 /// The add menu for a node, or for the empty canvas, at `revision`.
@@ -1639,6 +1717,9 @@ pub struct Removal {
     /// identifier of what each is to (its target, or for a challenge of a
     /// line the node that line leaves), each once.
     pub described: Vec<String>,
+    /// With `AF-EDIT-015`, the line it is refused for when that is what the
+    /// line holds (#940); null otherwise.
+    pub held: Option<HeldLine>,
 }
 
 /// A citation in an interface that a removal takes with the node it
@@ -1694,6 +1775,9 @@ pub struct LineRemoval {
     pub refusal: Option<String>,
     /// The ball on the line, which goes with it (W37, W55), or null.
     pub ball: Option<BallGone>,
+    /// With `AF-EDIT-015`, the line it is refused for when that is what the
+    /// line holds (#940); null otherwise.
+    pub held: Option<HeldLine>,
 }
 
 /// A ball of multiplicity or optionality that goes with its line, when the
@@ -1751,6 +1835,9 @@ pub struct MoveTarget {
     /// had (W25, #937): by the identifier of what each is to, each once, as
     /// a removal's `described`. Empty when refused.
     pub described: Vec<String>,
+    /// With `AF-EDIT-015`, the line it is refused for when that is what the
+    /// line holds (#940); null otherwise.
+    pub held: Option<HeldLine>,
 }
 
 /// Where the node `id` may be given another parent, at `revision` (W47 to
@@ -1942,6 +2029,9 @@ pub struct MoveTargets {
     /// to the top level and keep their description, as a place's
     /// `described` (#937).
     pub canvas_described: Vec<String>,
+    /// With `AF-EDIT-015` for the top level, the line it is refused for, as
+    /// a place's `held` (#940).
+    pub canvas_held: Option<HeldLine>,
     /// Every node of the diagram, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a counter goal or counter evidence, every line of the diagram, in
@@ -2250,6 +2340,9 @@ pub enum ProblemRepair {
         from: String,
         to: String,
         refusal: Option<String>,
+        /// With `AF-EDIT-015`, the line it is refused for when that is
+        /// what the line holds (#940); null otherwise.
+        held: Option<HeldLine>,
     },
     /// Clear the undeveloped mark of the Goal `element`:
     /// `Core::set_undeveloped` (W26).
@@ -3922,6 +4015,9 @@ pub fn typescript() -> String {
         TermContextOf::decl(&cfg),
         RelationshipDetails::decl(&cfg),
         RelationshipEnd::decl(&cfg),
+        Declaration::decl(&cfg),
+        LineHolding::decl(&cfg),
+        HeldLine::decl(&cfg),
         ViewCode::decl(&cfg),
         NodeKind::decl(&cfg),
         Outline::decl(&cfg),

@@ -37,6 +37,9 @@ pub struct ConnectTarget {
     /// description, written for the sources it had (W25, W50, #937): said,
     /// so it is not kept unseen. Empty when refused.
     pub described: Vec<String>,
+    /// With [`Refusal::Entangled`], the line it is refused for, as a
+    /// move's (#940).
+    pub held: Option<super::HeldLine>,
 }
 
 /// Where a node may be connected.
@@ -80,28 +83,32 @@ pub fn connect_targets(
             // What a place is offered with is what the connection would do:
             // its steps are worked out too, so a place W50 refuses is refused
             // here and not only once the connection is made.
-            let answer = connector
-                .onto(document, &index, &under, &strategies, &node.id)
-                .and_then(|develops| {
-                    connector
-                        .steps(document, view, &strategies, &node.id, develops)
-                        .and_then(|(steps, premises)| {
-                            names.unnamed(deleted_by(&steps))?;
-                            Ok((develops, super::described(document, &premises)))
-                        })
-                });
+            let (answer, held) = super::held_by(|| {
+                connector
+                    .onto(document, &index, &under, &strategies, &node.id)
+                    .and_then(|develops| {
+                        connector
+                            .steps(document, view, &strategies, &node.id, develops)
+                            .and_then(|(steps, premises)| {
+                                names.unnamed(deleted_by(&steps))?;
+                                Ok((develops, super::described(document, &premises)))
+                            })
+                    })
+            });
             match answer {
                 Ok((develops, described)) => ConnectTarget {
                     node: node.id.clone(),
                     refusal: None,
                     develops,
                     described,
+                    held: None,
                 },
                 Err(refusal) => ConnectTarget {
                     node: node.id.clone(),
                     refusal: Some(refusal),
                     develops: false,
                     described: Vec::new(),
+                    held,
                 },
             }
         })

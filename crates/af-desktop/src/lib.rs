@@ -1844,6 +1844,17 @@ fn set_defeated(
 }
 
 #[tauri::command]
+fn clear_declaration(
+    relationship: String,
+    revision: u32,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?
+        .core
+        .clear_declaration(&relationship, revision))
+}
+
+#[tauri::command]
 fn challenge_choices(
     at: String,
     from: Option<String>,
@@ -2981,6 +2992,7 @@ pub fn run(args: Args) -> i32 {
             challenge,
             defeat_choice,
             set_defeated,
+            clear_declaration,
             move_to_line,
             show_package,
             show_architecture,

@@ -49,6 +49,7 @@ pub fn challenge_choices(document: &Document, view: &View, at: Challenged<'_>) -
             refusal: plan_new(document, view, &lines, at, kind).err(),
             develops: false,
             described: Vec::new(),
+            held: None,
         })
         .collect()
 }
@@ -366,6 +367,7 @@ pub(crate) fn counter_targets(document: &Document, view: &View, counter: &Counte
             develops: false,
             // A challenge is moved whole, its one source with it (W32).
             described: Vec::new(),
+            held: None,
         })
         .collect();
     let places = view
@@ -393,6 +395,7 @@ pub(crate) fn counter_targets(document: &Document, view: &View, counter: &Counte
         canvas: Some(Refusal::ChallengeStays),
         canvas_ball: None,
         canvas_described: Vec::new(),
+        canvas_held: None,
         nodes,
         lines: places,
     }

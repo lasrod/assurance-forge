@@ -625,7 +625,40 @@ reasoning: RelationshipEnd | null,
 /**
  * The view's codes about this relationship.
  */
-codes: Array<ViewCode>, };
+codes: Array<ViewCode>, 
+/**
+ * Its declaration (SACM 2.3 §11.8): `asserted` when the file gives
+ * none; null for a literal a later libSACM adds. Shown in its
+ * properties only: GSN has no notation for it on a line (E6,
+ * AF-VIEW-008; #940).
+ */
+declaration: Declaration | null, 
+/**
+ * For one declared `defeated`, the declaration the defeat replaced, as
+ * DF1's tag records it; null otherwise, or when none is recorded.
+ */
+replaced: Declaration | null, 
+/**
+ * It is abstract: part of a pattern.
+ */
+isAbstract: boolean, 
+/**
+ * It is a citation of a relationship elsewhere (E9).
+ */
+cited: boolean, 
+/**
+ * Its description, in the interface language; null when it has none.
+ */
+description: string | null, 
+/**
+ * Why its declaration cannot be cleared, set back to `asserted` (W89):
+ * `AF-EDIT-116` for one declared `defeated`, `AF-EDIT-121` for one
+ * declared `asCited` or a citation, `AF-EDIT-015` when it would hide
+ * a held place, `AF-EDIT-011` for a line the case's diagram does not
+ * draw, as one of a pattern's copy; null when it can be, or is
+ * `asserted` already.
+ */
+clearRefusal: string | null, };
 
 export type RelationshipEnd = { 
 /**
@@ -645,6 +678,26 @@ node: NodeKind | null,
  * one.
  */
 relationship: boolean, };
+
+export type Declaration = "asserted" | "needsSupport" | "assumed" | "axiomatic" | "defeated" | "asCited";
+
+export type LineHolding = "assumed" | "axiomatic" | "needsSupport" | "asCited" | "abstract" | "cited" | "described";
+
+export type HeldLine = { 
+/**
+ * The SACM id of the relationship.
+ */
+relationship: string, holding: LineHolding, 
+/**
+ * The identifier of the node its lines leave: its Strategy, or the
+ * node it supports or is context of.
+ */
+from: string, 
+/**
+ * The identifiers of the nodes its lines go to, its premises or
+ * context, in its order.
+ */
+to: Array<string>, };
 
 export type ViewCode = { 
 /**
@@ -1068,7 +1121,12 @@ develops: boolean,
  * premises it had (W3, W25, #944), by the identifier of what it is to,
  * as a move's `described`. Empty when refused.
  */
-described: Array<string>, };
+described: Array<string>, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is what the
+ * line holds (#940); null otherwise.
+ */
+held: HeldLine | null, };
 
 export type AddChoices = { revision: number, 
 /**
@@ -1467,7 +1525,12 @@ sharedAgain: Array<string>,
  * identifier of what each is to (its target, or for a challenge of a
  * line the node that line leaves), each once.
  */
-described: Array<string>, };
+described: Array<string>, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is what the
+ * line holds (#940); null otherwise.
+ */
+held: HeldLine | null, };
 
 export type RemovalPublication = { 
 /**
@@ -1546,7 +1609,12 @@ refusal: string | null,
 /**
  * The ball on the line, which goes with it (W37, W55), or null.
  */
-ball: BallGone | null, };
+ball: BallGone | null, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is what the
+ * line holds (#940); null otherwise.
+ */
+held: HeldLine | null, };
 
 export type MoveTarget = { 
 /**
@@ -1571,7 +1639,12 @@ develops: boolean,
  * had (W25, #937): by the identifier of what each is to, each once, as
  * a removal's `described`. Empty when refused.
  */
-described: Array<string>, };
+described: Array<string>, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is what the
+ * line holds (#940); null otherwise.
+ */
+held: HeldLine | null, };
 
 export type MoveLine = { 
 /**
@@ -1618,6 +1691,11 @@ canvasBall: BallGone | null,
  * `described` (#937).
  */
 canvasDescribed: Array<string>, 
+/**
+ * With `AF-EDIT-015` for the top level, the line it is refused for, as
+ * a place's `held` (#940).
+ */
+canvasHeld: HeldLine | null, 
 /**
  * Every node of the diagram, in its order.
  */
@@ -1968,7 +2046,12 @@ node: string, uses: Array<TermUse>, };
 
 export type TermUse = { term: string, start: number, end: number, };
 
-export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, described: Array<string>, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
+export type ProblemRepair = { "kind": "makeContext", element: string, relationship: string, described: Array<string>, } | { "kind": "removeLine", relationship: string, from: string, to: string, refusal: string | null, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is
+ * what the line holds (#940); null otherwise.
+ */
+held: HeldLine | null, } | { "kind": "clearUndeveloped", element: string, refusal: string | null, } | { "kind": "markUninstantiated", element: string, refusal: string | null, } | { "kind": "removeLabel", relationship: string, from: string, to: string, marks: boolean, refusal: string | null, } | { "kind": "removeBall", relationship: string, from: string, to: string, labelled: boolean, refusal: string | null, } | { "kind": "clearLabel", element: string, refusal: string | null, } | { "kind": "renumber", nodes: Array<string>, given: Array<RenumberedNode>, refusal: string | null, } | { "kind": "foldStrategy", strategy: string, goal: string | null, 
 /**
  * The Goal's identifier (T1), for the words: the problem names only
  * the Strategy.

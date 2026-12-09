@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { AcpChoice, AcpGoal, AddChoice, ElementDetails, ElementKind, RemovalCiter } from './core/Core';
-import { acpGoalItems, acpItems, addItems, citerNames, contractOffered, reasonPhrase, publicOffered, refusalText } from './addMenu';
+import type { AcpChoice, AcpGoal, AddChoice, ElementDetails, ElementKind, HeldLine, RemovalCiter } from './core/Core';
+import { acpGoalItems, acpItems, addItems, citerNames, contractOffered, heldAddItems, heldText, reasonPhrase, publicOffered, refusalText } from './addMenu';
 import { translate } from './i18n/messages';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
 const KINDS: ElementKind[] = ['goal', 'strategy', 'solution', 'context', 'assumption', 'justification'];
 const choices = (refusal: (kind: ElementKind) => string | null): AddChoice[] =>
-  KINDS.map((kind) => ({ kind, refusal: refusal(kind), develops: false, described: [] }));
+  KINDS.map((kind) => ({ kind, refusal: refusal(kind), develops: false, described: [], held: null }));
 
 describe('the add menu', () => {
   it('lists the kinds that can be added, in the standard’s order, with no notes', () => {
@@ -184,6 +184,40 @@ describe('the line menu’s ACP items', () => {
     expect(acpGoalItems(goals)).toEqual([
       { claim: 'ACP4', label: 'ACP4' },
       { claim: 'ACP2', label: 'ACP2[Confidence]' },
+    ]);
+  });
+});
+
+// #940: a change refused for what a line holds names the line, its
+// declaration and what the change would do, in place of AF-EDIT-015's words.
+describe('a refusal for a declared line', () => {
+  const line: HeldLine = { relationship: 'I2', holding: 'assumed', from: 'G4', to: ['G5', 'G6'] };
+
+  it('names the line and its declaration, and where it is cleared', () => {
+    expect(heldText(line, { kind: 'remove', identifier: 'G6' }, en)).toBe(
+      'G4’s line to G5 and G6 is declared assumed: removing G6 would change what is assumed. Select the line to see its declaration and clear it in Element Properties.',
+    );
+    expect(heldText(line, { kind: 'move', identifier: 'G6' }, ja)).toBe(
+      'G4 から G5、G6 への線は「仮定」と宣言されています。G6 を移動すると、仮定されている内容が変わります。線を選択すると、要素のプロパティで宣言を確認して解除できます。',
+    );
+  });
+
+  it('says what else a line holds, with nothing to clear', () => {
+    const abstract: HeldLine = { ...line, holding: 'abstract', to: ['G5', 'G6', 'G7'] };
+    expect(heldText(abstract, { kind: 'add' }, en)).toBe('G4’s line to G5, G6 and G7 is abstract, part of a pattern: adding a premise would change it.');
+    const described: HeldLine = { ...line, holding: 'described', to: ['G6'] };
+    expect(heldText(described, { kind: 'move', identifier: 'G6' }, en)).toBe(
+      'G4’s line to G6 has a description written for G4: moving G6 would carry it to another node.',
+    );
+  });
+
+  it('offers a Goal a declared line refuses unavailable, with why', () => {
+    const refused = choices((kind) => (kind === 'goal' ? 'AF-EDIT-015' : 'AF-EDIT-003')).map((choice) =>
+      choice.kind === 'goal' ? { ...choice, held: line } : choice,
+    );
+    expect(addItems(refused, en)).toEqual([]);
+    expect(heldAddItems(refused, en)).toEqual([
+      { kind: 'goal', label: 'Add Goal', reason: heldText(line, { kind: 'add' }, en) },
     ]);
   });
 });

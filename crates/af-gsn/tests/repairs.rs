@@ -102,6 +102,7 @@ fn make(document: &mut Document, repair: &Repair) {
             from,
             to,
             refusal: None,
+            ..
         } => remove_line(
             document,
             &now,
@@ -217,6 +218,7 @@ fn removes(relationship: &str, from: &str, to: &str) -> Repair {
         from: from.to_owned(),
         to: to.to_owned(),
         refusal: None,
+        held: None,
     }
 }
 
@@ -551,6 +553,7 @@ fn a_line_that_cannot_go_is_offered_with_why() {
             from: "h".to_owned(),
             to: "g".to_owned(),
             refusal: Some(Refusal::LineChallenged),
+            held: None,
         }]
     );
 }

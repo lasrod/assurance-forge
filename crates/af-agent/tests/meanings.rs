@@ -121,6 +121,8 @@ fn every_code_an_agent_can_meet_has_a_meaning() {
         "AF-EDIT-020",
         // A removal refused for a challenged line it would change (#929).
         "AF-EDIT-120",
+        // A line's declaration not cleared: it is cited (W89, #940).
+        "AF-EDIT-121",
         "AF-EDIT-050",
         "AF-EDIT-051",
         "AF-EDIT-052",

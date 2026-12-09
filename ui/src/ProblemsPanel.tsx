@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Problem, ProblemRepair, ProblemSeverity, ProblemSource, Problems } from './core/Core';
-import { refusalText } from './addMenu';
+import { heldText, refusalText } from './addMenu';
 import { Button, ChevronDown, CircleX, HelpTip, Info, ListBox, Menu, MenuItem, Toolbar, ToolbarGroup, TriangleAlert } from './design';
 import { SEVERITY_FILTERS, SOURCE_FILTERS, type ProblemFilters, type SeverityFilter, type SourceFilter } from './layout';
 import type { Language, MessageKey } from './i18n/messages';
@@ -256,6 +256,10 @@ export function ProblemsPanel({
   const offered = repairs.map((repair, index) => ({ repair, index })).filter(({ repair }) => refusalOf(repair) === null);
   // None can be made here: why, from the first.
   const refused = offered.length === 0 ? repairs.map(refusalOf).find((code) => code !== null) : undefined;
+  // #940: a line removal refused for what the line holds names it.
+  const heldBy = offered.length === 0 ? repairs.flatMap((repair) => (repair.kind === 'removeLine' && repair.held ? [repair.held] : []))[0] : undefined;
+  const refusedText = (code: string) =>
+    heldBy && code === 'AF-EDIT-015' ? heldText(heldBy, { kind: 'removeLine' }, t) : refusalText(code, null, t);
   const named = (id: string) => picked?.elements.find((element) => element.id === id)?.identifier ?? id;
   // Off once asked, until the list of the repaired revision comes.
   const busy = repairing?.revision === problems.revision && repairing.row === value;
@@ -386,7 +390,7 @@ export function ProblemsPanel({
         // None can be made here: Repair is there, unavailable, and says why
         // when it is tried (PP4, UT4).
         <div className="af-problem-repair" data-testid="problem-repair-refused">
-          <Button unavailable reason={refusalText(refused, null, t)}>
+          <Button unavailable reason={refusedText(refused)}>
             {t('repair')}
           </Button>
         </div>

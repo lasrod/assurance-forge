@@ -94,7 +94,7 @@ describe('the repair of a resource nothing cites (W52)', () => {
   it('words every repair as its button: a phrase, with no full stop, in both languages (R8)', () => {
     const repairs = [
       { kind: 'makeContext', element: 'C1', relationship: 'I1', described: [] },
-      { kind: 'removeLine', relationship: 'I1', from: 'G1', to: 'G2', refusal: null },
+      { kind: 'removeLine', relationship: 'I1', from: 'G1', to: 'G2', refusal: null, held: null },
       { kind: 'clearUndeveloped', element: 'G1', refusal: null },
       { kind: 'markUninstantiated', element: 'G2', refusal: null },
       { kind: 'removeLabel', relationship: 'I2', from: 'G2', to: 'G4', marks: true, refusal: null },

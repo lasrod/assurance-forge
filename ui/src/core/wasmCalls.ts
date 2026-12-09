@@ -311,6 +311,7 @@ export function createWasmCalls(
     challenge: async (at, line, kind, revision) => answered<EditResult>(core.challenge(at, line?.from, line?.to, kind, revision)),
     defeatChoice: async (at, line) => parse<DefeatChoice>(core.defeatChoice(at, line?.from, line?.to)),
     setDefeated: async (at, line, defeated, revision) => answered<EditResult>(core.setDefeated(at, line?.from, line?.to, defeated, revision)),
+    clearDeclaration: async (relationship, revision) => answered<EditResult>(core.clearDeclaration(relationship, revision)),
     multiplicityChoices: async (relationship, line) => parse<MultiplicityChoices>(core.multiplicityChoices(relationship, line.from, line.to)),
     setMultiplicity: async (relationship, line, kind, revision) =>
       answered<EditResult>(core.setMultiplicity(relationship, line.from, line.to, kind ?? undefined, revision)),

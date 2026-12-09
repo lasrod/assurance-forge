@@ -1371,6 +1371,20 @@ impl Core {
             relationship: edge.relationship.clone(),
             multiplicity: edge.multiplicity.as_ref().map(multiplicity),
             defeated: edge.defeated,
+            // #940: what the diagram does not draw (AF-VIEW-008).
+            declaration: af_gsn::commands::line_declaration(
+                open.session.document(),
+                &edge.relationship,
+            )
+            .and_then(|(declared, replaced)| {
+                if declared == sacm::model::AssertionDeclaration::Defeated {
+                    replaced
+                } else {
+                    Some(declared)
+                }
+            })
+            .filter(|declared| *declared != sacm::model::AssertionDeclaration::Asserted)
+            .map(|declared| declared.as_str().to_owned()),
         };
         let above = open
             .view

@@ -49,7 +49,7 @@ test('removing a premise of a described inference keeps its description and says
 test('a premise of a declared inference is not removed, and the status says why', async ({ page }) => {
   await opened(page);
   await (await menuOf(page, 'G6')).getByRole('menuitem', { name: 'Remove' }).click();
-  await expect(status(page)).toContainText('a declaration');
+  await expect(status(page)).toContainText('is declared assumed');
   expect(await revision(page)).toBe(1);
   expect(await drawn(page, 'G6')).toBe(true);
 });
@@ -87,7 +87,7 @@ test('moving a premise out of a described inference keeps its description and sa
 test('a premise of a declared inference is not moved out of it, and the status says why', async ({ page }) => {
   await opened(page);
   await moveUnder(page, 'G6', 'G1');
-  await expect(status(page)).toContainText('a declaration');
+  await expect(status(page)).toContainText('is declared assumed');
   expect(await revision(page)).toBe(1);
   expect((await hook(page)).diagram!.diagram.edges.some((edge) => edge.from === 'G4' && edge.to === 'G6')).toBe(true);
 });
@@ -106,7 +106,7 @@ test('screenshots of the refusal, the described case and the way that is allowed
   const menu = await menuOf(page, 'G6');
   await shot('2-menu-remove');
   await menu.getByRole('menuitem', { name: 'Remove' }).click();
-  await expect(status(page)).toContainText('a declaration');
+  await expect(status(page)).toContainText('is declared assumed');
   await shot('3-refused-en');
 
   await opened(page, 'ja');

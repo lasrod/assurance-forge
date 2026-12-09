@@ -194,6 +194,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     defeatChoice: (at, line) => invoke<DefeatChoice | null>('defeat_choice', { at, from: line?.from ?? null, to: line?.to ?? null }),
     setDefeated: (at, line, defeated, revision) =>
       invoke<EditResult>('set_defeated', { at, from: line?.from ?? null, to: line?.to ?? null, defeated, revision }),
+    clearDeclaration: (relationship, revision) => invoke<EditResult>('clear_declaration', { relationship, revision }),
     multiplicityChoices: (relationship, line) =>
       invoke<MultiplicityChoices | null>('multiplicity_choices', { relationship, from: line.from, to: line.to }),
     setMultiplicity: (relationship, line, kind, revision) =>
