@@ -66,7 +66,7 @@ declare global {
 
 /** The stand-in, answering a scripted agent's calls on `core`, the core's worker, when it is given. */
 export function fakeAgents(core?: WorkerAgents): AgentsLink {
-  const state: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [] };
+  const state: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [], activity: null };
   const answers = new Map<string, AgentAnswer>();
   const libraries = new Map<string, boolean>();
   const withdrawn: string[] = [];
@@ -87,6 +87,12 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     return found;
   };
   const copy = (): Agents => structuredClone(state);
+  // What agents did on the active review request, as the core in the
+  // worker measured it from the calls it answered (step 2): the desktop's
+  // link gives its page the same, from the same code.
+  const heard = async () => {
+    if (core) state.activity = (await core.state(state.on, state.listening, state.failed)).activity ?? null;
+  };
   const ask = (name: string, need: AgentNeed, title?: string) => {
     next += 1;
     const id = `A${next}`;
@@ -131,6 +137,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       const reply = replied.reply as { reply: string; answer?: unknown; code?: string; arguments?: string[] };
       const code = reply.reply === 'refused' ? (reply.code ?? null) : null;
       client(name).requests.push({ tool, at: Date.now(), code });
+      await heard();
       changed();
       for (const what of replied.filed) filings.forEach((listener) => listener(what));
       return { answer: reply.answer ?? null, code, arguments: reply.arguments ?? [] };
@@ -197,6 +204,9 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     tell: async (asked, selected, caseName) => {
       told = { asked: asked ? structuredClone(asked) : null, selected };
       await core?.tell(asked, selected, caseName ?? null);
+      const before = JSON.stringify(state.activity);
+      await heard();
+      if (JSON.stringify(state.activity) !== before) changed();
     },
     withdrawLibrary: async (name) => {
       withdrawn.push(name);

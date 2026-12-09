@@ -2,7 +2,8 @@
 
 Status: **decided by the user on 7 December 2026**, with the
 recommendations below accepted as proposed. Step 1 was built the same
-day; step 2 is not built yet.
+day; step 2 on 9 December 2026, with the choices it left open marked
+PROPOSED below.
 Tracking issue: #826.
 
 The product owner's request: "Make it more obvious to the user that a review
@@ -219,12 +220,72 @@ The canvas, at the corner of a requested node (step 2):
     - the kept filings.
   - Checked in the running application, and by DATUM's design reviewer and
     accessibility auditor.
-- [ ] **Step 2: where the agent is.**
+- [x] **Step 2: where the agent is.** Built on 9 December 2026.
   - The review's activity from the core, and the three node marks on the
     canvas (`ui/src/canvas/draw.ts`, the `requested` colour, told apart by
     shape).
+    - `AgentSide` measures it from the calls it answers, the same code in
+      the desktop's link and the web page's worker, and gives it with the
+      agents (`Agents.activity`, `ReviewActivity`): the request, the client,
+      when it was picked up, the last call's time, and the node of the last
+      `review_packet` or filing. Ids and times only (DL10).
+    - The marks: a ring to check, a ring half filled being checked, a disc
+      with a tick checked, at the top left corner of the request's dotted
+      outline. They are status over the diagram, as the problem marks are,
+      not GSN notation: the node's shape, border and decorators are as they
+      were, and the marks show only while a request is open. Whether that
+      holds is for the user to say (the pull request asks).
   - "Checking G5" in the strip, and quiet measured from real activity.
-  - The three marks checked at 25% zoom beside problem marks.
+  - The three marks checked at 25% zoom beside problem marks: by the
+    browser tests, which read each mark's halves from the canvas at 100% and
+    at 25%, and by eye in their screenshots.
+  - Tests:
+    - the activity, its calls and its resets (`af-api`, `review_activity`);
+    - the activity given to the page by the desktop's link and over the web
+      link;
+    - the marks and their sizes (`draw.test.ts`), and "Checking" and the
+      state (`reviewRequest.test.ts`);
+    - the strip, the marks and quiet in the browser, in English and Japanese
+      (`review-checking.spec.ts`).
+
+## Step 2: PROPOSED
+
+Choices step 2 made where the plan left them open, each the option closest
+to it. Each stands until the user decides otherwise.
+
+- **PROPOSED: the marks at the top left corner.** The sketch puts them at
+  the top right, where the problem mark already is (PL4). At the top left of
+  the request's outline, 6 px outside the shape, they cover nothing GSN
+  draws, and the two are seen side by side at every zoom.
+- **PROPOSED: one dotted outline for all three.** As the sketch draws it.
+  Step 1 drew a checked node's outline whole; the corner mark now says the
+  check, so the outline only says "in the request".
+- **PROPOSED: the shapes.** A ring, a ring half filled from the left, a disc
+  with a tick: the legend's "[ ] [~] [v]" as shapes that hold at 8 px. 14 px
+  across from 50% up, shrinking to 8 px by about 29%, as a problem mark
+  shrinks to 8 px.
+- **PROPOSED: "Checking G5" while worked on or quiet, until that node is
+  checked.** Not while waiting, done, or disconnected; by the node's
+  identifier, as the sketch has it. Once the node is checked the agent has
+  moved on or is about to, so the strip says nothing rather than a node
+  already done.
+- **PROPOSED: what counts as a call for the request.** One made since the
+  request was asked: `review_request` itself, any call from a session that
+  took the request with it, or reading a packet of one of its nodes or
+  filing on one from any session (a pass reviewer in a process of its own
+  never calls `review_request`). Not `status` or `outcome`, which a client
+  polls. Not a refused call, but one refused because the user has not
+  answered a question to read or file yet: the agent is on it, and it is
+  the user's turn. Refused as stopped (AF-MCP-024) or Not now, it is not.
+  The node said is only ever one of the request's.
+- **PROPOSED: filings are activity too.** Waiting, in progress and quiet are
+  read from the core's activity and from what was filed on the request's
+  nodes since it was asked. The activity is the application's, held while
+  it runs and not saved; a request brought back from a report, or a page
+  reloaded, still knows from its filings that it was picked up.
+- **PROPOSED: "Agent: X" in the status bar is unchanged.** It names the
+  client that called last, for any call (DL10): it says who is connected,
+  not who works on the request.
 
 ## Unvalidated
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONNECTED_FOR, connectedAgent, loadAgents, saveAgents } from './agents';
 import type { Agents } from './core/Core';
 
-const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [] });
+const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null });
 const client = (name: string, ats: number[]) => ({
   name,
   title: null as string | null,

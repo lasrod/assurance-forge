@@ -186,7 +186,7 @@ test('the Review tab’s Checked counts as the request strip does (#850)', async
   await expect(page.getByTestId('review-coverage')).toHaveText('Checked: 0 of 12 elements · with findings: 1 · changed since: 0');
   await expect(listed).toHaveCount(0);
   await expect(page.getByTestId('review-panel')).toContainText('No element has been checked yet.');
-  await expect.poll(async () => (await hook(page)).requested).toEqual({ nodes: ['G3'], checked: [] });
+  await expect.poll(async () => (await hook(page)).requested).toEqual({ nodes: ['G3'], checked: [], being: [] });
   await page.screenshot({ path: test.info().outputPath('checked-agrees-r2.png') });
 });
 

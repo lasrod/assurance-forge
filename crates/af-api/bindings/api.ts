@@ -2630,7 +2630,13 @@ clients: Array<AgentClient>,
 /**
  * The clients always allowed to file (DL7).
  */
-always: Array<string>, };
+always: Array<string>, 
+/**
+ * What agents did on the user's active review request, once one
+ * called for it; null before, and with no request (step 2 of
+ * `docs/roadmap/review-progress.md`).
+ */
+activity: ReviewActivity | null, };
 
 export type AgentAsk = { id: string, 
 /**
@@ -2682,6 +2688,39 @@ export type AgentRequest = { tool: string,
  * Milliseconds since 1970.
  */
 at: number, code: string | null, };
+
+export type ReviewActivity = { 
+/**
+ * The request's short id: `R2`.
+ */
+request: string, 
+/**
+ * When the request was asked, in whole milliseconds since 1970: with
+ * the id, which request this is, as a report opened in place of the
+ * review can hold an earlier request of the same id.
+ */
+asked: number, 
+/**
+ * The client that called for it last, by MCP's `clientInfo.name`.
+ */
+client: string, 
+/**
+ * Its `clientInfo.title`, when it gives one: what it is shown as.
+ */
+title: string | null, 
+/**
+ * When the first call for it was made, in milliseconds since 1970.
+ */
+pickedUp: number, 
+/**
+ * When the last call for it was made, in milliseconds since 1970.
+ */
+last: number, 
+/**
+ * The SACM id of the request's node the last `review_packet` or
+ * filing named; null before one did.
+ */
+node: string | null, };
 
 export type AgentFiled = { 
 /**

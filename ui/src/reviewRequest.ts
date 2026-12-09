@@ -235,8 +235,30 @@ export interface AgentsLinkState {
   pairing: { state: string } | null;
   /** In the browser, whether the pairing was connected since agents were turned on. */
   paired: boolean;
-  /** When each agent call the page heard was made, by the shell's clock. */
-  calls: readonly number[];
+  /**
+   * What agents did on the request, as the core measured it from the calls
+   * it answered (step 2): when one picked it up and last called for it, by
+   * the shell's clock; null before one did.
+   */
+  activity: RequestActivity | null;
+}
+
+/** When agents picked a request up and last called for it, as the core measured it (`ReviewActivity`). */
+export interface RequestActivity {
+  pickedUp: number;
+  last: number;
+}
+
+/**
+ * What the core says agents did on `ask` (step 2 of
+ * docs/roadmap/review-progress.md), if it is said of `ask`: the core's
+ * activity names the request it is of by its id and when it was asked, in
+ * whole milliseconds, as the shell was told it. One of another request,
+ * or of an earlier request of the same id that a report opened in place
+ * of the review brought back, is not this one's.
+ */
+export function activityOf<A extends RequestActivity & { request: string; asked: number }>(ask: Pick<ReviewAsk, 'id' | 'at'>, activity: A | null | undefined): A | null {
+  return activity && activity.request === ask.id && activity.asked === Math.trunc(Math.max(ask.at, 0)) ? activity : null;
 }
 
 /**
@@ -262,8 +284,10 @@ export const QUIET_AFTER = 2 * 60 * 1000;
  * The state of `ask`, `progress` being how far it has come, at `now`. Done
  * once every node is checked. Otherwise, the link off, not listening or not
  * paired is said first, as it is known. It is picked up once an agent
- * called, or anything was filed on its nodes, since it was made; quiet
- * once the last of those is more than {@link QUIET_AFTER} ago.
+ * called for it, as the core measured (`link.activity`), or anything was
+ * filed on its nodes, since it was made; quiet once the last of those is
+ * more than {@link QUIET_AFTER} ago. A call for something else is not
+ * activity on it.
  */
 export function requestState(ask: Pick<ReviewAsk, 'at'>, progress: RequestProgress, link: AgentsLinkState, now: number): RequestState {
   if (progress.done) return { state: 'done' };
@@ -274,16 +298,28 @@ export function requestState(ask: Pick<ReviewAsk, 'at'>, progress: RequestProgre
     const state = link.pairing.state;
     if (state === 'refused' || state === 'blocked' || (state === 'dialing' && link.paired)) return { state: 'unpaired' };
   } else if (!link.listening) return { state: 'unreachable' };
-  const since = [...link.calls, ...(progress.lastFiled === null ? [] : [progress.lastFiled])].filter((at) => at >= ask.at);
+  const since = [...(link.activity ? [link.activity.last] : []), ...(progress.lastFiled === null ? [] : [progress.lastFiled])].filter((at) => at >= ask.at);
   if (since.length === 0) return { state: 'waiting' };
   const last = Math.max(...since);
   if (now - last > QUIET_AFTER) return { state: 'quiet', minutes: Math.floor((now - last) / 60_000) };
   return { state: 'working' };
 }
 
-/** Whether something of `ask` has been picked up: Cancel review then asks first (RP5). */
-export function pickedUp(ask: Pick<ReviewAsk, 'at'>, progress: RequestProgress, calls: readonly number[]): boolean {
-  return progress.filed || calls.some((at) => at >= ask.at);
+/** Whether something of `ask` has been picked up, `activity` being what agents did on it: Cancel review then asks first (RP5). */
+export function pickedUp(ask: Pick<ReviewAsk, 'at'>, progress: RequestProgress, activity: RequestActivity | null): boolean {
+  return progress.filed || (activity !== null && activity.last >= ask.at);
+}
+
+/**
+ * The node the strip says is being checked ("Checking G5"): the request's
+ * node an agent last read a packet of or filed on, as the core measured it,
+ * while the request is worked on or quiet and that node is not checked yet.
+ * Null otherwise: before a packet was read, once the node is checked, and
+ * while the request waits, is done, or cannot be reached.
+ */
+export function checkingNode(state: RequestState | null, progress: RequestProgress | null, node: string | null | undefined): string | null {
+  if (!node || !progress || (state?.state !== 'working' && state?.state !== 'quiet')) return null;
+  return progress.nodes.includes(node) && !progress.checked.has(node) ? node : null;
 }
 
 /** Whether the per-filing notices are held (RP11): while a request waits or is worked on. */

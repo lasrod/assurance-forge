@@ -3683,6 +3683,49 @@ pub struct Agents {
     pub clients: Vec<AgentClient>,
     /// The clients always allowed to file (DL7).
     pub always: Vec<String>,
+    /// What agents did on the user's active review request, once one
+    /// called for it; null before, and with no request (step 2 of
+    /// `docs/roadmap/review-progress.md`).
+    pub activity: Option<ReviewActivity>,
+}
+
+/// What agents did on the user's active review request (step 2 of
+/// `docs/roadmap/review-progress.md`): when one picked it up, when one
+/// last called for it, and the node it last read a packet of or filed on.
+/// Measured from the calls the application answered, never guessed. Ids
+/// and times only, never the case's text (DL10).
+///
+/// A call is for the request when it was made since the request was asked
+/// and it is `review_request`, or its session took the request with
+/// `review_request`, or it reads a packet of one of the request's nodes or
+/// files on one (`review_packet`, `file_finding`, `mark_nothing_found`,
+/// `cite_finding`), whichever session made it: a pass reviewer in a
+/// process of its own never calls `review_request`. Not `status` and
+/// `outcome`, which a client polls, and not a call refused, but while it
+/// waits on the user's question to read or file (AF-MCP-004, AF-MCP-009):
+/// refused as stopped (AF-MCP-024), that session is on another request;
+/// refused Not now (AF-MCP-005), the user stopped it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewActivity {
+    /// The request's short id: `R2`.
+    pub request: String,
+    /// When the request was asked, in whole milliseconds since 1970: with
+    /// the id, which request this is, as a report opened in place of the
+    /// review can hold an earlier request of the same id.
+    pub asked: f64,
+    /// The client that called for it last, by MCP's `clientInfo.name`.
+    pub client: String,
+    /// Its `clientInfo.title`, when it gives one: what it is shown as.
+    pub title: Option<String>,
+    /// When the first call for it was made, in milliseconds since 1970.
+    pub picked_up: f64,
+    /// When the last call for it was made, in milliseconds since 1970.
+    pub last: f64,
+    /// The SACM id of the request's node the last `review_packet` or
+    /// filing named; null before one did.
+    pub node: Option<String>,
 }
 
 /// A question to the user about a client (DL6, DL7).
@@ -4208,6 +4251,7 @@ pub fn typescript() -> String {
         AgentNeed::decl(&cfg),
         AgentClient::decl(&cfg),
         AgentRequest::decl(&cfg),
+        ReviewActivity::decl(&cfg),
         AgentFiled::decl(&cfg),
         ReviewAsk::decl(&cfg),
         ReviewScope::decl(&cfg),

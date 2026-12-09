@@ -8,7 +8,9 @@
 // checked, Dismiss (RP4 of docs/roadmap/review-progress.md). Once anything
 // was picked up, Cancel review asks first, at the button, focus on Keep
 // reviewing (RP5). Its nodes are marked on the diagram, and the strip says
-// how. No sentence stands in it.
+// how: to check, being checked and checked, by the marks' shapes. While an
+// agent works on it, the node it is on: "Checking G5" (step 2). No
+// sentence stands in it.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
@@ -24,6 +26,8 @@ export interface ReviewRequestShown {
   checked: number;
   total: number;
   done: boolean;
+  /** The node an agent is on, as the core measured it, by its identifier ("G5"); null when none is said (`checkingNode`). */
+  checking: string | null;
   /** The user's own agents can reach the case: Agents (MCP) is on. */
   reach: boolean;
   /** Its nodes are marked on the diagram now: no proposal is previewed. */
@@ -113,6 +117,12 @@ export function ReviewRequestStrip({
           <span data-testid="review-request-what">{request.what}</span>
           {' · '}
           <span data-testid="review-request-progress">{t('reviewRequestProgress', { checked: request.checked, total: request.total })}</span>
+          {request.checking !== null && (
+            <>
+              {' · '}
+              <span data-testid="review-request-checking">{t('reviewRequestChecking', { node: request.checking })}</span>
+            </>
+          )}
         </p>
         {request.done ? (
           <Button ref={dismissButton} data-testid="review-request-dismiss" unavailable={!request.canDismiss} reason={held} onClick={dismiss}>
@@ -150,13 +160,24 @@ export function ReviewRequestStrip({
           {request.marked && (
             <p className="datum-meta af-review-request-legend" data-testid="review-request-legend">
               <span>{t('reviewRequestLegend')}</span>
-              <span className="af-review-request-key">
-                <span className="af-review-request-swatch" aria-hidden="true" />
+              {/* As the canvas draws them (draw.ts, drawRequestedMarks): a ring, a half-filled disc, a disc with a tick. */}
+              <span className="af-review-request-key" data-key="to-check">
+                <span className="af-review-request-swatch" aria-hidden="true">
+                  <span className="af-review-request-mark" />
+                </span>
                 {t('reviewRequestLegendToCheck')}
               </span>
-              <span className="af-review-request-key">
-                <span className="af-review-request-swatch" data-checked aria-hidden="true">
-                  <Check size={10} strokeWidth={3} />
+              <span className="af-review-request-key" data-key="being">
+                <span className="af-review-request-swatch" aria-hidden="true">
+                  <span className="af-review-request-mark" data-being />
+                </span>
+                {t('reviewRequestLegendBeing')}
+              </span>
+              <span className="af-review-request-key" data-key="checked">
+                <span className="af-review-request-swatch" aria-hidden="true">
+                  <span className="af-review-request-mark" data-checked>
+                    <Check size={8} strokeWidth={3.5} />
+                  </span>
                 </span>
                 {t('reviewRequestLegendChecked')}
               </span>

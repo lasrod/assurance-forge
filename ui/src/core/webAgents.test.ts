@@ -31,7 +31,7 @@ function fakeSocket(url: string) {
   };
 }
 
-const NONE: ShellAgents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [] };
+const NONE: ShellAgents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [], activity: null };
 
 /** The core's worker in the test: what it was asked, and the replies it gives. */
 function fakeWorker() {

@@ -173,7 +173,7 @@ test('asking records the request, shows it in the Review tab and on the diagram,
   // The tab's name counts what waits on the user: the request is not that.
   await expect(page.getByRole('tab', { name: 'Review', exact: true }).or(page.getByRole('button', { name: 'Review', exact: true })).first()).toBeAttached();
   // Its nodes marked on the diagram, none checked yet.
-  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2', 'G4', 'Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6'], checked: [] });
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2', 'G4', 'Sn1', 'Sn2', 'Sn3', 'Sn4', 'Sn5', 'Sn6'], checked: [], being: [] });
   // Nothing written to the clipboard.
   expect(await page.evaluate(() => window.__copied)).toEqual([]);
 
@@ -208,7 +208,7 @@ test('a node is checked once every pass of its profile has filed since the reque
   await askForSelected(page);
   await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G3');
   await expect(strip(page).getByTestId('review-request-progress')).toHaveText('0 of 1 checked');
-  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [] });
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [], being: [] });
   // A finding filed since, by anyone, files its pass: a claim has more, so
   // it is not checked yet, and Dismiss is not offered (RP2).
   await fileFinding(page);
@@ -232,7 +232,7 @@ test('a node is checked once every pass of its profile has filed since the reque
   await expect(strip(page).locator('p')).toHaveText([/^Review request R1/, /^On the diagram/]);
   await expect(strip(page).getByTestId('review-request-copy')).toHaveCount(0);
   await expect(strip(page).getByTestId('review-request-cancel')).toHaveCount(0);
-  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: ['G3'] });
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: ['G3'], being: [] });
   await expect(strip(page).getByTestId('review-request-legend')).toContainText('Checked');
   await strip(page).getByTestId('review-request-dismiss').click();
   await expect(strip(page)).toHaveCount(0);
@@ -318,7 +318,7 @@ test('the marks are not drawn while a proposal is open, nor the legend shown; Ca
   await withAgents(page);
   await select(page, /\bG3$/, 'G3');
   await askForSelected(page);
-  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [] });
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G3'], checked: [], being: [] });
   await page.getByTestId('element-review-propose').click();
   await expect(page.getByTestId('element-review-file')).toHaveAttribute('aria-disabled', 'true');
   await expect.poll(() => requested(page)).toBeNull();
@@ -393,7 +393,7 @@ test('the review report keeps the request: opened again, it is shown, marked and
   await page.getByRole('tab', { name: /^Review/ }).or(page.getByRole('button', { name: /^Review/ })).filter({ visible: true }).first().click();
   await expect(strip(page)).toContainText('Review request R2');
   await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G2');
-  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2'], checked: [] });
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2'], checked: [], being: [] });
   // The shell is told it again, so an agent's review_request reads it.
   await expect.poll(async () => (await told(page)).asked?.id).toBe('R2');
   // Numbering goes on from the report's.
@@ -420,7 +420,7 @@ test('a report opened in place whose request has the same id and time but other 
     .getByTestId('open-review-file')
     .setInputFiles({ name: 'other.review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
   await expect(strip(page).getByTestId('review-request-what')).toHaveText('Goal G2');
-  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2'], checked: [] });
+  await expect.poll(() => requested(page)).toEqual({ nodes: ['G2'], checked: [], being: [] });
   await expect.poll(async () => (await told(page)).asked).toMatchObject({ id: 'R1', at: kept.at, nodes: ['G2'] });
 });
 
