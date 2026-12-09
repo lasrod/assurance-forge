@@ -7,10 +7,14 @@
 // A ball inside a solid ball's branch is asked once per instance of it (T7,
 // §2:8.2.7): after the outer ball's list, a section for each line, headed by
 // the outer ball's identifier and that line's values, holds the inner balls'
-// questions for it; a ball inside a hollow ball follows it while it is
-// included. A choice (T9) lists its alternatives by identifier and
-// statement, a checkbox each, and holds no more than its label's m; what an
-// alternative holds is asked, in a section headed by it, while it is chosen.
+// questions for it. Past a few lines (#894) the sections give way to a
+// master–detail: the lines listed, each with how many answers inside it are
+// still to give, and the section of the line selected beside them; the first
+// answer missing selects its line when Apply is pressed. A ball inside a
+// hollow ball follows it while it is included. A choice (T9) lists its
+// alternatives by identifier and statement, a checkbox each, and holds no
+// more than its label's m; what an alternative holds is asked, in a section
+// headed by it, while it is chosen.
 // The preview on the right is the core's, made on a copy of the case and
 // redrawn as the answers complete. Nothing changes the case before Apply,
 // which is one command and one undo step.
@@ -19,13 +23,14 @@
 // parameter means is behind its (?), how to write several columns behind
 // the list's, and why Apply cannot be chosen yet on the button itself.
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { PreviewPicture } from './canvas/PreviewPicture';
 import type { FormBall, FormChoice, PatternForm, PatternFormResult, PatternPreview, PatternUseAsk } from './core/Core';
-import { Button, Checkbox, Dialog, Field, FieldLabel, HelpTip, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
+import { Button, Checkbox, Dialog, Field, FieldLabel, HelpTip, ListBox, PropertyGrid, PropertyRow, SegmentedControl, Status } from './design';
 import type { MessageKey } from './i18n/messages';
 import {
+  allMissing,
   answerKey,
   askOf,
   ballsInside,
@@ -34,8 +39,10 @@ import {
   columnsOf,
   emptyAnswers,
   filled,
-  firstMissing,
+  missingPerLine,
+  pathTo,
   readList,
+  selectionCarriedOver,
   type HollowAnswer,
   type Missing,
   type PatternAnswers,
@@ -45,6 +52,35 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** How long the answers rest before the preview is asked again. */
 const PREVIEW_DELAY_MS = 250;
+
+/**
+ * The fewest lines a solid ball's list has for the answers inside it to be
+ * asked master–detail rather than stacked (#894): Figure 2:8-1's few hazards
+ * read well stacked, a long list of commands does not.
+ */
+export const MASTER_DETAIL_FROM = 6;
+
+/** The line selected in a master–detail, by its key, and its row, which a line whose text alone changed keeps. */
+interface Picked {
+  line: string;
+  row: number;
+}
+
+/**
+ * What every master–detail reads (#894): each answer still missing, the line
+ * selected in each solid ball's list, by the list's answer key, and how many
+ * times the first answer missing was asked to be shown, so its line is
+ * brought into view each time.
+ */
+interface MasterDetailState {
+  missing: readonly Missing[];
+  picked: Readonly<Record<string, Picked>>;
+  revealed: number;
+  pick: (list: string, picked: Picked) => void;
+  repick: (next: (picked: Record<string, Picked>) => Record<string, Picked>) => void;
+}
+
+const MasterDetailContext = createContext<MasterDetailState>({ missing: [], picked: {}, revealed: 0, pick: () => {}, repick: () => {} });
 
 /** The pattern file chosen and what the core read of it. */
 export interface UsePatternAsk {
@@ -182,8 +218,36 @@ function Answering({
   const [answers, setAnswers] = useState<PatternAnswers>(() => emptyAnswers(form));
   const [refused, setRefused] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
+  const [picked, setPicked] = useState<Record<string, Picked>>({});
+  const [revealed, setRevealed] = useState(0);
   const goal = ask.goal;
-  const missing = firstMissing(form, answers);
+  const everyMissing = useMemo(() => allMissing(form, answers), [form, answers]);
+  const missing = everyMissing[0] ?? null;
+  const masterDetail = useMemo<MasterDetailState>(
+    () => ({
+      missing: everyMissing,
+      picked,
+      revealed,
+      pick: (list, line) => setPicked((now) => ({ ...now, [list]: line })),
+      repick: setPicked,
+    }),
+    [everyMissing, picked, revealed],
+  );
+  /** Selects the line of each list on the way to the first answer missing, so it is shown. */
+  const showMissing = () => {
+    if (missing === null) return;
+    const path = pathTo(missing);
+    if (path.length === 0) return;
+    setPicked((now) => {
+      const next = { ...now };
+      for (const { list, line } of path) {
+        const row = rowOf(form, answers, list, line);
+        next[list] = { line, row };
+      }
+      return next;
+    });
+    setRevealed((now) => now + 1);
+  };
   const instantiate = ask.instantiate === true;
   const asked = useMemo(() => {
     const made = askOf(form, answers, goal?.id ?? null);
@@ -239,9 +303,12 @@ function Answering({
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      // Not all answered: Apply takes the focus and says what is missing first.
-      if (missing !== null) applyButton.current?.focus();
-      else apply();
+      // Not all answered: Apply takes the focus and says what is missing
+      // first, and the line it is asked for is shown.
+      if (missing !== null) {
+        applyButton.current?.focus();
+        showMissing();
+      } else apply();
     }
   };
   const topFilled = form.topStatement && !instantiate ? filled(form.topStatement, answers.values) : null;
@@ -264,6 +331,8 @@ function Answering({
             unavailable={missing !== null || applying}
             reason={missing ? missingPhrase(missing, t) : undefined}
             onClick={apply}
+            // A press on Apply unavailable shows its reason and, in a master–detail, the line it names.
+            onClickCapture={missing !== null ? showMissing : undefined}
             ref={applyButton}
             aria-keyshortcuts="Control+Enter Meta+Enter"
             data-testid="use-pattern-apply"
@@ -345,7 +414,9 @@ function Answering({
             </fieldset>
           )}
 
-          <Inside form={form} outer={null} alternative={null} scope={[]} answers={answers} t={t} change={change} />
+          <MasterDetailContext value={masterDetail}>
+            <Inside form={form} outer={null} alternative={null} scope={[]} answers={answers} t={t} change={change} />
+          </MasterDetailContext>
         </div>
 
         <section className="af-use-pattern-preview" aria-labelledby={previewHeading} data-testid="use-pattern-preview">
@@ -416,6 +487,15 @@ function Inside({
       ))}
     </>
   );
+}
+
+/** The row of line `line` in the list keyed `list`, or 0 when it is not found. */
+function rowOf(form: PatternForm, answers: PatternAnswers, list: string, line: string): number {
+  const element = list.startsWith('[') ? ((JSON.parse(list) as string[])[0] ?? '') : list;
+  const ball = form.balls.find((each) => each.element === element);
+  if (!ball) return 0;
+  const read = readList(answers.lists[list] ?? '', columnsOf(ball));
+  return read.kind === 'rows' ? Math.max(0, read.keys.indexOf(line)) : 0;
 }
 
 /** Whether `form` holds a question inside `outer`'s branch, or its `alternative`'s. */
@@ -530,6 +610,7 @@ function Ball({
   const statementId = useId();
   const key = answerKey(ball.element, scope);
   const inside = holdsQuestions(form, ball.element);
+  const { repick } = useContext(MasterDetailContext);
   if (ball.kind === 'optional') {
     const answer = answers.hollow[key] ?? '';
     return (
@@ -586,8 +667,10 @@ function Ball({
           aria-invalid={read.kind === 'bad' || undefined}
           onChange={(event) => {
             const value = event.target.value;
-            // A line whose text alone changed keeps the answers inside it.
+            // A line whose text alone changed keeps the answers inside it, and stays selected.
+            const before = answers.lists[key] ?? '';
             change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, now.lists[key] ?? '', value));
+            repick((now) => selectionCarriedOver(form, now, ball, scope, before, value));
           }}
           data-testid={`use-pattern-list-${ball.identifier}`}
         />
@@ -610,9 +693,13 @@ function Ball({
           )}
         </p>
       </div>
-      {/* T7: the balls inside, asked once per line of this list. */}
+      {/* T7: the balls inside, asked once per line of this list; master–detail for a long one (#894). */}
+      {inside && read.kind === 'rows' && read.rows.length >= MASTER_DETAIL_FROM && (
+        <MasterDetail form={form} ball={ball} scope={scope} listKey={key} read={read} answers={answers} t={t} change={change} />
+      )}
       {inside &&
         read.kind === 'rows' &&
+        read.rows.length < MASTER_DETAIL_FROM &&
         read.rows.map((_, row) => {
           const line = read.keys[row] ?? '';
           return (
@@ -625,5 +712,95 @@ function Ball({
           );
         })}
     </fieldset>
+  );
+}
+
+/**
+ * A long list's inner answers, master–detail (#894): its lines, a listbox
+ * with how many answers inside each are still to give, and beside it the
+ * section of the line selected, as the stacked layout heads it. The answers
+ * are the dialog's, kept by line, so moving between lines loses none. The
+ * line selected is kept by key, or by row while the line's text alone
+ * changes; the first line until one is chosen.
+ */
+function MasterDetail({
+  form,
+  ball,
+  scope,
+  listKey,
+  read,
+  answers,
+  t,
+  change,
+}: {
+  form: PatternForm;
+  ball: FormBall;
+  scope: readonly string[];
+  listKey: string;
+  read: { keys: string[]; labels: string[] };
+  answers: PatternAnswers;
+  t: T;
+  change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
+}) {
+  const { missing, picked, revealed, pick } = useContext(MasterDetailContext);
+  const listRef = useRef<HTMLDivElement>(null);
+  const was = picked[listKey];
+  const row = was === undefined ? 0 : read.keys.includes(was.line) ? read.keys.indexOf(was.line) : Math.min(was.row, read.keys.length - 1);
+  const line = read.keys[row] ?? '';
+  const perLine = missingPerLine(missing, ball.element, scope);
+  const counts = read.keys.map((each) => perLine.get(each) ?? 0);
+  const answered = counts.filter((count) => count === 0).length;
+  // The line selected stays in view in the list, chosen here or by the first
+  // answer missing; the list alone scrolls, not the answers around it.
+  useEffect(() => {
+    const list = listRef.current?.querySelector<HTMLElement>('[role="listbox"]');
+    const option = list?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]');
+    if (!list || !option) return;
+    const top = option.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop + list.scrollTop;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + option.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + option.offsetHeight - list.clientHeight;
+  }, [line, revealed]);
+  // A line found by its row, its own gone: the line now there is the one selected from here on.
+  useEffect(() => {
+    if (was !== undefined && was.line !== line && line !== '') pick(listKey, { line, row });
+  }, [was, line, row, listKey, pick]);
+  const label = t('usePatternAnswersBy', { identifier: ball.identifier });
+  return (
+    <div className="af-use-pattern-master-detail" data-testid="use-pattern-master-detail">
+      <div className="af-use-pattern-master-detail-grid">
+        <div className="af-use-pattern-master" ref={listRef}>
+          <div className="af-use-pattern-master-head">
+            {/* The list's label, seen: its name is the ListBox's own (DG2). */}
+            <span className="datum-field-label" aria-hidden>
+              {label}
+            </span>
+            <span className="datum-meta" data-testid={`use-pattern-answered-${ball.identifier}`}>
+              {t('usePatternInstancesAnswered', { done: answered, count: read.keys.length })}
+            </span>
+          </div>
+          <ListBox
+            label={label}
+            className="af-use-pattern-master-list"
+            items={read.keys.map((each, at) => ({
+              value: each,
+              label: read.labels[at] ?? each,
+              meta: (
+                <span data-missing={counts[at] ?? 0} data-testid="use-pattern-missing">
+                  {(counts[at] ?? 0) > 0 ? t('usePatternInstanceMissing', { count: counts[at] ?? 0 }) : t('usePatternInstanceAnswered')}
+                </span>
+              ),
+            }))}
+            value={line}
+            onChange={(next) => pick(listKey, { line: next, row: Math.max(0, read.keys.indexOf(next)) })}
+          />
+        </div>
+        <fieldset key={line} className="af-use-pattern-group af-use-pattern-instance" data-testid="use-pattern-instance">
+          <legend className="datum-field-label">
+            <span className="datum-mono">{ball.identifier}</span> {read.labels[row]}
+          </legend>
+          <Inside form={form} outer={ball.element} alternative={null} scope={[...scope, line]} answers={answers} t={t} change={change} />
+        </fieldset>
+      </div>
+    </div>
   );
 }

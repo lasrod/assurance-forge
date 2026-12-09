@@ -113,13 +113,17 @@ export function readList(text: string, columns: readonly string[]): ListRead {
  * A ball asked for one instance of the solid balls around it (T7): its
  * answer's key, that instance as the core names it (`within`: its row in
  * each outer ball's list, outermost first), and the labels of those rows,
- * outermost first, empty for a ball no solid ball holds.
+ * outermost first, empty for a ball no solid ball holds. As the dialog names
+ * that instance (#894): `outers`, the elements of those solid balls, and
+ * `scope`, the keys of their rows, both outermost first.
  */
 export interface Asked {
   ball: FormBall;
   key: string;
   within: number[];
   instance: string[];
+  outers: string[];
+  scope: string[];
 }
 
 /**
@@ -141,6 +145,8 @@ export interface AskedChoice {
   key: string;
   within: number[];
   instance: string[];
+  outers: string[];
+  scope: string[];
 }
 
 /** The tokens of a solid ball's columns. */
@@ -173,30 +179,30 @@ export function askedQuestions(
   answers: PatternAnswers,
 ): ({ kind: 'ball'; asked: Asked } | { kind: 'choice'; asked: AskedChoice })[] {
   const asked: ({ kind: 'ball'; asked: Asked } | { kind: 'choice'; asked: AskedChoice })[] = [];
-  const visit = (outer: string | null, alternative: string | null, scope: string[], within: number[], instance: string[]) => {
+  const visit = (outer: string | null, alternative: string | null, outers: string[], scope: string[], within: number[], instance: string[]) => {
     for (const ball of ballsInside(form, outer, alternative)) {
       const key = answerKey(ball.element, scope);
-      asked.push({ kind: 'ball', asked: { ball, key, within, instance } });
+      asked.push({ kind: 'ball', asked: { ball, key, within, instance, outers, scope } });
       if (ball.kind === 'optional') {
-        if (answers.hollow[key] === 'include') visit(ball.element, null, scope, within, instance);
+        if (answers.hollow[key] === 'include') visit(ball.element, null, outers, scope, within, instance);
         continue;
       }
       const read = readList(answers.lists[key] ?? '', columnsOf(ball));
       if (read.kind !== 'rows') continue;
       read.rows.forEach((_, row) => {
-        visit(ball.element, null, [...scope, read.keys[row] ?? ''], [...within, row], [...instance, read.labels[row] ?? '']);
+        visit(ball.element, null, [...outers, ball.element], [...scope, read.keys[row] ?? ''], [...within, row], [...instance, read.labels[row] ?? '']);
       });
     }
     for (const choice of choicesInside(form, outer, alternative)) {
       const key = answerKey(choice.element, scope);
-      asked.push({ kind: 'choice', asked: { choice, key, within, instance } });
+      asked.push({ kind: 'choice', asked: { choice, key, within, instance, outers, scope } });
       const chosen = answers.chosen[key] ?? [];
       for (const each of choice.alternatives) {
-        if (chosen.includes(each.element)) visit(choice.element, each.element, scope, within, instance);
+        if (chosen.includes(each.element)) visit(choice.element, each.element, outers, scope, within, instance);
       }
     }
   };
-  visit(null, null, [], [], []);
+  visit(null, null, [], [], [], []);
   return asked;
 }
 
@@ -206,44 +212,90 @@ export function choiceAnswered(choice: FormChoice, chosen: readonly string[]): b
 }
 
 /**
- * What is still to be answered, the first in the dialog's order. `instance`
- * names the outer instances a ball inside a solid ball's branch is asked
- * for, outermost first; empty otherwise.
+ * Where an answer is asked: for a ball or choice inside a solid ball's
+ * branch, the outer instances it is asked for, outermost first, as
+ * `instance` names them to the user, and as the dialog keys them (`outers`,
+ * the solid balls' elements, and `scope`, their rows' keys); all empty
+ * otherwise.
  */
+export interface MissingWhere {
+  instance: string[];
+  outers: string[];
+  scope: string[];
+}
+
+/** What is still to be answered, and where (#894). */
 export type Missing =
   | { kind: 'value'; token: string }
-  | { kind: 'list'; identifier: string; instance: string[] }
-  | { kind: 'line'; identifier: string; line: number; instance: string[] }
-  | { kind: 'hollow'; identifier: string; instance: string[] }
-  | { kind: 'choice'; identifier: string; bound: number | null; total: number; instance: string[] };
+  | ({ kind: 'list'; identifier: string } & MissingWhere)
+  | ({ kind: 'line'; identifier: string; line: number } & MissingWhere)
+  | ({ kind: 'hollow'; identifier: string } & MissingWhere)
+  | ({ kind: 'choice'; identifier: string; bound: number | null; total: number } & MissingWhere);
 
 /**
- * The first answer missing, in the dialog's order (parameters, then balls),
- * or null when every one is given. A solid ball's list needs one instance at
- * least: an empty field is not yet answered.
+ * Every answer missing, in the dialog's order (parameters, then balls and
+ * choices), or the first `most` of them. A solid ball's list needs one
+ * instance at least: an empty field is not yet answered.
  */
-export function firstMissing(form: PatternForm, answers: PatternAnswers): Missing | null {
+export function allMissing(form: PatternForm, answers: PatternAnswers, most = Infinity): Missing[] {
+  const missing: Missing[] = [];
   for (const parameter of form.parameters) {
-    if ((answers.values[parameter.token] ?? '').trim() === '') return { kind: 'value', token: parameter.token };
+    if (missing.length >= most) return missing;
+    if ((answers.values[parameter.token] ?? '').trim() === '') missing.push({ kind: 'value', token: parameter.token });
   }
   for (const question of askedQuestions(form, answers)) {
+    if (missing.length >= most) return missing;
+    const { key, instance, outers, scope } = question.asked;
+    const where = { instance, outers, scope };
     if (question.kind === 'choice') {
-      const { choice, key, instance } = question.asked;
+      const { choice } = question.asked;
       if (!choiceAnswered(choice, answers.chosen[key] ?? [])) {
-        return { kind: 'choice', identifier: choice.goal, bound: choice.bound, total: choice.alternatives.length, instance };
+        missing.push({ kind: 'choice', identifier: choice.goal, bound: choice.bound, total: choice.alternatives.length, ...where });
       }
       continue;
     }
-    const { ball, key, instance } = question.asked;
+    const { ball } = question.asked;
     if (ball.kind === 'many') {
       const read = readList(answers.lists[key] ?? '', columnsOf(ball));
-      if (read.kind === 'bad') return { kind: 'line', identifier: ball.identifier, line: read.line, instance };
-      if (read.rows.length === 0) return { kind: 'list', identifier: ball.identifier, instance };
+      if (read.kind === 'bad') missing.push({ kind: 'line', identifier: ball.identifier, line: read.line, ...where });
+      else if (read.rows.length === 0) missing.push({ kind: 'list', identifier: ball.identifier, ...where });
     } else if ((answers.hollow[key] ?? '') === '') {
-      return { kind: 'hollow', identifier: ball.identifier, instance };
+      missing.push({ kind: 'hollow', identifier: ball.identifier, ...where });
     }
   }
-  return null;
+  return missing;
+}
+
+/** The first answer missing, in the dialog's order, or null when every one is given. */
+export function firstMissing(form: PatternForm, answers: PatternAnswers): Missing | null {
+  return allMissing(form, answers, 1)[0] ?? null;
+}
+
+/**
+ * How many of `missing` are asked inside each line of solid ball `ball`'s
+ * list, that list asked for the outer instances `scope` names (#894), by
+ * the line's key, at any depth below it: the answers its master–detail row
+ * counts as still to give. A line with none is not in it.
+ */
+export function missingPerLine(missing: readonly Missing[], ball: string, scope: readonly string[]): Map<string, number> {
+  const depth = scope.length;
+  const counts = new Map<string, number>();
+  for (const each of missing) {
+    if (each.kind === 'value' || each.outers[depth] !== ball || !scope.every((part, at) => each.scope[at] === part)) continue;
+    const line = each.scope[depth];
+    if (line !== undefined) counts.set(line, (counts.get(line) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * The rows that lead to `missing` (#894): for each solid ball around it,
+ * outermost first, that ball's answer key and the key of the row it is in.
+ * Selecting them shows the answer in every master–detail on its way.
+ */
+export function pathTo(missing: Missing): { list: string; line: string }[] {
+  if (missing.kind === 'value') return [];
+  return missing.scope.map((line, depth) => ({ list: answerKey(missing.outers[depth] ?? '', missing.scope.slice(0, depth)), line }));
 }
 
 /**
@@ -366,35 +418,77 @@ export function carriedOver(
   before: string,
   after: string,
 ): PatternAnswers {
+  const renamed = renamedLines(ball, before, after);
+  if (renamed.size === 0) return answers;
+  const below = ballsBelow(form, ball);
+  const moved = <T>(entries: Record<string, T>) => movedBelow(entries, below, scope, renamed);
+  return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow), chosen: moved(answers.chosen) };
+}
+
+/**
+ * The lines of solid ball `ball`'s list whose text alone changed from
+ * `before` to `after`, old key to new: none when a line was added or
+ * removed, or the list has a bad line.
+ */
+function renamedLines(ball: FormBall, before: string, after: string): Map<string, string> {
   const columns = columnsOf(ball);
   const old = readList(before, columns);
   const now = readList(after, columns);
-  if (old.kind !== 'rows' || now.kind !== 'rows' || old.keys.length !== now.keys.length) return answers;
   const renamed = new Map<string, string>();
+  if (old.kind !== 'rows' || now.kind !== 'rows' || old.keys.length !== now.keys.length) return renamed;
   old.keys.forEach((key, row) => {
     const next = now.keys[row] ?? key;
     if (next !== key && !now.keys.includes(key) && !old.keys.includes(next)) renamed.set(key, next);
   });
-  if (renamed.size === 0) return answers;
-  const below = ballsBelow(form, ball);
-  const moved = <T>(entries: Record<string, T>): Record<string, T> => {
-    const out: Record<string, T> = { ...entries };
-    for (const [key, value] of Object.entries(entries)) {
-      const parts = keyParts(key);
-      if (!parts) continue;
-      const [element, ...rest] = parts;
-      const line = rest[scope.length];
-      if (element === undefined || !below.has(element) || line === undefined || !scope.every((part, depth) => rest[depth] === part)) continue;
-      const next = renamed.get(line);
-      if (next === undefined) continue;
-      const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
-      // An answer already there is kept: an empty list or nothing chosen is none.
-      const there: unknown = out[target];
-      if (there !== undefined && there !== '' && !(Array.isArray(there) && there.length === 0)) continue;
-      out[target] = value;
-      delete out[key];
-    }
-    return out;
-  };
-  return { ...answers, lists: moved(answers.lists), hollow: moved(answers.hollow), chosen: moved(answers.chosen) };
+  return renamed;
+}
+
+/**
+ * `entries` with each scoped key of an element in `below`, inside a line of
+ * `renamed` of the list asked for `scope`, moved to that line's new key;
+ * what is already at a new key is kept, an empty list or nothing chosen
+ * being nothing.
+ */
+function movedBelow<T>(entries: Record<string, T>, below: ReadonlySet<string>, scope: readonly string[], renamed: ReadonlyMap<string, string>): Record<string, T> {
+  const out: Record<string, T> = { ...entries };
+  for (const [key, value] of Object.entries(entries)) {
+    const parts = keyParts(key);
+    if (!parts) continue;
+    const [element, ...rest] = parts;
+    const line = rest[scope.length];
+    if (element === undefined || !below.has(element) || line === undefined || !scope.every((part, depth) => rest[depth] === part)) continue;
+    const next = renamed.get(line);
+    if (next === undefined) continue;
+    const target = answerKey(element, [...scope, next, ...rest.slice(scope.length + 1)]);
+    const there: unknown = out[target];
+    if (there !== undefined && there !== '' && !(Array.isArray(there) && there.length === 0)) continue;
+    out[target] = value;
+    delete out[key];
+  }
+  return out;
+}
+
+/**
+ * The line selected in each master–detail (#894), by its list's answer key,
+ * once solid ball `ball`'s list, asked for `scope`, has changed from
+ * `before` to `after`, as {@link carriedOver} the answers: a line whose text
+ * alone changed stays selected under its new key, in this list and in the
+ * lists inside it.
+ */
+export function selectionCarriedOver<T extends { line: string }>(
+  form: PatternForm,
+  selected: Record<string, T>,
+  ball: FormBall,
+  scope: readonly string[],
+  before: string,
+  after: string,
+): Record<string, T> {
+  const renamed = renamedLines(ball, before, after);
+  if (renamed.size === 0) return selected;
+  const out = movedBelow(selected, ballsBelow(form, ball), scope, renamed);
+  const own = answerKey(ball.element, scope);
+  const mine = out[own];
+  const next = mine && renamed.get(mine.line);
+  if (mine && next !== undefined) out[own] = { ...mine, line: next };
+  return out;
 }

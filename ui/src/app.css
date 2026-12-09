@@ -1227,8 +1227,14 @@
     align-items: start;
   }
 
+  /* #894: a master–detail takes more of the width; the preview keeps the rest. */
+  .af-use-pattern:has(.af-use-pattern-master-detail) {
+    grid-template-columns: minmax(18rem, 3fr) minmax(16rem, 2fr);
+  }
+
   @media (max-width: 48rem) {
-    .af-use-pattern {
+    .af-use-pattern,
+    .af-use-pattern:has(.af-use-pattern-master-detail) {
       grid-template-columns: 1fr;
     }
   }
@@ -1260,6 +1266,68 @@
   .af-use-pattern-instance {
     padding-inline-start: var(--datum-space-12);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  /*
+   * #894: a long outer list's inner answers, master–detail. Its lines beside
+   * the section of the one selected where the answers' column has room, above
+   * it where it has not; the list scrolls on its own, so the section stays
+   * beside it.
+   */
+  .af-use-pattern-master-detail {
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+
+  .af-use-pattern-master-detail-grid {
+    display: grid;
+    gap: var(--datum-space-16);
+    align-items: start;
+  }
+
+  .af-use-pattern-master {
+    display: grid;
+    gap: var(--datum-space-4);
+    min-inline-size: 0;
+  }
+
+  .af-use-pattern-master-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-8);
+  }
+
+  .af-use-pattern-master-list {
+    max-block-size: 12rem;
+    overflow-y: auto;
+    border: var(--datum-stroke-structural) solid var(--datum-line-control);
+    border-radius: var(--datum-radius-control);
+  }
+
+  .af-use-pattern-master-list .datum-list-item-label {
+    overflow-wrap: anywhere;
+  }
+
+  .af-use-pattern-master-list .datum-list-item-meta {
+    white-space: nowrap;
+  }
+
+  /* Side by side: the gap parts the two, so the section takes no rule of its own. */
+  @container (min-width: 28rem) {
+    .af-use-pattern-master-detail-grid {
+      grid-template-columns: minmax(10rem, 2fr) minmax(16rem, 3fr);
+    }
+
+    .af-use-pattern-master-list {
+      max-block-size: max(8rem, min(24rem, calc(100dvh - 22rem)));
+    }
+
+    .af-use-pattern-master-detail-grid > .af-use-pattern-instance {
+      padding-inline-start: 0;
+      border-inline-start: 0;
+    }
   }
 
   /* An identifier or a statement may be one long word: it wraps rather than widen the column. */

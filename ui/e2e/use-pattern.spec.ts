@@ -5,7 +5,8 @@
 // Goal's branch before anything changes; Apply is one undo step. The copy
 // the use made is listed under Patterns in the Case Explorer and opens as
 // the pattern's diagram, read only. A ball under a solid ball (T7) is asked
-// once per line of the outer list, in a section headed by that line.
+// once per line of the outer list, in a section headed by that line; past a
+// few lines, master–detail (#894).
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +16,8 @@ const PATTERN = fileURLToPath(new URL('../../testdata/sacm/pattern-use.sacm.xmi'
 const NOT_A_PATTERN = fileURLToPath(new URL('../../testdata/sacm/sacm_example_core_argument.sacm.xmi', import.meta.url));
 // The 99-command pattern, with balls under its solid ball (T7).
 const NESTED = fileURLToPath(new URL('../../testdata/sacm/pattern-file.sacm.xmi', import.meta.url));
+// GSN v3 Figure 2:8-1's pattern: contributions under each hazard (T7).
+const HAZARDS = fileURLToPath(new URL('../../testdata/sacm/pattern-hazards.sacm.xmi', import.meta.url));
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -420,4 +423,171 @@ test('A ball under a ball is asked per line of the outer list, previewed and app
   await expect.poll(() => counts(page)).toEqual({ nodes: 16, edges: 15 });
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
+});
+
+// #894: past a few lines, the outer list's inner answers are master–detail.
+// The 99-command pattern with every one of its 99 commands: each line listed
+// with what is still to answer inside it, the section of the line selected
+// alone beside it.
+const commands = (count: number) => Array.from({ length: count }, (_, at) => `cmd_${String(at + 1).padStart(2, '0')}`);
+
+test('A long outer list is answered master–detail: one instance at a time, with what each still needs', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, NESTED);
+  const apply = page.getByTestId('use-pattern-apply');
+  const list = dialog(page).getByTestId('use-pattern-list-G2');
+  // Five lines stay stacked; the sixth makes it master–detail.
+  await list.fill(commands(5).join('\n'));
+  await expect(dialog(page).getByTestId('use-pattern-instance')).toHaveCount(5);
+  await expect(dialog(page).getByTestId('use-pattern-master-detail')).toHaveCount(0);
+  await list.fill(commands(99).join('\n'));
+  const master = dialog(page).getByRole('listbox', { name: 'Answers per instance of G2' });
+  await expect(master.getByRole('option')).toHaveCount(99);
+  // Only the selected line's section, the first until another is chosen.
+  const section = dialog(page).getByTestId('use-pattern-instance');
+  await expect(section).toHaveCount(1);
+  await expect(master.getByRole('option', { selected: true })).toHaveAccessibleName('cmd_01 3 to answer');
+  await expect(section).toHaveAccessibleName('G2 cmd_01');
+  // Each line counts its own: C2's list, Sn1's and G4's answer.
+  await expect(master.getByTestId('use-pattern-missing').filter({ hasText: '3 to answer' })).toHaveCount(99);
+  await expect(dialog(page).getByTestId('use-pattern-answered-G2')).toHaveText('0 of 99 answered');
+  await expect(apply).toHaveAccessibleDescription('List the instances of C2 for cmd_01');
+
+  // The keyboard: from the outer list into the master, a single tab stop, and on into the detail.
+  await list.focus();
+  await page.keyboard.press('Tab');
+  await expect(master.getByRole('option', { name: /^cmd_01/ })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(master.getByRole('option', { name: /^cmd_02/ })).toBeFocused();
+  await expect(section).toHaveAccessibleName('G2 cmd_02');
+  await page.keyboard.press('Tab');
+  await expect(section.getByTestId('use-pattern-list-C2')).toBeFocused();
+  await page.keyboard.type('overwrite');
+  await expect(master.getByRole('option', { name: /^cmd_02/ })).toHaveAccessibleName('cmd_02 2 to answer');
+  await section.getByTestId('use-pattern-list-Sn1').fill('one\ntwo');
+  await section.getByRole('radio', { name: 'Leave out' }).check();
+  await expect(master.getByRole('option', { name: /^cmd_02/ })).toHaveAccessibleName('cmd_02 Answered');
+  await expect(dialog(page).getByTestId('use-pattern-answered-G2')).toHaveText('1 of 99 answered');
+  // Back to cmd_01 and forth again: nothing answered is lost.
+  await master.getByRole('option', { name: /^cmd_02/ }).focus();
+  await page.keyboard.press('Home');
+  await expect(section).toHaveAccessibleName('G2 cmd_01');
+  await expect(section.getByTestId('use-pattern-list-C2')).toHaveValue('');
+  await page.keyboard.press('ArrowDown');
+  await expect(section.getByTestId('use-pattern-list-C2')).toHaveValue('overwrite');
+  await expect(section.getByTestId('use-pattern-list-Sn1')).toHaveValue('one\ntwo');
+  await expect(section.getByRole('radio', { name: 'Leave out' })).toBeChecked();
+
+  // What is missing leads to its line: from cmd_50, Ctrl+Enter shows cmd_01,
+  // the first with an answer to give, and Apply says what.
+  await page.keyboard.press('End');
+  await expect(section).toHaveAccessibleName('G2 cmd_99');
+  await master.getByRole('option', { name: /^cmd_50/ }).click();
+  await expect(section).toHaveAccessibleName('G2 cmd_50');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(apply).toBeFocused();
+  await expect(apply).toHaveAccessibleDescription('List the instances of C2 for cmd_01');
+  await expect(section).toHaveAccessibleName('G2 cmd_01');
+  await expect(master.getByRole('option', { selected: true })).toHaveAccessibleName('cmd_01 3 to answer');
+  await expect(master.getByRole('option', { selected: true })).toBeInViewport();
+  // cmd_01 answered, a press on Apply leads on to cmd_03.
+  await section.getByTestId('use-pattern-list-C2').fill('path traversal');
+  await section.getByTestId('use-pattern-list-Sn1').fill('refusal tests');
+  await section.getByRole('radio', { name: 'Include' }).check();
+  await master.getByRole('option', { name: /^cmd_90/ }).click();
+  // Unavailable, so pressed past Playwright's wait for an enabled button.
+  await apply.click({ force: true });
+  await expect(apply).toHaveAccessibleDescription('List the instances of C2 for cmd_03');
+  await expect(section).toHaveAccessibleName('G2 cmd_03');
+  await expect(dialog(page).getByTestId('use-pattern-answered-G2')).toHaveText('2 of 99 answered');
+  // The list scrolled away from the line already selected: asked again, it is brought back.
+  await section.getByTestId('use-pattern-list-Sn1').focus();
+  await master.evaluate((list) => (list.scrollTop = list.scrollHeight));
+  await expect(master.getByRole('option', { selected: true })).not.toBeInViewport();
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(master.getByRole('option', { selected: true })).toBeInViewport();
+  expect(await counts(page)).toEqual({ nodes: 1, edges: 0 });
+});
+
+test('Master–detail keeps the line selected when its text is mended, and as lines are added above it', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, NESTED);
+  const list = dialog(page).getByTestId('use-pattern-list-G2');
+  const names = commands(8);
+  await list.fill(names.join('\n'));
+  const master = dialog(page).getByRole('listbox', { name: 'Answers per instance of G2' });
+  const section = dialog(page).getByTestId('use-pattern-instance');
+  await master.getByRole('option', { name: /^cmd_05/ }).click();
+  await section.getByTestId('use-pattern-list-C2').fill('overwrite');
+  // A typo mended: the line, its answers and the selection go together.
+  await list.fill(names.map((name) => (name === 'cmd_05' ? 'cmd_5' : name)).join('\n'));
+  await expect(section).toHaveAccessibleName('G2 cmd_5');
+  await expect(section.getByTestId('use-pattern-list-C2')).toHaveValue('overwrite');
+  // A line added above: still cmd_5, now the sixth row.
+  await list.fill(['new_cmd', ...names.map((name) => (name === 'cmd_05' ? 'cmd_5' : name))].join('\n'));
+  await expect(section).toHaveAccessibleName('G2 cmd_5');
+  await expect(master.getByRole('option', { selected: true })).toHaveAccessibleName('cmd_5 2 to answer');
+});
+
+test('Master–detail answers each line its own, and Use pattern applies every one of them', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, NESTED);
+  const apply = page.getByTestId('use-pattern-apply');
+  const names = commands(7);
+  await dialog(page).getByTestId('use-pattern-list-G2').fill(names.join('\n'));
+  const master = dialog(page).getByRole('listbox', { name: 'Answers per instance of G2' });
+  const section = dialog(page).getByTestId('use-pattern-instance');
+  // One threat for the odd commands, two for the even; G4 included for the first alone.
+  for (const [at, name] of names.entries()) {
+    await master.getByRole('option', { name: new RegExp(`^${name}`) }).click();
+    await expect(section).toHaveAccessibleName(`G2 ${name}`);
+    await section.getByTestId('use-pattern-list-C2').fill(at % 2 === 0 ? 'threat' : 'threat\nanother');
+    await section.getByTestId('use-pattern-list-Sn1').fill('tests');
+    await section.getByRole('radio', { name: at === 0 ? 'Include' : 'Leave out' }).check();
+  }
+  await expect(dialog(page).getByTestId('use-pattern-answered-G2')).toHaveText('7 of 7 answered');
+  await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
+  // G1, S1, C1; each command its G2, G3 and Sn1, and its threats (4 × 1 +
+  // 3 × 2); cmd_01's G4: 3 + 21 + 10 + 1. One command's answers taken for all would differ.
+  const picture = page.getByTestId('use-pattern-picture');
+  await expect(picture).toHaveAttribute('data-nodes', '35');
+  await apply.click();
+  await expect(dialog(page)).toBeHidden();
+  await expect.poll(() => counts(page)).toEqual({ nodes: 35, edges: 34 });
+  // Each command's threats are its own: C2 once or twice under it, as answered for its line.
+  const statements = (await hook(page)).diagram!.diagram.nodes.map((node) =>
+    node.text
+      .filter((line) => line.role === 'statement')
+      .map((line) => line.text)
+      .join(' '),
+  );
+  for (const [at, name] of names.entries()) {
+    expect(statements.filter((each) => each.endsWith(`entry for ${name}.`)), name).toHaveLength(at % 2 === 0 ? 1 : 2);
+  }
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => counts(page)).toEqual({ nodes: 1, edges: 0 });
+});
+
+// Figure 2:8-1's two hazards read well stacked, and stay so.
+test('A short outer list stays stacked, a section per line', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  await dialog(page).getByTestId('use-pattern-value-{system}').fill('the engine system');
+  await dialog(page).getByTestId('use-pattern-value-{software}').fill('the fuel control software');
+  await dialog(page).getByTestId('use-pattern-list-G3').fill('fuel starvation\nfuel exhaustion');
+  await expect(dialog(page).getByTestId('use-pattern-master-detail')).toHaveCount(0);
+  const starvation = dialog(page).getByRole('group', { name: 'G3 fuel starvation', exact: true });
+  const exhaustion = dialog(page).getByRole('group', { name: 'G3 fuel exhaustion', exact: true });
+  await expect(starvation).toBeVisible();
+  await expect(exhaustion).toBeVisible();
+  await starvation.getByRole('radio', { name: 'Include' }).check();
+  await starvation.getByTestId('use-pattern-list-G4').fill('pump failure\nblocked filter\nvalve fault');
+  await exhaustion.getByRole('radio', { name: 'Leave out' }).check();
+  await exhaustion.getByTestId('use-pattern-list-G4').fill('leak\nmiscount');
+  const apply = page.getByTestId('use-pattern-apply');
+  await expect(apply).not.toHaveAttribute('aria-disabled', 'true');
+  await apply.click();
+  await expect(dialog(page)).toBeHidden();
+  // G1, C1, A1, G2, S1; starvation: G3, C3, S2, 3 × G4; exhaustion: G3, S2, 2 × G4.
+  await expect.poll(() => counts(page)).toEqual({ nodes: 15, edges: 14 });
 });
