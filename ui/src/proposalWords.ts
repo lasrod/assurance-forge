@@ -369,6 +369,21 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
 }
 
 /**
+ * Why proposal `id` cannot be checked against the case now because the one
+ * it is built on, `after`, is rejected, removed or stale (AF-REVIEW-033,
+ * AU4), said of `after` as it is in `proposals`: rejected or removed, it
+ * cannot be made on it again; stale, `after` is checked first, and `id`
+ * with it.
+ */
+export function afterGoneWords(id: string, after: string, proposals: readonly ReviewProposal[], t: T): string {
+  const built = proposals.find((each) => each.id === after);
+  if (!built) return t('reviewRefusedAfterRemoved', { id, after });
+  if (built.status.status === 'rejected') return t('reviewRefusedAfterRejected', { id, after });
+  if (built.status.status === 'open') return t('reviewRefusedAfterStale', { id, after });
+  return t('reviewRefusedAfter', { id, after });
+}
+
+/**
  * Why the case's last change left a proposal stale (AU2), in words, or null
  * while it holds no reason (current, decided, or stale from a recovery copy).
  * A node is named by its identifier, a term or category by its name in the

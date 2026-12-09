@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from './core/Core';
 import { translate } from './i18n/messages';
-import { changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, touching, type ProposalLine } from './proposalWords';
+import { afterGoneWords, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, touching, type ProposalLine } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -442,5 +442,19 @@ describe('an away element proposed (W60)', () => {
     expect(changeWords(goal(true), en, noTerms)).toBe('Adds an away Goal as context of G1, citing BG1');
     expect(changeWords(goal(false), en, noTerms)).toBe('Adds an away Goal under G1, citing BG1');
     expect(changeWords(goal(true), ja, noTerms)).toBe('G1 のコンテキストとして外部ゴールを追加し、BG1 を引用');
+  });
+});
+
+describe('why one built on another cannot be checked against the case now (AU4, #976)', () => {
+  const rejected = proposal('P2', [], { status: { status: 'rejected', at: 1, by: null, note: null } });
+  const stale = proposal('P2', [], { state: 'stale' });
+  const p3 = proposal('P3', [], { after: 'P2', state: 'stale' });
+  it('names the one it is built on as it is: rejected, removed or stale', () => {
+    expect(afterGoneWords('P3', 'P2', [rejected, p3], en)).toBe('P3 is built on P2, which is rejected.');
+    expect(afterGoneWords('P3', 'P2', [p3], en)).toBe('P3 is built on P2, which is removed.');
+    expect(afterGoneWords('P3', 'P2', [stale, p3], en)).toBe('P3 is built on P2, which is stale: check P2 against the case first.');
+    expect(afterGoneWords('P3', 'P2', [stale, p3], enPattern)).toBe('P3 is built on P2, which is stale: check P2 against the pattern first.');
+    expect(afterGoneWords('P3', 'P2', [rejected, p3], ja)).toBe('P3 は P2 の上に作られていますが、P2 は却下されています。');
+    expect(afterGoneWords('P3', 'P2', [stale, p3], jaPattern)).toContain('現在のパターン');
   });
 });
