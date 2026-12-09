@@ -57,17 +57,22 @@ impl Holding {
     }
 
     /// What `element` declares beyond support, as [`super::plain`] reads
-    /// it: its declaration first, then its being abstract, then cited.
-    /// `None` for one declared `asserted` (or not declared), or `defeated`,
-    /// which DF8 refuses with its own code.
+    /// it: its being cited, then abstract, then its declaration, so that a
+    /// declaration is named only when clearing it would leave the line
+    /// plain. `None` for one declared `asserted` (or not declared), or
+    /// `defeated`, which DF8 refuses with its own code.
     pub fn of(element: SacmElement<'_>) -> Option<Holding> {
+        if element.is_citation() {
+            return Some(Holding::Cited);
+        }
+        if element.is_abstract() {
+            return Some(Holding::Abstract);
+        }
         match element.assertion_declaration() {
             Some(AssertionDeclaration::Assumed) => Some(Holding::Assumed),
             Some(AssertionDeclaration::Axiomatic) => Some(Holding::Axiomatic),
             Some(AssertionDeclaration::NeedsSupport) => Some(Holding::NeedsSupport),
             Some(AssertionDeclaration::AsCited) => Some(Holding::AsCited),
-            _ if element.is_abstract() => Some(Holding::Abstract),
-            _ if element.is_citation() => Some(Holding::Cited),
             _ => None,
         }
     }
@@ -89,13 +94,21 @@ thread_local! {
     static NOTED: RefCell<Option<HeldLine>> = const { RefCell::new(None) };
 }
 
-/// Notes `element` as what a check of W25 refused, when it holds anything
-/// [`Holding::of`] names; `described`, for a check that refuses a
-/// relationship holding a description.
+/// Notes `element` as what a check of W25 refused: for what it declares
+/// beyond support ([`Holding::of`]), or with `described`, for a check that
+/// refuses a relationship holding anything, for its description only. Such
+/// a check does not refuse for a declaration, which goes with the line, so
+/// it names none; nor anything when what it holds is no description.
 pub(crate) fn note(element: SacmElement<'_>, described: bool) {
-    let holding = Holding::of(element).or_else(|| {
-        (described && element.descriptions().next().is_some()).then_some(Holding::Described)
-    });
+    let holding = if described {
+        element
+            .descriptions()
+            .next()
+            .is_some()
+            .then_some(Holding::Described)
+    } else {
+        Holding::of(element)
+    };
     if let Some(holding) = holding {
         NOTED.with(|noted| {
             *noted.borrow_mut() = Some(HeldLine {

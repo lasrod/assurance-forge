@@ -1001,13 +1001,29 @@ pub(crate) fn proposal(
                 elements: match &step.command {
                     Command::Add { parent, .. } => parent.iter().cloned().map(element).collect(),
                     Command::UsePattern { goal, .. } => goal.iter().cloned().map(element).collect(),
-                    // A line by its relationship, then the node it is to,
-                    // from the first of the documents that holds it (#940).
+                    // A line by its relationship, then the node its lines
+                    // leave (its Strategy, or else its conclusion) and its
+                    // premises, as a refusal names it, from the first of
+                    // the documents that holds it (#940).
                     Command::ClearDeclaration { relationship } => {
+                        let ends = documents
+                            .iter()
+                            .find_map(|document| {
+                                let line = document.get(relationship)?;
+                                let from = line.reasoning().or(line.target())?;
+                                Some(
+                                    std::iter::once(from.as_str().to_owned())
+                                        .chain(
+                                            line.sources()
+                                                .iter()
+                                                .map(|source| source.as_str().to_owned()),
+                                        )
+                                        .collect::<Vec<_>>(),
+                                )
+                            })
+                            .unwrap_or_default();
                         std::iter::once(relationship.clone())
-                            .chain(documents.iter().find_map(|document| {
-                                Some(document.get(relationship)?.target()?.as_str().to_owned())
-                            }))
+                            .chain(ends)
                             .map(element)
                             .collect()
                     }

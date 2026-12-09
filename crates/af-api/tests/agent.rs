@@ -4228,4 +4228,23 @@ fn an_agent_reads_a_lines_declaration_is_told_which_line_refuses_and_proposes_cl
     };
     assert_eq!(proposed.changed, ["I2"], "{proposed:?}");
     assert_eq!(proposed.removed, ["G6"], "{proposed:?}");
+
+    // Filed, its change names the line as a refusal does: its relationship,
+    // the node its lines leave and its premises.
+    let clear = serde_json::json!([{ "command": "clearDeclaration", "relationship": "I2" }]);
+    let Ok(Answer::Proposed(_)) = propose(&mut core, clear, false, &state) else {
+        panic!("filed");
+    };
+    let review = core.review().unwrap_or_else(|| panic!("review"));
+    let change = &review
+        .proposals
+        .last()
+        .unwrap_or_else(|| panic!("a proposal"))
+        .changes[0];
+    let named: Vec<&str> = change
+        .elements
+        .iter()
+        .map(|element| element.id.as_str())
+        .collect();
+    assert_eq!(named, ["I2", "G4", "G5", "G6"], "{change:?}");
 }

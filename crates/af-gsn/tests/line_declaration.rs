@@ -73,7 +73,7 @@ fn argument(strategy: bool, premises: &str, attributes: &str, inner: &str) -> Do
 }
 
 /// What each relationship below holds, and the attributes that say it.
-const HOLDINGS: [(Holding, &str); 4] = [
+const HOLDINGS: [(Holding, &str); 5] = [
     (Holding::Assumed, r#" assertionDeclaration="assumed""#),
     (Holding::Axiomatic, r#" assertionDeclaration="axiomatic""#),
     (
@@ -81,6 +81,12 @@ const HOLDINGS: [(Holding, &str); 4] = [
         r#" assertionDeclaration="needsSupport""#,
     ),
     (Holding::Abstract, r#" isAbstract="true""#),
+    // Clearing the declaration would leave the line abstract and the
+    // change refused: what is named is what clearing does not undo.
+    (
+        Holding::Abstract,
+        r#" isAbstract="true" assertionDeclaration="assumed""#,
+    ),
 ];
 
 fn held(holding: Holding) -> Option<HeldLine> {
@@ -151,6 +157,22 @@ fn each_change_of_premises_refused_for_what_a_line_holds_names_the_line() {
 }
 
 #[test]
+fn a_cited_line_is_named_cited_whatever_it_declares() {
+    // Clearing the declaration of a citation is refused (AF-EDIT-121) and
+    // would leave it cited: it is named for being cited.
+    let document = argument(
+        false,
+        "a b",
+        r#" isCitation="true" assertionDeclaration="assumed""#,
+        "",
+    );
+    let shown = view(&document, "en");
+    let (answer, line) = held_by(|| removal(&document, &shown, "b"));
+    assert_eq!(answer.err(), Some(Refusal::Entangled));
+    assert_eq!(line, held(Holding::Cited));
+}
+
+#[test]
 fn a_described_line_carried_to_another_conclusion_is_named() {
     // `b` alone under `g`: moving it gives `r` another target (W25), and its
     // description, written for `g`, would go with it unseen.
@@ -164,6 +186,23 @@ fn a_described_line_carried_to_another_conclusion_is_named() {
         .expect("h is a place");
     assert_eq!(to_h.refusal, Some(Refusal::Entangled));
     assert_eq!(to_h.held, held(Holding::Described));
+
+    // A move carries a declaration with the line (W25): one declared
+    // `assumed` is named for its description, which clearing would not
+    // take away, and one holding something else names nothing.
+    let tag = r#"<taggedValue xmi:id="t"><key><value content="k"/></key><content><value content="v"/></content></taggedValue>"#;
+    for (inner, named) in [(DESCRIBED, held(Holding::Described)), (tag, None)] {
+        let document = argument(false, "b", r#" assertionDeclaration="assumed""#, inner);
+        let shown = view(&document, "en");
+        let targets = move_targets(&document, &shown, "b").unwrap_or_else(|r| panic!("{r:?}"));
+        let to_h = targets
+            .nodes
+            .iter()
+            .find(|t| t.node == "h")
+            .expect("h is a place");
+        assert_eq!(to_h.refusal, Some(Refusal::Entangled), "{inner}");
+        assert_eq!(to_h.held, named, "{inner}");
+    }
 }
 
 #[test]

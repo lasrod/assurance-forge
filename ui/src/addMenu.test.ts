@@ -211,13 +211,14 @@ describe('a refusal for a declared line', () => {
     );
   });
 
-  it('offers a Goal a declared line refuses unavailable, with why', () => {
+  it('offers a Goal a declared line refuses unavailable, with why in a few words', () => {
     const refused = choices((kind) => (kind === 'goal' ? 'AF-EDIT-015' : 'AF-EDIT-003')).map((choice) =>
       choice.kind === 'goal' ? { ...choice, held: line } : choice,
     );
     expect(addItems(refused, en)).toEqual([]);
     expect(heldAddItems(refused, en)).toEqual([
-      { kind: 'goal', label: 'Add Goal', reason: heldText(line, { kind: 'add' }, en) },
+      { kind: 'goal', label: 'Add Goal', reason: 'Its line is declared assumed' },
     ]);
+    expect(heldAddItems(refused, ja)[0]?.reason).toBe('線が「仮定」と宣言されています');
   });
 });

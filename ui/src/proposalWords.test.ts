@@ -71,6 +71,12 @@ describe('a proposal’s changes in words (PP10)', () => {
     expect(changeWords(change('challenge', [node('G2')], { kind: 'solution' }), en, noTerms)).toBe('Challenges G2 with a new Solution');
   });
 
+  it('names the line whose declaration is cleared as a refusal names it (#940)', () => {
+    const line = [node('I2', null), node('G4'), node('G5'), node('G6')];
+    expect(changeWords(change('clearDeclaration', line), en, noTerms)).toBe('Clears the declaration of G4’s line to G5 and G6: it is asserted');
+    expect(changeWords(change('clearDeclaration', line), ja, noTerms)).toBe('G4 から G5、G6 への線の宣言を解除し、主張に戻す');
+  });
+
   it('says which ball a line is given, or that it loses it, and a label set (W55, W56)', () => {
     const line = [node('I2', null), node('S1'), node('G2')];
     expect(changeWords(change('setMultiplicity', line, { multiplicity: 'many' }), en, noTerms)).toBe('Puts a solid ball (many) on the line from S1 to G2');

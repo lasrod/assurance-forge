@@ -254,10 +254,11 @@ export function ProblemsPanel({
   const picked = value === null ? undefined : problems.problems[Number(value)];
   const repairs = picked?.repairs ?? [];
   const offered = repairs.map((repair, index) => ({ repair, index })).filter(({ repair }) => refusalOf(repair) === null);
-  // None can be made here: why, from the first.
-  const refused = offered.length === 0 ? repairs.map(refusalOf).find((code) => code !== null) : undefined;
-  // #940: a line removal refused for what the line holds names it.
-  const heldBy = offered.length === 0 ? repairs.flatMap((repair) => (repair.kind === 'removeLine' && repair.held ? [repair.held] : []))[0] : undefined;
+  // None can be made here: why, from the first refused; a line removal
+  // refused for what the line holds names it (#940).
+  const first = offered.length === 0 ? repairs.find((repair) => refusalOf(repair) !== null) : undefined;
+  const refused = first ? refusalOf(first) : undefined;
+  const heldBy = first?.kind === 'removeLine' ? first.held : null;
   const refusedText = (code: string) =>
     heldBy && code === 'AF-EDIT-015' ? heldText(heldBy, { kind: 'removeLine' }, t) : refusalText(code, null, t);
   const named = (id: string) => picked?.elements.find((element) => element.id === id)?.identifier ?? id;

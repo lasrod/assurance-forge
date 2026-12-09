@@ -2022,7 +2022,10 @@ conclusion whole, described) names that relationship: `commands::held_by`
 answers it beside the refusal, the contract gives it as `held` (the node its
 lines leave and those they go to, and what it holds), and the status line says
 it, for example "G4's line to G5 and G6 is declared assumed: removing G6 would
-change what is assumed." An agent's `propose` refused so gives the
+change what is assumed." A citation or abstract line is named as such
+before its declaration, and a line given another conclusion whole only for
+its description, which a declaration does not hold back: a declaration is
+named only where clearing it would let the change be made. An agent's `propose` refused so gives the
 relationship's id and what it holds after the code (AF-REVIEW-028), and
 `element` gives each line's declaration other than `asserted`. A refusal for
 anything else (an ACP, a challenge, a claim about the line) names no line.

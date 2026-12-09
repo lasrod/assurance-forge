@@ -57,6 +57,17 @@ const HOLDINGS: Record<LineHolding, MessageKey> = {
   described: 'heldDescribed',
 };
 
+/** What a line holds, in the few words an unavailable menu item gives. */
+const HELD_REASONS: Record<LineHolding, MessageKey> = {
+  assumed: 'menuReasonHeldAssumed',
+  axiomatic: 'menuReasonHeldAxiomatic',
+  needsSupport: 'menuReasonHeldNeedsSupport',
+  asCited: 'menuReasonHeldAsCited',
+  abstract: 'menuReasonHeldAbstract',
+  cited: 'menuReasonHeldCited',
+  described: 'menuReasonHeldDescribed',
+};
+
 /** `items` as a list in words: "G5 and G6", "G5, G6 and G7". */
 function listed(items: readonly string[], t: T): string {
   if (items.length < 2) return items.join('');
@@ -233,20 +244,21 @@ export function awayItems(choices: readonly AwayChoice[], t: T): AddItem[] {
     .map((choice) => ({ kind: choice.kind, label: t('addAwayKind', { kind: t(KINDS[choice.kind]) }) }));
 }
 
-/** The menu's items for `choices`: the kinds that can be added, in the core's order. */
 /**
  * The kinds refused for what a line holds (AF-EDIT-015, #940): a Goal under
- * a Strategy whose line is declared. Offered unavailable, with why, where
- * any other refused kind is left out: the user may clear the declaration.
+ * a Strategy whose line is declared. Offered unavailable, with why in a few
+ * words (UT4, UT5), where any other refused kind is left out: the user may
+ * clear the declaration.
  */
 export function heldAddItems(choices: readonly AddChoice[], t: T): (AddItem & { reason: string })[] {
   return choices.flatMap((choice) =>
     choice.refusal !== null && choice.held
-      ? [{ kind: choice.kind, label: t('addKind', { kind: t(KINDS[choice.kind]) }), reason: heldText(choice.held, { kind: 'add' }, t) }]
+      ? [{ kind: choice.kind, label: t('addKind', { kind: t(KINDS[choice.kind]) }), reason: t(HELD_REASONS[choice.held.holding]) }]
       : [],
   );
 }
 
+/** The menu's items for `choices`: the kinds that can be added, in the core's order. */
 export function addItems(choices: readonly AddChoice[], t: T): AddItem[] {
   return choices
     .filter((choice) => choice.refusal === null)

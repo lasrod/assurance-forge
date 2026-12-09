@@ -1392,10 +1392,15 @@ function RelationshipSection({
   selected,
   t,
   onClearDeclaration,
+  openLine,
+  onOpenLine,
 }: {
   selected: Extract<Details, { type: 'relationship' }>;
   t: T;
   onClearDeclaration?: OnClearDeclaration;
+  /** The line whose section was last open, kept while its details are fetched again after an edit. */
+  openLine: string | null;
+  onOpenLine: (line: string | null) => void;
 }) {
   const none = t('propertyNone');
   const details = selected.relationship;
@@ -1434,7 +1439,12 @@ function RelationshipSection({
       {/* The SACM relationship it is drawn for, which may have other lines too. Its ends are named as SACM names them.
           GSN is what the user works in, so it starts closed; but open for a line declared other than asserted,
           whose declaration is shown nowhere else (#940). */}
-      <Section key={declared ? 'declared' : 'plain'} title={t('sectionRelationship')} defaultOpen={declared}>
+      <Section
+        key={details.id}
+        title={t('sectionRelationship')}
+        defaultOpen={declared || openLine === details.id}
+        onToggle={(event) => onOpenLine(event.currentTarget.open ? details.id : null)}
+      >
         <PropertyGrid data-values="text" className="af-properties" data-testid="sacm-relationship">
           <PropertyRow label={t('propertySacmClass')} value={details.class} mono />
           <PropertyRow label={t('propertySacmId')} value={details.id} mono />
@@ -1538,6 +1548,9 @@ export function ElementProperties({
   /** Clears a selected line's declaration (W89, #940); absent where nothing is edited. */
   onClearDeclaration?: OnClearDeclaration;
 }) {
+  // A cleared declaration's section stays open: the details come again
+  // after the edit, and the section with them (#940).
+  const [openLine, setOpenLine] = useState<string | null>(null);
   if (!details) return <p className="datum-meta af-dock-empty">{t('elementPropertiesEmpty')}</p>;
   return details.type === 'element' ? (
     <ElementSection
@@ -1556,6 +1569,6 @@ export function ElementProperties({
       behind={behindSelection(details, selected)}
     />
   ) : (
-    <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} />
+    <RelationshipSection selected={details} t={t} onClearDeclaration={onClearDeclaration} openLine={openLine} onOpenLine={setOpenLine} />
   );
 }

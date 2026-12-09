@@ -75,6 +75,8 @@ test('a refused removal names the declared line, whose properties clear the decl
   await consequence(page).getByRole('button', { name: 'Clear declaration' }).click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('G4’s line to G5 and G6 is asserted again: its declaration, Assumed, is cleared.');
+  // The section stays open, showing what the declaration now is.
+  await expect(declaration).toBeVisible();
   await expect(declaration).toContainText('Asserted');
   await expect(page.getByTestId('line-declaration-clear')).toHaveCount(0);
 
