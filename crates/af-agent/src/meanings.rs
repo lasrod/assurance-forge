@@ -1035,7 +1035,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "SACM-SEC-003",
-        "The file passes a limit of what this version reads: its size, its depth, or how many elements, namespaces or attributes it has.",
+        "The file passes a limit of what this version reads: its size, depth, elements, namespaces, attributes, or what reading it reports.",
     ),
     (
         "SACM-SEC-004",

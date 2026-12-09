@@ -46,7 +46,7 @@ test('a case dropped over its cap is refused by its size, unread, and nothing is
   const dropped = await files(page, 'huge.sacm.xmi', CASE_BYTES_MAX + 1);
   await page.locator('.af-workspace').dispatchEvent('drop', { dataTransfer: dropped });
   await expect(page.getByTestId('status')).toContainText(
-    'Not opened: The file passes a limit of what this version reads: its size, its depth, or how many elements, namespaces or attributes it has. (size: 33554433, max: 33554432) [SACM-SEC-003]',
+    'Not opened: The file passes a limit of what this version reads: its size, depth, elements, namespaces, attributes, or what reading it reports. (size: 33554433, max: 33554432) [SACM-SEC-003]',
   );
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 0, edges: 0 });
   await expect(page.getByTestId('welcome')).toBeVisible();
@@ -68,7 +68,7 @@ test('the refusal is in Japanese in the Japanese interface', async ({ page }) =>
   const dropped = await files(page, 'huge.sacm.xmi', CASE_BYTES_MAX + 1);
   await page.locator('.af-workspace').dispatchEvent('drop', { dataTransfer: dropped });
   await expect(page.getByTestId('status')).toContainText(
-    '開けませんでした: ファイルがこのバージョンで読める上限（大きさ、深さ、要素・名前空間・属性の数）を超えています。 (size: 33554433, max: 33554432) [SACM-SEC-003]',
+    '開けませんでした: ファイルがこのバージョンで読める上限（大きさ、深さ、要素・名前空間・属性の数、読み込みで報告する量）を超えています。 (size: 33554433, max: 33554432) [SACM-SEC-003]',
   );
 });
 

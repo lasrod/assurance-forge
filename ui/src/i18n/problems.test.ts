@@ -122,9 +122,9 @@ describe('problem words', () => {
       arguments: [{ name: 'max', value: { type: 'count', value: 67108864 } }],
     });
     expect(wordProblem(cut, 'en')).toBe(
-      'The file has more findings than are listed: libSACM’s check stopped at its limit on what it lists. (max: 67108864)',
+      'The file has more findings than are listed: libSACM’s check stopped at its limit of 64 MiB on what it lists.',
     );
-    expect(wordProblem(cut, 'ja')).toBe('ファイルには一覧にない指摘もあります。libSACM の確認が一覧の上限で止まりました。 (max: 67108864)');
+    expect(wordProblem(cut, 'ja')).toBe('ファイルには一覧にない指摘もあります。libSACM の確認が一覧の上限（64 MiB）で止まりました。');
   });
 
   it('names the end that cannot be placed, and words several Strategies in the plural', () => {
