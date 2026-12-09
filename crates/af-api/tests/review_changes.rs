@@ -141,6 +141,17 @@ fn au7_each_decision_since_is_told_once_with_the_proposal_as_it_is_now() {
     assert!(!changes(&mut core, &after).changed);
     // From the earlier place, the same again.
     assert_eq!(ids(&changes(&mut core, &start).stale), [edit.as_str()]);
+    // Undone back, it is current again (PP2): told, at the next place.
+    assert!(!matches!(core.undo(), EditResult::Refused { .. }));
+    let undone = changes(&mut core, &after);
+    assert!(undone.changed, "{undone:?}");
+    assert_eq!(ids(&undone.rebased), [edit.as_str()], "{undone:?}");
+    assert!(matches!(
+        core.redo(),
+        EditResult::Applied { .. } | EditResult::Shown { .. }
+    ));
+    let redone = changes(&mut core, &undone.since);
+    assert_eq!(ids(&redone.stale), [edit.as_str()], "{redone:?}");
 
     // The user rejects one with a note.
     let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
@@ -254,4 +265,63 @@ fn au7_a_place_of_another_answerer_review_or_none_given_is_refused() {
     let again = since(&mut core);
     assert_ne!(again, start);
     assert!(!changes(&mut core, &again).changed);
+}
+
+#[test]
+fn au7_a_proposal_the_user_removes_is_told_of_once() {
+    let mut core = opened();
+    let gone = proposal(&mut core, |core| {
+        applied(&core.set_text("G3", TextField::Statement, "Detected within 50 ms."));
+    });
+    let start = since(&mut core);
+    assert!(!matches!(
+        core.remove_proposal(&gone, AT),
+        EditResult::Refused { .. }
+    ));
+    let told = changes(&mut core, &start);
+    assert!(told.changed, "{told:?}");
+    assert_eq!(told.removed, std::slice::from_ref(&gone));
+    assert!(!changes(&mut core, &told.since).changed);
+}
+
+#[test]
+fn au7_with_a_proposal_open_each_ask_is_of_the_case_and_sees_each_decision() {
+    // The user looks at one proposal while the agent waits: asked each
+    // second, the answer is of the case, and a decision of another is
+    // told at the next ask.
+    let mut core = opened();
+    let other = proposal(&mut core, |core| {
+        applied(&core.set_text("G2", TextField::Statement, "The brake is safe."));
+    });
+    let looked_at = match core.start_proposal(None, None, AT) {
+        EditResult::Shown {
+            proposal: Some(id), ..
+        } => id,
+        other => panic!("not started: {other:?}"),
+    };
+    applied(&core.set_text("G3", TextField::Statement, "Detected within 50 ms."));
+    let start = since(&mut core);
+    let state = core_state(&mut core);
+    for _ in 0..3 {
+        let none = changes(&mut core, &start);
+        assert!(!none.changed, "{none:?}");
+        assert_eq!(none.of.state, state);
+    }
+    // The open proposal is still the one shown, with its edit.
+    assert_eq!(
+        core.element("G3").and_then(|element| element.statement),
+        Some("Detected within 50 ms.".to_owned())
+    );
+    // An edit in the open proposal tells nothing of the case.
+    applied(&core.set_text("G3", TextField::Name, "Braking"));
+    assert!(!changes(&mut core, &start).changed);
+    // Closed, and another rejected: told at the next ask.
+    assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
+    assert!(matches!(
+        core.reject_proposal(&other, None, Some("No."), AT),
+        ReviewResult::Done { .. }
+    ));
+    let told = changes(&mut core, &start);
+    assert_eq!(ids(&told.rejected), [other.as_str()]);
+    assert!(!ids(&told.rebased).contains(&looked_at.as_str()));
 }

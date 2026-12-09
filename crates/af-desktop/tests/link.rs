@@ -443,6 +443,21 @@ fn au7_review_changes_says_the_questions_answered_since_and_is_not_listed() {
         ));
         assert_eq!(after["changed"], false, "{after}");
     }
+    // A place without the application's part is not one it gave.
+    let core_part = since
+        .as_str()
+        .and_then(|since| since.split_once('~'))
+        .map(|(core, _)| core);
+    assert!(core_part.is_some(), "{since}");
+    assert_eq!(
+        refused(call(
+            &mut link,
+            "s1",
+            "review_changes",
+            json!({ "since": core_part })
+        )),
+        ("AF-MCP-012".to_owned(), vec!["since".to_owned()])
+    );
     // A poll: not among the client's requests the user is shown (DL10).
     let agents = open
         .desktop

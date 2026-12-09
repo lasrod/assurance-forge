@@ -294,8 +294,9 @@ pub struct ReviewRequest {
     pub cursor: Option<String>,
 }
 
-/// The longest `review_changes` waits, in seconds (AU7): under af-mcp's
-/// 60 s for a reply on the link.
+/// The longest `review_changes` waits, in seconds (AU7): under the 60 s
+/// a client commonly allows a request, and af-mcp's for a reply on the
+/// link.
 pub const MAX_WAIT: u32 = 50;
 
 /// `review_changes`: what was decided since the review's place `since`, as
@@ -1330,6 +1331,8 @@ pub struct ReviewChanges {
     pub stale: Vec<Proposal>,
     /// Findings resolved since.
     pub resolved: Vec<Resolved>,
+    /// Proposals the user removed since, by their ids.
+    pub removed: Vec<String>,
     /// This client's questions to the user answered since (DL6, DL7); only
     /// in the application.
     pub answered: Vec<OutcomeAnswer>,
@@ -1812,7 +1815,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ReviewChangesRequest,
         ReviewChanges,
-        "What the user decided since since (the place review or review_changes last gave): proposals accepted, rejected with their notes, made again with their ids now (rebased) or held stale with their reasons; findings resolved; your questions to the user answered; and the case's state now. With wait, up to 50 seconds, it answers when something changes or the time is up; at once when something has changed since, and on a file, where nothing changes but by you. Use its since for the next call."
+        "What the user decided since since (the place review or review_changes last gave): proposals accepted, rejected with their notes, made again with their ids now (rebased), held stale with their reasons or removed; findings resolved; your questions to the user answered; and the case's state now. With wait, up to 50 seconds, it answers when something changes or the time is up; at once when something has changed since, and on a file, where nothing changes but by you. Use its since for the next call."
     ),
     tool!(
         "review_request",

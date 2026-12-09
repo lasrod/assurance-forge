@@ -208,7 +208,7 @@ impl AgentSide {
                 }
                 let mut answer = answered.to_value();
                 if let Some(since) = since {
-                    self.questions(&client, &session, since.as_deref(), &mut answer);
+                    self.questions(&client, &session, since.as_deref(), &mut answer)?;
                 }
                 if let Some((kind, node)) = filing {
                     self.filed(&shown(call), kind, &answer, node);
@@ -308,7 +308,7 @@ impl AgentSide {
         session: &str,
         since: Option<&str>,
         answer: &mut serde_json::Value,
-    ) {
+    ) -> Result<(), Refusal> {
         let number = |id: &str| id.strip_prefix('A').and_then(|n| n.parse::<u32>().ok());
         let then: Option<(u32, Vec<u32>)> =
             since
@@ -320,6 +320,11 @@ impl AgentSide {
                         .collect::<Option<Vec<u32>>>()
                         .map(|waiting| (last, waiting))
                 });
+        // Every place the application gives has its part: one without is
+        // not one it gave.
+        if since.is_some() && then.is_none() {
+            return Err(Refusal::new(codes::CURSOR, vec!["since".to_owned()]));
+        }
         let answered: Vec<OutcomeAnswer> = then
             .map(|(last, waiting)| {
                 self.grants
@@ -345,7 +350,7 @@ impl AgentSide {
             }
         }
         let Some(fields) = answer.as_object_mut() else {
-            return;
+            return Ok(());
         };
         if let Some(serde_json::Value::String(since)) = fields.get_mut("since") {
             since.push_str(&place);
@@ -356,6 +361,7 @@ impl AgentSide {
                 fields.insert("answered".to_owned(), answered);
             }
         }
+        Ok(())
     }
 
     /// Tells the page what `client` filed (DL8).

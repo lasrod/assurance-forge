@@ -116,6 +116,13 @@ pub(crate) struct Told {
     at: u32,
     proposals: BTreeMap<String, (Proposal, u32)>,
     resolved: BTreeMap<String, u32>,
+    /// Proposals no longer in the review, by the place they went at: a
+    /// proposal the user removed (PP6), or one closed with nothing in it.
+    removed: BTreeMap<String, u32>,
+    /// The review's revision and the case's state at the last look: while
+    /// both stay, and no proposal waits to be made again, nothing an agent
+    /// is told of can have changed (RS6).
+    seen: Option<(u32, u32)>,
 }
 
 /// Whether a proposal read now differs from `was` in what `review_changes`
@@ -527,10 +534,23 @@ impl Core {
         }
         let next = told.at + 1;
         let mut changed = false;
-        // A proposal no longer in the review, one closed with nothing in
-        // it (PP8), is no longer told of.
-        told.proposals
-            .retain(|id, _| proposals.iter().any(|proposal| proposal.id == *id));
+        // A proposal no longer in the review is told of as removed, once.
+        let present: HashSet<&str> = proposals
+            .iter()
+            .map(|proposal| proposal.id.as_str())
+            .collect();
+        let gone: Vec<String> = told
+            .proposals
+            .keys()
+            .filter(|id| !present.contains(id.as_str()))
+            .cloned()
+            .collect();
+        for id in gone {
+            told.proposals.remove(&id);
+            told.removed.insert(id, next);
+            changed = true;
+        }
+        told.removed.retain(|id, _| !present.contains(id.as_str()));
         for proposal in proposals {
             let moved = match told.proposals.get(&proposal.id) {
                 Some((was, _)) => decided_or_moved(was, &proposal),
@@ -557,6 +577,7 @@ impl Core {
         if changed {
             told.at = next;
         }
+        told.seen = Some((open.review.revision(), open.session.state()));
     }
 
     /// The review's place now for `answerer` (AU7), looked at first:
@@ -579,12 +600,53 @@ impl Core {
         since: &str,
         answerer: &str,
     ) -> Result<af_agent::ReviewChanges, Refusal> {
-        let now = self.agent_since(answerer);
+        self.look_at_review();
+        self.told_since(of, since, answerer)
+    }
+
+    /// `review_changes` when nothing can have changed since the last look
+    /// (AU7): the review's revision and the case's state as they were, and
+    /// no proposal waiting to be made again. Answered from what was told,
+    /// without putting the case in view or reading the proposals again, as
+    /// af-mcp asks each second while it waits. `None` otherwise.
+    fn review_changes_unmoved(
+        &self,
+        asked: &af_agent::ReviewChangesRequest,
+        context: &Context<'_>,
+    ) -> Option<Result<Answer, Refusal>> {
+        let open = self.open.as_ref()?;
+        // The case's own session, a proposal open or not (DL11).
+        let case = open
+            .proposed
+            .as_ref()
+            .map_or(&open.session, |proposed| &proposed.case);
+        let unmoved = open.review.waiting() == 0
+            && open.sessions.told.seen == Some((open.review.revision(), case.state()));
+        unmoved.then(|| {
+            let of = Of {
+                case: context.case.to_owned(),
+                state: format!("{}.{}", context.answerer, case.state()),
+                mode: context.mode.to_owned(),
+                waiting: false,
+            };
+            self.told_since(of, &asked.since, context.answerer)
+                .map(Answer::ReviewChanges)
+        })
+    }
+
+    /// What was told since the place `since`, as the last look left it.
+    fn told_since(
+        &self,
+        of: Of,
+        since: &str,
+        answerer: &str,
+    ) -> Result<af_agent::ReviewChanges, Refusal> {
         let open = self
             .open
             .as_ref()
             .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
         let told = &open.sessions.told;
+        let now = format!("{answerer}.{}.{}", told.epoch, told.at);
         let place = since.split('~').next().unwrap_or_default();
         let from = place
             .rsplitn(3, '.')
@@ -607,6 +669,7 @@ impl Core {
             rebased: Vec::new(),
             stale: Vec::new(),
             resolved: Vec::new(),
+            removed: Vec::new(),
             answered: Vec::new(),
         };
         // In the review's order, as `review` lists them.
@@ -637,7 +700,20 @@ impl Core {
                 });
             }
         }
-        answer.changed = told.at > from;
+        answer.removed = told
+            .removed
+            .iter()
+            .filter(|(_, at)| **at > from)
+            .map(|(id, _)| id.clone())
+            .collect();
+        // Something to tell: a place moved by what is no longer there, a
+        // finding reopened, is not.
+        answer.changed = !(answer.accepted.is_empty()
+            && answer.rejected.is_empty()
+            && answer.rebased.is_empty()
+            && answer.stale.is_empty()
+            && answer.resolved.is_empty()
+            && answer.removed.is_empty());
         Ok(answer)
     }
 
@@ -649,6 +725,13 @@ impl Core {
     /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
     /// request, or the core's own code.
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
+        // Asked each second while af-mcp waits (AU7): answered from what
+        // was told while nothing has moved, the case not put in view.
+        if let Request::ReviewChanges(asked) = &request
+            && let Some(answer) = self.review_changes_unmoved(asked, &context)
+        {
+            return answer;
+        }
         // While the user has a proposal open, the application shows the
         // case as it leaves it; an agent reads the case (DL11), and files
         // against it (AU5). The catalogue needs no case.
