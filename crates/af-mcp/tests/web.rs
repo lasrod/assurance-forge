@@ -62,8 +62,11 @@ fn port() -> (u16, Port) {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let claims = std::env::temp_dir().join("af-mcp-web-test-ports");
     std::fs::create_dir_all(&claims).unwrap_or_else(|error| panic!("setup: {error}"));
-    // Where IPv6 is not there to bind on, it is not asked.
-    let ipv6 = std::net::TcpListener::bind(("::", 0)).is_ok();
+    // Where IPv6 is not there to bind on, it is not asked. Loopback only:
+    // a bind on every address (`0.0.0.0`, `::`) makes Windows ask the user to
+    // let the test through its firewall, as each new build of it is a new
+    // program; a loopback bind never does.
+    let ipv6 = std::net::TcpListener::bind(("::1", 0)).is_ok();
     let span = PORTS.end - PORTS.start;
     let start = std::process::id() % (span / STRIDE) * STRIDE;
     for _ in 0..span {
@@ -85,13 +88,16 @@ fn port() -> (u16, Port) {
             continue;
         }
         let held = Port { claim };
-        // Free: bound on no address, as a program listening on every
-        // address would still let 127.0.0.1 alone be bound on some systems.
-        // Bound to see, not connected to: a connection to a port nothing
-        // listens on takes seconds to be refused on Windows.
-        let free = ["127.0.0.1", "0.0.0.0", "::"]
+        // Free: bound on neither loopback address. Bound to see, not
+        // connected to: a connection to a port nothing listens on takes
+        // seconds to be refused on Windows. Never on every address, which
+        // would make Windows ask the user to let the test through its
+        // firewall; a program listening on every address is then caught on
+        // Windows and Linux, which refuse the loopback bind, but not on macOS,
+        // where af-mcp's own bind at `pair` would say so (AF-MCP-019).
+        let free = ["127.0.0.1", "::1"]
             .iter()
-            .filter(|address| **address != "::" || ipv6)
+            .filter(|address| **address != "::1" || ipv6)
             .all(|address| std::net::TcpListener::bind((*address, port)).is_ok());
         if free {
             return (port, held);
