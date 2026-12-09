@@ -301,6 +301,24 @@ pub enum PatternSummaryResult {
     Refused { code: String },
 }
 
+/// A pattern of the library the page shows (TP9), as the page tells the
+/// core for agents (`Core::set_pattern_library`; TP15, #900): where it
+/// comes from, its file's name and its text. Never a path: the page names
+/// no folder, and the core reads no file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryPattern {
+    /// `shipped` (with the application), `picked` (the browser's files),
+    /// or `folder1`, `folder2`… (the desktop's folders, in the order the
+    /// Patterns tab lists them).
+    pub source: String,
+    /// The file's name, with no folder.
+    pub name: String,
+    /// The file's whole text, as the page read it.
+    pub text: String,
+}
+
 /// What Use pattern… previews (`Core::pattern_preview`; W80): the Goal's
 /// branch as the use would leave it, laid out, with the nodes the use adds
 /// and the Goal whose statement it changes; or why the use would be
@@ -3679,6 +3697,9 @@ pub struct AgentClient {
     pub reads: bool,
     /// It may file in the case's review.
     pub files: bool,
+    /// It may read the user's pattern library, in some session: the user
+    /// included it when they allowed reading (TP15, #900).
+    pub library: bool,
     /// Its latest requests, most recent last: at most 20.
     pub requests: Vec<AgentRequest>,
 }
@@ -3986,6 +4007,7 @@ pub fn typescript() -> String {
         PatternFormResult::decl(&cfg),
         PatternSummary::decl(&cfg),
         PatternSummaryResult::decl(&cfg),
+        LibraryPattern::decl(&cfg),
         PatternPreview::decl(&cfg),
         PatternUseAsk::decl(&cfg),
         PatternValue::decl(&cfg),

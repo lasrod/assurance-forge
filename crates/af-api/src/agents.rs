@@ -169,7 +169,22 @@ impl AgentSide {
                 if !matches!(request, Request::Guidelines(_)) {
                     self.granted(core, &client, &session, filing.is_some())?;
                 }
-                let answer = ask_core(core, case, instance, request, call)?;
+                // The user's pattern library only when they shared it with
+                // this client, beside reading (TP15, #900): not listed, and
+                // a key of it refused, before the core is asked.
+                let library = self.grants.reads_library(&client, &session);
+                if let Request::Pattern(asked) = &request {
+                    if let Some(key) = asked.library.as_ref().filter(|_| !library) {
+                        return Err(Refusal::new(codes::LIBRARY_NOT_SHARED, vec![key.clone()]));
+                    }
+                }
+                let mut answered = answer_core(core, case, instance, request, call)?;
+                if let af_agent::Answer::Patterns(listed) = &mut answered {
+                    if !library {
+                        listed.library.clear();
+                    }
+                }
+                let answer = answered.to_value();
                 if let Some((kind, node)) = filing {
                     self.filed(&shown(call), kind, &answer, node);
                 }
@@ -277,6 +292,7 @@ impl AgentSide {
                         title: self.titles.get(name).cloned(),
                         reads,
                         files,
+                        library: grants.shares_library(name),
                         requests: log
                             .iter()
                             .map(|logged| AgentRequest {
@@ -298,7 +314,9 @@ impl AgentSide {
         self.grants.waiting().find(|ask| ask.id == id)
     }
 
-    /// The user's answer to the question `id` (DL6, DL7).
+    /// The user's answer to the question `id` (DL6, DL7), with `library`
+    /// whether they included their pattern library in a question to read
+    /// (TP15, #900).
     ///
     /// # Errors
     ///
@@ -307,10 +325,21 @@ impl AgentSide {
         &mut self,
         id: &str,
         answer: af_agent::grants::Answer,
+        library: bool,
     ) -> Result<(), Refusal> {
-        self.grants.answer(id, answer)?;
+        self.grants.answer_with_library(id, answer, library)?;
         self.events.push(AgentEvent::Changed);
         Ok(())
+    }
+
+    /// The user stopped sharing their pattern library with `client`
+    /// (TP15, #900); reading the case stays. Whether it was shared.
+    pub fn withdraw_library(&mut self, client: &str) -> bool {
+        let withdrawn = self.grants.withdraw_library(client);
+        if withdrawn {
+            self.events.push(AgentEvent::Changed);
+        }
+        withdrawn
     }
 
     /// The clients the user always allows to file, as the page keeps them
@@ -335,6 +364,7 @@ impl AgentSide {
     }
 }
 
+/// The answer of the core to `request`, as JSON.
 fn ask_core(
     core: &mut Core,
     case: Option<&str>,
@@ -342,6 +372,17 @@ fn ask_core(
     request: Request,
     call: &Call,
 ) -> Result<serde_json::Value, Refusal> {
+    answer_core(core, case, instance, request, call).map(|answer| answer.to_value())
+}
+
+/// The answer of the core to `request`, as the core gives it.
+fn answer_core(
+    core: &mut Core,
+    case: Option<&str>,
+    instance: &str,
+    request: Request,
+    call: &Call,
+) -> Result<af_agent::Answer, Refusal> {
     // What is filed is stamped as people are shown the client.
     let shown = shown(call);
     let context = AgentContext {
@@ -354,7 +395,6 @@ fn ask_core(
         mode: modes::APPLICATION,
     };
     core.answer(request, context)
-        .map(|answer| answer.to_value())
 }
 
 /// The client of `call` as people are shown it: its title, else its name.

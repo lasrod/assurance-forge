@@ -3,7 +3,9 @@
 // what it means, in the browser the code that pairs the page with the
 // agent's af-mcp, the setup of each client, and each client that has
 // called with what it may do and its latest requests. Never the case's
-// text: the requests are tools, times and codes.
+// text: the requests are tools, times and codes. A client the user shared
+// their pattern library with says so, and the user can stop it there
+// (TP15, #900); reading the case stays.
 
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, HelpTip, SegmentedControl } from './design';
@@ -78,6 +80,7 @@ export function AgentsDialog({
   onCopy,
   onCopySetup,
   onOpenFile,
+  onWithdrawLibrary,
   onClose,
 }: {
   agents: Agents;
@@ -95,6 +98,8 @@ export function AgentsDialog({
   onCopySetup: (text: string, client: string) => void;
   /** Has the shell open the bundle or the plugin's folder the package carries; the desktop's only (DI11). */
   onOpenFile?: (which: AgentFile) => void;
+  /** The user stops sharing their pattern library with a client, by its MCP name. */
+  onWithdrawLibrary: (client: string) => void;
   onClose: () => void;
 }) {
   const [client, setClient] = useState<SetupClient>('claudeCode');
@@ -244,7 +249,20 @@ export function AgentsDialog({
               <strong>{clientName(client.title ?? client.name, t)}</strong>{' '}
               <span className="datum-meta">
                 {t(client.reads ? 'agentsReads' : 'agentsReadsNot')} · {t(client.files ? 'agentsFiles' : 'agentsFilesNot')}
+                {client.library && <span data-testid="agents-client-library"> · {t('agentsLibrary')}</span>}
               </span>
+              {client.library && (
+                <>
+                  {' '}
+                  <Button
+                    data-testid="agents-client-library-stop"
+                    aria-label={t('agentsLibraryStopLabel', { client: clientName(client.title ?? client.name, t) })}
+                    onClick={() => onWithdrawLibrary(client.name)}
+                  >
+                    {t('agentsLibraryStop')}
+                  </Button>
+                </>
+              )}
               {client.requests.length > 0 && (
                 <ol className="af-agents-requests" reversed>
                   {[...client.requests].reverse().map((request, index) => (

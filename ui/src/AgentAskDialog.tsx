@@ -3,9 +3,14 @@
 // question is the application's, not the client's: elicitation is not
 // relied on. Escape is Not now, the answer that lets nothing through. Its
 // words are few (DAA1 to DAA3 of docs/roadmap/ui-text.md), but the caution
-// before an agent reads stays on screen as one sentence (UT10).
+// before an agent reads stays on screen as one sentence (UT10). A question
+// to read also asks, apart and unticked, whether to include the user's
+// pattern library (TP15, #900): read access to the case alone never shows
+// it, as its folders may hold patterns that have nothing to do with the
+// case, and what an agent reads goes to its model provider.
 
-import { Button, Dialog, HelpTip, TriangleAlert } from './design';
+import { useState } from 'react';
+import { Button, Checkbox, Dialog, HelpTip, TriangleAlert } from './design';
 import { clientName } from './AgentsDialog';
 import type { AgentAnswer, AgentAsk } from './core/Core';
 import type { MessageKey } from './i18n/messages';
@@ -22,14 +27,18 @@ export function AgentAskDialog({
   /** The case open, by its file name. */
   caseName: string;
   t: T;
-  onAnswer: (id: string, answer: AgentAnswer) => void;
+  /** The answer, with whether the user included their pattern library: only ever for a question to read. */
+  onAnswer: (id: string, answer: AgentAnswer, library: boolean) => void;
 }) {
+  // Unticked for each question: a choice made for one is never another's.
+  const [library, setLibrary] = useState<{ id: string; included: boolean } | null>(null);
   // Shown by its title, meant for people, when it gives one.
   const given = ask ? (ask.title ?? ask.client) : '';
   const client = clientName(given, t);
   const reading = ask?.need === 'read';
+  const included = reading && library !== null && library.id === ask?.id && library.included;
   const answer = (given: AgentAnswer) => {
-    if (ask) onAnswer(ask.id, given);
+    if (ask) onAnswer(ask.id, given, given !== 'notNow' && included);
   };
   return (
     <Dialog
@@ -78,6 +87,16 @@ export function AgentAskDialog({
             {t('agentsAskReadCaution')}
           </span>
         </p>
+      )}
+      {/* The library apart from the case: unticked, what it sends behind its (?) (#900). */}
+      {reading && ask && (
+        <Checkbox
+          label={t('agentsAskLibrary')}
+          toggletip={<HelpTip label={t('agentsAskLibraryAbout')} text={t('agentsAskLibraryTip', { client })} data-testid="agent-ask-library-tip" />}
+          checked={included}
+          data-testid="agent-ask-library"
+          onChange={(event) => setLibrary({ id: ask.id, included: event.target.checked })}
+        />
       )}
     </Dialog>
   );

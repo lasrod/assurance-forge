@@ -207,6 +207,115 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   expect((await hook(page)).revision).toBe(1);
 });
 
+/** Paired, with Agents (MCP) on, and the dialog closed: the agent asks next. */
+async function paired(page: Page, port: number, settings?: string, names?: [string, string, string]) {
+  await opened(page, port, settings);
+  const dialog = await agentsDialog(page, ...(names ?? []));
+  await turn(dialog, true);
+  await expect(dialog.getByTestId('agents-pairing-code')).toBeVisible();
+  expect(await agent!.answered('pair', { code: await shownCode(page) })).toEqual({ page: 'connected', port });
+  await dialog.getByTestId('agents-close').click();
+}
+
+test('reading the case alone never shows the library: its patterns are not listed and a key is refused (TP15, #900)', async ({ page, baseURL }) => {
+  const port = await freePort();
+  agent = await Agent.start(port, [new URL(baseURL!).origin]);
+  await paired(page, port);
+  const asked = await agent.refused('patterns');
+  expect(asked.code).toBe('AF-MCP-004');
+  // The question asks apart, unticked, whether to include the library;
+  // what it sends is behind its (?).
+  const question = page.getByRole('alertdialog');
+  const library = question.getByRole('checkbox', { name: 'Include my pattern library' });
+  await expect(library).not.toBeChecked();
+  await shot(page, 'consent-en');
+  const tip = question.getByRole('button', { name: 'About including your pattern library' });
+  await tip.click();
+  await expect(page.getByText('goes to Scripted agent and its model provider', { exact: false })).toBeVisible();
+  await shot(page, 'consent-tip-en');
+  await tip.click();
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'Once' }).click();
+  expect(await agent.answered('outcome', { request: asked.arguments[0] })).toMatchObject({ outcome: 'allowed' });
+  // The case is read; the library the page holds is not listed.
+  const patterns = await agent.answered('patterns');
+  expect(patterns.of).toMatchObject({ mode: 'application' });
+  expect(patterns.library).toBeUndefined();
+  // A key is refused as not shared, whatever it names.
+  const key = 'shipped/argument-over-each-item.sacm@000000000000';
+  expect(await agent.refused('pattern', { library: key })).toMatchObject({ code: 'AF-MCP-026', arguments: [key] });
+  // The Agents dialog shows no library for the client.
+  const dialog = await agentsDialog(page);
+  await expect(dialog.getByTestId('agents-client')).toHaveCount(1);
+  await expect(dialog.getByTestId('agents-client-library')).toHaveCount(0);
+  await expect(dialog.getByTestId('agents-client-library-stop')).toHaveCount(0);
+});
+
+test('with the library included, an agent reads it by key without the tab shown, until the user stops it (TP15, #900)', async ({ page, baseURL }) => {
+  const port = await freePort();
+  agent = await Agent.start(port, [new URL(baseURL!).origin]);
+  await paired(page, port);
+  // Read once the user lets the agent read the case, and includes the library.
+  const asked = await agent.refused('patterns');
+  expect(asked.code).toBe('AF-MCP-004');
+  const question = page.getByRole('alertdialog');
+  await question.getByRole('checkbox', { name: 'Include my pattern library' }).check();
+  await shot(page, 'consent-ticked-en');
+  await question.getByRole('button', { name: 'Once' }).click();
+  expect(await agent.answered('outcome', { request: asked.arguments[0] })).toMatchObject({ outcome: 'allowed' });
+  // The Patterns tab was never shown: the page read the library as it started.
+  // Keyed by source, name and a digest of the text.
+  await expect
+    .poll(async () => ((await agent!.answered('patterns')).library as { library: string }[] | undefined)?.map((each) => each.library))
+    .toEqual([expect.stringMatching(/^shipped\/argument-over-each-item\.sacm@[0-9a-f]{12}$/)]);
+  const patterns = await agent.answered('patterns');
+  const key = (patterns.library as { library: string }[])[0].library;
+  expect(patterns.library).toEqual([
+    expect.objectContaining({ library: key, source: 'shipped', identifier: 'argument-over-each-item', version: '1.0', name: 'Argument over each item' }),
+  ]);
+  // Read by its key, with the file's text, which usePattern carries.
+  const read = await agent.answered('pattern', { library: key });
+  expect(read).toMatchObject({ library: key, top: expect.any(String) });
+  expect(read.text).toContain('assuranceForge.pattern.identifier');
+  expect(JSON.stringify(patterns)).not.toMatch(/[A-Za-z]:[\\/]|\/src\/patterns/);
+  // The Agents dialog shows the client may read the library; the user stops
+  // it there, and the case is still read.
+  const dialog = await agentsDialog(page);
+  const client = dialog.getByTestId('agents-client');
+  await expect(client.getByTestId('agents-client-library')).toHaveText('· may read your pattern library');
+  await shot(page, 'agents-library-en');
+  await client.getByTestId('agents-client-library-stop').click();
+  await expect(client.getByTestId('agents-client-library')).toHaveCount(0);
+  await expect(client.getByTestId('agents-client-library-stop')).toHaveCount(0);
+  expect((await agent.answered('patterns')).library).toBeUndefined();
+  expect(await agent.refused('pattern', { library: key })).toMatchObject({ code: 'AF-MCP-026', arguments: [key] });
+  await agent.answered('case_overview');
+  // Nothing an agent reads changes the case.
+  expect((await hook(page)).revision).toBe(1);
+});
+
+test('the library choice in Japanese', async ({ page, baseURL }) => {
+  test.skip(!shots, 'screenshots only');
+  const port = await freePort();
+  agent = await Agent.start(port, [new URL(baseURL!).origin]);
+  await paired(page, port, '&lang=ja&theme=light', ['エージェント (MCP)', '表示', 'エージェント (MCP)…']);
+  await agent.refused('patterns');
+  const question = page.getByRole('alertdialog');
+  await expect(question.getByRole('checkbox', { name: 'パターンライブラリも含める' })).not.toBeChecked();
+  await shot(page, 'consent-ja');
+  const tip = question.getByRole('button', { name: 'パターンライブラリを含めることについて' });
+  await tip.click();
+  await shot(page, 'consent-tip-ja');
+  await tip.click();
+  await question.getByRole('checkbox', { name: 'パターンライブラリも含める' }).check();
+  await shot(page, 'consent-ticked-ja');
+  await question.getByTestId('agent-ask-once').click();
+  await agent.answered('case_overview');
+  const dialog = await agentsDialog(page, 'エージェント (MCP)', '表示', 'エージェント (MCP)…');
+  await expect(dialog.getByTestId('agents-client-library')).toBeVisible();
+  await shot(page, 'agents-library-ja');
+});
+
 test('the page dials while on, and stops when turned off', async ({ page, baseURL }) => {
   const port = await freePort();
   agent = await Agent.start(port, [new URL(baseURL!).origin]);

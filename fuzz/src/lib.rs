@@ -209,7 +209,8 @@ fn granted(core: &mut Core) -> AgentSide {
         },
     );
     for ask in side.agents(true, true, None).asks {
-        let _ = side.answer_ask(&ask.id, Answer::WhileOpen);
+        // With the pattern library, so its paths are fuzzed too (#900).
+        let _ = side.answer_ask(&ask.id, Answer::WhileOpen, true);
     }
     side
 }

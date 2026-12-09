@@ -2126,19 +2126,50 @@ fn tell_agents(
     Ok(())
 }
 
-/// The user's answer to the question `id` (DL6, DL7).
+/// The patterns of the library the page shows, with their texts (TP15,
+/// #900): what an agent reads over the link. The page names no folder and
+/// no path; nothing is read or written here.
+#[tauri::command]
+fn tell_agents_patterns(
+    state: Shared<'_>,
+    patterns: Vec<af_api::contract::LibraryPattern>,
+) -> Result<(), String> {
+    lock(&state)?.tell_agents_patterns(patterns);
+    Ok(())
+}
+
+/// The user's answer to the question `id` (DL6, DL7), with `library`
+/// whether they included their pattern library (TP15, #900).
 #[tauri::command]
 fn answer_agent(
     app: tauri::AppHandle,
     state: Shared<'_>,
     id: String,
     answer: af_agent::grants::Answer,
+    library: bool,
 ) -> Result<af_api::contract::Agents, String> {
     let (agents, events) = {
         let mut desktop = lock(&state)?;
         desktop
-            .answer_ask(&id, answer)
+            .answer_ask(&id, answer, library)
             .map_err(|refusal| refusal.code)?;
+        (desktop.agents(), desktop.take_agent_events())
+    };
+    link::emit(&app, events);
+    Ok(agents)
+}
+
+/// The user stopped sharing their pattern library with `client` (TP15,
+/// #900): reading the case stays.
+#[tauri::command]
+fn withdraw_agent_library(
+    app: tauri::AppHandle,
+    state: Shared<'_>,
+    client: String,
+) -> Result<af_api::contract::Agents, String> {
+    let (agents, events) = {
+        let mut desktop = lock(&state)?;
+        desktop.withdraw_agent_library(&client);
         (desktop.agents(), desktop.take_agent_events())
     };
     link::emit(&app, events);
@@ -2916,7 +2947,9 @@ pub fn run(args: Args) -> i32 {
             open_agent_file,
             set_agents,
             tell_agents,
+            tell_agents_patterns,
             answer_agent,
+            withdraw_agent_library,
             review,
             rebase_next,
             file_finding,

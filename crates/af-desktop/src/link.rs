@@ -89,6 +89,14 @@ impl Desktop {
         self.agents.side.tell(asked, selected);
     }
 
+    /// The patterns of the library the page shows, with their texts, as it
+    /// read them (TP15, #900): what an agent's `patterns` and `pattern`
+    /// read over the link. Each replaces what was told before. No path:
+    /// the core keys them by where they come from and their names.
+    pub fn tell_agents_patterns(&mut self, patterns: Vec<af_api::contract::LibraryPattern>) {
+        self.core.set_pattern_library(patterns);
+    }
+
     /// The agents as the page shows them (DL5, DL10).
     pub fn agents(&self) -> Agents {
         self.agents.side.agents(
@@ -98,7 +106,8 @@ impl Desktop {
         )
     }
 
-    /// The user's answer to the question `id` (DL6, DL7).
+    /// The user's answer to the question `id` (DL6, DL7), with `library`
+    /// whether they included their pattern library (TP15, #900).
     ///
     /// # Errors
     ///
@@ -107,16 +116,25 @@ impl Desktop {
         &mut self,
         id: &str,
         answer: af_agent::grants::Answer,
+        library: bool,
     ) -> Result<(), af_agent::Refusal> {
         let asked = self.agents.side.waiting(id).cloned();
-        self.agents.side.answer_ask(id, answer)?;
+        self.agents.side.answer_ask(id, answer, library)?;
         for entry in asked
-            .map(|ask| Entry::grant(&ask, answer))
+            .map(|ask| Entry::grant(&ask, answer, library))
             .unwrap_or_default()
         {
             self.security.record(entry);
         }
         Ok(())
+    }
+
+    /// The user stopped sharing their pattern library with `client`
+    /// (TP15, #900): reading the case stays.
+    pub fn withdraw_agent_library(&mut self, client: &str) {
+        if self.agents.side.withdraw_library(client) {
+            self.security.record(Entry::library_withdrawn(client));
+        }
     }
 
     /// Agents (MCP) set on or off (DL5), with `always` the clients the

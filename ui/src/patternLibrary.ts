@@ -7,7 +7,7 @@
 // identifiers to be unique.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Core, LibraryFile, LibrarySource, PatternSummary, PatternSummaryResult } from './core/Core';
+import type { Core, LibraryFile, LibraryPattern, LibrarySource, PatternSummary, PatternSummaryResult } from './core/Core';
 import { fileText } from './core/webPatterns';
 import { PATTERN_BYTES_MAX, readCapped } from './fileCaps';
 import type { Language } from './i18n/messages';
@@ -103,8 +103,9 @@ export interface AddedFiles {
 
 /**
  * A file read: the summary the core gave for it at a stamp, in a language,
- * or null when the reading failed, which the next listing tries again. No
- * text is kept: a file is read again only when its stamp changes.
+ * or null when the reading failed, which the next listing tries again. A
+ * file is read again only when its stamp changes; the text of a pattern read
+ * is kept beside it, by key, for agents (#900).
  */
 export interface Read {
   stamp: string;
@@ -124,6 +125,24 @@ export function unread(read: Read | undefined, stamp: string, language: Language
   return read.result === null && read.listing !== listing;
 }
 
+/**
+ * The library's patterns as agents are told them (TP15, #900): each by
+ * where it comes from (`shipped`, `picked`, or `folder1`, `folder2`… in the
+ * order the folders are listed) and its file's name, with its text. Never a
+ * path. A pattern whose text is not at hand is left out.
+ */
+export function agentPatterns(groups: readonly LibraryGroup[], textOf: (key: string) => string | undefined): LibraryPattern[] {
+  let folders = 0;
+  return groups.flatMap((group) => {
+    if (group.kind === 'folder') folders += 1;
+    const source = group.kind === 'folder' ? `folder${folders}` : group.kind;
+    return group.entries.flatMap((entry) => {
+      const text = textOf(entry.key);
+      return text === undefined ? [] : [{ source, name: entry.file.name, text }];
+    });
+  });
+}
+
 /** A file to read: its key, its group's kind and the file as listed. */
 interface Listed {
   key: string;
@@ -132,12 +151,14 @@ interface Listed {
 }
 
 /**
- * The library, read while `active` (the panel shown): its sources listed
- * again each time it becomes active, when the window comes back and on
- * `refresh`, and each file's text asked for and read by the core only when
- * it has not been read at its stamp in the language. Use after
- * `useDocument`, whose language is then set in the core before a file is
- * read here.
+ * The library: its sources listed as the page starts, again each time
+ * `active` (the panel shown) becomes true, when the window comes back and
+ * on `refresh`, and each file's text asked for and read by the core only
+ * when it has not been read at its stamp in the language. Read whether the
+ * panel shows or not, so that agents are told the library as it is (TP15,
+ * #900): each pattern read, with its text, once the reading settles. Use
+ * after `useDocument`, whose language is then set in the core before a file
+ * is read here.
  */
 export function usePatternLibrary(core: Core | null, active: boolean, language: Language) {
   const [shipped, setShipped] = useState<ShippedPattern[]>([]);
@@ -147,13 +168,12 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
   const listed = useRef(0);
   // The listing whose files are shown: a failed read is tried again in the next.
   const shown = useRef(0);
-  // Listed only while the tab shows; it is listed again as it is shown.
-  const activeNow = useRef(active);
-  activeNow.current = active;
+  // The texts of the patterns read, by key, for agents (#900).
+  const texts = useRef(new Map<string, string>());
 
   /** Lists the library again. Never rejects: what cannot be listed lists nothing. */
   const refresh = useCallback(async () => {
-    if (!core || !activeNow.current) return;
+    if (!core) return;
     listed.current += 1;
     const mine = listed.current;
     setListing(true);
@@ -168,18 +188,21 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     }
   }, [core]);
 
+  // Listed as the page starts, for agents (#900), and again as the tab is shown.
+  const started = useRef<Core | null>(null);
   useEffect(() => {
-    if (active) void refresh();
-  }, [active, refresh]);
+    if (!core || (!active && started.current === core)) return;
+    started.current = core;
+    void refresh();
+  }, [active, core, refresh]);
   // A file of a folder may have changed while the application was away: listed
-  // again when the window comes back, while the tab shows. Only the stamps
+  // again when the window comes back, the tab shown or not. Only the stamps
   // cross: a file is read again only when its stamp changed.
   useEffect(() => {
-    if (!active) return;
     const again = () => void refresh();
     window.addEventListener('focus', again);
     return () => window.removeEventListener('focus', again);
-  }, [active, refresh]);
+  }, [refresh]);
 
   const files = useMemo<Listed[]>(
     () => [
@@ -206,10 +229,11 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
   );
 
   useEffect(() => {
-    if (!core || !active) return;
+    if (!core) return;
     let live = true;
     // What is no longer listed is forgotten.
     const keys = new Set(files.map((each) => each.key));
+    for (const key of [...texts.current.keys()]) if (!keys.has(key)) texts.current.delete(key);
     if ([...readsNow.current.keys()].some((key) => !keys.has(key))) {
       setReads((now) => new Map([...now].filter(([key]) => keys.has(key))));
     }
@@ -223,6 +247,8 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
         // user's commands go between them.
         const result = text === null ? null : await core.patternSummary(text).catch(() => null);
         if (!live) return;
+        if (text !== null && result?.kind === 'summary') texts.current.set(each.key, text);
+        else texts.current.delete(each.key);
         setReads((now) => new Map(now).set(each.key, { stamp: each.file.stamp, language, listing, result }));
       }
     })();
@@ -231,9 +257,25 @@ export function usePatternLibrary(core: Core | null, active: boolean, language: 
     };
     // `isUnread` reads the language and what is read so far, through the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [core, active, files, language, textOf]);
+  }, [core, files, language, textOf]);
 
   const groups = useMemo(() => libraryGroups(shipped, sources, (key) => reads.get(key)?.result ?? undefined), [shipped, sources, reads]);
+
+  // Agents are told the library once its reading settles, and again when
+  // what it lists changes (TP15, #900): by source and name, never a path.
+  const told = useRef<{ core: Core; said: string } | null>(null);
+  const settled = !listing && !reading;
+  useEffect(() => {
+    const agents = core?.agents;
+    if (!core || !agents || !settled) return;
+    const patterns = agentPatterns(groups, (key) => texts.current.get(key));
+    const said = JSON.stringify(groups.map((group) => group.entries.map((entry) => [entry.key, entry.file.stamp])));
+    if (told.current?.core === core && told.current.said === said) return;
+    told.current = { core, said };
+    void agents.tellPatterns(patterns).catch(() => {
+      told.current = null;
+    });
+  }, [core, groups, settled]);
 
   /** The text of a pattern of the library as its file is now, for Use pattern… and Open: null when it cannot be read. */
   const text = useCallback((entry: LibraryEntry) => textOf(entry.kind, entry.file), [textOf]);

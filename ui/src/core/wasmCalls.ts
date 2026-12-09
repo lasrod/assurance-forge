@@ -5,6 +5,7 @@
 
 import type { WasmCore } from '../wasm/af_wasm';
 import type {
+  LibraryPattern,
   AgentAnswer,
   ReviewAsk,
   ShellAgents,
@@ -125,10 +126,14 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   agentsState(on: boolean, listening: boolean, failed: string | null): Promise<ShellAgents>;
   /** Agents (MCP) on or off, with the clients always allowed to file (DL5, DL7). */
   setAgents(on: boolean, always: string[]): Promise<void>;
-  /** The user's answer to an agent's question (DL6, DL7). */
-  answerAgent(id: string, answer: AgentAnswer): Promise<void>;
+  /** The user's answer to an agent's question (DL6, DL7), with whether they included their pattern library (TP15, #900). */
+  answerAgent(id: string, answer: AgentAnswer, library: boolean): Promise<void>;
+  /** The user stops sharing their pattern library with a client (TP15, #900). */
+  withdrawAgentLibrary(client: string): Promise<void>;
   /** The review request, the node selected and the case's name, for `review_request` and the answers (DL16). */
   tellAgents(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
+  /** The library's patterns, for an agent's `patterns` and `pattern` over the web link (TP15, #900). */
+  tellAgentsPatterns(patterns: LibraryPattern[]): Promise<void>;
 }
 
 /**
@@ -427,8 +432,10 @@ export function createWasmCalls(
     agentReply: async (instance, call) => core.agentReply(instance, call),
     agentsState: async (on, listening, failed) => answered<ShellAgents>(core.agentsState(on, listening, failed ?? undefined)),
     setAgents: async (on, always) => core.setAgents(on, JSON.stringify(always)),
-    answerAgent: async (id, answer) => core.answerAgent(id, answer),
+    answerAgent: async (id, answer, library) => core.answerAgent(id, answer, library),
+    withdrawAgentLibrary: async (client) => core.withdrawAgentLibrary(client),
     tellAgents: async (asked, selected, caseName) =>
       core.tellAgents(asked ? JSON.stringify(asked) : undefined, selected ?? undefined, caseName ?? undefined),
+    tellAgentsPatterns: async (patterns) => core.tellAgentsPatterns(JSON.stringify(patterns)),
   };
 }

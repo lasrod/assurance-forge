@@ -44,8 +44,10 @@ function fakeWorker() {
     },
     state: async (on, listening, failed) => ({ ...NONE, on, listening, failed }),
     set: async (on, always) => void asked.push({ method: 'set', args: [on, always] }),
-    answer: async (id, answer) => void asked.push({ method: 'answer', args: [id, answer] }),
+    answer: async (id, answer, library) => void asked.push({ method: 'answer', args: [id, answer, library] }),
+    withdrawLibrary: async (client) => void asked.push({ method: 'withdrawLibrary', args: [client] }),
     tell: async (requested, selected, caseName) => void asked.push({ method: 'tell', args: [requested, selected, caseName] }),
+    tellPatterns: async (patterns) => void asked.push({ method: 'tellPatterns', args: [patterns] }),
   };
   return { worker, asked };
 }
@@ -228,6 +230,23 @@ describe('the web link', () => {
     expect(changes).toBeGreaterThan(0);
     await link.tell(null, 'G1', 'case.sacm');
     expect(asked.at(-1)).toEqual({ method: 'tell', args: [null, 'G1', 'case.sacm'] });
+  });
+
+  it('tells the worker the library’s patterns, for an agent’s patterns and pattern (#900)', async () => {
+    const { link, asked } = setUp();
+    const patterns = [{ source: 'shipped', name: 'a.sacm', text: '<xmi/>' }];
+    await link.tellPatterns(patterns);
+    expect(asked.at(-1)).toEqual({ method: 'tellPatterns', args: [patterns] });
+  });
+
+  it('gives the worker whether the user included the library, and their stopping it (#900)', async () => {
+    const { link, asked } = setUp();
+    await link.answer('A1', 'once', true);
+    expect(asked.at(-1)).toEqual({ method: 'answer', args: ['A1', 'once', true] });
+    await link.answer('A2', 'whileOpen', false);
+    expect(asked.at(-1)).toEqual({ method: 'answer', args: ['A2', 'whileOpen', false] });
+    await link.withdrawLibrary('claude-code');
+    expect(asked.at(-1)).toEqual({ method: 'withdrawLibrary', args: ['claude-code'] });
   });
 
   it('turned off, sends the worker no call af-mcp makes after, even while the worker takes the setting', async () => {

@@ -283,8 +283,10 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       server: () => invoke<AgentServer | null>('agents_server'),
       openFile: (which) => invoke('open_agent_file', { which }),
       set: (on, always) => invoke<Agents>('set_agents', { on, always }),
-      answer: (id, answer) => invoke<Agents>('answer_agent', { id, answer }),
+      answer: (id, answer, library) => invoke<Agents>('answer_agent', { id, answer, library }),
+      withdrawLibrary: (client) => invoke<Agents>('withdraw_agent_library', { client }),
       tell: (asked, selected) => invoke('tell_agents', { asked, selected }),
+      tellPatterns: (patterns) => invoke('tell_agents_patterns', { patterns }),
       listen: async (changed, filed) => {
         const stops = await Promise.all([
           listen('af-agents-changed', () => changed()),

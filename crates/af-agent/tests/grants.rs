@@ -161,3 +161,56 @@ fn a_question_waiting_is_handed_to_each_session_and_once_is_for_them_all() {
         "AF-MCP-004"
     );
 }
+
+#[test]
+fn the_library_is_read_only_when_the_user_included_it_with_reading() {
+    let mut grants = Grants::new([]);
+    // Reading alone: the case, not the library.
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    assert!(grants.answer("A1", Answer::Once).is_ok());
+    assert!(grants.reads("Claude Code", "s1"));
+    assert!(!grants.reads_library("Claude Code", "s1"));
+    assert!(!grants.shares_library("Claude Code"));
+    // Included with Once: for the sessions asked, as the reading is.
+    let _ = grants.check("Claude Code", "s2", Need::Read);
+    assert!(grants.answer_with_library("A2", Answer::Once, true).is_ok());
+    assert!(grants.reads_library("Claude Code", "s2"));
+    assert!(!grants.reads_library("Claude Code", "s1"));
+    assert!(grants.shares_library("Claude Code"));
+    // Not now gives no library, whatever was ticked.
+    let _ = grants.check("Codex", "s3", Need::Read);
+    assert!(
+        grants
+            .answer_with_library("A3", Answer::NotNow, true)
+            .is_ok()
+    );
+    assert!(!grants.reads_library("Codex", "s3"));
+    assert!(!grants.shares_library("Codex"));
+    // Nor does a question to file.
+    let _ = grants.check("Claude Code", "s2", Need::File);
+    assert!(grants.answer_with_library("A4", Answer::Once, true).is_ok());
+    assert!(!grants.reads_library("Claude Code", "s1"));
+    // Stopped by the user: reading stays.
+    assert!(grants.withdraw_library("Claude Code"));
+    assert!(!grants.withdraw_library("Claude Code"));
+    assert!(!grants.reads_library("Claude Code", "s2"));
+    assert!(grants.reads("Claude Code", "s2"));
+    // While this case is open: every session, until the case changes.
+    let _ = grants.check("Codex", "s4", Need::Read);
+    grants.case_changed();
+    let _ = grants.check("Codex", "s4", Need::Read);
+    let id = grants
+        .waiting()
+        .next()
+        .map(|ask| ask.id.clone())
+        .unwrap_or_default();
+    assert!(
+        grants
+            .answer_with_library(&id, Answer::WhileOpen, true)
+            .is_ok()
+    );
+    assert!(grants.reads_library("Codex", "s5"));
+    grants.case_changed();
+    assert!(!grants.reads_library("Codex", "s5"));
+    assert!(!grants.shares_library("Codex"));
+}

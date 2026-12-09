@@ -4787,3 +4787,132 @@ fn with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one() 
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Whether `key` is the key the core gives `source/name`: that, `@`, and 12
+/// hex digits of its text's digest.
+fn keyed_as(key: &str, prefix: &str) -> bool {
+    key.strip_prefix(prefix)
+        .and_then(|rest| rest.strip_prefix('@'))
+        .is_some_and(|digest| digest.len() == 12 && digest.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// The library the application shows, as its page told its core (TP15,
+/// #900): each pattern's source, file name and text.
+fn told_library(app: &Application) {
+    let text = |name: &str| {
+        text_of(&PathBuf::from(format!(
+            "{}/../../testdata/sacm/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        )))
+    };
+    app.core
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .set_pattern_library(vec![
+            af_api::contract::LibraryPattern {
+                source: "folder1".to_owned(),
+                name: "hazards.sacm".to_owned(),
+                text: text("pattern-hazards.sacm.xmi"),
+            },
+            af_api::contract::LibraryPattern {
+                source: "picked".to_owned(),
+                name: "use.sacm".to_owned(),
+                text: text("pattern-use.sacm.xmi"),
+            },
+        ]);
+}
+
+#[test]
+fn over_the_link_an_agent_reads_the_applications_library_and_uses_a_pattern_of_it() {
+    let dir = instances("library");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("library-with-application", &["pattern-use.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    // Nothing told yet: no library, and af-mcp's own files.
+    let patterns = client.answered("patterns", json!({}));
+    assert!(patterns.get("library").is_none(), "{patterns}");
+    assert!(listed_file(&patterns, "pattern-use.sacm.xmi").is_some());
+
+    // The page told its library: listed by key and source, never a path,
+    // beside af-mcp's own files.
+    told_library(&app);
+    let patterns = client.answered("patterns", json!({}));
+    assert_eq!(patterns["of"]["mode"], "application", "{patterns}");
+    let library = patterns["library"].as_array().cloned().unwrap_or_default();
+    let keys: Vec<(&str, &str)> = library
+        .iter()
+        .filter_map(|entry| Some((entry["library"].as_str()?, entry["source"].as_str()?)))
+        .collect();
+    assert_eq!(keys.len(), 2, "{patterns}");
+    assert!(keyed_as(keys[0].0, "folder1/hazards.sacm") && keys[0].1 == "folder");
+    assert!(keyed_as(keys[1].0, "picked/use.sacm") && keys[1].1 == "picked");
+    let key = keys[0].0.to_owned();
+    assert_eq!(library[0]["identifier"], "software-hazard-contributions");
+    assert!(library.iter().all(|entry| entry.get("path").is_none()));
+    assert!(listed_file(&patterns, "pattern-use.sacm.xmi").is_some());
+
+    // Read by its key, with its text, and used as a file's text is.
+    let read = client.answered("pattern", json!({ "library": key }));
+    assert_eq!(read["library"], key.as_str());
+    assert_eq!(read["top"], "G1");
+    let overview = client.answered("case_overview", json!({}));
+    let used = json!({
+        "command": "usePattern", "pattern": read["text"], "goal": null, "package": null,
+        "values": hazard_values(), "balls": hazard_balls(&read),
+        "takeStatement": true, "language": "en"
+    });
+    let preview = client.answered(
+        "propose",
+        json!({ "commands": [used], "state": overview["of"]["state"], "preview": true }),
+    );
+    assert!(
+        preview["added"]
+            .as_array()
+            .is_some_and(|added| !added.is_empty()),
+        "{preview}"
+    );
+    // A key the library no longer holds says so, and means it.
+    let (code, arguments) = client.refused("pattern", json!({ "library": "folder1/gone.sacm" }));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-025", vec!["folder1/gone.sacm".to_owned()])
+    );
+    let (_, said) = client.tool("pattern", json!({ "library": "folder1/gone.sacm" }));
+    assert!(
+        said["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.contains("library changed since patterns listed it")),
+        "{said}"
+    );
+    // A path and a key are not both named.
+    let path = listed_file(&patterns, "pattern-use.sacm.xmi")
+        .map(|file| file["path"].clone())
+        .unwrap_or_default();
+    let (code, arguments) = client.refused(
+        "pattern",
+        json!({ "path": path, "library": "picked/use.sacm" }),
+    );
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-011", vec!["library".to_owned()])
+    );
+    assert!(app.calls("pattern") >= 2);
+    drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn on_a_file_there_is_no_library() {
+    let folder = scratch("library-on-a-file", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let patterns = client.answered("patterns", json!({}));
+    assert!(patterns.get("library").is_none(), "{patterns}");
+    let (code, arguments) = client.refused("pattern", json!({ "library": "picked/use.sacm" }));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-025", vec!["picked/use.sacm".to_owned()])
+    );
+    drop(client);
+    let _ = std::fs::remove_dir_all(&folder);
+}

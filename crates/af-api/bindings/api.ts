@@ -182,6 +182,22 @@ content: string, };
 
 export type PatternSummaryResult = { "kind": "summary", summary: PatternSummary, } | { "kind": "refused", code: string, };
 
+export type LibraryPattern = { 
+/**
+ * `shipped` (with the application), `picked` (the browser's files),
+ * or `folder1`, `folder2`… (the desktop's folders, in the order the
+ * Patterns tab lists them).
+ */
+source: string, 
+/**
+ * The file's name, with no folder.
+ */
+name: string, 
+/**
+ * The file's whole text, as the page read it.
+ */
+text: string, };
+
 export type PatternPreview = { "kind": "preview", diagram: Diagram, 
 /**
  * The SACM ids of the nodes the use adds.
@@ -2637,6 +2653,11 @@ reads: boolean,
  * It may file in the case's review.
  */
 files: boolean, 
+/**
+ * It may read the user's pattern library, in some session: the user
+ * included it when they allowed reading (TP15, #900).
+ */
+library: boolean, 
 /**
  * Its latest requests, most recent last: at most 20.
  */

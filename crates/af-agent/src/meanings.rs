@@ -116,6 +116,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-024",
         "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first.",
     ),
+    (
+        "AF-MCP-025",
+        "No pattern of the application's library has this key (the argument): the library changed since patterns listed it, so list them again; or af-mcp is on a file, where there is no application and so no library.",
+    ),
+    (
+        "AF-MCP-026",
+        "The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",

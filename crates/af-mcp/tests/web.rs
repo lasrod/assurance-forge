@@ -576,7 +576,7 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     );
     lock()
         .side
-        .answer_ask(&asked[0], af_agent::grants::Answer::Once)
+        .answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
         client.answered("outcome", json!({ "request": asked[0] }))["outcome"],
@@ -601,7 +601,7 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     assert_eq!(code, "AF-MCP-009");
     lock()
         .side
-        .answer_ask(&asked[0], af_agent::grants::Answer::Once)
+        .answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let filed = client.answered("file_finding", finding);
     assert_eq!(filed["finding"], "F1", "{filed}");
@@ -936,5 +936,116 @@ fn a_page_silent_past_the_limit_is_taken_as_gone_and_one_that_pings_is_not() {
     assert!(
         after >= Duration::from_millis(1900) && after < Duration::from_secs(6),
         "closed after {after:?}"
+    );
+}
+
+#[test]
+fn over_the_web_link_an_agent_reads_the_library_the_page_told() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    assert_eq!(
+        client.answered("pair", json!({ "code": CODE }))["page"],
+        "connected"
+    );
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let lock = || {
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    // The page tells its core the library it read, by source and file name
+    // (TP15, #900), as `tellAgentsPatterns` does in its worker.
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ui/src/patterns/argument-over-each-item.sacm"),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    lock()
+        .core
+        .set_pattern_library(vec![af_api::contract::LibraryPattern {
+            source: "shipped".to_owned(),
+            name: "argument-over-each-item.sacm".to_owned(),
+            text: text.clone(),
+        }]);
+    // Read only once the user lets the agent read the case, and only when
+    // they include their library: here they do not. The library is not
+    // listed, and a key of it is refused as not shared.
+    let (code, asked) = client.refused("patterns", json!({}));
+    assert_eq!(code, "AF-MCP-004");
+    lock()
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let unshared = client.answered("patterns", json!({}));
+    assert!(unshared.get("library").is_none(), "{unshared}");
+    let (code, arguments) = client.refused(
+        "pattern",
+        json!({ "library": "shipped/argument-over-each-item.sacm@000000000000" }),
+    );
+    assert_eq!(
+        (code.as_str(), arguments),
+        (
+            "AF-MCP-026",
+            vec!["shipped/argument-over-each-item.sacm@000000000000".to_owned()]
+        )
+    );
+    // The case opened again asks again; this time the user includes it.
+    lock().side.case_changed();
+    let (code, asked) = client.refused("patterns", json!({}));
+    assert_eq!(code, "AF-MCP-004");
+    lock()
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::Once, true)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let patterns = client.answered("patterns", json!({}));
+    assert_eq!(patterns["of"]["mode"], "application", "{patterns}");
+    let key = patterns["library"][0]["library"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        key.strip_prefix("shipped/argument-over-each-item.sacm@")
+            .is_some_and(|digest| digest.len() == 12),
+        "{key}"
+    );
+    assert_eq!(
+        patterns["library"],
+        json!([{
+            "library": key,
+            "source": "shipped",
+            "name": "Argument over each item",
+            "identifier": "argument-over-each-item",
+            "version": "1.0",
+            "intent": patterns["library"][0]["intent"]
+        }]),
+        "{patterns}"
+    );
+    assert!(patterns["library"][0]["intent"].is_string());
+    let read = client.answered("pattern", json!({ "library": key }));
+    assert_eq!(read["library"], key.as_str());
+    assert_eq!(read["text"].as_str(), Some(text.as_str()));
+    assert!(
+        read["balls"]
+            .as_array()
+            .is_some_and(|balls| !balls.is_empty())
+    );
+    // The user stops sharing it: hidden again, while the case is read.
+    let client_name = lock()
+        .side
+        .agents(true, true, None)
+        .clients
+        .iter()
+        .find(|shown| shown.library)
+        .map(|shown| shown.name.clone())
+        .unwrap_or_else(|| panic!("a client shown sharing the library"));
+    assert!(lock().side.withdraw_library(&client_name));
+    let patterns = client.answered("patterns", json!({}));
+    assert!(patterns.get("library").is_none(), "{patterns}");
+    assert_eq!(
+        client.refused("pattern", json!({ "library": key })).0,
+        "AF-MCP-026"
     );
 }

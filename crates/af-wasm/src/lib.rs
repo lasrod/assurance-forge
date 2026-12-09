@@ -195,18 +195,26 @@ impl WasmCore {
     }
 
     /// The user's answer to the question `id` (DL6, DL7): `once`,
-    /// `whileOpen`, `always` or `notNow`.
+    /// `whileOpen`, `always` or `notNow`, with `library` whether they
+    /// included their pattern library (TP15, #900).
     ///
     /// # Errors
     ///
     /// The refusal's code: AF-MCP-011 for a question there is not.
     #[wasm_bindgen(js_name = answerAgent)]
-    pub fn answer_agent(&mut self, id: &str, answer: &str) -> Result<(), JsError> {
+    pub fn answer_agent(&mut self, id: &str, answer: &str, library: bool) -> Result<(), JsError> {
         let answer = serde_json::from_value(serde_json::Value::String(answer.to_owned()))
             .map_err(|_| JsError::new(af_agent_malformed()))?;
         self.agents
-            .answer_ask(id, answer)
+            .answer_ask(id, answer, library)
             .map_err(|refusal| JsError::new(&refusal.code))
+    }
+
+    /// The user stopped sharing their pattern library with `client` (TP15,
+    /// #900): reading the case stays.
+    #[wasm_bindgen(js_name = withdrawAgentLibrary)]
+    pub fn withdraw_agent_library(&mut self, client: &str) {
+        self.agents.withdraw_library(client);
     }
 
     /// The user's active review request (`ReviewAsk` as JSON, or none), the
@@ -225,6 +233,18 @@ impl WasmCore {
             .map_err(|_| JsError::new("core-serialize"))?;
         self.agents.tell(asked.as_ref(), selected);
         self.case = case;
+        Ok(())
+    }
+
+    /// The patterns of the library the page shows (`LibraryPattern`s as a
+    /// JSON list), with their texts as it read them (TP15, #900): what an
+    /// agent's `patterns` and `pattern` read over the web link. Each
+    /// replaces what was told before.
+    #[wasm_bindgen(js_name = tellAgentsPatterns)]
+    pub fn tell_agents_patterns(&mut self, patterns: &str) -> Result<(), JsError> {
+        let patterns: Vec<af_api::contract::LibraryPattern> =
+            serde_json::from_str(patterns).map_err(|_| JsError::new("core-serialize"))?;
+        self.core.set_pattern_library(patterns);
         Ok(())
     }
 

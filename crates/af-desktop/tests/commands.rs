@@ -79,6 +79,11 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "id",
         "a kept folder's id, taken off the list; no file is touched",
     ),
+    (
+        "withdraw_agent_library",
+        "client",
+        "an agent's MCP name, whose share of the pattern library the core stops (TP15, #900); no file is named or touched",
+    ),
     // Names a save dialog starts with; the user chooses where.
     (
         "save",

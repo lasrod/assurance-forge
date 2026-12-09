@@ -9,6 +9,11 @@
 //! the ask ended with `outcome`. **Not now** refuses (AF-MCP-005) until the
 //! case is opened again.
 //!
+//! The user's pattern library (TP15, #900) is read only when the user also
+//! ticked **Include my pattern library** in the question to read: a grant
+//! to read the case alone never shows it. The library's part lasts as the
+//! reading it was given with, and the user can stop it apart from reading.
+//!
 //! A client is what MCP's `clientInfo` names it: nothing proves a name, so
 //! **Always for this client** trusts that name and no more (DL7). A
 //! session is one af-mcp process: **Once** lasts as long as it does.
@@ -103,6 +108,9 @@ pub struct Grants {
     /// Filing, per client, for the case open now; and the clients always
     /// allowed to file, kept per user.
     file: BTreeMap<String, Vec<Grant>>,
+    /// The user's pattern library, per client: given with reading, in the
+    /// same question, only when the user included it (TP15, #900).
+    library: BTreeMap<String, Vec<Grant>>,
     always: BTreeSet<String>,
     asks: Vec<Ask>,
     last_ask: u32,
@@ -194,6 +202,23 @@ impl Grants {
     ///
     /// AF-MCP-011 (`request`) for an ask there is not, or answered already.
     pub fn answer(&mut self, id: &str, answer: Answer) -> Result<(), Refusal> {
+        self.answer_with_library(id, answer, false)
+    }
+
+    /// The user's `answer` to the ask `id`, as [`Grants::answer`], with
+    /// `library` whether they included their pattern library (TP15, #900).
+    /// Only a question to read that is allowed gives it, for the same
+    /// sessions as the reading.
+    ///
+    /// # Errors
+    ///
+    /// AF-MCP-011 (`request`) for an ask there is not, or answered already.
+    pub fn answer_with_library(
+        &mut self,
+        id: &str,
+        answer: Answer,
+        library: bool,
+    ) -> Result<(), Refusal> {
         let ask = self
             .asks
             .iter_mut()
@@ -215,6 +240,12 @@ impl Grants {
         } else {
             Outcome::Allowed
         };
+        if library && ask.need == Need::Read && ask.outcome == Outcome::Allowed {
+            self.library
+                .entry(ask.client.clone())
+                .or_default()
+                .extend(given.iter().cloned());
+        }
         let grants = match ask.need {
             Need::Read => &mut self.read,
             Need::File => &mut self.file,
@@ -262,6 +293,38 @@ impl Grants {
         })
     }
 
+    /// Whether `client`, in `session`, may read the user's pattern library
+    /// now: it may read the case, the user included the library when they
+    /// allowed it, and has not stopped it since (TP15, #900).
+    pub fn reads_library(&self, client: &str, session: &str) -> bool {
+        self.reads(client, session)
+            && self.library.get(client).is_some_and(|grants| {
+                grants.iter().any(|grant| match grant {
+                    Grant::Client => true,
+                    Grant::Session(given) => given == session,
+                    Grant::Refused => false,
+                })
+            })
+    }
+
+    /// Whether `client`, in some session, may read the user's pattern
+    /// library: what the application shows of it.
+    pub fn shares_library(&self, client: &str) -> bool {
+        self.granted(client).0
+            && self
+                .library
+                .get(client)
+                .is_some_and(|grants| !grants.is_empty())
+    }
+
+    /// The user stopped sharing their pattern library with `client`, in
+    /// every session; reading the case stays. Whether it was shared.
+    pub fn withdraw_library(&mut self, client: &str) -> bool {
+        self.library
+            .remove(client)
+            .is_some_and(|grants| !grants.is_empty())
+    }
+
     /// What `client` holds, in some session: reading, filing.
     pub fn granted(&self, client: &str) -> (bool, bool) {
         let holds = |grants: Option<&Vec<Grant>>| {
@@ -273,11 +336,13 @@ impl Grants {
         )
     }
 
-    /// The case open changed: grants and refusals for the case go, as do
-    /// the asks not answered; filing allowed always stays (DL6, DL7).
+    /// The case open changed: grants and refusals for the case go, the
+    /// library's with the reading it was given with, as do the asks not
+    /// answered; filing allowed always stays (DL6, DL7).
     pub fn case_changed(&mut self) {
         self.read.clear();
         self.file.clear();
+        self.library.clear();
         for ask in &mut self.asks {
             if ask.outcome == Outcome::Waiting {
                 ask.outcome = Outcome::Refused;
