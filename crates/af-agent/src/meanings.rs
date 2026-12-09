@@ -1071,7 +1071,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-020",
-        "The element cites an element of another file, which is not opened, so it is drawn neutral.",
+        "The element cites an element of another file, which is not read here (the user has not chosen to read the file, its reference is not relative to the case's folder, or the reference is made by an interface citation of this file or from within a linked file), so it is drawn neutral.",
     ),
     (
         "AF-VIEW-021",
@@ -1092,6 +1092,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-025",
         "The choice's lowerBound or upperBound tag is not what its label says: a label m of n (or m out of n) is upperBound = m, with no lowerBound or one of m too; any other label is no bound. The diamond is drawn with its label, and the tags are kept as the file has them.",
+    ),
+    (
+        "AF-VIEW-026",
+        "The element cites an element of a linked file that could not be read (not there, outside the folders allowed, unreadable or not SACM 2.3), so it is drawn neutral.",
+    ),
+    (
+        "AF-VIEW-027",
+        "The element cites an id the linked file it names does not hold, so it is drawn neutral.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (

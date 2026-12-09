@@ -354,7 +354,7 @@ fn an_element_and_a_row_of_the_tree_say_what_a_reference_names() {
 }
 
 #[test]
-fn an_element_and_a_row_of_the_tree_carry_away_with_its_three_fields() {
+fn an_element_and_a_row_of_the_tree_carry_away_with_its_fields() {
     for name in ["element", "argument_tree"] {
         let tool = af_agent::tool(name).unwrap_or_else(|| panic!("{name}"));
         let schema = serde_json::to_value((tool.output)()).unwrap_or_default();
@@ -364,7 +364,8 @@ fn an_element_and_a_row_of_the_tree_carry_away_with_its_three_fields() {
             .unwrap_or_else(|| panic!("{name}: {schema}"));
         let mut fields: Vec<&String> = away.keys().collect();
         fields.sort_unstable();
-        assert_eq!(fields, ["cites", "module", "module_name"], "{name}");
+        // `file` only for one read through to a linked file (SF3).
+        assert_eq!(fields, ["cites", "file", "module", "module_name"], "{name}");
     }
     let tool = af_agent::tool("case_overview").unwrap_or_else(|| panic!("case_overview"));
     let schema = serde_json::to_value((tool.output)()).unwrap_or_default();

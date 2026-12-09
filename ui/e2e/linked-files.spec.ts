@@ -2,9 +2,11 @@
 // other files by `href` says how many are not read; File ▸ Linked Files…
 // and that status open a dialog listing each; in the browser the user picks
 // each file, or drops it on its row, and only a file of the name the case
-// cites is read. Nothing is read without that choice.
+// cites is read. Nothing is read without that choice. Once one is read
+// (SF-2), the away elements citing it are drawn from it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { toPage, zoomInOn } from './canvasPoint';
 
 const SAMPLE = 'linked-case.sacm.xmi';
 const LINKED = '../testdata/sacm/linked-steering.sacm.xmi';
@@ -97,4 +99,73 @@ test('a case that cites no other file has nothing to list', async ({ page }) => 
   await page.goto('/?sample=sample.sacm.xmi&theme=light&lang=en');
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect(page.getByTestId('linked-status')).toHaveCount(0);
+});
+
+async function readSteering(page: Page) {
+  await page.getByTestId('linked-status').click();
+  const chooser = page.waitForEvent('filechooser');
+  await row(page, 'linked-steering.sacm.xmi').getByTestId('linked-choose').click();
+  await (await chooser).setFiles(LINKED);
+  await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText('Read');
+  await page.getByTestId('linked-close').click();
+}
+
+const awayModule = async (page: Page, id: string) => {
+  const node = (await hook(page)).diagram!.diagram.nodes.find((candidate) => candidate.id === id);
+  return node?.away ? node.away.label.map((line) => line.text).join(' ') : null;
+};
+
+test('once the linked file is read, the away elements citing it are drawn from it, and what it lacks is said', async ({ page }) => {
+  await opened(page);
+  // Before: neutral, each said not read.
+  expect(await awayModule(page, 'away_SG1')).toBeNull();
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const problems = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
+  await expect(problems.filter({ hasText: /away_SG1 cites an element of another file, which is not read/ })).toHaveCount(1);
+
+  await readSteering(page);
+  // After: each cited element of the file read is an away element of its module, or its interface.
+  await expect.poll(() => awayModule(page, 'away_SG1')).toBe('Steering');
+  expect(await awayModule(page, 'away_SG2')).toBe('SteeringInterface');
+  expect(await awayModule(page, 'away_SA1')).toBe('Steering');
+  expect(await awayModule(page, 'away_SSn1')).toBe('Steering');
+  expect(await awayModule(page, 'away_SC1')).toBe('Steering');
+  // An element the file does not hold, and a file not read, stay neutral and are said.
+  expect(await awayModule(page, 'cites_no_element')).toBeNull();
+  expect(await awayModule(page, 'cites_no_file')).toBeNull();
+  await expect(problems.filter({ hasText: /away_SG1/ })).toHaveCount(0);
+  await expect(problems.filter({ hasText: /cites_no_element cites an element the linked file does not hold/ })).toHaveCount(1);
+  await expect(problems.filter({ hasText: /cites_no_file cites an element of another file, which is not read/ })).toHaveCount(1);
+  // Nothing in the case changed: reading through is a view.
+  expect((await hook(page)).revision).toBe(1);
+
+  // Its properties name the module and the file it is in; no link opens it, for it is not in this file.
+  const goal = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'away_SG1')!;
+  const at = await toPage(page, { x: goal.bounds.x + goal.bounds.width / 2, y: goal.bounds.y + goal.bounds.height / 3 });
+  await page.mouse.click(at.x, at.y);
+  await expect.poll(async () => (await hook(page)).selected).toBe('away_SG1');
+  await expect(page.getByTestId('element-away-file')).toHaveText('Steering, in linked-steering.sacm.xmi');
+  await expect(page.getByTestId('element-away-open')).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/web-linked-drawn.png` });
+  // Near enough to read, the module is named under the line.
+  await zoomInOn(page, goal.away!.symbol);
+  await page.locator('canvas.af-canvas').screenshot({ path: `${SHOTS}/web-linked-drawn-near.png` });
+});
+
+test('read through in Japanese', async ({ page }) => {
+  await opened(page, 'ja');
+  await page.getByTestId('linked-status').click();
+  const chooser = page.waitForEvent('filechooser');
+  await row(page, 'linked-steering.sacm.xmi').getByTestId('linked-choose').click();
+  await (await chooser).setFiles(LINKED);
+  await expect(row(page, 'linked-steering.sacm.xmi').getByTestId('linked-state')).toHaveText('読み込み済み');
+  await page.getByTestId('linked-close').click();
+  await expect.poll(() => awayModule(page, 'away_SG1')).toBe('Steering');
+  await page.getByTestId('problem-counts').getByRole('button').click();
+  const problems = page.getByRole('listbox', { name: '問題' }).getByRole('option');
+  await expect(problems.filter({ hasText: /cites_no_element はリンクされたファイルにない要素を引用している/ })).toHaveCount(1);
+  await page.screenshot({ path: `${SHOTS}/web-linked-drawn-ja.png` });
+  const goal = (await hook(page)).diagram!.diagram.nodes.find((node) => node.id === 'away_SG1')!;
+  await zoomInOn(page, goal.away!.symbol);
+  await page.locator('canvas.af-canvas').screenshot({ path: `${SHOTS}/web-linked-drawn-near-ja.png` });
 });

@@ -95,9 +95,27 @@ cross-file references but opens no file.
       proposed with it, for the user to confirm: the list behind a status
       and a menu item rather than asked on open; a picked file's name must
       match; only relative references read.
-- [ ] **SF-2.** Reading through (SF3): away elements by `href` drawn as
+- [x] **SF-2.** Reading through (SF3): away elements by `href` drawn as
       away elements; the codes for a missing file or element; a fixture of
-      two files.
+      two files. Built on 9 December 2026: `af_gsn::view::view_linked`
+      takes the linked files read (`Linked`), and an away element whose
+      `citedElement` is an `href` into one reads through to the element it
+      names, directly or through that file's interface citation, exactly as
+      R19 to R23 and R25 read one in this file: its kind, texts and marks
+      the cited element's, its compartment naming that file's module (MX5)
+      and its `cites` qualified by the file's name, so that an id of the
+      linked file never names one of this file. One hop only: no `href` is
+      followed out of a linked file, nor from an interface citation of this
+      file. A file not read stays AF-VIEW-020; one that could not be read
+      is AF-VIEW-026, and an id it does not hold AF-VIEW-027, each drawn
+      neutral. The core draws the view again once a file is read or fails,
+      the document and its revision unchanged. Its module in Element
+      Properties names the file and is no link, and a click on its
+      compartment opens nothing, since the module is not in this file.
+      Fixture: the two files of SF-1. Tests in
+      `crates/af-gsn/tests/linked.rs`,
+      `crates/af-api/tests/linked_files.rs` and
+      `ui/e2e/linked-files.spec.ts`.
 - [ ] **SF-3.** Citing an element of a linked file (SF4), one undo step,
       written strictly and read back; saving to another folder (SF8), with
       tests that a rewritten `href` names the same file and that an

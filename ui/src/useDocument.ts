@@ -444,6 +444,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     );
   }, []);
   /**
+   * A linked file read, or not (SF3 of docs/roadmap/modular-files.md): the
+   * away elements that cite it are drawn again, as for another language,
+   * at the same revision; the tree and the problem list are read again.
+   */
+  const relinked = useCallback(async () => {
+    if (!core) return;
+    const request = latest.current;
+    const [next, rows] = await Promise.all([core.diagram(), core.outline()]);
+    if (request !== latest.current) return;
+    showRelayout(next);
+    if (rows && rows.revision === shown.current) setOutline(rows.rows);
+    readProblems(core, request);
+  }, [core, showRelayout, readProblems]);
+  /**
    * Whether the problem list holds the CSE register's problems, as the user
    * has the Claims and evidence tab on or off (PL2): the core makes the list
    * of the revision again, and it is read again.
@@ -2131,6 +2145,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setFileName(result.name);
       // The browser cannot tell whether the download was kept (S7).
       setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null });
+      // Saved elsewhere, a relative reference names another file: the
+      // desktop forgets the linked files read, and the away elements that
+      // read through to them are drawn again (SF3).
+      if (as && on.saveAs) void relinked();
       try {
         const past = await on.history();
         if (request === latest.current) setHistory(past);
@@ -2140,7 +2158,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refreshRecent(on);
       return true;
     },
-    [fileName, refreshRecent],
+    [fileName, refreshRecent, relinked],
   );
 
   /**
@@ -2544,6 +2562,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     /** Counts the times every open proposal was made again and the review did not move: the review is read again after each. */
     rebased,
     setCseProblems,
+    relinked,
     fileName,
     recent,
     reading,

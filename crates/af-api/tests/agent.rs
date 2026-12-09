@@ -3129,6 +3129,7 @@ fn away(cites: &str, module: &str, module_name: &str) -> Option<af_agent::Away> 
         cites: cites.to_owned(),
         module: module.to_owned(),
         module_name: module_name.to_owned(),
+        file: None,
     })
 }
 
@@ -4458,4 +4459,41 @@ fn au8_the_interface_fixture_holds_an_agents_why_and_a_persons_proposal() {
         json,
         "the fixture is the report"
     );
+}
+
+#[test]
+fn an_agent_reads_an_away_element_of_a_linked_file_as_shown_with_a_proposal_open_or_not() {
+    // Module files plan SF3: once the linked file is read, an agent reads
+    // its away elements as the application draws them, naming the file, and
+    // the same with a proposal open, whose views are read through as well.
+    let mut core = opened_sample("linked-case.sacm.xmi");
+    let path = format!(
+        "{}/../../testdata/sacm/linked-steering.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let _ = core.link_file("linked-steering.sacm.xmi", &bytes);
+    let expected = Some(af_agent::Away {
+        cites: "linked-steering.sacm.xmi#SG1".to_owned(),
+        module: "linked-steering.sacm.xmi#pkg_steering".to_owned(),
+        module_name: "Steering".to_owned(),
+        file: Some("linked-steering.sacm.xmi".to_owned()),
+    });
+    assert_eq!(modular_element(&mut core, "away_SG1").away, expected);
+
+    let state = state(&mut core);
+    let text = serde_json::json!([{
+        "command": "setText", "element": "G1", "field": "Statement",
+        "text": "The vehicle is safe.", "language": "en"
+    }]);
+    let Ok(Answer::Proposed(proposed)) = propose(&mut core, text, false, &state) else {
+        panic!("proposed");
+    };
+    let id = proposed.proposal.unwrap_or_else(|| panic!("filed"));
+    assert!(matches!(core.open_proposal(&id), EditResult::Shown { .. }));
+    assert_eq!(modular_element(&mut core, "away_SG1").away, expected);
+    // What the proposal changes is G1 alone.
+    let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
+    assert_eq!(proposing.changed, ["G1"], "{proposing:?}");
+    assert!(proposing.added.is_empty() && proposing.removed.is_empty());
 }

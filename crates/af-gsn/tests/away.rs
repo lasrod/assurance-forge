@@ -109,6 +109,8 @@ fn away(cites: &str, module: &str, module_name: &str, package: &str) -> Option<A
         module: module.into(),
         module_name: module_name.into(),
         package: package.into(),
+        file: None,
+        differs: Vec::new(),
     })
 }
 

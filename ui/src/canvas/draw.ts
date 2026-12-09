@@ -513,7 +513,8 @@ export function hitModuleReference(diagram: Diagram, viewport: Viewport, x: numb
 export function hitAway(diagram: Diagram, viewport: Viewport, x: number, y: number): { cites: string; package: string } | null {
   const node = hitTest(diagram, viewport, x, y);
   const away = node?.away;
-  if (!away) return null;
+  // One of a linked file opens nothing: that file is not shown (SF3).
+  if (!away || away.file !== null) return null;
   const point = toDiagram(viewport, x, y);
   const within = (rect: { x: number; y: number; width: number; height: number }) =>
     point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
@@ -1135,7 +1136,8 @@ function shapePath(context: CanvasRenderingContext2D, node: DiagramNode) {
 /**
  * An away element's compartment (GSN v3 Table 1:4-1): the line across the
  * shape, the shaded module symbol and, near enough to read, the module
- * identifier, drawn as a link, since a click on it opens the module.
+ * identifier, drawn as a link, since a click on it opens the module. One
+ * read through to a linked file opens nothing, so is not underlined.
  */
 function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, families: Families, scale: number, far: boolean) {
   const away = node.away;
@@ -1164,7 +1166,7 @@ function drawAway(context: CanvasRenderingContext2D, node: DiagramNode, palette:
     context.fillStyle = palette.secondary;
     context.font = `${line.weight} ${line.size}px ${families.identifier}`;
     context.fillText(line.text, line.x, line.baseline);
-    context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
+    if (away.file === null) context.fillRect(line.x, line.baseline + 2 / scale, line.width, 1 / scale);
   }
 }
 

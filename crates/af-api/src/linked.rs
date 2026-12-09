@@ -18,8 +18,9 @@ use crate::contract::{self, LinkResult, LinkedFile, LinkedState};
 
 /// What a linked file gave.
 pub(crate) enum Linked {
-    /// Read strictly, held read-only: never edited or written (SF5).
-    Read(Box<Document>),
+    /// Read strictly, held read-only: never edited or written (SF5), with
+    /// its view in the language it was last drawn in.
+    Read(Box<Document>, Option<(String, af_gsn::view::View)>),
     /// Not read: the code of why, and the reader's code beneath it when the
     /// bytes did not read as SACM.
     Failed { code: String, cause: Option<String> },
@@ -144,7 +145,7 @@ impl LinkedFiles {
                 } else {
                     match self.files.get(&part) {
                         None => (LinkedState::Unread, None, None),
-                        Some(Linked::Read(_)) => (LinkedState::Read, None, None),
+                        Some(Linked::Read(..)) => (LinkedState::Read, None, None),
                         Some(Linked::Failed { code, cause }) => {
                             (LinkedState::Failed, Some(code.clone()), cause.clone())
                         }
@@ -177,7 +178,7 @@ impl LinkedFiles {
                 let linked = output.into_document();
                 let elements = u32::try_from(linked.elements().count()).unwrap_or(u32::MAX);
                 self.files
-                    .insert(part.to_owned(), Linked::Read(Box::new(linked)));
+                    .insert(part.to_owned(), Linked::Read(Box::new(linked), None));
                 LinkResult::Read {
                     document: part.to_owned(),
                     elements,
@@ -222,14 +223,44 @@ impl LinkedFiles {
         self.files.clear();
     }
 
-    /// The documents read, by document part: what reading through (SF3)
-    /// reads.
-    #[allow(dead_code)]
-    pub(crate) fn documents(&self) -> impl Iterator<Item = (&str, &Document)> {
-        self.files.iter().filter_map(|(part, linked)| match linked {
-            Linked::Read(document) => Some((part.as_str(), document.as_ref())),
-            Linked::Failed { .. } => None,
-        })
+    /// Draws each file read in `language`, unless it is drawn in it
+    /// already: what [`LinkedFiles::linked`] then gives.
+    pub(crate) fn draw(&mut self, language: &str) {
+        for linked in self.files.values_mut() {
+            if let Linked::Read(document, drawn) = linked {
+                if drawn.as_ref().is_none_or(|(was, _)| was != language) {
+                    *drawn = Some((language.to_owned(), af_gsn::view::view(document, language)));
+                }
+            }
+        }
+    }
+
+    /// What the view reads through (SF3): each file read, with its view as
+    /// last drawn, and each tried and not read. A file not asked for is not
+    /// in it, and keeps AF-VIEW-020.
+    pub(crate) fn linked(&self) -> af_gsn::view::Linked<'_> {
+        let mut linked = af_gsn::view::Linked::default();
+        for (part, file) in &self.files {
+            match file {
+                Linked::Read(document, Some((_, view))) => linked.read(part, document, view),
+                Linked::Read(_, None) => {}
+                Linked::Failed { .. } => linked.failed(part),
+            }
+        }
+        linked
+    }
+
+    /// The GSN view of `document`, a state of the case open (the case, a
+    /// proposal or what one leaves), read through to the files read as
+    /// last drawn: every view af-api makes of the case is this one, so
+    /// that what it compares and what an agent reads agree with what is
+    /// shown.
+    pub(crate) fn view(
+        &self,
+        document: &sacm::model::Document,
+        language: &str,
+    ) -> af_gsn::view::View {
+        af_gsn::view::view_linked(document, language, &self.linked())
     }
 }
 

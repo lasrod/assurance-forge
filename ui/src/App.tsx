@@ -866,11 +866,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [reviewer, setReviewerName] = useState(loadReviewer);
   const [naming, setNaming] = useState(false);
   // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md):
-  // listed again for each file opened and each revision, as an edit may cite
-  // another; the dialog is open while `linkedShown`.
+  // listed again for each file opened, each revision, as an edit may cite
+  // another, and each layout, as a Save As elsewhere forgets those read;
+  // the dialog is open while `linkedShown`.
   const [linked, setLinked] = useState<LinkedFile[]>([]);
   const [linkedShown, setLinkedShown] = useState(false);
-  const linkedAt = diagram?.revision ?? null;
+  const linkedAt = diagram ? `${diagram.revision}:${diagram.layout}` : null;
   useEffect(() => {
     if (!core || linkedAt === null) {
       setLinked([]);
@@ -894,7 +895,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const linkedAnswer = async (document: string, result: LinkResult) => {
     if (result.result === 'read') doc.say({ kind: 'linkedRead', document });
     else doc.say({ kind: 'linkedNotRead', document, code: result.code, cause: result.cause });
-    await relisted();
+    // Its away elements read through to it now, or say why not (SF3).
+    await Promise.all([relisted(), doc.relinked()]);
   };
   // The desktop reads it from the case's folder, the path the row shows.
   const readLinked = (document: string) => {
