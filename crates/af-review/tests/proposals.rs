@@ -960,3 +960,62 @@ fn au4_removed_those_built_on_it_are_built_on_none_and_the_review_reads_back() {
         (Some("P2".to_owned()), ProposalState::Current, None)
     );
 }
+
+/// #988: a proposal removed while the rebase is half done (RS6). One built
+/// on it, made again on what it left and waiting to be taken in, stays
+/// stale: taken in, it would be current on the case, built on none, though
+/// it was made on the removed one.
+#[test]
+fn au4_removed_mid_rebase_those_built_on_it_stay_stale() {
+    let case = parse();
+    let mut review = Review::new();
+    let mut on = Session::unbounded(case.clone(), 0);
+    for (index, (element, text)) in [
+        ("G1", "The brake is safe enough."),
+        ("G2", "Loss of braking is detected."),
+        ("G1", "The brake is safe enough in rain."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut made = Session::unbounded(on.document().clone(), 0);
+        set_statement(&mut made, element, text);
+        let after = (index > 0).then(|| format!("P{index}"));
+        review
+            .propose(&case, &made, None, None, None, after.as_deref(), None, 1.0)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        on = made;
+    }
+    // The case changes where none of them does: each waits to be made
+    // again, P1 and P2 made, P3 not yet, so none is taken in.
+    let mut changed = Session::unbounded(case.clone(), 0);
+    set_statement(&mut changed, "Sn1", "Brake test report, issue 2.");
+    let changed = changed.document().clone();
+    review.case_changed(None);
+    for _ in 0..4 {
+        review.rebase_next(&changed, "en");
+    }
+    assert!(review.waits("P2") && review.waits("P3"), "setup");
+    review
+        .remove_proposal("P1")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    review.settle_all(&changed, "en");
+    for (id, on) in [("P2", "P1"), ("P3", "P2")] {
+        let proposal = review.proposal(id).unwrap_or_else(|| panic!("{id}"));
+        assert_eq!(
+            review.proposal_state(proposal, &changed),
+            ProposalState::Stale,
+            "{id}"
+        );
+        assert_eq!(
+            review
+                .stale_reason(proposal, &changed)
+                .map(|held| (held.code, held.arguments)),
+            Some((
+                "AF-REVIEW-033".to_owned(),
+                vec![id.to_owned(), on.to_owned()]
+            )),
+            "{id}"
+        );
+    }
+}

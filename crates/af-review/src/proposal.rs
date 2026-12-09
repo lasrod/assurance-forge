@@ -1420,11 +1420,12 @@ impl Review {
     }
 
     /// The proposals built on `id`, now removed (#988): those built directly
-    /// on it are built on none, as no proposal of the review names one gone
-    /// (a report or copy that did would not be read back), and held stale
-    /// naming it, made against no case so that Make again runs each on the
-    /// case (PP7); those built on them keep what they are built on, held
-    /// stale naming it, as [`Review::dropped_under`] leaves them.
+    /// on it, decided ones too, are built on none, as no proposal of the
+    /// review may name one it does not hold (a report or copy that did would
+    /// not be read back). The undecided among them are held stale naming it,
+    /// made against no case so that Make again runs each on the case (PP7);
+    /// those built on them keep what they are built on, each held stale
+    /// naming that one, and are made again with it.
     fn removed_under(&mut self, id: &str) {
         self.held_built_on(id, PROPOSAL_AFTER_GONE, true);
         for proposal in &mut self.proposals {
@@ -1436,7 +1437,9 @@ impl Review {
 
     /// The undecided proposals built on `id`, and on them, held stale with
     /// `code`, each naming the one it is built on; with `unmade`, made
-    /// against no case, so each is made again by the user (PP7).
+    /// against no case, so each is made again by the user (PP7), and no
+    /// longer waiting for the rebase (RS6), whose result, made on what they
+    /// were built on, would make them current again when taken in.
     fn held_built_on(&mut self, id: &str, code: &str, unmade: bool) {
         self.held_built_on_only(id, None, code, unmade);
     }
@@ -1445,6 +1448,7 @@ impl Review {
     /// the ones in `only`, when given, and those built on them.
     fn held_built_on_only(&mut self, id: &str, only: Option<&[String]>, code: &str, unmade: bool) {
         let mut parents = vec![id.to_owned()];
+        let mut held = Vec::new();
         while let Some(parent) = parents.pop() {
             for proposal in &mut self.proposals {
                 if proposal.after.as_deref() == Some(parent.as_str())
@@ -1457,11 +1461,16 @@ impl Review {
                     });
                     if unmade {
                         proposal.against = None;
+                        held.push(proposal.id.clone());
                     }
                     parents.push(proposal.id.clone());
                 }
             }
         }
+        let rebasing = &mut self.rebasing;
+        rebasing.waiting.retain(|waiting| !held.contains(waiting));
+        rebasing.made.retain(|(made, _)| !held.contains(made));
+        rebasing.since.retain(|waiting, _| !held.contains(waiting));
     }
 
     /// Those built on the open proposal `id`, whose commands are now
