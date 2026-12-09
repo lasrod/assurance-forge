@@ -233,6 +233,7 @@ type Said =
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
   | { kind: 'findingsExported'; name: string; downloaded: boolean }
+  | { kind: 'findingsExportRefused'; code: string }
   | { kind: 'reviewSaveRefused'; code: string }
   /** The diagram exported as SVG (X1 of the diagram export plan), as the interactive page (X3) or as the website kit (X5), `as` says: the file's name. */
   | { kind: 'svgExported'; name: string; downloaded: boolean; as: 'picture' | 'page' | 'kit' }
@@ -2294,7 +2295,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         result = { result: 'refused', code: 'AF-SAVE-007' };
       }
       if (result.result === 'cancelled') return;
-      if (result.result === 'refused') setState({ kind: 'reviewSaveRefused', code: result.code });
+      if (result.result === 'refused') setState({ kind: 'findingsExportRefused', code: result.code });
       else setState({ kind: 'findingsExported', name: result.name, downloaded: on.saveReviewAs === null });
     },
     [fileName],

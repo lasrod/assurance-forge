@@ -571,12 +571,14 @@ export function ReviewPanel({
   // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
   const listedFindings: ReviewFinding[] =
     filter === 'checked' ? [] : (groups ? groups.flatMap((group) => group.rows) : rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
+  // The filter as the bar names it, counting the findings written: with Show done, more than wait.
+  const written = listedFindings.length;
   const filterLabels: Record<ReviewFilter, string> = {
-    all: t('reviewFilterAll', { count: counts.all }),
-    proposals: t('reviewFilterProposals', { count: counts.proposals }),
-    findings: t('reviewFilterFindings', { count: counts.findings }),
-    challenges: t('reviewFilterChallenges', { count: counts.challenges }),
-    agents: t('reviewFilterAgents', { count: counts.agents }),
+    all: t('reviewFilterAll', { count: written }),
+    proposals: t('reviewFilterProposals', { count: written }),
+    findings: t('reviewFilterFindings', { count: written }),
+    challenges: t('reviewFilterChallenges', { count: written }),
+    agents: t('reviewFilterAgents', { count: written }),
     checked: t('reviewFilterChecked', { checked: checkedCount, elements: covered.elements }),
   };
   const orderLabels: Record<ReviewOrder, MessageKey> = { node: 'reviewByNode', guideline: 'reviewByGuideline', doubt: 'reviewByDoubt' };

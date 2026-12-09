@@ -84,6 +84,10 @@ describe('a CSV cell (OWASP, CSV injection)', () => {
     expect(csvCell('a, b')).toBe('"a, b"');
     expect(csvCell('say "no"')).toBe('"say ""no"""');
     expect(csvCell('one\ntwo')).toBe('"one\ntwo"');
+    // A spreadsheet that splits on a semicolon or a tab finds no cell, and so no formula, inside it.
+    expect(csvCell('ok;=1+1')).toBe('"ok;=1+1"');
+    expect(csvCell('ok;=HYPERLINK("http://x","y")')).toBe('"ok;=HYPERLINK(""http://x"",""y"")"');
+    expect(csvCell('ok\t=1+1')).toBe('"ok\t=1+1"');
     expect(csvCell('=A1,"x"')).toBe('"\'=A1,""x"""');
   });
 });
@@ -137,14 +141,23 @@ describe('Export Findings… (CR9)', () => {
   it('keeps an amended finding’s earlier text, and says withdrawn (#1005)', () => {
     const amended = finding('F1', 'G1', {
       client: 'Claude Code',
-      amended: [{ at: Date.UTC(2026, 11, 10, 9, 0), client: 'Claude Code', guidelines: ['SU.1'], problem: 'Cites G17.', repair: null }],
+      amended: [{ at: Date.UTC(2026, 11, 10, 9, 0), client: 'Claude Code', guidelines: ['CL.1'], problem: 'Cites G17.', repair: 'Cite G7.' }],
     });
     const withdrawn = finding('F2', 'G1', { client: 'Claude Code', status: { status: 'withdrawn', at: 3 } });
     const rows = parsed(findingsCsv(input([amended, withdrawn])));
     expect(rows[1][7]).toBe('open, amended');
-    expect(rows[1][8]).toBe('Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z: Cites G17.');
+    expect(rows[1][8]).toBe('Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z: Cites G17.\nWhat would settle it: Cite G7.\nGuidelines: CL.1');
     expect(rows[2][7]).toBe('withdrawn');
-    expect(findingsMarkdown(input([amended]))).toContain('- **Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z**: Cites G17.');
+    const md = findingsMarkdown(input([amended]));
+    expect(md).toContain('- **Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z**: Cites G17.\n  - What would settle it: Cite G7.\n  - Guidelines: CL.1');
+  });
+
+  it('tags what the list tags: changed since, cited again; and recorded with no counter goal named', () => {
+    const stale = finding('F1', 'G1', { state: { state: 'stale', changes: [{ change: 'statement' }] } } as Partial<ReviewFinding>);
+    const cited = finding('F2', 'G1', { stillApplies: { at: 5, by: 'Ada', client: null } });
+    const recorded = finding('F3', 'G1', { doubt: 'rebutting', ...resolved('recorded') });
+    const rows = parsed(findingsCsv(input([stale, cited, recorded])));
+    expect(rows.slice(1).map((row) => row[7])).toEqual(['open, element changed since', 'open, cited again', 'recorded']);
   });
 
   it('names the element filed against once it is gone', () => {

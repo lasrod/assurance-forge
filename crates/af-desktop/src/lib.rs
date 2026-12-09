@@ -1722,7 +1722,7 @@ fn open_review_beside(at: f64, state: Shared<'_>) -> Result<Option<ReviewOpened>
 /// Export Findings… (CR9 of the challenge round): `text`, which the page
 /// made of what the Review tab lists, to a file the user names, beside the
 /// case by default, whole or not at all: Markdown with `format` `md`, CSV
-/// with `csv`; any other is refused, and nothing is written.
+/// with `csv`; any other is an error of the call, before any dialog.
 #[tauri::command]
 async fn save_findings(
     app: tauri::AppHandle,
@@ -1734,7 +1734,7 @@ async fn save_findings(
     let (kind, extension) = match format.as_str() {
         "md" => ("Markdown", "md"),
         "csv" => ("CSV", "csv"),
-        _ => return Ok(save_refused(NOT_WRITABLE)),
+        other => return Err(format!("no format {other}: md or csv")),
     };
     let start = lock(&state)?.findings_beside(extension);
     let name = format!("findings.{extension}");

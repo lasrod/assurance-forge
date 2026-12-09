@@ -100,6 +100,8 @@ test('Export Findings… writes what the list shows, as Markdown and as CSV', as
   expect(records[0]).toBe('ID,Element,Statement,Kind of doubt,Guidelines,Problem,What would settle it,Outcome,Note,Filed by,Filed');
   expect(records.filter((line) => /^F\d+,/.test(line)).map((line) => line.split(',')[0])).toEqual(listed);
   expect(records.find((line) => line.startsWith(`${formula},`))).toContain(`"'=HYPERLINK(""http://example.invalid"",""open"")"`);
+  // The element's identifier and its statement.
+  expect(records.find((line) => line.startsWith(`${rain},`))).toContain(',G3,Unintended braking is mitigated.,rebutting,SU.1,');
 
   // All, with what is done: the withdrawn finding is listed, and so written.
   await panel(page).getByRole('radio', { name: /^All / }).click();

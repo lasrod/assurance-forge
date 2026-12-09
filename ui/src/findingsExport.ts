@@ -10,6 +10,7 @@ import type { ReviewFinding } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 import { agentName } from './agentNames';
 import { findingOpen } from './challenges';
+import { stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -19,7 +20,7 @@ export interface FindingsInput {
   findings: readonly ReviewFinding[];
   /** What the list shows, in words: its filter, and what View adds. */
   shown: readonly string[];
-  /** A node's text beside its identifier, by SACM id, or null. */
+  /** A node's statement, by SACM id, or null. */
   nodeText: (id: string) => string | null;
   /** A guideline's title, or null for one the catalogue does not publish. */
   guidelineTitle: (id: string) => string | null;
@@ -49,7 +50,7 @@ interface Row {
   note: string;
   filedBy: string;
   filedAt: number;
-  earlier: { when: string; problem: string; repair: string | null }[];
+  earlier: { when: string; problem: string; repair: string | null; guidelines: string[] | null }[];
 }
 
 function row(finding: ReviewFinding, input: FindingsInput): Row {
@@ -64,11 +65,17 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
   else if (findingOpen(finding)) outcome = t('mdOpen');
   else if (status.status === 'withdrawn') outcome = t('mdWithdrawn');
   else if (status.status === 'resolved' && status.outcome === 'recorded')
-    outcome = t('findingsRecorded', { counterGoal: input.identifierOf(status.counterGoal ?? '') });
+    outcome = status.counterGoal ? t('findingsRecorded', { counterGoal: input.identifierOf(status.counterGoal) }) : t('challengeRecordedTag');
   else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
   else outcome = t('mdResolved');
-  if (gone) outcome = `${outcome}, ${t('reviewOrphanedTag')}`;
-  if (finding.amended.length > 0) outcome = `${outcome}, ${t('reviewAmendedTag')}`;
+  // Tagged as the Review tab's list tags it (findingTag).
+  const tags = [
+    gone ? t('reviewOrphanedTag') : null,
+    finding.amended.length > 0 ? t('reviewAmendedTag') : null,
+    finding.state.state === 'stale' ? t('reviewStaleTag') : null,
+    stillAppliesShown(finding) ? t('reviewStillAppliesTag') : null,
+  ].filter((tag): tag is string => tag !== null);
+  outcome = [outcome, ...tags].join(', ');
   const client = finding.client === null ? null : agentName(finding.client, t);
   const filedBy = client === null ? (finding.reviewer ?? '') : finding.reviewer ? t('findingsByAgentFor', { reviewer: finding.reviewer, client }) : t('findingsByAgent', { client });
   return {
@@ -87,6 +94,8 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
       when: t('mdEarlier', { client: agentName(was.client ?? '', t), time: input.time(was.at) }),
       problem: was.problem,
       repair: was.repair,
+      // Given where they were others than now.
+      guidelines: was.guidelines.join(',') === finding.guidelines.join(',') ? null : was.guidelines,
     })),
   };
 }
@@ -98,13 +107,15 @@ export function markdownText(text: string): string {
 
 /**
  * One CSV cell (RFC 4180): quoted when it holds a comma, a quote or a line
- * break, its quotes doubled. A cell that begins with `=`, `+`, `-`, `@`, a
+ * break, its quotes doubled; and a semicolon or a tab, which a spreadsheet
+ * set to split on one would otherwise read as the start of another cell,
+ * where a formula could begin. A cell that begins with `=`, `+`, `-`, `@`, a
  * tab or a carriage return, which a spreadsheet would read as a formula, is
  * written with a `'` before it, so it is read as text (OWASP, CSV injection).
  */
 export function csvCell(text: string): string {
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  return /[",;\t\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 const columns = (t: T): string[] => [
@@ -157,7 +168,8 @@ export function findingsMarkdown(input: FindingsInput): string {
     // What it said before each amendment by its agent (#997).
     for (const was of each.earlier) {
       lines.push(`- **${markdownText(was.when)}**: ${markdownText(was.problem)}`);
-      if (was.repair) lines.push(`  - ${t('mdRepair')}: ${markdownText(was.repair)}`);
+      if (was.repair) lines.push(`  - ${t('findingsColRepair')}: ${markdownText(was.repair)}`);
+      if (was.guidelines) lines.push(`  - ${t('findingsColGuidelines')}: ${markdownText(was.guidelines.join(', '))}`);
     }
     lines.push('');
   }
@@ -174,7 +186,15 @@ export function findingsCsv(input: FindingsInput): string {
   const lines = [columns(t).map(csvCell).join(',')];
   for (const finding of input.findings) {
     const each = row(finding, input);
-    const earlier = each.earlier.map((was) => `${was.when}: ${was.problem}`).join('\n');
+    const earlier = each.earlier
+      .map((was) =>
+        [
+          `${was.when}: ${was.problem}`,
+          ...(was.repair ? [`${t('findingsColRepair')}: ${was.repair}`] : []),
+          ...(was.guidelines ? [`${t('findingsColGuidelines')}: ${was.guidelines.join(', ')}`] : []),
+        ].join('\n'),
+      )
+      .join('\n');
     const note = [each.note, earlier].filter((part) => part !== '').join('\n');
     const cells = [
       each.id,

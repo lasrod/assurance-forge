@@ -563,6 +563,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       };
     case 'findingsExported':
       return { text: t(state.downloaded ? 'reviewExportDownloaded' : 'findingsExported', { name: state.name }) };
+    case 'findingsExportRefused':
+      return { text: t('findingsNotWritten', { reason: reportReason(state.code, [], t) }), tone: 'error' };
     case 'reviewSaveRefused':
       return { text: t('reviewNotSaved', { reason: reportReason(state.code, [], t) }), tone: 'error' };
     case 'svgExported':
@@ -3542,10 +3544,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             caseName: fileName,
             findings,
             shown,
-            nodeText: (id: string) => {
-              const row = outline.find((each) => each.id === id && !each.reference);
-              return row ? saidBeside(row.identifier, row.name, row.statement) || null : null;
-            },
+            // The element's statement, as the finding's detail gives it: not its name.
+            nodeText: (id: string) => outline.find((each) => each.id === id && !each.reference)?.statement || null,
             guidelineTitle: (id: string) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
             identifierOf: (id: string) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
             time: (at: number) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
