@@ -88,6 +88,11 @@ the unused `xsi` namespace declaration were removed.
 Two English-only variants of the Open Autonomy case were not kept. Their content
 is the English text of `oasc-ja`.
 
+In `oasc-ja`, 56 statements were in English only, untagged (#1008). On
+10 December 2026 each was tagged `en` and given a Japanese translation beside
+it, drafted by an agent from the English statement (not from the note) and
+listed in the pull request for the maintainer to check.
+
 ## Known state
 
 - **Many elements have two descriptions**, the statement and a note about it.

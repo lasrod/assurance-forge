@@ -206,7 +206,8 @@
       <name lang="en" content="Goal 8" />
       <description xmi:id="generated_82">
         <content>
-          <value content="We regularly share results of independent safety assessments with stakeholders." />
+          <value lang="en" content="We regularly share results of independent safety assessments with stakeholders." />
+          <value lang="ja" content="私たちは独立した安全評価の結果をステークホルダーと定期的に共有している。" />
         </content>
       </description>
       <description xmi:id="generated_81">
@@ -228,7 +229,8 @@
       <name lang="en" content="Goal 9" />
       <description xmi:id="generated_85">
         <content>
-          <value content="Assessor independence satisfies requirements of UL 4600." />
+          <value lang="en" content="Assessor independence satisfies requirements of UL 4600." />
+          <value lang="ja" content="評価者の独立性はUL 4600の要求事項を満たす。" />
         </content>
       </description>
       <description xmi:id="generated_84">
@@ -250,7 +252,8 @@
       <name lang="en" content="Goal 10" />
       <description xmi:id="generated_88">
         <content>
-          <value content="SMS safety policies are aligned with stakeholder requirements." />
+          <value lang="en" content="SMS safety policies are aligned with stakeholder requirements." />
+          <value lang="ja" content="SMSの安全方針はステークホルダーの要求事項と整合している。" />
         </content>
       </description>
       <description xmi:id="generated_87">
@@ -272,7 +275,8 @@
       <name lang="en" content="Goal 11" />
       <description xmi:id="generated_91">
         <content>
-          <value content="SMS processes are in use." />
+          <value lang="en" content="SMS processes are in use." />
+          <value lang="ja" content="SMSのプロセスが使用されている。" />
         </content>
       </description>
       <description xmi:id="generated_90">
@@ -294,7 +298,8 @@
       <name lang="en" content="Goal 12" />
       <description xmi:id="generated_94">
         <content>
-          <value content="Our safety case is monitored &amp; improved." />
+          <value lang="en" content="Our safety case is monitored &amp; improved." />
+          <value lang="ja" content="私たちのセーフティケースは監視され、改善されている。" />
         </content>
       </description>
       <description xmi:id="generated_93">
@@ -316,7 +321,8 @@
       <name lang="en" content="Goal 21" />
       <description xmi:id="generated_97">
         <content>
-          <value content="SRCs are approved by our safety advisory board." />
+          <value lang="en" content="SRCs are approved by our safety advisory board." />
+          <value lang="ja" content="SRCは私たちの安全諮問委員会により承認されている。" />
         </content>
       </description>
       <description xmi:id="generated_96">
@@ -338,7 +344,8 @@
       <name lang="en" content="Goal 22" />
       <description xmi:id="generated_100">
         <content>
-          <value content="Our SRCs satisfy regulations in our operational area." />
+          <value lang="en" content="Our SRCs satisfy regulations in our operational area." />
+          <value lang="ja" content="私たちのSRCは運用地域の規制を満たす。" />
         </content>
       </description>
       <description xmi:id="generated_99">
@@ -360,7 +367,8 @@
       <name lang="en" content="Goal 23" />
       <description xmi:id="generated_103">
         <content>
-          <value content="Our SRCs satisfy report guidelines." />
+          <value lang="en" content="Our SRCs satisfy report guidelines." />
+          <value lang="ja" content="私たちのSRCは報告書の指針を満たす。" />
         </content>
       </description>
       <description xmi:id="generated_102">
@@ -382,7 +390,8 @@
       <name lang="en" content="Goal 24" />
       <description xmi:id="generated_106">
         <content>
-          <value content="Our SMS conforms with 14 CFR part 5." />
+          <value lang="en" content="Our SMS conforms with 14 CFR part 5." />
+          <value lang="ja" content="私たちのSMSは14 CFR Part 5に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_105">
@@ -404,7 +413,8 @@
       <name lang="en" content="Goal 25" />
       <description xmi:id="generated_109">
         <content>
-          <value content="Our safety case is continuously improved in conformance with relevant sections of UL 4600." />
+          <value lang="en" content="Our safety case is continuously improved in conformance with relevant sections of UL 4600." />
+          <value lang="ja" content="私たちのセーフティケースはUL 4600の関連する節に適合して継続的に改善されている。" />
         </content>
       </description>
       <description xmi:id="generated_108">
@@ -426,7 +436,8 @@
       <name lang="en" content="Goal 26" />
       <description xmi:id="generated_112">
         <content>
-          <value content="Our organization conforms with IATF 16949." />
+          <value lang="en" content="Our organization conforms with IATF 16949." />
+          <value lang="ja" content="私たちの組織はIATF 16949に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_111">
@@ -448,7 +459,8 @@
       <name lang="en" content="Strategy 6" />
       <description xmi:id="generated_115">
         <content>
-          <value content="Transparency enables trust." />
+          <value lang="en" content="Transparency enables trust." />
+          <value lang="ja" content="透明性は信頼を可能にする。" />
         </content>
       </description>
       <description xmi:id="generated_114">
@@ -470,7 +482,8 @@
       <name lang="en" content="Strategy 7" />
       <description xmi:id="generated_118">
         <content>
-          <value content="An SMS is a best practice for managing system safety." />
+          <value lang="en" content="An SMS is a best practice for managing system safety." />
+          <value lang="ja" content="SMSはシステム安全を管理するためのベストプラクティスである。" />
         </content>
       </description>
       <description xmi:id="generated_117">
@@ -492,7 +505,8 @@
       <name lang="en" content="Strategy 16" />
       <description xmi:id="generated_121">
         <content>
-          <value content="Appeal to relevant regulation." />
+          <value lang="en" content="Appeal to relevant regulation." />
+          <value lang="ja" content="関連する規制への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_120">
@@ -514,7 +528,8 @@
       <name lang="en" content="Strategy 17" />
       <description xmi:id="generated_124">
         <content>
-          <value content="Appeal to German Ethics Commission report." />
+          <value lang="en" content="Appeal to German Ethics Commission report." />
+          <value lang="ja" content="ドイツ倫理委員会報告書への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_123">
@@ -536,7 +551,8 @@
       <name lang="en" content="Strategy 18" />
       <description xmi:id="generated_127">
         <content>
-          <value content="Appeal to 14 CFR part 5." />
+          <value lang="en" content="Appeal to 14 CFR part 5." />
+          <value lang="ja" content="14 CFR Part 5への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_126">
@@ -558,7 +574,8 @@
       <name lang="en" content="Strategy 19" />
       <description xmi:id="generated_130">
         <content>
-          <value content="Appeal to UL 4600." />
+          <value lang="en" content="Appeal to UL 4600." />
+          <value lang="ja" content="UL 4600への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_129">
@@ -580,7 +597,8 @@
       <name lang="en" content="Strategy 20" />
       <description xmi:id="generated_133">
         <content>
-          <value content="Appeal to IATF 16949." />
+          <value lang="en" content="Appeal to IATF 16949." />
+          <value lang="ja" content="IATF 16949への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_132">
@@ -1055,7 +1073,8 @@
       <name lang="en" content="Goal 37" />
       <description xmi:id="generated_189">
         <content>
-          <value content="We have analyzed all hazards posed by the vehicle." />
+          <value lang="en" content="We have analyzed all hazards posed by the vehicle." />
+          <value lang="ja" content="私たちは車両がもたらすすべてのハザードを分析した。" />
         </content>
       </description>
       <description xmi:id="generated_188">
@@ -1077,7 +1096,8 @@
       <name lang="en" content="Goal 38" />
       <description xmi:id="generated_192">
         <content>
-          <value content="The vehicle conforms with vehicle safety standards." />
+          <value lang="en" content="The vehicle conforms with vehicle safety standards." />
+          <value lang="ja" content="車両は車両安全規格に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_191">
@@ -1099,7 +1119,8 @@
       <name lang="en" content="Goal 39" />
       <description xmi:id="generated_195">
         <content>
-          <value content="The vehicle conforms with functional safety standards." />
+          <value lang="en" content="The vehicle conforms with functional safety standards." />
+          <value lang="ja" content="車両は機能安全規格に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_194">
@@ -1121,7 +1142,8 @@
       <name lang="en" content="Goal 40" />
       <description xmi:id="generated_198">
         <content>
-          <value content="The vehicle conforms with AI engineering rigor standards." />
+          <value lang="en" content="The vehicle conforms with AI engineering rigor standards." />
+          <value lang="ja" content="車両はAIエンジニアリングの厳格性に関する規格に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_197">
@@ -1143,7 +1165,8 @@
       <name lang="en" content="Goal 41" />
       <description xmi:id="generated_201">
         <content>
-          <value content="The vehicle's intended functions are safe." />
+          <value lang="en" content="The vehicle's intended functions are safe." />
+          <value lang="ja" content="車両の意図した機能は安全である。" />
         </content>
       </description>
       <description xmi:id="generated_200">
@@ -1165,7 +1188,8 @@
       <name lang="en" content="Goal 42" />
       <description xmi:id="generated_204">
         <content>
-          <value content="The vehicle conforms with security standards." />
+          <value lang="en" content="The vehicle conforms with security standards." />
+          <value lang="ja" content="車両はセキュリティ規格に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_203">
@@ -1187,7 +1211,8 @@
       <name lang="en" content="Goal 43" />
       <description xmi:id="generated_207">
         <content>
-          <value content="We follow configuration management standards." />
+          <value lang="en" content="We follow configuration management standards." />
+          <value lang="ja" content="私たちは構成管理規格に従っている。" />
         </content>
       </description>
       <description xmi:id="generated_206">
@@ -1209,7 +1234,8 @@
       <name lang="en" content="Goal 44" />
       <description xmi:id="generated_210">
         <content>
-          <value content="The vehicle conforms with data recording best practices." />
+          <value lang="en" content="The vehicle conforms with data recording best practices." />
+          <value lang="ja" content="車両はデータ記録のベストプラクティスに適合している。" />
         </content>
       </description>
       <description xmi:id="generated_209">
@@ -1231,7 +1257,8 @@
       <name lang="en" content="Goal 53" />
       <description xmi:id="generated_213">
         <content>
-          <value content="We completed a hazard analysis according to this standard." />
+          <value lang="en" content="We completed a hazard analysis according to this standard." />
+          <value lang="ja" content="私たちはこの規格に従ってハザード分析を完了した。" />
         </content>
       </description>
       <description xmi:id="generated_212">
@@ -1253,7 +1280,8 @@
       <name lang="en" content="Goal 54" />
       <description xmi:id="generated_216">
         <content>
-          <value content="Our vehicle conforms with FMVSS." />
+          <value lang="en" content="Our vehicle conforms with FMVSS." />
+          <value lang="ja" content="私たちの車両はFMVSSに適合している。" />
         </content>
       </description>
       <description xmi:id="generated_215">
@@ -1275,7 +1303,8 @@
       <name lang="en" content="Goal 55" />
       <description xmi:id="generated_219">
         <content>
-          <value content="We developed our system according to ISO 26262." />
+          <value lang="en" content="We developed our system according to ISO 26262." />
+          <value lang="ja" content="私たちはISO 26262に従ってシステムを開発した。" />
         </content>
       </description>
       <description xmi:id="generated_218">
@@ -1297,7 +1326,8 @@
       <name lang="en" content="Goal 56" />
       <description xmi:id="generated_222">
         <content>
-          <value content="We developed our system according to ISO/PAS 8800." />
+          <value lang="en" content="We developed our system according to ISO/PAS 8800." />
+          <value lang="ja" content="私たちはISO/PAS 8800に従ってシステムを開発した。" />
         </content>
       </description>
       <description xmi:id="generated_221">
@@ -1319,7 +1349,8 @@
       <name lang="en" content="Goal 57" />
       <description xmi:id="generated_225">
         <content>
-          <value content="We developed our system according to ISO 21448." />
+          <value lang="en" content="We developed our system according to ISO 21448." />
+          <value lang="ja" content="私たちはISO 21448に従ってシステムを開発した。" />
         </content>
       </description>
       <description xmi:id="generated_224">
@@ -1341,7 +1372,8 @@
       <name lang="en" content="Goal 58" />
       <description xmi:id="generated_228">
         <content>
-          <value content="We developed our system according to ISO 21434." />
+          <value lang="en" content="We developed our system according to ISO 21434." />
+          <value lang="ja" content="私たちはISO 21434に従ってシステムを開発した。" />
         </content>
       </description>
       <description xmi:id="generated_227">
@@ -1363,7 +1395,8 @@
       <name lang="en" content="Goal 59" />
       <description xmi:id="generated_231">
         <content>
-          <value content="We manage these risks according to ISO 10007." />
+          <value lang="en" content="We manage these risks according to ISO 10007." />
+          <value lang="ja" content="私たちはISO 10007に従ってこれらのリスクを管理している。" />
         </content>
       </description>
       <description xmi:id="generated_230">
@@ -1385,7 +1418,8 @@
       <name lang="en" content="Goal 60" />
       <description xmi:id="generated_234">
         <content>
-          <value content="Our system and operations conform with all recommendations in SAE AVSC 00004." />
+          <value lang="en" content="Our system and operations conform with all recommendations in SAE AVSC 00004." />
+          <value lang="ja" content="私たちのシステムと運用はSAE AVSC 00004のすべての推奨事項に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_233">
@@ -1407,7 +1441,8 @@
       <name lang="en" content="Strategy 33" />
       <description xmi:id="generated_237">
         <content>
-          <value content="Appeal to safety hazard analysis standards." />
+          <value lang="en" content="Appeal to safety hazard analysis standards." />
+          <value lang="ja" content="安全ハザード分析規格への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_236">
@@ -1429,7 +1464,8 @@
       <name lang="en" content="Strategy 34" />
       <description xmi:id="generated_240">
         <content>
-          <value content="Appeal to safety risk mitigation standards." />
+          <value lang="en" content="Appeal to safety risk mitigation standards." />
+          <value lang="ja" content="安全リスク低減規格への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_239">
@@ -1451,7 +1487,8 @@
       <name lang="en" content="Strategy 35" />
       <description xmi:id="generated_243">
         <content>
-          <value content="Appeal to config mgmt standards." />
+          <value lang="en" content="Appeal to config mgmt standards." />
+          <value lang="ja" content="構成管理規格への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_242">
@@ -1473,7 +1510,8 @@
       <name lang="en" content="Strategy 36" />
       <description xmi:id="generated_246">
         <content>
-          <value content="Appeal to forensic data recording best practices." />
+          <value lang="en" content="Appeal to forensic data recording best practices." />
+          <value lang="ja" content="フォレンジックデータ記録のベストプラクティスへの訴え。" />
         </content>
       </description>
       <description xmi:id="generated_245">
@@ -1495,7 +1533,8 @@
       <name lang="en" content="Strategy 45" />
       <description xmi:id="generated_249">
         <content>
-          <value content="Appeal to SAE J3307 (STPA)." />
+          <value lang="en" content="Appeal to SAE J3307 (STPA)." />
+          <value lang="ja" content="SAE J3307（STPA）への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_248">
@@ -1517,7 +1556,8 @@
       <name lang="en" content="Strategy 46" />
       <description xmi:id="generated_252">
         <content>
-          <value content="Appeal to FMVSS." />
+          <value lang="en" content="Appeal to FMVSS." />
+          <value lang="ja" content="FMVSSへの訴え。" />
         </content>
       </description>
       <description xmi:id="generated_251">
@@ -1539,7 +1579,8 @@
       <name lang="en" content="Strategy 47" />
       <description xmi:id="generated_255">
         <content>
-          <value content="Appeal to ISO 26262." />
+          <value lang="en" content="Appeal to ISO 26262." />
+          <value lang="ja" content="ISO 26262への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_254">
@@ -1561,7 +1602,8 @@
       <name lang="en" content="Strategy 48" />
       <description xmi:id="generated_258">
         <content>
-          <value content="Appeal to ISO/PAS 8800." />
+          <value lang="en" content="Appeal to ISO/PAS 8800." />
+          <value lang="ja" content="ISO/PAS 8800への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_257">
@@ -1583,7 +1625,8 @@
       <name lang="en" content="Strategy 49" />
       <description xmi:id="generated_261">
         <content>
-          <value content="Appeal to ISO 21448." />
+          <value lang="en" content="Appeal to ISO 21448." />
+          <value lang="ja" content="ISO 21448への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_260">
@@ -1605,7 +1648,8 @@
       <name lang="en" content="Strategy 50" />
       <description xmi:id="generated_264">
         <content>
-          <value content="Appeal to ISO 21434." />
+          <value lang="en" content="Appeal to ISO 21434." />
+          <value lang="ja" content="ISO 21434への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_263">
@@ -1627,7 +1671,8 @@
       <name lang="en" content="Strategy 51" />
       <description xmi:id="generated_267">
         <content>
-          <value content="Appeal to ISO 10007." />
+          <value lang="en" content="Appeal to ISO 10007." />
+          <value lang="ja" content="ISO 10007への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_266">
@@ -1649,7 +1694,8 @@
       <name lang="en" content="Strategy 52" />
       <description xmi:id="generated_270">
         <content>
-          <value content="Appeal to SAE AVSC 00004." />
+          <value lang="en" content="Appeal to SAE AVSC 00004." />
+          <value lang="ja" content="SAE AVSC 00004への訴え。" />
         </content>
       </description>
       <description xmi:id="generated_269">
@@ -2158,7 +2204,8 @@
       <name lang="en" content="Goal 72" />
       <description xmi:id="generated_330">
         <content>
-          <value content="Our operations support trip interruptions IAW all recommendations in SAE AVSC 00003." />
+          <value lang="en" content="Our operations support trip interruptions IAW all recommendations in SAE AVSC 00003." />
+          <value lang="ja" content="私たちの運用はSAE AVSC 00003のすべての推奨事項に従って運行中断に対応している。" />
         </content>
       </description>
       <description xmi:id="generated_329">
@@ -2180,7 +2227,8 @@
       <name lang="en" content="Goal 73" />
       <description xmi:id="generated_333">
         <content>
-          <value content="Our post-crash operations conform with all recommendations in SAE AVSC-I-05." />
+          <value lang="en" content="Our post-crash operations conform with all recommendations in SAE AVSC-I-05." />
+          <value lang="ja" content="私たちの事故後運用はSAE AVSC-I-05のすべての推奨事項に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_332">
@@ -2202,7 +2250,8 @@
       <name lang="en" content="Goal 74" />
       <description xmi:id="generated_336">
         <content>
-          <value content="Our remote operations conform with all recommendations in SAE AVSC-I-04." />
+          <value lang="en" content="Our remote operations conform with all recommendations in SAE AVSC-I-04." />
+          <value lang="ja" content="私たちの遠隔運用はSAE AVSC-I-04のすべての推奨事項に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_335">
@@ -2224,7 +2273,8 @@
       <name lang="en" content="Goal 75" />
       <description xmi:id="generated_339">
         <content>
-          <value content="Our first responder interactions conform with all recommendations in SAE AVSC-I-01." />
+          <value lang="en" content="Our first responder interactions conform with all recommendations in SAE AVSC-I-01." />
+          <value lang="ja" content="私たちのファーストレスポンダー対応はSAE AVSC-I-01のすべての推奨事項に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_338">
@@ -2246,7 +2296,8 @@
       <name lang="en" content="Goal 76" />
       <description xmi:id="generated_342">
         <content>
-          <value content="Our safety inspections conform with all recommendations in SAE AVSC-D-03." />
+          <value lang="en" content="Our safety inspections conform with all recommendations in SAE AVSC-D-03." />
+          <value lang="ja" content="私たちの安全点検はSAE AVSC-D-03のすべての推奨事項に適合している。" />
         </content>
       </description>
       <description xmi:id="generated_341">
@@ -2268,7 +2319,8 @@
       <name lang="en" content="Goal 77" />
       <description xmi:id="generated_345">
         <content>
-          <value content="We monitor metrics in operations IAW all recommendations in SAE AVSC 00006." />
+          <value lang="en" content="We monitor metrics in operations IAW all recommendations in SAE AVSC 00006." />
+          <value lang="ja" content="私たちはSAE AVSC 00006のすべての推奨事項に従って運用中の指標を監視している。" />
         </content>
       </description>
       <description xmi:id="generated_344">
@@ -2290,7 +2342,8 @@
       <name lang="en" content="Goal 78" />
       <description xmi:id="generated_348">
         <content>
-          <value content="Our operating procedures mitigate all hazards without technical mitigations." />
+          <value lang="en" content="Our operating procedures mitigate all hazards without technical mitigations." />
+          <value lang="ja" content="私たちの運用手順は、技術的緩和策のないすべてのハザードを緩和する。" />
         </content>
       </description>
       <description xmi:id="generated_347">
@@ -2312,7 +2365,8 @@
       <name lang="en" content="Strategy 69" />
       <description xmi:id="generated_351">
         <content>
-          <value content="Appeal to all relevant operational safety best practices." />
+          <value lang="en" content="Appeal to all relevant operational safety best practices." />
+          <value lang="ja" content="関連するすべての運用安全のベストプラクティスへの訴え。" />
         </content>
       </description>
       <description xmi:id="generated_350">
@@ -2334,7 +2388,8 @@
       <name lang="en" content="Strategy 70" />
       <description xmi:id="generated_354">
         <content>
-          <value content="Argument over procedural mitigations." />
+          <value lang="en" content="Argument over procedural mitigations." />
+          <value lang="ja" content="手順的緩和策に関する論証。" />
         </content>
       </description>
       <description xmi:id="generated_353">
@@ -2356,7 +2411,8 @@
       <name lang="en" content="Strategy 71" />
       <description xmi:id="generated_357">
         <content>
-          <value content="Appeal to effective safety management." />
+          <value lang="en" content="Appeal to effective safety management." />
+          <value lang="ja" content="有効な安全マネジメントへの訴え。" />
         </content>
       </description>
       <description xmi:id="generated_356">
