@@ -43,10 +43,21 @@ impl Client {
     /// folder that is not there, so an application running here is not
     /// found by the tests.
     fn start_in(folders: &[&Path], revision: &'static str, instances: Option<&Path>) -> Self {
+        Self::start_with(folders, revision, instances, &[])
+    }
+
+    /// As [`Client::start_in`], with `more` on af-mcp's command line.
+    fn start_with(
+        folders: &[&Path],
+        revision: &'static str,
+        instances: Option<&Path>,
+        more: &[&str],
+    ) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_af-mcp"));
         for folder in folders {
             command.arg("--allow").arg(folder);
         }
+        command.args(more);
         let nowhere = std::env::temp_dir().join("af-mcp-tests-no-applications");
         command.env(af_link::INSTANCES_VARIABLE, instances.unwrap_or(&nowhere));
         let mut child = command
@@ -1216,6 +1227,207 @@ fn in_the_application_a_new_request_or_a_persons_resolve_makes_findings_prior() 
     assert_eq!(prior_findings(&resolved), ["F1", "F2"], "{resolved}");
     drop((client, app));
     let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// The challenge round over af-mcp on a pipe (G2 of the challenge round):
+/// with the setting at When I ask, a scripted client's challenge is refused
+/// until the user asks for a challenge, with the meaning; `review_request`
+/// gives the request's kind; a challenge is filed with its kind of doubt
+/// and a node marked as challenged with nothing found, `review` giving
+/// both; a counter goal proposed is refused; the prompts are offered.
+#[test]
+fn in_the_application_an_agent_challenges_when_the_user_asks() {
+    let dir = instances("challenge");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("challenge-application", &[]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let core = || {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    // The pass of the node's profile that has SU.1, the challenge's.
+    let challenge = |client: &mut Client, node: &str| {
+        let packet = client.answered("review_packet", json!({ "node": node }));
+        let pass = packet["packet"]["passes"]
+            .as_array()
+            .and_then(|passes| {
+                passes.iter().find(|pass| {
+                    pass["guideline_ids"]
+                        .as_array()
+                        .is_some_and(|ids| ids.iter().any(|id| id == "SU.1"))
+                })
+            })
+            .map(|pass| pass["id"].clone())
+            .unwrap_or_else(|| panic!("no pass with SU.1: {packet}"));
+        json!({
+            "packet": packet["packet_ref"], "pass": pass, "guidelines": ["SU.1"],
+            "problem": "Driver commands may be lost on a CAN fault.",
+            "repair": "Show the bus fault analysis.", "doubt": "rebutting"
+        })
+    };
+    let filing = challenge(&mut client, "G3");
+    let (refused, said) = client.tool("file_finding", filing);
+    assert!(refused, "{said}");
+    assert_eq!(said["code"], "AF-MCP-029", "{said}");
+    assert_eq!(said["arguments"], json!(["whenAsked", "G3"]), "{said}");
+    assert!(
+        said["meaning"]
+            .as_str()
+            .is_some_and(|meaning| meaning.contains("challenge")),
+        "{said}"
+    );
+    // The user asks for a challenge of G3 and G5.
+    let request = match core().ask_challenge(
+        af_api::contract::ReviewScope::Branch,
+        vec!["G3".to_owned(), "G5".to_owned()],
+        None,
+        1.0,
+    ) {
+        af_api::contract::ReviewResult::Done {
+            finding: Some(id), ..
+        } => id,
+        other => panic!("{other:?}"),
+    };
+    let asked = client.answered("review_request", json!({}));
+    assert_eq!(asked["request"]["id"], request.as_str(), "{asked}");
+    assert_eq!(asked["request"]["kind"], "challenge", "{asked}");
+    let filing = challenge(&mut client, "G3");
+    let filed = client.answered("file_finding", filing);
+    assert_eq!(filed["finding"], "F1", "{filed}");
+    let packet = client.answered("review_packet", json!({ "node": "G5" }));
+    client.answered(
+        "mark_nothing_found",
+        json!({ "packet": packet["packet_ref"], "challenge": true }),
+    );
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["findings"][0]["doubt"], "rebutting", "{review}");
+    assert_eq!(review["marks"][0]["challenge"], true, "{review}");
+    assert_eq!(review["marks"][0]["node"]["id"], "G5", "{review}");
+    // A counter goal while it builds is refused, preview too.
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    assert_eq!(
+        client.refused(
+            "propose",
+            json!({
+                "commands": [{ "command": "challenge", "at": "G3", "line": null, "kind": "Goal" }],
+                "state": state, "preview": true
+            }),
+        ),
+        (
+            "AF-MCP-030".to_owned(),
+            vec!["whenAsked".to_owned(), "1".to_owned()]
+        )
+    );
+    // The method, as prompts.
+    let prompts = client.send("prompts/list", json!({}));
+    let names: Vec<&str> = prompts["result"]["prompts"]
+        .as_array()
+        .map(|prompts| prompts.iter().filter_map(|p| p["name"].as_str()).collect())
+        .unwrap_or_default();
+    assert!(
+        names.contains(&"challenge_node") && names.contains(&"challenge_request"),
+        "{prompts}"
+    );
+    let prompt = client.send(
+        "prompts/get",
+        json!({ "name": "challenge_node", "arguments": { "node": "G3" } }),
+    );
+    let text = prompt["result"]["messages"][0]["content"]["text"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        text.contains("node G3 of") && text.contains("challenge true"),
+        "{prompt}"
+    );
+    drop((client, app));
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// On a file no challenge is asked (CR11): with af-mcp's `--challenges` at
+/// its default, whenAsked, a challenge and a node marked as challenged are
+/// refused there, a finding with no doubt taken; with whileBuilding, both
+/// are taken, the setting kept over a case opened again; and a word that is
+/// no setting is refused at the start.
+#[test]
+fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
+    let folder = scratch("challenge-file", &["prechecks.sacm.xmi"]);
+    let challenge = |client: &mut Client, node: &str, doubt: Value| {
+        let packet = client.answered("review_packet", json!({ "node": node }));
+        let pass = packet["packet"]["passes"]
+            .as_array()
+            .and_then(|passes| {
+                passes.iter().find(|pass| {
+                    pass["guideline_ids"]
+                        .as_array()
+                        .is_some_and(|ids| ids.iter().any(|id| id == "SU.1"))
+                })
+            })
+            .map(|pass| pass["id"].clone())
+            .unwrap_or_else(|| panic!("no pass with SU.1: {packet}"));
+        (
+            json!({
+                "packet": packet["packet_ref"], "pass": pass, "guidelines": ["SU.1"],
+                "problem": "The claim may not hold in rain.", "doubt": doubt
+            }),
+            json!({ "packet": packet["packet_ref"], "challenge": true }),
+        )
+    };
+    let open = |client: &mut Client| {
+        client.answered(
+            "open_case",
+            json!({ "path": text(&folder.join("prechecks.sacm.xmi")) }),
+        );
+    };
+    let mut client = Client::start(&[&folder], STATELESS);
+    open(&mut client);
+    let (finding, mark) = challenge(&mut client, "G3", json!("rebutting"));
+    assert_eq!(
+        client.refused("file_finding", finding),
+        (
+            "AF-MCP-029".to_owned(),
+            vec!["whenAsked".to_owned(), "G3".to_owned()]
+        )
+    );
+    assert_eq!(
+        client.refused("mark_nothing_found", mark),
+        (
+            "AF-MCP-029".to_owned(),
+            vec!["whenAsked".to_owned(), "G3".to_owned()]
+        )
+    );
+    let (plain, _) = challenge(&mut client, "G3", Value::Null);
+    assert_eq!(client.answered("file_finding", plain)["finding"], "F1");
+    drop(client);
+
+    let mut client = Client::start_with(
+        &[&folder],
+        STATELESS,
+        None,
+        &["--challenges", "whileBuilding"],
+    );
+    open(&mut client);
+    // Opened again: the core is new, the setting is not.
+    open(&mut client);
+    let (finding, _) = challenge(&mut client, "G3", json!("undermining"));
+    assert_eq!(client.answered("file_finding", finding)["finding"], "F1");
+    let (_, mark) = challenge(&mut client, "G5", Value::Null);
+    client.answered("mark_nothing_found", mark);
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["findings"][0]["doubt"], "undermining", "{review}");
+    assert_eq!(review["marks"][0]["challenge"], true, "{review}");
+    drop(client);
+
+    let status = Command::new(env!("CARGO_BIN_EXE_af-mcp"))
+        .args(["--challenges", "always"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(status.code(), Some(2));
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -3637,6 +3849,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
             problem: "INJECTED-finding-problem".to_owned(),
             repair: Some("INJECTED-finding-repair".to_owned()),
             reviewer: Some("INJECTED-finding-reviewer".to_owned()),
+            doubt: None,
         }),
         context,
     );
@@ -3647,6 +3860,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
             packet: reference,
             pass: last["id"].as_str().map(str::to_owned),
             reviewer: Some("INJECTED-mark-reviewer".to_owned()),
+            challenge: None,
         }),
         context,
     );

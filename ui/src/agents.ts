@@ -3,9 +3,10 @@
 // always allowed to file, kept per user as the layout is, and which agent
 // the status bar names.
 
-import type { Agents } from './core/Core';
+import type { AgentChallenges, Agents } from './core/Core';
 
 const AGENTS_KEY = 'assurance-forge.agents.v1';
+const CHALLENGES_KEY = 'assurance-forge.agent-challenges.v1';
 
 /** What the page keeps of agents: Agents (MCP) on or off, and the clients always allowed to file. */
 export interface AgentsSetting {
@@ -33,6 +34,29 @@ export function loadAgents(): AgentsSetting {
 export function saveAgents(setting: AgentsSetting): void {
   try {
     localStorage.setItem(AGENTS_KEY, JSON.stringify(setting));
+  } catch {
+    // Not kept: the setting holds for this session only.
+  }
+}
+
+const CHALLENGES: readonly AgentChallenges[] = ['whenAsked', 'whileBuilding', 'never'];
+
+/**
+ * When an agent may challenge (CR11 of the challenge round), kept per user
+ * as the setting is; When I ask when none is kept or it cannot be read.
+ */
+export function loadAgentChallenges(): AgentChallenges {
+  try {
+    const stored = localStorage.getItem(CHALLENGES_KEY);
+    return CHALLENGES.find((setting) => setting === stored) ?? 'whenAsked';
+  } catch {
+    return 'whenAsked';
+  }
+}
+
+export function saveAgentChallenges(setting: AgentChallenges): void {
+  try {
+    localStorage.setItem(CHALLENGES_KEY, setting);
   } catch {
     // Not kept: the setting holds for this session only.
   }

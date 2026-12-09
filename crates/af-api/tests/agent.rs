@@ -308,6 +308,7 @@ fn a_finding_is_filed_from_its_packet_with_its_client_and_checked_against_it() {
             problem: "Vague.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         })
     };
     let Answer::Filed(filed) = answer(&mut core, file(&packet, ids[..1].to_vec())) else {
@@ -512,6 +513,7 @@ fn a_sessions_own_review_is_not_shown_back_to_its_pass_reviewers() {
             problem: "Found by the first pass.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
     ) else {
         panic!("filed");
@@ -526,6 +528,7 @@ fn a_sessions_own_review_is_not_shown_back_to_its_pass_reviewers() {
                 packet: read.packet_ref.clone(),
                 pass: Some(second.id.clone()),
                 reviewer: None,
+                challenge: None,
             })
         ),
         Answer::Filed(_)
@@ -597,6 +600,7 @@ fn a_restored_review_is_not_the_sessions_own() {
             problem: "Found now.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
     ) else {
         panic!("filed");
@@ -681,6 +685,7 @@ fn file_on_g3(core: &mut Core, session: &'static str, pass: usize, problem: &str
             problem: problem.to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
         AgentContext {
             session,
@@ -761,6 +766,7 @@ fn a_new_review_request_makes_the_last_reviews_findings_prior_in_the_same_sessio
                 packet,
                 pass: Some(second),
                 reviewer: None,
+                challenge: None,
             })
         ),
         Answer::Filed(_)
@@ -992,6 +998,7 @@ fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
             problem: "Elsewhere.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
     ) else {
         panic!("filed");
@@ -1090,6 +1097,7 @@ fn a_pass_is_marked_from_its_packet_and_an_unknown_pass_refused() {
             packet: packet.clone(),
             pass,
             reviewer: None,
+            challenge: None,
         })
     };
     assert!(matches!(
@@ -1333,12 +1341,14 @@ fn an_acps_description_has_no_packet_and_takes_no_finding() {
         problem: "Vague.".to_owned(),
         repair: None,
         reviewer: None,
+        doubt: None,
     });
     assert_eq!(said(refusal(&mut core, file)), forty);
     let mark = Request::MarkNothingFound(MarkRequest {
         packet: forged.clone(),
         pass: Some(pass.clone()),
         reviewer: None,
+        challenge: None,
     });
     assert_eq!(said(refusal(&mut core, mark)), forty);
     let cite = Request::CiteFinding(af_agent::CiteRequest {
@@ -1537,6 +1547,7 @@ fn a_confidence_claim_names_the_relationship_it_is_the_acp_of() {
             problem: "A problem.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
     );
     let Answer::Filed(af_agent::Filed {
@@ -1704,6 +1715,7 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
             problem: "A problem.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
     );
     assert!(matches!(filed, Answer::Filed(_)), "{filed:?}");
@@ -2547,6 +2559,7 @@ fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
             problem: "Vague.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
     ) else {
         panic!("not filed");
@@ -2561,6 +2574,7 @@ fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
                 packet,
                 pass: Some(pass.clone()),
                 reviewer: None,
+                challenge: None,
             }),
         ),
         Answer::Filed(_)
@@ -2630,6 +2644,7 @@ fn an_agent_files_against_the_case_while_the_user_has_a_proposal_open() {
             problem: "Read while the user looked.".to_owned(),
             repair: None,
             reviewer: None,
+            doubt: None,
         }),
     ) else {
         panic!("not filed after the close");

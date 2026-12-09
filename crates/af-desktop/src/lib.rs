@@ -2421,6 +2421,18 @@ fn answer_agent(
     Ok(agents)
 }
 
+/// When an agent may challenge (CR11 of the challenge round): `whenAsked`,
+/// `whileBuilding` or `never`, as the page keeps it per user beside the
+/// Agents (MCP) setting (DL14). Refused with `core-serialize` for another
+/// word, and nothing changes.
+#[tauri::command]
+fn set_agent_challenges(state: Shared<'_>, setting: String) -> Result<(), String> {
+    let setting = af_agent::ChallengeSetting::from_word(&setting)
+        .ok_or_else(|| "core-serialize".to_owned())?;
+    lock(&state)?.set_agent_challenges(setting);
+    Ok(())
+}
+
 /// The user stopped sharing their pattern library with `client` (TP15,
 /// #900): reading the case stays.
 #[tauri::command]
@@ -3231,6 +3243,7 @@ pub fn run(args: Args) -> i32 {
             tell_agents_patterns,
             answer_agent,
             withdraw_agent_library,
+            set_agent_challenges,
             review,
             rebase_next,
             file_finding,

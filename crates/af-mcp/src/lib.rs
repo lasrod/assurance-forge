@@ -151,6 +151,17 @@ impl Server {
         self
     }
 
+    /// The server taking an agent's challenge on a file as `setting` says
+    /// (`--challenges`; CR11 of the challenge round). On a file no review
+    /// request is asked, so with `whenAsked`, the default, no challenge is
+    /// taken there; with `whileBuilding`, one is at any time. Over a link
+    /// the application's own setting holds.
+    #[must_use]
+    pub fn with_challenges(mut self, setting: af_agent::ChallengeSetting) -> Self {
+        self.core.set_agent_challenges(setting);
+        self
+    }
+
     /// How many allowed folders were found.
     pub fn allowed_folders(&self) -> usize {
         self.allowed.len()
@@ -724,6 +735,7 @@ impl Server {
         };
         // A new core: one that refuses leaves the case open as it was.
         let mut core = Core::without_fonts(Style::default(), "en");
+        core.set_agent_challenges(self.core.agent_challenges());
         let nodes = match core.open(&bytes) {
             OpenResult::Opened { nodes, .. } => nodes,
             // The reader's code alone: its arguments quote the file, such as

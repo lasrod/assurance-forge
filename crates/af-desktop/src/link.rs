@@ -129,6 +129,13 @@ impl Desktop {
         Ok(())
     }
 
+    /// When an agent may challenge (CR11 of the challenge round), as the
+    /// page keeps it per user with the Agents (MCP) dialog's setting (DL14):
+    /// held by the core that answers af-mcp.
+    pub fn set_agent_challenges(&mut self, setting: af_agent::ChallengeSetting) {
+        self.core.set_agent_challenges(setting);
+    }
+
     /// The user stopped sharing their pattern library with `client`
     /// (TP15, #900): reading the case stays.
     pub fn withdraw_agent_library(&mut self, client: &str) {

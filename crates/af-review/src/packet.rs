@@ -1060,17 +1060,49 @@ impl<'a> Builder<'a> {
                     && !matches!(finding.status, Status::Withdrawn { .. })
             })
             .map(|finding| {
-                json!({
+                let mut said = json!({
                     "finding_id": finding.id,
                     "element_id": finding.node,
                     "guideline_ids": finding.guidelines,
                     "pass": finding.pass,
-                    "status": match finding.status {
-                        Status::Open => "open",
-                        Status::Resolved { .. } | Status::Withdrawn { .. } => "resolved",
+                    // A challenge recorded whose counter goal is gone is
+                    // open again, as the user sees it (CR7).
+                    "status": if finding.is_open_in(self.case.view) {
+                        "open"
+                    } else {
+                        "resolved"
                     },
                     "problem": finding.problem,
-                })
+                });
+                // A challenge (CR4, CR7): its kind of doubt and how it
+                // ended, only where there is one, so that a packet without
+                // challenges is as it was.
+                if let Value::Object(fields) = &mut said {
+                    if let Some(doubt) = finding.doubt {
+                        fields.insert("doubt".to_owned(), json!(doubt));
+                    }
+                    if let Status::Resolved {
+                        outcome: Some(outcome),
+                        ..
+                    } = &finding.status
+                    {
+                        let (how, counter_goal) = match outcome {
+                            crate::Outcome::Fixed => ("fixed", None),
+                            crate::Outcome::Refuted => ("refuted", None),
+                            crate::Outcome::Recorded { counter_goal } => {
+                                ("recorded", Some(counter_goal))
+                            }
+                        };
+                        fields.insert("outcome".to_owned(), json!(how));
+                        if let Some(counter_goal) = counter_goal {
+                            fields.insert("counter_goal".to_owned(), json!(counter_goal));
+                        }
+                    }
+                    if finding.recorded_gone(self.case.view) {
+                        fields.insert("counter_goal_gone".to_owned(), json!(true));
+                    }
+                }
+                said
             })
             .collect();
         let proposals: Vec<Value> = review

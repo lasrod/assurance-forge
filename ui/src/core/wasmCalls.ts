@@ -7,6 +7,7 @@ import type { WasmCore } from '../wasm/af_wasm';
 import type {
   LibraryPattern,
   AgentAnswer,
+  AgentChallenges,
   ReviewAsk,
   ShellAgents,
   AcpChoices,
@@ -134,6 +135,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   answerAgent(id: string, answer: AgentAnswer, library: boolean): Promise<void>;
   /** The user stops sharing their pattern library with a client (TP15, #900). */
   withdrawAgentLibrary(client: string): Promise<void>;
+  /** When an agent may challenge (CR11 of the challenge round). */
+  setAgentChallenges(setting: AgentChallenges): Promise<void>;
   /** The review request, the node selected and the case's name, for `review_request` and the answers (DL16). */
   tellAgents(asked: ReviewAsk | null, selected: string | null, caseName: string | null): Promise<void>;
   /** The library's patterns, for an agent's `patterns` and `pattern` over the web link (TP15, #900). */
@@ -443,6 +446,7 @@ export function createWasmCalls(
     setAgents: async (on, always) => core.setAgents(on, JSON.stringify(always)),
     answerAgent: async (id, answer, library) => core.answerAgent(id, answer, library),
     withdrawAgentLibrary: async (client) => core.withdrawAgentLibrary(client),
+    setAgentChallenges: async (setting) => core.setAgentChallenges(setting),
     tellAgents: async (asked, selected, caseName) =>
       core.tellAgents(asked ? JSON.stringify(asked) : undefined, selected ?? undefined, caseName ?? undefined),
     tellAgentsPatterns: async (patterns) => core.tellAgentsPatterns(JSON.stringify(patterns)),

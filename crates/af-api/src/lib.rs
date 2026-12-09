@@ -46,6 +46,7 @@ use af_session::{ChangeRecord, Session};
 use sacm::model::AbstractClass;
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
+pub use af_agent::ChallengeSetting;
 use contract::{
     AcpChoice, AcpChoices, AcpGoal, AcpKind, AcpRemoval, AddChoice, AddChoices, ArgumentValue,
     ConfidenceArgument, DefeatChoice, DiagnosticCounts, DiagramAt, DiagramAtRef, EditResult,
@@ -120,6 +121,9 @@ pub struct Core {
     /// Counts the reviews agents were told of (AU7): a `since` of one is
     /// not read in another.
     told: u32,
+    /// When an agent may challenge (CR11 of the challenge round), as the
+    /// shell last set it from the page: kept from one file to the next.
+    challenges: af_agent::ChallengeSetting,
 }
 
 struct Open {
@@ -273,7 +277,24 @@ impl Core {
             rebase_in_slices: false,
             library: Vec::new(),
             told: 0,
+            challenges: af_agent::ChallengeSetting::default(),
         }
+    }
+
+    /// When an agent may challenge (CR11 of the challenge round), as the
+    /// user set it in the Agents (MCP) dialog and the page keeps it (DL14):
+    /// with `whenAsked`, the default, an agent's finding with a kind of
+    /// doubt is taken only on a node of the active challenge request, and
+    /// its proposal with a counter goal or counter evidence never; with
+    /// `whileBuilding`, both at any time; with `never`, neither
+    /// (AF-MCP-029, AF-MCP-030). A person's are never refused.
+    pub fn set_agent_challenges(&mut self, setting: af_agent::ChallengeSetting) {
+        self.challenges = setting;
+    }
+
+    /// The setting [`Core::set_agent_challenges`] last gave.
+    pub fn agent_challenges(&self) -> af_agent::ChallengeSetting {
+        self.challenges
     }
 
     /// The patterns of the library the page shows, for agents to read

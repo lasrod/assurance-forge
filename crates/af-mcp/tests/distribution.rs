@@ -306,6 +306,27 @@ fn the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list(
     let _ = std::fs::remove_dir_all(folder);
 }
 
+/// What the challenger may call (G2 of the challenge round): what the pass
+/// reviewer may, by both names, and nothing that changes the case or reads
+/// what the session filed: no `propose`, `review` or `save_review`.
+#[test]
+fn the_challenger_may_call_only_what_the_pass_reviewer_may() {
+    let read = |agent: &str| {
+        let text = std::fs::read_to_string(
+            root()
+                .join(distribution::PLUGIN)
+                .join(format!("agents/{agent}.md")),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
+            .unwrap_or_else(|| panic!("frontmatter"));
+        distribution::agent_tools(&keys["tools"], distribution::NAME)
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(read("challenger"), read("pass-reviewer"));
+}
+
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
 /// a reviewer of one pass needs (no `propose`, no `save_review`, no
 /// `open_case`; no `review`, `problems` or `case_overview`, which give what
@@ -373,10 +394,17 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
     let packet = client.call("review_packet", json!({ "node": first }));
     answers.push(packet.clone());
     answers.push(client.call("element", json!({ "id": first })));
-    // The request a tool takes is a field too.
+    // The request a tool takes is a field too, and what it answers: a field
+    // an answer gives only for a challenge, such as `counter_goal_gone`.
     let schemas: Vec<Value> = af_mcp::tools()
         .iter()
-        .map(|tool| Value::Object((*tool.input_schema).clone()))
+        .flat_map(|tool| {
+            std::iter::once(Value::Object((*tool.input_schema).clone())).chain(
+                tool.output_schema
+                    .as_ref()
+                    .map(|schema| Value::Object((**schema).clone())),
+            )
+        })
         .collect();
     answers.extend(schemas);
 
@@ -401,9 +429,16 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         "refused",
         "file",
         "assurance-forge:pass-reviewer",
+        "assurance-forge:challenger",
+        "challenge",
     ];
 
-    for path in ["skills/review/SKILL.md", "agents/pass-reviewer.md"] {
+    for path in [
+        "skills/review/SKILL.md",
+        "agents/pass-reviewer.md",
+        "skills/challenge/SKILL.md",
+        "agents/challenger.md",
+    ] {
         let text = std::fs::read_to_string(root().join(distribution::PLUGIN).join(path))
             .unwrap_or_else(|e| panic!("{e}"));
         let body = text.split("\n---").nth(1).unwrap_or_default();

@@ -1203,8 +1203,10 @@ mod tests {
                     "LICENSE.md",
                     "README.md",
                     "THIRD-PARTY-NOTICES.md",
+                    "agents/challenger.md",
                     "agents/pass-reviewer.md",
                     server.as_str(),
+                    "skills/challenge/SKILL.md",
                     "skills/review/SKILL.md",
                 ]
             );

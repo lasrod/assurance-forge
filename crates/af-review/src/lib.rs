@@ -905,6 +905,41 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        self.still_applies(None, id, node, pass, by, client, at)
+    }
+
+    /// As [`Review::still_applies_by`], against `view`, the case as it is:
+    /// a challenge recorded whose counter goal is not a node of it is open
+    /// again (CR7, [`Finding::is_open_in`]), and is cited as an open one is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::still_applies_by`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn still_applies_in(
+        &mut self,
+        view: &View,
+        id: &str,
+        node: &str,
+        pass: Option<&str>,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        self.still_applies(Some(view), id, node, pass, by, client, at)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn still_applies(
+        &mut self,
+        view: Option<&View>,
+        id: &str,
+        node: &str,
+        pass: Option<&str>,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
         let index = self.index(id)?;
         let finding = &self.findings[index];
         if finding.node != node {
@@ -922,7 +957,11 @@ impl Review {
         if matches!(finding.status, Status::Withdrawn { .. }) {
             return Err(Refusal::new(amend::FINDING_WITHDRAWN, vec![id.to_owned()]));
         }
-        if finding.status != Status::Open {
+        let open = match view {
+            Some(view) => finding.is_open_in(view),
+            None => finding.status == Status::Open,
+        };
+        if !open {
             return Err(Refusal::new(CITED_RESOLVED, vec![id.to_owned()]));
         }
         self.findings[index].still_applies = Some(StillApplies {

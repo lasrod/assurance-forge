@@ -5,7 +5,7 @@ import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
-import { connectedAgent, loadAgents, saveAgents } from './agents';
+import { connectedAgent, loadAgentChallenges, loadAgents, saveAgents } from './agents';
 import type { AgentAnswer, AgentFiled, Agents, AgentServer, ContractTable, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
@@ -774,8 +774,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     let stop: (() => void) | null = null;
     const kept = loadAgents();
     // Listening first: a question an agent asks as the link starts is heard.
+    // When an agent may challenge goes first: no call is answered before
+    // the link is on (CR11 of the challenge round).
     const handOver = () =>
-      link.set(kept.on, kept.always).then(
+      link
+        .setChallenges(loadAgentChallenges())
+        .catch(() => undefined)
+        .then(() => link.set(kept.on, kept.always))
+        .then(
         (state) => {
           if (live) setAgents(state);
         },

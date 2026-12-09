@@ -235,10 +235,19 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       recovery copy version 13; `af-api` has the calls G3's interface
       makes (`ask_challenge`, `file_challenge`, `resolve_challenge`,
       `mark_challenged`, `record_challenge`).
-- [ ] **G2.** For an agent: the setting and its two refusals,
+- [x] **G2.** For an agent: the setting and its two refusals,
       `review_request`'s kind, `file_finding` and `mark_nothing_found` for
       a challenge, the prompts `challenge_node` and `challenge_request`,
       the instructions and the meanings; a scripted client in the tests.
+      Built on 10 December 2026 (ARCHITECTURE MF21): the refusals are
+      AF-MCP-029 (an agent's challenge, or its node marked as challenged,
+      that the setting does not take) and AF-MCP-030 (an agent's counter
+      goal or counter evidence in a proposal); the setting is held by the
+      core, kept by the page and handed to both shells, and on a file given
+      to af-mcp as `--challenges`; its control in the Agents dialog is
+      G3's. The plugin carries the method as the `challenge` skill and a
+      `challenger` agent per node. A recorded challenge whose counter goal
+      is gone is open for an agent too, and cited as open.
 - [ ] **G3.** The interface: Ask an agent to challenge…, the strip, the
       Challenges filter with its groups and counts, resolving as fixed,
       refuted or recorded, and the setting; both languages, browser tests.
