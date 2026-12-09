@@ -810,7 +810,7 @@ review as a person's does (PP1).
 | AF-MCP-009 | Filing not allowed yet: asked in the application; the request id is the argument |
 | AF-MCP-013 | On the link, the application decides which case is open and when the review is saved |
 | AF-MCP-014 | The link closed during a change: it may or may not have been made, and is not tried again |
-| AF-MCP-015 | Not sent now: reserved for a proposal built on the one the user has open (AU4 of the [authoring plan](docs/roadmap/agent-authoring.md), not built yet). Until AU5 it refused filing while a proposal was open |
+| AF-MCP-015 | `propose` with `after` naming the proposal the user has open, or one built on it (AU4 of the [authoring plan](docs/roadmap/agent-authoring.md)). Until AU5 it refused filing while a proposal was open. The authoring trial met it on 13 of 13 tries (#974) |
 | AF-MCP-017 | `review_request` on a file: only the application has a selection and the user's review requests (DL17) |
 | AF-MCP-024 | The user stopped the review: a packet or a filing on a node of the review request they cancelled, until they ask again, or from a session that took a request replaced since, until it takes the new one; the arguments are that request and the new one, if any (RP6, RP8) |
 | AF-MCP-018 | `review_request` naming a request that is not the active one: the user asked again, withdrew it, or opened or closed a case, since; the arguments are the request named and the active one, if any (DL17) |

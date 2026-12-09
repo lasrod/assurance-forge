@@ -998,8 +998,8 @@ docs = ["docs/roadmap/agent-authoring.md"]
 [[capability]]
 id = "AF-AI-105"
 title = "An agent builds a case through proposals"
-description = "An agent builds a case from the user's files as a chain of proposals, each built on the one before and accepted with it; the trial on a new case is still to come."
-status = "in-progress"
+description = "An agent builds a case from the user's files through proposals the user accepts or rejects as they arrive: it files while the user looks, from a state a few revisions old, waits for each decision and answers a rejection's note; a proposal may be built on another and accepted with it. Tried with Claude Code on a new case."
+status = "available"
 milestone = 5
 tests = [
   "crates/af-api/tests/chains.rs::au4_a_chain_is_accepted_as_one_undo_step_each_recorded_accepted",

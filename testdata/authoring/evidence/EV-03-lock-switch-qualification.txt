@@ -1,0 +1,27 @@
+EV-03  Door-locked switch qualification
+Test report TR-PDS-031, issue A, 12 December 2025
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Items tested: lock switch LS-A (make 1, positively driven contacts) and LS-B
+(make 2, positively driven contacts), 6 samples of each, mounted on a PD-B lock
+assembly.
+
+Method:
+- Endurance: 200,000 lock and unlock cycles each (about 10 years of service at
+  the expected 3,000 cycles a week across eight doors, with a factor of 4).
+- Environment: -20 degrees C to +50 degrees C, humidity 95 %, vibration as
+  measured at the platform edge.
+- Contact state checked against the lock bolt position by a separate gauge on
+  every 100th cycle.
+
+Results:
+- No sample reported "locked" with the bolt not thrown. Positive driving of
+  the contacts held in every check.
+- One LS-B sample failed open (reported "not locked" with the bolt thrown)
+  after 171,400 cycles: a safe failure, detected by the LS-A/LS-B
+  discrepancy check.
+
+Conclusion: both switch makes are fit for SF-2; their dangerous failure
+(reporting locked when not) was not observed. Replace LS-B at 150,000 cycles
+as preventive maintenance.

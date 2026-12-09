@@ -1,0 +1,32 @@
+EV-05  Firmware verification report, PDC-2 firmware 2.1.0
+Verification report VR-PDS-051, issue A, 1 February 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Item: PDC-2 firmware 2.1.0, both channels, built from the release tag of
+2 February 2026 (build identifier 2.1.0+b417).
+
+Scope: the safety functions SF-1 (reversal), SF-2 (departure interlock) and
+SF-3 (opening permission), and the cross-comparison between channels.
+
+Method:
+- Requirements-based tests: 412 test cases tracing to 96 software safety
+  requirements; each requirement has at least one test.
+- Structural coverage of the safety functions' code: statement, branch and
+  modified condition/decision coverage measured on target.
+- Static analysis with the project's coding rules.
+- Integration tests on a hardware-in-the-loop rig with two door assemblies and
+  simulated position sensors and haul drive.
+
+Results:
+- 412 of 412 tests passed on 2.1.0+b417.
+- Coverage of safety function code: statement 100 %, branch 100 %, MC/DC 98.7 %.
+  The uncovered conditions are in defensive code for a CPU register fault, each
+  justified in annex C.
+- Static analysis: no open violations in safety function code.
+- Two open problem reports, PR-88 (status display flickers) and PR-91 (fault
+  log time stamp off by one hour after a clock change), neither in safety
+  function code.
+
+Conclusion: firmware 2.1.0 implements its software safety requirements for
+SF-1, SF-2 and SF-3.

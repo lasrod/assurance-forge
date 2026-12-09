@@ -1,0 +1,48 @@
+HILLSIDE FUNICULAR - PLATFORM DOOR SYSTEM
+Hazard log, document HL-PDS-003, issue D, 20 March 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Risk is classed by the operator's own matrix: severity (catastrophic, critical,
+marginal, negligible) by frequency (frequent to incredible). Tolerable means
+the residual risk has been accepted by the operator's safety board.
+
+H1  Passenger struck or trapped by a closing platform door
+    Cause:      person or object in the doorway as the door closes; obstruction
+                edge fails; firmware fails to reverse.
+    Severity:   critical (crush injury, fall against the car).
+    Mitigation: SF-1 obstruction reversal; force monitor FM limits force to
+                140 N independently of the firmware.
+    Evidence:   EV-01 (closing force and reversal, production door),
+                EV-06 (FMEA of the door drive).
+    Status:     closed. Residual risk tolerable.
+
+H2  Car departs while a platform door is open or not locked
+    Cause:      lock switch failure, wiring fault, firmware fault, relay welded.
+    Severity:   catastrophic (fall from platform onto the track or under a
+                moving car).
+    Mitigation: SF-2 departure interlock, two channels, two diverse lock
+                switches per door, series relays.
+    Evidence:   EV-02 (model checking of the interlock logic),
+                EV-03 (lock switch qualification),
+                EV-05 (firmware verification),
+                EV-06 (FMEA, including the relays),
+                EV-07 (field trial).
+    Status:     closed. Residual risk tolerable; OR-5 rate shown in EV-06.
+
+H3  Platform door opens with no car at the platform
+    Cause:      position sensor fault, firmware fault, car stopped short.
+    Severity:   catastrophic (fall onto the track).
+    Mitigation: SF-3 opening permission from two diverse position sensors and
+                the haul drive's stopped signal.
+    Evidence:   EV-04 (position sensor tests), EV-05 (firmware verification).
+    Status:     closed. Residual risk tolerable.
+
+H4  Passengers cannot leave the platform area in an emergency because the
+    platform doors stay shut (power loss, fire in the station)
+    Cause:      loss of power with the doors locked; release handle jammed.
+    Severity:   critical.
+    Mitigation: SF-4 manual release handles on the platform side.
+    Evidence:   none yet. Release force and time test (planned EV-09) is
+                scheduled for April 2026.
+    Status:     OPEN. Verification outstanding.

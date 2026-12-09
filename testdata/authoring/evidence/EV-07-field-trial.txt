@@ -1,0 +1,25 @@
+EV-07  Field trial report, Lower Station
+Trial report FT-PDS-071, issue A, 10 March 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Item: the four production doors (PD-B) and PDC-2 firmware 2.1.0 at the Lower
+Station, in passenger service for six weeks, 19 January to 1 March 2026. The
+Upper Station was fitted after the trial and is not covered.
+
+What was recorded: every door cycle, every departure request and permit, every
+fault latched, from PDC-2's log and the haul drive controller's log.
+
+Results:
+- 4,130 door cycles; 2,066 departures.
+- Departure permitted only with all four Lower Station doors closed and
+  locked: in every one of the 2,066 departures, the log shows LS-A and LS-B
+  locked for every door before K1 and K2 closed.
+- 3 departure requests refused correctly: a door held open by a passenger's
+  bag; the loop stayed open until the door locked.
+- 2 faults latched, both LS-A/LS-B discrepancies from a loose connector on
+  door 3; repaired, no departure while latched.
+- No obstruction events were recorded by the obstruction edge during the
+  trial, so the trial says nothing about SF-1.
+
+Conclusion: SF-2 behaved as designed at the Lower Station in service.

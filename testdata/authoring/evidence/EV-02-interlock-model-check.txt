@@ -1,0 +1,28 @@
+EV-02  Model checking of the departure interlock logic
+Analysis report AR-PDS-021, issue B, 30 January 2026
+
+Invented for Assurance Forge's tests. It names no real company, product or site.
+
+Item analysed: the departure interlock logic (SF-2) of PDC-2 firmware 2.1.0,
+channels A and B, modelled as two communicating state machines with the four
+doors' lock switches LS-A and LS-B as free inputs, the cross-comparison every
+10 ms, and relays K1 and K2 as outputs.
+
+Property checked (from OR-2):
+  P1: in every reachable state, if K1 or K2 is energised then every door's
+      LS-A and LS-B both read locked, in both channels' last samples.
+  P2: a discrepancy between LS-A and LS-B of any door, held for 20 ms,
+      de-energises K1 and K2 and latches until reset.
+
+Method: exhaustive model checking of the model; 3.1 million reachable states.
+The model was reviewed against the firmware source of 2.1.0 by an engineer
+who did not write it (review record RR-114).
+
+Results: P1 and P2 hold. Two earlier model revisions found a defect in the
+reset path (fixed in firmware 2.0.3); not present in 2.1.0.
+
+Limitations:
+- The result is of the model. That the firmware implements the model is shown
+  by the review RR-114 and by the firmware tests (EV-05), not here.
+- Hardware faults (welded relay contacts, wiring) are outside the model; see
+  the FMEA (EV-06).
