@@ -33,6 +33,8 @@ interface MenuBarProps {
   canClose: boolean;
   onClose: () => void;
   onSave: () => void;
+  /** Why Save and Save As… are unavailable for the file open, or null when they are not: a file open read only (GF-1). */
+  saveReason?: string | null;
   /** File ▸ Save As…, or null where the shell has no save dialog (the browser). */
   onSaveAs: (() => void) | null;
   /** File ▸ Save Review, Save Review As… (null in the browser), Open Review… and Export Review as Markdown… (RR6, RR7, RR10). */
@@ -95,6 +97,7 @@ export function MenuBar({
   canClose,
   onClose,
   onSave,
+  saveReason = null,
   onSaveAs,
   onSaveReview,
   onSaveReviewAs,
@@ -167,11 +170,11 @@ export function MenuBar({
           </MenuItem>
         )}
         <MenuSeparator />
-        <MenuItem id="save" shortcut={saveShortcut()} textValue={t('save')} unavailable={!canClose} onAction={onSave}>
+        <MenuItem id="save" shortcut={saveShortcut()} textValue={t('save')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSave}>
           {t('save')}
         </MenuItem>
         {onSaveAs && (
-          <MenuItem id="saveAs" shortcut={saveAsShortcut()} textValue={t('saveAs')} unavailable={!canClose} onAction={onSaveAs}>
+          <MenuItem id="saveAs" shortcut={saveAsShortcut()} textValue={t('saveAs')} unavailable={!canClose || saveReason !== null} reason={canClose && saveReason !== null ? saveReason : undefined} onAction={onSaveAs}>
             {t('saveAs')}
           </MenuItem>
         )}

@@ -486,6 +486,42 @@ back as a GSN Metamodel file. **Decided by the user on 5 December 2026**
   MX7). It refuses a file with any GSN attribute the attribute table does not
   map, a Strategy's `undeveloped` among them.
 
+**Built 9 December 2026 (GF-1), in part.** `af_api::gsn_metamodel` reads a
+file that names a GSN namespace tolerantly, every class of the mapping table
+declared a subclass of its SACM class in all three namespaces, and opens it
+read-only when an element was read as one (`AF-OPEN-005`). On the
+`Document` so read, each `SupportedBy` and `InContextOf` has its ends swapped
+by one SACM operation (`SetReferences` of `source` and `target`), since v2.2
+has them from the conclusion to the premise (v2.2 §2.1.1, SupportedBy and
+InContextOf: "a source is a Goal or a Strategy"); the swap is in memory, and
+the file is never written (`AF-SAVE-013`), nor any edit made on it
+(`AF-EDIT-126`, for a person and for an agent's `propose`). R1 draws each
+element by its declared GSN class (above). What the read cannot yet do, with
+sacm 0.6.0:
+
+- **The GSN attributes are not read.** v2.2 Figure 2 gives Goal `isPublic`,
+  `undeveloped`, `toBeSupportedByContract` and `uninstantiated`, Strategy
+  `undeveloped` and `uninstantiated`, Solution and Context `isPublic` and
+  `uninstantiated`, the Away classes `module`, and SupportedBy and
+  InContextOf `isMany` and `isOptional`. libSACM keeps each as preserved
+  content and names it in a SACM-XMI-003 diagnostic, which the problem list
+  shows, but offers no accessor for its value: an undeveloped Goal is drawn
+  without its decorator. The attribute table above maps them once their
+  values can be read.
+- **A Context, a Choice and an AwayContext are not drawn.** Having no SACM
+  class, each is preserved content of its package with no element in the
+  `Document`, so it cannot be drawn neutral with its text, as GM3 asks, nor
+  can a line to it: the `InContextOf` to it is left as read, its end naming
+  nothing drawn.
+- **A Strategy at the ends of `SupportedBy`**, as v2.2 has every Strategy, is
+  reported with AF-GSN-007, as in any SACM file: the mapping table makes a
+  Strategy the reasoning of an inference, and its fold (above) is an edit,
+  refused on a read-only file. The import (GM5) is where it is folded.
+
+Both of the first two need libSACM to give the values and the elements it
+preserves. `crates/af-api/tests/gsn_metamodel.rs`, `af-mcp`'s `stdio.rs`
+and `ui/e2e/gsn-metamodel.spec.ts`, on `testdata/sacm/gsn-metamodel.xmi`.
+
 ## Attribute mappings for pure-SACM export
 
 These apply when transforming *out* to plain SACM. Inside a GSN model the v2.2
@@ -623,7 +659,7 @@ E10) carries only its own code.
 
 | Rule | SACM | Drawn as | Status | Basis |
 |---|---|---|---|---|
-| R1 | A recorded GSN type: `sacm.import.extensionType` (Goal, Strategy, Solution, Context, Assumption or Justification, in any GSN namespace above); `assuranceForge.gsn.role` = `Justification`; or `sacm.import.assertionDeclaration` = `justification` | The recorded type, when it agrees with the element (below). Otherwise R2 to R11 decide, with code AF-VIEW-001 | Decided; to be extended to a declared GSN subclass, [decided 2026-12-05](#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05) | "Recording the original GSN type" above; the C++ role tag and the legacy literal it normalized (`src/sacm_adapter/gsn_role_tag.h`, `case_projection.cpp`). An explicit declaration beats the type there too. No sample carries any of these tags, so R1 needs fixtures of its own |
+| R1 | A recorded GSN type: `sacm.import.extensionType` (Goal, Strategy, Solution, Context, Assumption or Justification, in any GSN namespace above); `assuranceForge.gsn.role` = `Justification`; or `sacm.import.assertionDeclaration` = `justification`. **Extended (GF-1):** the GSN class an element was read as, declared a subclass of its SACM class (`SacmElement::subclass()`, a GSN Metamodel file's `xsi:type="gsn_:Goal"` and the rest, in any GSN namespace above) | The recorded type, when it agrees with the element (below). A declared GSN class agrees when it is a subclass of the element's own class (Goal, Assumption, Justification of `Claim`; Strategy of `ArgumentReasoning`; Solution of `ArtifactReference`) whatever its declaration says, which v2.2 pins to `asserted`; a tag that names another type makes it unusable. An Away class or a reference is no type this step draws. Otherwise R2 to R11 decide, with code AF-VIEW-001 | Decided; extended to a declared GSN subclass, [decided 2026-12-05](#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05), built 9 December 2026 (GF-1) | "Recording the original GSN type" above; the C++ role tag and the legacy literal it normalized (`src/sacm_adapter/gsn_role_tag.h`, `case_projection.cpp`). An explicit declaration beats the type there too. No sample carries any of these tags, so R1 needs fixtures of its own |
 | R2 | `Claim`, declared `asserted` | Goal | Decided | Mapping table |
 | R3 | `Claim`, declared `needsSupport` | Goal with the undeveloped decorator | Decided | "`undeveloped` occupies the declaration" above |
 | R4 | `Claim`, declared `assumed` | Assumption | Decided | Mapping table |
@@ -2330,6 +2366,7 @@ was refused. Nothing changes.
 | AF-EDIT-123 | Instantiate…: the Goal's branch holds no pattern notation, no uninstantiated node, ball or choice (W90) |
 | AF-EDIT-124 | Instantiate…: no Goal to hang the pattern notation from, a concrete Goal above every node of it on the way up, or a node below it there with more than one parent (W90) |
 | AF-EDIT-125 | Instantiate…: the rest of the case names the branch, by a second parent, a reference to one of its elements, something on one of its lines, or the Goal's own context reached from below (W90) |
+| AF-EDIT-126 | The file is open read-only, a GSN Metamodel file (GF-1, GM4): every edit of it is refused, by a person or an agent |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

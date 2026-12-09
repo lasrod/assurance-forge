@@ -91,6 +91,16 @@ and the GSN Metamodel cannot hold most of GSN v3.
       fixtures written from the GSN Metamodel v2.2 specification, not copied
       from another tool's output (as the mapping record's interop fixtures
       are).
+      **Built in part on 9 December 2026:** the read, R1's extension, the
+      ends of SupportedBy and InContextOf swapped in memory, and the
+      read-only state (`AF-OPEN-005` in the status bar and in every agent
+      answer's `of`; every edit refused with `AF-EDIT-126`, an agent's
+      `propose` too; Save and Save As… unavailable, `AF-SAVE-013`), in both
+      shells and over MCP, on `testdata/sacm/gsn-metamodel.xmi`. **Waits on
+      libSACM:** the GSN attributes (GM3's attribute reading) and the
+      Context, Choice and AwayContext drawn neutral, since sacm 0.6.0 keeps
+      them as preserved content with no accessor for their values or
+      elements ([mapping record](../standards/sacm-gsn-mapping.md#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05)).
 - [ ] **GF-2.** Imported (GM5, GM6), after libSACM#170. The
       fixtures include a file with an undeveloped Strategy, which the import
       refuses with the document unchanged and no file written. GM6's first

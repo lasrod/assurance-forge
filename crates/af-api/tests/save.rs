@@ -95,8 +95,12 @@ fn every_sample_written_reads_back_as_itself_before_and_after_edits() {
     let mut edited = 0;
     for (name, bytes) in &samples {
         let mut core = Core::without_fonts(Style::default(), "en");
-        let OpenResult::Opened { .. } = core.open(bytes) else {
-            // A file a strict read refuses is not opened, so never saved.
+        let OpenResult::Opened {
+            read_only: None, ..
+        } = core.open(bytes)
+        else {
+            // A file a strict read refuses is not opened, and a GSN
+            // Metamodel file is opened read-only (GF-1): neither is saved.
             continue;
         };
         let opened = strict(bytes, name);

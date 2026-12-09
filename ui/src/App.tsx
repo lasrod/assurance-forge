@@ -309,7 +309,7 @@ function focusCanvas() {
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
-  if (/^AF-REPORT-0(0[1-9]|1[0-2])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
+  if (/^AF-REPORT-0(0[1-9]|1[0-2])$/.test(code) || /^AF-SAVE-00[1-8]$/.test(code)) {
     return t(code as MessageKey, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
@@ -552,7 +552,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       }
       return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
     case 'saveRefused': {
-      const known = /^AF-SAVE-(00[1-9]|01[0-2])$/.test(state.code);
+      const known = /^AF-SAVE-(00[1-9]|01[0-3])$/.test(state.code);
       return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey, { document: state.document ?? '' }) : state.code }), tone: 'error' };
     }
     case 'reviewSaved':
@@ -2203,7 +2203,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // A pattern package of the case shown: the pattern's diagram, read only
   // as the architecture view is (TP14).
   const shownCopy = packages.find((item) => item.id === shownPackage && item.pattern) ?? null;
-  const readOnlyView = shownArchitecture || shownCopy !== null;
+  // A GSN Metamodel file is opened read only (GF-1): the core refuses every
+  // edit of it, and nothing is offered. Its code says why.
+  const fileReadOnly = (history?.readOnly ?? null) as MessageKey | null;
+  const readOnlyView = shownArchitecture || shownCopy !== null || fileReadOnly !== null;
   const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
   // A contract module shown as its diagram or as its contract table (GSN v3
   // §2:9.4.1, Table 2:9-1; CA14): the table is derived, read-only, and read
@@ -3781,6 +3784,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onClose={closeFile}
         onSave={save}
         onSaveAs={core?.saveAs ? saveAs : null}
+        saveReason={fileReadOnly !== null ? t('AF-SAVE-013') : null}
         onSaveReview={() => void saveReviewWith(false)}
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
@@ -5028,6 +5032,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <StatusBarButton tone={hiddenMarks.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
             {t('problemsHidden', { count: hiddenMarks.count })}
           </StatusBarButton>
+        )}
+        {hasFile && fileReadOnly !== null && (
+          <Status data-testid="read-only">{t(fileReadOnly)}</Status>
         )}
         {modified && (
           <Status data-testid="modified">

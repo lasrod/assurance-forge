@@ -5782,3 +5782,35 @@ fn a_case_whose_texts_name_no_language_says_none() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// A GSN Metamodel file (GF-1) opens read-only: every answer says so with
+/// AF-OPEN-005, the argument reads as its classes declare, and nothing
+/// proposed on it is taken.
+#[test]
+fn a_gsn_metamodel_file_opens_read_only() {
+    let folder = scratch("gsn-metamodel", &["gsn-metamodel.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    let listed = client.answered("cases", json!({}));
+    assert!(listed.to_string().contains("gsn-metamodel.xmi"), "{listed}");
+    let opened = client.answered("open_case", json!({ "path": "gsn-metamodel.xmi" }));
+    assert_eq!(opened["of"]["read_only"], "AF-OPEN-005", "{opened}");
+    let element = client.answered("element", json!({ "id": "A1" }));
+    assert_eq!(element["of"]["read_only"], "AF-OPEN-005", "{element}");
+    assert_eq!(element["node"]["kind"], "assumption", "{element}");
+    let state = opened["of"]["state"].clone();
+    let (code, _) = client.refused(
+        "propose",
+        json!({ "commands": [{ "command": "remove", "element": "G2" }], "state": state }),
+    );
+    // On a file, af-mcp takes no proposal (AF-MCP-008); in the
+    // application the core refuses it with AF-EDIT-126 (af-api's tests).
+    assert_eq!(code, "AF-MCP-008");
+    // The file on disk is never written.
+    let after = std::fs::read(folder.join("gsn-metamodel.xmi")).unwrap_or_default();
+    let before = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm/gsn-metamodel.xmi"),
+    )
+    .unwrap_or_default();
+    assert_eq!(after, before);
+    let _ = std::fs::remove_dir_all(&folder);
+}

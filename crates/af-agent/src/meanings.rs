@@ -435,6 +435,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-SAVE-012",
         "The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written.",
     ),
+    // GSN Metamodel files, opened read-only (GSN Metamodel files plan, GF-1).
+    (
+        "AF-OPEN-005",
+        "The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over.",
+    ),
+    (
+        "AF-EDIT-126",
+        "The case is a GSN Metamodel file, open read-only: nothing is changed in it, and nothing is proposed to change it. File findings and marks instead.",
+    ),
+    (
+        "AF-SAVE-013",
+        "The case is a GSN Metamodel file, open read-only: it is never saved over.",
+    ),
     // GSN well-formedness (milestone 1).
     (
         "AF-GSN-001",

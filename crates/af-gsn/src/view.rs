@@ -1895,7 +1895,8 @@ fn away(
     match recorded_type(element) {
         Recorded::None => {}
         Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => {}
-        Recorded::Kind(_) | Recorded::Unusable => {
+        Recorded::Declared(kind) if agrees_with_class(kind, element.kind()) => {}
+        Recorded::Kind(_) | Recorded::Declared(_) | Recorded::Unusable => {
             builder.finding(Code::RecordedTypeNotUsed, &id, None);
         }
     }
@@ -2082,7 +2083,8 @@ fn node(
                 Some(kind)
             }
             Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => Some(kind),
-            Recorded::Kind(_) | Recorded::Unusable => {
+            Recorded::Declared(kind) if agrees_with_class(kind, element.kind()) => Some(kind),
+            Recorded::Kind(_) | Recorded::Declared(_) | Recorded::Unusable => {
                 builder.finding(Code::RecordedTypeNotUsed, id, None);
                 None
             }
@@ -2346,16 +2348,29 @@ fn by_class(
     }
 }
 
-/// What an element's tagged values record about its GSN type (R1).
+/// What an element's tagged values, or the GSN class it was read as,
+/// record about its GSN type (R1).
 enum Recorded {
     None,
     Kind(ElementKind),
+    /// The GSN class the element was read as (`SacmElement::subclass`), a
+    /// GSN Metamodel file's: drawn as that whatever its declaration says,
+    /// which v2.2 pins to `asserted` (R1 extended, GSN Metamodel files plan
+    /// GM3). Any tag agrees with it.
+    Declared(ElementKind),
     /// A type this step does not draw, or tags that disagree.
     Unusable,
 }
 
 fn recorded_type(element: SacmElement<'_>) -> Recorded {
     let mut found: Vec<Option<ElementKind>> = Vec::new();
+    // R1 extended (GM3): a GSN class declared as a subclass is a recorded
+    // type, as `sacm.import.extensionType` is.
+    let declared = element
+        .subclass()
+        .filter(|class| GSN_NAMESPACES.contains(&class.namespace()))
+        .map(|class| gsn_kind(class.name()));
+    found.extend(declared);
     for tag in element.tagged_values() {
         let Some(key) = first_content(tag.key()) else {
             continue;
@@ -2380,9 +2395,39 @@ fn recorded_type(element: SacmElement<'_>) -> Recorded {
     match found.split_first() {
         None => Recorded::None,
         Some((Some(first), rest)) if rest.iter().all(|kind| *kind == Some(*first)) => {
-            Recorded::Kind(*first)
+            if declared.is_some() {
+                Recorded::Declared(*first)
+            } else {
+                Recorded::Kind(*first)
+            }
         }
         Some(_) => Recorded::Unusable,
+    }
+}
+
+/// A GSN class's local name as R1 draws it: `None` for one this step does
+/// not draw, such as an Away Goal or a Module reference.
+fn gsn_kind(local: &str) -> Option<ElementKind> {
+    match local {
+        "Goal" => Some(ElementKind::Goal),
+        "Strategy" => Some(ElementKind::Strategy),
+        "Solution" => Some(ElementKind::Solution),
+        "Context" => Some(ElementKind::Context),
+        "Assumption" => Some(ElementKind::Assumption),
+        "Justification" => Some(ElementKind::Justification),
+        _ => None,
+    }
+}
+
+/// Whether a GSN class read as a subclass agrees with the element's own
+/// class (R1 extended, GM3): its declaration is not asked.
+fn agrees_with_class(kind: ElementKind, class: SacmKind) -> bool {
+    match kind {
+        ElementKind::Goal | ElementKind::Assumption | ElementKind::Justification => {
+            class == SacmKind::Claim
+        }
+        ElementKind::Strategy => class == SacmKind::ArgumentReasoning,
+        ElementKind::Solution | ElementKind::Context => class == SacmKind::ArtifactReference,
     }
 }
 
@@ -2395,15 +2440,7 @@ fn extension_type(value: &str) -> Option<Option<ElementKind>> {
     if !GSN_NAMESPACES.contains(&namespace) {
         return None;
     }
-    Some(match local {
-        "Goal" => Some(ElementKind::Goal),
-        "Strategy" => Some(ElementKind::Strategy),
-        "Solution" => Some(ElementKind::Solution),
-        "Context" => Some(ElementKind::Context),
-        "Assumption" => Some(ElementKind::Assumption),
-        "Justification" => Some(ElementKind::Justification),
-        _ => None,
-    })
+    Some(gsn_kind(local))
 }
 
 /// Whether a recorded type agrees with the element (R1).

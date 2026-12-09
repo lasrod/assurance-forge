@@ -255,6 +255,12 @@ pub struct Of {
     /// the application.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waiting: bool,
+    /// Why the case is open read-only, as a code: `AF-OPEN-005`, a GSN
+    /// Metamodel file (GF-1), drawn, checked and reviewed but never
+    /// changed, so `propose` on it is refused with `AF-EDIT-126`. Absent
+    /// for a case that can be changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_only: Option<String>,
 }
 
 /// The modes an answer names (DL3).

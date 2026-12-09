@@ -33,6 +33,7 @@
 
 pub mod agents;
 pub mod contract;
+pub mod gsn_metamodel;
 pub use agent::{
     Context as AgentContext, pattern_file_read as agent_pattern_file,
     pattern_listed as agent_pattern_listed, resource as agent_resource,
@@ -132,6 +133,9 @@ pub struct Core {
 struct Open {
     session: Session,
     view: View,
+    /// A GSN Metamodel file, opened read-only (GSN Metamodel files plan,
+    /// GF-1, GM4): every edit and Save is refused.
+    read_only: bool,
     /// Laid out on first request, and again after the language or text size
     /// changes, or another package is shown.
     diagram: Option<contract::Diagram>,
@@ -447,25 +451,32 @@ impl Core {
             engine.clear_cache();
         }
         watch.phase(contract::OpenPhase::Reading);
-        let output = match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
-            Ok(output) => output,
-            Err(error) => {
-                self.open = None;
-                let location = error.location();
-                return OpenResult::Refused(Refusal {
-                    code: error.code().as_str().to_owned(),
-                    template: error.template().to_owned(),
-                    arguments: error.arguments().iter().filter_map(argument).collect(),
-                    line: location.map(|location| location.line()),
-                    column: location.map(|location| location.column()),
-                });
-            }
+        // A GSN Metamodel file is read tolerantly with the GSN classes
+        // declared, and opened read-only (GF-1, GM2, GM4); any other file
+        // strictly (D8).
+        let (document, read, read_only) = if let Some(gsn) = gsn_metamodel::read(bytes) {
+            (gsn.document, gsn.diagnostics, true)
+        } else {
+            let output = match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+                Ok(output) => output,
+                Err(error) => {
+                    self.open = None;
+                    let location = error.location();
+                    return OpenResult::Refused(Refusal {
+                        code: error.code().as_str().to_owned(),
+                        template: error.template().to_owned(),
+                        arguments: error.arguments().iter().filter_map(argument).collect(),
+                        line: location.map(|location| location.line()),
+                        column: location.map(|location| location.column()),
+                    });
+                }
+            };
+            let read = output.diagnostics().to_vec();
+            (output.into_document(), read, false)
         };
         if watch.cancelled() {
             return self.cancelled();
         }
-        let read = output.diagnostics().to_vec();
-        let document = output.into_document();
         watch.phase(contract::OpenPhase::Checking);
         let view = view::view(&document, &self.language);
         if watch.cancelled() {
@@ -484,6 +495,7 @@ impl Core {
                 ))
             }),
             revision: self.revision,
+            read_only: read_only.then(|| gsn_metamodel::READ_ONLY.to_owned()),
             nodes: count(view.nodes.len()),
             edges: count(view.edges.len()),
             // A placeholder (R16) is the editor's own mark, not something
@@ -505,6 +517,7 @@ impl Core {
         self.open = Some(Open {
             session: Session::new(document, self.revision),
             view,
+            read_only,
             diagram: None,
             package: None,
             architecture: false,
@@ -865,6 +878,28 @@ impl Core {
     /// view and read only (TP14), every edit of it refused with
     /// `AF-EDIT-103` and no review offered.
     pub fn element(&self, id: &str) -> Option<ElementDetails> {
+        let mut details = self.element_details(id)?;
+        // GF-1 (GM5): a GSN Metamodel file is opened read only, so every
+        // edit of every element is refused with AF-EDIT-126, as each
+        // command is.
+        if self.open.as_ref().is_some_and(|open| open.read_only) {
+            let code = || Some(gsn_metamodel::EDIT_READ_ONLY.to_owned());
+            details.undeveloped_refusal = code();
+            details.uninstantiated_refusal = code();
+            details.multiplicity_label_refusal = code();
+            details.choice_refusal = code();
+            details.choice_removal_refusal = code();
+            details.choice_label_refusal = code();
+            details.participant_refusal = code();
+            details.edit_refusal = code();
+            details.term_context_refusal = code();
+            details.supported_by_contract_refusal = code();
+            details.public_refusal = code();
+        }
+        Some(details)
+    }
+
+    fn element_details(&self, id: &str) -> Option<ElementDetails> {
         let open = self.open.as_ref()?;
         let copy_view = copy_view(open.session.document(), id, &self.language);
         let read_only = copy_view.is_some();
@@ -1497,6 +1532,9 @@ impl Core {
     /// the choices it offered may no longer hold. At the top level, it is
     /// refused while the architecture view is shown (AF-EDIT-088).
     pub fn add(&mut self, parent: Option<&str>, kind: ElementKind, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -1560,6 +1598,9 @@ impl Core {
         defeated: bool,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -1582,6 +1623,9 @@ impl Core {
     /// another, it is refused (AF-EDIT-009). `Unchanged` when it was that
     /// already. Its properties say whether it can be (`clearRefusal`).
     pub fn clear_declaration(&mut self, relationship: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -1738,6 +1782,9 @@ impl Core {
         kind: Option<contract::MultiplicityKind>,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -1783,6 +1830,9 @@ impl Core {
         package_name: &str,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -1819,6 +1869,9 @@ impl Core {
         claim: &str,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -1848,6 +1901,9 @@ impl Core {
         kind: ElementKind,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2044,6 +2100,9 @@ impl Core {
         as_context: bool,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2075,6 +2134,9 @@ impl Core {
         as_context: bool,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2211,6 +2273,9 @@ impl Core {
     /// said at `revision`: a move asked for at another revision is refused
     /// (AF-EDIT-009).
     pub fn move_node(&mut self, id: &str, to: Option<&str>, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2269,6 +2334,9 @@ impl Core {
     /// [`Core::connect_targets`] said at `revision`: one asked for at another
     /// revision is refused (AF-EDIT-009). The node connected is selected.
     pub fn connect_node(&mut self, id: &str, to: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2294,6 +2362,9 @@ impl Core {
         to: &str,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2314,6 +2385,9 @@ impl Core {
     /// [`Core::removal`] said at `revision`: a removal asked for at another
     /// revision is refused (AF-EDIT-009), since what it deletes may differ.
     pub fn remove(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2338,6 +2412,9 @@ impl Core {
         with_argument: bool,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2406,6 +2483,9 @@ impl Core {
         to: &str,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2429,6 +2509,9 @@ impl Core {
     /// asked for at another revision is refused (AF-EDIT-009). The first
     /// node renumbered is the element answered, to select.
     pub fn renumber(&mut self, elements: &[String], revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2445,6 +2528,9 @@ impl Core {
     /// Adds a choice below the Goal with SACM id `id`, over its support
     /// lines (W83), as asked at `revision`; the choice is shown selected.
     pub fn add_choice(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2461,6 +2547,9 @@ impl Core {
     /// Removes the choice with SACM id `id` (W85), as asked at `revision`:
     /// its alternatives stay, under the Goal.
     pub fn remove_choice(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2479,6 +2568,9 @@ impl Core {
     /// another revision is refused (AF-EDIT-009). The Strategy is the
     /// element answered, to select.
     pub fn fold_strategy(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2496,6 +2588,9 @@ impl Core {
     /// to `text` (W15 to W17). The statement set is the one shown: the value
     /// in the interface language, as T3 reads it.
     pub fn set_text(&mut self, id: &str, field: contract::TextField, text: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2523,6 +2618,9 @@ impl Core {
     /// Like `set_text`, it takes no revision: the description of the file
     /// open is set.
     pub fn set_pattern_text(&mut self, topic: contract::PatternTopic, text: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2552,6 +2650,9 @@ impl Core {
         definition: &str,
         new_package_name: &str,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2774,6 +2875,9 @@ impl Core {
         ask: &contract::PatternUseAsk,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2824,6 +2928,9 @@ impl Core {
     /// (W26), as asked at `revision`: asked at another, it is refused
     /// (AF-EDIT-009). `Unchanged` when it was that already.
     pub fn set_undeveloped(&mut self, id: &str, undeveloped: bool, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2847,6 +2954,9 @@ impl Core {
         uninstantiated: bool,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2868,6 +2978,9 @@ impl Core {
     /// modular plan MX16), as asked at `revision`: asked at another, it is
     /// refused (AF-EDIT-009). `Unchanged` when it was that already.
     pub fn set_public(&mut self, id: &str, public: bool, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2892,6 +3005,9 @@ impl Core {
         supported_by_contract: bool,
         revision: u32,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2913,6 +3029,9 @@ impl Core {
     /// `relationship` draws (W27), as the problem list of `revision` offered:
     /// a repair asked for at another revision is refused (AF-EDIT-009).
     pub fn repair_join(&mut self, id: &str, relationship: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2930,6 +3049,9 @@ impl Core {
     /// at `revision`: asked at another, it is refused (AF-EDIT-009). The new
     /// context is the element answered.
     pub fn add_term_context(&mut self, node: &str, term: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2945,6 +3067,9 @@ impl Core {
 
     /// Takes back the last command.
     pub fn undo(&mut self) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2960,6 +3085,9 @@ impl Core {
 
     /// Makes again the last command undo took back.
     pub fn redo(&mut self) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -2976,6 +3104,15 @@ impl Core {
     /// Whether a case is open.
     pub fn is_open(&self) -> bool {
         self.open.is_some()
+    }
+
+    /// AF-EDIT-126 when the file open is read-only (GF-1, GM4): no edit is
+    /// made on a GSN Metamodel file.
+    fn read_only_refusal(&self) -> Option<EditResult> {
+        self.open
+            .as_ref()
+            .filter(|open| open.read_only)
+            .map(|_| refused(gsn_metamodel::EDIT_READ_ONLY))
     }
 
     /// What Edit ▸ Undo and Redo would do. Both false when nothing is open.
@@ -2999,6 +3136,7 @@ impl Core {
                 },
             ),
             rebasing: u32::try_from(open.review.waiting()).unwrap_or(u32::MAX),
+            read_only: open.read_only.then(|| gsn_metamodel::READ_ONLY.to_owned()),
         }
     }
 
@@ -3698,6 +3836,10 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return write_refused(SAVE_NOTHING_OPEN);
         };
+        // A GSN Metamodel file is never saved over (GF-1, GM1 b).
+        if open.read_only {
+            return write_refused(gsn_metamodel::SAVE_READ_ONLY);
+        }
         // The case, never a proposal (PP8).
         match checked_xmi(open.case().document()) {
             Ok(xmi) => {
@@ -3896,6 +4038,9 @@ impl Core {
     /// it leaves them, and a copy of the same document restores them alone,
     /// as `Reviewed`.
     pub fn restore(&mut self, copy: &[u8]) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(RECOVER_NOTHING_OPEN);
         };
@@ -4049,6 +4194,9 @@ impl Core {
         new_package_name: &str,
         text: &str,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -4080,6 +4228,9 @@ impl Core {
         field: contract::ArtifactField,
         text: &str,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -4106,6 +4257,9 @@ impl Core {
     /// holds (W52), as asked at `revision`: asked at another, it is refused
     /// (AF-EDIT-009). The repair of its AF-REG-003 problem.
     pub fn remove_resource(&mut self, resource: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -4842,6 +4996,9 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -4906,6 +5063,9 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         // Accept carries no revision: made again on the case first, if it
         // waits to be, and refused as stale if that holds it so (RS6).
         self.settle_proposal(id);
@@ -4951,6 +5111,9 @@ impl Core {
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         // Made again on the case first, if they wait to be (RS6).
         if let Some(first) = ids.first() {
             self.settle_proposal(first);
@@ -5360,6 +5523,9 @@ impl Core {
         name: &str,
         text: &str,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5381,6 +5547,9 @@ impl Core {
         field: contract::TermField,
         text: &str,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5400,6 +5569,9 @@ impl Core {
     /// Sets the categories of the term `id` (W41). `Unchanged` when they were
     /// those already.
     pub fn set_term_categories(&mut self, id: &str, categories: &[String]) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5413,6 +5585,9 @@ impl Core {
     /// Removes the term `id` (W43): refused while anything refers to it
     /// (AF-TERM-009), as [`Core::glossary_uses`] says.
     pub fn remove_term(&mut self, id: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5430,6 +5605,9 @@ impl Core {
         new_package_name: &str,
         name: &str,
     ) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5445,6 +5623,9 @@ impl Core {
 
     /// Renames the category `id` (W42). `Unchanged` when it was named that.
     pub fn set_category_name(&mut self, id: &str, name: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5458,6 +5639,9 @@ impl Core {
     /// Removes the category `id` (W43): refused while anything refers to it
     /// (AF-TERM-009).
     pub fn remove_category(&mut self, id: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5471,6 +5655,9 @@ impl Core {
     /// package `beside`, or where W57 puts one when it is `None`. The
     /// package made is the element answered, which the interface then shows.
     pub fn add_module(&mut self, beside: Option<&str>, name: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5486,6 +5673,9 @@ impl Core {
     /// package made is the element answered, which the interface then
     /// shows.
     pub fn add_module_inside(&mut self, inside: &str, name: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5528,6 +5718,9 @@ impl Core {
     /// `participants`, through their interfaces (W71). The binding made is
     /// the element answered, which the interface then shows.
     pub fn add_contract_module(&mut self, name: &str, participants: &[String]) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5541,6 +5734,9 @@ impl Core {
     /// Renames the argument package or contract module `id` (W58, W73).
     /// `Unchanged` when it was named that already.
     pub fn rename_module(&mut self, id: &str, name: &str) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5557,6 +5753,9 @@ impl Core {
     /// `revision` offered it: one asked for at another revision is refused
     /// (AF-EDIT-009). Shown, the whole case is shown after it.
     pub fn remove_module(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
@@ -5576,6 +5775,9 @@ impl Core {
     /// refused (AF-EDIT-009); one an instance names, with AF-EDIT-106.
     /// Shown, the whole case is shown after it.
     pub fn remove_pattern(&mut self, id: &str, revision: u32) -> EditResult {
+        if let Some(refused) = self.read_only_refusal() {
+            return refused;
+        }
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
