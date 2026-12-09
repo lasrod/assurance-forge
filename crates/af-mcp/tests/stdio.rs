@@ -101,6 +101,35 @@ impl Client {
         self.write(&json!({ "jsonrpc": "2.0", "method": method }));
     }
 
+    /// Calls the tool `name` and does not wait for its response: its id.
+    fn call_later(&mut self, name: &str, arguments: Value) -> u64 {
+        self.next += 1;
+        let mut params = json!({ "name": name, "arguments": arguments });
+        if self.revision == STATELESS {
+            params["_meta"] = json!({
+                "io.modelcontextprotocol/protocolVersion": STATELESS,
+                "io.modelcontextprotocol/clientInfo": { "name": "scripted", "title": "Scripted client", "version": "1.0.0" },
+                "io.modelcontextprotocol/clientCapabilities": {}
+            });
+        }
+        let id = self.next;
+        self.write(
+            &json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }),
+        );
+        id
+    }
+
+    /// The next message af-mcp writes.
+    fn next_message(&mut self) -> Value {
+        let mut line = String::new();
+        let read = self
+            .stdout
+            .read_line(&mut line)
+            .unwrap_or_else(|error| panic!("read: {error}"));
+        assert!(read > 0, "af-mcp closed its output");
+        serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"))
+    }
+
     /// Sends `method` with `params`; the response to it, past any
     /// notification.
     fn send(&mut self, method: &str, mut params: Value) -> Value {
@@ -273,6 +302,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "patterns",
                 "pattern",
                 "review",
+                "review_changes",
                 "review_request",
                 "guidelines",
                 "review_packet",
@@ -2412,6 +2442,114 @@ fn with_the_application_open_the_agent_works_on_its_case() {
 }
 
 #[test]
+fn au7_review_changes_waits_in_af_mcp_until_the_user_decides() {
+    use std::time::{Duration, Instant};
+    let dir = instances("review-changes");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let folder = scratch("review-changes-application", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start_in(&[&folder], STATELESS, Some(&dir));
+    let overview = client.answered("case_overview", json!({}));
+    let filed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                           "text": "Brakes stop the car.", "language": "en" }],
+            "state": overview["of"]["state"].clone(),
+        }),
+    );
+    let proposal = filed["proposal"].as_str().unwrap_or_default().to_owned();
+    let since = client.answered("review", json!({}))["since"].clone();
+    assert!(since.is_string(), "{since}");
+    // Over 50 seconds is refused, not cut down.
+    assert_eq!(
+        client.refused("review_changes", json!({ "since": since, "wait": 51 })),
+        (
+            "AF-MCP-011".to_owned(),
+            vec!["wait".to_owned(), "51".to_owned()]
+        )
+    );
+    // Nothing decided: it waits the time given, then says so.
+    let asked = app.calls("review_changes");
+    let started = Instant::now();
+    let none = client.answered("review_changes", json!({ "since": since, "wait": 2 }));
+    assert!(started.elapsed() >= Duration::from_millis(1500), "{none}");
+    assert_eq!(none["changed"], false, "{none}");
+    assert_eq!(none["since"], since);
+    // af-mcp waited, asking again; the application answered each at once.
+    assert!(app.calls("review_changes") >= asked + 2);
+    // A call while one waits is answered meanwhile: the agent is not held
+    // either.
+    let started = Instant::now();
+    let waiting = client.call_later("review_changes", json!({ "since": since, "wait": 4 }));
+    let status_id = client.call_later("status", json!({}));
+    let status = client.next_message();
+    assert_eq!(status["id"], status_id, "{status}");
+    assert!(started.elapsed() < Duration::from_secs(3), "{status}");
+    let waited = client.next_message();
+    assert_eq!(waited["id"], waiting, "{waited}");
+    assert!(started.elapsed() >= Duration::from_secs(3));
+    // The user rejects the proposal while af-mcp waits, which the
+    // application can do: it is not held while af-mcp waits.
+    let core = std::sync::Arc::clone(&app.core);
+    let rejected = proposal.clone();
+    let user = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        core.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reject_proposal(&rejected, Some("Bo"), Some("Say how far."), 1.0)
+    });
+    let started = Instant::now();
+    let decided = client.answered("review_changes", json!({ "since": since, "wait": 40 }));
+    let took = started.elapsed();
+    assert!(matches!(
+        user.join(),
+        Ok(af_api::contract::ReviewResult::Done { .. })
+    ));
+    assert!(
+        took >= Duration::from_secs(1) && took < Duration::from_secs(20),
+        "{took:?}"
+    );
+    assert_eq!(decided["changed"], true, "{decided}");
+    assert_eq!(decided["rejected"][0]["id"], proposal.as_str(), "{decided}");
+    assert_eq!(decided["rejected"][0]["note"], "Say how far.", "{decided}");
+    assert_eq!(decided["of"]["mode"], "application");
+    // Changed since: told at once.
+    let started = Instant::now();
+    let again = client.answered("review_changes", json!({ "since": since, "wait": 40 }));
+    assert!(started.elapsed() < Duration::from_secs(10), "{again}");
+    assert_eq!(again["changed"], true);
+    // A place of another answerer is refused.
+    assert_eq!(
+        client
+            .refused(
+                "review_changes",
+                json!({ "since": "file-0.1.0", "wait": 40 })
+            )
+            .0,
+        "AF-MCP-012"
+    );
+    drop(app);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn au7_on_a_file_review_changes_answers_at_once() {
+    use std::time::{Duration, Instant};
+    let folder = scratch("review-changes-file", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    let cases = client.answered("cases", json!({}));
+    let listed = cases["cases"][0].as_str().unwrap_or_default().to_owned();
+    client.answered("open_case", json!({ "path": listed }));
+    let since = client.answered("review", json!({}))["since"].clone();
+    // Nothing changes on a file but by the agent: it does not wait.
+    let started = Instant::now();
+    let none = client.answered("review_changes", json!({ "since": since, "wait": 50 }));
+    assert!(started.elapsed() < Duration::from_secs(10), "{none}");
+    assert_eq!(none["changed"], false, "{none}");
+    assert_eq!(none["of"]["mode"], "file", "{none}");
+}
+
+#[test]
 fn the_session_heals_as_the_application_comes_and_goes() {
     let dir = instances("heals");
     let folder = scratch("heals", &["prechecks.sacm.xmi"]);
@@ -2921,6 +3059,24 @@ const ENTRIES: &[Entry] = &[
             "proposals.*.new_pattern.parameters.*.token",
             "proposals.*.new_pattern.parameters.*.definition",
         ],
+    },
+    // On a file nothing changes but by the agent (AU7): no proposal is
+    // told of, so none of a proposal's text comes; `review` gives the same
+    // proposals, and its entry says where their text is. The place is the
+    // first look at the review of this opening, if it is the first.
+    Entry {
+        tool: "review_changes",
+        calls: |probe| {
+            let state = probe.state.as_str().unwrap_or_default();
+            let answerer = state
+                .rsplit_once('.')
+                .map_or(state, |(answerer, _)| answerer);
+            vec![
+                json!({ "since": format!("{answerer}.1.0") }),
+                json!({ "since": "NOPE", "wait": 1 }),
+            ]
+        },
+        case_text: NONE,
     },
     Entry {
         tool: "review_request",

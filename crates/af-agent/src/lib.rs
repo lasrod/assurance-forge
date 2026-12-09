@@ -42,7 +42,9 @@ pub mod codes {
     /// An argument the tool does not take, of the wrong type, missing, or
     /// over its cap.
     pub const ARGUMENT: &str = "AF-MCP-011";
-    /// A cursor of another answer, case, opening or answerer.
+    /// A cursor of another answer, case, opening or answerer; with `since`
+    /// as its argument, a place `review_changes` was given of another
+    /// review, opening or answerer (AU7).
     pub const CURSOR: &str = "AF-MCP-012";
     /// The review has findings or marks not saved: another case is not
     /// opened over them unless they are to be discarded.
@@ -290,6 +292,22 @@ pub struct ProblemsRequest {
 pub struct ReviewRequest {
     pub limit: Option<u32>,
     pub cursor: Option<String>,
+}
+
+/// The longest `review_changes` waits, in seconds (AU7): under the 60 s
+/// a client commonly allows a request, and af-mcp's for a reply on the
+/// link.
+pub const MAX_WAIT: u32 = 50;
+
+/// `review_changes`: what was decided since the review's place `since`, as
+/// `review` or an earlier `review_changes` gave it, waiting up to `wait`
+/// seconds for something to be (AU7).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewChangesRequest {
+    pub since: String,
+    /// Seconds to wait for a change, at most 50; none or 0 answers at once.
+    pub wait: Option<u32>,
 }
 
 /// `guidelines`: guidelines of the catalogue, by id, or of a profile or a
@@ -541,6 +559,8 @@ pub enum Request {
     /// `review_request`, with what the application holds and the request
     /// the agent named (DL16, DL17).
     ReviewRequest(InApplication, WhichRequest),
+    /// `review_changes` (AU7): the core answers at once; af-mcp waits.
+    ReviewChanges(ReviewChangesRequest),
 }
 
 // ===== Answers =====
@@ -1285,6 +1305,47 @@ pub struct Review {
     pub marks: Vec<Mark>,
     pub proposals: Vec<Proposal>,
     pub next: Option<String>,
+    /// The review's place now: what `review_changes` takes as `since`
+    /// (AU7).
+    pub since: String,
+}
+
+/// `review_changes`: what changed in the review since the place given
+/// (AU7), each proposal as `review` gives it now, and the place now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ReviewChanges {
+    /// The case's `state` now.
+    pub of: Of,
+    /// The review's place now: the next call's `since`.
+    pub since: String,
+    /// Whether anything below changed since the place given.
+    pub changed: bool,
+    /// Proposals the user accepted since.
+    pub accepted: Vec<Proposal>,
+    /// Proposals the user rejected since, each with their note.
+    pub rejected: Vec<Proposal>,
+    /// Proposals made again on the case since, and current: their ids now
+    /// (`created`, `renamed`).
+    pub rebased: Vec<Proposal>,
+    /// Proposals held stale since, each with its reason.
+    pub stale: Vec<Proposal>,
+    /// Findings resolved since.
+    pub resolved: Vec<Resolved>,
+    /// Proposals the user removed since, by their ids.
+    pub removed: Vec<String>,
+    /// This client's questions to the user answered since (DL6, DL7); only
+    /// in the application.
+    pub answered: Vec<OutcomeAnswer>,
+}
+
+/// A finding resolved (FI3): by whom and how, if they said.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Resolved {
+    pub id: String,
+    /// The node it is on, by its SACM id.
+    pub node: String,
+    pub by: Option<String>,
+    pub note: Option<String>,
 }
 
 /// `guidelines`: each guideline whole, as the catalogue publishes it, when
@@ -1626,6 +1687,7 @@ pub enum Answer {
     ReviewRequested(ReviewRequested),
     Patterns(Patterns),
     Pattern(Box<PatternRead>),
+    ReviewChanges(ReviewChanges),
 }
 
 impl Answer {
@@ -1644,6 +1706,7 @@ impl Answer {
             Answer::ReviewRequested(answer) => serde_json::to_value(answer),
             Answer::Patterns(answer) => serde_json::to_value(answer),
             Answer::Pattern(answer) => serde_json::to_value(answer),
+            Answer::ReviewChanges(answer) => serde_json::to_value(answer),
         };
         value.unwrap_or(Value::Null)
     }
@@ -1745,7 +1808,14 @@ pub const TOOLS: &[Tool] = &[
         true,
         ReviewRequest,
         Review,
-        "The review so far: findings, passes found clean, proposals, paged; what this session filed too."
+        "The review so far: findings, passes found clean, proposals, paged; what this session filed too. since is its place now, for review_changes."
+    ),
+    tool!(
+        "review_changes",
+        true,
+        ReviewChangesRequest,
+        ReviewChanges,
+        "What the user decided since since (the place review or review_changes last gave): proposals accepted, rejected with their notes, made again with their ids now (rebased), held stale with their reasons or removed; findings resolved; your questions to the user answered; and the case's state now. With wait, up to 50 seconds, it answers when something changes or the time is up; at once when something has changed since, and on a file, where nothing changes but by you. Use its since for the next call."
     ),
     tool!(
         "review_request",
@@ -1837,7 +1907,7 @@ call propose with after naming it. \
 To use a pattern, read it with patterns and pattern, then propose usePattern with its text or its copy; to instantiate pattern notation drawn inside the case, propose instantiate on a node of it, its balls and choices answered by the case's own ids of the elements they are on; \
 to make a new pattern, propose new_pattern with its whole file text, which the user opens and saves. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
-made against the case now unless a change touched what it names, and AF-MCP-006 then says what. \
+made against the case now unless a change touched what it names, and AF-MCP-006 then says what. To learn what the user decided of what you filed, call review_changes with the since review gave, and wait up to 50 seconds. \
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it.";
 
 /// A resource af-mcp serves (MF11), readable before anything is open.
@@ -1968,6 +2038,16 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "argument_tree" => Call::Ask(Request::ArgumentTree(read(given)?)),
         "problems" => Call::Ask(Request::Problems(read(given)?)),
         "review" => Call::Ask(Request::Review(read(given)?)),
+        "review_changes" => {
+            let asked: ReviewChangesRequest = read(given)?;
+            if let Some(wait) = asked.wait.filter(|wait| *wait > MAX_WAIT) {
+                return Err(Refusal::new(
+                    codes::ARGUMENT,
+                    vec!["wait".to_owned(), wait.to_string()],
+                ));
+            }
+            Call::Ask(Request::ReviewChanges(asked))
+        }
         "guidelines" => Call::Ask(Request::Guidelines(read(given)?)),
         "review_packet" => Call::Ask(Request::ReviewPacket(read(given)?)),
         "file_finding" => Call::Ask(Request::FileFinding(read(given)?)),

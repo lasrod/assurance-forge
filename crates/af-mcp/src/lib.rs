@@ -949,6 +949,21 @@ pub fn logged_within(text: &str, characters: usize) -> String {
     kept
 }
 
+/// How often `review_changes` asks the application again while it waits
+/// (AU7).
+const POLL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// How long the call `name` with `arguments` may wait: `review_changes`'s
+/// `wait`, read strictly before (at most [`af_agent::MAX_WAIT`]); no other
+/// call waits.
+fn waits(name: &str, arguments: Option<&Value>) -> std::time::Duration {
+    let seconds = match af_agent::call(name, arguments) {
+        Ok(Call::Ask(Request::ReviewChanges(asked))) => asked.wait.unwrap_or(0),
+        _ => 0,
+    };
+    std::time::Duration::from_secs(u64::from(seconds.min(af_agent::MAX_WAIT)))
+}
+
 fn now() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -984,40 +999,59 @@ impl ServerHandler for Mcp {
     {
         let started = Instant::now();
         let name = request.name.to_string();
-        let answer = if af_agent::tool(&name).is_none() {
-            // A tool there is not is the protocol's error, not the tool's.
-            let refusal = Refusal::new(codes::ARGUMENT, vec!["name".to_owned()]);
-            // The name is the agent's text, not a tool's: escaped (#921).
-            eprintln!("af-mcp: {}: {}", logged(&name), refusal.code);
-            return std::future::ready(Err(rmcp::ErrorData::invalid_params(
-                codes::ARGUMENT,
-                Some(refusal_value(&refusal)),
-            )));
-        } else {
-            let client = context.client_info().map(Client::from);
-            let arguments = request.arguments.map(Value::Object);
-            self.server
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .call(&name, arguments.as_ref(), client.as_ref(), now())
-        };
-        let elapsed = started.elapsed().as_millis();
-        let result = match answer {
-            Ok(value) => {
-                eprintln!("af-mcp: {name}: ok ({elapsed} ms)");
-                CallToolResult::structured(value)
+        let client = context.client_info().map(Client::from);
+        let arguments = request.arguments.map(Value::Object);
+        async move {
+            if af_agent::tool(&name).is_none() {
+                // A tool there is not is the protocol's error, not the tool's.
+                let refusal = Refusal::new(codes::ARGUMENT, vec!["name".to_owned()]);
+                // The name is the agent's text, not a tool's: escaped (#921).
+                eprintln!("af-mcp: {}: {}", logged(&name), refusal.code);
+                return Err(rmcp::ErrorData::invalid_params(
+                    codes::ARGUMENT,
+                    Some(refusal_value(&refusal)),
+                ));
             }
-            // A refusal is not the tool's answer, so it is not structured
-            // content, which the tool's output schema describes: its code
-            // and arguments are the text.
-            Err(refusal) => {
-                eprintln!("af-mcp: {name}: {} ({elapsed} ms)", refusal.code);
-                CallToolResult::error(vec![ContentBlock::text(
-                    refusal_value(&refusal).to_string(),
-                )])
-            }
-        };
-        std::future::ready(Ok(result.into()))
+            // `review_changes` waits here, not in the application (AU7): it is
+            // asked again each POLL, the lock taken for each ask alone, until
+            // something changed or the time is up. On a file it answers at
+            // once: nothing changes there but by the agent.
+            let until = started + waits(&name, arguments.as_ref());
+            let answer = loop {
+                let answer = self
+                    .server
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .call(&name, arguments.as_ref(), client.as_ref(), now());
+                let unchanged = answer.as_ref().is_ok_and(|value| {
+                    value.get("changed") == Some(&Value::Bool(false))
+                        && value.pointer("/of/mode").and_then(Value::as_str)
+                            == Some(af_agent::modes::APPLICATION)
+                });
+                let left = until.saturating_duration_since(Instant::now());
+                if !unchanged || left.is_zero() {
+                    break answer;
+                }
+                tokio::time::sleep(left.min(POLL)).await;
+            };
+            let elapsed = started.elapsed().as_millis();
+            let result = match answer {
+                Ok(value) => {
+                    eprintln!("af-mcp: {name}: ok ({elapsed} ms)");
+                    CallToolResult::structured(value)
+                }
+                // A refusal is not the tool's answer, so it is not structured
+                // content, which the tool's output schema describes: its code
+                // and arguments are the text.
+                Err(refusal) => {
+                    eprintln!("af-mcp: {name}: {} ({elapsed} ms)", refusal.code);
+                    CallToolResult::error(vec![ContentBlock::text(
+                        refusal_value(&refusal).to_string(),
+                    )])
+                }
+            };
+            Ok(result.into())
+        }
     }
 
     fn list_resources(

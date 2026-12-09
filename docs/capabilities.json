@@ -1124,6 +1124,21 @@
       ]
     },
     {
+      "id": "AF-AI-112",
+      "title": "An agent waits for the user's decisions",
+      "description": "An agent asks what the user decided since it last read the review, and waits up to 50 seconds for it: proposals accepted, rejected with their notes, made again with their ids now or held stale with their reasons, findings resolved and its questions answered. af-mcp does the waiting; the application is asked again each second and holds nothing meanwhile, and the polls are not listed among the client's requests.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/review_changes.rs::au7_each_decision_since_is_told_once_with_the_proposal_as_it_is_now",
+        "crates/af-mcp/tests/stdio.rs::au7_review_changes_waits_in_af_mcp_until_the_user_decides",
+        "crates/af-desktop/tests/link.rs::au7_review_changes_says_the_questions_answered_since_and_is_not_listed"
+      ],
+      "docs": [
+        "docs/roadmap/agent-authoring.md"
+      ]
+    },
+    {
       "id": "AF-AI-106",
       "title": "Agents in the web application",
       "description": "The user's agent reaches the case open in the web application, as it reaches the desktop application: the page shows a pairing code the user gives the agent, and only af-mcp on the user's computer holding that code is let in.",

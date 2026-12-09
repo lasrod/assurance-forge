@@ -1066,3 +1066,68 @@ fn over_the_web_link_an_agent_reads_the_library_the_page_told() {
         "AF-MCP-026"
     );
 }
+
+#[test]
+fn au7_over_the_web_link_review_changes_waits_for_the_page() {
+    let port = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    client.answered("pair", json!({ "code": CODE }));
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let (_, asked) = client.refused("case_overview", json!({}));
+    page.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::WhileOpen, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let since = client.answered("review", json!({}))["since"].clone();
+    let proposal = json!({
+        "commands": [{ "command": "setText", "element": "G3", "field": "Statement", "text": "Changed.", "language": "en" }],
+        "state": state
+    });
+    let (code, filing) = client.refused("propose", proposal.clone());
+    assert_eq!(code, "AF-MCP-009");
+    // The user allows filing while af-mcp waits: told then.
+    let user = Arc::clone(&page);
+    let ask = filing[0].clone();
+    let answering = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        user.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .side
+            .answer_ask(&ask, af_agent::grants::Answer::Once, false)
+    });
+    let started = std::time::Instant::now();
+    let told = client.answered("review_changes", json!({ "since": since, "wait": 40 }));
+    let took = started.elapsed();
+    assert!(answering.join().is_ok_and(|answered| answered.is_ok()));
+    assert!(
+        took >= Duration::from_secs(1) && took < Duration::from_secs(20),
+        "{took:?}"
+    );
+    assert_eq!(told["changed"], true, "{told}");
+    assert_eq!(told["answered"][0]["request"], filing[0].as_str(), "{told}");
+    assert_eq!(told["answered"][0]["outcome"], "allowed", "{told}");
+    // Filed now; the user rejects it, and the next wait tells so.
+    let filed = client.answered("propose", proposal);
+    let id = filed["proposal"].as_str().unwrap_or_default().to_owned();
+    let rejected = page
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .core
+        .reject_proposal(&id, None, Some("Not that."), 1.0);
+    assert!(matches!(
+        rejected,
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let decided = client.answered(
+        "review_changes",
+        json!({ "since": told["since"], "wait": 40 }),
+    );
+    assert_eq!(decided["rejected"][0]["id"], id.as_str(), "{decided}");
+    assert_eq!(decided["rejected"][0]["note"], "Not that.", "{decided}");
+}

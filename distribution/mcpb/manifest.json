@@ -35,6 +35,7 @@
     { "name": "patterns" },
     { "name": "pattern" },
     { "name": "review" },
+    { "name": "review_changes" },
     { "name": "review_request" },
     { "name": "guidelines" },
     { "name": "review_packet" },
