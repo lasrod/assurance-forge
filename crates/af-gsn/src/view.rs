@@ -1195,6 +1195,15 @@ impl Builder {
 /// (E5), as [`branch`] does not follow one.
 fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence> {
     let drawn: HashSet<&str> = nodes.iter().map(|node| node.id.as_str()).collect();
+    // The lines down from each node, built once for every ACP's walk.
+    let mut down: HashMap<&str, Vec<&str>> = HashMap::new();
+    for edge in edges {
+        if edge.kind != EdgeKind::Challenge && !edge.to_relationship {
+            down.entry(edge.from.as_str())
+                .or_default()
+                .push(edge.to.as_str());
+        }
+    }
     let mut of: HashMap<&str, Vec<(String, String)>> = HashMap::new();
     for acp in acps {
         if !drawn.contains(acp.claim.as_str()) {
@@ -1208,13 +1217,9 @@ fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence
             if !listed.contains(&pair) {
                 listed.push(pair.clone());
             }
-            for edge in edges {
-                if edge.from == at
-                    && edge.kind != EdgeKind::Challenge
-                    && !edge.to_relationship
-                    && seen.insert(edge.to.as_str())
-                {
-                    todo.push(edge.to.as_str());
+            for &to in down.get(at).into_iter().flatten() {
+                if seen.insert(to) {
+                    todo.push(to);
                 }
             }
         }
@@ -1233,8 +1238,9 @@ fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence
 /// A11: the argument packages that are confidence modules, in document
 /// order: each holds at least one top goal, and every top goal it holds is a
 /// confidence `Claim` an ACP names (E11). A top goal is a Goal the view draws
-/// that no `SupportedBy`, `InContextOf` or neutral line reaches and that
-/// challenges nothing, as Link ACP to offers one (W36). Derived, nothing
+/// that no `SupportedBy`, `InContextOf` or neutral line reaches, that
+/// challenges nothing and that cites no goal elsewhere (an away goal), as
+/// Link ACP to offers one (W36). Derived, nothing
 /// stored: the C++ application's `assuranceForge.argumentPackage.purpose`
 /// tag is kept as any tagged value is, and not read. `whole` is the view of
 /// the whole case.
@@ -1263,6 +1269,7 @@ pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
         }
         let Some(package) = document
             .get(node.id.as_str())
+            .filter(|claim| claim.kind() == SacmKind::Claim && !claim.is_citation())
             .and_then(package_of)
             .filter(|package| package.kind() == SacmKind::ArgumentPackage)
         else {

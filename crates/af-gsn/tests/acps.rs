@@ -1471,3 +1471,23 @@ fn a11_the_cpp_applications_purpose_tag_is_kept_and_not_read() {
     );
     assert_eq!(view(&read(written.as_bytes()), "en"), shown);
 }
+
+#[test]
+fn a11_an_away_goal_in_a_confidence_module_is_not_one_of_its_top_goals() {
+    // An away goal citing G1, unconnected, in the confidence package: W36
+    // offers no citation as a top goal, and the package stays a confidence
+    // module.
+    let document = changed(&[(
+        r#"<name content="Confidence" />"#,
+        r#"<name content="Confidence" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="AG1" isCitation="true" citedElement="G1" assertionDeclaration="asCited"><name content="AG1" /></argumentElement>"#,
+    )]);
+    let shown = view(&document, "en");
+    assert!(
+        shown
+            .nodes
+            .iter()
+            .any(|node| node.id == "AG1" && node.kind == af_gsn::view::NodeKind::Goal)
+    );
+    assert_eq!(confidence_modules(&document, &shown), ["argpkg_confidence"]);
+}

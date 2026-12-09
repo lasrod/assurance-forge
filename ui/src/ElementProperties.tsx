@@ -236,12 +236,12 @@ const RELATIONSHIPS: Record<EdgeKind, MessageKey> = {
   neutral: 'relNeutral',
 };
 
-/** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
 /** A11: what a node of a confidence argument is, such as "Confidence argument for ACP1, ACP2[Confidence]". */
 export function confidenceFor(labels: readonly string[], t: T): string {
   return t('confidenceFor', { acps: labels.join(', ') });
 }
 
+/** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
 export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription'>, t: T): string {
   // A confidence Claim an ACP shows: not a node of the argument.
   if (details.acpDescription) return t('acpDescription');

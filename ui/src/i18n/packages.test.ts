@@ -35,6 +35,9 @@ describe('packageKind', () => {
     expect(packageKind('ArgumentPackage', ja, true, false, true)).toBe('確信論証');
     // Only an argument package is one.
     expect(packageKind('ArgumentPackageInterface', en, false, false, true)).toBe('Argument interface');
+    // A module of modules keeps its own word: its modules' rows say which are confidence ones.
+    expect(packageKind('ArgumentPackage', en, true, true, true)).toBe('Argument and modules');
+    expect(packageKind('ArgumentPackage', en, false, true, true)).toBe('Modules');
   });
 
   it('shows a class it does not know by its name', () => {
