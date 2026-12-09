@@ -22,6 +22,7 @@ const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): R
   profile: 'claim_review',
   status: { status: 'open' },
   state: { state: 'current' },
+  amended: [],
   stillApplies: null,
   ...more,
 });
@@ -93,6 +94,33 @@ describe('reviewMarkdown', () => {
     expect(text).toContain('  - mdMadeByAgent(client=claude-code)');
     expect(text).not.toContain('gemini');
     expect(text).not.toContain('Cy');
+  });
+
+  it('says a finding its agent withdrew is withdrawn, and what an amended one said before (#997)', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [
+          finding('F1', 'g1', {
+            reviewer: null,
+            client: 'claude',
+            status: { status: 'withdrawn', at: 4 },
+            amended: [{ at: 2, client: 'claude', guidelines: ['CL.2'], problem: 'Was *vague*.', repair: 'Said *this*.' }],
+          }),
+        ],
+      },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      termName: () => null,
+      time: (at) => `t${at}`,
+      t: t as never,
+    });
+    expect(text).toContain('mdWithdrawn');
+    expect(text).not.toContain('mdResolved');
+    expect(text).toContain(['  - mdEarlier(client=claude,time=t2): Was \\*vague\\*.', '    - mdRepair: Said \\*this\\*.', '    - CL.2'].join('\n'));
   });
 
   it('names an agent with no name as one, never as a person (#965)', () => {

@@ -99,7 +99,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   const finding = (each: ReviewFinding) => {
     const said = stillAppliesShown(each) ? each.stillApplies : null;
-    const status = each.status.status === 'open' ? t('mdOpen') : t('mdResolved');
+    const status = each.status.status === 'open' ? t('mdOpen') : each.status.status === 'withdrawn' ? t('mdWithdrawn') : t('mdResolved');
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
     // Tagged as the Review tab's list tags it.
     const again = said ? `, ${t('mdCitedAgain')}` : '';
@@ -113,6 +113,12 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (said) out.push(`  - ${stillApplies(said)}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
+    // What it said before each amendment by its agent (#997).
+    for (const was of each.amended) {
+      out.push(`  - ${t('mdEarlier', { client: plain(agentName(was.client ?? '', t)), time: plain(input.time(was.at)) })}: ${plain(was.problem)}`);
+      if (was.repair) out.push(`    - ${t('mdRepair')}: ${plain(was.repair)}`);
+      if (was.guidelines.join(',') !== each.guidelines.join(',')) out.push(`    - ${was.guidelines.map(plain).join(', ')}`);
+    }
     return out;
   };
   const proposalLines = (proposal: ReviewProposal) => {

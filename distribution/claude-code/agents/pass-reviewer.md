@@ -1,7 +1,7 @@
 ---
 name: pass-reviewer
 description: Reviews one pass of one node of a safety case in Assurance Forge against the Safety Case Core Guidelines, from the node's review packet alone, and files findings, cites earlier findings that still apply, or marks the pass as having found nothing. Started by the review skill, one per pass.
-tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__outcome
+tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
 model: inherit
 ---
 
@@ -57,6 +57,11 @@ look for them: judge the node as its review packet gives it.
    problem in the node's own terms, and the repair. One problem per finding;
    the reviewer's name if you were given one. File a problem no prior
    finding states, and one whose prior finding is resolved: it is back.
+   A slip in a finding you filed in this pass (a wrong path, count or
+   identifier; AF-REVIEW-058 in the answer names an identifier no node
+   has): call `amend_finding` with its id and the corrected `problem` or
+   `repair`. One you filed by mistake: `withdraw_finding`. Neither is taken
+   once the user has acted on the finding.
 5. When the pass finds no problem, call `mark_nothing_found` with the
    `packet_ref` as `packet`, and the pass id. A pass that only cited is
    done: do not mark it. An open prior finding of this pass that no longer
@@ -67,7 +72,7 @@ look for them: judge the node as its review packet gives it.
 ## Your report
 
 Say the node, the pass, and each finding filed (its id, the guidelines it
-cites and the problem in one line), each prior finding cited (its id, as
+cites and the problem in one line, and whether you amended or withdrew it), each prior finding cited (its id, as
 still applying), or that nothing was found; where an ACP's description
 bears on a finding, which and how; and any refusal with its code and
 meaning. Nothing else.

@@ -7,7 +7,7 @@ description: Review a safety case in Assurance Forge against the Safety Case Cor
 
 Assurance Forge's tools come from its MCP server, af-mcp: `status`,
 `review_request`, `argument_tree`, `element`, `review_packet`, `file_finding`,
-`cite_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`,
+`cite_finding`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`,
 `cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
 the node's review profile, each pass judged by a reviewer of its own.
 

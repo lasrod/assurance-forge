@@ -178,6 +178,10 @@ impl AgentSide {
                     Request::MarkNothingFound(asked) => Some(("mark", packet_node(&asked.packet))),
                     // A word on a finding of the review: filed, as a mark is (DL7).
                     Request::CiteFinding(asked) => Some(("citation", packet_node(&asked.packet))),
+                    // A finding of the review corrected or withdrawn by its
+                    // reviewer (#997): filed, as the finding was.
+                    Request::AmendFinding(_) => Some(("amended", None)),
+                    Request::WithdrawFinding(_) => Some(("withdrawn", None)),
                     _ => None,
                 };
                 // The catalogue needs no grant (DL6); every case tool does.
@@ -200,6 +204,7 @@ impl AgentSide {
                     Request::Review(_) => Some(None),
                     _ => None,
                 };
+                let before = core.review_revision();
                 let mut answered = answer_core(core, case, instance, request, call)?;
                 if let af_agent::Answer::Patterns(listed) = &mut answered {
                     if !library {
@@ -210,7 +215,11 @@ impl AgentSide {
                 if let Some(since) = since {
                     self.questions(&client, &session, since.as_deref(), &mut answer)?;
                 }
-                if let Some((kind, node)) = filing {
+                // An amendment that changed nothing is not one (#997).
+                let unchanged = core.review_revision() == before;
+                if let Some((kind, node)) =
+                    filing.filter(|(kind, _)| !(*kind == "amended" && unchanged))
+                {
                     self.filed(&shown(call), kind, &answer, node);
                 }
                 Ok(answer)

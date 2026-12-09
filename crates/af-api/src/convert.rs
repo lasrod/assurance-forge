@@ -351,6 +351,7 @@ pub(crate) fn finding(
         },
         status: match &finding.status {
             af_review::Status::Open => FindingStatus::Open,
+            af_review::Status::Withdrawn { at } => FindingStatus::Withdrawn { at: *at },
             af_review::Status::Resolved {
                 at,
                 by,
@@ -386,6 +387,17 @@ pub(crate) fn finding(
                 by: said.by.clone(),
                 client: said.client.clone(),
             }),
+        amended: finding
+            .amended
+            .iter()
+            .map(|was| crate::contract::Amendment {
+                at: was.at,
+                client: was.client.clone(),
+                guidelines: was.guidelines.clone(),
+                problem: was.problem.clone(),
+                repair: was.repair.clone(),
+            })
+            .collect(),
     }
 }
 

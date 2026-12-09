@@ -1052,8 +1052,12 @@ impl<'a> Builder<'a> {
         let findings: Vec<Value> = review
             .findings()
             .iter()
+            // One its reviewer withdrew (#997) was filed by mistake: no
+            // part of the node's history.
             .filter(|finding| {
-                named.contains(&finding.node) && !self.sources.current.contains(&finding.id)
+                named.contains(&finding.node)
+                    && !self.sources.current.contains(&finding.id)
+                    && !matches!(finding.status, Status::Withdrawn { .. })
             })
             .map(|finding| {
                 json!({
@@ -1063,7 +1067,7 @@ impl<'a> Builder<'a> {
                     "pass": finding.pass,
                     "status": match finding.status {
                         Status::Open => "open",
-                        Status::Resolved { .. } => "resolved",
+                        Status::Resolved { .. } | Status::Withdrawn { .. } => "resolved",
                     },
                     "problem": finding.problem,
                 })

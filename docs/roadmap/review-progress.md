@@ -189,7 +189,8 @@ The canvas, at the corner of a requested node (step 2):
   reviewer and the review skill; the review ended at a cancel; RP2's count
   from `requestNodes` in `review`; the notices held while a run waits or is
   worked on, and one Notice when it finishes; the Ask dialog's (?). Besides
-  the four tools named in RP6, `cite_finding` is refused too, as it files.
+  the four tools named in RP6, `cite_finding` is refused too, as it files,
+  and so are `amend_finding` and `withdraw_finding` (#997).
   - RP1 to RP13, built in desktop and web.
   - "Checked" means one thing in the strip, the status bar, the diagram
     and the Review tab's Checked filter (#850), in one function

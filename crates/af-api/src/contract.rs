@@ -3816,6 +3816,24 @@ pub struct ReviewFinding {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub recorded_gone: Option<bool>,
+    /// What it said before each amendment by the agent that filed it
+    /// (#997), oldest first; empty for none.
+    pub amended: Vec<Amendment>,
+}
+
+/// What a finding said before its reviewer amended it (#997), and who
+/// amended it when.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct Amendment {
+    /// Milliseconds since 1970, by the shell's clock.
+    pub at: f64,
+    /// The MCP client that amended it (MF8).
+    pub client: Option<String>,
+    pub guidelines: Vec<String>,
+    pub problem: String,
+    pub repair: Option<String>,
 }
 
 /// An agent's word that a finding of an earlier review still applies
@@ -3853,12 +3871,19 @@ pub struct FiledText {
     pub text: String,
 }
 
-/// Open, or resolved.
+/// Open, resolved, or withdrawn by its reviewer.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum FindingStatus {
     Open,
+    /// Withdrawn by the agent that filed it, while the review was under
+    /// way (#997): kept, shown with what is done, never counted open. The
+    /// finding's `client` withdrew it.
+    #[serde(rename_all = "camelCase")]
+    Withdrawn {
+        at: f64,
+    },
     #[serde(rename_all = "camelCase")]
     Resolved {
         at: f64,
@@ -4069,11 +4094,13 @@ pub struct AgentRequest {
 pub struct AgentFiled {
     /// The client as people are shown it: its title, else its name.
     pub client: String,
-    /// `finding`, `citation` (MF18), `mark` or `proposal`.
+    /// `finding`, `citation` (MF18), `mark`, `proposal`, or `amended` or
+    /// `withdrawn` for a finding its agent amended or withdrew (#997).
     pub kind: String,
     /// The finding's or proposal's id; null for a mark.
     pub id: Option<String>,
-    /// The node it is on, by its SACM id; null for a proposal.
+    /// The node it is on, by its SACM id; null for a proposal, and for a
+    /// finding amended or withdrawn.
     pub node: Option<String>,
 }
 
@@ -4506,6 +4533,7 @@ pub fn typescript() -> String {
         FiledText::decl(&cfg),
         FindingStatus::decl(&cfg),
         StillApplies::decl(&cfg),
+        Amendment::decl(&cfg),
         FindingState::decl(&cfg),
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),

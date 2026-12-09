@@ -98,7 +98,7 @@ meaning in English (MF15).
 
 ## 2. The tools at a glance
 
-af-mcp offers 21 tools, in this order. *Reads only* is the MCP annotation each tool carries (`readOnlyHint`). *Grant* is what the user must allow in the application before the tool is answered over a link (DL6, DL7); on a file nothing is asked (MF3). The three mode columns say whether the tool is answered there, or the code it is refused with.
+af-mcp offers 23 tools, in this order. *Reads only* is the MCP annotation each tool carries (`readOnlyHint`). *Grant* is what the user must allow in the application before the tool is answered over a link (DL6, DL7); on a file nothing is asked (MF3). The three mode columns say whether the tool is answered there, or the code it is refused with.
 
 | Tool | Reads only | Grant over a link | On a file | Desktop link | Web link |
 |---|---|---|---|---|---|
@@ -119,6 +119,8 @@ af-mcp offers 21 tools, in this order. *Reads only* is the MCP annotation each t
 | [`file_finding`](#file_finding) | no | read, then file | yes | yes | yes |
 | [`mark_nothing_found`](#mark_nothing_found) | no | read, then file | yes | yes | yes |
 | [`cite_finding`](#cite_finding) | no | read, then file | yes | yes | yes |
+| [`amend_finding`](#amend_finding) | no | read, then file | yes | yes | yes |
+| [`withdraw_finding`](#withdraw_finding) | no | read, then file | yes | yes | yes |
 | [`save_review`](#save_review) | no | none | yes | no, AF-MCP-013 | no, AF-MCP-013 |
 | [`pair`](#pair) | no | none | yes | yes, af-mcp's own | yes, af-mcp's own |
 | [`outcome`](#outcome) | yes | none | no, AF-MCP-011 | yes | yes |
@@ -621,11 +623,12 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 **Answer**
 
-`file_finding`, `mark_nothing_found` and `cite_finding`.
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
 
-- `finding` (string, may be absent): The finding's id, filed or cited; absent for a mark.
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
 - `of` ([`Of`](#of-type), always)
 - `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
 
 **Refused with**
 
@@ -653,11 +656,12 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 **Answer**
 
-`file_finding`, `mark_nothing_found` and `cite_finding`.
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
 
-- `finding` (string, may be absent): The finding's id, filed or cited; absent for a mark.
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
 - `of` ([`Of`](#of-type), always)
 - `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
 
 **Refused with**
 
@@ -686,11 +690,12 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 
 **Answer**
 
-`file_finding`, `mark_nothing_found` and `cite_finding`.
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
 
-- `finding` (string, may be absent): The finding's id, filed or cited; absent for a mark.
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
 - `of` ([`Of`](#of-type), always)
 - `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
 
 **Refused with**
 
@@ -704,6 +709,71 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited: only a prior finding of the packet is.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
+
+### `amend_finding`
+
+Changes something. Grant over a link: read, then file. Case needed: yes. Modes: on a file: yes; over a link: yes.
+
+> Corrects a slip in a finding this session filed in the review under way (a wrong path, count or identifier): its problem, repair or guidelines, each given in place of what it said. The user sees it marked amended, with what it said before. Refused once the user has acted on it (resolved, edited, or answered by a proposal they accepted), and for a finding of another session or an earlier review. A warning names a node identifier the text gives that no node of the case has.
+
+**Arguments**
+
+- `finding` (string, required): The finding's id, as `file_finding` gave it.
+- `guidelines` (array of string, optional): The ids of the guidelines it cites, in place of those it cites: each in one pass of the node's profile, checked against the node as it is now.
+- `problem` (string, optional): What is wrong, in place of what it said.
+- `repair` (string, optional): The repair, in place of what it said; blank to take it away.
+
+**Answer**
+
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
+
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
+- `of` ([`Of`](#of-type), always)
+- `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
+
+**Refused with**
+
+- AF-MCP-001: No case is open: open one with open\_case (cases lists them).
+- AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
+- AF-MCP-005: The user did not allow it now, reading or filing: it stays refused until the case is opened again in the application.
+- AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
+- AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
+- AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
+- AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
+
+### `withdraw_finding`
+
+Changes something. Grant over a link: read, then file. Case needed: yes. Modes: on a file: yes; over a link: yes.
+
+> Withdraws a finding this session filed in the review under way, filed by mistake: it is kept, shown to the user as withdrawn by its reviewer, and no longer open. Refused once the user has acted on it, and for a finding of another session or an earlier review. To correct what it says, amend\_finding it instead.
+
+**Arguments**
+
+- `finding` (string, required): The finding's id, as `file_finding` gave it.
+
+**Answer**
+
+`file_finding`, `mark_nothing_found`, `cite_finding`, `amend_finding` and `withdraw_finding`.
+
+- `finding` (string, may be absent): The finding's id, filed, cited, amended or withdrawn; absent for a mark.
+- `of` ([`Of`](#of-type), always)
+- `unmarked` (array of string, always): The marks this took away (PK7), as `node/pass`.
+- `warnings` (array of [`Warning`](#warning-type), may be absent): What is filed or amended as asked and may be a slip (#997): for `AF-REVIEW-058`, a node identifier the text names that no node of the case has. Absent for none.
+
+**Refused with**
+
+- AF-MCP-001: No case is open: open one with open\_case (cases lists them).
+- AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
+- AF-MCP-005: The user did not allow it now, reading or filing: it stays refused until the case is opened again in the application.
+- AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
+- AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
+- AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
+- AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
 
 ### `save_review`
 
@@ -938,7 +1008,7 @@ A finding as an agent reads it.
 - `repair` (string, may be absent): *No description in the code.*
 - `reviewer` (string, may be absent): *No description in the code.*
 - `state` (string, always): `current`, `stale` or `orphaned` (FI4).
-- `status` (string, always): `open` or `resolved`.
+- `status` (string, always): `open`, `resolved`, or `withdrawn` by the reviewer that filed it (#997).
 
 #### `FormAlternative` (type)
 
@@ -1249,6 +1319,13 @@ One row of the outline.
 - `supported_by_contract` (boolean, may be absent): The to-be-supported-by-contract mark: the goal's support is to come from another module by a contract not yet named (MX18).
 - `text` (string, may be absent): What the node says beside its identifier: its name or statement.
 - `uninstantiated` (boolean, may be absent): The uninstantiated mark: the node is part of a pattern (R13).
+
+#### `Warning` (type)
+
+Something done as asked that may be a slip: its code and arguments.
+
+- `arguments` (array of string, always): What it names, as its meaning says.
+- `code` (string, always): Its code, as `AF-REVIEW-058`, with its meaning beside it.
 
 ## 4. The commands `propose` takes
 
@@ -1787,9 +1864,9 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 315 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 320 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
-### AF-MCP (27)
+### AF-MCP (28)
 
 | Code | Meaning |
 |---|---|
@@ -1820,8 +1897,9 @@ The 315 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-025 | No pattern of the application's library has this key (the argument): the library changed since patterns listed it, so list them again; or af-mcp is on a file, where there is no application and so no library. |
 | AF-MCP-026 | The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key. |
 | AF-MCP-027 | The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file. |
+| AF-MCP-028 | The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it. |
 
-### AF-REVIEW (55)
+### AF-REVIEW (59)
 
 | Code | Meaning |
 |---|---|
@@ -1872,6 +1950,10 @@ The 315 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REVIEW-052 | A command of the proposal (its place from 1 is the first argument) names a local name (the second argument, with its $) that no earlier command of the same proposal gave with as. Give the as on the command that creates the element, before the commands that name it, and check the spelling. Nothing was proposed. |
 | AF-REVIEW-053 | Two commands of the proposal give the same local name with as (the second one's place from 1 is the first argument, and the name the second). Each name stands for one element: give each its own. Nothing was proposed. |
 | AF-REVIEW-054 | The command of the proposal at the place given (the first argument) gives a local name (the second argument) with as, and creates nothing for it to stand for. Give as only on a command that creates an element, such as an add. Nothing was proposed. |
+| AF-REVIEW-055 | The finding (the argument) is resolved: the user acted on it, and it is theirs now. It is not amended or withdrawn; file a new finding if a problem remains. |
+| AF-REVIEW-056 | The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited or reopened. File a new finding if a problem remains. |
+| AF-REVIEW-057 | The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn. |
+| AF-REVIEW-058 | Not a refusal: the finding was filed or amended as asked, and its text names a node identifier (the argument) that no node of the case has, though identifiers of its kind are there. Check it against the node's identifier (element gives it); if it is a slip, amend\_finding the finding. |
 | AF-REVIEW-035 | The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge. |
 | AF-REVIEW-036 | The review request (the argument) is no longer active: the user withdrew or dismissed it, or asked again. Only the user changes review requests, in Assurance Forge. |
 | AF-REVIEW-037 | A review request must name at least one node. Only the user asks for reviews, in Assurance Forge. |

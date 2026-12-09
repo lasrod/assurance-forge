@@ -128,6 +128,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-MCP-027",
         "The id (the argument) is qualified as file#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.",
     ),
+    (
+        "AF-MCP-028",
+        "The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite_finding it.",
+    ),
     // The review (milestone 4).
     (
         "AF-REVIEW-001",
@@ -299,6 +303,22 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-054",
         "The command of the proposal at the place given (the first argument) gives a local name (the second argument) with as, and creates nothing for it to stand for. Give as only on a command that creates an element, such as an add. Nothing was proposed.",
+    ),
+    (
+        "AF-REVIEW-055",
+        "The finding (the argument) is resolved: the user acted on it, and it is theirs now. It is not amended or withdrawn; file a new finding if a problem remains.",
+    ),
+    (
+        "AF-REVIEW-056",
+        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited or reopened. File a new finding if a problem remains.",
+    ),
+    (
+        "AF-REVIEW-057",
+        "The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn.",
+    ),
+    (
+        "AF-REVIEW-058",
+        "Not a refusal: the finding was filed or amended as asked, and its text names a node identifier (the argument) that no node of the case has, though identifiers of its kind are there. Check it against the node's identifier (element gives it); if it is a slip, amend_finding the finding.",
     ),
     (
         "AF-REVIEW-035",
