@@ -94,6 +94,10 @@ fn add(parent: &str, kind: &str, name: &str) -> serde_json::Value {
         "as": name })
 }
 
+fn add_solution(parent: &str) -> serde_json::Value {
+    add(parent, "Solution", "e1")
+}
+
 /// A Strategy under G3, two Goals under it and a Solution under each, with
 /// their texts: three levels, each named by the one before.
 fn branch() -> serde_json::Value {
@@ -425,5 +429,95 @@ fn a_branch_proposed_from_an_earlier_state_is_made_against_the_case_now() {
     assert_eq!(
         statement(&core, &filed.named["g1"]).as_deref(),
         Some("Service braking is commanded only by the driver.")
+    );
+}
+
+#[test]
+fn ids_copied_from_a_preview_are_taken_beside_names() {
+    let mut core = opened();
+    let goal =
+        serde_json::json!([{ "command": "add", "parent": "G3", "kind": "Goal", "package": null }]);
+    let preview = propose(&mut core, &goal, true, None).unwrap_or_else(|r| panic!("{r:?}"));
+    let copied = preview.created[0].clone();
+    // A command with the ids copied, named too, and one naming it by id.
+    let mut add = goal[0].clone();
+    add["created"] = serde_json::json!(copied);
+    add["as"] = serde_json::json!("g1");
+    let commands = serde_json::json!([
+        add,
+        text(&copied[0], "Named by the id copied."),
+        add_solution("$g1"),
+        text("$e1", "Named by its local name."),
+    ]);
+    let filed = propose(&mut core, &commands, false, None).unwrap_or_else(|r| panic!("{r:?}"));
+    assert_eq!(filed.named.get("g1"), Some(&copied[0]), "{filed:?}");
+    let id = filed.proposal.clone().unwrap_or_else(|| panic!("filed"));
+    assert!(!matches!(
+        core.accept_proposal(&id, None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(
+        statement(&core, &copied[0]).as_deref(),
+        Some("Named by the id copied.")
+    );
+    assert!(has_edge(&mut core, &copied[0], &filed.named["e1"]));
+}
+
+#[test]
+fn ids_given_that_do_not_pair_are_refused_beside_names_as_without() {
+    let mut core = opened();
+    // The Strategy's add given one id where it creates more, the id of a
+    // node of the case: naming it later would change that node, unasked.
+    let mut strategy = serde_json::json!({ "command": "add", "parent": "G3", "kind": "Strategy", "package": null });
+    strategy["created"] = serde_json::json!(["G1"]);
+    let commands = serde_json::json!([
+        add("G3", "Goal", "g1"),
+        strategy.clone(),
+        text("G1", "Not this goal."),
+        text("$g1", "This one."),
+    ]);
+    assert_eq!(
+        propose(&mut core, &commands, true, None).map(|_| ()),
+        Err(("AF-REVIEW-028".to_owned(), strings(&["2"])))
+    );
+    // Named, they are refused at once.
+    strategy["as"] = serde_json::json!("s1");
+    assert_eq!(
+        propose(&mut core, &serde_json::json!([strategy]), true, None).map(|_| ()),
+        Err(("AF-REVIEW-028".to_owned(), strings(&["1"])))
+    );
+}
+
+#[test]
+fn a_dollar_id_in_created_gives_no_name_and_the_first_problem_is_refused() {
+    let mut core = opened();
+    let mut goal =
+        serde_json::json!({ "command": "add", "parent": "G3", "kind": "Goal", "package": null });
+    let preview = propose(&mut core, &serde_json::json!([goal.clone()]), true, None)
+        .unwrap_or_else(|r| panic!("{r:?}"));
+    // As many ids as it creates, its node's given a `$`: it pairs, and
+    // still names nothing.
+    let mut created = preview.created[0].clone();
+    created[0] = "$g1".to_owned();
+    goal["created"] = serde_json::json!(created);
+    assert_eq!(
+        propose(
+            &mut core,
+            &serde_json::json!([goal, text("$g1", "Not a name.")]),
+            true,
+            None
+        )
+        .map(|_| ()),
+        Err(("AF-REVIEW-052".to_owned(), strings(&["2", "$g1"])))
+    );
+    // A name never given, before a name given twice: the first is said.
+    let commands = serde_json::json!([
+        text("$x", "Unknown."),
+        add("G3", "Goal", "g1"),
+        add("G3", "Goal", "g1"),
+    ]);
+    assert_eq!(
+        propose(&mut core, &commands, true, None).map(|_| ()),
+        Err(("AF-REVIEW-052".to_owned(), strings(&["1", "$x"])))
     );
 }
