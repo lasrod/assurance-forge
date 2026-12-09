@@ -1,0 +1,222 @@
+//! Away elements read through to a linked file (module files plan SF3,
+//! SF-2; R21 of `docs/standards/sacm-gsn-mapping.md` replaced for a linked
+//! file): one citing by `href` an element of a file read is read as R19 to
+//! R23 and R25 read one of this file, naming that file's module (MX5); one
+//! into a file tried and not read, or of an id it does not hold, stays
+//! neutral with its own code; one into a file not asked for keeps
+//! AF-VIEW-020.
+
+use af_gsn::view::{Away, Code, Linked, NodeKind, View, view, view_linked};
+use sacm::model::Document;
+use sacm::xmi::{self, Mode, ReadOptions};
+
+const STEERING: &str = "linked-steering.sacm.xmi";
+const ABSENT: &str = "linked-absent.sacm.xmi";
+
+fn sample(name: &str) -> Document {
+    let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    match xmi::read(&bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
+        Ok(output) => {
+            assert!(output.diagnostics().is_empty(), "setup: {name}");
+            output.into_document()
+        }
+        Err(error) => panic!("setup: {name}: {error:?}"),
+    }
+}
+
+/// The codes the view sends for `id`.
+fn codes(view: &View, id: &str) -> Vec<Code> {
+    view.findings
+        .iter()
+        .filter(|finding| finding.element == id)
+        .map(|finding| finding.code)
+        .collect()
+}
+
+/// Each node's kind, identifier, statement and away mark.
+fn node(view: &View, id: &str) -> (NodeKind, String, Option<String>, Option<Away>) {
+    let node = view
+        .nodes
+        .iter()
+        .find(|node| node.id == id)
+        .unwrap_or_else(|| panic!("no node {id}"));
+    (
+        node.kind,
+        node.identifier.clone(),
+        node.statement.clone(),
+        node.away.clone(),
+    )
+}
+
+fn away(cites: &str, module: &str, module_name: &str) -> Option<Away> {
+    Some(Away {
+        cites: format!("{STEERING}#{cites}"),
+        module: format!("{STEERING}#{module}"),
+        module_name: module_name.to_owned(),
+        package: format!("{STEERING}#pkg_steering"),
+        file: Some(STEERING.to_owned()),
+    })
+}
+
+#[test]
+fn sf3_an_away_element_of_a_linked_file_reads_through_to_what_it_cites() {
+    let case = sample("linked-case.sacm.xmi");
+    let steering = sample(STEERING);
+    let steering_view = view(&steering, "en");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    linked.failed(ABSENT);
+    let drawn = view_linked(&case, "en", &linked);
+
+    let cited = |id: &str| node(&steering_view, id);
+    for (away_id, cited_id, kind, module, module_name) in [
+        (
+            "away_SG1",
+            "SG1",
+            NodeKind::Goal,
+            "pkg_steering",
+            "Steering",
+        ),
+        // Through the linked file's interface: it names the interface (MX9).
+        (
+            "away_SG2",
+            "SG2",
+            NodeKind::Goal,
+            "api_steering",
+            "SteeringInterface",
+        ),
+        (
+            "away_SA1",
+            "SA1",
+            NodeKind::Assumption,
+            "pkg_steering",
+            "Steering",
+        ),
+        (
+            "away_SSn1",
+            "SSn1",
+            NodeKind::Solution,
+            "pkg_steering",
+            "Steering",
+        ),
+        (
+            "away_SC1",
+            "SC1",
+            NodeKind::Context,
+            "pkg_steering",
+            "Steering",
+        ),
+    ] {
+        let (cited_kind, identifier, statement, _) = cited(cited_id);
+        assert_eq!(cited_kind, kind, "setup: {cited_id}");
+        assert_eq!(
+            node(&drawn, away_id),
+            (
+                kind,
+                identifier,
+                statement,
+                away(cited_id, module, module_name)
+            ),
+            "{away_id}"
+        );
+        assert!(codes(&drawn, away_id).is_empty(), "{away_id}");
+    }
+    // The cited file holds no SG9; the other file was tried and not read.
+    assert_eq!(
+        codes(&drawn, "cites_no_element"),
+        [Code::LinkedElementMissing]
+    );
+    assert_eq!(node(&drawn, "cites_no_element").0, NodeKind::Neutral);
+    assert_eq!(codes(&drawn, "cites_no_file"), [Code::LinkedFileNotRead]);
+    assert_eq!(node(&drawn, "cites_no_file").0, NodeKind::Neutral);
+    assert_eq!(Code::LinkedFileNotRead.as_str(), "AF-VIEW-026");
+    assert_eq!(Code::LinkedElementMissing.as_str(), "AF-VIEW-027");
+}
+
+#[test]
+fn sf3_with_no_file_read_every_citation_by_href_stays_neutral_as_r21_says() {
+    let case = sample("linked-case.sacm.xmi");
+    for drawn in [
+        view(&case, "en"),
+        view_linked(&case, "en", &Linked::default()),
+    ] {
+        for id in [
+            "away_SG1",
+            "away_SG2",
+            "away_SA1",
+            "away_SSn1",
+            "away_SC1",
+            "cites_no_element",
+            "cites_no_file",
+        ] {
+            assert_eq!(codes(&drawn, id), [Code::CitesAnotherFile], "{id}");
+            assert_eq!(node(&drawn, id).0, NodeKind::Neutral, "{id}");
+        }
+    }
+}
+
+#[test]
+fn sf3_the_text_is_the_linked_files_in_the_language_shown() {
+    let case = sample("linked-case.sacm.xmi");
+    let steering = sample(STEERING);
+    let steering_view = view(&steering, "ja");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    let drawn = view_linked(&case, "ja", &linked);
+    assert_eq!(
+        node(&drawn, "away_SG1").2.as_deref(),
+        Some("操舵システムは許容できる程度に安全である。")
+    );
+}
+
+#[test]
+fn sf3_an_id_of_the_linked_file_never_names_an_element_of_this_one() {
+    // The linked file holds an element whose id this file has too: the away
+    // element repeats the linked file's, and its marks name it behind the
+    // file, so nothing of this file is taken for it.
+    let text = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/{STEERING}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_default()
+    .replace("xmi:id=\"SG1\"", "xmi:id=\"G1\"")
+    .replace("target=\"SG1\"", "target=\"G1\"");
+    let steering = match xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let steering_view = view(&steering, "en");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    let case = String::from_utf8(
+        std::fs::read(format!(
+            "{}/../../testdata/sacm/linked-case.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap_or_default(),
+    )
+    .unwrap_or_default()
+    .replace(
+        "linked-steering.sacm.xmi#SG1",
+        "linked-steering.sacm.xmi#G1",
+    );
+    let case = match xmi::read(
+        case.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let drawn = view_linked(&case, "en", &linked);
+    let (kind, _, statement, away) = node(&drawn, "away_SG1");
+    assert_eq!(kind, NodeKind::Goal);
+    assert_eq!(
+        statement.as_deref(),
+        Some("The steering system is acceptably safe.")
+    );
+    assert_eq!(away.map(|away| away.cites), Some(format!("{STEERING}#G1")));
+}

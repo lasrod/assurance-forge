@@ -294,6 +294,7 @@ pub(crate) fn diagram(diagram: &layout::Diagram) -> Diagram {
                     label: away.label.iter().map(text_line).collect(),
                     cites: away.cites.clone(),
                     package: away.package.clone(),
+                    file: away.file.clone(),
                 }),
                 opens_module: node.opens_module.clone(),
                 opens_architecture: node.opens_architecture,

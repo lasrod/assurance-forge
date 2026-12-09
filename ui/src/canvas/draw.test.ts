@@ -240,6 +240,7 @@ describe('draw', () => {
         label: [{ text: 'Braking', role: 'module', x: 79, baseline: 72, width: 50, size: 12, weight: 400 }],
         cites: 'BG1',
         package: 'pkg_braking',
+        file: null,
       },
     };
     const shown: Diagram = { nodes: [away], edges: [], bounds: away.bounds };
@@ -257,6 +258,12 @@ describe('draw', () => {
     // Outlined in the secondary colour, the node's own outline in its line colour.
     expect(far.strokes.filter((style) => style === palette.secondary)).toHaveLength(2);
     expect(far.strokes).toContain(palette.line);
+    // Read through to a linked file it opens nothing, so is not underlined.
+    const linked: DiagramNode = { ...away, away: away.away && { ...away.away, file: 'linked-steering.sacm.xmi' } };
+    const through = recorder();
+    draw(through.context, { ...shown, nodes: [linked] }, { scale: 1, offsetX: 0, offsetY: 0 }, palette, families, { width: 800, height: 600, dpr: 1 });
+    expect(through.texts).toContain('Braking');
+    expect(through.rects).not.toContainEqual({ style: palette.secondary, x: 79, y: 74, width: 50, height: 1 });
   });
 
   it('draws the to-be-supported-by-contract decorator, tabs and body, outlined and unshaded, near and far (R29)', () => {
@@ -360,6 +367,7 @@ describe('hit testing', () => {
         label: [{ text: 'Braking', role: 'module', x: 79, baseline: 72, width: 50, size: 11, weight: 400 }],
         cites: 'BG1',
         package: 'pkg_braking',
+        file: null,
       },
     };
     const shown: Diagram = { nodes: [away], edges: [], bounds: away.bounds };
@@ -373,6 +381,11 @@ describe('hit testing', () => {
     const far = { scale: 0.25, offsetX: 0, offsetY: 0 };
     expect(hitAway(shown, far, 100 * 0.25, 68 * 0.25)).toBeNull();
     expect(hitAway(shown, far, 65 * 0.25, 68 * 0.25)).toEqual({ cites: 'BG1', package: 'pkg_braking' });
+    // An away element read through to a linked file opens nothing: its module is not in this file.
+    const linked: DiagramNode = { ...away, away: away.away && { ...away.away, file: 'linked-steering.sacm.xmi' } };
+    const throughFile: Diagram = { nodes: [linked], edges: [], bounds: linked.bounds };
+    expect(hitAway(throughFile, viewport, 100, 68)).toBeNull();
+    expect(hitAway(throughFile, viewport, 65, 68)).toBeNull();
   });
 
   it("follows a module reference's tab, and opens its module from the tab or its identifier (R27)", () => {

@@ -448,6 +448,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * has the Claims and evidence tab on or off (PL2): the core makes the list
    * of the revision again, and it is read again.
    */
+  /**
+   * A linked file read, or not (SF3 of docs/roadmap/modular-files.md): the
+   * away elements that cite it are drawn again, as for another language,
+   * at the same revision; the tree and the problem list are read again.
+   */
+  const relinked = useCallback(async () => {
+    if (!core) return;
+    const request = latest.current;
+    const [next, rows] = await Promise.all([core.diagram(), core.outline()]);
+    if (request !== latest.current) return;
+    showRelayout(next);
+    if (rows && rows.revision === shown.current) setOutline(rows.rows);
+    readProblems(core, request);
+  }, [core, showRelayout, readProblems]);
   const setCseProblems = useCallback(
     (on: boolean) => {
       if (!core) return;
@@ -2544,6 +2558,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     /** Counts the times every open proposal was made again and the review did not move: the review is read again after each. */
     rebased,
     setCseProblems,
+    relinked,
     fileName,
     recent,
     reading,

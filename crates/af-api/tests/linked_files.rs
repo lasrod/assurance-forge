@@ -167,3 +167,67 @@ fn a_case_that_cites_no_file_lists_none() {
     let core = opened("sample.sacm.xmi");
     assert!(core.linked_files().is_empty());
 }
+
+/// The codes the core gives for the element `id`.
+fn codes(core: &Core, id: &str) -> Vec<String> {
+    core.element(id)
+        .unwrap_or_else(|| panic!("no {id}"))
+        .codes
+        .into_iter()
+        .map(|code| code.code)
+        .collect()
+}
+
+#[test]
+fn sf2_once_a_linked_file_is_read_its_away_elements_read_through_to_it() {
+    let mut core = opened("linked-case.sacm.xmi");
+    let revision = core.revision();
+    // Not read yet: R21's neutral drawing, AF-VIEW-020.
+    assert_eq!(codes(&core, "away_SG1"), ["AF-VIEW-020"]);
+    assert!(core.element("away_SG1").and_then(|e| e.away).is_none());
+
+    let _ = core.link_file(
+        "linked-steering.sacm.xmi",
+        &sample("linked-steering.sacm.xmi"),
+    );
+    // Read through as soon as the file is read.
+    assert!(core.element("away_SG1").and_then(|e| e.away).is_some());
+    assert_eq!(codes(&core, "cites_no_file"), ["AF-VIEW-020"]);
+    assert!(core.link_failed("linked-absent.sacm.xmi", "AF-LINKED-001"));
+    // The document has not changed: its revision stays.
+    assert_eq!(core.revision(), revision);
+    let details = core
+        .element("away_SG1")
+        .unwrap_or_else(|| panic!("no away_SG1"));
+    assert!(details.codes.is_empty(), "{:?}", details.codes);
+    let away = details.away.unwrap_or_else(|| panic!("not away"));
+    assert_eq!(away.module, "Steering");
+    assert_eq!(away.cites, "linked-steering.sacm.xmi#SG1");
+    assert_eq!(away.file.as_deref(), Some("linked-steering.sacm.xmi"));
+    assert_eq!(
+        core.element("away_SG2")
+            .and_then(|e| e.away)
+            .map(|a| a.module),
+        Some("SteeringInterface".to_owned())
+    );
+    assert_eq!(codes(&core, "cites_no_element"), ["AF-VIEW-027"]);
+    assert_eq!(codes(&core, "cites_no_file"), ["AF-VIEW-026"]);
+
+    // The problem list says the same.
+    let problems = core.problems().unwrap_or_else(|| panic!("no problems"));
+    let listed: Vec<&str> = problems.problems.iter().map(|p| p.code.as_str()).collect();
+    assert!(
+        listed.contains(&"AF-VIEW-026") && listed.contains(&"AF-VIEW-027"),
+        "{listed:?}"
+    );
+    assert!(!listed.contains(&"AF-VIEW-020"), "{listed:?}");
+
+    // Another language reads them in it.
+    core.set_language("ja");
+    assert_eq!(
+        core.element("away_SG1").map(|e| e.statement),
+        Some(Some(
+            "操舵システムは許容できる程度に安全である。".to_owned()
+        ))
+    );
+}

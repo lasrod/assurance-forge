@@ -894,7 +894,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const linkedAnswer = async (document: string, result: LinkResult) => {
     if (result.result === 'read') doc.say({ kind: 'linkedRead', document });
     else doc.say({ kind: 'linkedNotRead', document, code: result.code, cause: result.cause });
-    await relisted();
+    // Its away elements read through to it now, or say why not (SF3).
+    await Promise.all([relisted(), doc.relinked()]);
   };
   // The desktop reads it from the case's folder, the path the row shows.
   const readLinked = (document: string) => {

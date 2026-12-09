@@ -569,6 +569,9 @@ pub struct AwayMark {
     pub cites: String,
     /// The SACM id of the argument package that holds it.
     pub package: String,
+    /// The linked file that holds it (module files plan SF3), which is not
+    /// shown: then nothing opens from the mark.
+    pub file: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

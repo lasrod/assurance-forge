@@ -83,8 +83,10 @@ pub enum Code {
     /// element repeats, an ordinary away element, or a chain of interface
     /// citations that returns (R22).
     NotAway,
-    /// AF-VIEW-020: a citation by `href` of an element of another file,
-    /// which the view does not open (R21).
+    /// AF-VIEW-020: a citation by `href` of an element of another file
+    /// that is not read: the user has not chosen to read it in this
+    /// opening, or its reference is not relative to the case's folder
+    /// (R21; module files plan SF3).
     CitesAnotherFile,
     /// AF-VIEW-021: a citation whose declaration is neither `asCited` nor
     /// the kind of the element it cites (R23).
@@ -109,11 +111,18 @@ pub enum Code {
     /// what its label says: the diamond is drawn with its label, and the
     /// tags are kept as the file has them (R37).
     ChoiceBoundsDiffer,
+    /// AF-VIEW-026: a citation by `href` of an element of a linked file
+    /// that could not be read: not there, outside the folders allowed, not
+    /// readable or not SACM 2.3 (R21; module files plan SF3).
+    LinkedFileNotRead,
+    /// AF-VIEW-027: a citation by `href` of an id the linked file, read,
+    /// does not hold (R21; module files plan SF3).
+    LinkedElementMissing,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 25] = [
+    pub const ALL: [Code; 27] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -139,6 +148,8 @@ impl Code {
         Code::ContractMarkNotDrawn,
         Code::ChoiceNotDrawn,
         Code::ChoiceBoundsDiffer,
+        Code::LinkedFileNotRead,
+        Code::LinkedElementMissing,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -169,6 +180,8 @@ impl Code {
             Code::ContractMarkNotDrawn => "AF-VIEW-023",
             Code::ChoiceNotDrawn => "AF-VIEW-024",
             Code::ChoiceBoundsDiffer => "AF-VIEW-025",
+            Code::LinkedFileNotRead => "AF-VIEW-026",
+            Code::LinkedElementMissing => "AF-VIEW-027",
         }
     }
 }
@@ -381,6 +394,12 @@ pub struct Away {
     /// whose diagram the compartment opens with that element selected
     /// (MX14).
     pub package: String,
+    /// The linked file that holds the cited element, by the `href`'s
+    /// document part, for one read through to another file (module files
+    /// plan SF3); `None` in this file. Then `cites`, `module` and `package`
+    /// are that file's ids behind its document part and `#`
+    /// (`steering.sacm#SG1`), which name no element of this file.
+    pub file: Option<String>,
 }
 
 /// A term context (T4): a Context that names one term of the glossary.
@@ -605,16 +624,64 @@ const GSN_NAMESPACES: [&str; 3] = [
 pub fn view(document: &Document, language: &str) -> View {
     let patterns = af_terms::scope::pattern_packages(document);
     if patterns.is_empty() {
-        return view_of(document, language, |_| true);
+        return view_of(document, language, &Linked::default(), |_| true);
     }
     let patterns: HashSet<&str> = patterns
         .iter()
         .map(|package| package.id().as_str())
         .collect();
-    view_of(document, language, |element| {
+    view_of(document, language, &Linked::default(), |element| {
         !element
             .ancestors()
             .any(|holder| patterns.contains(holder.id().as_str()))
+    })
+}
+
+/// A file the case cites by `href`, read beside it, read-only (module files
+/// plan SF1 b, SF3): its document and its own view, in the language of the
+/// case's.
+pub struct LinkedDocument<'d> {
+    pub document: &'d Document,
+    pub view: &'d View,
+}
+
+/// What the view knows of the files the case cites by `href`, by each
+/// `href`'s document part as written: read, or tried and not read. A file
+/// not in it has not been asked for (AF-VIEW-020).
+#[derive(Default)]
+pub struct Linked<'d> {
+    files: HashMap<String, Option<LinkedDocument<'d>>>,
+}
+
+impl<'d> Linked<'d> {
+    /// The file `part` names, read: away elements citing it read through.
+    pub fn read(&mut self, part: &str, document: &'d Document, view: &'d View) {
+        self.files
+            .insert(part.to_owned(), Some(LinkedDocument { document, view }));
+    }
+
+    /// The file `part` names, tried and not read (AF-VIEW-026).
+    pub fn failed(&mut self, part: &str) {
+        self.files.insert(part.to_owned(), None);
+    }
+}
+
+/// [`view`], with the files the case cites by `href` read beside it (module
+/// files plan SF3): an away element whose `href` names an element of a file
+/// read is read as one citing an element of this file is (R19 to R23);
+/// one into a file tried and not read, or into a file read that does not
+/// hold the id, keeps R21's neutral drawing with AF-VIEW-026 or 027.
+pub fn view_linked(document: &Document, language: &str, linked: &Linked<'_>) -> View {
+    let patterns = af_terms::scope::pattern_packages(document);
+    let patterns: HashSet<&str> = patterns
+        .iter()
+        .map(|package| package.id().as_str())
+        .collect();
+    view_of(document, language, linked, |element| {
+        patterns.is_empty()
+            || !element
+                .ancestors()
+                .any(|holder| patterns.contains(holder.id().as_str()))
     })
 }
 
@@ -627,7 +694,7 @@ pub fn pattern_view(document: &Document, package: &str, language: &str) -> Optio
     if outermost.id() != shown.id() {
         return None;
     }
-    Some(view_of(document, language, |element| {
+    Some(view_of(document, language, &Linked::default(), |element| {
         element.ancestors().any(|holder| holder.id() == shown.id())
     }))
 }
@@ -636,6 +703,7 @@ pub fn pattern_view(document: &Document, package: &str, language: &str) -> Optio
 fn view_of<'d>(
     document: &'d Document,
     language: &str,
+    files: &Linked<'_>,
     kept: impl Fn(SacmElement<'d>) -> bool,
 ) -> View {
     let elements: Vec<SacmElement<'_>> = document
@@ -765,7 +833,7 @@ fn view_of<'d>(
         }
     }
     for index in citations {
-        away(document, &names, index, &mut builder);
+        away(document, files, &names, index, &mut builder);
     }
     // R26: what an interface publishes is public (MX16).
     let published = crate::interfaces::published(document);
@@ -1702,13 +1770,25 @@ fn module_name(module: SacmElement<'_>) -> Option<&str> {
 /// which `node` drew neutral, as an away goal, assumption or justification
 /// (a `Claim`), or an away solution or context (an `ArtifactReference`), or
 /// leaves it neutral with its code. Every other node is drawn by now, so
-/// the cited element's kind and text are known.
-fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Builder) {
+/// the cited element's kind and text are known. One that cites by `href`
+/// an element of a linked file read is read the same way, against that
+/// file's own view (module files plan SF3).
+fn away(
+    document: &Document,
+    linked: &Linked<'_>,
+    names: &ModuleNames,
+    index: usize,
+    builder: &mut Builder,
+) {
     let id = builder.nodes[index].id.clone();
     let Some(element) = document.get(id.as_str()) else {
         return;
     };
-    let (cited, interface) = match cited_through(document, element) {
+    let Through {
+        cited,
+        interface,
+        file,
+    } = match cited_through(document, linked, element) {
         Ok(found) => found,
         Err(code) => {
             builder.finding(code, &id, None);
@@ -1716,34 +1796,36 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
         }
     };
     let cited_id = cited.id().as_str();
+    // The view the cited element is drawn in: this file's, or the linked
+    // file's own.
+    let (nodes, edges) = match &file {
+        Some((_, read)) => (&read.view.nodes, &read.view.edges),
+        None => (&builder.nodes, &builder.edges),
+    };
     // The cited element as the view draws it; one it does not draw (a
     // placeholder, a description, a hidden element) is no away element's.
-    let Some(repeated) = builder
-        .nodes
-        .iter()
-        .find(|node| node.id == cited_id)
-        .cloned()
-    else {
+    let Some(repeated) = nodes.iter().find(|node| node.id == cited_id).cloned() else {
         builder.finding(Code::NotAway, &id, None);
         return;
     };
+    // MX7: which kinds repeat which. A counter goal or counter evidence
+    // challenges; repeated as support it would argue for what it argues
+    // against.
+    let counter = edges
+        .iter()
+        .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == cited_id);
     // An element of its own module, argument package or contract module, is
-    // not away (R22).
+    // not away (R22). One of a linked file is always another module's.
     let Some(home) = package_of(cited) else {
         builder.finding(Code::NotAway, &id, None);
         return;
     };
-    if package_of(element).map(|package| package.id().clone()) == Some(home.id().clone()) {
+    if file.is_none()
+        && package_of(element).map(|package| package.id().clone()) == Some(home.id().clone())
+    {
         builder.finding(Code::Citation, &id, None);
         return;
     }
-    // MX7: which kinds repeat which. A counter goal or counter evidence
-    // challenges; repeated as support it would argue for what it argues
-    // against.
-    let counter = builder
-        .edges
-        .iter()
-        .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == cited_id);
     let claimed = matches!(
         repeated.kind,
         NodeKind::Goal | NodeKind::Assumption | NodeKind::Justification
@@ -1788,6 +1870,19 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
         }
     }
     let module = interface.unwrap_or(home);
+    // MX5 names a linked file's module as that file names it; its ids are
+    // that file's, behind its document part.
+    let (module_name, qualified) = match &file {
+        Some((part, read)) => (
+            ModuleNames::new(read.document).identifier(module),
+            Some(*part),
+        ),
+        None => (names.identifier(module), None),
+    };
+    let qualify = |id: &str| match qualified {
+        Some(part) => format!("{part}#{id}"),
+        None => id.to_owned(),
+    };
     let node = &mut builder.nodes[index];
     node.kind = repeated.kind;
     node.undeveloped = repeated.undeveloped;
@@ -1804,34 +1899,72 @@ fn away(document: &Document, names: &ModuleNames, index: usize, builder: &mut Bu
     node.statement = repeated.statement;
     node.term = None;
     node.away = Some(Away {
-        cites: cited_id.to_owned(),
-        module: module.id().as_str().to_owned(),
-        module_name: names.identifier(module),
-        package: home.id().as_str().to_owned(),
+        cites: qualify(cited_id),
+        module: qualify(module.id().as_str()),
+        module_name,
+        package: qualify(home.id().as_str()),
+        file: qualified.map(str::to_owned),
     });
+}
+
+/// What a citation repeats, read through: the element, the first interface
+/// it goes through, which is the module it names, and the linked file that
+/// holds them when the citation names one by `href`.
+struct Through<'d, 'l> {
+    cited: SacmElement<'d>,
+    interface: Option<SacmElement<'d>>,
+    file: Option<(&'l str, &'l LinkedDocument<'d>)>,
 }
 
 /// R20, R21, R22: the element a citation repeats, read through citations
 /// in interfaces (MX9), and the first interface it goes through, which is
-/// the module it names. A code when it repeats none: an `href` into another
-/// file (AF-VIEW-020), or a citation that names nothing, a citation of a
+/// the module it names. A citation by `href` reads through into a linked
+/// file read, once: there, the chain goes on in that file, and an `href`
+/// out of it is not followed (module files plan SF3). A code when it
+/// repeats none: an `href` into a file not read (AF-VIEW-020), into one
+/// tried and not read (AF-VIEW-026), or of an id the file does not hold
+/// (AF-VIEW-027); or a citation that names nothing, a citation of a
 /// citation outside an interface, a chain that returns, or an interface
 /// that does not implement a package holding what it cites (AF-VIEW-019).
-fn cited_through<'d>(
+fn cited_through<'d, 'l>(
     document: &'d Document,
+    linked: &'l Linked<'d>,
     element: SacmElement<'d>,
-) -> Result<(SacmElement<'d>, Option<SacmElement<'d>>), Code> {
+) -> Result<Through<'d, 'l>, Code> {
     let mut visited: HashSet<&str> = HashSet::from([element.id().as_str()]);
     let mut interfaces: Vec<SacmElement<'d>> = Vec::new();
+    let mut within: &'d Document = document;
+    let mut file: Option<(&'l str, &'l LinkedDocument<'d>)> = None;
     let mut citing = element;
     loop {
-        if !citing.hrefs(ReferenceEnd::CitedElement).is_empty() {
-            return Err(Code::CitesAnotherFile);
-        }
-        let cited = citing
-            .cited_element()
-            .and_then(|cited| document.get(cited.as_str()))
-            .ok_or(Code::NotAway)?;
+        let hrefs = citing.hrefs(ReferenceEnd::CitedElement);
+        let cited = if let Some(href) = hrefs.first() {
+            // Into a linked file, once, and only from this file's own
+            // citations: an interface of this file cannot publish another
+            // file's element (§11.6).
+            if file.is_some() || !interfaces.is_empty() {
+                return Err(Code::CitesAnotherFile);
+            }
+            let (part, read) = linked
+                .files
+                .get_key_value(href.document())
+                .ok_or(Code::CitesAnotherFile)?;
+            let read = read.as_ref().ok_or(Code::LinkedFileNotRead)?;
+            let cited = read
+                .document
+                .get(href.fragment())
+                .ok_or(Code::LinkedElementMissing)?;
+            within = read.document;
+            file = Some((part.as_str(), read));
+            // Ids are each file's own: start counting again in this one.
+            visited.clear();
+            cited
+        } else {
+            citing
+                .cited_element()
+                .and_then(|cited| within.get(cited.as_str()))
+                .ok_or(Code::NotAway)?
+        };
         if !visited.insert(cited.id().as_str()) {
             return Err(Code::NotAway);
         }
@@ -1855,7 +1988,11 @@ fn cited_through<'d>(
             if !interfaces.iter().all(held) {
                 return Err(Code::NotAway);
             }
-            return Ok((cited, interfaces.first().copied()));
+            return Ok(Through {
+                cited,
+                interface: interfaces.first().copied(),
+                file,
+            });
         }
         // A citation is read through only in an interface (§11.6); any
         // other is an ordinary away element, a signpost.

@@ -1849,7 +1849,7 @@
     {
       "id": "AF-MOD-105",
       "title": "Modules in separate files",
-      "description": "A module published in a file of its own is opened read-only beside the case, whose away elements cite it. Built: the files a case cites are listed, and each is read only once the user chooses: from the case's folder in the desktop application, picked or dropped in the browser, and by an agent only inside the folders it is allowed. Still to come: drawing the away elements that read through to them.",
+      "description": "A module published in a file of its own is opened read-only beside the case, whose away elements cite it. Built: the files a case cites are listed, and each is read only once the user chooses: from the case's folder in the desktop application, picked or dropped in the browser, and by an agent only inside the folders it is allowed. Once one is read, the away elements citing it are drawn from it, and a file that could not be read or an element it lacks is said. Still to come: citing an element of a linked file, and review and recovery with linked files.",
       "status": "in-progress",
       "milestone": "later",
       "tests": [
@@ -1858,7 +1858,10 @@
         "crates/af-desktop/tests/linked_files.rs::a_linked_file_is_read_from_the_cases_folder_once_asked",
         "crates/af-desktop/tests/linked_files.rs::a_path_the_case_does_not_cite_is_never_read",
         "crates/af-mcp/src/lib.rs::a_linked_file_is_read_only_inside_an_allowed_folder",
-        "ui/e2e/linked-files.spec.ts::a case that cites other files says so, and reads one only once the user picks it"
+        "ui/e2e/linked-files.spec.ts::a case that cites other files says so, and reads one only once the user picks it",
+        "crates/af-gsn/tests/linked.rs::sf3_an_away_element_of_a_linked_file_reads_through_to_what_it_cites",
+        "crates/af-api/tests/linked_files.rs::sf2_once_a_linked_file_is_read_its_away_elements_read_through_to_it",
+        "ui/e2e/linked-files.spec.ts::once the linked file is read, the away elements citing it are drawn from it, and what it lacks is said"
       ],
       "docs": [
         "docs/roadmap/modular-files.md"

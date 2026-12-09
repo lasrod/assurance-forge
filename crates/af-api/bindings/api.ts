@@ -1054,7 +1054,13 @@ cites: string,
 /**
  * The SACM id of the argument package that holds it.
  */
-package: string, };
+package: string, 
+/**
+ * The linked file that holds it, by the `href`'s document part
+ * (module files plan SF3): read-only and not shown, so nothing opens
+ * from the mark. Null for an element of this file.
+ */
+file: string | null, };
 
 export type DiagramNode = { 
 /**
@@ -1479,7 +1485,13 @@ module: string,
  * The SACM id of the argument package that holds the element: "Open
  * in module" shows its diagram with `cites` selected (MX14).
  */
-package: string, };
+package: string, 
+/**
+ * The linked file that holds it (module files plan SF3), which is not
+ * opened: then `cites` and `package` are that file's ids behind its
+ * document part and `#`. Null for an element of this file.
+ */
+file: string | null, };
 
 export type ElementInstance = { 
 /**

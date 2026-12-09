@@ -1162,9 +1162,14 @@ function ElementSection({
                 <div className="af-text-property" data-testid="element-away">
                   <span className="af-text-label">{t('propertyModule')}</span>
                   <p className="af-text-value">
-                    <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
-                      {t('awayEditIn', { module: away.module })}
-                    </ReferenceLink>
+                    {away.file === null ? (
+                      <ReferenceLink onClick={() => onOpenAway(away.cites, away.package)} data-testid="element-away-open">
+                        {t('awayEditIn', { module: away.module })}
+                      </ReferenceLink>
+                    ) : (
+                      // Of a linked file, read-only and not shown (SF3): named, not opened.
+                      <span data-testid="element-away-file">{t('awayInFile', { module: away.module, file: away.file })}</span>
+                    )}
                   </p>
                 </div>
               )}

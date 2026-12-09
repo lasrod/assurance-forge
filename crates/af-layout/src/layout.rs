@@ -1000,6 +1000,7 @@ fn size(node: &Node, shaper: &Shaper<'_>, style: Style, cache: &mut Cache) -> Si
             label,
             cites: away.cites.clone(),
             package: away.package.clone(),
+            file: away.file.clone(),
         });
     }
     let upper = height;
@@ -1524,6 +1525,7 @@ fn translate(node: &Node, sized: &Sized, origin: Point) -> DiagramNode {
                 .collect(),
             cites: away.cites.clone(),
             package: away.package.clone(),
+            file: away.file.clone(),
         }),
         bounds: move_rect(sized.footprint),
     }

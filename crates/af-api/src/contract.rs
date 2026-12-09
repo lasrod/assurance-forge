@@ -726,6 +726,10 @@ pub struct ElementAway {
     /// The SACM id of the argument package that holds the element: "Open
     /// in module" shows its diagram with `cites` selected (MX14).
     pub package: String,
+    /// The linked file that holds it (module files plan SF3), which is not
+    /// opened: then `cites` and `package` are that file's ids behind its
+    /// document part and `#`. Null for an element of this file.
+    pub file: Option<String>,
 }
 
 /// What a module or contract reference names (R27, R28; modular plan
@@ -1284,6 +1288,10 @@ pub struct AwayMark {
     pub cites: String,
     /// The SACM id of the argument package that holds it.
     pub package: String,
+    /// The linked file that holds it, by the `href`'s document part
+    /// (module files plan SF3): read-only and not shown, so nothing opens
+    /// from the mark. Null for an element of this file.
+    pub file: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

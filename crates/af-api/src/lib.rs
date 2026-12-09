@@ -1034,6 +1034,7 @@ impl Core {
                 cites: away.cites.clone(),
                 module: away.module_name.clone(),
                 package: away.package.clone(),
+                file: away.file.clone(),
             }),
             reference: node
                 .reference
@@ -1308,7 +1309,12 @@ impl Core {
         // the other language are new.
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
-            open.view = view::view(open.session.document(), &self.language);
+            open.linked.draw(&self.language);
+            open.view = view::view_linked(
+                open.session.document(),
+                &self.language,
+                &open.linked.linked(),
+            );
             open.diagram = None;
             // The problem list stays until the document or the review
             // changes, as it did; what it is made from again goes.
@@ -1344,7 +1350,9 @@ impl Core {
             .proposed
             .as_ref()
             .map_or(&open.session, |proposed| &proposed.case);
-        open.linked.link(case.document(), document, bytes)
+        let result = open.linked.link(case.document(), document, bytes);
+        self.read_through();
+        result
     }
 
     /// Records that the shell has no bytes for the file the case cites as
@@ -1359,7 +1367,20 @@ impl Core {
             .proposed
             .as_ref()
             .map_or(&open.session, |proposed| &proposed.case);
-        open.linked.fail(case.document(), document, code)
+        let recorded = open.linked.fail(case.document(), document, code);
+        if recorded {
+            self.read_through();
+        }
+        recorded
+    }
+
+    /// The view drawn again once a linked file is read, or not (SF3): its
+    /// away elements read through to it. The document has not changed, so
+    /// its revision stays; the diagram is laid out again, as for another
+    /// language, and the problem list made again.
+    fn read_through(&mut self) {
+        self.layout += 1;
+        self.derive();
     }
 
     /// Forgets the linked files read in this opening, so each is asked for
@@ -1369,6 +1390,7 @@ impl Core {
         if let Some(open) = self.open.as_mut() {
             open.linked.forget();
         }
+        self.read_through();
     }
 
     /// The add menu for the node with SACM id `parent`, or for the empty
@@ -5242,7 +5264,12 @@ impl Core {
     /// when another case is shown.
     fn derive(&mut self) {
         if let Some(open) = self.open.as_mut() {
-            open.view = view::view(open.session.document(), &self.language);
+            open.linked.draw(&self.language);
+            open.view = view::view_linked(
+                open.session.document(),
+                &self.language,
+                &open.linked.linked(),
+            );
             open.diagram = None;
             open.problems = None;
             open.kept = Kept::default();
