@@ -24,13 +24,34 @@ const ORIGIN: &str = "http://localhost:4199";
 const CODE: &str = "K7QM-4TXD-9PWR-H2FB";
 const READ: &str = "K7QM4TXD9PWRH2FB";
 
+/// The ports the tests listen on: below every system's ephemeral range
+/// (Linux's from 32768, Windows' and macOS's from 49152), so no port the
+/// system gives, to a `bind` of port 0 or to a connection, is one of them.
+const PORTS: std::ops::Range<u32> = 20_000..32_000;
+/// The ports of one run: as many as it has tests, and room to step over
+/// ports in use.
+const PORTS_EACH: u32 = 64;
+
 /// A port of each test's own, apart from the default and the browser
-/// tests': one the system has just given and taken back.
+/// tests', free when given (#978). A port the system had just given and
+/// taken back could be given again, to another test or process, before
+/// af-mcp bound it at `pair`, which then refused it (AF-MCP-019). These are
+/// counted out to this run's tests one by one, so no two share one, from a
+/// place of the range of the process's own, so two runs at once (two
+/// checkouts) start apart; one another program holds is stepped over.
 fn port() -> u16 {
-    std::net::TcpListener::bind(("127.0.0.1", 0))
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .unwrap_or_else(|error| panic!("setup: {error}"))
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let span = PORTS.end - PORTS.start;
+    let start = std::process::id() % (span / PORTS_EACH) * PORTS_EACH;
+    for _ in 0..span {
+        let at = PORTS.start + (start + NEXT.fetch_add(1, Ordering::Relaxed)) % span;
+        let port = u16::try_from(at).unwrap_or_else(|_| panic!("setup: {at}"));
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+    panic!("setup: no port free from {} to {}", PORTS.start, PORTS.end);
 }
 
 struct Client {
@@ -386,6 +407,21 @@ fn page_answering(port: u16, sample: &str) -> Arc<Mutex<PageCore>> {
 
 fn listens(port: u16) -> bool {
     TcpStream::connect(("127.0.0.1", port)).is_ok()
+}
+
+#[test]
+fn each_test_has_a_port_of_its_own_that_the_system_gives_no_one() {
+    // #978: a port the system gave could be given again before af-mcp
+    // bound it. Below the ephemeral ranges, and counted out, it is not.
+    let given: Vec<u16> = (0..8).map(|_| port()).collect();
+    let mut apart = given.clone();
+    apart.sort_unstable();
+    apart.dedup();
+    assert_eq!(apart.len(), given.len(), "{given:?}");
+    assert!(
+        given.iter().all(|port| PORTS.contains(&u32::from(*port))),
+        "{given:?}"
+    );
 }
 
 #[test]
