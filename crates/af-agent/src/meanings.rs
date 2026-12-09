@@ -134,7 +134,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-029",
-        "The finding has a kind of doubt (a challenge), or the mark says the node was challenged with nothing found, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.",
+        "The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.",
     ),
     (
         "AF-MCP-030",
@@ -274,7 +274,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The challenge round (docs/roadmap/challenge-round.md, CR3 to CR7).
     (
         "AF-REVIEW-045",
-        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with doubt set to its kind, as the challenge_node prompt says.",
+        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with doubt set to its kind, as the challenge_node prompt says. If that is refused with AF-MCP-029, the user's setting lets no agent challenge there: file nothing more on the node, and tell the user.",
     ),
     (
         "AF-REVIEW-046",

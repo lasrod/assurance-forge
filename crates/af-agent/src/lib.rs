@@ -129,9 +129,10 @@ pub mod codes {
     /// one a person edited, confirmed or removed since. Only a slip in what
     /// this session filed is corrected by it.
     pub const NOT_THIS_REVIEW: &str = "AF-MCP-028";
-    /// `file_finding`, `mark_nothing_found`: a finding with a kind of doubt
-    /// (a challenge), or a node marked as challenged with nothing found
-    /// (CR6), that the user's setting for when an agent may challenge does
+    /// `file_finding`, `mark_nothing_found`, `cite_finding`: a finding with
+    /// a kind of doubt (a challenge), a node marked as challenged with
+    /// nothing found (CR6), or an earlier challenge cited as still holding,
+    /// that the user's setting for when an agent may challenge does
     /// not take (CR11 of the challenge round): with `whenAsked`, outside an
     /// active challenge request or on a node not of it; with `never`, at
     /// any time. The setting's word and the node's id are the arguments.
@@ -2225,10 +2226,14 @@ under it and its context with argument_tree. Then take one kind of doubt at a ti
 claim be false, as stated, in its context and under its assumptions? Undercutting: does the reasoning \
 follow, does what supports the claim (through its Strategy) show it, and is every part of the sources the \
 user named (a hazard analysis, requirements) argued among its premises? Undermining: does the evidence show \
-what is claimed, for this system, configuration and scope? Read the file a Solution cites where you can \
-reach it. Levy each doubt against the aspect it is about (GSN v3 1:6.3.4): evidence valid in its own \
-right, used for a claim it does not show, is a doubt about the reasoning, not the evidence; a doubt about \
-the reasoning is filed on the Strategy, or on the Goal where there is none. File one finding for each doubt a reviewer could reasonably hold, with file_finding: the \
+what is claimed, for this system, configuration and scope? element on a Solution gives what it cites, \
+with its location, version and date; read the file itself only where the user has let you, and say in the \
+finding when a doubt rests on what the file may hold. Levy each doubt against the aspect it is about (GSN \
+v3 1:6.3.4): evidence valid in its own right, used for a claim it does not show, is a doubt about the \
+reasoning, not the evidence. File every doubt on {node}: a doubt about the reasoning from a Goal through \
+its Strategy is the Strategy's, filed when the Strategy is challenged in its own turn; where the Strategy \
+is not among the nodes the user asked to be challenged, file it on the Goal and name the Strategy. File \
+one finding for each doubt a reviewer could reasonably hold, with file_finding: the \
 packet reference, that pass, SU.1 among the guidelines, doubt set to its kind, problem saying what is \
 doubted, where and why it matters, and repair saying what would settle it. A doubt an open prior finding \
 of the node already states is cited with cite_finding instead. When no doubt holds, call \

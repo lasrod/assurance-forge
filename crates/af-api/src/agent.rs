@@ -703,7 +703,10 @@ impl Core {
             list.push(proposal.clone());
         }
         for finding in open.review.findings() {
+            // A challenge recorded whose counter goal is gone again is open,
+            // as `review` says (CR7): not reported as resolved.
             if told.resolved.get(&finding.id).is_some_and(|at| *at > from)
+                && !finding.recorded_gone(&open.view)
                 && let af_review::Status::Resolved { by, note, .. } = &finding.status
             {
                 let (outcome, counter_goal) = outcome_words(&finding.status);
@@ -2641,6 +2644,16 @@ impl Core {
         let (node, _) = self.packet_again(&of, &asked.packet)?;
         if self.filings(context).findings.contains(&asked.finding) {
             return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
+        }
+        // Citing a challenge as still holding checks a challenge request's
+        // node as filing one does (CR6): taken as the setting says (CR11).
+        let cites_a_challenge = self.open.as_ref().is_some_and(|open| {
+            open.review
+                .finding(&asked.finding)
+                .is_some_and(|finding| finding.doubt.is_some())
+        });
+        if cites_a_challenge {
+            self.challenge_taken(&node)?;
         }
         let pass = asked.pass;
         let reviewer = asked.reviewer;

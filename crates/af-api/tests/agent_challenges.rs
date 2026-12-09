@@ -375,7 +375,10 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
     // review_changes says how it ended.
     let changes = match asked(
         &mut core,
-        Request::ReviewChanges(af_agent::ReviewChangesRequest { since, wait: None }),
+        Request::ReviewChanges(af_agent::ReviewChangesRequest {
+            since: since.clone(),
+            wait: None,
+        }),
     ) {
         Ok(Answer::ReviewChanges(changes)) => changes,
         other => panic!("{other:?}"),
@@ -403,6 +406,17 @@ fn cr7_an_agent_reads_how_a_challenge_ended_and_one_recorded_open_again_once_its
         ),
         ("open", Some("recorded"), true)
     );
+    // review_changes no longer says it was resolved: it is open again.
+    match asked(
+        &mut core,
+        Request::ReviewChanges(af_agent::ReviewChangesRequest { since, wait: None }),
+    ) {
+        Ok(Answer::ReviewChanges(changes)) => assert!(
+            changes.resolved.iter().all(|each| each.id != id),
+            "{changes:?}"
+        ),
+        other => panic!("{other:?}"),
+    }
 }
 
 /// CR6 under CR11: a node marked as challenged with nothing found is a
@@ -562,6 +576,18 @@ fn cr7_a_packet_gives_a_challenges_doubt_and_ending_and_one_open_again_is_cited(
     let (packet, gone) = read(&mut core, AT + 11.0);
     assert_eq!(gone["status"], "open", "{gone}");
     assert_eq!(gone["counter_goal_gone"], true, "{gone}");
+    // Citing a challenge checks the node: the setting says whether it is
+    // taken, as for a filing (CR11).
+    core.set_agent_challenges(ChallengeSetting::Never);
+    assert_eq!(
+        cite(&mut core, packet.clone(), AT + 11.0),
+        Err((
+            "AF-MCP-029".to_owned(),
+            vec!["never".to_owned(), "G3".to_owned()]
+        ))
+    );
+    assert_eq!(checked(&mut core), [Some(false)]);
+    core.set_agent_challenges(ChallengeSetting::WhenAsked);
     assert_eq!(cite(&mut core, packet, AT + 11.0), Ok(()));
     assert_eq!(checked(&mut core), [Some(true)]);
 }

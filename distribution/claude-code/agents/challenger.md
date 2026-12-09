@@ -47,9 +47,12 @@ reasoning as given: you look for what could make the node fail.
      so say in a finding when a doubt rests on what the file may hold.
 4. Levy each doubt against the aspect it is about (GSN v3 §1:6.3.4):
    evidence valid in its own right, used for a claim it does not show, is a
-   doubt about the reasoning, not the evidence. A doubt about the reasoning
-   is filed on the Strategy, or on the Goal where there is none; a challenge
-   of an inference is of the inference whole (§1:6.3.12).
+   doubt about the reasoning, not the evidence. A challenge of an inference
+   is of the inference whole (§1:6.3.12): a doubt about the reasoning from a
+   Goal through its Strategy is the Strategy's, and its own challenger files
+   it there. When you were told that the Strategy under your Goal is not
+   challenged, or the Goal has none, file it on your Goal and name the
+   Strategy. Everything you file is on your node.
 5. File one finding for each doubt a reviewer could reasonably hold: call
    `file_finding` with the `packet_ref` as `packet`, the pass's id as `pass`,
    SU.1 among the `guidelines` (and any other guideline of that pass the

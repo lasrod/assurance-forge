@@ -24,6 +24,9 @@ async function opened(page: Page, kept: string | null) {
   if (kept) await page.addInitScript((kept) => localStorage.setItem('assurance-forge.agent-challenges.v1', kept), kept);
   await page.goto(`/?sample=${SAMPLE}&agents=fake`);
   await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge!))?.revision).toBe(1);
+  // The page hands the setting over before it turns the link on: once on,
+  // the core has it.
+  await expect.poll(() => page.evaluate(() => window.__assuranceForgeAgents!.setting().on)).toBe(true);
 }
 
 /** A challenge of G3 by the scripted agent, in the pass of its profile that has SU.1. */

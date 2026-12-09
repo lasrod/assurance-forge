@@ -287,7 +287,7 @@ impl Core {
     /// doubt is taken only on a node of the active challenge request, and
     /// its proposal with a counter goal or counter evidence never; with
     /// `whileBuilding`, both at any time; with `never`, neither
-    /// (AF-MCP-028, AF-MCP-029). A person's are never refused.
+    /// (AF-MCP-029, AF-MCP-030). A person's are never refused.
     pub fn set_agent_challenges(&mut self, setting: af_agent::ChallengeSetting) {
         self.challenges = setting;
     }

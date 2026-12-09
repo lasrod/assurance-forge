@@ -64,7 +64,10 @@ Each refusal comes with its code and a `meaning`; act on the meaning.
    was written from (a hazard analysis, requirements), what they say the
    node must argue, read by you from those files, as a plain list (each
    hazard, each requirement), not your view of the argument; and the
-   reviewer's name if the user gave one. Do not give it your own reasoning, your view of the case,
+   reviewer's name if the user gave one. For a Goal, say whether the
+   Strategy under it is among the nodes to challenge: when it is not, a
+   doubt about that reasoning is filed on the Goal. Do not give it your own
+   reasoning, your view of the case,
    what the author meant or what other challengers found: it challenges the
    node in a context that has not seen the argument being written.
 3. Keep each challenger's report: the doubts it filed with their kinds, the

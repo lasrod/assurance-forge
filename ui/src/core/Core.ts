@@ -254,14 +254,14 @@ export type AgentFile = 'bundle' | 'plugin';
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */
 export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
 
+/** When an agent may challenge the case (CR11 of the challenge round): only on a challenge request the user asked (the default), at any time, or never. */
+export type AgentChallenges = 'whenAsked' | 'whileBuilding' | 'never';
+
 /**
  * Agents over MCP (milestone 5, steps 2 and 3): the setting, the questions
  * the user answers, the clients that have called. The desktop's link
  * (tauriCore.ts) and the browser's (webAgents.ts).
  */
-/** When an agent may challenge the case (CR11 of the challenge round): only on a challenge request the user asked (the default), at any time, or never. */
-export type AgentChallenges = 'whenAsked' | 'whileBuilding' | 'never';
-
 export interface AgentsLink {
   /** The browser's link, which reaches af-mcp by the pairing code and cannot know where it is; the desktop's is not. */
   readonly web: boolean;
