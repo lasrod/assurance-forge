@@ -117,9 +117,16 @@ pub fn prechecks(document: &Document, view: &View, catalogue: &Catalogue) -> Vec
                 // is said of it (issue #998); else a mutable source, and
                 // nothing that fixes it, a location on a tag or a commit
                 // included.
+                // A path's or URL's query key or fragment is not read for
+                // a mutable source: `report.pdf#page=12` cites a page of a
+                // file, not a live page (issue #1000).
                 if let Some(moving) = item.moving() {
                     candidate(STATE_FIXED, &node.id, Vec::new(), Some(moving));
-                } else if says(&mutable) && !says(&fixing) && !item.version && !item.pinned() {
+                } else if item.says_in(&mutable, Parts::Named)
+                    && !says(&fixing)
+                    && !item.version
+                    && !item.pinned()
+                {
                     candidate(STATE_FIXED, &node.id, Vec::new(), None);
                 }
             }
@@ -373,13 +380,18 @@ impl EvidenceItem {
 
     /// Whether any of its texts holds one of `terms` (lower case): its name
     /// or statement as a word or words, a location as `location_says`
-    /// reads it (V17).
+    /// reads it, every part of a path or URL in it (V17).
     fn says(&self, terms: &[String]) -> bool {
+        self.says_in(terms, Parts::All)
+    }
+
+    /// `says`, reading only `parts` of a path or URL in a location.
+    fn says_in(&self, terms: &[String], parts: Parts) -> bool {
         any(&self.text, terms)
             || self
                 .locations
                 .iter()
-                .any(|location| location_says(&location.to_lowercase(), terms))
+                .any(|location| location_says(&location.to_lowercase(), terms, parts))
     }
 }
 
@@ -431,18 +443,19 @@ fn points_within(location: &str) -> bool {
 /// `contract_table.rs` cites no table. A location that starts as a path or
 /// URL is one whole, its folders' names with their spaces each a part; in
 /// any other, each part between spaces is one when it looks like one
-/// (`is_address`), and keeps the words on either side of it apart.
-fn location_says(location: &str, terms: &[String]) -> bool {
+/// (`is_address`), and keeps the words on either side of it apart. Of a
+/// path or URL, only `parts` are read.
+fn location_says(location: &str, terms: &[String], parts: Parts) -> bool {
     let location = location.trim();
     if starts_as_address(location) {
-        return parts_say(location, terms);
+        return parts_say(location, terms, parts);
     }
     let mut prose = String::new();
     let mut found = false;
     for piece in location.split_inclusive(char::is_whitespace) {
         let word = piece.trim_end();
         if is_address(word) {
-            found |= parts_say(unpunctuated(word), terms);
+            found |= parts_say(unpunctuated(word), terms, parts);
             prose.push('\n');
             prose.push_str(&piece[word.len()..]);
         } else {
@@ -482,18 +495,29 @@ fn unpunctuated(part: &str) -> &str {
 
 /// Whether a part of a location with no space in it is a path, a URL or an
 /// identifier, not a word of prose: it starts as an address, holds `_` or
-/// `\`, two `/` or one at its end, or ends in a file's name (a stem and an
-/// extension of two to five letters or digits, one a letter), before any
-/// fragment. So `tests/page.rs`, `report.pdf#page=3` and `run_tests` are;
-/// `Wiki/Confluence`, `Table#5`, `Rev.3` and `Rev.B` are not.
+/// `\`, two `/` or one at its end, a parameter (a `?` or `#` and a
+/// `key=`), or ends in a file's name (a stem and an extension of two to five
+/// letters or digits, one a letter), before any query or fragment. So
+/// `tests/page.rs`, `report.pdf#page=3`, `list.html?page=2`,
+/// `reports/list?page=2` and `run_tests` are; `Wiki/Confluence`, `Table#5`,
+/// `Rev.3` and `Rev.B` are not.
 fn is_address(part: &str) -> bool {
     let part = unpunctuated(part);
-    let path = part.split('#').next().unwrap_or_default();
+    let (path, _) = split_address(part, part.contains("://"));
     let last = path.rsplit(['/', '\\']).next().unwrap_or_default();
+    let parameter = part.match_indices(['?', '#']).any(|(at, _)| {
+        part[at + 1..].split_once('=').is_some_and(|(key, _)| {
+            !key.is_empty()
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        })
+    });
     starts_as_address(part)
         || part.contains(['_', '\\'])
         || path.matches('/').count() >= 2
         || path.ends_with('/')
+        || parameter
         || last.rsplit_once('.').is_some_and(|(stem, extension)| {
             !stem.is_empty()
                 && (2..=5).contains(&extension.len())
@@ -502,18 +526,83 @@ fn is_address(part: &str) -> bool {
         })
 }
 
-/// Whether a whole part of a path or URL (lower case) is one of `terms`: a
-/// label of a URL's host, a segment between `/` or `\`, a query's key or
-/// value, or the fragment.
-fn parts_say(address: &str, terms: &[String]) -> bool {
+/// Which whole parts of a path or URL are read for a marker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Parts {
+    /// Every one: a label of a URL's host, a segment, a query's key or
+    /// value, and the fragment (V17).
+    All,
+    /// Those that name what is located or the state of it: a label of a
+    /// URL's host, a segment and a query's value (`/latest/`,
+    /// `?version=latest`); not a query's key or the fragment, which select a
+    /// part or a view of it (`?page=2`, `#page=12`) or say where in it (V19,
+    /// issue #1000).
+    Named,
+}
+
+/// Whether a whole part of a path or URL (lower case), of those `parts`
+/// reads, is one of `terms`: a label of a URL's host, a segment between `/`
+/// or `\`, a query's key or value, or the fragment.
+fn parts_say(address: &str, terms: &[String], parts: Parts) -> bool {
     let (host, rest) = match address.split_once("://") {
         Some((_, after)) => host_and_rest(after),
         None => ("", address),
     };
-    host.split(['.', ':'])
-        .chain(rest.split(['/', '\\', '?', '&', '=', '#', ';']))
-        .map(str::trim)
-        .any(|part| terms.iter().any(|term| term == part))
+    let is = |part: &str| terms.iter().any(|term| term == part.trim());
+    const SEPARATORS: [char; 7] = ['/', '\\', '?', '&', '=', '#', ';'];
+    host.split(['.', ':']).any(is)
+        || match parts {
+            Parts::All => rest.split(SEPARATORS).any(is),
+            Parts::Named => named_parts(rest, address.contains("://"))
+                .split(SEPARATORS)
+                .any(is),
+        }
+}
+
+/// A path or URL, or what follows a URL's host, with no query key and no
+/// fragment: each query's values in its place as segments. Read a word at
+/// a time, between spaces, so that a query or a fragment ends at a space
+/// and a second address after it is read too; the first word is a URL's
+/// when `url` is, and so is one that holds `://`.
+fn named_parts(address: &str, url: bool) -> String {
+    let mut named = String::new();
+    for (index, piece) in address.split_inclusive(char::is_whitespace).enumerate() {
+        let word = piece.trim_end();
+        let (path, query) = split_address(word, (url && index == 0) || word.contains("://"));
+        named.push_str(path);
+        for parameter in query.unwrap_or_default().split(['&', ';']) {
+            if let Some((_, value)) = parameter.split_once('=') {
+                named.push('/');
+                named.push_str(value);
+            }
+        }
+        named.push_str(&piece[word.len()..]);
+    }
+    named
+}
+
+/// A path or URL with no space in it, as its path and its query (without
+/// its `?`), with no fragment. A URL's fragment starts at its first `#` and
+/// its query at the first `?` before it (RFC 3986, 3). A file's path may
+/// hold either in a name: its fragment is after its last `#`, as V17 reads
+/// it, when that is not empty and holds no separator (`vr-04.pdf#page=12`;
+/// not the folder of `docs/C#/report.pdf`), and its query after the first
+/// `?` before it.
+fn split_address(address: &str, url: bool) -> (&str, Option<&str>) {
+    let before = if url {
+        address.split('#').next().unwrap_or_default()
+    } else {
+        match address.rsplit_once('#') {
+            Some((before, fragment)) if !fragment.is_empty() && !fragment.contains(['/', '\\']) => {
+                before
+            }
+            _ => address,
+        }
+    };
+    match before.split_once('?') {
+        Some((path, query)) => (path, Some(query)),
+        None => (before, None),
+    }
 }
 
 /// A URL's host, with its port, and what follows it, from what follows its
@@ -646,7 +735,7 @@ fn contains_word(text: &str, term: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Reference, contains_word, location_says, points_within, references};
+    use super::{Parts, Reference, contains_word, location_says, points_within, references};
 
     #[test]
     fn a_marker_is_found_as_a_word_not_inside_one() {
@@ -675,7 +764,13 @@ mod tests {
             .to_vec();
             terms
                 .iter()
-                .filter(|term| location_says(&location.to_lowercase(), std::slice::from_ref(term)))
+                .filter(|term| {
+                    location_says(
+                        &location.to_lowercase(),
+                        std::slice::from_ref(term),
+                        Parts::All,
+                    )
+                })
                 .cloned()
                 .collect::<Vec<_>>()
         };
@@ -727,6 +822,62 @@ mod tests {
         assert_eq!(words("main reports/x.pdf branch"), none);
         assert_eq!(words("main https://branch.example.org/ head"), none);
         assert_eq!(words("Built from main\nbranch head"), none);
+    }
+
+    #[test]
+    fn a_query_or_a_fragment_names_no_mutable_source() {
+        // Issue #1000 (V19): EV.8 reads a path or URL for a mutable source
+        // by its host, its segments and its query's values. A query's key
+        // or a fragment selects a part or a view of what it locates.
+        let page = ["page".to_owned()];
+        let says = |location: &str, term: &str| {
+            location_says(&location.to_lowercase(), &[term.to_owned()], Parts::Named)
+        };
+        let mutable = |location: &str| says(location, "page");
+        assert!(!mutable("reports/vr-04.pdf#page=12"));
+        assert!(!mutable("report.pdf#page=12"));
+        assert!(!mutable("https://example.org/reports/braking.pdf#page=3"));
+        assert!(!mutable(
+            "https://example.org/reports/braking.pdf#page=3&zoom=100"
+        ));
+        assert!(!mutable("https://example.org/reports?page=2"));
+        assert!(!mutable(r"C:\reports\vr-04.pdf#page=3"));
+        assert!(!mutable("See reports/vr-04.pdf#page=12."));
+        assert!(!mutable("docs/list.html?page=2"));
+        // A query or a fragment ends at a space; a path with a parameter
+        // and no file's name is a path; a `#` in a folder's name is no
+        // fragment.
+        assert!(!mutable(r"C:\reports\vr-04.pdf#page=3 (signed copy)"));
+        assert!(!mutable("./reports/vr-04.pdf#page=12 annex B"));
+        assert!(!mutable("example.org/reports?page=2"));
+        assert!(!mutable("See reports/list?page=2 and report#page=3."));
+        assert!(!mutable("docs/C#/vr-04.pdf#page=12"));
+        // A host's label, a segment and a query's value are still read, a
+        // second address after a fragment too, and the prose around a path.
+        assert!(mutable("https://page.example.org/braking"));
+        assert!(mutable("https://example.org/page/braking.pdf#sec-2"));
+        assert!(mutable(r"C:\reports\page\vr-04.pdf#page=3"));
+        assert!(mutable("./docs/C# notes/page/report.pdf"));
+        assert!(mutable("My reports/vr-04.pdf#page=3, page 3"));
+        assert!(mutable("Page 3 of the latest report"));
+        assert!(says("https://docs.example.org/latest/manual.pdf", "latest"));
+        assert!(says("https://ci.example.org/report?build=latest", "latest"));
+        assert!(says(
+            "https://example.org/r.pdf#page=3 https://example.org/wiki/b",
+            "wiki"
+        ));
+        assert!(says("./r.pdf#page=12 ./wiki/braking.md", "wiki"));
+        // Every part is read for the other markers (V17): EV.4's `page`.
+        assert!(location_says(
+            "reports/vr-04.pdf#page=12",
+            &page,
+            Parts::All
+        ));
+        assert!(location_says(
+            "https://example.org/reports?page=2",
+            &page,
+            Parts::All
+        ));
     }
 
     #[test]

@@ -752,3 +752,67 @@ fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_no
         ]
     );
 }
+
+#[test]
+fn a_query_or_a_fragment_is_no_ev8_marker_and_prose_still_is() {
+    // Issue #1000 (V19): `#page=12` is a PDF's open parameter (RFC 8118),
+    // and `?page=2` a query's: neither names a live page, so Sn1 to Sn4 are
+    // no EV.8 candidates. Sn5 and Sn6 say "page" in their own prose, Sn5's
+    // statement and Sn6's location beside its path: EV.8's marker, read as
+    // SCCG gives it. Sn7 says it with a revision, which fixes it. Sn8 cites
+    // a wiki by its host, which the fragment beside it does not change. Sn9
+    // asks for the latest build by a query's value, which is read.
+    let solution = |id: &str, statement: &str, cites: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{cites}"><name content="{id}"/><description xmi:id="d{id}"><content><value lang="en" content="{statement}"/></content></description></argumentElement>"#
+        )
+    };
+    let resource = |id: &str, location: &str| {
+        format!(
+            r#"<artifactElement xmi:type="sacm:Resource" xmi:id="{id}"><name content="Report"/><location xmi:id="l{id}"><value lang="en" content="{location}"/></location></artifactElement>"#
+        )
+    };
+    let solutions = [
+        solution("Sn1", "The braking verification report.", "R1"),
+        solution("Sn2", "The braking verification report.", "R2"),
+        solution("Sn3", "The braking verification results.", "R3"),
+        solution("Sn4", "The braking verification report.", "R4"),
+        solution("Sn5", "Page 3 of the latest braking report.", "R5"),
+        solution("Sn6", "The braking verification report.", "R6"),
+        solution("Sn7", "Page 3 of the braking report, rev C.", "R5"),
+        solution("Sn8", "The braking verification plan.", "R7"),
+        solution("Sn9", "The braking verification report.", "R8"),
+    ]
+    .join("\n    ");
+    let resources = [
+        resource("R1", "reports/vr-04.pdf#page=12"),
+        resource("R2", "https://example.org/reports/braking.pdf#page=3"),
+        resource("R3", "https://example.org/results?page=2"),
+        resource("R4", r"C:\reports\vr-04.pdf#page=3&amp;zoom=100"),
+        resource("R5", "reports/vr-04.pdf"),
+        resource("R6", "reports/vr-04.pdf, page 3"),
+        resource("R7", "https://wiki.example.org/braking#page=2"),
+        resource("R8", "https://ci.example.org/braking/report?build=latest"),
+    ]
+    .join("\n    ");
+    let document = parse(&format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    {solutions}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4 Sn5 Sn6 Sn7 Sn8 Sn9" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    {resources}
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#
+    ));
+    let found: Vec<String> = candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == "check-evidence-state-fixed")
+        .map(|(_, element)| element)
+        .collect();
+    assert_eq!(found, ["Sn5", "Sn6", "Sn8", "Sn9"]);
+}
