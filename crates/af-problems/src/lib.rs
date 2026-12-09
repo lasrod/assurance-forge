@@ -380,8 +380,10 @@ pub fn with_review(
 
 /// SCCG's pre-checks (SG6): information, each a candidate, by the check's
 /// id with the guideline it relates to as its requirement; the frontend
-/// words it, with the catalogue's interpretation. None when the catalogue
-/// built in is refused, which its tests do not let pass.
+/// words it, with the catalogue's interpretation. An EV.8 candidate for a
+/// location on a branch names the branch and the location (issue #998).
+/// None when the catalogue built in is refused, which its tests do not let
+/// pass.
 fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
     let Ok(catalogue) = af_sccg::built_in() else {
         return Vec::new();
@@ -394,7 +396,15 @@ fn prechecks(document: &Document, view: &View) -> Vec<Problem> {
             code: candidate.check.to_owned(),
             requirement: Some(candidate.guideline),
             template: None,
-            arguments: Vec::new(),
+            arguments: candidate
+                .moving
+                .map(|moving| {
+                    vec![
+                        ("branch".to_owned(), Value::Text(moving.branch)),
+                        ("location".to_owned(), Value::Text(moving.location)),
+                    ]
+                })
+                .unwrap_or_default(),
             elements: vec![candidate.element],
             relationship: None,
             line: None,

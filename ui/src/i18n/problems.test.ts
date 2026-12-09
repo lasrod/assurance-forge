@@ -233,6 +233,27 @@ describe('the problems of the registers and the glossary (step 4)', () => {
     expect(wordProblem(unnamed, 'en')).toBe('A resource (RES_x) is cited by nothing.');
   });
 
+  it('words an EV.8 candidate on a branch by the branch, with a tip on how it is read (#998)', () => {
+    const sn1 = [element('Sn1', 'Sn1', 'solution')];
+    const onBranch = problem({
+      source: 'guidelines',
+      severity: 'info',
+      code: 'check-evidence-state-fixed',
+      requirement: 'EV.8',
+      elements: sn1,
+      arguments: [
+        { name: 'branch', value: { type: 'text', value: 'main' } },
+        { name: 'location', value: { type: 'text', value: 'https://github.com/o/r/blob/main/x.rs' } },
+      ],
+    });
+    expect(wordProblem(onBranch, 'en')).toBe('Solution Sn1 cites a location on the branch “main”, which moves: a candidate for EV.8. Pin it to a tag or a commit.');
+    expect(wordProblem(onBranch, 'ja')).toContain('ブランチ「main」');
+    expect(problemTip(onBranch, 'en')).toContain('v0.7.0');
+    const byWords = problem({ source: 'guidelines', severity: 'info', code: 'check-evidence-state-fixed', requirement: 'EV.8', elements: sn1 });
+    expect(wordProblem(byWords, 'en')).toBe('Solution Sn1 cites content that may change, with no fixed version: a candidate for EV.8.');
+    expect(problemTip(byWords, 'en')).toBeNull();
+  });
+
   it('words the glossary’s with the text it names, and how many terms share one', () => {
     const odd = problem({ source: 'glossary', code: 'AF-GLOS-001', elements: [element('a', null, null), element('b', null, null)], arguments: [text('ODD')] });
     expect(wordProblem(odd, 'en')).toBe('2 terms have the text “ODD”, so where it is used it could mean any of them.');

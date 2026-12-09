@@ -556,7 +556,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-state-fixed",
-        "The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge.",
+        "The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it.",
     ),
     // The evidence register.
     (

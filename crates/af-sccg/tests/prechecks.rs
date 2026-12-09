@@ -647,3 +647,103 @@ fn mx18_ev_1_treats_a_goal_to_be_supported_by_contract_as_it_treats_an_undevelop
         .collect();
     assert_eq!(traced, ["G1"]);
 }
+
+#[test]
+fn a_location_on_a_branch_is_an_ev8_candidate_and_one_on_a_tag_or_a_commit_is_not() {
+    // Issue #998 (V19): a location on a branch of a hosted repository moves
+    // with the branch. Sn1 and Sn2 cite one (blob/main, tree/develop), and
+    // Sn8 too, though its statement and its Artifact give a version: they
+    // fix what it claims, not where it points. Sn3 to Sn5 are on a commit or
+    // a tag; Sn6 is no repository's URL, Sn7 a file's path. Sn9 says
+    // "latest", EV.8's marker, but its location is on a tag, which fixes it.
+    let solution = |id: &str, statement: &str, cites: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{cites}"><name content="{id}"/><description xmi:id="d{id}"><content><value lang="en" content="{statement}"/></content></description></argumentElement>"#
+        )
+    };
+    let resource = |id: &str, location: &str| {
+        format!(
+            r#"<artifactElement xmi:type="sacm:Resource" xmi:id="{id}"><name content="Tests"/><location xmi:id="l{id}"><value lang="en" content="{location}"/></location></artifactElement>"#
+        )
+    };
+    let solutions = [
+        solution("Sn1", "The braking tests.", "R1"),
+        solution("Sn2", "The braking tests.", "R2"),
+        solution("Sn3", "The braking tests.", "R3"),
+        solution("Sn4", "The braking tests.", "R4"),
+        solution("Sn5", "The braking tests.", "R5"),
+        solution("Sn6", "The braking tests.", "R6"),
+        solution("Sn7", "The braking tests.", "R7"),
+        solution("Sn8", "The braking tests of version 0.7.0.", "R1 A1"),
+        solution("Sn9", "The latest braking tests.", "R4"),
+    ]
+    .join("\n    ");
+    let resources = [
+        resource("R1", "https://github.com/o/r/blob/main/tests/braking.rs#L12"),
+        resource("R2", "https://github.com/o/r/tree/develop/tests"),
+        resource(
+            "R3",
+            "https://github.com/o/r/blob/0123456789abcdef0123456789abcdef01234567/tests/braking.rs#L12",
+        ),
+        resource("R4", "https://github.com/o/r/blob/v0.7.0/tests/braking.rs#L12"),
+        resource("R5", "https://github.com/o/r/blob/0.7.0/tests/braking.rs#L12"),
+        resource("R6", "https://example.org/reports/braking.pdf#page=3"),
+        resource("R7", "crates/af-api/tests/braking.rs#L12"),
+    ]
+    .join("\n    ");
+    let document = parse(&format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    {solutions}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="Sn1 Sn2 Sn3 Sn4 Sn5 Sn6 Sn7 Sn8 Sn9" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    <artifactElement xmi:type="sacm:Artifact" xmi:id="A1" version="0.7.0"><name content="Braking tests"/></artifactElement>
+    {resources}
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#
+    ));
+    let catalogue = built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let found: Vec<(String, Option<(String, String)>)> =
+        prechecks(&document, &view(&document, "en"), catalogue)
+            .into_iter()
+            .filter(|candidate| candidate.check == "check-evidence-state-fixed")
+            .map(|candidate| {
+                (
+                    candidate.element,
+                    candidate
+                        .moving
+                        .map(|moving| (moving.branch, moving.location)),
+                )
+            })
+            .collect();
+    let on = |element: &str, branch: &str, location: &str| {
+        (
+            element.to_owned(),
+            Some((branch.to_owned(), location.to_owned())),
+        )
+    };
+    assert_eq!(
+        found,
+        [
+            on(
+                "Sn1",
+                "main",
+                "https://github.com/o/r/blob/main/tests/braking.rs#L12"
+            ),
+            on(
+                "Sn2",
+                "develop",
+                "https://github.com/o/r/tree/develop/tests"
+            ),
+            on(
+                "Sn8",
+                "main",
+                "https://github.com/o/r/blob/main/tests/braking.rs#L12"
+            ),
+        ]
+    );
+}
