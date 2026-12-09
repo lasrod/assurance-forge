@@ -95,6 +95,32 @@ describe('reviewMarkdown', () => {
     expect(text).not.toContain('Cy');
   });
 
+  it('names an agent with no name as one, never as a person (#965)', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [finding('F1', 'g1', { reviewer: null, client: ' ', stillApplies: { at: 5, by: null, client: ' ' } })],
+        marks: [{ node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'structure', by: null, client: ' ', at: 0, sccgVersion: '0.11.0', state: { state: 'current' }, profile: 'claim_review' }],
+        proposals: [
+          { id: 'P1', answers: null, changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: ' ', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
+        ],
+      },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      termName: () => null,
+      time: (at) => `t${at}`,
+      t: t as never,
+    });
+    expect(text).toContain('mdAgents(names=agentsUnnamed)');
+    expect(text).toContain('  - mdFiledByAgent(client=agentsUnnamedAfterAgent)');
+    expect(text).toContain('mdStillAppliesByAgent(reviewer=,client=agentsUnnamedAfterAgent,time=t5)');
+    expect(text).toContain('(mdMarkedByAgent(client=agentsUnnamedAfterAgent))');
+    expect(text).toContain('  - mdMadeByAgent(client=agentsUnnamedAfterAgent)');
+  });
+
   it('says why each proposal is proposed, as its maker wrote it, escaped (AU8)', () => {
     const made = (id: string, why: string | null) => ({
       id,

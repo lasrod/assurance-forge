@@ -13,13 +13,9 @@ import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from '
 import type { AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
 import { shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
+import { clientName } from './agentNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
-
-/** A client by its name, or as unnamed: the name is what it says it is (DL7). */
-export function clientName(name: string, t: T): string {
-  return name.trim() === '' ? t('agentsUnnamed') : name;
-}
 
 function requestText(request: AgentClient['requests'][number], time: (at: number) => string, t: T): string {
   return request.code

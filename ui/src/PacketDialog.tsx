@@ -10,6 +10,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { PacketPackageShown, PacketResult, ReviewFinding, ReviewMark, ReviewPacket } from './core/Core';
 import { Button, Dialog, HelpTip } from './design';
 import type { MessageKey } from './i18n/messages';
+import { agentName } from './agentNames';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -43,7 +44,7 @@ export function standingText(standing: PassStanding, t: T): string {
     case 'nothingFound': {
       const said = standing.mark.state.state === 'current' ? t('packetNothingFound') : t('packetNothingFoundStale');
       // A pass an agent marked says so (FI5).
-      return standing.mark.client ? `${said} · ${t('reviewAgentTag', { client: standing.mark.client })}` : said;
+      return standing.mark.client ? `${said} · ${t('reviewAgentTag', { client: agentName(standing.mark.client, t) })}` : said;
     }
     case 'notReviewed':
       return t('packetNotReviewed');

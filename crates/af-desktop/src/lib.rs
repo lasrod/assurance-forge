@@ -4464,4 +4464,105 @@ mod tests {
         ));
         let _ = std::fs::remove_dir_all(&directory);
     }
+
+    /// What af-mcp sends over the link for a client named `client`, or for
+    /// a call that names none.
+    fn link_call(tool: &str, arguments: serde_json::Value, client: Option<&str>) -> af_link::Call {
+        af_link::Call {
+            tool: tool.to_owned(),
+            arguments: Some(arguments),
+            client: client.map(str::to_owned),
+            title: None,
+            session: Some("s1".to_owned()),
+            at: 1_764_000_000_000.0,
+        }
+    }
+
+    /// `tool`'s answer over the link, once the user let the client do what
+    /// it asks.
+    fn link_answer(
+        desktop: &mut Desktop,
+        tool: &str,
+        arguments: &serde_json::Value,
+        client: Option<&str>,
+    ) -> serde_json::Value {
+        let mut asked = false;
+        loop {
+            match desktop.link_reply("app-1", link_call(tool, arguments.clone(), client)) {
+                af_link::Reply::Answer { answer } => return answer,
+                af_link::Reply::Refused { code, arguments }
+                    if !asked && (code == "AF-MCP-004" || code == "AF-MCP-009") =>
+                {
+                    asked = true;
+                    assert!(
+                        desktop
+                            .answer_ask(&arguments[0], af_agent::grants::Answer::Once, false)
+                            .is_ok()
+                    );
+                }
+                refused => panic!("{tool}: {refused:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn over_the_link_a_client_with_no_name_files_as_an_agent() {
+        // #965: a client with an empty name, and a call naming no client,
+        // file a finding, a mark and a proposal as an agent's, and its why
+        // stays its own.
+        for client in [Some(""), None] {
+            let mut desktop = opened(&testdata("sacm/prechecks.sacm.xmi"));
+            let packet = link_answer(
+                &mut desktop,
+                "review_packet",
+                &serde_json::json!({ "node": "G3" }),
+                client,
+            );
+            let passes = packet["packet"]["passes"].clone();
+            link_answer(
+                &mut desktop,
+                "file_finding",
+                &serde_json::json!({
+                    "packet": packet["packet_ref"],
+                    "pass": passes[0]["id"],
+                    "guidelines": [passes[0]["guideline_ids"][0]],
+                    "problem": "Vague."
+                }),
+                client,
+            );
+            link_answer(
+                &mut desktop,
+                "mark_nothing_found",
+                &serde_json::json!({ "packet": packet["packet_ref"], "pass": passes[1]["id"] }),
+                client,
+            );
+            let overview = link_answer(
+                &mut desktop,
+                "case_overview",
+                &serde_json::json!({}),
+                client,
+            );
+            link_answer(
+                &mut desktop,
+                "propose",
+                &serde_json::json!({
+                    "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                                   "text": "Changed.", "language": "en" }],
+                    "state": overview["of"]["state"],
+                    "why": "The agent's reason."
+                }),
+                client,
+            );
+            let review = desktop.core.review().unwrap_or_else(|| panic!("review"));
+            let unnamed = Some(af_review::UNNAMED_CLIENT.to_owned());
+            assert_eq!(review.findings[0].client, unnamed, "{client:?}");
+            assert_eq!(review.marks[0].client, unnamed, "{client:?}");
+            assert_eq!(review.proposals[0].client, unnamed, "{client:?}");
+            let id = review.proposals[0].id.clone();
+            assert!(matches!(
+                desktop.core.set_proposal_why(&id, Some("Mine.")),
+                af_api::contract::ReviewResult::Refused { ref code, .. } if code == "AF-REVIEW-043"
+            ));
+        }
+    }
 }

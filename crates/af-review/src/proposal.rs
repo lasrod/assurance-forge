@@ -198,7 +198,8 @@ pub struct Proposal {
     #[serde(flatten)]
     pub status: ProposalStatus,
     /// The MCP client that filed it for its user's agent (MF8, RA16), as
-    /// it names itself; `None` for a person's, filed in the interface.
+    /// it names itself, [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one
+    /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
     /// In a recovery copy: whether it was current when the copy was made
@@ -776,7 +777,7 @@ impl Review {
             made_at: at,
             edited_at: None,
             status: ProposalStatus::Open,
-            client: text(client),
+            client: crate::client_of(client),
             current: false,
             renamed: Vec::new(),
             held: None,
@@ -817,7 +818,7 @@ impl Review {
             made_at: at,
             edited_at: None,
             status: ProposalStatus::Open,
-            client: crate::text(client),
+            client: crate::client_of(client),
             current: false,
             renamed: Vec::new(),
             held: None,

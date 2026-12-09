@@ -21,7 +21,9 @@ pub struct Context<'a> {
     pub answerer: &'a str,
     /// The case's file name, as the answer names it.
     pub case: &'a str,
-    /// The MCP client that asks, as it names itself (MF8).
+    /// The MCP client that asks, as it names itself (MF8): what it files
+    /// is stamped with it, a blank name as `af_review::UNNAMED_CLIENT`
+    /// (#965). An agent's is always `Some`; `None` files as a person's.
     pub client: Option<&'a str>,
     /// The af-mcp session that asks (DL14): what it filed in the review it
     /// is doing is not an earlier review's (MF17).

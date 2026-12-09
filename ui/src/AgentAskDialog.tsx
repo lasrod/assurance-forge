@@ -11,7 +11,7 @@
 
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, HelpTip, TriangleAlert } from './design';
-import { clientName } from './AgentsDialog';
+import { clientName } from './agentNames';
 import type { AgentAnswer, AgentAsk } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 

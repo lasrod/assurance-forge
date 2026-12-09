@@ -543,12 +543,14 @@ fn answer_core(
     request: Request,
     call: &Call,
 ) -> Result<af_agent::Answer, Refusal> {
-    // What is filed is stamped as people are shown the client.
+    // What is filed is stamped as people are shown the client: an agent's
+    // whatever its name, one with none or no client named at all as
+    // `af_review::UNNAMED_CLIENT` (#965).
     let shown = shown(call);
     let context = AgentContext {
         answerer: instance,
         case: case.unwrap_or_default(),
-        client: call.client.is_some().then_some(shown.as_str()),
+        client: Some(shown.as_str()),
         // Never empty: a call naming no session is refused before (`reply`).
         session: call.session.as_deref().unwrap_or_default(),
         at: call.at,
