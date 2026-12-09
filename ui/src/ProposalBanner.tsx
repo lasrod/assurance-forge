@@ -79,7 +79,9 @@ export function ProposalBanner({
       {removed.length > 0 && (
         <span data-testid="proposal-removes">{t('proposalRemoves', { nodes: removed.map((node) => elementName(node, language)).join(', ') })}</span>
       )}
-      {described.length > 0 && <span data-testid="proposal-described">{t('proposalDescribed', { identifiers: described.join(', ') })}</span>}
+      {described.length > 0 && (
+        <span data-testid="proposal-described">{t(described.length > 1 ? 'proposalDescribedMany' : 'proposalDescribed', { identifiers: described.join(', ') })}</span>
+      )}
       <span className="datum-meta af-proposal-legend" data-testid="proposal-legend">
         <span className="af-proposal-key af-proposal-key-added" aria-hidden="true" /> {t('proposalLegendAdded')}{' '}
         <span className="af-proposal-key af-proposal-key-changed" aria-hidden="true" /> {t('proposalLegendChanged')}

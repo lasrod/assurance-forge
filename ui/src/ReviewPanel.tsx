@@ -1129,7 +1129,7 @@ function ProposalDetail({
       {/* A relationship it gives other premises keeps its description: said, and why it matters behind a (?) (#945). */}
       {described.length > 0 && (
         <p className="datum-meta" data-testid="review-proposal-described">
-          {t('proposalDescribed', { identifiers: described.join(', ') })}{' '}
+          {t(described.length > 1 ? 'proposalDescribedMany' : 'proposalDescribed', { identifiers: described.join(', ') })}{' '}
           <HelpTip label={t('proposalDescribedAbout')} text={t('proposalDescribedText')} data-testid="review-proposal-described-tip" />
         </p>
       )}

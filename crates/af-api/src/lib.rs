@@ -5995,7 +5995,8 @@ impl DescribedNames {
                     view.nodes
                         .iter()
                         .find(|drawn| drawn.id == node)
-                        .map(|drawn| drawn.identifier.clone())
+                        // As the whole case's view shows it (M11): `[Module]G1`.
+                        .map(|drawn| drawn.shown_identifier())
                 })
                 .clone();
             if let Some(identifier) = identifier

@@ -63,8 +63,9 @@ function shown(described: string[], language: Language = 'en') {
 describe('the banner of a proposal previewed (#945)', () => {
   it('says which relationship keeps its description, by the node it is to', () => {
     expect(shown(['G1'])).toBe('Keeps the description of the relationship to G1');
-    expect(shown(['G1', 'G4'])).toBe('Keeps the description of the relationship to G1, G4');
+    expect(shown(['G1', 'G4'])).toBe('Keeps the descriptions of the relationships to G1, G4');
     expect(shown(['G1'], 'ja')).toBe('G1 への関係の説明を保持');
+    expect(shown(['G1', 'G4'], 'ja')).toBe('G1, G4 への各関係の説明を保持');
   });
 
   it('says nothing when no relationship keeps one', () => {
