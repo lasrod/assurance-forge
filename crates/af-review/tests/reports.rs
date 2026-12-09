@@ -1185,6 +1185,16 @@ fn au8_why_is_written_as_version_8_and_refused_before_it() {
             );
         }
     }
+    // Blank, it is no why a build wrote.
+    for blank in ["", "  "] {
+        assert_eq!(
+            refusal(&changed(|value| {
+                value["version"] = 8.into();
+                value["proposals"][0]["why"] = blank.into();
+            })),
+            (MALFORMED, vec!["/proposals/why".to_owned()])
+        );
+    }
     // Of the wrong type, it is not read.
     assert_eq!(
         refusal(&changed(|value| {

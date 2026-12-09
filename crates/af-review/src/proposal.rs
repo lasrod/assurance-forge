@@ -1219,13 +1219,16 @@ impl Review {
     /// Sets why proposal `id` is proposed (AU8) to `why`, or to none when
     /// it is empty. Only a person's proposal, made in the interface, is
     /// given its why so; an agent's is the agent's, given with `propose`.
-    /// While a proposal is open, only that one (PP8).
+    /// While a proposal is open, only that one (PP8). One that holds no
+    /// command yet is not given one: closed so, it is dropped (PP8), and
+    /// its why with it.
     ///
     /// # Errors
     ///
     /// [`PROPOSAL_UNKNOWN`]; [`PROPOSAL_DECIDED`] for one accepted or
     /// rejected; [`PROPOSAL_WHY_AGENTS`] for one an agent filed;
-    /// [`PROPOSAL_OPEN`] while another is open.
+    /// [`PROPOSAL_EMPTY`] for one that holds no command; [`PROPOSAL_OPEN`]
+    /// while another is open.
     pub fn set_why(&mut self, id: &str, why: Option<&str>) -> Result<&Proposal, Refusal> {
         if self.open.as_deref().is_some_and(|open| open != id) {
             return Err(Refusal::new(PROPOSAL_OPEN, Vec::new()));
@@ -1234,6 +1237,9 @@ impl Review {
         undecided(&self.proposals[index])?;
         if self.proposals[index].client.is_some() {
             return Err(Refusal::new(PROPOSAL_WHY_AGENTS, vec![id.to_owned()]));
+        }
+        if self.proposals[index].steps.is_empty() {
+            return Err(Refusal::new(PROPOSAL_EMPTY, vec![id.to_owned()]));
         }
         let why = text(why);
         if self.proposals[index].why != why {

@@ -201,7 +201,8 @@ export type ProposalOffer = 'accept' | 'acceptChain' | 'remake' | 'reject' | 'wh
  * none is, any (PP8): Accept… (off for one built on another, or one that
  * changes nothing) and, for the first of a chain, the chain; for a stale
  * one, Check against the case now; Reject… while it waits; Say why… for a
- * person's while it waits, an agent's why being the agent's (AU8); Remove
+ * person's while it waits and changes something, an agent's why being the
+ * agent's (AU8); Remove
  * unless it is accepted.
  */
 export function proposalOffers(proposal: ReviewProposal, open: string | null): ProposalOffer[] {
@@ -220,7 +221,8 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
   if (current && proposal.chain.length > 1) offers.push('acceptChain');
   if (waiting && !current) offers.push('remake');
   if (waiting) offers.push('reject');
-  if (waiting && proposal.client === null) offers.push('why');
+  // Not while it changes nothing: closed so, it is dropped, and its why with it.
+  if (waiting && proposal.client === null && proposal.changes.length > 0) offers.push('why');
   if (proposal.status.status !== 'accepted') offers.push('remove');
   return offers;
 }

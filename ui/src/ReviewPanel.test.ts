@@ -152,6 +152,8 @@ describe('what the bar offers for a proposal (RT9)', () => {
   it("offers Say why… for a person's that waits, never for an agent's (AU8)", () => {
     expect(proposalOffers(proposal('P1', { client: 'Claude Code', why: 'Because.' }), null)).toEqual(['accept', 'reject', 'remove']);
     expect(proposalOffers(proposal('P1', { status: { status: 'rejected', at: 1, by: null, note: null } }), null)).not.toContain('why');
+    // Nor while it changes nothing: closed so, it is dropped with its why.
+    expect(proposalOffers(proposal('P1', { changes: [] }), 'P1')).not.toContain('why');
   });
 
   it('offers Check against the case now for a stale one, and nothing to undo an accept', () => {

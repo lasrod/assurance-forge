@@ -576,6 +576,21 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
             vec!["why".to_owned(), String::new()],
         ));
     }
+    // A why is written only when given, and never blank: a blank one is
+    // no why this build wrote.
+    let blank_why = value
+        .get("proposals")
+        .and_then(Value::as_array)
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item.get("why")
+                    .and_then(Value::as_str)
+                    .is_some_and(|why| why.trim().is_empty())
+            })
+        });
+    if blank_why {
+        return Err(Refusal::new(MALFORMED, vec!["/proposals/why".to_owned()]));
+    }
     if patterns.iter().any(|item| {
         !item["pattern"].is_string()
             || item["commands"]

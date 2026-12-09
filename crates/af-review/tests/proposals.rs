@@ -726,16 +726,30 @@ fn au8_a_proposal_carries_why_its_maker_gave() {
         review.proposal(&mine).and_then(|p| p.why.as_deref()),
         Some("F1 asks which hazard.")
     );
-    // While another is open, it waits (PP8); the open one takes it.
+    // While another is open, it waits (PP8). The open one holds no command
+    // yet: closed so it is dropped, so it is given no why to lose with it.
     let open = review
         .start(doc, None, None, 4.0)
         .map(|proposal| proposal.id.clone())
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(code(review.set_why(&mine, None)), PROPOSAL_OPEN);
+    assert_eq!(
+        code(review.set_why(&open, Some("Started here."))),
+        PROPOSAL_EMPTY
+    );
+    let mut draft = Session::unbounded(doc.clone(), case.revision());
+    set_statement(&mut draft, "G1", "Started here.");
+    if let Err(refusal) = review.record(draft.steps()) {
+        panic!("{refusal:?}");
+    }
     if let Err(refusal) = review.set_why(&open, Some("Started here.")) {
         panic!("{refusal:?}");
     }
-    assert_eq!(review.close(doc, doc, 5.0), Ok(false));
+    assert_eq!(review.close(doc, draft.document(), 5.0), Ok(true));
+    assert_eq!(
+        review.proposal(&open).and_then(|p| p.why.as_deref()),
+        Some("Started here.")
+    );
     if let Err(refusal) = review.set_why(&mine, Some(" ")) {
         panic!("{refusal:?}");
     }

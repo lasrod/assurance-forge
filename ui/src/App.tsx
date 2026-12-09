@@ -1413,7 +1413,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     reject: (id) => setDeciding({ id, how: 'reject' }),
     openPattern: (id) => openProposedPattern(id),
     setWhy: async (id, why) => {
-      const result = await doc.changeReview((on) => on.setProposalWhy(id, why.trim() === '' ? null : why));
+      const result = await doc.changeReview((on) => on.setProposalWhy(id, why.trim() === '' ? null : why.trim()));
       return result.result === 'done' ? null : reviewRefusal(result.code, result.arguments, t);
     },
     remake: async (id) => {
