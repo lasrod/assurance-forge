@@ -3111,9 +3111,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "sacm"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edc49e24c0855d7a1cfef0006a1ee2b3d6863868161a1994fc832e005fefc1b3"
+checksum = "3536bd244bf7483474c069e9248a9c9527dbbcbcb2ac737a36516b014571bb4f"
 dependencies = [
  "roxmltree",
 ]

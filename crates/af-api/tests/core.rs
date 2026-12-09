@@ -318,12 +318,14 @@ fn a_case_whose_read_keeps_too_many_diagnostics_is_refused() {
     // for each diagnostic it keeps, against the same 32 MiB as the file, so
     // it keeps at most 209,715. A file far under the size cap whose read
     // would keep more is refused, and nothing is open after it. Each
-    // preserved `<x/>` keeps one diagnostic (SACM-XMI-003, read strictly).
+    // argument package without an `xmi:id` keeps one diagnostic, of the id
+    // libSACM gives it (SACM-XMI-004), and no preserved content, which
+    // counts too since sacm 0.7.0 (`kept-content`, the test below).
     let case = |count: usize| {
         let mut text = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{CASE_OPEN}");
-        text.push_str(&"<x/>".repeat(count));
+        text.push_str(&"<argumentPackage/>".repeat(count));
         text.push_str("</sacm:AssuranceCasePackage>");
-        assert!(text.len() < 1024 * 1024, "far under the size cap");
+        assert!(text.len() < 8 * 1024 * 1024, "far under the size cap");
         text
     };
     let mut core = core("en");
@@ -337,6 +339,35 @@ fn a_case_whose_read_keeps_too_many_diagnostics_is_refused() {
     assert_eq!(refusal.code, "SACM-SEC-003", "{refusal:?}");
     assert_eq!(refusal.template, "SACM-SEC-003/kept-text", "{refusal:?}");
     assert!(core.counts().is_none(), "nothing open after it");
+}
+
+#[test]
+fn a_case_whose_read_keeps_too_much_preserved_content_is_refused() {
+    // GP2, sacm 0.7.0 (LIB-SEC-023): a read counts 240 bytes for each
+    // element preserved content keeps and 96 for each attribute, with each
+    // one's diagnostic, against the same 32 MiB as the file. A preserved
+    // `<x/>` counts 240 and its diagnostic's 178 (SACM-XMI-003, read
+    // strictly), so a read keeps at most 80,273. 100,000, which sacm 0.6.0
+    // read at 178 bytes each, are refused, and nothing is open after it.
+    let case = |count: usize| {
+        let mut text = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{CASE_OPEN}");
+        text.push_str(&"<x/>".repeat(count));
+        text.push_str("</sacm:AssuranceCasePackage>");
+        assert!(text.len() < 1024 * 1024, "far under the size cap");
+        text
+    };
+    let mut core = core("en");
+    let read = core.open(case(1_000).as_bytes());
+    assert!(matches!(read, OpenResult::Opened { .. }), "{read:?}");
+    assert!(core.counts().is_some(), "setup: a case is open");
+    let read = core.open(case(100_000).as_bytes());
+    let OpenResult::Refused(refusal) = &read else {
+        panic!("a file whose read keeps 100,000 preserved elements was read");
+    };
+    assert_eq!(refusal.code, "SACM-SEC-003", "{refusal:?}");
+    assert_eq!(refusal.template, "SACM-SEC-003/kept-content", "{refusal:?}");
+    assert!(core.counts().is_none(), "nothing open after it");
+    assert!(af_agent::meanings::meaning(&refusal.code).is_some());
 }
 
 #[test]

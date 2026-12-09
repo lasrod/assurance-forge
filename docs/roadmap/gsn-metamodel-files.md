@@ -28,7 +28,10 @@ InContextOf), in EMF's XMI dialect (LIB-COMPAT-005).
   (`ReadOptions::with_subclass`, D3). The class is then held as preserved
   content (`SacmElement::subclass()`), with the attributes SACM lacks; a
   tolerant save writes it back, a strict save refuses it. Discarding it is
-  libSACM's LIB-EDIT-016, deferred. Older SACM namespaces read in tolerant
+  libSACM's LIB-EDIT-016, `edit::DiscardPreservedContent`, in sacm 0.7.0.
+  Reading what is preserved, by value, is
+  [libSACM#170](https://github.com/lasrod/libSACM/issues/170), not yet
+  released. Older SACM namespaces read in tolerant
   mode with SACM-XMI-002 (ADR 0041).
 - **What the mapping record already decides.** Each GSN class's SACM class
   (mapping table: `[M]` for Goal, Strategy, Solution, Assumption,
@@ -63,7 +66,7 @@ InContextOf), in EMF's XMI dialect (LIB-COMPAT-005).
 | GM3 | **How it is drawn** | R1 reads a declared subclass as a recorded GSN type, as it reads `sacm.import.extensionType`: a `gsn_:Assumption` is an Assumption whatever its declaration says (v2.2 pins it to `asserted`). The GSN attributes held with it are read by the attribute table: undeveloped, uninstantiated, public, to be supported by contract, multiplicity. A Context, a Choice and an away context, which have no SACM class, are drawn neutral with a code; a Context's text is shown. A Strategy's `undeveloped` is drawn from the attribute held with it: the view only reads it, so it needs no SACM carrier | As listed | **The mapping record** for the attributes and the undecidable Context; **decided by the user on 5 December 2026 (accepted as a set)** for R1's extension | "Never invent a mapping"; Context "undecidable by design" |
 | GM4 | **What a read-only file allows** | Everything that only reads: the diagram, the Argument Navigator, the problem list, review and its findings, the registers, an agent's read tools. No edit command; the status says the file is open read-only and why | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | One model: it is still the libSACM `Document`. The read-only state is the shells' and `af-api`'s, not a second representation |
 | GM5 | **Importing** (step c) | File ▸ Import GSN Metamodel File…: each Context, choice and away context listed for the user to decide (a Context as the editor writes one, W5, or as a Claim; a choice as pattern plan PT10; an away context as MX7), then a SACM 2.3 case written to a new file the user names, never over the original, and read back strictly. A file with a Strategy marked undeveloped is refused, naming each such Strategy, until the user decides how that mark is carried (gap row 15, blocked); so is a file with any other GSN attribute the attribute table does not map. Read-back succeeding is not taken as proof that nothing was lost: the import checks each GSN attribute it drops | As listed, after GM1 (b) | **Decided by the user on 5 December 2026 (accepted as a set)** | "Never silently change an argument": a human in the loop resolves what a parser may not (mapping record, "Context — undecidable by design"). Dropping the subclass of an undeveloped Strategy would erase the mark, and a strict read-back of the result would still succeed |
-| GM6 | **What it needs of libSACM** | LIB-EDIT-016, dropping a declared subclass and keeping the SACM element, raised with libSACM's maintainer before GM5 ([libSACM#162](https://github.com/lasrod/libSACM/issues/162), "discard preserved content"; open, and not in sacm 0.6.0) | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | libSACM deferred it (ADR 0044); `sacm convert` refuses such files today |
+| GM6 | **What it needs of libSACM** | LIB-EDIT-016, dropping a declared subclass and keeping the SACM element, raised with libSACM's maintainer before GM5 ([libSACM#162](https://github.com/lasrod/libSACM/issues/162), "discard preserved content"; in sacm 0.7.0, taken on 9 December 2026, as `edit::DiscardPreservedContent`). The import also reads the preserved GSN attributes and the elements with no SACM class by value, [libSACM#170](https://github.com/lasrod/libSACM/issues/170), not yet released | As listed | **Decided by the user on 5 December 2026 (accepted as a set)** | libSACM deferred it (ADR 0044); `sacm convert` refuses such files today |
 
 ### Decided by the user
 
@@ -90,7 +93,10 @@ and the GSN Metamodel cannot hold most of GSN v3.
       are).
 - [ ] **GF-2.** Imported (GM5, GM6), after libSACM's LIB-EDIT-016. The
       fixtures include a file with an undeveloped Strategy, which the import
-      refuses with the document unchanged and no file written. GM6's step is
-      [libSACM#162](https://github.com/lasrod/libSACM/issues/162) (discard
-      preserved content), still open: sacm 0.6.0, taken on 9 December 2026,
-      does not include it, so the import waits for a later release.
+      refuses with the document unchanged and no file written. GM6's first
+      step, [libSACM#162](https://github.com/lasrod/libSACM/issues/162)
+      (discard preserved content, LIB-EDIT-016), is in sacm 0.7.0, taken on
+      9 December 2026. The import now waits only for
+      [libSACM#170](https://github.com/lasrod/libSACM/issues/170) (read
+      preserved content by value), which is not released. Nothing of the
+      import is built.

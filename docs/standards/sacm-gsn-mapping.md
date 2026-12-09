@@ -461,7 +461,10 @@ D3). Context, Choice and AwayContext have no SACM class and stay preserved.
 **Decision: such a file is first opened read-only**, drawn, checked and
 reviewed, never saved over. **It is imported later**: written as a new SACM 2.3
 file after the user has decided each Context, choice and away context, once
-libSACM offers LIB-EDIT-016 (discarding a declared subclass). The import
+libSACM offers LIB-EDIT-016 (discarding a declared subclass; in sacm 0.7.0 as
+`edit::DiscardPreservedContent`) and reads preserved content by value
+([libSACM#170](https://github.com/lasrod/libSACM/issues/170), not yet
+released, which the import now waits for alone). The import
 refuses a file with a Strategy marked undeveloped (v2.2's
 `Strategy.undeveloped`), which SACM 2.3 cannot hold (gap row 15), until the
 user decides how it is carried. It is not written
