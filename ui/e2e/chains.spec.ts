@@ -115,11 +115,11 @@ test('checked against the case now, one built on a rejected one says it is built
   await choose(page, 'P2');
   await page.getByTestId('review-proposal-remake').click();
   await expect(said).toHaveText('P2 is built on P1, which is rejected.');
-  // P3 is built on P2, stale with it: P2 is checked first.
+  // P3 is built on P2, stale only as P1 is rejected: P1 is named, as checking
+  // P2 would be refused too.
   await choose(page, 'P3');
   await page.getByTestId('review-proposal-remake').click();
-  await expect(said).toHaveText('P3 is built on P2, which is stale: check P2 against the case first.');
-  await expect(page.getByTestId('review-detail')).not.toContainText('Nothing is open to review');
+  await expect(said).toHaveText('P3 is built on P2, which is stale: it rests on P1, which is rejected.');
 });
 
 /**

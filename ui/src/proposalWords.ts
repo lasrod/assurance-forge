@@ -372,15 +372,27 @@ export function touching(proposals: readonly ReviewProposal[], findings: readonl
  * Why proposal `id` cannot be checked against the case now because the one
  * it is built on, `after`, is rejected, removed or stale (AF-REVIEW-033,
  * AU4), said of `after` as it is in `proposals`: rejected or removed, it
- * cannot be made on it again; stale, `after` is checked first, and `id`
- * with it.
+ * cannot be made on it again. Stale because a proposal further up its chain
+ * is rejected or removed, that one is named, as checking `after` would be
+ * refused too; stale otherwise, `after` is checked first, and `id` with it.
  */
 export function afterGoneWords(id: string, after: string, proposals: readonly ReviewProposal[], t: T): string {
-  const built = proposals.find((each) => each.id === after);
+  const find = (of: string) => proposals.find((each) => each.id === of);
+  const built = find(after);
   if (!built) return t('reviewRefusedAfterRemoved', { id, after });
   if (built.status.status === 'rejected') return t('reviewRefusedAfterRejected', { id, after });
-  if (built.status.status === 'open') return t('reviewRefusedAfterStale', { id, after });
-  return t('reviewRefusedAfter', { id, after });
+  if (built.status.status !== 'open' || built.state !== 'stale') return t('reviewRefusedAfter', { id, after });
+  // Up the chain, never more steps than there are proposals.
+  let at = built;
+  for (let step = 0; step < proposals.length && at.after !== null; step += 1) {
+    const root = at.after;
+    const above = find(root);
+    if (!above) return t('reviewRefusedAfterOnRemoved', { id, after, root });
+    if (above.status.status === 'rejected') return t('reviewRefusedAfterOnRejected', { id, after, root });
+    if (above.status.status !== 'open') break;
+    at = above;
+  }
+  return t('reviewRefusedAfterStale', { id, after });
 }
 
 /**

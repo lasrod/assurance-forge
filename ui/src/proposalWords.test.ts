@@ -457,4 +457,16 @@ describe('why one built on another cannot be checked against the case now (AU4, 
     expect(afterGoneWords('P3', 'P2', [rejected, p3], ja)).toBe('P3 は P2 の上に作られていますが、P2 は却下されています。');
     expect(afterGoneWords('P3', 'P2', [stale, p3], jaPattern)).toContain('現在のパターン');
   });
+  it('names the proposal up the chain that holds it stale, as checking the one it is built on would be refused too', () => {
+    const p1 = proposal('P1', [], { status: { status: 'rejected', at: 1, by: null, note: null } });
+    const p2 = proposal('P2', [], { after: 'P1', state: 'stale' });
+    const p4 = proposal('P4', [], { after: 'P3', state: 'stale' });
+    expect(afterGoneWords('P3', 'P2', [p1, p2, p3], en)).toBe('P3 is built on P2, which is stale: it rests on P1, which is rejected.');
+    expect(afterGoneWords('P4', 'P3', [p1, p2, p3, p4], en)).toBe('P4 is built on P3, which is stale: it rests on P1, which is rejected.');
+    expect(afterGoneWords('P3', 'P2', [p2, p3], en)).toBe('P3 is built on P2, which is stale: it rests on P1, which is removed.');
+    expect(afterGoneWords('P3', 'P2', [p2, p3], ja)).toContain('P1 が削除されています');
+  });
+  it('says nothing of staleness of one the review shows as current', () => {
+    expect(afterGoneWords('P3', 'P2', [proposal('P2', []), p3], en)).toBe('P3 is built on P2, which is rejected, removed or stale.');
+  });
 });
