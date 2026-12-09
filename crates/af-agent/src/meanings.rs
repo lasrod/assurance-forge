@@ -236,6 +236,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal (the argument) is a new pattern: it changes nothing in the case, so it is not shown on the case, accepted into it or built on (after); the user accepts it in the Review tab, which opens it as a new pattern. Or a new pattern was named where a proposal of commands is wanted.",
     ),
     (
+        "AF-REVIEW-042",
+        "Not a refusal: the proposal gives this relationship (relationship, a line by its id, to the node or line to) other premises, and it keeps its description, which was written for the premises it had. The description may still name a premise taken out, or leave out one added; the user is told so in the application. Say so when you report the proposal.",
+    ),
+    (
         "AF-REVIEW-035",
         "The review has no review request with this id; the id is the argument. Only the user asks, withdraws and dismisses review requests, in Assurance Forge.",
     ),
@@ -563,11 +567,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-015",
-        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal is also refused when a line it would take a premise out of is declared other than asserted (assumed, axiomatic, needsSupport), abstract or cited: that declaration is not carried to fewer premises unseen.",
+        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport), abstract or cited: that declaration is not carried to other premises unseen.",
     ),
     (
         "AF-EDIT-120",
-        "The node is one of several premises (sources) of a relationship that is challenged, so it is not removed: a challenge of \"A and B support C\" is not one of \"B supports C\". Remove or move the challenge first.",
+        "The node is one of several premises (sources) of a relationship that is challenged, so it is not removed, moved out of it or repaired out of it: a challenge of \"A and B support C\" is not one of \"B supports C\". Remove or move the challenge first.",
     ),
     (
         "AF-EDIT-016",

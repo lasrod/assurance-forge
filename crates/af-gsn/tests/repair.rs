@@ -388,13 +388,15 @@ fn w28_one_of_several_is_not_taken_out_of_a_relationship_something_refers_to() {
     );
     let before = ids(&document);
     let shown = view(&document, "en");
+    // Refused as a removal of `b` is: the challenged line would say less
+    // (AF-EDIT-120, #937).
     assert_eq!(
         repairable(&document, &shown, "b", "ibc"),
-        Err(Refusal::Entangled)
+        Err(Refusal::PremiseLineChallenged)
     );
     assert!(matches!(
         repair_join(&mut document, &shown, "b", "ibc"),
-        Err(AddError::Refused(Refusal::Entangled))
+        Err(AddError::Refused(Refusal::PremiseLineChallenged))
     ));
     assert_eq!(ids(&document), before);
     let sources: Vec<&str> = document

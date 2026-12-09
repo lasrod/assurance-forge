@@ -1,7 +1,7 @@
 // Removing a premise of a relationship that says more than "these support
 // that" (W18 of the mapping record, #929): a described inference keeps its
 // description and the removal says so; a declared one refuses the removal,
-// and the status says why.
+// and the status says why. A move asks the same (W25, #937).
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence } from './patterns';
@@ -52,6 +52,44 @@ test('a premise of a declared inference is not removed, and the status says why'
   await expect(status(page)).toContainText('a declaration');
   expect(await revision(page)).toBe(1);
   expect(await drawn(page, 'G6')).toBe(true);
+});
+
+/** Starts Move… on `id`, then clicks the node `to`. */
+async function moveUnder(page: Page, id: string, to: string) {
+  await (await menuOf(page, id)).getByRole('menuitem', { name: 'Move…' }).click();
+  await expect(page.locator('.af-move-banner')).toBeVisible();
+  const box = (await canvas(page).boundingBox())!;
+  const state = await hook(page);
+  const bounds = state.diagram!.diagram.nodes.find((node) => node.id === to)!.bounds;
+  const view = state.viewport!;
+  await page.mouse.click(box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX, box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY);
+}
+
+// #937: a move asks what a removal asks of the line it takes a premise out of.
+test('moving a premise out of a described inference keeps its description and says so', async ({ page }) => {
+  await opened(page);
+  await moveUnder(page, 'G3', 'G4');
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(status(page)).toHaveText(
+    'Goal G3 moved under G4. The relationship to G1 keeps its description, which was written for the premises it had before.',
+  );
+  // To the top level too, where its line is left behind.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => revision(page)).toBe(3);
+  await (await menuOf(page, 'G3')).getByRole('menuitem', { name: 'Move…' }).click();
+  await page.locator('.af-move-banner').getByRole('button', { name: 'Move G3 to the top level' }).click();
+  await expect.poll(() => revision(page)).toBe(4);
+  await expect(status(page)).toHaveText(
+    'Goal G3 moved to the top level. The relationship to G1 keeps its description, which was written for the premises it had before.',
+  );
+});
+
+test('a premise of a declared inference is not moved out of it, and the status says why', async ({ page }) => {
+  await opened(page);
+  await moveUnder(page, 'G6', 'G1');
+  await expect(status(page)).toContainText('a declaration');
+  expect(await revision(page)).toBe(1);
+  expect((await hook(page)).diagram!.diagram.edges.some((edge) => edge.from === 'G4' && edge.to === 'G6')).toBe(true);
 });
 
 // Screenshots for the pull request, in test-results/929/, not committed.

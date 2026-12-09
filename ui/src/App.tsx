@@ -393,10 +393,15 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       ];
       // To the top level, its line went, and the ball on it (W21, W55).
       if (state.ball) said.push(...ballGone(state.ball, state.identifier, t));
+      // A line that gained or lost it as a premise keeps its description (#937).
+      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
       return { text: said.join(t('sentenceJoin')) };
     }
-    case 'connected':
-      return { text: t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to }) };
+    case 'connected': {
+      const said = [t('connected', { kind: kindName(state.connected, t), identifier: state.identifier, to: state.to })];
+      if (state.described.length > 0) said.push(t('premisesKeptDescription', { identifiers: state.described.join(', ') }));
+      return { text: said.join(t('sentenceJoin')) };
+    }
     case 'challengeMoved':
       return { text: t('challengeMoved', { identifier: state.identifier, to: state.to }) };
     case 'undevelopedSet':

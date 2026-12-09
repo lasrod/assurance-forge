@@ -1315,11 +1315,32 @@ pub struct Proposed {
     /// proposal adds that cites what is not published is listed too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unpublished: Vec<String>,
+    /// The relationships (lines, by relationship id) it gives other
+    /// premises, by a removal, a move, a connection or an add, that keep
+    /// their description: it was written for the premises they had, and may
+    /// still name one taken out or leave out one added (#936). The
+    /// application's status line says this of a removal; an agent is told
+    /// here, each with its code.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub described: Vec<DescriptionKept>,
     /// For a new pattern (`new_pattern`): what its file says of itself, as
     /// `case_overview` says it of a pattern open. Nothing is added,
     /// changed or removed in the case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<PatternSummary>,
+}
+
+/// A relationship a proposal gives other premises, which keeps its
+/// description (#936).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DescriptionKept {
+    /// `AF-REVIEW-042`.
+    pub code: String,
+    /// The relationship's SACM id: the line, as `changed` names it.
+    pub relationship: String,
+    /// The SACM id of what it is to: its conclusion, the node it supports
+    /// or is context of, or the line a challenge is of.
+    pub to: String,
 }
 
 /// A pattern an agent may use, as `patterns` lists it (TP15): its texts are

@@ -1647,30 +1647,7 @@ impl Core {
         // supports.
         let described: Vec<String> = removal
             .as_ref()
-            .map(|removal| {
-                removal
-                    .described
-                    .iter()
-                    .filter_map(|relationship| {
-                        let target = document.get(relationship.as_str())?.target()?.as_str();
-                        // A challenge of a line: the node that line leaves.
-                        let node = view
-                            .edges
-                            .iter()
-                            .find(|edge| edge.relationship == target)
-                            .map_or(target, |edge| edge.from.as_str());
-                        view.nodes
-                            .iter()
-                            .find(|drawn| drawn.id == node)
-                            .map(|drawn| drawn.identifier.clone())
-                    })
-                    .fold(Vec::new(), |mut named: Vec<String>, identifier| {
-                        if !named.contains(&identifier) {
-                            named.push(identifier);
-                        }
-                        named
-                    })
-            })
+            .map(|removal| DescribedNames::default().of(document, view, &removal.described))
             .unwrap_or_default();
         let (nodes, acps, publications, refusal) = match removal {
             Ok(removal) => (
@@ -1911,17 +1888,22 @@ impl Core {
     /// show while the user chooses. `None` when nothing is open.
     pub fn move_targets(&self, id: &str) -> Option<MoveTargets> {
         let open = self.open.as_ref()?;
+        let document = open.session.document();
         let code = |refusal: commands::Refusal| refusal.code().to_owned();
-        let (refusal, canvas, canvas_ball, nodes, lines) =
-            match commands::move_targets(open.session.document(), &open.view, id) {
+        // Every place may name the same relationship: each is named once.
+        let mut names = DescribedNames::default();
+        let (refusal, canvas, canvas_ball, canvas_described, nodes, lines) =
+            match commands::move_targets(document, &open.view, id) {
                 Ok(targets) => (
                     None,
                     targets.canvas.map(code),
                     targets.canvas_ball.map(convert::ball_gone),
+                    names.of(document, &open.view, &targets.canvas_described),
                     targets
                         .nodes
                         .into_iter()
                         .map(|target| MoveTarget {
+                            described: names.of(document, &open.view, &target.described),
                             id: target.node,
                             refusal: target.refusal.map(code),
                             develops: target.develops,
@@ -1938,7 +1920,14 @@ impl Core {
                         })
                         .collect(),
                 ),
-                Err(refusal) => (Some(code(refusal)), None, None, Vec::new(), Vec::new()),
+                Err(refusal) => (
+                    Some(code(refusal)),
+                    None,
+                    None,
+                    Vec::new(),
+                    Vec::new(),
+                    Vec::new(),
+                ),
             };
         Some(MoveTargets {
             revision: self.revision,
@@ -1946,6 +1935,7 @@ impl Core {
             refusal,
             canvas,
             canvas_ball,
+            canvas_described,
             nodes,
             lines,
         })
@@ -1975,6 +1965,7 @@ impl Core {
     pub fn connect_targets(&self, id: &str) -> Option<contract::ConnectTargets> {
         let open = self.open.as_ref()?;
         let code = |refusal: commands::Refusal| refusal.code().to_owned();
+        let mut names = DescribedNames::default();
         let (refusal, nodes) =
             match commands::connect_targets(open.session.document(), &open.view, id) {
                 Ok(targets) => (
@@ -1983,6 +1974,11 @@ impl Core {
                         .nodes
                         .into_iter()
                         .map(|target| MoveTarget {
+                            described: names.of(
+                                open.session.document(),
+                                &open.view,
+                                &target.described,
+                            ),
                             id: target.node,
                             refusal: target.refusal.map(code),
                             develops: target.develops,
@@ -5937,6 +5933,56 @@ fn argument(argument: &sacm::diagnostic::Argument) -> Option<MessageArgument> {
         name: argument.name().to_owned(),
         value,
     })
+}
+
+/// The identifiers relationships that keep a description written for the
+/// premises they had are named by (#929, #937), each relationship looked
+/// up once: a Move… menu asks it of every place, which may all name the
+/// same one (H4 of `docs/roadmap/responsiveness.md`).
+#[derive(Default)]
+struct DescribedNames {
+    known: std::collections::HashMap<String, Option<String>>,
+}
+
+impl DescribedNames {
+    /// The relationships `described` by the identifier of the node each is
+    /// to, each once: for a challenge of a line, the node that line leaves.
+    fn of(
+        &mut self,
+        document: &sacm::model::Document,
+        view: &View,
+        described: &[String],
+    ) -> Vec<String> {
+        let mut named: Vec<String> = Vec::new();
+        for relationship in described {
+            let identifier = self
+                .known
+                .entry(relationship.clone())
+                .or_insert_with(|| {
+                    let target = document
+                        .get(relationship.as_str())?
+                        .target()?
+                        .as_str()
+                        .to_owned();
+                    let node = view
+                        .edges
+                        .iter()
+                        .find(|edge| edge.relationship == target)
+                        .map_or(target.as_str(), |edge| edge.from.as_str());
+                    view.nodes
+                        .iter()
+                        .find(|drawn| drawn.id == node)
+                        .map(|drawn| drawn.identifier.clone())
+                })
+                .clone();
+            if let Some(identifier) = identifier
+                && !named.contains(&identifier)
+            {
+                named.push(identifier);
+            }
+        }
+        named
+    }
 }
 
 /// What the document `shown`, as `shown_view` draws it, adds, changes and

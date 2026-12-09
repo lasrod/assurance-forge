@@ -26,7 +26,7 @@ use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::named::{Names, deleted_by, unnamed};
 use super::{
     AddError, Nodes, Refusal, Target, argument_package, changeable, deletable, held_place,
-    package_of, placeholder, retargetable,
+    narrowable, package_of, placeholder, retargetable,
 };
 use crate::view::{EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -39,6 +39,10 @@ pub struct MoveTarget {
     pub refusal: Option<Refusal>,
     /// Moving there also clears this Goal's undeveloped decorator (W11).
     pub develops: bool,
+    /// The relationships that stay, gain or lose the node as a source, and
+    /// keep their description, written for the sources they had (W25,
+    /// #937): said, so it is not kept unseen. Empty when refused.
+    pub described: Vec<String>,
 }
 
 /// Where a node may be moved.
@@ -49,6 +53,10 @@ pub struct MoveTargets {
     /// The ball on the node's line, which goes with the line when the node
     /// is moved to the top level, with its label (W21, W55).
     pub canvas_ball: Option<BallGone>,
+    /// The relationships that stay, lose the node as a source when it is
+    /// moved to the top level, and keep their description (W25, #937), as
+    /// a place's `described`. Empty when refused.
+    pub canvas_described: Vec<String>,
     /// Every node of the view, in its order.
     pub nodes: Vec<MoveTarget>,
     /// For a challenger, every line of the view, in its order (W32); empty
@@ -91,25 +99,38 @@ pub fn move_targets(document: &Document, view: &View, id: &str) -> Result<MoveTa
             .and_then(|develops| {
                 mover
                     .steps(document, view, &strategies, target, develops)
-                    .and_then(|steps| names.unnamed(deleted(&steps)))
-                    .map(|()| develops)
+                    .and_then(|(steps, premises)| {
+                        names.unnamed(deleted(&steps))?;
+                        Ok((develops, super::described(document, &premises)))
+                    })
             })
     };
     let nodes = view
         .nodes
         .iter()
-        .map(|node| {
-            let answer = answer(Target::Node(&node.id));
-            MoveTarget {
+        .map(|node| match answer(Target::Node(&node.id)) {
+            Ok((develops, described)) => MoveTarget {
                 node: node.id.clone(),
-                refusal: answer.err(),
-                develops: answer.is_ok_and(|develops| develops),
-            }
+                refusal: None,
+                develops,
+                described,
+            },
+            Err(refusal) => MoveTarget {
+                node: node.id.clone(),
+                refusal: Some(refusal),
+                develops: false,
+                described: Vec::new(),
+            },
         })
         .collect();
+    let (canvas, canvas_described) = match answer(Target::Canvas) {
+        Ok((_, described)) => (None, described),
+        Err(refusal) => (Some(refusal), Vec::new()),
+    };
     Ok(MoveTargets {
-        canvas: answer(Target::Canvas).err(),
+        canvas,
         canvas_ball: ball_going(document, view, id),
+        canvas_described,
         nodes,
         lines: Vec::new(),
     })
@@ -149,7 +170,7 @@ pub fn move_node(
     let develops = mover
         .onto(document, &Nodes::of(view), &under, &strategies, target)
         .map_err(AddError::Refused)?;
-    let steps = mover
+    let (steps, _) = mover
         .steps(document, view, &strategies, target, develops)
         .map_err(AddError::Refused)?;
     // #799: what XMI metadata names is not deleted, as the menu says.
@@ -476,7 +497,8 @@ impl Mover {
         Ok(develops)
     }
 
-    /// W23, W24: the operations of the move, in order.
+    /// W23, W24: the operations of the move, in order, and the
+    /// relationships that stay and gain or lose the node as a source.
     fn steps(
         &self,
         document: &Document,
@@ -484,7 +506,7 @@ impl Mover {
         strategies: &Strategies,
         target: Target<'_>,
         develops: bool,
-    ) -> Result<Vec<Step>, Refusal> {
+    ) -> Result<(Vec<Step>, Vec<ElementId>), Refusal> {
         let to = match target {
             Target::Canvas => None,
             Target::Node(to) => Some(document.get(to).ok_or(Refusal::KindUnknown)?.id().clone()),
@@ -495,6 +517,7 @@ impl Mover {
             _ => None,
         };
         let mut steps: Vec<Step> = Vec::new();
+        let mut premises: Vec<ElementId> = Vec::new();
 
         // W23: the line the node has is given its new end where it can be;
         // otherwise the node is taken out of it.
@@ -527,7 +550,9 @@ impl Mover {
                     steps.push(Step::Apply(DeleteElement::new(relationship.clone()).into()));
                 }
                 (_, _, false) => {
-                    changeable(document, relationship)?;
+                    // W25, as W18 and W37 take a premise out (#937).
+                    narrowable(document, relationship)?;
+                    premises.push(relationship.clone());
                     steps.push(Step::Apply(
                         RemoveReference::new(
                             relationship.clone(),
@@ -539,7 +564,14 @@ impl Mover {
                 }
             },
             Link::UnderStrategy { inference, sole } => {
-                changeable(document, inference)?;
+                // The last Goal leaves a held place (W20), not fewer
+                // premises: AF-EDIT-120 speaks of one of several.
+                if *sole {
+                    changeable(document, inference)?;
+                } else {
+                    narrowable(document, inference)?;
+                }
+                premises.push(inference.clone());
                 if *sole {
                     // W20: the Strategy keeps its inference.
                     let held = document
@@ -576,6 +608,7 @@ impl Mover {
             let source = [self.id.clone()];
             if let Some(inference) = to_strategy {
                 changeable(document, inference)?;
+                premises.push(inference.clone());
                 steps.push(Step::Apply(
                     AddReference::new(inference.clone(), ReferenceEnd::Source, self.id.clone())
                         .into(),
@@ -621,7 +654,7 @@ impl Mover {
                 SetAssertionDeclaration::new(to, AssertionDeclaration::Asserted).into(),
             ));
         }
-        Ok(steps)
+        Ok((steps, premises))
     }
 }
 
