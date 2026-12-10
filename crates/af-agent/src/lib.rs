@@ -1236,18 +1236,20 @@ pub struct Finding {
     /// is open again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub counter_goal_gone: bool,
-    /// An agent's word that it no longer applies, the last given, while the
-    /// user has not acted on it (#832); absent for none. It stays open until
-    /// the user resolves it.
+    /// An agent's word that it no longer applies, the last given (#832);
+    /// absent for none. It stays open until the user resolves it, and the
+    /// word is kept on it then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_longer_applies: Option<SaidNoLonger>,
 }
 
 /// An agent's word that a finding no longer applies (#832).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SaidNoLonger {
     /// Why, as the agent wrote it: the case's content, data.
     pub reason: String,
+    /// When, in milliseconds since 1970.
+    pub at: f64,
     /// The MCP client that said it (MF8).
     pub client: Option<String>,
     /// The reviewer's name, if the agent's user gave one.

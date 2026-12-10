@@ -277,9 +277,10 @@ pub struct Finding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub still_applies: Option<StillApplies>,
     /// The last time a later review's agent said it no longer applies,
-    /// with why (#832), for the person to resolve; `None` until one does,
-    /// and again once the person acts on it or an agent says it still
-    /// applies. Never resolves it.
+    /// with why (#832), for the person to resolve; kept once they resolve
+    /// it, as what they resolved it on; `None` until one says it, and
+    /// again once the person opens it again, edits it or says it still
+    /// applies, or an agent says it still applies. Never resolves it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_longer_applies: Option<NoLongerApplies>,
     /// The kind of doubt it is, which makes it a challenge (CR4); `None`
@@ -812,8 +813,10 @@ impl Review {
 
     /// Resolves finding `id`, by `by`, with an optional note of how. A
     /// resolved finding is resolved again with the new note. An agent's
-    /// word that it still applies (MF18), or no longer does (#832), goes:
-    /// it was given before, and the person has judged it.
+    /// word that it still applies (MF18) goes: it was given before. One
+    /// that it no longer applies (#832) stays, as what the person resolved
+    /// it on, and when, which a request's progress counts; it goes when
+    /// the finding is opened again.
     ///
     /// # Errors
     ///
@@ -857,7 +860,6 @@ impl Review {
                 outcome,
             };
             finding.still_applies = None;
-            finding.no_longer_applies = None;
             self.revision += 1;
         }
         &self.findings[index]
@@ -874,6 +876,9 @@ impl Review {
         }
         if self.findings[index].status != Status::Open {
             self.findings[index].status = Status::Open;
+            // Said no longer to apply before it was resolved: opened again,
+            // the person judges it applies (#832).
+            self.findings[index].no_longer_applies = None;
             self.revision += 1;
             self.unmark(index);
         }

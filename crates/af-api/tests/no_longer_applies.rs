@@ -192,21 +192,29 @@ fn a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open
         read.no_longer_applies,
         Some(af_agent::SaidNoLonger {
             reason: "G3 now names the stopping distance.".to_owned(),
+            at: AT,
             client: Some("Claude Code".to_owned()),
             reviewer: Some("Ada".to_owned()),
         })
     );
 
-    // The person resolves it: the word goes, and no agent says it again.
+    // The person resolves it: the word stays, as what it was resolved on,
+    // and no agent says it again.
     assert!(matches!(
         core.resolve_finding(&id, Some("Bo"), Some("Agreed."), AT + 1.0),
         ReviewResult::Done { .. }
     ));
-    assert_eq!(finding(&core, &id).no_longer_applies, None);
+    assert!(finding(&core, &id).no_longer_applies.is_some());
     assert_eq!(
         no_longer(&mut core, "s1", &id, "Fixed."),
-        Err(("AF-REVIEW-038".to_owned(), vec![id]))
+        Err(("AF-REVIEW-038".to_owned(), vec![id.clone()]))
     );
+    // Opened again, the person judges it applies: the word goes.
+    assert!(matches!(
+        core.reopen_finding(&id),
+        ReviewResult::Done { .. }
+    ));
+    assert_eq!(finding(&core, &id).no_longer_applies, None);
 }
 
 /// Another agent's word that a finding no longer applies is not a person's

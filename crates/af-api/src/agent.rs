@@ -1750,6 +1750,7 @@ impl Core {
                     no_longer_applies: finding.no_longer_applies.as_ref().map(|said| {
                         af_agent::SaidNoLonger {
                             reason: said.reason.clone(),
+                            at: said.at,
                             client: said.client.clone(),
                             reviewer: said.by.clone(),
                         }

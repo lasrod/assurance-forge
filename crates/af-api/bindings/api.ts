@@ -2392,8 +2392,9 @@ profile: string | null, status: FindingStatus, state: FindingState,
 stillApplies: StillApplies | null, 
 /**
  * The last time a later review's agent said it no longer applies, and
- * why (#832), for the person to resolve; null until one has, and once
- * the person acts on it.
+ * why (#832), for the person to resolve; kept once they resolve it;
+ * null until one has, and once they open it again, edit it or say it
+ * still applies.
  */
 noLongerApplies: NoLongerApplies | null, 
 /**

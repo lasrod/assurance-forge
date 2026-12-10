@@ -3812,8 +3812,9 @@ pub struct ReviewFinding {
     /// it instead of filing it again (MF18); null until one has.
     pub still_applies: Option<StillApplies>,
     /// The last time a later review's agent said it no longer applies, and
-    /// why (#832), for the person to resolve; null until one has, and once
-    /// the person acts on it.
+    /// why (#832), for the person to resolve; kept once they resolve it;
+    /// null until one has, and once they open it again, edit it or say it
+    /// still applies.
     pub no_longer_applies: Option<NoLongerApplies>,
     /// The kind of doubt it is, which makes it a challenge (CR4 of the
     /// challenge round); absent for a finding with none.

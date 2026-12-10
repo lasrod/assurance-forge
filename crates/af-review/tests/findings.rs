@@ -811,9 +811,10 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
 /// and why, for the person to resolve. The finding stays open with its
 /// text and what it was filed against; only the word is kept, the last
 /// time, with who said it, when and why. The later of the two words, that
-/// it still applies or that it no longer does, holds. The person's
-/// judgement takes it away: resolving it, editing what it says, or saying
-/// it still applies; and no agent says it of a finding withdrawn,
+/// it still applies or that it no longer does, holds. Resolved, it keeps
+/// the word it was resolved on; the person's judgement that it applies
+/// takes it away: opening it again, editing what it says, or saying it
+/// still applies; and no agent says it of a finding withdrawn,
 /// resolved, of another node or pass, or with no reason.
 #[test]
 fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
@@ -923,15 +924,20 @@ fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
             .finding(id)
             .map(|finding| finding.no_longer_applies.is_some())
     };
-    // Resolved: and once resolved, no agent says it of it.
+    // Resolved, it keeps the word it was resolved on, and no agent says it
+    // of it again; opened again, the person judges it applies.
     review
         .resolve("F1", Some("Ana"), None, 5000.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert_eq!(word(&review, "F1"), Some(false));
+    assert_eq!(word(&review, "F1"), Some(true));
     assert_eq!(
         code(review.no_longer_applies_by("F1", "G2", Some(&f1_pass), "Fixed.", None, None, 1.0)),
         ("AF-REVIEW-038".to_owned(), vec!["F1".to_owned()])
     );
+    review
+        .reopen("F1")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F1"), Some(false));
     // Edited: the word was of what it said before.
     no_longer(&mut review, "F2", &f2_pass, 6000.0);
     review

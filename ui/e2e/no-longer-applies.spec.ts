@@ -96,17 +96,35 @@ for (const [language, theme, tag, line, statusLine] of [
     const findings = (review.answer as { findings: Array<{ id: string; status: string; no_longer_applies?: { reason: string } }> }).findings;
     expect(findings.find((each) => each.id === id)).toMatchObject({ status: 'open', no_longer_applies: { reason: 'G3 now states the stopping distance and the road it holds on.' } });
 
-    // The person resolves it, as any finding: the word goes with it.
+    // The person resolves it, as any finding: the word stays as what it was resolved on.
     await page.getByTestId('review-resolve-start').click();
     await page.getByTestId('review-resolve').click();
     await expect
       .poll(async () => {
-        const after = (await call(page, 's3', 'review')).answer as { findings: Array<{ id: string; status: string; no_longer_applies?: unknown }> };
+        const after = (await call(page, 's3', 'review')).answer as { findings: Array<{ id: string; status: string; no_longer_applies?: { reason: string } }> };
         const resolved = after.findings.find((each) => each.id === id);
-        return [resolved?.status, resolved?.no_longer_applies ?? null];
+        return [resolved?.status, resolved?.no_longer_applies?.reason ?? null];
       })
-      .toEqual(['resolved', null]);
+      .toEqual(['resolved', 'G3 now states the stopping distance and the road it holds on.']);
     const again = await packet(page, 's2');
     expect((await call(page, 's2', 'no_longer_applies', { packet: again.ref, pass: again.pass.id, finding: id, reason: 'Again.' })).code).toBe('AF-REVIEW-038');
   });
 }
+
+test('the person who disagrees says the finding still applies, and the word goes', async ({ page }) => {
+  await opened(page, 'en');
+  const id = await saidNoLonger(page);
+  await reviewTab(page);
+  await panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) }).click();
+  await expect(page.getByTestId('review-finding-no-longer-applies')).toBeVisible();
+  // Its node unchanged, Still applies is offered for the agent's word.
+  // From the keyboard: the button takes itself away, and focus stays in the bar.
+  await page.getByTestId('review-confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('status')).toHaveText(`${id} still applies.`);
+  await expect(page.getByTestId('review-finding-no-longer-applies')).toHaveCount(0);
+  await expect(panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) })).not.toContainText('said no longer to apply');
+  await expect(page.getByTestId('review-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('review-resolve-start')).toBeVisible();
+  await expect(page.getByTestId('review-resolve-start')).toBeFocused();
+});
