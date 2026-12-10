@@ -209,6 +209,7 @@ export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point 
         ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
         : { x: rect.x + rect.width, y: rect.y };
   const centre = { x: corner.x * scale + offsetX, y: corner.y * scale + offsetY };
+  if (!node.decorators.some((decorator) => decorator.type === 'public')) return centre;
   // The public decorator's tab and symbol on screen.
   const parts = node.decorators
     .flatMap((decorator) => (decorator.type === 'public' ? [decorator.tab, decorator.symbol] : []))
@@ -221,9 +222,10 @@ export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point 
     const b = (rect.height / 2) * scale;
     const middle = (rect.y + rect.height / 2) * scale + offsetY;
     const y = Math.max(...parts.map((part) => part.y + part.height)) + half + PROBLEM_MARK_CLEAR;
+    // Below the decorator by the clearance, so clear of it by construction:
+    // not measured again, which rounding could put a hair inside.
     if (y + half + PROBLEM_MARK_CLEAR <= middle) {
-      const along = { x: (rect.x + rect.width / 2) * scale + offsetX + a * Math.sqrt(1 - ((middle - y) / b) ** 2), y };
-      if (!meets(along)) return along;
+      return { x: (rect.x + rect.width / 2) * scale + offsetX + a * Math.sqrt(Math.max(0, 1 - ((middle - y) / b) ** 2)), y };
     }
   }
   return { x: centre.x, y: Math.min(...parts.map((part) => part.y)) - half - PROBLEM_MARK_CLEAR };

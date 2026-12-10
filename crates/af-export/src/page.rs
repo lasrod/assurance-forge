@@ -312,15 +312,15 @@ fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
             .fold(f32::MIN, f32::max)
             + MARK_HALF
             + MARK_CLEAR;
+        // Below the decorator by the clearance, so clear of it by
+        // construction: not measured again, which rounding could put a
+        // hair inside.
         if y + MARK_HALF + MARK_CLEAR <= middle {
             let rise = (middle - y) / b;
-            let along = af_layout::Point {
+            return point(af_layout::Point {
                 x: r.x + a + a * (1.0 - rise * rise).max(0.0).sqrt(),
                 y,
-            };
-            if !meets(along) {
-                return point(along);
-            }
+            });
         }
     }
     let top = parts.iter().map(|part| part.y).fold(f32::MAX, f32::min);

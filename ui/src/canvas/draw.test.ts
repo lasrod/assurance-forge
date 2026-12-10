@@ -1088,6 +1088,16 @@ describe('problem marks (PL4, PL5)', () => {
       expect(moves, move).toContain(move);
     }
     expect(problemMarkCentre(nodes.rectangle, { scale: 1, offsetX: 0, offsetY: 0 })).toEqual({ x: 200, y: 0 });
+    // Panned, it stays where it slid to, whatever rounding the pan brings.
+    const wide = onCurve(240, 120);
+    const panned = decorated({ type: 'ellipse', rect: { x: 0, y: 0, width: 240, height: 120 } }, Math.fround(wide.x + 2), Math.fround(wide.y - 2 - 11));
+    const first = problemMarkCentre(panned, { scale: 0.8, offsetX: 0, offsetY: 0 });
+    expect(first.x).toBeGreaterThan(Math.fround(wide.x) * 0.8);
+    for (let step = 0; step < 20000; step += 1) {
+      const offsetY = step / 10;
+      const at = problemMarkCentre(panned, { scale: 0.8, offsetX: 0, offsetY });
+      if (Math.abs(at.x - first.x) > 1e-6 || Math.abs(at.y - offsetY - first.y) > 1e-6) throw new Error(`moved at ${offsetY}: ${at.x}, ${at.y - offsetY}`);
+    }
     // A node not public keeps its mark where it was: G1's corner.
     expect(problemMarkCentre(diagram.nodes[0], view)).toEqual({ x: 110, y: 20 });
   });
