@@ -122,6 +122,22 @@ fn element_tree_and_packet_read_in_the_language_of_the_core() {
     assert!(!read.contains(ENGLISH), "{read}");
 }
 
+/// S33, one of the 56 statements the sample held in English only until
+/// #1008 gave them Japanese: it read in English in a Japanese core.
+#[test]
+fn a_statement_once_held_in_english_only_reads_in_japanese() {
+    let mut core = opened("en");
+    assert_eq!(
+        element(&mut core, "S33")["statement"],
+        "Appeal to safety hazard analysis standards."
+    );
+    core.set_language("ja");
+    assert_eq!(
+        element(&mut core, "S33")["statement"],
+        "安全ハザード分析規格への訴え。"
+    );
+}
+
 #[test]
 fn a_finding_written_in_japanese_is_kept_as_written() {
     let mut core = opened("ja");

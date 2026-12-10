@@ -5537,6 +5537,9 @@ fn on_a_file_there_is_no_library() {
 /// G4's statement in each language of the bilingual sample (#806).
 const G4_ENGLISH: &str = "The vehicle is safe to operate.";
 const G4_JAPANESE: &str = "車両は安全に運用できる。";
+/// S33's, given Japanese by #1008.
+const S33_ENGLISH: &str = "Appeal to safety hazard analysis standards.";
+const S33_JAPANESE: &str = "安全ハザード分析規格への訴え。";
 
 #[test]
 fn a_case_is_read_in_the_language_asked_or_in_its_own() {
@@ -5593,6 +5596,9 @@ fn a_case_is_read_in_the_language_asked_or_in_its_own() {
     );
     let element = client.answered("element", json!({ "id": "G4" }));
     assert_eq!(element["statement"], G4_JAPANESE, "{element}");
+    // S33 too, whose statement the sample held in English only until #1008.
+    let element = client.answered("element", json!({ "id": "S33" }));
+    assert_eq!(element["statement"], S33_JAPANESE, "{element}");
     let tree = client.answered("argument_tree", json!({ "from": "G4", "depth": 1 }));
     assert_eq!(tree["rows"][0]["statement"], G4_JAPANESE, "{tree}");
     let packet = client.answered("review_packet", json!({ "node": "G4" }));
@@ -5634,6 +5640,8 @@ fn a_case_is_read_in_the_language_asked_or_in_its_own() {
     assert_eq!(review["findings"][0]["problem"], problem, "{review}");
     let element = client.answered("element", json!({ "id": "G4" }));
     assert_eq!(element["statement"], G4_ENGLISH, "{element}");
+    let element = client.answered("element", json!({ "id": "S33" }));
+    assert_eq!(element["statement"], S33_ENGLISH, "{element}");
     let _ = std::fs::remove_dir_all(&folder);
 }
 
