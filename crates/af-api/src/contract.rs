@@ -2409,7 +2409,9 @@ pub enum RecoveryCopy {
     Remove { revision: u32 },
     /// No copy was made. `code` is `AF-RECOVER-001` when nothing is open, or
     /// `AF-RECOVER-004` when the document could not be written, or
-    /// `AF-RECOVER-005` when the copy would be larger than is read (SD14).
+    /// `AF-RECOVER-005` when the copy would be larger than is read (SD14),
+    /// or `AF-RECOVER-006` when the copy found for a read-only file holds
+    /// changes to a case and is left as it is (GF-1).
     Refused { code: String },
 }
 

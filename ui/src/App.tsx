@@ -1958,6 +1958,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     acpNode?: boolean;
     /** A line's menu: the ACPs it carries, which it offers to remove. */
     acpsOn?: { claim: string; label: string; argument: number | null }[];
+    /** A node's menu in a file open read-only (GF-1): it asks an agent, and changes nothing. */
+    reviewOnly?: boolean;
     /** A support or context line's menu offers Remove Line, which says why when it cannot. */
     removable?: boolean;
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
@@ -2629,6 +2631,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     [core],
   );
   const { applyPattern } = doc;
+  // A file open read-only (GF-1) is reviewed, not changed: a node's menu
+  // asks an agent to review or challenge it, where one can be reached, and
+  // opens on nothing else.
+  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
+    const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
+    if (!parent || !node || !diagram || !agentsReach || proposalOpen || node.kind === 'neutral' || node.kind === 'choice') return;
+    menuRequest.current += 1;
+    setSelected(parent);
+    setMenuSelected(parent);
+    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true });
+  };
   const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
   // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
   // canvas when nothing is: where the menus would offer it, a Goal added
@@ -4395,7 +4408,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onTextStyle={onTextStyle}
               // The architecture view is read-only (CA13), and so is a
               // pattern's copy (TP14): no menu, no removal, no drag.
-              onContextMenu={readOnlyView ? noMenu : openAddMenu}
+              onContextMenu={fileReadOnly !== null && !shownArchitecture && shownCopy === null ? openReviewMenu : readOnlyView ? noMenu : openAddMenu}
               onLineMenu={readOnlyView ? undefined : openLineMenu}
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
@@ -4606,10 +4619,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             )}
             {/* A choice is not moved, connected or reviewed: it is the
                 reasoning of the lines below its Goal (AF-EDIT-114). */}
-            {addMenu?.parent && !moving && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
             {/* Offered only where W47 may allow it: not on a Strategy, a
                 node of no known kind, a challenger, or a node under none. */}
-            {addMenu?.parent && !moving && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
             {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
@@ -4630,7 +4643,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {t('removeChoice')}
               </MenuItem>
             )}
-            {addMenu?.parent && !moving && addMenu.about !== 'choice' && (
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}
               </MenuItem>

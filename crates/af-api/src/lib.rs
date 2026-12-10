@@ -136,6 +136,10 @@ struct Open {
     /// A GSN Metamodel file, opened read-only (GSN Metamodel files plan,
     /// GF-1, GM4): every edit and Save is refused.
     read_only: bool,
+    /// The recovery copy found for a read-only file holds changes to a
+    /// case, and its restore was refused (AF-RECOVER-006): no copy of this
+    /// file is kept or removed, so it is not written over.
+    copy_held: bool,
     /// Laid out on first request, and again after the language or text size
     /// changes, or another package is shown.
     diagram: Option<contract::Diagram>,
@@ -518,6 +522,7 @@ impl Core {
             session: Session::new(document, self.revision),
             view,
             read_only,
+            copy_held: false,
             diagram: None,
             package: None,
             architecture: false,
@@ -3876,12 +3881,17 @@ impl Core {
     /// [`Core::mark_saved_relinked`]. Refused with AF-SAVE-011 while a
     /// proposal is open, and with AF-SAVE-012 when an `href` that no edit
     /// rewrites (a proxy's, or an expression's) names a `from`
-    /// ([`Core::relink_blocked`]).
+    /// ([`Core::relink_blocked`]). Refused with AF-SAVE-013 for a file open
+    /// read-only, as [`Core::write`] is (GF-1).
     pub fn write_relinked(&mut self, documents: &[contract::Relinked]) -> WriteResult {
         let revision = self.revision;
         let Some(open) = self.open.as_mut() else {
             return write_refused(SAVE_NOTHING_OPEN);
         };
+        // Nor to another folder (GF-1, GM1 b).
+        if open.read_only {
+            return write_refused(gsn_metamodel::SAVE_READ_ONLY);
+        }
         if open.proposed.is_some() {
             return write_refused(SAVE_RELINK_IN_PROPOSAL);
         }
@@ -3914,11 +3924,14 @@ impl Core {
     /// for `documents`: the case's `href`s are rewritten as written, as one
     /// command undo takes back, the linked files read are kept under their
     /// new document parts, and the document is saved. `false`, and nothing
-    /// changed, when the document has changed since or a proposal is open.
+    /// changed, when the document has changed since, a proposal is open or
+    /// the file is open read-only (GF-1).
     pub fn mark_saved_relinked(&mut self, revision: u32, documents: &[contract::Relinked]) -> bool {
         let documents = relinked_of(documents);
         let record = match self.open.as_mut() {
-            Some(open) if revision == self.revision && open.proposed.is_none() => {
+            Some(open)
+                if revision == self.revision && open.proposed.is_none() && !open.read_only =>
+            {
                 match open.session.relink(&documents) {
                     Ok(record) => {
                         rename_linked(open, &documents);
@@ -3970,6 +3983,13 @@ impl Core {
                 code: RECOVER_NOTHING_OPEN.to_owned(),
             };
         };
+        // GF-1: the copy found holds another file's changes, refused: it is
+        // neither written over nor removed.
+        if open.copy_held {
+            return RecoveryCopy::Refused {
+                code: RECOVER_INTO_READ_ONLY.to_owned(),
+            };
+        }
         // Kept while the document or the review has changes that are not
         // saved (RR8): a review saved to a report is kept there.
         // A review that holds nothing has nothing a copy could give back.
@@ -4081,6 +4101,7 @@ impl Core {
         // editable, is refused and kept: restoring its review alone would
         // drop them unsaid, and the copy with them once replaced.
         if open.read_only && !envelope.xmi.is_empty() {
+            open.copy_held = true;
             return refused(RECOVER_INTO_READ_ONLY);
         }
         // SF6: the linked files read when the copy was made, to say which

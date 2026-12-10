@@ -24,7 +24,7 @@ const WORDS = {
     readOnlyTip: 'Read-only: a GSN Metamodel file. It is drawn, checked and reviewed, and never changed or saved over.',
     file: 'File',
     save: 'Save',
-    saveReason: 'This GSN Metamodel file is open read-only. It is never saved over.',
+    saveReason: 'This GSN Metamodel file is open read-only and cannot be saved.',
     explorer: 'Case Explorer',
     module: 'Braking argument',
     newModule: 'New Module…',
@@ -35,7 +35,7 @@ const WORDS = {
     readOnlyTip: '読み取り専用：GSN メタモデルのファイルです。図示・チェック・レビューはできますが、変更や上書き保存はしません。',
     file: 'ファイル',
     save: '保存',
-    saveReason: 'この GSN メタモデルのファイルは読み取り専用で開いています。上書き保存はしません。',
+    saveReason: 'この GSN メタモデルのファイルは読み取り専用で開いているため、保存できません。',
     explorer: 'ケースエクスプローラー',
     module: 'Braking argument',
     newModule: '新しいモジュール…',
@@ -136,4 +136,37 @@ test('the GSN attributes and the classes with no SACM class are drawn', async ({
   expect(edge('r4').multiplicity?.kind).toBe('many');
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}/gsn-metamodel-attributes.png` });
+});
+
+// GM4: a read-only file is reviewed. With an agent reached, a node's menu
+// asks it to review or challenge, and offers nothing that changes the file.
+test('a node of a read-only file asks an agent to review it, and nothing else', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto(`/?sample=${SAMPLE}&theme=light&lang=en&agents=fake`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+  const rightClick = async (id: string) => {
+    const state = await hook(page);
+    const bounds = state.diagram!.diagram.nodes.find((node) => node.id === id)!.bounds;
+    const box = (await canvas(page).boundingBox())!;
+    const view = state.viewport!;
+    await page.mouse.click(
+      box.x + (bounds.x + bounds.width / 2) * view.scale + view.offsetX,
+      box.y + (bounds.y + bounds.height / 2) * view.scale + view.offsetY,
+      { button: 'right' },
+    );
+  };
+  await rightClick('G3');
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem')).toHaveText(['Ask an agent to review…', 'Ask an agent to challenge…']);
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await page.screenshot({ path: `${SHOTS}/gsn-metamodel-review-menu.png` });
+  await menu.getByRole('menuitem', { name: 'Ask an agent to review…' }).click();
+  await expect(page.getByTestId('ask-review-ask')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // A neutral node, a Context of the file, opens none.
+  await rightClick('C1');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  expect((await hook(page)).revision).toBe(1);
 });

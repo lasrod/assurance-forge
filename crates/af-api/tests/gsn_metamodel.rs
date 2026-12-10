@@ -161,6 +161,16 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
         core.write(),
         WriteResult::Refused { ref code } if code == "AF-SAVE-013"
     ));
+    // Save As to another folder too, and nothing is relinked in it.
+    let moved = [af_api::contract::Relinked {
+        from: "gsn-metamodel.xmi".to_owned(),
+        to: "../gsn-metamodel.xmi".to_owned(),
+    }];
+    assert!(matches!(
+        core.write_relinked(&moved),
+        WriteResult::Refused { ref code } if code == "AF-SAVE-013"
+    ));
+    assert!(!core.mark_saved_relinked(core.history().revision, &moved));
     // An agent's proposal is refused too (over MCP), with the same code.
     let state = match core.answer(af_agent::Request::CaseOverview, context()) {
         Ok(af_agent::Answer::Overview(overview)) => overview.of.state,
@@ -510,6 +520,12 @@ fn a_copy_with_changes_is_not_restored_onto_a_read_only_file() {
     ));
     assert_eq!(core.history().revision, 1);
     assert!(core.element("G1").is_some());
+    // The copy is kept as it is: neither removed nor written over by a copy
+    // of this file's review.
+    assert!(matches!(
+        core.recovery_copy("gsn-metamodel.xmi", 3.0),
+        af_api::contract::RecoveryCopy::Refused { ref code } if code == "AF-RECOVER-006"
+    ));
 }
 
 /// A line left as read because an id of it names nothing is drawn in GSN's
@@ -547,5 +563,86 @@ fn a_line_left_as_read_is_drawn_from_the_conclusion() {
             .any(|code| code.code == "AF-VIEW-009" && code.end.as_deref() == Some("G9")),
         "{:?}",
         r4.codes
+    );
+}
+
+/// An away goal that cites a goal of another module, and a module
+/// reference, are drawn as R19 and R27 draw them: the GSN class they are
+/// read as is not said to be a recorded type that is not used (AF-VIEW-001).
+/// Only an away class that is no citation is.
+#[test]
+fn an_away_goal_and_a_module_reference_are_not_said_to_be_unused_types() {
+    let bytes = String::from_utf8(testdata("sacm/gsn-metamodel-attributes.xmi")).expect("UTF-8");
+    let anchor = r#"    <argumentElement xsi:type="gsn_:AwayAssumption" xmi:id="AA1""#;
+    let with = bytes
+        .replacen(
+            anchor,
+            &format!(
+                "    <argumentElement xsi:type=\"gsn_:AwayGoal\" xmi:id=\"AG1\" assertionDeclaration=\"asserted\" isCitation=\"true\" citedElement=\"G9\"><name content=\"AG1\"/></argumentElement>\n    <argumentElement xsi:type=\"gsn_:ModuleReference\" xmi:id=\"MR1\" referencedArtifactElement=\"m2\"><name content=\"MR1\"/></argumentElement>\n{anchor}"
+            ),
+            1,
+        )
+        .replacen(
+            "  </argumentPackage>",
+            "  </argumentPackage>\n  <argumentPackage xsi:type=\"gsn_:Module\" xmi:id=\"m2\">\n    <name content=\"Column argument\"/>\n    <argumentElement xsi:type=\"gsn_:Goal\" xmi:id=\"G9\" assertionDeclaration=\"asserted\" isPublic=\"true\"><name content=\"G9\"/></argumentElement>\n  </argumentPackage>",
+            1,
+        );
+    assert_eq!(with.matches("AG1").count(), 2, "setup");
+    assert_eq!(with.matches("xmi:id=\"m2\"").count(), 1, "setup");
+    let fonts = af_layout::Fonts::new(
+        testdata("fonts/IBMPlexSans-Regular.ttf"),
+        testdata("fonts/IBMPlexSans-SemiBold.ttf"),
+        testdata("fonts/AFTestSansJP-Regular.ttf"),
+        testdata("fonts/AFTestSansJP-SemiBold.ttf"),
+        testdata("fonts/IBMPlexMono-Regular.ttf"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut core = Core::new(fonts, Style::default(), "en");
+    assert!(matches!(
+        core.open(with.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let mut unused: Vec<String> = core
+        .problems()
+        .expect("problems")
+        .problems
+        .iter()
+        .filter(|problem| problem.code == "AF-VIEW-001")
+        .filter_map(|problem| problem.elements.first().map(|element| element.id.clone()))
+        .collect();
+    unused.sort_unstable();
+    assert_eq!(unused, ["AA1"]);
+    // Both are drawn, the away goal as an away goal.
+    let ag1 = core.element("AG1").expect("AG1 is drawn");
+    assert_eq!(ag1.kind, NodeKind::Goal, "{:?}", ag1.codes);
+    assert!(core.element("MR1").is_some(), "MR1 is drawn");
+}
+
+/// A cited line to an element kept whole, left as read, is drawn neutral in
+/// GSN's direction (E9): never the other way round, nor left out.
+#[test]
+fn a_cited_line_to_an_away_context_is_drawn_neutral_from_the_conclusion() {
+    let bytes = String::from_utf8(testdata("sacm/gsn-metamodel-attributes.xmi")).expect("UTF-8");
+    let cited = bytes.replace(
+        r#"xmi:id="r7" assertionDeclaration="asserted" source="G1""#,
+        r#"xmi:id="r7" assertionDeclaration="asserted" isCitation="true" source="G1""#,
+    );
+    assert_ne!(cited, bytes, "setup");
+    let fonts = af_layout::Fonts::new(
+        testdata("fonts/IBMPlexSans-Regular.ttf"),
+        testdata("fonts/IBMPlexSans-SemiBold.ttf"),
+        testdata("fonts/AFTestSansJP-Regular.ttf"),
+        testdata("fonts/AFTestSansJP-SemiBold.ttf"),
+        testdata("fonts/IBMPlexMono-Regular.ttf"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut core = Core::new(fonts, Style::default(), "en");
+    assert!(matches!(
+        core.open(cited.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    assert_eq!(
+        edges_of(&mut core, "r7"),
+        [("G1".to_owned(), "AC1".to_owned(), "Neutral".to_owned())]
     );
 }

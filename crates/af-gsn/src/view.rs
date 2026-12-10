@@ -1492,9 +1492,13 @@ fn relationship<'a>(
         builder.finding(Code::UninstantiatedNotDrawn, id, None);
     }
 
-    // GF-1: a GSN Metamodel line left as read, in GSN's direction.
-    if style == Style::Live && crate::metamodel::in_gsn_direction(document, element) {
-        gsn_direction(element, foreign, placeable, defeated, reach, builder);
+    // GF-1: a GSN Metamodel line left as read, in GSN's direction; a cited
+    // one drawn neutral (E9). GSN has no counter line: one is drawn by E5.
+    if style != Style::Counter && crate::metamodel::in_gsn_direction(document, element) {
+        let neutral = style == Style::NeutralInGsnDirection;
+        gsn_direction(
+            element, foreign, placeable, neutral, defeated, reach, builder,
+        );
         return;
     }
 
@@ -1652,6 +1656,7 @@ fn gsn_direction<'a>(
     element: SacmElement<'a>,
     foreign: &HashSet<&'a str>,
     placeable: &HashMap<&'a str, SacmKind>,
+    neutral: bool,
     defeated: bool,
     reach: &mut HashMap<&'a str, Reach>,
     builder: &mut Builder,
@@ -1687,7 +1692,9 @@ fn gsn_direction<'a>(
     if let Some(reasoning) = element.reasoning() {
         builder.finding(Code::EndNotPlaced, id, Some(reasoning.as_str()));
     }
-    let kind = if element.kind() == SacmKind::AssertedContext {
+    let kind = if neutral {
+        EdgeKind::Neutral
+    } else if element.kind() == SacmKind::AssertedContext {
         EdgeKind::InContextOf
     } else {
         EdgeKind::SupportedBy
@@ -2358,7 +2365,16 @@ fn node(
         let undrawn_gsn = element.kind() == SacmKind::Claim
             && crate::metamodel::gsn_class(element).is_some_and(|class| gsn_kind(class).is_none());
         match (recorded, referenced_module(document, element, reached)) {
-            (None, _) if undrawn_gsn => (NodeKind::Neutral, false),
+            (None, _) if undrawn_gsn => {
+                // Said once: a tag that disagrees has said it already.
+                let said = builder.findings.iter().any(|finding| {
+                    finding.code == Code::RecordedTypeNotUsed && finding.element == id
+                });
+                if !said {
+                    builder.finding(Code::RecordedTypeNotUsed, id, None);
+                }
+                (NodeKind::Neutral, false)
+            }
             (Some(kind), _) => (
                 NodeKind::from_element_kind(kind),
                 kind == ElementKind::Goal
@@ -2625,7 +2641,8 @@ enum Recorded {
     /// The GSN class the element was read as (`SacmElement::subclass`), a
     /// GSN Metamodel file's: drawn as that whatever its declaration says,
     /// which v2.2 pins to `asserted` (R1 extended, GSN Metamodel files plan
-    /// GM3). Any tag agrees with it.
+    /// GM3). Every tag on it names the same kind; one that does not makes
+    /// it `Unusable`.
     Declared(ElementKind),
     /// A type this step does not draw, or tags that disagree.
     Unusable,
@@ -2634,12 +2651,14 @@ enum Recorded {
 fn recorded_type(element: SacmElement<'_>) -> Recorded {
     let mut found: Vec<Option<ElementKind>> = Vec::new();
     // R1 extended (GM3): a GSN class declared as a subclass is a recorded
-    // type, as `sacm.import.extensionType` is.
+    // type, as `sacm.import.extensionType` is. One R1 does not draw (an
+    // away class, a module reference) is drawn by the rule for its own
+    // class (R19, R27), so it records nothing here.
     let declared = element
         .subclass()
         .filter(|class| GSN_NAMESPACES.contains(&class.namespace()))
-        .map(|class| gsn_kind(class.name()));
-    found.extend(declared);
+        .and_then(|class| gsn_kind(class.name()));
+    found.extend(declared.map(Some));
     for tag in element.tagged_values() {
         let Some(key) = first_content(tag.key()) else {
             continue;
