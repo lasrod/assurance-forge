@@ -27,6 +27,7 @@ fn the_tool_list_is_held() {
             "file_finding",
             "mark_nothing_found",
             "cite_finding",
+            "no_longer_applies",
             "amend_finding",
             "withdraw_finding",
             "save_review",

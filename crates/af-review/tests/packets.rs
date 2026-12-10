@@ -592,6 +592,63 @@ fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
     assert_eq!(state(&sn3, "CHANGE_HISTORY"), Availability::Empty);
 }
 
+/// An agent's word that a prior finding no longer applies is in the packet
+/// while it is live (#832, MF23), so that a later pass sees it before citing
+/// the finding, which would take it away; resolved, it is history, and the
+/// packet is as it was.
+#[test]
+fn issue_832_a_prior_finding_said_no_longer_to_apply_carries_the_word_while_open() {
+    let held = Held::sample();
+    let mut review = Review::new();
+    review
+        .file(
+            held.case(),
+            "G2",
+            Content {
+                guidelines: vec!["CL.1".to_owned()],
+                problem: "Mitigated how far?".to_owned(),
+                repair: None,
+                doubt: None,
+            },
+            Some("Ada"),
+            1.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let prior = |review: &Review| {
+        let built = held
+            .packet(review, "G2", None)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+        field(&built, "CHANGE_HISTORY", "prior_findings")[0].clone()
+    };
+    assert!(prior(&review).get("no_longer_applies").is_none());
+    review
+        .no_longer_applies_by(
+            "F1",
+            "G2",
+            Some("wording"),
+            "G2 now says by how much.",
+            Some("Bo"),
+            Some("Claude Code"),
+            2.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        prior(&review)["no_longer_applies"],
+        json!({
+            "reason": "G2 now says by how much.",
+            "at": 2.0,
+            "reviewer": "Bo",
+            "client": "Claude Code",
+        })
+    );
+    review
+        .resolve("F1", Some("Ada"), None, 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let resolved = prior(&review);
+    assert_eq!(resolved["status"], "resolved");
+    assert!(resolved.get("no_longer_applies").is_none(), "{resolved}");
+}
+
 /// The findings a pass filed a moment ago are not an earlier review's
 /// (SCCG: `prior_findings` are "findings an earlier review ... raised"):
 /// read for the review that filed them, the packet leaves them out of its

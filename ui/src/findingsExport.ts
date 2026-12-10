@@ -10,7 +10,7 @@ import type { ReviewFinding } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 import { agentName } from './agentNames';
 import { findingOpen } from './challenges';
-import { stillAppliesShown } from './reviewQueue';
+import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -74,6 +74,7 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
     finding.state.state === 'stale' ? t('reviewStaleTag') : null,
     stillAppliesShown(finding) ? t('reviewStillAppliesTag') : null,
+    noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
   ].filter((tag): tag is string => tag !== null);
   outcome = [outcome, ...tags].join(', ');
   const client = finding.client === null ? null : agentName(finding.client, t);

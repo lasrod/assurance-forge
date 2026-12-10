@@ -7,7 +7,7 @@ description: Review a safety case in Assurance Forge against the Safety Case Cor
 
 Assurance Forge's tools come from its MCP server, af-mcp: `status`,
 `review_request`, `argument_tree`, `element`, `review_packet`, `file_finding`,
-`cite_finding`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`,
+`cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`,
 `cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
 the node's review profile, each pass judged by a reviewer of its own.
 
@@ -89,7 +89,9 @@ Where no agents can be started, review each pass yourself in turn: call
 for the one pass with no id), and judge from that packet, citing only that
 pass's guidelines. An open prior finding of the
 node in that pass that already states a problem is cited with
-`cite_finding`, not filed again. An assurance claim point's description
+`cite_finding`, not filed again; one whose problem the node no longer has
+is said so with `no_longer_applies` and why, and stays open for the user to
+resolve. An assurance claim point's description
 argues confidence in a relationship and is no premise of the nodes at its
 line's ends: judge the node without it, and say where it bears on a
 finding.

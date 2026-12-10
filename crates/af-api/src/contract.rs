@@ -3811,6 +3811,11 @@ pub struct ReviewFinding {
     /// The last time a later review's agent said it still applies, citing
     /// it instead of filing it again (MF18); null until one has.
     pub still_applies: Option<StillApplies>,
+    /// The last time a later review's agent said it no longer applies, and
+    /// why (#832), for the person to resolve; kept once they resolve it;
+    /// null until one has, and once they open it again, edit it or say it
+    /// still applies.
+    pub no_longer_applies: Option<NoLongerApplies>,
     /// The kind of doubt it is, which makes it a challenge (CR4 of the
     /// challenge round); absent for a finding with none.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -3854,6 +3859,22 @@ pub struct StillApplies {
     pub by: Option<String>,
     /// The MCP client that said it (MF8).
     pub client: Option<String>,
+}
+
+/// An agent's word that a finding of an earlier review no longer applies,
+/// and why (#832).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct NoLongerApplies {
+    /// Milliseconds since 1970, by the shell's clock.
+    pub at: f64,
+    /// The reviewer's name, if the agent's user gave one.
+    pub by: Option<String>,
+    /// The MCP client that said it (MF8).
+    pub client: Option<String>,
+    /// Why it no longer applies, as the agent wrote it.
+    pub reason: String,
 }
 
 /// The node as it was when the finding was filed.
@@ -4100,8 +4121,10 @@ pub struct AgentRequest {
 pub struct AgentFiled {
     /// The client as people are shown it: its title, else its name.
     pub client: String,
-    /// `finding`, `citation` (MF18), `mark`, `proposal`, or `amended` or
-    /// `withdrawn` for a finding its agent amended or withdrew (#997).
+    /// `finding`, `citation` (MF18), `noLongerApplies` for a finding an
+    /// agent said no longer applies (#832), `mark`, `proposal`, or
+    /// `amended` or `withdrawn` for a finding its agent amended or withdrew
+    /// (#997).
     pub kind: String,
     /// The finding's or proposal's id; null for a mark.
     pub id: Option<String>,
@@ -4539,6 +4562,7 @@ pub fn typescript() -> String {
         FiledText::decl(&cfg),
         FindingStatus::decl(&cfg),
         StillApplies::decl(&cfg),
+        NoLongerApplies::decl(&cfg),
         Amendment::decl(&cfg),
         FindingState::decl(&cfg),
         FindingChange::decl(&cfg),

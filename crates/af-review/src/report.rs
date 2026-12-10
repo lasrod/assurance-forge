@@ -28,8 +28,8 @@ use sha2::{Digest as _, Sha256};
 use crate::proposal::ProposalStatus;
 use crate::request::{Request, RequestKind, RequestStatus, Scope};
 use crate::{
-    Case, Doubt, FiledAgainst, Finding, LinkedDigest, Mark, Outcome, Proposal, Refusal, Review,
-    Status, StillApplies, Text,
+    Case, Doubt, FiledAgainst, Finding, LinkedDigest, Mark, NoLongerApplies, Outcome, Proposal,
+    Refusal, Review, Status, StillApplies, Text,
 };
 
 /// What a report's `format` is.
@@ -54,8 +54,13 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// nothing found (`challenged`); it is written only for a review that holds
 /// one. Version 11 holds a finding its reviewer amended, with what it said
 /// before (`amended`), or withdrew (state `withdrawn`; #997), and is written
-/// only for a review that holds one.
-pub const VERSION: u32 = 11;
+/// only for a review that holds one. Version 12 holds a finding an agent
+/// said no longer applies, with why (`noLongerApplies`; #832), and is
+/// written only for a review that holds one.
+pub const VERSION: u32 = 12;
+/// The version written for a review that holds a finding amended or
+/// withdrawn, and none said no longer to apply.
+const VERSION_AMENDED: u32 = 11;
 /// The version written for a review that holds a challenge, and no finding
 /// amended or withdrawn.
 const VERSION_CHALLENGES: u32 = 10;
@@ -276,6 +281,10 @@ struct FindingOut {
     /// applies (MF18), absent until one has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     still_applies: Option<StillAppliesOut>,
+    /// Version 12: when an agent of a later review last said it no longer
+    /// applies, and why (#832), absent until one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    no_longer_applies: Option<NoLongerAppliesOut>,
     /// Version 10: the kind of doubt a challenge is (CR4); absent for a
     /// finding with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -292,6 +301,15 @@ struct StillAppliesOut {
     at: f64,
     by: Option<String>,
     client: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NoLongerAppliesOut {
+    at: f64,
+    by: Option<String>,
+    client: Option<String>,
+    reason: String,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -463,6 +481,9 @@ pub fn write(
         if let Some(said) = &finding.still_applies {
             name(&said.by);
         }
+        if let Some(said) = &finding.no_longer_applies {
+            name(&said.by);
+        }
     }
     for mark in kept.marks.iter().chain(&kept.challenged) {
         name(&mark.by);
@@ -485,8 +506,10 @@ pub fn write(
     let challenged = kept.holds_challenges();
     let file = File {
         format: FORMAT.to_owned(),
-        version: if kept.holds_amendments() {
+        version: if kept.holds_no_longer_applies() {
             VERSION
+        } else if kept.holds_amendments() {
+            VERSION_AMENDED
         } else if challenged {
             VERSION_CHALLENGES
         } else if linked {
@@ -758,6 +781,35 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
                 ));
             }
         }
+    }
+    // Versions 1 to 11 have no finding said no longer to apply (#832): one
+    // there, even null, is a field they do not have.
+    let has_no_longer = value
+        .get("findings")
+        .and_then(Value::as_array)
+        .is_some_and(|items| {
+            items
+                .iter()
+                .any(|item| item.get("noLongerApplies").is_some())
+        });
+    if version.is_some_and(|version| version < 12) && has_no_longer {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["noLongerApplies".to_owned(), String::new()],
+        ));
+    }
+    // Why it no longer applies is never blank: a blank one is no word this
+    // build wrote.
+    if let Some(finding) = file.findings.iter().find(|finding| {
+        finding
+            .no_longer_applies
+            .as_ref()
+            .is_some_and(|said| said.reason.trim().is_empty())
+    }) {
+        return Err(Refusal::new(
+            MALFORMED,
+            vec![format!("{} noLongerApplies", finding.id)],
+        ));
     }
     // A challenge recorded names its counter goal, and only it does; only
     // a challenge has an outcome (CR7).
@@ -1217,6 +1269,15 @@ fn finding_out(finding: &Finding) -> FindingOut {
             by: said.by.clone(),
             client: said.client.clone(),
         }),
+        no_longer_applies: finding
+            .no_longer_applies
+            .as_ref()
+            .map(|said| NoLongerAppliesOut {
+                at: said.at,
+                by: said.by.clone(),
+                client: said.client.clone(),
+                reason: said.reason.clone(),
+            }),
         status: match &finding.status {
             Status::Open => FindingStatusOut::Open {},
             Status::Resolved {
@@ -1274,6 +1335,12 @@ fn finding_in(finding: FindingOut) -> Finding {
             at: said.at,
             by: said.by,
             client: said.client,
+        }),
+        no_longer_applies: finding.no_longer_applies.map(|said| NoLongerApplies {
+            at: said.at,
+            by: said.by,
+            client: said.client,
+            reason: said.reason,
         }),
         status: match finding.status {
             FindingStatusOut::Open {} => Status::Open,

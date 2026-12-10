@@ -630,6 +630,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
               ? t('agentFiledProposal', { client: state.client, id: state.id })
               : state.what === 'citation'
                 ? t('agentCitedFinding', { client: state.client, id: state.id, node: state.node })
+                : state.what === 'noLongerApplies'
+                  ? t('agentNoLongerApplies', { client: state.client, id: state.id, node: state.node })
                 : state.what === 'amended'
                   ? t('agentAmendedFinding', { client: state.client, id: state.id })
                   : state.what === 'withdrawn'

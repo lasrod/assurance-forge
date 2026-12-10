@@ -1101,6 +1101,20 @@ impl<'a> Builder<'a> {
                     if finding.recorded_gone(self.case.view) {
                         fields.insert("counter_goal_gone".to_owned(), json!(true));
                     }
+                    // An agent's live word that it no longer applies (#832,
+                    // MF23), only where there is one: a later pass sees it
+                    // before it cites the finding, which takes the word away.
+                    if let Some(said) = finding.no_longer_applies_live(self.case.view) {
+                        fields.insert(
+                            "no_longer_applies".to_owned(),
+                            json!({
+                                "reason": said.reason,
+                                "at": said.at,
+                                "reviewer": said.by,
+                                "client": said.client,
+                            }),
+                        );
+                    }
                 }
                 said
             })

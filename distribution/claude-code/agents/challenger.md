@@ -1,7 +1,7 @@
 ---
 name: challenger
 description: Challenges one node of a safety case in Assurance Forge from a context that has not seen the argument being written - looks for what could make its claim false, its reasoning not follow or its evidence not show what is claimed - and files each doubt as a finding with its kind, or marks the node as challenged with nothing found. Started by the challenge skill, one per node.
-tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
+tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
 model: inherit
 ---
 
@@ -67,7 +67,9 @@ reasoning as given: you look for what could make the node fail.
    once the user has acted on the finding.
 6. An open prior finding of the node, in its CHANGE_HISTORY, that already
    states a doubt you found is cited with `cite_finding`, with the pass it
-   is of, not filed again. A prior challenge says its `doubt`; one with
+   is of, not filed again; one whose doubt the node no longer gives
+   grounds for is said so with `no_longer_applies` and why, and stays open
+   for the user. A prior challenge says its `doubt`; one with
    `counter_goal_gone` was recorded in the case and its counter goal has
    since been removed, so it is open again.
 7. When no doubt holds, call `mark_nothing_found` with the `packet_ref` as

@@ -10,7 +10,7 @@ could make each node fail. Each doubt is filed as a finding that says its
 kind, what is doubted and what would settle it; the user then fixes it,
 refutes it or records it in the case. Assurance Forge's tools come from its
 MCP server, af-mcp: `status`, `review_request`, `argument_tree`, `element`,
-`review_packet`, `file_finding`, `cite_finding`, `amend_finding`,
+`review_packet`, `file_finding`, `cite_finding`, `no_longer_applies`, `amend_finding`,
 `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `cases`,
 `open_case` and `pair`.
 

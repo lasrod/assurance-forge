@@ -7,7 +7,7 @@
 import type { ProblemElement, Review, ReviewFinding, ReviewProposal } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 import { proposalWords, type TermName } from './proposalWords';
-import { stillAppliesShown } from './reviewQueue';
+import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from './agentNames';
 import { findingOpen } from './challenges';
 
@@ -71,6 +71,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
     // Who said it still applies (MF18) reviewed it, as the JSON report keeps.
     if (finding.stillApplies?.by) reviewers.add(finding.stillApplies.by);
     if (finding.stillApplies?.client) agents.add(finding.stillApplies.client);
+    // And who said it no longer applies (#832).
+    if (finding.noLongerApplies?.by) reviewers.add(finding.noLongerApplies.by);
+    if (finding.noLongerApplies?.client) agents.add(finding.noLongerApplies.client);
   }
   for (const mark of review.marks) {
     if (mark.by) reviewers.add(mark.by);
@@ -104,8 +107,18 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (said.client) return t(said.by ? 'mdStillAppliesByAgentFor' : 'mdStillAppliesByAgent', values);
     return t(said.by ? 'mdStillAppliesBy' : 'mdStillAppliesAnonymous', values);
   };
+  // Who said an open finding no longer applies (#832), when and why, as the
+  // Review tab's detail says it.
+  const noLonger = (said: NonNullable<ReviewFinding['noLongerApplies']>) => {
+    const values = { reviewer: plain(said.by ?? ''), client: plain(agentName(said.client ?? '', t)), time: plain(input.time(said.at)) };
+    const who = said.client
+      ? t(said.by ? 'mdNoLongerAppliesByAgentFor' : 'mdNoLongerAppliesByAgent', values)
+      : t(said.by ? 'mdNoLongerAppliesBy' : 'mdNoLongerAppliesAnonymous', values);
+    return `${who}: ${plain(said.reason)}`;
+  };
   const finding = (each: ReviewFinding) => {
     const said = stillAppliesShown(each) ? each.stillApplies : null;
+    const notNow = noLongerAppliesShown(each) ? each.noLongerApplies : null;
     // A challenge says its kind of doubt and how it ended, open again once its counter goal is gone (CR7).
     const ended = each.status.status === 'resolved' ? each.status.outcome : undefined;
     const status = [
@@ -122,7 +135,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     ].join(', ');
     const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
     // Tagged as the Review tab's list tags it.
-    const again = said ? `, ${t('mdCitedAgain')}` : '';
+    const again = (said ? `, ${t('mdCitedAgain')}` : '') + (notNow ? `, ${t('mdSaidNoLonger')}` : '');
     const cited = each.guidelines.map((id) => {
       const title = input.guidelineTitle(id);
       return title ? `${plain(id)} ${plain(title)}` : plain(id);
@@ -131,6 +144,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
     if (each.client) out.push(`  - ${byAgent('mdFiledByAgent', 'mdFiledByAgentFor', each.reviewer, each.client)}`);
     if (said) out.push(`  - ${stillApplies(said)}`);
+    if (notNow) out.push(`  - ${noLonger(notNow)}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
     // What it said before each amendment by its agent (#997).

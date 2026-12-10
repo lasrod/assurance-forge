@@ -178,6 +178,10 @@ impl AgentSide {
                     Request::MarkNothingFound(asked) => Some(("mark", packet_node(&asked.packet))),
                     // A word on a finding of the review: filed, as a mark is (DL7).
                     Request::CiteFinding(asked) => Some(("citation", packet_node(&asked.packet))),
+                    // Its counterpart (#832): a word on a finding, filed.
+                    Request::NoLongerApplies(asked) => {
+                        Some(("noLongerApplies", packet_node(&asked.packet)))
+                    }
                     // A finding of the review corrected or withdrawn by its
                     // reviewer (#997): filed, as the finding was.
                     Request::AmendFinding(_) => Some(("amended", None)),
@@ -589,7 +593,7 @@ fn named_node(call: &Call) -> Option<String> {
     let arguments = call.arguments.as_ref()?;
     match call.tool.as_str() {
         "review_packet" => arguments.get("node")?.as_str().map(str::to_owned),
-        "file_finding" | "mark_nothing_found" | "cite_finding" => {
+        "file_finding" | "mark_nothing_found" | "cite_finding" | "no_longer_applies" => {
             packet_node(arguments.get("packet")?.as_str()?)
         }
         _ => None,

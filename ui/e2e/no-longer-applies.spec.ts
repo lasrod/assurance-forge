@@ -1,0 +1,130 @@
+// An agent of a later review says an open prior finding no longer applies,
+// and why (#832): the finding stays open, the list tags it, its detail says
+// who said it, when and why, and the person resolves it as any finding. The
+// agent is the scripted one of `?agents=fake`, whose calls go to the core
+// itself; the finding is another session's, so prior to the one that says it.
+
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = 'prechecks.sacm.xmi';
+// Screenshots for the pull request, not compared: under test-results, which is not committed.
+const SHOTS = 'test-results/832';
+
+const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
+const panel = (page: Page) => page.getByTestId('review-panel');
+
+interface Reply {
+  answer: Record<string, unknown> | null;
+  code: string | null;
+  arguments: string[];
+}
+
+/** A call of the scripted agent Claude Code in `session`, answered on the core. */
+const call = (page: Page, session: string, tool: string, args: Record<string, unknown> = {}) =>
+  page.evaluate(([session, tool, args]) => window.__assuranceForgeAgents!.call('Claude Code', session, tool, args) as Promise<Reply>, [session, tool, args] as const);
+
+async function opened(page: Page, language: 'en' | 'ja', theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await page.addInitScript(() =>
+    localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 30 } })),
+  );
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(`/?sample=${SAMPLE}&lang=${language}&theme=${theme}&agents=fake`);
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+}
+
+/** G3's packet for `session`: its reference and its first pass. */
+async function packet(page: Page, session: string) {
+  const read = await call(page, session, 'review_packet', { node: 'G3' });
+  expect(read.code).toBeNull();
+  const packet = read.answer as { packet_ref: string; packet: { passes: Array<{ id: string; guideline_ids: string[] }> } };
+  return { ref: packet.packet_ref, pass: packet.packet.passes[0] };
+}
+
+/** A finding on G3 by session s1; then session s2 says it no longer applies. Its id. */
+async function saidNoLonger(page: Page): Promise<string> {
+  const first = await packet(page, 's1');
+  const filed = await call(page, 's1', 'file_finding', { packet: first.ref, pass: first.pass.id, guidelines: [first.pass.guideline_ids[0]], problem: 'Vague.' });
+  expect(filed.code).toBeNull();
+  const id = (filed.answer as { finding: string }).finding;
+  // Its own session withdraws it instead.
+  expect((await call(page, 's1', 'no_longer_applies', { packet: first.ref, pass: first.pass.id, finding: id, reason: 'Fixed.' })).code).toBe('AF-MCP-023');
+  const later = await packet(page, 's2');
+  const said = await call(page, 's2', 'no_longer_applies', {
+    packet: later.ref,
+    pass: later.pass.id,
+    finding: id,
+    reason: 'G3 now states the stopping distance and the road it holds on.',
+  });
+  expect(said.code).toBeNull();
+  return id;
+}
+
+async function reviewTab(page: Page) {
+  const name = /^(Review|レビュー)( ?[(（]\d+[)）])?$/;
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
+  await expect(panel(page)).toBeVisible();
+}
+
+for (const [language, theme, tag, line, statusLine] of [
+  ['en', 'light', 'said no longer to apply', 'No longer applies, said by the agent Claude Code, ', 'Claude Code said F1 on Goal G3 no longer applies'],
+  ['en', 'dark', 'said no longer to apply', 'No longer applies, said by the agent Claude Code, ', 'Claude Code said F1 on Goal G3 no longer applies'],
+  ['ja', 'light', '該当しないとの報告', 'エージェント Claude Code が ', 'もう該当しないと報告しました'],
+] as const) {
+  test(`an agent's word that a finding no longer applies is shown on it, for the person to resolve (${language}, ${theme})`, async ({ page }, info) => {
+    await opened(page, language, theme);
+    const id = await saidNoLonger(page);
+    await expect(page.getByTestId('status')).toContainText(statusLine);
+    await reviewTab(page);
+
+    // Still open, waiting on the person, tagged with the agent's word.
+    const row = panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) });
+    await expect(row).toContainText(tag);
+    await row.click();
+    const said = page.getByTestId('review-finding-no-longer-applies');
+    await expect(said).toContainText(line);
+    await expect(page.getByTestId('review-finding-no-longer-reason')).toHaveText('G3 now states the stopping distance and the road it holds on.');
+    await expect(page.getByTestId('review-resolve-start')).toBeVisible();
+    if (info.project.name === 'chromium') {
+      await page.getByTestId('review-finding').screenshot({ path: `${SHOTS}/detail-${language}-${theme}.png` });
+      await panel(page).screenshot({ path: `${SHOTS}/panel-${language}-${theme}.png` });
+    }
+    if (language === 'ja' || theme === 'dark') return;
+
+    // An agent reading the review sees the word, with why.
+    const review = await call(page, 's3', 'review');
+    const findings = (review.answer as { findings: Array<{ id: string; status: string; no_longer_applies?: { reason: string } }> }).findings;
+    expect(findings.find((each) => each.id === id)).toMatchObject({ status: 'open', no_longer_applies: { reason: 'G3 now states the stopping distance and the road it holds on.' } });
+
+    // The person resolves it, as any finding: the word stays as what it was resolved on.
+    await page.getByTestId('review-resolve-start').click();
+    await page.getByTestId('review-resolve').click();
+    await expect
+      .poll(async () => {
+        const after = (await call(page, 's3', 'review')).answer as { findings: Array<{ id: string; status: string; no_longer_applies?: { reason: string } }> };
+        const resolved = after.findings.find((each) => each.id === id);
+        return [resolved?.status, resolved?.no_longer_applies?.reason ?? null];
+      })
+      .toEqual(['resolved', 'G3 now states the stopping distance and the road it holds on.']);
+    const again = await packet(page, 's2');
+    expect((await call(page, 's2', 'no_longer_applies', { packet: again.ref, pass: again.pass.id, finding: id, reason: 'Again.' })).code).toBe('AF-REVIEW-038');
+  });
+}
+
+test('the person who disagrees says the finding still applies, and the word goes', async ({ page }) => {
+  await opened(page, 'en');
+  const id = await saidNoLonger(page);
+  await reviewTab(page);
+  await panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) }).click();
+  await expect(page.getByTestId('review-finding-no-longer-applies')).toBeVisible();
+  // Its node unchanged, Still applies is offered for the agent's word.
+  // From the keyboard: the button takes itself away, and focus stays in the bar.
+  await page.getByTestId('review-confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('status')).toHaveText(`${id} still applies.`);
+  await expect(page.getByTestId('review-finding-no-longer-applies')).toHaveCount(0);
+  await expect(panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) })).not.toContainText('said no longer to apply');
+  await expect(page.getByTestId('review-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('review-resolve-start')).toBeVisible();
+  await expect(page.getByTestId('review-resolve-start')).toBeFocused();
+});

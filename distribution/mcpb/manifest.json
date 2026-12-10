@@ -42,6 +42,7 @@
     { "name": "file_finding" },
     { "name": "mark_nothing_found" },
     { "name": "cite_finding" },
+    { "name": "no_longer_applies" },
     { "name": "amend_finding" },
     { "name": "withdraw_finding" },
     { "name": "save_review" },

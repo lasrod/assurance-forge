@@ -2391,6 +2391,13 @@ profile: string | null, status: FindingStatus, state: FindingState,
  */
 stillApplies: StillApplies | null, 
 /**
+ * The last time a later review's agent said it no longer applies, and
+ * why (#832), for the person to resolve; kept once they resolve it;
+ * null until one has, and once they open it again, edit it or say it
+ * still applies.
+ */
+noLongerApplies: NoLongerApplies | null, 
+/**
  * The kind of doubt it is, which makes it a challenge (CR4 of the
  * challenge round); absent for a finding with none.
  */
@@ -2443,6 +2450,24 @@ by: string | null,
  * The MCP client that said it (MF8).
  */
 client: string | null, };
+
+export type NoLongerApplies = { 
+/**
+ * Milliseconds since 1970, by the shell's clock.
+ */
+at: number, 
+/**
+ * The reviewer's name, if the agent's user gave one.
+ */
+by: string | null, 
+/**
+ * The MCP client that said it (MF8).
+ */
+client: string | null, 
+/**
+ * Why it no longer applies, as the agent wrote it.
+ */
+reason: string, };
 
 export type Amendment = { 
 /**
@@ -2856,8 +2881,10 @@ export type AgentFiled = {
  */
 client: string, 
 /**
- * `finding`, `citation` (MF18), `mark`, `proposal`, or `amended` or
- * `withdrawn` for a finding its agent amended or withdrew (#997).
+ * `finding`, `citation` (MF18), `noLongerApplies` for a finding an
+ * agent said no longer applies (#832), `mark`, `proposal`, or
+ * `amended` or `withdrawn` for a finding its agent amended or withdrew
+ * (#997).
  */
 kind: string, 
 /**

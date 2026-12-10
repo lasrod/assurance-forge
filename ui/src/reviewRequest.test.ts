@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from './i18n/messages';
 import type { Review } from './core/Core';
-import { activityOf, checkingNode, holdsNotices, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
+import { activityOf, checkingNode, holdsNotices, nodeChecks, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 
 const row = (id: string, level: number, reference = false) => ({ id, level, reference });
@@ -122,6 +122,16 @@ describe('what a request covers, and how far it has come (DL16)', () => {
     expect(all.lastFiled).toBe(1400);
   });
 
+  it('counts a pass that said an earlier finding no longer applies as filed, as a citation is (#832)', () => {
+    const ask = { nodes: ['G2'], at: 1000 };
+    const said = { ...finding('G2', 500, 'p4'), id: 'F9', noLongerApplies: { at: 1400, by: null, client: 'codex', reason: 'Fixed.' } } as Review['findings'][number];
+    const all = requestProgress(ask, { requestNodes, marks: [mark('G2', 1200, 'p2'), mark('G2', 1250, 'p3')], findings: [finding('G2', 1100, 'p1'), said] });
+    expect([...all.checked]).toEqual(['G2']);
+    expect(all.findings).toBe(1);
+    expect(all.lastFiled).toBe(1400);
+    expect(nodeChecks({ requestNodes, marks: [], findings: [said] }, () => null, [ask]).get('G2')?.cited.has(said.id)).toBe(true);
+  });
+
   it('counts no finding its reviewer withdrew: it checks no pass and is not filed (#997)', () => {
     const ask = { nodes: ['Sn1'], at: 1000 };
     const withdrawn = { ...finding('Sn1', 1500), status: { status: 'withdrawn', at: 1600 } } as Review['findings'][number];
@@ -146,7 +156,7 @@ describe('what a request covers, and how far it has come (DL16)', () => {
 describe('how far a challenge request has come (CR6, CR10 of the challenge round)', () => {
   const element = (id: string) => ({ id, identifier: id, kind: 'goal' as const });
   const challenge = (id: string, node: string, filedAt: number, more: Partial<Review['findings'][number]> = {}) =>
-    ({ id, node: element(node), filedAt, pass: null, doubt: 'rebutting', status: { status: 'open' }, state: { state: 'current' }, profile: null, stillApplies: null, ...more }) as Review['findings'][number];
+    ({ id, node: element(node), filedAt, pass: null, doubt: 'rebutting', status: { status: 'open' }, state: { state: 'current' }, profile: null, stillApplies: null, noLongerApplies: null, ...more }) as Review['findings'][number];
   const challenged = (node: string, at: number) => ({ node: element(node), at, pass: null, state: { state: 'current' }, profile: null }) as Review['marks'][number];
   // What the core says of each node: challenged or not; C1 has no SU.1 and is not counted.
   const requestNodes: Review['requestNodes'] = [
@@ -206,7 +216,7 @@ describe('the state of a review request, derived from the review and what agents
     requestProgress(ask, {
       requestNodes,
       marks: [],
-      findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, status: { status: 'open' }, state: { state: 'current' }, profile: null, stillApplies: null }) as unknown as Review['findings'][number]),
+      findings: findings.map(([id, filedAt, pass]) => ({ node: node(id), filedAt, pass, status: { status: 'open' }, state: { state: 'current' }, profile: null, stillApplies: null, noLongerApplies: null }) as unknown as Review['findings'][number]),
     });
   const link = (more: Partial<AgentsLinkState> = {}): AgentsLinkState => ({ on: true, listening: true, pairing: null, paired: false, activity: null, ...more });
   const did = (pickedUp: number, last = pickedUp) => ({ pickedUp, last });

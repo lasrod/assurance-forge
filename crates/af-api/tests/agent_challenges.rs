@@ -591,3 +591,67 @@ fn cr7_a_packet_gives_a_challenges_doubt_and_ending_and_one_open_again_is_cited(
     assert_eq!(cite(&mut core, packet, AT + 11.0), Ok(()));
     assert_eq!(checked(&mut core), [Some(true)]);
 }
+
+#[test]
+fn issue_832_saying_a_challenge_no_longer_holds_checks_the_node_as_the_setting_says() {
+    let mut core = opened();
+    ask_challenge(&mut core, &["G3"]);
+    let id = challenge(&mut core, "G3", Some(Doubt::Rebutting))
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    // Asked again later: G3 is not checked yet in the new request.
+    assert!(matches!(
+        core.ask_challenge(ReviewScope::Element, vec!["G3".to_owned()], None, AT + 10.0),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+    let checked = |core: &mut Core| {
+        core.review()
+            .unwrap_or_else(|| panic!("review"))
+            .request_nodes
+            .iter()
+            .map(|node| node.challenged)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(checked(&mut core), [Some(false)]);
+    // Another session, for which the challenge is prior.
+    let packet = match asked_as(
+        &mut core,
+        context_as("s2", AT + 11.0),
+        Request::ReviewPacket(PacketRequest {
+            node: "G3".to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        }),
+    ) {
+        Ok(Answer::Packet(packet)) => packet.packet_ref,
+        other => panic!("{other:?}"),
+    };
+    let say = |core: &mut Core| {
+        asked_as(
+            core,
+            context_as("s2", AT + 11.0),
+            Request::NoLongerApplies(af_agent::NoLongerAppliesRequest {
+                packet: packet.clone(),
+                pass: Some(challenge_pass()),
+                finding: id.clone(),
+                reason: "G3 now bounds the claim to dry roads.".to_owned(),
+                reviewer: None,
+            }),
+        )
+        .map(|_| ())
+    };
+    // Saying a challenge no longer holds checks the node, as citing it does:
+    // the setting says whether it is taken (CR11).
+    core.set_agent_challenges(ChallengeSetting::Never);
+    assert_eq!(
+        say(&mut core),
+        Err((
+            "AF-MCP-029".to_owned(),
+            vec!["never".to_owned(), "G3".to_owned()]
+        ))
+    );
+    assert_eq!(checked(&mut core), [Some(false)]);
+    core.set_agent_challenges(ChallengeSetting::WhenAsked);
+    assert_eq!(say(&mut core), Ok(()));
+    assert_eq!(checked(&mut core), [Some(true)]);
+}

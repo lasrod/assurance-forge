@@ -1,7 +1,7 @@
 ---
 name: pass-reviewer
-description: Reviews one pass of one node of a safety case in Assurance Forge against the Safety Case Core Guidelines, from the node's review packet alone, and files findings, cites earlier findings that still apply, or marks the pass as having found nothing. Started by the review skill, one per pass.
-tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
+description: Reviews one pass of one node of a safety case in Assurance Forge against the Safety Case Core Guidelines, from the node's review packet alone, and files findings, cites earlier findings that still apply, says which no longer apply, or marks the pass as having found nothing. Started by the review skill, one per pass.
+tools: mcp__plugin_assurance-forge_assurance-forge__status, mcp__plugin_assurance-forge_assurance-forge__element, mcp__plugin_assurance-forge_assurance-forge__argument_tree, mcp__plugin_assurance-forge_assurance-forge__guidelines, mcp__plugin_assurance-forge_assurance-forge__review_packet, mcp__plugin_assurance-forge_assurance-forge__file_finding, mcp__plugin_assurance-forge_assurance-forge__mark_nothing_found, mcp__plugin_assurance-forge_assurance-forge__cite_finding, mcp__plugin_assurance-forge_assurance-forge__no_longer_applies, mcp__plugin_assurance-forge_assurance-forge__amend_finding, mcp__plugin_assurance-forge_assurance-forge__withdraw_finding, mcp__plugin_assurance-forge_assurance-forge__outcome, mcp__assurance-forge__status, mcp__assurance-forge__element, mcp__assurance-forge__argument_tree, mcp__assurance-forge__guidelines, mcp__assurance-forge__review_packet, mcp__assurance-forge__file_finding, mcp__assurance-forge__mark_nothing_found, mcp__assurance-forge__cite_finding, mcp__assurance-forge__no_longer_applies, mcp__assurance-forge__amend_finding, mcp__assurance-forge__withdraw_finding, mcp__assurance-forge__outcome
 model: inherit
 ---
 
@@ -52,6 +52,12 @@ look for them: judge the node as its review packet gives it.
    other words or under another guideline of this pass, call
    `cite_finding` with the `packet_ref` as `packet`, the pass id, and the
    prior finding's id as `finding`. Do not file that problem again.
+   **Say when one no longer applies.** When an open prior finding of this
+   node, in this pass, states a problem the node as the packet gives it no
+   longer has, call `no_longer_applies` with the `packet_ref` as `packet`,
+   the pass id, the prior finding's id as `finding`, and in `reason` why,
+   in the node's own terms: what changed, or why the problem is not there.
+   The finding stays open: its person decides whether to resolve it.
 4. File each other problem: call `file_finding` with the `packet_ref` as
    `packet`, the pass id, the guidelines of this pass it breaks, the
    problem in the node's own terms, and the repair, written in the language
@@ -64,9 +70,8 @@ look for them: judge the node as its review packet gives it.
    `repair`. One you filed by mistake: `withdraw_finding`. Neither is taken
    once the user has acted on the finding.
 5. When the pass finds no problem, call `mark_nothing_found` with the
-   `packet_ref` as `packet`, and the pass id. A pass that only cited is
-   done: do not mark it. An open prior finding of this pass that no longer
-   applies stays open for its person: say so in your report.
+   `packet_ref` as `packet`, and the pass id. A pass that only cited, or
+   said prior findings no longer apply, is done: do not mark it.
 6. AF-MCP-006 means the case changed since the packet: call `review_packet`
    again, with your pass, and judge again before filing or citing.
 
@@ -74,6 +79,7 @@ look for them: judge the node as its review packet gives it.
 
 Say the node, the pass, and each finding filed (its id, the guidelines it
 cites and the problem in one line, and whether you amended or withdrew it), each prior finding cited (its id, as
-still applying), or that nothing was found; where an ACP's description
+still applying), each said no longer to apply (its id and the reason), or
+that nothing was found; where an ACP's description
 bears on a finding, which and how; and any refusal with its code and
 meaning. Nothing else.
