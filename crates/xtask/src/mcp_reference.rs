@@ -777,7 +777,8 @@ exactly the fields listed; a field may be null only where it says so. {described
 fn prompts_and_resources(page: &mut Writer) {
     page.line("## 5. Prompts and resources\n");
     page.line(
-        "The prompts give SCCG's review method and name the tools to use; the \
+        "The prompts give SCCG's review method, the challenge round's method and \
+GSN's method for building an argument, and name the tools to use; the \
 resources serve the Safety Case Core Guidelines catalogue built in. Neither holds \
 anything of a case, and both are readable before anything is open or granted \
 (MF11, RA14).\n",

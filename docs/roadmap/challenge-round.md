@@ -268,7 +268,29 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       return written after a `'`, and a byte order mark first, so a
       spreadsheet reads it as UTF-8. Export Review as Markdown… says a
       challenge's kind of doubt and how it ended too.
-- [ ] **G5.** `build_case` (CR12), with the authoring plan's G6.
+- [x] **G5.** `build_case` (CR12), with the authoring plan's G6.
+      Built on 10 December 2026 (ARCHITECTURE MF11): a prompt beside
+      `review_case`, with no arguments, named by the server's instructions.
+      Its method is GSN v3 Part 2's, read from the standard and cited by
+      section: top-down by the six steps (2:3.1.1; the top goal 2:3.2.1,
+      its context 2:3.3, the strategy 2:3.4 and 2:5.2.4, its context,
+      assumptions and justifications 2:3.5, its goals 2:3.6, the Solution
+      under an evidence assertion 2:3.7.3, 2:3.7.4 and 2:3.7.6) and
+      bottom-up from the evidence (2:4.1.2; 2:4.3.1, 2:4.4.2, 2:4.4.4,
+      2:4.7, 2:4.8); one claim to a goal (2:5.2.1, 2:5.2.2, 2:5.3), scoped to
+      what its evidence covers (2:3.8.1, 2:4.9.1); a Solution under a Goal
+      only (Table 1:2-2). A claim the files give no evidence for is an
+      undeveloped goal (Table 1:2-1), saying in why what it waits on. From
+      the authoring trial (AU12): the top goal with its context and
+      strategy first, then a goal with its evidence to a proposal, about
+      ten changes at most; why naming the reports by identifier, issue and
+      date; a Solution connected rather than added again, with its file's
+      path as its location and the report's issue and date; local names;
+      the next piece built on the last with `after`; `review_changes` and a
+      rejection's note answered. It proposes no counter goal or counter
+      evidence and files no finding on what it builds, whatever the
+      setting: a doubt is left for the round. No code is new. The plugin
+      carries no skill for it: af-mcp serves the prompt to any client.
 - [ ] **G6.** The trial (CR13), written up here, and the setting's default
       confirmed or changed by what it shows.
 - [ ] **G7.** Also record in the case, for a refuted challenge (CR8), once

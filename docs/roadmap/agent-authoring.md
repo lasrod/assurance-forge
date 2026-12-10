@@ -394,8 +394,11 @@ Solution its file's path as its location (`setEvidenceLocation`) and the
 report's issue and date (`setEvidenceArtifact`); preview a proposal and copy
 `created` into its adds before naming what they make; propose the next piece
 without waiting, built on the last with `after`; wait with `review_changes`
-and answer a rejection's note. It is not written yet; #974 now takes
-`after` the proposal the user has open.
+and answer a rejection's note. #974 now takes `after` the proposal the
+user has open. **Written** on 10 December 2026 as the prompt `build_case`
+(the challenge round's CR12 and G5), with GSN v3's method top-down and
+bottom-up cited by section, and with all of the above but the preview:
+an add's local name (`as`, #999) names what it makes with no preview.
 
 The transcripts, the screenshots and what the user saw and did, timed, were
 kept in `ui/test-results/g6/` and not committed.

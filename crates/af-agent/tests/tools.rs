@@ -201,6 +201,88 @@ fn a_prompt_is_filled_with_its_arguments_only() {
     }
 }
 
+/// The build method (CR12, AU12): GSN v3's top-down and bottom-up methods,
+/// cited by section, a proposal for each piece (AU1), a claim with no
+/// evidence left undeveloped, and no challenge of what is built. Every tool
+/// and command it names is one an agent has.
+#[test]
+fn cr12_build_case_gives_gsns_method_and_names_only_what_an_agent_has() {
+    let text = af_agent::prompt("build_case", &Default::default())
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(!text.contains('{'), "{text}");
+    // Top-down and bottom-up, each step by its section of GSN v3 Part 2,
+    // and the undeveloped decorator by Part 1's table.
+    for cited in [
+        "top-down (2:3)",
+        "bottom-up (2:4)",
+        "2:3.1.1",
+        "(2:3.2.1)",
+        "(2:3.3)",
+        "(2:3.4, 2:5.2.4)",
+        "(2:3.5)",
+        "(2:3.6)",
+        "(2:3.7.3, 2:3.7.4)",
+        "(2:3.7.6)",
+        "(2:4.1.2)",
+        "(2:4.3.1)",
+        "(2:4.4.2)",
+        "(2:4.4.4)",
+        "(2:4.7)",
+        "(2:4.8)",
+        "(2:5.2.1, 2:5.2.2, 2:5.3)",
+        "(2:3.8.1, 2:4.9.1)",
+        "(setUndeveloped; GSN v3 Table 1:2-1)",
+        "(Table 1:2-2)",
+    ] {
+        assert!(text.contains(cited), "{cited}: {text}");
+    }
+    // The writer does not challenge its own argument (CR12).
+    assert!(
+        text.contains("propose no counter goal or counter evidence")
+            && text.contains("a claim you cannot support is left undeveloped"),
+        "{text}"
+    );
+    for tool in [
+        "case_overview",
+        "argument_tree",
+        "review_changes",
+        "review",
+        "propose",
+    ] {
+        assert!(af_agent::tool(tool).is_some(), "{tool}");
+    }
+    for tool in ["case_overview", "argument_tree", "review_changes"] {
+        assert!(text.contains(tool), "{tool}: {text}");
+    }
+    let propose = af_agent::tool("propose").unwrap_or_else(|| panic!("propose"));
+    let schema = serde_json::to_value((propose.input)()).unwrap_or_default();
+    let commands: Vec<&str> = schema
+        .pointer("/$defs/ProposedCommand/oneOf")
+        .and_then(serde_json::Value::as_array)
+        .map(|variants| {
+            variants
+                .iter()
+                .filter_map(|variant| variant.pointer("/properties/command/const")?.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    for command in [
+        "setUndeveloped",
+        "setEvidenceLocation",
+        "setEvidenceArtifact",
+    ] {
+        assert!(text.contains(command), "{command}: {text}");
+        assert!(commands.contains(&command), "{command}: {commands:?}");
+    }
+    // `after` and `as` are propose's and its commands' own.
+    assert!(
+        schema.pointer("/properties/after").is_some() && schema.to_string().contains("\"as\""),
+        "{schema}"
+    );
+    // The server's instructions name it.
+    assert!(af_agent::INSTRUCTIONS.contains("build_case"));
+}
+
 #[test]
 fn propose_takes_the_editors_commands_as_their_types_describe_them() {
     let tool = af_agent::tool("propose").unwrap_or_else(|| panic!("propose"));
