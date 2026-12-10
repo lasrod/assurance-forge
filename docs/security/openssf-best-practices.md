@@ -7,7 +7,7 @@ status for 1.0 of each of the 55 [silver](https://www.bestpractices.dev/en/crite
 criteria. The maintainer decided on 10 December 2026 to bring the passing
 badge before 1.0 (#1019). Read against the repository on 10 December 2026.
 
-Passing: 55 Met, 5 N/A, 3 Unmet, 4 Maintainer.
+Passing: 56 Met, 5 N/A, 2 Unmet, 4 Maintainer.
 
 Silver: 25 Met, 6 N/A, 18 Before 1.0, 6 Open.
 
@@ -27,8 +27,6 @@ cited in the repository exists.
 Each is a MUST of the passing level, with the issue that closes it:
 
 - `release_notes`: no CHANGELOG, and two releases with empty notes. #1028.
-- `vulnerability_report_private`: private vulnerability reporting is off,
-  so the form that `SECURITY.md` names first does not open. #1029.
 - `crypto_keylength`: the web link's pairing code is HMAC-SHA-256's key
   and has 80 bits, below the 112 bits that NIST's minimum sets for a
   symmetric key through 2030. #920 (V11.2.3, V11.5.1) holds the choice.
@@ -68,8 +66,8 @@ settle for the form. The proposed text is a starting point.
 
 ## By hand
 
-1. **Turn on private vulnerability reporting** (#1029): Settings, Code
-   security, Private vulnerability reporting.
+1. **Private vulnerability reporting** was turned on on 10 December 2026
+   (#1029): keep it on.
 2. **Dismiss CodeQL alert 36** as used in tests. It is the test's pairing
    code in `crates/af-mcp/tests/web.rs`, as alerts 16 to 27 were
    ([owasp.md](owasp.md#what-is-checked-and-where)).
@@ -78,7 +76,7 @@ settle for the form. The proposed text is a starting point.
    website `https://lasrod.github.io/assurance-forge/`.
 4. **Paste the answers** from the tables below, criterion by criterion, and
    give the four that are the maintainer's.
-5. **When #1028, #1029 and #920 are closed**, set each answer to Met on the
+5. **When #1028 and #920 are closed**, set each answer to Met on the
    site, as this page will say (the test counts the answers again).
 6. **The README badge**, once the badge is held. The README has no
    Scorecard badge yet; the two can go side by side, as libSACM has them.
@@ -132,7 +130,7 @@ settle for the form. The proposed text is a starting point.
 | `enhancement_responses` | SHOULD | Met | No enhancement request has come from outside the project in the last twelve months. The project's own are planned in milestones and answered by pull requests: https://github.com/lasrod/assurance-forge/issues?q=is%3Aissue |
 | `report_archive` | MUST | Met | GitHub issues, open and closed, are public and searchable: https://github.com/lasrod/assurance-forge/issues?q=is%3Aissue |
 | `vulnerability_report_process` | MUST | Met | SECURITY.md says how to report a vulnerability and what to expect: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#reporting-a-vulnerability |
-| `vulnerability_report_private` | MUST | Unmet | SECURITY.md names GitHub's private reporting form first, but the form is not turned on; until #1029, only email remains: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#reporting-a-vulnerability |
+| `vulnerability_report_private` | MUST | Met | Private reports go through GitHub's private vulnerability reporting form, which SECURITY.md names first, or by email to the maintainer; neither is public: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#reporting-a-vulnerability |
 | `vulnerability_report_response` | MUST | N/A | No vulnerability report has been received in the last six months. SECURITY.md promises an acknowledgement within 7 days. |
 
 ## Quality
@@ -200,7 +198,7 @@ signing, which is after 1.0.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
-| `achieve_passing` | MUST | Before 1.0 | The passing badge: the three Unmet answers above, and the maintainer's four |
+| `achieve_passing` | MUST | Before 1.0 | The passing badge: the two Unmet answers above, and the maintainer's four |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `dco` | SHOULD | Before 1.0 | No DCO or CLA. A paragraph in CONTRIBUTING.md adopting the Developer Certificate of Origin, with `git commit -s`: the maintainer's choice |
 | `governance` | MUST | Before 1.0 | A GOVERNANCE.md saying how decisions are made (the maintainer decides) and how a dispute is settled, as libSACM has one |
