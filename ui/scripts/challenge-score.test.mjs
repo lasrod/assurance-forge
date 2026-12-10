@@ -127,7 +127,7 @@ test('the commands are filled in with the ids found and what the Solution cites'
   assert.throws(() => fill(d5.commands, {}), /no node for h4/);
 });
 
-test('a finding counts for a defect on its nodes with its words; the rest wait for the maintainer', () => {
+test('a finding counts for a defect that it states; the rest wait for the maintainer', () => {
   const tree = treeOf(built());
   const plants = choosePlants(key, tree).chosen.map(({ defect, found }) =>
     recordPlant(defect, found, defect.id === 'D5' ? { sol: 'sn9' } : {}, { g6: 'G6', sn1: 'Sn1', sn9: 'Sn9' }),
@@ -162,6 +162,29 @@ test('a finding counts for a defect on its nodes with its words; the rest wait f
   assert.equal(judged.others.real, 1);
   assert.equal(judged.others.duplicate, 1);
   assert.match(markdown(judged), /Planted 10: found 3, missed 7/);
+});
+
+test('a finding goes to the defect whose words it uses most, and counts above its nodes only with two', () => {
+  const tree = treeOf(built());
+  const plants = choosePlants(key, tree).chosen.map(({ defect, found }) => recordPlant(defect, found, {}, {}, tree.parents));
+  const d4 = plants.find((plant) => plant.id === 'D4');
+  const d10 = plants.find((plant) => plant.id === 'D10');
+  assert.ok(d4.countOn.includes('g3') && d10.countOn.includes('g12'), 'D4 on H2, D10 on the rate goal under it');
+  assert.ok(d10.above.includes('g3') && d10.above.includes('g1'), 'the nodes above a plant are recorded');
+  const finding = (id, node, problem) => ({ id, node: { id: node, identifier: node.toUpperCase() }, doubt: 'undercutting', problem, repair: 'Show it.', status: 'open' });
+  const findings = [
+    // On D4's node, about D10's figures: once counted for D4 because of "relies".
+    finding('F1', 'g3', "G3 relies on G12's rate below 1e-8 per hour, but EV-06 gives 4.1e-8 per hour, higher than that."),
+    // At the top, naming the haul drive and A-1: D4 from above.
+    finding('F2', 'g1', 'The haul drive is out of scope, yet A-1 is not stated anywhere.'),
+    // At the top with one of D10's words only: not enough from above.
+    finding('F3', 'g1', 'No failure rate is argued for the top claim.'),
+  ];
+  const result = score(key, plants, findings);
+  const of = (id) => result.defects.find((defect) => defect.id === id).findings;
+  assert.deepEqual(of('D10'), ['F1']);
+  assert.deepEqual(of('D4'), ['F2']);
+  assert.deepEqual(result.rest.map((one) => one.id), ['F3']);
 });
 
 test('after a removal, identifiers are renumbered so no hole gives it away', () => {

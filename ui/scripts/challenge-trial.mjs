@@ -924,7 +924,7 @@ async function stagePlant() {
   const record = {
     key: 'testdata/authoring/challenge-trial/planted-defects.json',
     plants: plants.map(({ defect, found, named: made, removed }) => ({
-      ...recordPlant(defect, found, made, identifiers),
+      ...recordPlant(defect, found, made, identifiers, after.parents),
       title: defect.title,
       before: Object.fromEntries(Object.entries(found).map(([name, id]) => [name, tree.nodes.get(id)?.identifier ?? id])),
       removed,

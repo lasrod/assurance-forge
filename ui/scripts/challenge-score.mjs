@@ -6,9 +6,12 @@
 // Each defect finds its nodes in the built case by kind, words and place
 // (`locate`), since a model built the case and its identifiers are not known
 // before; is planted by the commands `propose` takes (`commands`), filled in
-// with the ids found; and is counted found when a finding on one of its
-// nodes (`countOn`) has one of its words (`match`). The maintainer confirms
-// each count and judges every other finding (`judged`).
+// with the ids found; and is counted found when a finding states it: one on
+// its nodes (`countOn`) with one of its words (`match`), or one on a node
+// above them with two. A finding goes to the defect whose words it uses most,
+// so one about another defect's figures is not counted for a defect only
+// because it sits on that defect's node. The maintainer confirms each count
+// and judges every other finding (`judged`).
 
 /** The kinds of doubt CR4 names. */
 export const DOUBTS = ['rebutting', 'undercutting', 'undermining'];
@@ -195,26 +198,65 @@ export function consecutive(tree) {
 /**
  * The plants as recorded once made: each defect's id, the ids of the nodes
  * a finding about it may be on (`countOn`, `$name` from what the proposal
- * named), and those nodes' identifiers after planting.
+ * named), the nodes above those in the planted case (`above`, from
+ * `parents`), and those nodes' identifiers after planting.
  */
-export function recordPlant(defect, found, named = {}, identifiers = {}) {
+export function recordPlant(defect, found, named = {}, identifiers = {}, parents = new Map()) {
   const ids = defect.countOn
     .map((name) => (name.startsWith('$') ? named[name.slice(1)] : found[name]))
     .filter(Boolean);
+  const above = new Set();
+  const next = [...ids];
+  while (next.length > 0) {
+    for (const parent of parents.get(next.pop()) ?? []) {
+      if (above.has(parent) || ids.includes(parent)) continue;
+      above.add(parent);
+      next.push(parent);
+    }
+  }
   return {
     id: defect.id,
     found,
     named,
     countOn: ids,
+    above: [...above],
     identifiers: Object.fromEntries(ids.map((id) => [id, identifiers[id] ?? null])),
   };
 }
 
 const textOf = (finding) => `${finding.problem ?? ''} ${finding.repair ?? ''}`;
 
+/** The distinct words of a defect's `match` a finding uses. */
+const wordsIn = (match, finding) => new Set([...textOf(finding).matchAll(new RegExp(match, 'gi'))].map((hit) => hit[0].toLowerCase())).size;
+
+/**
+ * For each finding, the plants it states: of those whose node it is on (one
+ * word of theirs enough) or above (two), the ones whose words it uses most;
+ * at a tie, those it is on before those it is above.
+ */
+function statedBy(plants, byId, findings) {
+  const stated = new Map();
+  for (const finding of findings) {
+    const node = finding.node?.id;
+    const reach = plants
+      .map((plant) => {
+        const on = plant.countOn.includes(node);
+        const words = wordsIn(byId.get(plant.id).match, finding);
+        const counts = on ? words >= 1 : (plant.above ?? []).includes(node) && words >= 2;
+        return counts ? { id: plant.id, on, words } : null;
+      })
+      .filter(Boolean);
+    const most = Math.max(0, ...reach.map((one) => one.words));
+    let best = reach.filter((one) => one.words === most);
+    if (best.some((one) => one.on)) best = best.filter((one) => one.on);
+    stated.set(finding.id, new Set(best.map((one) => one.id)));
+  }
+  return stated;
+}
+
 /**
  * The findings against the planted defects. For each defect planted: the
- * findings that count for it (on one of its nodes, with one of its words),
+ * findings that count for it (those that state it, `statedBy`),
  * whether it was found, and whether any of them gave the kind of doubt the
  * key gives or one it accepts. The rest of the findings are listed for the
  * maintainer to judge as real, refuted or a duplicate. `judged` overrides:
@@ -225,11 +267,10 @@ export function score(key, plants, findings, judged = {}) {
   const byId = new Map(key.defects.map((defect) => [defect.id, defect]));
   const own = findings.filter((finding) => finding.status !== 'withdrawn');
   const claimed = new Map();
+  const stated = statedBy(plants, byId, own);
   const defects = plants.map((plant) => {
     const defect = byId.get(plant.id);
-    const words = new RegExp(defect.match, 'i');
-    const on = new Set(plant.countOn);
-    let candidates = own.filter((finding) => on.has(finding.node?.id) && words.test(textOf(finding)));
+    let candidates = own.filter((finding) => stated.get(finding.id).has(plant.id));
     // The maintainer's judgement of a finding wins over the words.
     candidates = candidates.filter((finding) => !judged.findings?.[finding.id] || judged.findings[finding.id] === plant.id);
     for (const finding of own) if (judged.findings?.[finding.id] === plant.id && !candidates.includes(finding)) candidates.push(finding);
