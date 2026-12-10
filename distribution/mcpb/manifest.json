@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "assurance-forge",
   "display_name": "Assurance Forge",
-  "description": "Review a safety case against the Safety Case Core Guidelines in Assurance Forge, on the case open there or on a file.",
+  "description": "Review, challenge and build a safety case in Assurance Forge, on the case open there or on a file.",
   "long_description": "af-mcp, Assurance Forge's MCP server. With Assurance Forge open and Agents (MCP) turned on, your agent reads the case open there and files findings and proposals, each only once you allow it in Assurance Forge. With it closed, af-mcp opens case files read-only in the folder you choose here. Assurance Forge holds no API key and calls no AI service: what your agent reads goes to the model you use in this client.",
   "author": {
     "name": "Assurance Forge",

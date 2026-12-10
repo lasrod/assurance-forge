@@ -1,6 +1,7 @@
 # Assurance Forge for Claude Code
 
-Reviews a safety case against the Safety Case Core Guidelines (SCCG) in
+Reviews a safety case against the Safety Case Core Guidelines (SCCG),
+challenges it and builds one in GSN in
 [Assurance Forge](https://github.com/lasrod/assurance-forge), a tool for GSN
 arguments held as SACM 2.3.
 
@@ -10,7 +11,16 @@ The plugin carries:
 - the skill **review**, which finds what to review and starts one reviewer
   per pass of the guidelines, one after another;
 - the agent **pass-reviewer**, which reads its pass's packet and files
-  findings with af-mcp's tools, and has no other tools.
+  findings with af-mcp's tools, and has no other tools;
+- the skill **challenge**, which starts one challenger per node of what you
+  ask to have challenged;
+- the agent **challenger**, which looks for what could make its node fail
+  and files each doubt as a finding, in a context that has not seen the
+  argument being written.
+
+af-mcp also gives its methods as prompts, to every client: `review_node`,
+`review_case`, `challenge_node`, `challenge_request`, and `build_case`, GSN's
+method for building an argument from your files, one proposal at a time.
 
 With Assurance Forge open and **View ▸ Agents (MCP)** turned on, af-mcp works
 on the case open there. Assurance Forge asks you before an agent reads the

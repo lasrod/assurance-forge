@@ -265,11 +265,11 @@ pub fn marketplace(version: &str) -> File {
         pretty(&json!({
             "name": NAME,
             "owner": { "name": "Assurance Forge", "url": "https://github.com/lasrod/assurance-forge" },
-            "description": "Assurance Forge's plugin: af-mcp with the review skill and the pass reviewer.",
+            "description": "Assurance Forge's plugin: af-mcp with the review and challenge skills, the pass reviewer and the challenger.",
             "plugins": [{
                 "name": NAME,
                 "source": format!("./plugins/{NAME}"),
-                "description": "Review a safety case against the Safety Case Core Guidelines in Assurance Forge.",
+                "description": "Review, challenge and build a safety case in Assurance Forge.",
                 "version": version,
             }],
         })),
