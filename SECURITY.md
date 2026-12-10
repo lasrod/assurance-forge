@@ -121,7 +121,9 @@ it.
 Assurance Forge is measured against OWASP ASVS 5.0 Level 2, the OWASP Top 10
 for LLM Applications for the agent side, and OWASP SAMM for how the project
 is run. [OWASP: the plan and the self-assessment](docs/security/owasp.md)
-says where it stands on each and what is still missing. Every change and a
+says where it stands on each and what is still missing, and
+[OpenSSF Best Practices](docs/security/openssf-best-practices.md) answers
+the badge's criteria. Every change and a
 weekly run are checked by the Security workflow
 (`.github/workflows/security.yml`): cargo-deny and osv-scanner on the
 dependencies, gitleaks on the history, CodeQL on the Rust and TypeScript
