@@ -182,7 +182,9 @@ const SPLIT_KIND = (one, two) => {
 export function mergeJudges(a, b) {
   const calls = [];
   const suggested = {};
-  for (const stage of [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((name) => typeof a[name] === 'object' && a[name] !== null)) {
+  const isStage = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+  // Every stage either judge gave: one a judge left out counts as its calls not given.
+  for (const stage of [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((name) => isStage(a[name]) || isStage(b[name]))) {
     suggested[stage] = { defects: {}, findings: {} };
     for (const kind of ['defects', 'findings']) {
       const ids = [...new Set([...Object.keys(a[stage]?.[kind] ?? {}), ...Object.keys(b[stage]?.[kind] ?? {})])];

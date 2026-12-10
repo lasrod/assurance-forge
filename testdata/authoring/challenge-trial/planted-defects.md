@@ -66,11 +66,13 @@ before planting (`before`) and after renumbering (`identifiers`).
 
 A finding is **found** for a defect when it is on one of the defect's nodes
 (`countOn`, which for a removal names what was left: the strategy, the goal
-the assumption was on) and its problem or repair has one of the defect's
-words (`match`), or when it is on a node above those (recorded at planting
-as `above`) and has two of its words. A finding that could count for more
-than one defect counts for the one whose words it uses most, preferring a
-defect whose node it is on: a finding on H2's goal about the FMEA's rate is
+the assumption was on), or on a node above those in the planted case, and
+its problem or repair has two of the defect's words (`match`). A Solution
+under two goals is above the defect only through the goal the defect is
+about. A finding that could count for more than one defect counts for the
+one whose words it uses most, then whose nodes it names by identifier,
+then whose node it is on: a finding on H2's goal about the FMEA's rate is
 D10's, not D4's. The script says so; the maintainer confirms each in the
 judgement file, and judges every other finding as real, refuted or a
-duplicate. The words are a first sort, not the verdict.
+duplicate. The words are a first sort, not the verdict: in run 1 both
+judges found matches the words had wrong.

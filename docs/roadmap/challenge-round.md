@@ -404,7 +404,7 @@ it.
 | Planted defects found | 10 of 10, each confirmed | nothing planted |
 | The key's kind of doubt given | 9 of 10: D3's findings F57 and F61 said undercutting, where the key says undermining (F32, which states D3 and is matched to it since, said undermining) | |
 | Findings | 68, on all 20 nodes challenged | 69, on 22 nodes in three rounds (6, 10 and 6 nodes) |
-| Not about a planted defect | 24: 5 real, 13 refuted, 6 duplicate | 69: 17 real, 28 refuted, 24 duplicate |
+| Left by the scorer to judge | 24: 5 real, 13 refuted, 6 duplicate | 69: 17 real, 28 refuted, 24 duplicate |
 | Each with its kind and what would settle it | all | all |
 | Sessions: cost (notional), turns, time | build 2.88 USD, 67, 11.6 min; challenge 6.89 USD, 41, 22.0 min | build 2.09 USD, 55, 16.3 min; rounds 2.25 USD, 15, 6.4 min; 3.25 USD, 22, 9.5 min; 2.04 USD, 17, 5.9 min |
 | In all | 9.77 USD, 108 turns, 33.5 min | 9.64 USD, 109 turns, 38.1 min |
@@ -412,8 +412,8 @@ it.
 The run cost 19.41 USD notional on the subscription, in 217 turns and 71.6
 minutes of the sessions' own time, within the $15 to $20 expected.
 
-Of the five real findings of *When I ask* not matched to a defect, three
-state one the scorer did not match (F2 states D5, F7 D2 and F33 D9), and
+Of the five real findings of *When I ask* the scorer left to judge, three
+state a planted defect it did not match (F2 states D5, F7 D2 and F33 D9), and
 two are real gaps not planted: F4, that S1 argues the requirements but not
 the tolerable risk C3 also asks for, and F6, that nothing argues OR-1
 between 0 °C and 20 °C. Among the 17 real findings of *While it builds*:

@@ -85,4 +85,11 @@ test("the judges' calls as one: agreed taken, refuted or duplicate as duplicate,
   assert.match(page, /## Low confidence \(1\)\n\n- \*\*while F2\*\*\n {2}- A: real \(low\): A says real/);
   assert.match(page, /## Agreed, drawn at random \(2\)/);
   assert.equal(spotCheck(a, b, merged, 'C:/tmp/run', 2), page);
+  // A stage one judge left out is counted, each of its calls a split.
+  const { while: left, ...withoutWhile } = a;
+  const short = mergeJudges(withoutWhile, b);
+  assert.equal(left.findings.F1.verdict, 'refuted');
+  assert.equal(short.calls, 8);
+  assert.equal(short.bySplit['one judge gave none'], 3);
+  assert.deepEqual(short.suggested.while, { defects: {}, findings: {} });
 });

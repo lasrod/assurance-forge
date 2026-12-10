@@ -86,13 +86,14 @@ const ALONE = ['judge-merge', 'report'];
 const OFFLINE = ['score', 'judge-pack', 'judge-merge', 'report'];
 const args = process.argv.slice(2);
 const out = args[0];
-const stage = [...STAGES, ...ALONE, 'all'].includes(args[1]) ? args[1] : 'all';
+const stage = args[1] === undefined || args[1].startsWith('--') ? 'all' : args[1];
 const dry = args.includes('--dry-run');
 const option = (name, fallback) => {
   const at = args.indexOf(name);
   return at > 0 ? args[at + 1] : fallback;
 };
-if (!out || out.startsWith('--')) {
+// A stage misspelled must not run them all, paid ones among them, in the out-dir.
+if (!out || out.startsWith('--') || ![...STAGES, ...ALONE, 'all'].includes(stage)) {
   throw new Error('usage: node ui/scripts/challenge-trial.mjs <out-dir> [build|plant|challenge|while|score|judge-pack|judge-merge|report|all] [--dry-run] [--judged <file>] [--read s] [--per-change s] [--read-max s] [--minutes m] [--rounds n]');
 }
 mkdirSync(out, { recursive: true });
@@ -532,15 +533,30 @@ function buildRules() {
 async function mcpSession(name, instances, log, allow = undefined) {
   const mcp = spawn(MCP, allow ? ['--allow', allow] : [], { env: { ...env, ASSURANCE_FORGE_INSTANCES: instances }, stdio: ['pipe', 'pipe', 'ignore'] });
   const waiting = new Map();
+  let ended = null;
+  const end = (why) => {
+    ended ??= new Error(`af-mcp (${name}) ${why}`);
+    for (const [, { reject }] of waiting) reject(ended);
+    waiting.clear();
+  };
+  mcp.on('error', (error) => end(`failed: ${error.message}`));
+  mcp.on('exit', (code) => end(`exited with ${code}`));
   createInterface({ input: mcp.stdout }).on('line', (line) => {
-    const message = JSON.parse(line);
-    waiting.get(message.id)?.(message);
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return; // Not a message: af-mcp logs on stderr, but a stray line must not end the run.
+    }
+    waiting.get(message.id)?.resolve(message);
+    waiting.delete(message.id);
   });
   let id = 0;
   const send = (method, params) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
+      if (ended) return reject(ended);
       id += 1;
-      waiting.set(id, resolve);
+      waiting.set(id, { resolve, reject });
       mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
     });
   await send('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name, version: '1' } });
@@ -714,7 +730,8 @@ async function claudeSession({ prompt, cwd, instances, plugin, allowedTools, bud
     }
   });
   claude.stderr.on('data', (data) => process.stderr.write(data));
-  const exitCode = await new Promise((resolve) => claude.on('exit', resolve));
+  // 'close', not 'exit': the result line may still be in the pipe when the process exits.
+  const exitCode = await new Promise((resolve) => claude.on('close', resolve));
   clearTimeout(timer);
   // A session that woke for agents in the background reports a result each time: summed.
   const sum = (field) => results.reduce((total, one) => total + (one[field] ?? 0), 0);
@@ -885,6 +902,8 @@ async function buildCase(log, setting, to, alongside) {
     return claudeSession({ prompt: BUILD_ASK(method), cwd: readable, instances: app.instances, allowedTools: READ_ONLY, budget: BUDGET.build, label: 'builder', log });
   })();
   const beside = alongside ? alongside({ app, reader, readable, building, log }) : Promise.resolve([]);
+  // Awaited after the builder ends: a round that fails before then is not an unhandled rejection.
+  beside.catch(() => undefined);
   sessions.push(await building);
   log.event('builder ended', sessions[0]);
   user.stop = true;
@@ -983,6 +1002,7 @@ async function stagePlant() {
     left: [...left, ...chosen.filter((plant) => !plants.some((one) => one.defect === plant.defect)).map((plant) => ({ id: plant.defect.id, why: 'see events.json' }))],
   };
   writeFileSync(join(log.folder, 'planted.json'), JSON.stringify(record, null, 2));
+  check(`plant: ${plants.length} of the ${key.planted} the key plants were planted`, plants.length === key.planted, record.left.map((one) => `${one.id}: ${one.why}`).join('; '));
   user.stop = true;
   await Promise.race([user.done, wait(60_000)]);
   await save(app, file, join(out, 'planted.sacm'), log);
