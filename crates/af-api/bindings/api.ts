@@ -685,6 +685,13 @@ kind: EdgeKind, name: string | null,
  */
 target: RelationshipEnd | null, 
 /**
+ * The further conclusions of a GSN Metamodel line left as read, in
+ * GSN's direction, with more than one source (GF-1): each told as a
+ * target beside `target`, as SACM would name it, though SACM's target
+ * is one. Empty for any other relationship.
+ */
+otherTargets: Array<RelationshipEnd>, 
+/**
  * SACM's sources: the premises, the context, what challenges.
  */
 sources: Array<RelationshipEnd>, 

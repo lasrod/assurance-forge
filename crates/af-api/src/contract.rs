@@ -810,6 +810,11 @@ pub struct RelationshipDetails {
     /// SACM's target: the conclusion of support, what context is for, what a
     /// challenge challenges.
     pub target: Option<RelationshipEnd>,
+    /// The further conclusions of a GSN Metamodel line left as read, in
+    /// GSN's direction, with more than one source (GF-1): each told as a
+    /// target beside `target`, as SACM would name it, though SACM's target
+    /// is one. Empty for any other relationship.
+    pub other_targets: Vec<RelationshipEnd>,
     /// SACM's sources: the premises, the context, what challenges.
     pub sources: Vec<RelationshipEnd>,
     /// The `reasoning`: the Strategy of an inference.

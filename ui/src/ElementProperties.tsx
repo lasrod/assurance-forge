@@ -300,7 +300,7 @@ export function endLabel(end: RelationshipEnd, t: T): string {
  */
 export function lineEnds(details: Extract<Details, { type: 'relationship' }>, t: T): { from: string; to: string } {
   const { relationship, edge } = details;
-  const known = [relationship.target, relationship.reasoning, ...relationship.sources];
+  const known = [relationship.target, ...relationship.otherTargets, relationship.reasoning, ...relationship.sources];
   const label = (id: string, isRelationship: boolean) => {
     const end = known.find((candidate) => candidate?.id === id);
     if (end) return endLabel(end, t);
@@ -1488,7 +1488,8 @@ function RelationshipSection({
           <PropertyRow label={t('propertySacmClass')} value={details.class} mono />
           <PropertyRow label={t('propertySacmId')} value={details.id} mono />
           <PropertyRow label={t('propertyName')} value={details.name} missingLabel={none} />
-          <PropertyRow label={t('propertyTarget')} value={details.target && endLabel(details.target, t)} missingLabel={none} mono />
+          {/* A GSN Metamodel line left as read with more than one conclusion tells each as a target (GF-1). */}
+          <PropertyRow label={t('propertyTarget')} value={details.target && ends([details.target, ...details.otherTargets])} missingLabel={none} mono />
           <PropertyRow label={t('propertySources')} value={ends(details.sources)} missingLabel={none} mono />
           {details.reasoning && <PropertyRow label={t('propertyReasoning')} value={endLabel(details.reasoning, t)} mono />}
           {declaration && (

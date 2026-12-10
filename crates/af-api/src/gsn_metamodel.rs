@@ -17,7 +17,8 @@
 //!   with an end that names no element, such as a Context libSACM keeps as
 //!   preserved content, is left as read, and the view draws it in GSN's
 //!   direction (`af_gsn::metamodel`); one whose ends all name elements and
-//!   that libSACM will not swap keeps the file from being read as GSN.
+//!   that libSACM will not swap refuses the file with [`LINE_NOT_TURNED`],
+//!   naming the line and libSACM's code of why (#1027).
 //! - **Read-only** (GM4): nothing changes the document, and nothing writes
 //!   it. `Core` refuses every edit with [`EDIT_READ_ONLY`] and Save with
 //!   [`SAVE_READ_ONLY`].
@@ -33,6 +34,11 @@ pub const READ_ONLY: &str = "AF-OPEN-005";
 pub const EDIT_READ_ONLY: &str = "AF-EDIT-126";
 /// AF-SAVE-013: the file is open read-only (GM1 b): it is never saved over.
 pub const SAVE_READ_ONLY: &str = "AF-SAVE-013";
+/// AF-OPEN-006: the file is a GSN Metamodel file, and one of its
+/// SupportedBy or InContextOf, whose ends all name elements, cannot be
+/// turned round to SACM's direction: drawn as read, it would say the
+/// premise supports the conclusion, so the file is not opened (#1027).
+pub const LINE_NOT_TURNED: &str = "AF-OPEN-006";
 
 /// The three GSN namespaces (mapping record, "Namespaces").
 pub const NAMESPACES: [&str; 3] = af_gsn::metamodel::NAMESPACES;
@@ -84,45 +90,60 @@ pub struct Read {
     pub diagnostics: Vec<sacm::diagnostic::Diagnostic>,
 }
 
-/// `bytes` read as a GSN Metamodel file, or `None` when they are not one:
-/// no element of them is typed with a declared GSN class, or the tolerant
-/// read refuses them, which the strict read then answers for. `None` too
-/// when a SupportedBy or InContextOf whose ends all name elements cannot
-/// be turned round: drawn as read, it would say the premise supports the
-/// conclusion, so the file is not opened as GSN, and the strict read
-/// refuses it.
-#[must_use]
-pub fn read(bytes: &[u8]) -> Option<Read> {
+/// A SupportedBy or InContextOf of a GSN Metamodel file, its ends all
+/// elements, that libSACM will not turn round ([`LINE_NOT_TURNED`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotTurned {
+    /// The line's `xmi:id`.
+    pub relationship: String,
+    /// libSACM's code of why, such as a multiplicity its end breaks.
+    pub code: String,
+}
+
+/// `bytes` read as a GSN Metamodel file, or `Ok(None)` when they are not
+/// one: no element of them is typed with a declared GSN class, or the
+/// tolerant read refuses them, which the strict read then answers for.
+/// Refused when a SupportedBy or InContextOf whose ends all name elements
+/// cannot be turned round: drawn as read, it would say the premise supports
+/// the conclusion, so the file is not opened, and the refusal says which
+/// line and why (#1027), where the strict read would refuse the file for
+/// its GSN classes alone.
+///
+/// # Errors
+///
+/// [`NotTurned`], the first line libSACM will not turn round.
+pub fn read(bytes: &[u8]) -> Result<Option<Read>, NotTurned> {
     if !declares_gsn(bytes) {
-        return None;
+        return Ok(None);
     }
-    let output = xmi::read(bytes, &options()).ok()?;
+    let Ok(output) = xmi::read(bytes, &options()) else {
+        return Ok(None);
+    };
     let gsn = output.document().elements().any(|element| {
         element
             .subclass()
             .is_some_and(|class| is_gsn(class.namespace()))
     });
     if !gsn {
-        return None;
+        return Ok(None);
     }
     let diagnostics = output.diagnostics().to_vec();
     let mut document = output.into_document();
-    if !swap_ends(&mut document) {
-        return None;
-    }
-    Some(Read {
+    swap_ends(&mut document)?;
+    Ok(Some(Read {
         document,
         diagnostics,
-    })
+    }))
 }
 
 /// Swaps the ends of each SupportedBy and InContextOf, each as one change,
 /// the cross-document references (`href`) of each end with its ids. One
 /// with an id that names no element of the document, such as a Context
 /// kept as preserved content, is left as read, in GSN's direction, which
-/// the view draws it in ([`af_gsn::metamodel::in_gsn_direction`]); `false`
-/// when libSACM refuses to turn round one whose ids all name elements.
-fn swap_ends(document: &mut Document) -> bool {
+/// the view draws it in ([`af_gsn::metamodel::in_gsn_direction`]); the
+/// first one whose ids all name elements that libSACM refuses to turn
+/// round, with its code, is the error.
+fn swap_ends(document: &mut Document) -> Result<(), NotTurned> {
     type Ends = (Vec<String>, Vec<Href>);
     let swapped: Vec<(String, Ends, Ends)> = document
         .elements()
@@ -161,11 +182,14 @@ fn swap_ends(document: &mut Document) -> bool {
                 ),
             ],
         );
-        if turned.is_err() {
-            return false;
+        if let Err(error) = turned {
+            return Err(NotTurned {
+                relationship: id,
+                code: error.code().as_str().to_owned(),
+            });
         }
     }
-    true
+    Ok(())
 }
 
 /// Whether `bytes` declare a GSN namespace, the only files that can be GSN

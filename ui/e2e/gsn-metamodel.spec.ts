@@ -2,11 +2,12 @@
 // read-only: drawn as its classes declare, the status bar says why, Save
 // is unavailable with the reason, and an edit is not offered or made.
 
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const SAMPLE = 'gsn-metamodel.xmi';
 const SHOTS = 'test-results/gf1';
+const SHOTS_1027 = 'test-results/1027';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -168,5 +169,63 @@ test('a node of a read-only file asks an agent to review it, and nothing else', 
   // A neutral node, a Context of the file, opens none.
   await rightClick('C1');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  expect((await hook(page)).revision).toBe(1);
+});
+
+/** The fixture `sample`, changed by `change`, opened from its bytes as a file is chosen. */
+async function openedAs(page: Page, sample: string, change: (text: string) => string) {
+  const text = readFileSync(`../testdata/sacm/${sample}`, 'utf8');
+  const changed = change(text);
+  expect(changed, 'setup').not.toBe(text);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto('/?theme=light&lang=en');
+  await page.getByTestId('open-file').setInputFiles({ name: sample, mimeType: 'application/xml', buffer: Buffer.from(changed) });
+  await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge))?.revision ?? null).toBe(1);
+  await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
+}
+
+// #1027 (1): a line left as read, in GSN's direction, with two sources has
+// two conclusions. Its SACM relationship tells both as its target, and the
+// premise alone as its source: never the second conclusion as a premise.
+test('a line left as read with two conclusions tells both as targets', async ({ page }) => {
+  await openedAs(page, 'gsn-metamodel-attributes.xmi', (text) =>
+    text.replace('xmi:id="r7" assertionDeclaration="asserted" source="G1"', 'xmi:id="r7" assertionDeclaration="asserted" source="G1 G2"'),
+  );
+  const state = await hook(page);
+  const edge = state.diagram!.diagram.edges.find((each) => each.relationship === 'r7' && each.from === 'G2')!;
+  expect(edge).toMatchObject({ from: 'G2', to: 'AC1' });
+  const box = (await canvas(page).boundingBox())!;
+  const view = state.viewport!;
+  const [a, b] = edge.points;
+  await page.mouse.click(box.x + ((a.x + b.x) / 2) * view.scale + view.offsetX, box.y + ((a.y + b.y) / 2) * view.scale + view.offsetY);
+  await expect.poll(async () => (await hook(page)).selected).toBe('r7 G2 AC1');
+  await page.getByRole('button', { name: 'SACM relationship', exact: true }).click();
+  const relationship = page.getByTestId('sacm-relationship');
+  await expect(relationship).toBeVisible();
+  const row = (label: string) => relationship.locator('.datum-property-row').filter({ has: page.getByRole('term').filter({ hasText: new RegExp(`^${label}$`) }) }).locator('dd');
+  await expect(row('Target')).toHaveText('G1, G2');
+  await expect(row('Sources')).toHaveText('AC1');
+  mkdirSync(SHOTS_1027, { recursive: true });
+  await page.screenshot({ path: `${SHOTS_1027}/two-conclusions.png` });
+});
+
+// #1027 (4): Save on a read-only file is refused at once, with the reason:
+// the browser does not first ask about the files it cites, since nothing is
+// saved.
+test('a read-only file that cites other files is refused at once on Save', async ({ page }) => {
+  // An away goal citing a goal of another file, which the browser would name before a save (SF8).
+  await openedAs(page, SAMPLE, (text) =>
+    text.replace(
+      '    <argumentElement xsi:type="gsn_:Context" xmi:id="C1">',
+      '    <argumentElement xsi:type="gsn_:AwayGoal" xmi:id="AG1" assertionDeclaration="asserted" isCitation="true"><name content="AG1"/><citedElement href="column.xmi#G9"/></argumentElement>\n    <argumentElement xsi:type="gsn_:Context" xmi:id="C1">',
+    ),
+  );
+  await expect(page.getByTestId('read-only')).toHaveText('Read-only');
+  await expect(page.getByTestId('linked-status')).toBeVisible();
+  await page.keyboard.press('Control+s');
+  await expect(page.getByTestId('status')).toContainText(WORDS.en.saveReason);
+  await expect(page.getByRole('dialog', { name: 'Files this file cites' })).toHaveCount(0);
+  mkdirSync(SHOTS_1027, { recursive: true });
+  await page.screenshot({ path: `${SHOTS_1027}/read-only-save-linked.png` });
   expect((await hook(page)).revision).toBe(1);
 });

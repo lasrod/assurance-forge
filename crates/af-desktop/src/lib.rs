@@ -835,6 +835,18 @@ impl Desktop {
         Ok(opened)
     }
 
+    /// Why Save or Save As… is refused before the save dialog is opened:
+    /// a file open read-only (GF-1) is never saved over, so the user is not
+    /// asked where to save it (AF-SAVE-013, #1027), whatever the page has
+    /// read of its history yet. `None` when the dialog may be opened.
+    pub fn refused_before_asking(&self) -> Option<SaveResult> {
+        self.core
+            .history()
+            .read_only
+            .is_some()
+            .then(|| save_refused(af_api::gsn_metamodel::SAVE_READ_ONLY))
+    }
+
     /// Saves the open document, as it was at `revision` when the page asked,
     /// to `path`, whole or not at all (S4). A document that has changed
     /// since, or another file opened meanwhile, is not saved (AF-SAVE-006):
@@ -1595,7 +1607,13 @@ async fn save(
     revision: u32,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
-    let known = lock(&state)?.save_path().map(Path::to_owned);
+    let known = {
+        let desktop = lock(&state)?;
+        if let Some(refused) = desktop.refused_before_asking() {
+            return Ok(refused);
+        }
+        desktop.save_path().map(Path::to_owned)
+    };
     let (path, chosen) = match known {
         Some(path) => (path, false),
         None => match choose_save_path(&app, &window, None, &name) {
@@ -1865,7 +1883,14 @@ async fn save_as(
     revision: u32,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
-    let known = lock(&state)?.save_path().map(Path::to_owned);
+    let known = {
+        let desktop = lock(&state)?;
+        // A file open read-only is refused before the dialog opens (#1027).
+        if let Some(refused) = desktop.refused_before_asking() {
+            return Ok(refused);
+        }
+        desktop.save_path().map(Path::to_owned)
+    };
     let Some(path) = choose_save_path(&app, &window, known, &name) else {
         return Ok(SaveResult::Cancelled);
     };
@@ -4324,6 +4349,23 @@ mod tests {
         let (mut desktop, _) = Desktop::start(&Args::default());
         assert!(desktop.open_path(path).is_ok());
         desktop
+    }
+
+    /// #1027 (4): Save As… on a GSN Metamodel file, open read-only, is
+    /// refused before its dialog opens, whatever the page has read of the
+    /// history; a file that can be edited asks where.
+    #[test]
+    fn a_read_only_file_is_refused_before_the_save_dialog() {
+        let read_only = opened(&testdata("sacm/gsn-metamodel.xmi"));
+        assert_eq!(
+            read_only.refused_before_asking(),
+            Some(SaveResult::Refused {
+                code: "AF-SAVE-013".to_owned(),
+                document: None,
+            })
+        );
+        let editable = opened(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
+        assert_eq!(editable.refused_before_asking(), None);
     }
 
     fn keep(desktop: &mut Desktop) -> KeepResult {

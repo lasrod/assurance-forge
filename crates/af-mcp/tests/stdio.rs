@@ -5812,5 +5812,17 @@ fn a_gsn_metamodel_file_opens_read_only() {
     )
     .unwrap_or_default();
     assert_eq!(after, before);
+    // A GSN Metamodel file with a line that cannot be turned round is not
+    // opened, and the refusal says why (#1027): AF-OPEN-006, not the
+    // strict read's refusal of the GSN classes.
+    let two = String::from_utf8(before).unwrap_or_default().replace(
+        r#"xmi:id="r2" assertionDeclaration="asserted" source="S1""#,
+        r#"xmi:id="r2" assertionDeclaration="asserted" source="S1 G1""#,
+    );
+    assert!(two.contains(r#"source="S1 G1""#), "setup");
+    std::fs::write(folder.join("unturned.xmi"), two).unwrap_or_else(|error| panic!("{error}"));
+    let (code, arguments) = client.refused("open_case", json!({ "path": "unturned.xmi" }));
+    assert_eq!(code, "AF-MCP-003");
+    assert_eq!(arguments.last().map(String::as_str), Some("AF-OPEN-006"));
     let _ = std::fs::remove_dir_all(&folder);
 }

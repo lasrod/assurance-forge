@@ -2186,8 +2186,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
       // A file open read-only (GF-1) is never saved over: refused before
-      // the desktop asks where to save it (Save As…, Ctrl+Shift+S).
-      if (history?.readOnly) {
+      // the desktop asks where to save it (Save As…, Ctrl+Shift+S). Before
+      // its history has loaded, the core's is asked (#1027); the desktop
+      // refuses before its dialog too.
+      const readOnly = history !== null ? history.readOnly : await on.history().then((past) => past.readOnly, () => null);
+      if (readOnly) {
         setState({ kind: 'saveRefused', code: 'AF-SAVE-013' });
         return false;
       }
@@ -2229,7 +2232,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refreshRecent(on);
       return true;
     },
-    [fileName, history?.readOnly, refreshRecent, relinked],
+    [fileName, history, refreshRecent, relinked],
   );
 
   /**

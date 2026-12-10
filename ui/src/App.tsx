@@ -3475,8 +3475,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     },
     [askingWeb, opened],
   );
-  const save = useCallback(() => linkedGate(() => void saveWith(false)), [linkedGate, saveWith]);
-  const saveAs = useCallback(() => linkedGate(() => void saveWith(true)), [linkedGate, saveWith]);
+  // A file open read-only (GF-1) is refused at once: the files it cites are
+  // not named first, since nothing is saved (#1027).
+  const save = useCallback(() => (fileReadOnly !== null ? void saveWith(false) : linkedGate(() => void saveWith(false))), [fileReadOnly, linkedGate, saveWith]);
+  const saveAs = useCallback(() => (fileReadOnly !== null ? void saveWith(true) : linkedGate(() => void saveWith(true))), [fileReadOnly, linkedGate, saveWith]);
 
   // The desktop window's close, which the shell holds for the page (P4): asked
   // from the history read after the calls on their way, so an edit queued or
