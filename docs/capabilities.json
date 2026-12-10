@@ -1034,7 +1034,7 @@
     {
       "id": "AF-AI-010",
       "title": "SCCG guidance for an agent",
-      "description": "The SCCG catalogue is served to an agent as resources, and the review method as prompts.",
+      "description": "The SCCG catalogue is served to an agent as resources, and the methods to review, challenge and build a case as prompts.",
       "status": "available",
       "milestone": 5,
       "tests": [
@@ -1117,13 +1117,14 @@
     {
       "id": "AF-AI-105",
       "title": "An agent builds a case through proposals",
-      "description": "An agent builds a case from the user's files through proposals the user accepts or rejects as they arrive: it files while the user looks, from a state a few revisions old, waits for each decision and answers a rejection's note; a proposal may be built on another, the one the user has open among them, and accepted with it. Tried with Claude Code on a new case.",
+      "description": "An agent builds a case from the user's files through proposals the user accepts or rejects as they arrive: it files while the user looks, from a state a few revisions old, waits for each decision and answers a rejection's note; a proposal may be built on another, the one the user has open among them, and accepted with it. Tried with Claude Code on a new case. The prompt build_case, written from that trial, gives it GSN's method, top-down and bottom-up: a piece of the argument to a proposal, a claim with no evidence left undeveloped, and no challenge of what it builds.",
       "status": "available",
       "milestone": 5,
       "tests": [
         "crates/af-api/tests/chains.rs::au4_a_chain_is_accepted_as_one_undo_step_each_recorded_accepted",
         "crates/af-api/tests/chains.rs::au4_after_the_proposal_the_user_has_open_is_taken_on_it_as_it_is",
         "crates/af-api/tests/chains.rs::au4_built_on_the_open_one_then_edited_is_held_stale_until_made_again",
+        "crates/af-agent/tests/tools.rs::cr12_build_case_gives_gsns_method_and_names_only_what_an_agent_has",
         "ui/e2e/chains.spec.ts::each says what it is built on, and the first accepts the chain as one change"
       ],
       "docs": [

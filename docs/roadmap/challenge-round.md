@@ -191,8 +191,8 @@ tasks planned before it; nothing of it is started until then.
 | CR9 | **The findings are taken out.** **Export Findings…** writes what the Review tab's list shows, with its filters, as Markdown (a table, and each finding in full under it) and as CSV: the id, the element's identifier and statement, the kind of doubt, the guidelines, the problem, what would settle it, the outcome with its note, who filed it and when. Made by the interface, in its language (RR10); the reviewer's text escaped, and a CSV cell that begins with `=`, `+`, `-` or `@` written so that a spreadsheet does not run it | Decided by the user on 6 December 2026, the formats with Q3 | For a report, a meeting or a presentation, where it is decided what is addressed. RR10 writes the whole review by node; this is a table of what was asked for. CSV injection is OWASP's; a finding's text is an agent's or a file's |
 | CR10 | **The Review tab**: a filter **Challenges** beside Findings and From agents (RT1), which lists the findings with a `doubt` and counts those open; with Show done, those done are grouped as fixed, refuted and recorded, each with its count. The View menu orders by kind of doubt as it does by element and by guideline. A challenge request's strip says "Challenge request R3 · Goal G1 and the 12 under it · 7 of 13 challenged · 9 open" | Decided by the user on 6 December 2026 (accepted as a set) | One list that answers "what do I need to decide?" (RT1); a kind is a filter, not a place. The counts by outcome are what Assurance 2.0 reads confidence from, shown and not summed |
 | CR11 | **When an agent may challenge** is a setting in the Agents (MCP) dialog, kept per user as that dialog's setting is (DL14): **When I ask** (the default), **While it builds** or **Never**. With *When I ask*, an agent's finding with a `doubt` is taken only under an active challenge request, on a node of it, and an agent's `propose` with Add Counter Goal or Add Counter Evidence is refused (a new code each, with its meaning for the agent, MF15). With *While it builds*, both are taken at any time, as today. With *Never*, neither is. A person's are never refused | Decided by the user on 6 December 2026 (Q2) | Decided by the user on 6 December 2026 that there are options, "so that the user can choose and that we ourselves can try out what works best". Held by the core, since a method an agent is only told is one it may not follow. The trial (CR13) compares the first two |
-| CR12 | **The build method** is the prompt AU12 leaves to be written, `build_case`: GSN's method for writing an argument top-down and bottom-up, read from GSN v3 and cited when it is written (with the `gsn-expert` skill, not from memory); a proposal for each piece (AU1); and no counter goal or challenge: a claim the agent cannot support is left undeveloped, and a doubt is left for the challenge round | Decided by the user on 6 December 2026 (accepted as a set) | The writer does not challenge its own argument. An undeveloped goal is GSN's way to say support is still to come |
-| CR13 | **The trial**: the authoring trial's fixture (AU12), with a hazard analysis among its files. A case is built from it; then **defects are planted** in a copy: a hazard left out of a decomposition, evidence that tests another configuration, a claim stronger than its evidence, an assumption not stated, about ten in all, written down first. A fresh client challenges the whole case. Measured: the planted defects found; the other findings, each judged by the user as real, refuted or a duplicate; what/where/why given by each; turns, time and cost; and the same again with the setting at *While it builds*, to compare | Decided by the user on 6 December 2026 (accepted as a set) | Planted defects give a figure for what is missed, which findings alone cannot. A real client in the real window, as the earlier trials (step 2's, AU12). No model is called in CI (RA1) |
+| CR12 | **The build method** is the prompt AU12 leaves to be written, `build_case`: GSN's method for writing an argument top-down and bottom-up, read from GSN v3 and cited when it is written (with the `gsn-expert` skill, not from memory); a proposal for each piece (AU1); and no counter goal or challenge: a claim the agent cannot support is left undeveloped, and a doubt is left for the challenge round. This holds at every setting of CR11: with *While it builds*, it is another agent, in a context that has not seen the argument written, that challenges while the build goes on, never the builder | Decided by the user on 6 December 2026 (accepted as a set); at every setting, decided by the user on 10 December 2026 | The writer does not challenge its own argument. An undeveloped goal is GSN's way to say support is still to come |
+| CR13 | **The trial**: the authoring trial's fixture (AU12), with a hazard analysis among its files. A case is built from it; then **defects are planted** in a copy: a hazard left out of a decomposition, evidence that tests another configuration, a claim stronger than its evidence, an assumption not stated, about ten in all, written down first. A fresh client challenges the whole case. Measured: the planted defects found; the other findings, each judged by the user as real, refuted or a duplicate; what/where/why given by each; turns, time and cost; and the same again with the setting at *While it builds*, a fresh client challenging while the case is still being built (CR12), to compare | Decided by the user on 6 December 2026 (accepted as a set) | Planted defects give a figure for what is missed, which findings alone cannot. A real client in the real window, as the earlier trials (step 2's, AU12). No model is called in CI (RA1) |
 | CR14 | **Nothing an agent files is taken as true.** A challenge is shown as a finding from the agent, marked new (RT8), and stays open until the user ends it; no count or status calls a case challenged "enough" | Decided by the user on 6 December 2026 (accepted as a set) | Support, not automation. A round that finds nothing has not shown there is nothing to find |
 
 ### The codes
@@ -268,7 +268,29 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       return written after a `'`, and a byte order mark first, so a
       spreadsheet reads it as UTF-8. Export Review as Markdown… says a
       challenge's kind of doubt and how it ended too.
-- [ ] **G5.** `build_case` (CR12), with the authoring plan's G6.
+- [x] **G5.** `build_case` (CR12), with the authoring plan's G6.
+      Built on 10 December 2026 (ARCHITECTURE MF11): a prompt beside
+      `review_case`, with no arguments, named by the server's instructions.
+      Its method is GSN v3 Part 2's, read from the standard and cited by
+      section: top-down by the six steps (2:3.1.1; the top goal 2:3.2.1,
+      its context 2:3.3, the strategy 2:3.4 and 2:5.2.4, its context,
+      assumptions and justifications 2:3.5, its goals 2:3.6, the Solution
+      under an evidence assertion 2:3.7.3, 2:3.7.4 and 2:3.7.6) and
+      bottom-up from the evidence (2:4.1.2; 2:4.3.1, 2:4.4.2, 2:4.4.4,
+      2:4.7, 2:4.8); one claim to a goal (2:5.2.1, 2:5.2.2, 2:5.3), scoped to
+      what its evidence covers (2:3.8.1, 2:4.9.1); a Solution under a Goal
+      only (Table 1:2-2). A claim the files give no evidence for is an
+      undeveloped goal (Table 1:2-1), saying in why what it waits on. From
+      the authoring trial (AU12): the top goal with its context and
+      strategy first, then a goal with its evidence to a proposal, about
+      ten changes at most; why naming the reports by identifier, issue and
+      date; a Solution connected rather than added again, with its file's
+      path as its location and the report's issue and date; local names;
+      the next piece built on the last with `after`; `review_changes` and a
+      rejection's note answered. It proposes no counter goal or counter
+      evidence and files no finding on what it builds, whatever the
+      setting: a doubt is left for the round. No code is new. The plugin
+      carries no skill for it: af-mcp serves the prompt to any client.
 - [ ] **G6.** The trial (CR13), written up here, and the setting's default
       confirmed or changed by what it shows.
 - [ ] **G7.** Also record in the case, for a refuted challenge (CR8), once

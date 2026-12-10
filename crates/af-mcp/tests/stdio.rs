@@ -1777,6 +1777,21 @@ fn the_catalogue_is_served_and_the_method_given_as_prompts() {
             without["error"]["data"]["arguments"][0], "node",
             "{without}"
         );
+        // The build method (CR12), listed with no arguments and given whole.
+        let build = prompts["result"]["prompts"]
+            .as_array()
+            .and_then(|prompts| prompts.iter().find(|p| p["name"] == "build_case"))
+            .cloned()
+            .unwrap_or_else(|| panic!("{prompts}"));
+        assert!(build["arguments"].is_null(), "{build}");
+        let prompt = client.send("prompts/get", json!({ "name": "build_case" }));
+        let said = prompt["result"]["messages"][0]["content"]["text"]
+            .as_str()
+            .unwrap_or_default();
+        assert!(
+            said.contains("top-down (2:3)") && said.contains("setUndeveloped"),
+            "{prompt}"
+        );
     }
 }
 
