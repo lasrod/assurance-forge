@@ -309,7 +309,7 @@ function focusCanvas() {
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
-  if (/^AF-REPORT-0(0[1-9]|1[0-2])$/.test(code) || /^AF-SAVE-00[1-8]$/.test(code)) {
+  if (/^AF-REPORT-0(0[1-9]|1[0-2])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
     return t(code as MessageKey, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
@@ -317,7 +317,7 @@ function reportReason(code: string, args: readonly string[], t: T): string {
 
 /** An `AF-RECOVER-*` code in words; another code as it is. */
 function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-5]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-00[1-6]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
@@ -537,9 +537,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
       // #940: refused for what a line holds, the line and its declaration by name.
+      // A restore's refusal is the recovery copy's (AF-RECOVER-*).
       const reason = state.code.startsWith('AF-REVIEW-')
         ? reviewRefusal(state.code, [], t)
-        : state.held
+        : state.code.startsWith('AF-RECOVER-')
+          ? recoveryReason(state.code, t)
+          : state.held
           ? heldText(state.held.line, state.held.change, t)
           : refusalText(state.code, state.about, t, state.citedBy && citerNames(state.citedBy, t));
       return { text: t('editRefused', { reason }), tone: 'error' };

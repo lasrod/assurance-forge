@@ -11,9 +11,9 @@ const SHOTS = 'test-results/gf1';
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
 
-async function opened(page: Page, language: string) {
+async function opened(page: Page, language: string, sample: string = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 860 });
-  await page.goto(`/?sample=${SAMPLE}&theme=light&lang=${language}`);
+  await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
@@ -52,6 +52,13 @@ for (const language of ['en', 'ja'] as const) {
     // where SACM alone would draw two Goals.
     const kinds = Object.fromEntries(state.diagram!.diagram.nodes.map((node) => [node.id, node.kind]));
     expect(kinds).toMatchObject({ G1: 'goal', S1: 'strategy', A1: 'assumption', J1: 'justification', Sn1: 'solution' });
+    // GM3: the GSN attributes by value, G2 undeveloped and S1 uninstantiated,
+    // and C1, a Context with no SACM class, neutral with its line from G1.
+    const decorators = (id: string) => state.diagram!.diagram.nodes.find((node) => node.id === id)!.decorators.map((decorator) => decorator.type);
+    expect(decorators('G2')).toContain('undeveloped');
+    expect(decorators('S1')).toContain('uninstantiated');
+    expect(kinds.C1).toBe('neutral');
+    expect(state.diagram!.diagram.edges.find((edge) => edge.relationship === 'r7')).toMatchObject({ from: 'G1', to: 'C1', kind: 'inContextOf' });
     await expect(page.getByTestId('read-only')).toHaveText(words.readOnly);
     // What it means is behind its (?), not in the status bar.
     await page.getByTestId('read-only-tip').getByRole('button').click();
@@ -64,8 +71,8 @@ for (const language of ['en', 'ja'] as const) {
     await page.getByRole('menuitem', { name: words.file, exact: true }).click();
     const save = page.getByRole('menu', { name: words.file }).getByRole('menuitem', { name: words.save, exact: true });
     await expect(save).toHaveAttribute('aria-disabled', 'true');
-    // After its shortcut, the reason.
-    await expect(save).toHaveAccessibleDescription(new RegExp(`${words.saveReason.replaceAll('.', '[.]')}$`));
+    // The reason, then its shortcut.
+    await expect(save).toHaveAccessibleDescription(new RegExp(`^${words.saveReason.replaceAll('.', '[.]')} `));
     await save.click({ force: true });
     await page.screenshot({ path: `${SHOTS}/gsn-metamodel-save-${language}.png` });
     // The first Escape closes the reason, the second the menu.
@@ -85,6 +92,12 @@ for (const language of ['en', 'ja'] as const) {
     await expect(page.getByRole('menu')).toHaveCount(0);
     await page.mouse.click(at.x, at.y);
     await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+    // GM4: it is still reviewed. The details keep the Review section, whose
+    // findings can be filed; nothing is proposed for it, and it says why.
+    const review = page.getByTestId('element-review');
+    await expect(review).toBeVisible();
+    await expect(review.getByTestId('element-review-file')).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(review.getByTestId('element-review-propose')).toHaveAttribute('aria-disabled', 'true');
     await page.keyboard.press('Delete');
     // Ctrl+S is refused with the same reason, and nothing is downloaded.
     await page.keyboard.press('Control+s');
@@ -102,3 +115,25 @@ for (const language of ['en', 'ja'] as const) {
     expect(after.diagram!.diagram.nodes.some((node) => node.id === 'G3')).toBe(true);
   });
 }
+
+// GM3 on gsn-metamodel-attributes.xmi: the GSN attributes and the three
+// classes with no SACM class, as drawn (a screenshot for the record).
+test('the GSN attributes and the classes with no SACM class are drawn', async ({ page }) => {
+  await opened(page, 'en', 'gsn-metamodel-attributes.xmi');
+  const state = await hook(page);
+  const nodes = state.diagram!.diagram.nodes;
+  const node = (id: string) => nodes.find((each) => each.id === id)!;
+  const decorators = (id: string) => node(id).decorators.map((decorator) => decorator.type);
+  expect(decorators('G1')).toContain('public');
+  expect(decorators('G3')).toContain('contract');
+  expect(decorators('S2')).toContain('undeveloped');
+  expect(decorators('Sn1')).toEqual(expect.arrayContaining(['public', 'uninstantiated']));
+  for (const id of ['C1', 'Ch1', 'AC1', 'AA1']) expect(node(id).kind, id).toBe('neutral');
+  const edges = state.diagram!.diagram.edges;
+  const edge = (id: string) => edges.find((each) => each.relationship === id)!;
+  expect(edge('r1')).toMatchObject({ from: 'G1', to: 'Ch1' });
+  expect(edge('r2').multiplicity?.kind).toBe('optional');
+  expect(edge('r4').multiplicity?.kind).toBe('many');
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: `${SHOTS}/gsn-metamodel-attributes.png` });
+});

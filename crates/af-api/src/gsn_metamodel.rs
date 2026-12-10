@@ -12,16 +12,18 @@
 //! - **The ends of SupportedBy and InContextOf are swapped** as read, as the
 //!   mapping table says: GSN's run from the conclusion to the premise (v2.2
 //!   §2.1.1), SACM's from the premise to the conclusion (SACM 2.3 §11.14).
-//!   The swap is made on the document in memory, which is never written: a
-//!   relationship libSACM will not swap, such as one with an end that names
-//!   a Context it keeps as preserved content, is left as read; one whose
-//!   ends all name elements keeps the file from being read as GSN.
+//!   The swap is made on the document in memory, which is never written,
+//!   with each end's cross-document references (`href`). A relationship
+//!   with an end that names no element, such as a Context libSACM keeps as
+//!   preserved content, is left as read, and the view draws it in GSN's
+//!   direction (`af_gsn::metamodel`); one whose ends all name elements and
+//!   that libSACM will not swap keeps the file from being read as GSN.
 //! - **Read-only** (GM4): nothing changes the document, and nothing writes
 //!   it. `Core` refuses every edit with [`EDIT_READ_ONLY`] and Save with
 //!   [`SAVE_READ_ONLY`].
 
 use sacm::edit::{self, Operation, SetReferences};
-use sacm::model::{Document, ElementKind, ReferenceEnd};
+use sacm::model::{Document, ElementKind, Href, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions};
 
 /// AF-OPEN-005: the file is a GSN Metamodel file, opened read-only (GM1 b,
@@ -33,11 +35,7 @@ pub const EDIT_READ_ONLY: &str = "AF-EDIT-126";
 pub const SAVE_READ_ONLY: &str = "AF-SAVE-013";
 
 /// The three GSN namespaces (mapping record, "Namespaces").
-pub const NAMESPACES: [&str; 3] = [
-    "http://scsc.acwg.gsn/2.0",
-    "http://acwg.org/3.0/gsn",
-    "http://org.eclipse.acme/1.0/gsn",
-];
+pub const NAMESPACES: [&str; 3] = af_gsn::metamodel::NAMESPACES;
 
 /// Each class of the GSN Metamodel that has a SACM 2.3 class, and that
 /// class: the mapping record's table, its `[M]` rows. Context, Choice and
@@ -59,9 +57,6 @@ const CLASSES: [(&str, ElementKind); 15] = [
     ("SupportedBy", ElementKind::AssertedInference),
     ("InContextOf", ElementKind::AssertedContext),
 ];
-
-/// The relationships whose ends GSN gives the other way round.
-const SWAPPED: [&str; 2] = ["SupportedBy", "InContextOf"];
 
 /// libSACM's tolerant read with every declaration of [`CLASSES`], in each
 /// namespace (GM2).
@@ -121,18 +116,19 @@ pub fn read(bytes: &[u8]) -> Option<Read> {
     })
 }
 
-/// Swaps the ends of each SupportedBy and InContextOf, each as one change.
-/// One libSACM refuses is left as read when an end names nothing (a
-/// Context kept as preserved content, which SACM-REF-003 and AF-VIEW-009
-/// report, and which is not drawn); `false` when one whose ends all name
-/// elements is refused.
+/// Swaps the ends of each SupportedBy and InContextOf, each as one change,
+/// the cross-document references (`href`) of each end with its ids. One
+/// with an id that names no element of the document, such as a Context
+/// kept as preserved content, is left as read, in GSN's direction, which
+/// the view draws it in ([`af_gsn::metamodel::in_gsn_direction`]); `false`
+/// when libSACM refuses to turn round one whose ids all name elements.
 fn swap_ends(document: &mut Document) -> bool {
-    let swapped: Vec<(String, Vec<String>, Vec<String>)> = document
+    type Ends = (Vec<String>, Vec<Href>);
+    let swapped: Vec<(String, Ends, Ends)> = document
         .elements()
         .filter(|element| {
-            element
-                .subclass()
-                .is_some_and(|class| is_gsn(class.namespace()) && SWAPPED.contains(&class.name()))
+            af_gsn::metamodel::is_gsn_line(*element)
+                && !af_gsn::metamodel::in_gsn_direction(document, *element)
         })
         .map(|element| {
             let ids = |ids: &[sacm::model::ElementId]| {
@@ -140,32 +136,32 @@ fn swap_ends(document: &mut Document) -> bool {
             };
             (
                 element.id().as_str().to_owned(),
-                ids(element.sources()),
-                ids(element.targets()),
+                (
+                    ids(element.sources()),
+                    element.hrefs(ReferenceEnd::Source).to_vec(),
+                ),
+                (
+                    ids(element.targets()),
+                    element.hrefs(ReferenceEnd::Target).to_vec(),
+                ),
             )
         })
         .collect();
-    for (id, sources, targets) in swapped {
-        let named = sources
-            .iter()
-            .chain(&targets)
-            .all(|end| document.get(end.as_str()).is_some());
+    for (id, (sources, source_hrefs), (targets, target_hrefs)) in swapped {
         let turned = edit::apply_all(
             document,
             [
-                Operation::from(SetReferences::new(
-                    id.as_str(),
-                    ReferenceEnd::Source,
-                    targets,
-                )),
-                Operation::from(SetReferences::new(
-                    id.as_str(),
-                    ReferenceEnd::Target,
-                    sources,
-                )),
+                Operation::from(
+                    SetReferences::new(id.as_str(), ReferenceEnd::Source, targets)
+                        .with_hrefs(target_hrefs),
+                ),
+                Operation::from(
+                    SetReferences::new(id.as_str(), ReferenceEnd::Target, sources)
+                        .with_hrefs(source_hrefs),
+                ),
             ],
         );
-        if turned.is_err() && named {
+        if turned.is_err() {
             return false;
         }
     }

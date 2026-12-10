@@ -1224,6 +1224,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-VIEW-027",
         "The element cites an id the linked file it names does not hold, so it is drawn neutral.",
     ),
+    (
+        "AF-VIEW-028",
+        "The element is a GSN Metamodel Context, which SACM 2.3 has no class for (the standards cannot decide between a Claim and an ArtifactReference), so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only.",
+    ),
+    (
+        "AF-VIEW-029",
+        "The element is a GSN Metamodel Choice, which SACM 2.3 has no class for, so it is kept as read and drawn neutral, with its text, not as the choice Assurance Forge writes. A GSN Metamodel file is open read-only.",
+    ),
+    (
+        "AF-VIEW-030",
+        "The element is a GSN Metamodel AwayContext, whose SACM 2.3 class the published metamodels disagree on, so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only.",
+    ),
     // libSACM's, as the interface words them; the template says which form.
     (
         "SACM-ABS-001",

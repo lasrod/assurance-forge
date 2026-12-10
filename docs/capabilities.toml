@@ -1806,6 +1806,8 @@ milestone = "later"
 tests = [
   "crates/af-api/tests/gsn_metamodel.rs::a_gsn_metamodel_file_is_drawn_as_its_classes_say",
   "crates/af-api/tests/gsn_metamodel.rs::a_gsn_metamodel_file_is_never_changed_or_saved",
+  "crates/af-api/tests/gsn_metamodel.rs::the_gsn_attributes_and_the_classes_with_no_sacm_class_are_drawn",
+  "crates/af-api/tests/gsn_metamodel.rs::a_line_turned_round_keeps_its_references_to_other_files",
   "crates/af-mcp/tests/stdio.rs::a_gsn_metamodel_file_opens_read_only",
 ]
 docs = ["docs/roadmap/gsn-metamodel-files.md", "docs/standards/sacm-gsn-mapping.md#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05"]

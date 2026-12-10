@@ -1196,6 +1196,7 @@ Which case an answer is of (MF13): its file name, and an opaque state of who ans
 
 - `case` (string, always): *No description in the code.*
 - `mode` (string, always): Who answered (DL3): `file`, af-mcp on a case file, or `application`, the Assurance Forge application open.
+- `read_only` (string, may be absent): Why the case is open read-only, as a code: `AF-OPEN-005`, a GSN Metamodel file (GF-1), drawn, checked and reviewed but never changed, so `propose` on it is refused with `AF-EDIT-126`. Absent for a case that can be changed.
 - `state` (string, always): *No description in the code.*
 - `waiting` (boolean, may be absent): An application is listening, and af-mcp stays on this file until its review is saved (DL3): `save_review`, and the next call goes to the application.
 
@@ -1972,7 +1973,7 @@ Resource templates, read by id:
 
 ## 6. Every code an agent can meet
 
-The 324 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
+The 330 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside it (MF15): af-mcp's own, the review's, the problems' and the editor's that `propose` can meet, by family. The core sends codes only; af-mcp adds the meaning, and a libSACM problem's meaning goes on with its template's words. AF-MCP-020, AF-MCP-021, AF-MCP-022 are said between af-mcp and the web page as it connects, and refuse no tool (WL5, WL6). AF-MCP-015 is no longer sent, kept with its meaning for an answer of an earlier build.
 
 ### AF-MCP (31)
 
@@ -2091,7 +2092,7 @@ The 324 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-REPORT-010 | The report written did not read back the same, so nothing was written. |
 | AF-REPORT-012 | The review report beside the case is larger than a report is read (64 MiB), so it is not read; the case is not opened, so the report is never written over unread. Ask the user to move it aside. |
 
-### AF-SAVE (6)
+### AF-SAVE (7)
 
 | Code | Meaning |
 |---|---|
@@ -2101,70 +2102,19 @@ The 324 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-SAVE-010 | The case was not saved: the file chosen is one the case cites, and a linked file is never written. |
 | AF-SAVE-011 | The case was not saved to another folder: that save rewrites the case's references to other files, which waits until no proposal is open. |
 | AF-SAVE-012 | The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written. |
+| AF-SAVE-013 | The case is a GSN Metamodel file, open read-only: it is never saved over. |
 
-### AF-GSN (35)
-
-| Code | Meaning |
-|---|---|
-| AF-GSN-001 | Circular support: the elements support each other, or the one supports itself, so none of them is established. |
-| AF-GSN-002 | The first element is supported by the second, but in GSN nothing goes under a Solution, Context, Assumption or Justification. |
-| AF-GSN-003 | The first element has the second as its context, but in GSN nothing is joined to a Solution, Context, Assumption or Justification. |
-| AF-GSN-004 | The first element is supported by the second, but in GSN a Context, Assumption or Justification is joined by InContextOf, not SupportedBy. |
-| AF-GSN-005 | The first element has the second as its context, but in GSN only a Context, Assumption or Justification is context. |
-| AF-GSN-006 | The first element, a Strategy, is supported by the second, but in GSN a Strategy is supported only by Goals. |
-| AF-GSN-007 | The elements are premises or conclusions of a relationship, but in GSN a Strategy or choice is the reasoning between a Goal and its sub-goals. |
-| AF-GSN-008 | The Strategy or choice supports nothing: a Strategy or choice needs a Goal under it. |
-| AF-GSN-009 | The elements, of one module, share one GSN identifier: in GSN each element of a module has its own, and two modules may each use it. |
-| AF-GSN-010 | The element is marked undeveloped but is supported: the mark or the support is out of date. |
-| AF-GSN-011 | The element is pattern notation in a case: it is uninstantiated, the line into it carries a multiplicity or optionality ball, or it is a choice. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered. Not raised in a pattern file, which is no delivered argument. |
-| AF-GSN-012 | The line from the first element to the second carries a multiplicity or optionality ball, but the second element is not uninstantiated: the element below a ball stands for a class of instances, which the uninstantiated mark says. Repaired in a pattern file by marking the element, and in a case by removing the ball. |
-| AF-GSN-013 | The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label. Repaired in a pattern file by setting the hollow ball again, and in a case by removing the label alone. |
-| AF-GSN-014 | The first element is an away element with a line from it to the second, outside a contract module: in GSN an away element is developed in the module that holds the element it cites, never where it is repeated (GSN v3 1:4.3.2). A line from an away solution, context, assumption or justification is AF-GSN-002 or 003 instead. Repaired by removing the line. |
-| AF-GSN-015 | The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. No command changes an away element's own text: removing it and adding it again from the cited element writes none. |
-| AF-GSN-016 | The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes. |
-| AF-GSN-017 | The first element is a module or contract reference with a line from it to the second: in GSN nothing is joined under a reference, which stands for the whole argument of the module it names, developed there (GSN v3 Table 1:4-1, Table 1:4-2). Repaired by removing the line. |
-| AF-GSN-018 | The first element has the second, a contract reference, as its context: in GSN a contract reference only supports a goal (GSN v3 Table 1:4-2, goal-to-contract\_reference under SupportedBy). Repaired by removing the line. |
-| AF-GSN-019 | The module reference names the module that holds it, or one that holds that module, or one whose own module references lead back to one of those: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's. |
-| AF-GSN-020 | The goal is marked to be supported by contract, yet it is supported in its own module: a goal whose support is to come from another module by a contract must not be decomposed where it is (GSN v3 1:4.3.2). No repair is offered: the author either clears the mark (setSupportedByContract false) or removes the support. |
-| AF-GSN-021 | A module or contract reference is held in a contract module, where neither can be used (GSN v3 Table 1:4-1): a contract module relates the interfaces of modules through away elements. No repair is offered: whether the reference or its place is wrong is the author's to say. |
-| AF-GSN-022 | A goal of a contract module is marked to be supported by contract, a decorator that cannot be used within a contract module (GSN v3 Table 1:4-1). No repair is offered. |
-| AF-GSN-023 | An element of a contract module is public: an interface publishes it, yet a contract module has no interface of its own and cannot publish public elements (GSN v3 1:4.7.3). No repair is offered. |
-| AF-GSN-024 | An away element of a contract module cites an element that no interface taking part in the contract publishes: a contract module's references can only be made to elements in the interfaces of the modules it relates (GSN v3 1:4.7.3). No repair is offered: the module's author publishes the element, or the contract cites another. |
-| AF-GSN-025 | Circular support across modules: the elements support each other, or the one supports itself, through away elements, module or contract references, or contracts, so none of them is established. Support is followed from an away element to the element it cites, from a reference to the goals it stands for, and from the goal a contract's top away goal cites into the contract. A module may support another and be supported by it only through separate branches (GSN v3 1:4.5.2, 2:9.4.2 step 1). A circle of SupportedBy lines alone is AF-GSN-001. No repair is offered. |
-| AF-GSN-026 | The goal is cited by the top away goal of the contract module named, as the goal requiring support, yet it is supported in its own module: a goal supported by contract must not be decomposed in its host module (GSN v3 1:4.3.2, 2:9.4.3). A contract reference under it naming that contract is not counted, nor a top away goal with nothing under it in the contract. No repair is offered: the author removes the support, or the contract cites another goal. |
-| AF-GSN-034 | The node, or the line (from the first element to the second, or, with one element, the challenge it makes of a line), is marked defeated, but no challenge targets it, nor an away element repeating it: defeat is the outcome of a valid challenge (GSN v3 1:6.3.7, 1:6.3.11). A file from another tool may say so. A warning; no repair is offered: the author challenges it, or clears the defeat (setDefeated) where the file records the declaration the defeat replaced (else AF-EDIT-119). |
-| AF-GSN-035 | The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle. |
-| AF-GSN-027 | The token named (a word in curly brackets, such as {command}) is used in the names, statements or labels of the elements listed, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter. |
-| AF-GSN-028 | The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern uses that token. Repaired by removing it: propose with removeTerm. |
-| AF-GSN-029 | The element's texts use the tokens named, but it is not uninstantiated: a token is what an instance of an uninstantiated element replaces (GSN v3 Table 1:3-2), and a concrete element is copied as it is. Repaired by marking it: setUninstantiated. |
-| AF-GSN-030 | The pattern's top, the elements listed that no support or context line reaches, is not exactly one Goal; Use pattern builds from one top Goal. None listed: the pattern has no element. No repair is offered. |
-| AF-GSN-031 | The pattern has no identifier, or no version, as the argument topic names: a copy of the pattern in a case is told apart by both. Set with setPatternText (topic Identifier or Version). |
-| AF-GSN-032 | Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText. |
-| AF-GSN-033 | The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3). Replace each with its value: setText. No repair is offered. |
-
-### SCCG pre-checks (5)
+### AF-OPEN (1)
 
 | Code | Meaning |
 |---|---|
-| check-explicit-strategy | The element is supported directly by a sub-claim, with no strategy saying how: a candidate finding under AR.2, for a reviewer to judge. |
-| check-evidence-trace | The element has no evidence below it and is not marked undeveloped or to be supported by contract: a candidate finding under EV.1, for a reviewer to judge. |
-| check-evidence-citation-precision | The evidence cites an artifact without a section, table, figure or test identifier: a candidate finding under EV.4, for a reviewer to judge. |
-| check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
-| check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
+| AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
 
-### AF-REG (4)
+### AF-EDIT (95)
 
 | Code | Meaning |
 |---|---|
-| AF-REG-001 | The evidence supports and challenges nothing. |
-| AF-REG-002 | The evidence has no location: it cites no resource with a location, and no other document. |
-| AF-REG-003 | A resource is cited by nothing; its name, where it has one, is the argument. |
-| AF-REG-004 | The Goal has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract. |
-
-### AF-EDIT (94)
-
-| Code | Meaning |
-|---|---|
+| AF-EDIT-126 | The case is a GSN Metamodel file, open read-only: nothing is changed in it, and nothing is proposed to change it. File findings and marks instead. |
 | AF-EDIT-050 | The element has an implementation constraint, which only an abstract (uninstantiated) element may have, so its uninstantiated mark is not cleared. |
 | AF-EDIT-051 | Another element names this one as its abstract form, which must stay abstract, so its uninstantiated mark is not cleared. |
 | AF-EDIT-052 | The element names an abstract form: it is an instance of a pattern element, which is concrete, so it is not marked uninstantiated. |
@@ -2260,6 +2210,65 @@ The 324 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-EDIT-109 | usePattern needs one pattern: either pattern, a pattern file's whole text, or copy, the SACM id of a pattern package the case holds (as the patterns tool lists it), never both; or the copy named is no pattern package of the case. |
 | AF-EDIT-108 | The pattern package holds a link to an element of another file, or content Assurance Forge does not read, so it is not removed: that would be lost unseen. |
 
+### AF-GSN (35)
+
+| Code | Meaning |
+|---|---|
+| AF-GSN-001 | Circular support: the elements support each other, or the one supports itself, so none of them is established. |
+| AF-GSN-002 | The first element is supported by the second, but in GSN nothing goes under a Solution, Context, Assumption or Justification. |
+| AF-GSN-003 | The first element has the second as its context, but in GSN nothing is joined to a Solution, Context, Assumption or Justification. |
+| AF-GSN-004 | The first element is supported by the second, but in GSN a Context, Assumption or Justification is joined by InContextOf, not SupportedBy. |
+| AF-GSN-005 | The first element has the second as its context, but in GSN only a Context, Assumption or Justification is context. |
+| AF-GSN-006 | The first element, a Strategy, is supported by the second, but in GSN a Strategy is supported only by Goals. |
+| AF-GSN-007 | The elements are premises or conclusions of a relationship, but in GSN a Strategy or choice is the reasoning between a Goal and its sub-goals. |
+| AF-GSN-008 | The Strategy or choice supports nothing: a Strategy or choice needs a Goal under it. |
+| AF-GSN-009 | The elements, of one module, share one GSN identifier: in GSN each element of a module has its own, and two modules may each use it. |
+| AF-GSN-010 | The element is marked undeveloped but is supported: the mark or the support is out of date. |
+| AF-GSN-011 | The element is pattern notation in a case: it is uninstantiated, the line into it carries a multiplicity or optionality ball, or it is a choice. Information: by GSN v3 1:3.1.3 a pattern element is instantiated or removed before the argument is delivered. Not raised in a pattern file, which is no delivered argument. |
+| AF-GSN-012 | The line from the first element to the second carries a multiplicity or optionality ball, but the second element is not uninstantiated: the element below a ball stands for a class of instances, which the uninstantiated mark says. Repaired in a pattern file by marking the element, and in a case by removing the ball. |
+| AF-GSN-013 | The line from the first element to the second carries a hollow (optional) ball, and the second element records a label for it: in GSN only a solid ball takes a label. Repaired in a pattern file by setting the hollow ball again, and in a case by removing the label alone. |
+| AF-GSN-014 | The first element is an away element with a line from it to the second, outside a contract module: in GSN an away element is developed in the module that holds the element it cites, never where it is repeated (GSN v3 1:4.3.2). A line from an away solution, context, assumption or justification is AF-GSN-002 or 003 instead. Repaired by removing the line. |
+| AF-GSN-015 | The away element gives an identifier, name or statement of its own that differs from the element it cites: GSN repeats the cited element's exactly (GSN v3 Table 1:4-1). The diagram draws the cited element's; another tool may show the away element's own. The argument differs names which, among identifier, name and statement, separated by spaces. No command changes an away element's own text: removing it and adding it again from the cited element writes none. |
+| AF-GSN-016 | The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes. |
+| AF-GSN-017 | The first element is a module or contract reference with a line from it to the second: in GSN nothing is joined under a reference, which stands for the whole argument of the module it names, developed there (GSN v3 Table 1:4-1, Table 1:4-2). Repaired by removing the line. |
+| AF-GSN-018 | The first element has the second, a contract reference, as its context: in GSN a contract reference only supports a goal (GSN v3 Table 1:4-2, goal-to-contract\_reference under SupportedBy). Repaired by removing the line. |
+| AF-GSN-019 | The module reference names the module that holds it, or one that holds that module, or one whose own module references lead back to one of those: the goal it supports would be supported by an argument that contains the goal itself (GSN v3 1:4.3.7), which is circular. No repair is offered: which module was meant is the author's. |
+| AF-GSN-020 | The goal is marked to be supported by contract, yet it is supported in its own module: a goal whose support is to come from another module by a contract must not be decomposed where it is (GSN v3 1:4.3.2). No repair is offered: the author either clears the mark (setSupportedByContract false) or removes the support. |
+| AF-GSN-021 | A module or contract reference is held in a contract module, where neither can be used (GSN v3 Table 1:4-1): a contract module relates the interfaces of modules through away elements. No repair is offered: whether the reference or its place is wrong is the author's to say. |
+| AF-GSN-022 | A goal of a contract module is marked to be supported by contract, a decorator that cannot be used within a contract module (GSN v3 Table 1:4-1). No repair is offered. |
+| AF-GSN-023 | An element of a contract module is public: an interface publishes it, yet a contract module has no interface of its own and cannot publish public elements (GSN v3 1:4.7.3). No repair is offered. |
+| AF-GSN-024 | An away element of a contract module cites an element that no interface taking part in the contract publishes: a contract module's references can only be made to elements in the interfaces of the modules it relates (GSN v3 1:4.7.3). No repair is offered: the module's author publishes the element, or the contract cites another. |
+| AF-GSN-025 | Circular support across modules: the elements support each other, or the one supports itself, through away elements, module or contract references, or contracts, so none of them is established. Support is followed from an away element to the element it cites, from a reference to the goals it stands for, and from the goal a contract's top away goal cites into the contract. A module may support another and be supported by it only through separate branches (GSN v3 1:4.5.2, 2:9.4.2 step 1). A circle of SupportedBy lines alone is AF-GSN-001. No repair is offered. |
+| AF-GSN-026 | The goal is cited by the top away goal of the contract module named, as the goal requiring support, yet it is supported in its own module: a goal supported by contract must not be decomposed in its host module (GSN v3 1:4.3.2, 2:9.4.3). A contract reference under it naming that contract is not counted, nor a top away goal with nothing under it in the contract. No repair is offered: the author removes the support, or the contract cites another goal. |
+| AF-GSN-034 | The node, or the line (from the first element to the second, or, with one element, the challenge it makes of a line), is marked defeated, but no challenge targets it, nor an away element repeating it: defeat is the outcome of a valid challenge (GSN v3 1:6.3.7, 1:6.3.11). A file from another tool may say so. A warning; no repair is offered: the author challenges it, or clears the defeat (setDefeated) where the file records the declaration the defeat replaced (else AF-EDIT-119). |
+| AF-GSN-035 | The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle. |
+| AF-GSN-027 | The token named (a word in curly brackets, such as {command}) is used in the names, statements or labels of the elements listed, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter. |
+| AF-GSN-028 | The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern uses that token. Repaired by removing it: propose with removeTerm. |
+| AF-GSN-029 | The element's texts use the tokens named, but it is not uninstantiated: a token is what an instance of an uninstantiated element replaces (GSN v3 Table 1:3-2), and a concrete element is copied as it is. Repaired by marking it: setUninstantiated. |
+| AF-GSN-030 | The pattern's top, the elements listed that no support or context line reaches, is not exactly one Goal; Use pattern builds from one top Goal. None listed: the pattern has no element. No repair is offered. |
+| AF-GSN-031 | The pattern has no identifier, or no version, as the argument topic names: a copy of the pattern in a case is told apart by both. Set with setPatternText (topic Identifier or Version). |
+| AF-GSN-032 | Information: the pattern's description has no intent, applicability or consequences, as the argument topic names (GSN v3 1:3.4). Set with setPatternText. |
+| AF-GSN-033 | The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3). Replace each with its value: setText. No repair is offered. |
+
+### SCCG pre-checks (5)
+
+| Code | Meaning |
+|---|---|
+| check-explicit-strategy | The element is supported directly by a sub-claim, with no strategy saying how: a candidate finding under AR.2, for a reviewer to judge. |
+| check-evidence-trace | The element has no evidence below it and is not marked undeveloped or to be supported by contract: a candidate finding under EV.1, for a reviewer to judge. |
+| check-evidence-citation-precision | The evidence cites an artifact without a section, table, figure or test identifier: a candidate finding under EV.4, for a reviewer to judge. |
+| check-evidence-control-attributes | The evidence gives no owner, version, status, date or location: a candidate finding under EV.7, for a reviewer to judge. |
+| check-evidence-state-fixed | The evidence cites content that may change, with no fixed version: a candidate finding under EV.8, for a reviewer to judge. With the arguments branch and location: the location is a repository's URL on that reference, read as a branch (not a commit, nor a tag with a version number), which moves with it; a tag or a commit in the URL fixes it. |
+
+### AF-REG (4)
+
+| Code | Meaning |
+|---|---|
+| AF-REG-001 | The evidence supports and challenges nothing. |
+| AF-REG-002 | The evidence has no location: it cites no resource with a location, and no other document. |
+| AF-REG-003 | A resource is cited by nothing; its name, where it has one, is the argument. |
+| AF-REG-004 | The Goal has no evidence and no argument under it, and is not marked undeveloped or to be supported by contract. |
+
 ### AF-EVID (9)
 
 | Code | Meaning |
@@ -2282,7 +2291,7 @@ The 324 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-GLOS-002 | The term has no definition; its text is the argument. |
 | AF-GLOS-003 | The element uses a word the glossary does not define; the word is the argument. |
 
-### AF-VIEW (25)
+### AF-VIEW (28)
 
 | Code | Meaning |
 |---|---|
@@ -2311,6 +2320,9 @@ The 324 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-VIEW-025 | The choice's lowerBound or upperBound tag is not what its label says: a label m of n (or m out of n) is upperBound = m, with no lowerBound or one of m too; any other label is no bound. The diamond is drawn with its label, and the tags are kept as the file has them. |
 | AF-VIEW-026 | The element cites an element of a linked file that could not be read (not there, outside the folders allowed, unreadable or not SACM 2.3), so it is drawn neutral. |
 | AF-VIEW-027 | The element cites an id the linked file it names does not hold, so it is drawn neutral. |
+| AF-VIEW-028 | The element is a GSN Metamodel Context, which SACM 2.3 has no class for (the standards cannot decide between a Claim and an ArtifactReference), so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only. |
+| AF-VIEW-029 | The element is a GSN Metamodel Choice, which SACM 2.3 has no class for, so it is kept as read and drawn neutral, with its text, not as the choice Assurance Forge writes. A GSN Metamodel file is open read-only. |
+| AF-VIEW-030 | The element is a GSN Metamodel AwayContext, whose SACM 2.3 class the published metamodels disagree on, so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only. |
 
 ### AF-LINKED (8)
 

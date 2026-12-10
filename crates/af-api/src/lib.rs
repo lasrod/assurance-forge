@@ -1185,6 +1185,14 @@ impl Core {
                 sources.push(end(source.as_str()));
             }
         }
+        let mut target = element.target().map(|target| end(target.as_str()));
+        // GF-1: a GSN Metamodel line left as read runs from the conclusion
+        // to the premise, so its ends are told the other way round.
+        if af_gsn::metamodel::in_gsn_direction(document, element) {
+            let premise = target.take();
+            target = (!sources.is_empty()).then(|| sources.remove(0));
+            sources.extend(premise);
+        }
         Some(RelationshipDetails {
             id: id.to_owned(),
             class: element.kind().name().to_owned(),
@@ -1193,7 +1201,7 @@ impl Core {
                 .name()
                 .and_then(|name| name.content())
                 .map(str::to_owned),
-            target: element.target().map(|target| end(target.as_str())),
+            target,
             sources,
             reasoning: element.reasoning().map(|reasoning| end(reasoning.as_str())),
             codes: codes(view, id),
@@ -4068,6 +4076,13 @@ impl Core {
             Ok(read) => read,
             Err(code) => return refused(code),
         };
+        // GF-1: a file open read-only takes no change. A copy holding
+        // changes to a case, made of another file of its name opened
+        // editable, is refused and kept: restoring its review alone would
+        // drop them unsaid, and the copy with them once replaced.
+        if open.read_only && !envelope.xmi.is_empty() {
+            return refused(RECOVER_INTO_READ_ONLY);
+        }
         // SF6: the linked files read when the copy was made, to say which
         // changed since once read again; also for a copy with no review.
         if !envelope.linked.is_empty() {
@@ -6154,6 +6169,9 @@ const RECOVER_NOT_WRITTEN: &str = "AF-RECOVER-004";
 /// AF-RECOVER-005: the copy is larger than [`RECOVERY_BYTES_MAX`]: one found
 /// is not read, and one that large is not kept (SD14).
 pub const RECOVER_TOO_LARGE: &str = "AF-RECOVER-005";
+/// AF-RECOVER-006: the copy holds changes to a case, and the file open is
+/// read-only (GF-1), which takes none: not restored, and kept.
+const RECOVER_INTO_READ_ONLY: &str = "AF-RECOVER-006";
 /// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
 /// room for the largest case libSACM reads with each of its characters
 /// escaped in JSON, and a review as large as the largest report.

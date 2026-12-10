@@ -588,7 +588,11 @@ fn check_in(document: &Document, view: &View, notation: bool, whole: bool) -> Ve
         .map(|edge| edge.from.as_str())
         .collect();
     for node in &view.nodes {
+        // An undeveloped Strategy is left without support on purpose (GSN
+        // v3 Table 1:2-1); only a GSN Metamodel file's attribute marks one
+        // (GF-1, GM3).
         if matches!(node.kind, NodeKind::Strategy | NodeKind::Choice)
+            && !node.undeveloped
             && !supports.contains(node.id.as_str())
         {
             findings.push(Finding {

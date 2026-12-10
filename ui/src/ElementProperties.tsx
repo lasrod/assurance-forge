@@ -647,7 +647,20 @@ export interface GuidelinesShown {
  * be reached (DL16). The catalogue's names are English, as published (SG8). A
  * node SCCG has no profile for has no section, unless proposals touch it.
  */
-function ReviewSection({ details, guidelines, t, language }: { details: ElementDetails; guidelines: GuidelinesShown; t: T; language: Language }) {
+function ReviewSection({
+  details,
+  guidelines,
+  t,
+  language,
+  proposeReason,
+}: {
+  details: ElementDetails;
+  guidelines: GuidelinesShown;
+  t: T;
+  language: Language;
+  /** Why nothing is proposed for the element, though it is reviewed: a file open read only (GF-1). */
+  proposeReason?: string;
+}) {
   const catalogue = guidelines.catalogue;
   if (!catalogue || catalogue === 'unavailable' || details.acpDescription) return null;
   const sccg = details.sccg;
@@ -772,9 +785,11 @@ function ReviewSection({ details, guidelines, t, language }: { details: ElementD
             )}
             <Button
               data-testid="element-review-propose"
-              unavailable={previewing}
-              reason={previewing ? t('previewingReason') : undefined}
-              onClick={() => guidelines.onPropose?.()}
+              unavailable={previewing || proposeReason !== undefined}
+              reason={proposeReason ?? (previewing ? t('previewingReason') : undefined)}
+              onClick={() => {
+                if (proposeReason === undefined) guidelines.onPropose?.();
+              }}
             >
               {t('proposalPropose')}
             </Button>
@@ -878,6 +893,9 @@ function ElementSection({
   // shown as values, nothing offered that edits, files, proposes or asks for
   // a review. A details object without the field (an older core) is edited.
   const readOnly = !!details.editRefusal;
+  // A file open read only (GF-1, AF-EDIT-126) is still reviewed (GM4), with
+  // nothing proposed for it; a pattern's copy is not reviewed (TP14).
+  const fileReadOnly = details.editRefusal === 'AF-EDIT-126';
   const set = (field: TextField) => (text: string) =>
     onText(details.id, field, text, details.kind, field === 'multiplicityLabel' && !details.uninstantiated && text.trim() !== '' ? details.identifier : undefined);
   const term = details.term;
@@ -1402,7 +1420,9 @@ function ElementSection({
       </Section>
       {!readOnly && evidence.row && evidence.row.id === details.id && <EvidenceSection row={evidence.row} rows={evidence.rows} revision={evidence.revision} onLocation={evidence.onLocation} onArtifact={evidence.onArtifact} waiting={behind} t={t} />}
       {terms.terms && terms.terms.length > 0 && <TermsSection {...terms} terms={terms.terms} details={details} behind={behind} t={t} />}
-      {!readOnly && <ReviewSection details={details} guidelines={guidelines} t={t} language={language} />}
+      {(!readOnly || fileReadOnly) && (
+        <ReviewSection details={details} guidelines={guidelines} t={t} language={language} proposeReason={fileReadOnly ? t('AF-EDIT-126') : undefined} />
+      )}
     </div>
   );
 }
