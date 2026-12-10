@@ -192,7 +192,7 @@ tasks planned before it; nothing of it is started until then.
 | CR10 | **The Review tab**: a filter **Challenges** beside Findings and From agents (RT1), which lists the findings with a `doubt` and counts those open; with Show done, those done are grouped as fixed, refuted and recorded, each with its count. The View menu orders by kind of doubt as it does by element and by guideline. A challenge request's strip says "Challenge request R3 · Goal G1 and the 12 under it · 7 of 13 challenged · 9 open" | Decided by the user on 6 December 2026 (accepted as a set) | One list that answers "what do I need to decide?" (RT1); a kind is a filter, not a place. The counts by outcome are what Assurance 2.0 reads confidence from, shown and not summed |
 | CR11 | **When an agent may challenge** is a setting in the Agents (MCP) dialog, kept per user as that dialog's setting is (DL14): **When I ask** (the default), **While it builds** or **Never**. With *When I ask*, an agent's finding with a `doubt` is taken only under an active challenge request, on a node of it, and an agent's `propose` with Add Counter Goal or Add Counter Evidence is refused (a new code each, with its meaning for the agent, MF15). With *While it builds*, both are taken at any time, as today. With *Never*, neither is. A person's are never refused | Decided by the user on 6 December 2026 (Q2) | Decided by the user on 6 December 2026 that there are options, "so that the user can choose and that we ourselves can try out what works best". Held by the core, since a method an agent is only told is one it may not follow. The trial (CR13) compares the first two |
 | CR12 | **The build method** is the prompt AU12 leaves to be written, `build_case`: GSN's method for writing an argument top-down and bottom-up, read from GSN v3 and cited when it is written (with the `gsn-expert` skill, not from memory); a proposal for each piece (AU1); and no counter goal or challenge: a claim the agent cannot support is left undeveloped, and a doubt is left for the challenge round. This holds at every setting of CR11: with *While it builds*, it is another agent, in a context that has not seen the argument written, that challenges while the build goes on, never the builder | Decided by the user on 6 December 2026 (accepted as a set); at every setting, decided by the user on 10 December 2026 | The writer does not challenge its own argument. An undeveloped goal is GSN's way to say support is still to come |
-| CR13 | **The trial**: the authoring trial's fixture (AU12), with a hazard analysis among its files. A case is built from it; then **defects are planted** in a copy: a hazard left out of a decomposition, evidence that tests another configuration, a claim stronger than its evidence, an assumption not stated, about ten in all, written down first. A fresh client challenges the whole case. Measured: the planted defects found; the other findings, each judged by the user as real, refuted or a duplicate; what/where/why given by each; turns, time and cost; and the same again with the setting at *While it builds*, a fresh client challenging while the case is still being built (CR12), to compare | Decided by the user on 6 December 2026 (accepted as a set) | Planted defects give a figure for what is missed, which findings alone cannot. A real client in the real window, as the earlier trials (step 2's, AU12). No model is called in CI (RA1) |
+| CR13 | **The trial**: the authoring trial's fixture (AU12), with a hazard analysis among its files. A case is built from it; then **defects are planted** in a copy: a hazard left out of a decomposition, evidence that tests another configuration, a claim stronger than its evidence, an assumption not stated, about ten in all, written down first. A fresh client challenges the whole case. Measured: the planted defects found; the other findings, each judged by the user as real, refuted or a duplicate; what/where/why given by each; turns, time and cost; and the same again with the setting at *While it builds*, a fresh client challenging while the case is still being built (CR12), to compare.<br>**Amended on 10 December 2026**: the findings are judged by two independent AI judges, each in a fresh context, seeing neither the other's calls nor the challenger's reasoning, from a brief and a GSN outline of each case: every finding real, refuted or a duplicate, and each planted defect found or missed, each call with a confidence and a reason citing the case or the fixture's documents. The fixture's figures are true by its documents: a finding is judged against them, never against the real world. The maintainer spot-checks the planted-defect matches, every call where the judges split, the low-confidence calls and a few agreed ones drawn at random, each with its node in the diagram. The report says how the findings were judged, the judges' agreement and how many calls the maintainer overturned | Decided by the user on 6 December 2026 (accepted as a set). Amended by the maintainer on 10 December 2026: judging all 103 findings of run 1 by hand proved impractical, too much text without the diagram around each node; the judges replace "each judged by the user", and the user's judgement goes where the judges split or are unsure | Planted defects give a figure for what is missed, which findings alone cannot. A real client in the real window, as the earlier trials (step 2's, AU12). No model is called in CI (RA1) |
 | CR14 | **Nothing an agent files is taken as true.** A challenge is shown as a finding from the agent, marked new (RT8), and stays open until the user ends it; no count or status calls a case challenged "enough" | Decided by the user on 6 December 2026 (accepted as a set) | Support, not automation. A round that finds nothing has not shown there is nothing to find |
 
 ### The codes
@@ -291,9 +291,11 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       evidence and files no finding on what it builds, whatever the
       setting: a doubt is left for the round. No code is new. The plugin
       carries no skill for it: af-mcp serves the prompt to any client.
-- [ ] **G6.** The trial (CR13), written up here, and the setting's default
+- [x] **G6.** The trial (CR13), written up here, and the setting's default
       confirmed or changed by what it shows.
-      **Prepared** on 10 December 2026, not yet run ([below](#the-trial-prepared)).
+      **Run** on 10 December 2026 and judged as CR13 was amended that day
+      ([run 1](#the-trial-run-1)): all ten planted defects found, and
+      *When I ask* kept as the default.
 - [ ] **G7.** Also record in the case, for a refuted challenge (CR8), once
       Defeat's G6 is built.
 
@@ -303,8 +305,8 @@ plan's G2, G3 and G6. The web application gets all of it with the web link
 
 ### The trial, prepared
 
-What CR13 needs is in place; no model has been called, and the paid run
-waits for the maintainer.
+What CR13 needs is in place. Run 1 was made on 10 December 2026
+([below](#the-trial-run-1)).
 
 - **The hazard analysis** is the fixture's hazard log,
   `testdata/authoring/hazard-log.txt`: four hazards, each with its causes,
@@ -341,6 +343,18 @@ waits for the maintainer.
   recorded. `ui/scripts/challenge-score.mjs` plants and scores, with no
   I/O, and `challenge-score.test.mjs` tests it and keeps the key's two
   forms as one.
+- **The judging** (CR13 as amended): `judge-pack` writes the judges'
+  folder, `judging/` in the out-dir, with their brief and a GSN outline of
+  each case, read by af-mcp from the saved file; the maintainer starts two
+  judges, each in a fresh context with the brief, which write
+  `judge-A.json` and `judge-B.json`; `judge-merge` writes their agreement,
+  a judgement file of what they agree on (`suggested.json`) and the
+  maintainer's spot check (`spot-check.md`); the maintainer decides the
+  splits, saves `judged.json` and runs `score --judged` with it.
+  `ui/scripts/challenge-judging.mjs` makes the brief, the outline and the
+  merge, with no I/O. Each run of the script merges what it ran into the
+  out-dir's `report.json`, and `report` makes it again from the stages'
+  files (`challenge-report.mjs`).
 
 To run it, on Windows with Claude Code signed in to the subscription:
 
@@ -350,7 +364,9 @@ cargo build -p af-desktop --release --features custom-protocol,test-variables
 cargo build -p af-mcp && cargo xtask distribution target/debug/af-mcp
 node ui/scripts/challenge-trial.mjs <out-dir> --dry-run   # no model: scripted clients, and the checks
 node ui/scripts/challenge-trial.mjs <out-dir>             # build, plant, challenge, while, score
-node ui/scripts/challenge-trial.mjs <out-dir> score --judged <judgements.json>
+node ui/scripts/challenge-trial.mjs <out-dir> judge-pack  # the judges' brief and outlines (all runs it too)
+node ui/scripts/challenge-trial.mjs <out-dir> judge-merge # after judge-A.json and judge-B.json
+node ui/scripts/challenge-trial.mjs <out-dir> score --judged <out-dir>/judging/judged.json
 ```
 
 A stage runs alone when named (`build`, `plant`, ...). From the authoring
@@ -358,6 +374,97 @@ trial and the live review, a real run is expected to cost about $15 to $20,
 notional on the subscription, and take about an hour: about $3 and 15
 minutes for each build, and about $0.25 and half a minute a node for a
 fresh challenger, some twenty nodes for each round of the whole case.
+
+### The trial, run 1
+
+Run on 10 December 2026 on the maintainer's machine, with Claude Code
+signed in to the subscription; the out-dir is kept there
+(`c:/tmp/af-g6-trial-run1`), not in the repository.
+
+**The case.** The builder made a case of 30 nodes (14 goals, a strategy,
+3 contexts, 4 assumptions and 8 solutions) in 17 proposals: 15 accepted, one
+rejected by the authoring trial's rules and one made stale. All ten defects
+were planted (the spares were not needed), and 15 identifiers were
+renumbered so that no removal left a hole.
+
+**How it was judged.** As CR13 was amended: two AI judges, then the
+maintainer's spot check. The judges agreed on 92 of 103 calls (89 %): the
+ten planted defects, the 24 findings of *When I ask* not matched to one,
+and the 69 of *While it builds*. Of the 11 splits, 5 were between real and
+not real, which the maintainer decided, and 6 between refuted and
+duplicate, settled as duplicate by rule. The maintainer spot-checked 15
+calls and the matches of D2 and D8, and agreed with every call suggested.
+They added one rule: a finding of *While it builds* that held when it was
+filed, and that the builder answered later, counts as real. Four findings
+both judges had refuted, F7, F12, F15 and F16 of that stage, are real by
+it.
+
+| | When I ask | While it builds |
+|---|---|---|
+| Planted defects found | 10 of 10, each confirmed | nothing planted |
+| The key's kind of doubt given | 9 of 10: D3's findings F57 and F61 said undercutting, where the key says undermining (F32, which states D3 and is matched to it since, said undermining) | |
+| Findings | 68, on all 20 nodes challenged | 69, on 22 nodes in three rounds (6, 10 and 6 nodes) |
+| Not about a planted defect | 24: 5 real, 13 refuted, 6 duplicate | 69: 17 real, 28 refuted, 24 duplicate |
+| Each with its kind and what would settle it | all | all |
+| Sessions: cost (notional), turns, time | build 2.88 USD, 67, 11.6 min; challenge 6.89 USD, 41, 22.0 min | build 2.09 USD, 55, 16.3 min; rounds 2.25 USD, 15, 6.4 min; 3.25 USD, 22, 9.5 min; 2.04 USD, 17, 5.9 min |
+| In all | 9.77 USD, 108 turns, 33.5 min | 9.64 USD, 109 turns, 38.1 min |
+
+The run cost 19.41 USD notional on the subscription, in 217 turns and 71.6
+minutes of the sessions' own time, within the $15 to $20 expected.
+
+Of the five real findings of *When I ask* not matched to a defect, three
+state one the scorer did not match (F2 states D5, F7 D2 and F33 D9), and
+two are real gaps not planted: F4, that S1 argues the requirements but not
+the tolerable risk C3 also asks for, and F6, that nothing argues OR-1
+between 0 °C and 20 °C. Among the 17 real findings of *While it builds*:
+F51, that EV-06's 4.1e-8 per hour may be per door, so that over eight doors
+OR-5 may not be met; F54, that the field trial took each door's lock state
+from the interlock's own switches; and F38, that each PDC-2 reads only its
+own station's doors, which the claim about every door does not say.
+
+**What it showed.**
+
+- **When I ask finds what was planted.** A fresh challenger per node, on
+  the whole case, found all ten, each defect stated by at least one finding
+  with the doubt and what would settle it.
+- **The scorer's matching is a first sort, not a judgement.** Both judges
+  found matches the scorer had wrong: F1 (about D4, the haul drive) put
+  under D1; F27, F28 and F32 (about D10, D6 and D3) put under D4, the node
+  they were on; F5 under D1 and F9 and F10 under D8 not about them; F2, F7
+  and F33 not matched at all. Run 1's plant record was made before a
+  finding above a defect's nodes was counted, so none above was; and one
+  shared word on a defect's node was enough. The score stage now reads the
+  planted case, climbs from a Solution under two goals only through the
+  defect's own goal, asks two of a defect's words on its nodes as above
+  them, and at a tie prefers the defect whose nodes the finding names.
+  Re-scored so, run 1's matches agree with both judges on each of the
+  findings above. The maintainer still confirms every match.
+- **The challenger could not read the evidence.** The challenger agent has
+  only Assurance Forge's tools, and af-mcp offers no way to read a file a
+  Solution cites; the skill gives a challenger only what the hazard log and
+  the requirements say the node must argue. Nothing was refused: the
+  challengers had no tool to ask with. Eight findings of *When I ask* and
+  one of *While it builds* say they could not open the file, and five of
+  them were judged refuted: a doubt about what a report might hold (#1025).
+- **While it builds repeats itself and goes stale.** A third of its
+  findings were duplicates (24 of 69), against a quarter of the others of
+  *When I ask* (6 of 24), and its rounds doubted what the builder was
+  about to add: four of its real findings are real only by the rule above
+  (#1026). It cost about the same.
+- **Assumptions and contexts are reached only through their goal.** D8, an
+  assumption that does not hold, was found by a finding on the goal it
+  sits on; an assumption's profile has no SU.1 pass and a context cannot be
+  challenged (#1024).
+- **Judging by hand did not scale.** 103 calls of long text, each to be
+  read with the diagram around its node, was more than the maintainer
+  could judge. With two judges, the maintainer checked 15 calls and the
+  matches of two defects, and overturned none of the calls suggested.
+
+**The setting's default.** *When I ask* stays the default (CR11): on the
+whole case it found every planted defect with fewer duplicates, and a
+challenge made while the case is built doubts what the builder has not
+added yet. *While it builds* stays a choice for those who want doubts as
+they go.
 
 ## Decided by the user
 
