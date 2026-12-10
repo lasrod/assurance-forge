@@ -325,8 +325,8 @@ CodeQL alerts dismissed before (16 to 27, `rust/hard-coded-cryptographic-value`
 in `crates/af-mcp`) are the web link's test vectors (RFC 4231 and the shared
 pairing code's), dismissed as used in tests with the user's approval on
 6 December 2026. Alert 36, opened on 9 December 2026, is another of them
-(the test's pairing code in `crates/af-mcp/tests/web.rs`) and waits for the
-same dismissal, by hand ([OpenSSF Best Practices](openssf-best-practices.md#by-hand)).
+(the test's pairing code in `crates/af-mcp/tests/web.rs`), dismissed as
+used in tests with the maintainer's approval on 10 December 2026.
 
 An exception in `deny.toml`, `osv-scanner.toml` or `.gitleaksignore` names
 its finding, why it does not reach what is shipped, and its issue. The
