@@ -7,13 +7,12 @@ status for 1.0 of each of the 55 [silver](https://www.bestpractices.dev/en/crite
 criteria. The maintainer decided on 10 December 2026 to bring the passing
 badge before 1.0 (#1019). Read against the repository on 10 December 2026.
 
-Passing: 58 Met, 5 N/A, 2 Unmet, 2 Maintainer.
+Passing: 60 Met, 5 N/A, 2 Unmet, 0 Maintainer.
 
 Silver: 25 Met, 6 N/A, 18 Before 1.0, 6 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. The badge is passing
-once each Unmet answer below is Met and the maintainer has given their two
-answers. Silver is not within reach for 1.0: three of its MUSTs need what
+once each Unmet answer below is Met. Silver is not within reach for 1.0: three of its MUSTs need what
 one maintainer cannot give alone ([Silver](#silver)).
 
 A test, `crates/xtask/tests/openssf_best_practices.rs`, keeps this page
@@ -33,28 +32,25 @@ Each is a MUST of the passing level, with the issue that closes it:
 
 ## The maintainer's answers
 
-Two are about a person, not the repository. The proposed text is a starting
-point.
+Four criteria were the maintainer's alone to answer: two about a person
+rather than the repository, and two about the licence of what ships. All
+four were answered by the maintainer on 10 December 2026:
 
-Decided by the maintainer on 10 December 2026: `floss_license` and
-`floss_license_osi` are Met, "the software produced by the project" being
-Assurance Forge's own code, under MIT; and no vulnerability report has
-come by email in the last six months (`vulnerability_report_response`
-stays N/A).
-
-| Criterion | Level | Proposed answer | What the maintainer decides |
-|---|---|---|---|
-| `know_secure_design` | MUST | Met: "The maintainer designs Assurance Forge against a written threat model, with its trust boundaries and the secure design principles it applies (least privilege for agents, fail-safe defaults, complete mediation of each agent's access, no `unsafe` code): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md" | Whether the maintainer, the one person who develops the software, knows how to design secure software (the criterion names Saltzer and Schroeder's principles). If so, the text to paste |
-| `know_common_errors` | MUST | Met: "The common weaknesses of this kind of software, and what counters each, are mapped requirement by requirement to OWASP ASVS 5.0 Level 2 and the OWASP Top 10 for LLM Applications: https://github.com/lasrod/assurance-forge/blob/main/docs/security/asvs-5-l2.md" | Whether the maintainer knows the common kinds of errors that lead to vulnerabilities in this software, and at least one way to counter or mitigate each. If so, the text to paste |
+- `know_secure_design` and `know_common_errors` are Met: the maintainer has
+  15 years of experience in secure software design, and knows the common
+  kinds of errors in this software and how each is countered. The rows in
+  the tables below give the text.
+- `floss_license` and `floss_license_osi` are Met: "the software produced
+  by the project" is Assurance Forge's own code, under MIT.
+- No vulnerability report has come by email in the last six months
+  (`vulnerability_report_response` stays N/A).
 
 ### Questions for the maintainer
 
-1. **`know_secure_design` and `know_common_errors`:** Met, and with what
-   text.
-2. **`crypto_keylength`:** #920's choice decides it. A pairing code of 112
+1. **`crypto_keylength`:** #920's choice decides it. A pairing code of 112
    bits or more meets it. Keeping 80 bits leaves a MUST unmet, and with it
    the badge.
-3. **Silver:** whether to adopt the Developer Certificate of Origin
+2. **Silver:** whether to adopt the Developer Certificate of Origin
    (`dco`); whether GitHub's artifact attestations, once SR12 makes them,
    are the signature `signed_releases` asks for; and who could carry on
    the project if you could not (`access_continuity`).
@@ -69,8 +65,7 @@ stays N/A).
 3. **Create the entry** at <https://www.bestpractices.dev>, signed in with
    GitHub: the repository `https://github.com/lasrod/assurance-forge`, the
    website `https://lasrod.github.io/assurance-forge/`.
-4. **Paste the answers** from the tables below, criterion by criterion, and
-   give the two that are the maintainer's.
+4. **Paste the answers** from the tables below, criterion by criterion.
 5. **When #1028 and #920 are closed**, set each answer to Met on the
    site, as this page will say (the test counts the answers again).
 6. **The README badge**, once the badge is held. The README has no
@@ -150,8 +145,8 @@ stays N/A).
 
 | Criterion | Level | Answer | Justification to paste |
 |---|---|---|---|
-| `know_secure_design` | MUST | Maintainer | The maintainer's own answer: see "The maintainer's answers" on this page. |
-| `know_common_errors` | MUST | Maintainer | The maintainer's own answer: see "The maintainer's answers" on this page. |
+| `know_secure_design` | MUST | Met | The maintainer, who develops the software, has 15 years of experience in secure software design. Assurance Forge is designed against a written threat model, with its trust boundaries and the secure design principles it applies (least privilege for agents, fail-safe defaults, complete mediation of each agent's access, no `unsafe` code): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
+| `know_common_errors` | MUST | Met | The maintainer knows the common kinds of errors that lead to vulnerabilities in this kind of software and how to counter each; they are mapped requirement by requirement to OWASP ASVS 5.0 Level 2 and the OWASP Top 10 for LLM Applications: https://github.com/lasrod/assurance-forge/blob/main/docs/security/asvs-5-l2.md |
 | `crypto_published` | MUST | Met | Only published algorithms: HMAC-SHA-256 and SHA-256, and the system's random generator: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_call` | SHOULD | Met | No cryptography of the project's own: RustCrypto's `hmac`, `sha2` and `subtle`, `getrandom`, and the browser's WebCrypto: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_floss` | MUST | Met | RustCrypto and getrandom are FLOSS, and WebCrypto is in the FLOSS browsers: https://github.com/lasrod/assurance-forge/blob/main/Cargo.lock |
@@ -193,7 +188,7 @@ signing, which is after 1.0.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
-| `achieve_passing` | MUST | Before 1.0 | The passing badge: the two Unmet answers above, and the maintainer's two |
+| `achieve_passing` | MUST | Before 1.0 | The passing badge: the two Unmet answers above |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `dco` | SHOULD | Before 1.0 | No DCO or CLA. A paragraph in CONTRIBUTING.md adopting the Developer Certificate of Origin, with `git commit -s`: the maintainer's choice |
 | `governance` | MUST | Before 1.0 | A GOVERNANCE.md saying how decisions are made (the maintainer decides) and how a dispute is settled, as libSACM has one |
