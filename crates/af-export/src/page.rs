@@ -264,19 +264,95 @@ struct OnNodes {
 /// Where a node's problem mark is centred (X7, as the canvas's PL4): the top
 /// right corner of its shape; on an ellipse or a circle, the point of the
 /// curve half way round to the right; on a dome, its right side where the
-/// arch meets it.
+/// arch meets it. A public node's decorator is at its top right too (R26),
+/// and the mark never covers it (#1022): where it would, the mark on an
+/// ellipse or a circle goes down the curve until it is below the decorator,
+/// while it stays above the middle of the side, where a line of context
+/// arrives; on any other shape, or further down than that, it rises until
+/// it is above the decorator.
 fn mark_point(drawn: &af_layout::DiagramNode) -> Value {
     let r = drawn.shape.rect;
-    let (x, y) = match drawn.shape.kind {
-        af_layout::ShapeKind::Ellipse | af_layout::ShapeKind::Circle => (
-            r.x + r.width / 2.0 * (1.0 + std::f32::consts::FRAC_1_SQRT_2),
-            r.y + r.height / 2.0 * (1.0 - std::f32::consts::FRAC_1_SQRT_2),
-        ),
-        af_layout::ShapeKind::Dome { height } => (r.x + r.width, r.y + height.min(r.height)),
-        _ => (r.x + r.width, r.y),
+    let round_shape = matches!(
+        drawn.shape.kind,
+        af_layout::ShapeKind::Ellipse | af_layout::ShapeKind::Circle
+    );
+    let at = match drawn.shape.kind {
+        _ if round_shape => af_layout::Point {
+            x: r.x + r.width / 2.0 * (1.0 + std::f32::consts::FRAC_1_SQRT_2),
+            y: r.y + r.height / 2.0 * (1.0 - std::f32::consts::FRAC_1_SQRT_2),
+        },
+        af_layout::ShapeKind::Dome { height } => af_layout::Point {
+            x: r.x + r.width,
+            y: r.y + height.min(r.height),
+        },
+        _ => af_layout::Point {
+            x: r.x + r.width,
+            y: r.y,
+        },
     };
-    json!([round(x), round(y)])
+    let parts: Vec<af_layout::Rect> = drawn
+        .decorators
+        .iter()
+        .flat_map(|decorator| match *decorator {
+            af_layout::Decorator::Public { symbol, tab } => vec![tab, symbol],
+            _ => Vec::new(),
+        })
+        .collect();
+    let meets = |at: af_layout::Point| parts.iter().any(|part| mark_meets(at, part));
+    let point = |at: af_layout::Point| json!([round(at.x), round(at.y)]);
+    if !meets(at) {
+        return point(at);
+    }
+    if round_shape {
+        let (a, b) = (r.width / 2.0, r.height / 2.0);
+        let middle = r.y + b;
+        let y = parts
+            .iter()
+            .map(af_layout::Rect::bottom)
+            .fold(f32::MIN, f32::max)
+            + MARK_HALF
+            + MARK_CLEAR;
+        if y + MARK_HALF + MARK_CLEAR <= middle {
+            let rise = (middle - y) / b;
+            let along = af_layout::Point {
+                x: r.x + a + a * (1.0 - rise * rise).max(0.0).sqrt(),
+                y,
+            };
+            if !meets(along) {
+                return point(along);
+            }
+        }
+    }
+    let top = parts.iter().map(|part| part.y).fold(f32::MAX, f32::min);
+    point(af_layout::Point {
+        x: at.x,
+        y: top - MARK_HALF - MARK_CLEAR,
+    })
 }
+
+/// Whether the viewer's problem mark centred at `at` comes within
+/// `MARK_CLEAR` of `part`: its ink, an error's circle `MARK_HALF` in radius
+/// or a warning's triangle `MARK_HALF_WIDTH` to each side, `MARK_HALF` up
+/// and `MARK_DOWN` down, is within that circle and that box.
+fn mark_meets(at: af_layout::Point, part: &af_layout::Rect) -> bool {
+    let boxed = at.x - MARK_HALF_WIDTH - MARK_CLEAR < part.right()
+        && at.x + MARK_HALF_WIDTH + MARK_CLEAR > part.x
+        && at.y - MARK_HALF - MARK_CLEAR < part.bottom()
+        && at.y + MARK_DOWN + MARK_CLEAR > part.y;
+    let near =
+        (at.x.clamp(part.x, part.right()) - at.x).hypot(at.y.clamp(part.y, part.bottom()) - at.y);
+    boxed || near < MARK_HALF + MARK_CLEAR
+}
+
+/// The viewer's problem mark about its centre, in the diagram's units: an
+/// error's circle 8 in radius, a warning's triangle 8.5 to each side, 8 up
+/// and 7 down.
+const MARK_HALF: f32 = 8.0;
+const MARK_HALF_WIDTH: f32 = 8.5;
+const MARK_DOWN: f32 = 7.0;
+/// Between the mark and the public decorator it keeps clear of: as far as
+/// the decorator keeps from a round outline (af-layout's `PUBLIC_GAP`).
+const MARK_CLEAR: f32 = 2.0;
 
 /// The drawing, nodes and outline of `shown` drawn as `drawing` (DX11 b),
 /// with what `reading` chooses; `glossary` gives each term's index in the

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_public_problems">
+  <!-- The goal and the justification share one gid, the solution and the assumption another: SACM-ID-003 names each, an error. -->
+  <name content="PublicProblems" />
+  <description xmi:id="d_case"><content><value lang="en" content="Public nodes with problems: a goal, a solution, an assumption and a justification, each published by the module's interface and each sharing its gid with another (SACM-ID-003), so that each has the public decorator and a problem mark (#1022)." /></content></description>
+  <argumentPackage xmi:id="pkg_braking">
+    <name content="Braking" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1" gid="braking-1">
+      <name content="BrakingSafe" />
+      <description xmi:id="d_G1"><content><value lang="en" content="The braking system is acceptably safe." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" gid="braking-2">
+      <name content="BrakeTestReport" />
+      <description xmi:id="d_Sn1"><content><value lang="en" content="Brake test report." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" gid="braking-2" assertionDeclaration="assumed">
+      <name content="DriverAttentive" />
+      <description xmi:id="d_A1"><content><value lang="en" content="The driver can brake when warned." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" gid="braking-1" assertionDeclaration="axiomatic">
+      <name content="TestsRepresentative" />
+      <description xmi:id="d_J1"><content><value lang="en" content="The tests cover the braking envelope." /></content></description>
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_G1" source="Sn1" target="G1">
+      <name content="ev_G1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_G1" source="A1 J1" target="G1">
+      <name content="ctx_G1" />
+    </argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_braking" implements="pkg_braking">
+      <name content="BrakingInterface" />
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_G1" isCitation="true" citedElement="G1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="api_Sn1" isCitation="true" citedElement="Sn1">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_A1" isCitation="true" citedElement="A1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="api_J1" isCitation="true" citedElement="J1" assertionDeclaration="asCited">
+        <name content="" />
+      </argumentElement>
+    </argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>

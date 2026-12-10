@@ -146,6 +146,13 @@ export const PROBLEM_MARK = 16;
 /** Its smallest, zoomed far out, where a node is a few times its size. */
 export const PROBLEM_MARK_SMALLEST = 8;
 
+/**
+ * Between a problem mark and the public decorator it keeps clear of, in CSS
+ * px: as far as the decorator keeps from a round outline (af-layout's
+ * `PUBLIC_GAP`).
+ */
+export const PROBLEM_MARK_CLEAR = 2;
+
 /** A problem mark's size at `scale`: 16 px from 50%, shrinking to 8 px by 25%, so far out it does not cover the nodes. */
 export function problemMarkSize(scale: number): number {
   return clamp(PROBLEM_MARK * 2 * scale, PROBLEM_MARK_SMALLEST, PROBLEM_MARK);
@@ -163,24 +170,63 @@ function domeMarkY(node: DiagramNode, dome: number, scale: number): number {
 }
 
 /**
+ * Whether a problem mark `half` across from its centre `at` comes within
+ * `PROBLEM_MARK_CLEAR` of `part`, all in CSS px. Its ink, an error's disc or
+ * a warning's triangle, is within a box `half` to each side, from `half`
+ * above it to 0.8 `half` below, and a disc `half` in radius.
+ */
+function markMeets(at: Point, half: number, part: Rect): boolean {
+  const clear = PROBLEM_MARK_CLEAR;
+  const right = part.x + part.width;
+  const bottom = part.y + part.height;
+  if (at.x - half - clear < right && at.x + half + clear > part.x && at.y - half - clear < bottom && at.y + half * 0.8 + clear > part.y) return true;
+  return Math.hypot(clamp(at.x, part.x, right) - at.x, clamp(at.y, part.y, bottom) - at.y) < half + clear;
+}
+
+/**
  * Where a node's problem mark is, in CSS px of the canvas: its centre on the
  * top right corner of the node's shape (PL4), where no line arrives (a line
  * of support arrives at the middle of the top). A box's corner; on an
  * ellipse or a circle, the point of the curve half way round to the right.
+ * A public node's decorator is at its top right too (R26), and the mark
+ * never covers it (#1022): where it would, at the size the mark is drawn,
+ * the mark on an ellipse or a circle goes down the curve until it is below
+ * the decorator, while it stays above the middle of the side, where a line
+ * of context arrives; on any other shape, or further down than that, it
+ * rises until it is above the decorator.
  */
 export function problemMarkCentre(node: DiagramNode, viewport: Viewport): Point {
   const { rect } = node.shape;
+  const { scale, offsetX, offsetY } = viewport;
   const round = node.shape.type === 'ellipse' || node.shape.type === 'circle';
   // A dome has its letter at the top right: the mark goes on its right
   // side, at the arch's foot or, on a narrow dome, low enough to clear the
   // letter at the size the mark is drawn.
   const corner =
     node.shape.type === 'dome'
-      ? { x: rect.x + rect.width, y: domeMarkY(node, node.shape.dome, viewport.scale) }
+      ? { x: rect.x + rect.width, y: domeMarkY(node, node.shape.dome, scale) }
       : round
         ? { x: rect.x + (rect.width / 2) * (1 + Math.SQRT1_2), y: rect.y + (rect.height / 2) * (1 - Math.SQRT1_2) }
         : { x: rect.x + rect.width, y: rect.y };
-  return { x: corner.x * viewport.scale + viewport.offsetX, y: corner.y * viewport.scale + viewport.offsetY };
+  const centre = { x: corner.x * scale + offsetX, y: corner.y * scale + offsetY };
+  // The public decorator's tab and symbol on screen.
+  const parts = node.decorators
+    .flatMap((decorator) => (decorator.type === 'public' ? [decorator.tab, decorator.symbol] : []))
+    .map((part) => ({ x: part.x * scale + offsetX, y: part.y * scale + offsetY, width: part.width * scale, height: part.height * scale }));
+  const half = problemMarkSize(scale) / 2;
+  const meets = (at: Point) => parts.some((part) => markMeets(at, half, part));
+  if (!meets(centre)) return centre;
+  if (round) {
+    const a = (rect.width / 2) * scale;
+    const b = (rect.height / 2) * scale;
+    const middle = (rect.y + rect.height / 2) * scale + offsetY;
+    const y = Math.max(...parts.map((part) => part.y + part.height)) + half + PROBLEM_MARK_CLEAR;
+    if (y + half + PROBLEM_MARK_CLEAR <= middle) {
+      const along = { x: (rect.x + rect.width / 2) * scale + offsetX + a * Math.sqrt(1 - ((middle - y) / b) ** 2), y };
+      if (!meets(along)) return along;
+    }
+  }
+  return { x: centre.x, y: Math.min(...parts.map((part) => part.y)) - half - PROBLEM_MARK_CLEAR };
 }
 
 /**

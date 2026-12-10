@@ -28,6 +28,7 @@ import {
   MAX_SCALE,
   MIN_SCALE,
   pan,
+  PROBLEM_MARK_CLEAR,
   problemMarkCentre,
   problemMarkSize,
   requestedMarkCentre,
@@ -1014,6 +1015,81 @@ describe('problem marks (PL4, PL5)', () => {
     expect(problemMarkSize(0.375)).toBe(12);
     expect(problemMarkSize(0.25)).toBe(8);
     expect(problemMarkSize(0.1)).toBe(8);
+  });
+
+  it('keep clear of the public decorator at every zoom, on every shape it is drawn on (#1022)', () => {
+    // The decorator as af-layout's public_mark places it: inside a box's top
+    // right, 6 in from its sides; just outside a round outline at its top
+    // right, its lower left 2 beyond the curve at 45 degrees; beside a dome's
+    // letter, outside its right side.
+    const decorated = (shape: DiagramNode['shape'], left: number, top: number, letter?: DiagramNode['decorators'][number]): DiagramNode => ({
+      ...diagram.nodes[0]!,
+      shape,
+      decorators: [
+        ...(letter ? [letter] : []),
+        { type: 'public', tab: { x: left, y: top, width: 6, height: 3 }, symbol: { x: left, y: top + 3, width: 14, height: 8 } },
+      ],
+    });
+    const onCurve = (width: number, height: number) => ({ x: (width / 2) * (1 + Math.SQRT1_2), y: (height / 2) * (1 - Math.SQRT1_2) });
+    const ellipse = onCurve(120, 60);
+    const circle = onCurve(50, 50);
+    const nodes = {
+      rectangle: decorated({ type: 'rectangle', rect: { x: 0, y: 0, width: 200, height: 80 } }, 200 - 6 - 14, 6),
+      roundedRectangle: decorated({ type: 'roundedRectangle', rect: { x: 0, y: 0, width: 200, height: 80 }, radius: 24 }, 200 - 8.03 - 14, 8.03),
+      ellipse: decorated({ type: 'ellipse', rect: { x: 0, y: 0, width: 120, height: 60 } }, ellipse.x + 2, ellipse.y - 2 - 11),
+      circle: decorated({ type: 'circle', rect: { x: 0, y: 0, width: 50, height: 50 } }, circle.x + 2, circle.y - 2 - 11),
+      dome: decorated({ type: 'dome', rect: { x: 0, y: 0, width: 96, height: 80 }, dome: 24 }, 100, -2, { type: 'letter', text: 'A', x: 86, baseline: 9, size: 12 }),
+      lowDome: decorated({ type: 'dome', rect: { x: 0, y: 0, width: 96, height: 80 }, dome: 24 }, 82, -5),
+    };
+    const moves = new Set<string>();
+    for (const [name, shaped] of Object.entries(nodes)) {
+      const publicMark = shaped.decorators.find((decorator) => decorator.type === 'public')!;
+      if (publicMark.type !== 'public') throw new Error('no public decorator');
+      const { tab, symbol } = publicMark;
+      for (const scale of [0.1, 0.25, 0.375, 0.5, 1, 2, 4]) {
+        const view = { scale, offsetX: 7, offsetY: 300 };
+        const at = problemMarkCentre(shaped, view);
+        const half = problemMarkSize(scale) / 2;
+        const clear = PROBLEM_MARK_CLEAR - 1e-6;
+        for (const part of [tab, symbol]) {
+          const box = { x: part.x * scale + 7, y: part.y * scale + 300, right: (part.x + part.width) * scale + 7, bottom: (part.y + part.height) * scale + 300 };
+          // An error's disc: its nearest point at least the clearance away.
+          const near = Math.hypot(Math.min(Math.max(at.x, box.x), box.right) - at.x, Math.min(Math.max(at.y, box.y), box.bottom) - at.y);
+          expect(near, `${name} at ${scale}: the disc`).toBeGreaterThanOrEqual(half + clear);
+          // A warning's triangle, within half to each side, half above and 0.8 half below.
+          const apart = at.x - half - clear >= box.right || at.x + half + clear <= box.x || at.y - half - clear >= box.bottom || at.y + half * 0.8 + clear <= box.y;
+          expect(apart, `${name} at ${scale}: the triangle`).toBe(true);
+        }
+        // Still at the node's right: where it was, or higher, or on a
+        // round outline further round, above the middle of its side.
+        const plain = problemMarkCentre({ ...shaped, decorators: shaped.decorators.filter((decorator) => decorator.type !== 'public') }, view);
+        const { rect } = shaped.shape;
+        const curve = (((at.x - 7) / scale - rect.x - rect.width / 2) / (rect.width / 2)) ** 2 + (((at.y - 300) / scale - rect.y - rect.height / 2) / (rect.height / 2)) ** 2;
+        const slid = (shaped.shape.type === 'ellipse' || shaped.shape.type === 'circle') && Math.abs(curve - 1) < 1e-6 && at.x > plain.x;
+        if (slid) {
+          expect(at.y + half + PROBLEM_MARK_CLEAR, `${name} at ${scale}`).toBeLessThanOrEqual((rect.y + rect.height / 2) * scale + 300 + 1e-6);
+        } else {
+          expect(at.x, `${name} at ${scale}`).toBe(plain.x);
+          expect(at.y, `${name} at ${scale}`).toBeLessThanOrEqual(plain.y);
+        }
+        moves.add(`${name} ${slid ? 'slides' : at.y < plain.y ? 'rises' : 'stays'}`);
+        // The mark is hit where it is drawn, not on the decorator.
+        const marked = { nodes: [shaped], edges: [], bounds: shaped.shape.rect };
+        const one = new Map([['G1', 'error' as const]]);
+        expect(hitProblemMark(marked, view, at.x, at.y, one)?.id, `${name} at ${scale}`).toBe('G1');
+        const middle = { x: (symbol.x + symbol.width / 2) * scale + 7, y: (symbol.y + symbol.height / 2) * scale + 300 };
+        expect(hitProblemMark(marked, view, middle.x, middle.y, one), `${name} at ${scale}`).toBeNull();
+      }
+    }
+    // Near, a round node's mark goes down its curve, below the decorator;
+    // far out, where that would reach the middle of its side, it rises. A
+    // box's stays on its corner at 100%, where the decorator is clear of it.
+    for (const move of ['ellipse slides', 'ellipse rises', 'circle slides', 'circle rises', 'rectangle stays', 'rectangle rises']) {
+      expect(moves, move).toContain(move);
+    }
+    expect(problemMarkCentre(nodes.rectangle, { scale: 1, offsetX: 0, offsetY: 0 })).toEqual({ x: 200, y: 0 });
+    // A node not public keeps its mark where it was: G1's corner.
+    expect(problemMarkCentre(diagram.nodes[0], view)).toEqual({ x: 110, y: 20 });
   });
 
   it('are hit within their size and a margin, and only on a node that has one', () => {

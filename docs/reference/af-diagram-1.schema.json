@@ -142,7 +142,7 @@
         },
         "mark": {
           "type": "array",
-          "description": "Where the mark of the node's problems and findings is centred (X7, as the app's PL4): the top right corner of its shape, on an ellipse or a circle the point of its curve half way round to the right. Only on a node with problems or findings.",
+          "description": "Where the mark of the node's problems and findings is centred (X7, as the app's PL4): the top right corner of its shape, on an ellipse or a circle the point of its curve half way round to the right; on a public node where it would meet the public decorator, on an ellipse or a circle further down the curve, below the decorator and above the middle of the side, and otherwise raised above the decorator. Only on a node with problems or findings.",
           "items": { "type": "number" },
           "minItems": 2,
           "maxItems": 2
