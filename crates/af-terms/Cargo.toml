@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-sacm = "0.7.0"
+sacm = "0.7.1"
 # The commands' schema, which an agent proposes in (milestone 5, DL9).
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
