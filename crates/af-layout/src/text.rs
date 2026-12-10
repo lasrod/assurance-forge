@@ -321,10 +321,27 @@ impl<'a> Shaper<'a> {
 
     /// `run` shaped in its face, in the face's units. In a Japanese face each
     /// glyph's advance is the larger of its advance kerned and not, so only
-    /// kerning that sets glyphs apart counts (#1015).
+    /// kerning that sets glyphs apart counts (#1015). That is the pair's own
+    /// kerning because Plex Sans JP kerns a pair only through its first
+    /// glyph's advance (each `kern` lookup's second value format is empty):
+    /// a face that also moved the second glyph would need each pair taken
+    /// apart.
     fn shape(&self, run: &str, face: usize) -> Buffer {
         let mut buffer = self.shape_with(run, face, true);
         if face == JAPANESE_REGULAR || face == JAPANESE_SEMIBOLD {
+            // A run with no glyph kerned tighter than its own advance is
+            // measured as shaped, and not shaped again.
+            let font = &self.faces[face];
+            let tighter = buffer
+                .glyph_infos()
+                .iter()
+                .zip(buffer.glyph_positions())
+                .any(|(info, position)| {
+                    position.x_advance < font.glyph_h_advance(GlyphId::new(info.glyph_id))
+                });
+            if !tighter {
+                return buffer;
+            }
             let plain = self.shape_with(run, face, false);
             // Kerning moves glyphs and changes none, so the two line up; were
             // they not to, the run is measured unkerned.

@@ -151,7 +151,7 @@ On the development machine, browser build, Chromium:
 | Open to first paint | 200 ms | 1.5 s |
 | Native layout, release | 10 ms | 300 ms |
 | Frame interval while panning, mean | display interval + 10% | display interval + 10% |
-| Text width, Rust against `measureText`, largest error | 1.5 px | 1.5 px |
+| Text width, Rust against `measureText`, largest error | 1.5 px; Japanese no wider than measured, at most 3 px narrower (#1015) | 1.5 px |
 
 ## The goals
 
