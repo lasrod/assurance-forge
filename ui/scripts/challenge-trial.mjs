@@ -424,8 +424,14 @@ function proposalUser(app, log, verdict) {
       if (all && after.length > 0 && (await chain.isVisible().catch(() => false))) {
         await accept(true);
         state.chains += 1;
-        for (const one of [next, ...after]) decided.set(one.id, 'accepted in a chain');
-        log.event('accepted as a chain', { id: next.id, after: after.map((one) => one.id), text: text.slice(0, 600) });
+        decided.set(next.id, 'accepted in a chain');
+        // Only those the button did accept: one built on a later one in the chain can
+        // still be waiting, and is decided on its own (in the first paid run, P5 and P6
+        // after P4 were left waiting while marked decided, and the builder sat idle).
+        const now = await listed();
+        const taken = after.filter((one) => !now.some((row) => row.id === one.id && /\b(waiting|previewing)\b/.test(row.status)));
+        for (const one of taken) decided.set(one.id, 'accepted in a chain');
+        log.event('accepted as a chain', { id: next.id, after: taken.map((one) => one.id), left: after.filter((one) => !taken.includes(one)).map((one) => one.id), text: text.slice(0, 600) });
         return true;
       }
     }
@@ -636,9 +642,16 @@ async function claudeSession({ prompt, cwd, instances, plugin, allowedTools, bud
           log.event(`${label} calls`, { tool: part.name.replace(/^mcp__(plugin_assurance-forge_)?assurance-forge__/, ''), sub: Boolean(message.parent_tool_use_id), input: JSON.stringify(part.input).slice(0, 200) });
         }
         if (part.type === 'tool_result') {
-          const said = JSON.stringify(part.content);
-          const code = /AF-[A-Z]+-\d{3}/.exec(said)?.[0];
-          if (code) log.event(`${label} refused`, { code, said: said.slice(0, 300) });
+          // A refusal is an answer whose own code is set; a packet or an element that
+          // only mentions a code in its notes (AF-REVIEW-020, AF-REG-002) is not one.
+          const text = Array.isArray(part.content) ? part.content.map((one) => one.text ?? '').join('') : String(part.content ?? '');
+          let code;
+          try {
+            code = JSON.parse(text)?.code;
+          } catch {
+            code = undefined;
+          }
+          if (typeof code === 'string' && /^AF-[A-Z]+-\d{3}$/.test(code)) log.event(`${label} refused`, { code, said: text.slice(0, 300) });
         }
       }
       if (message.type === 'result') {
