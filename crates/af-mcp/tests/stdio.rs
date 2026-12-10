@@ -5823,6 +5823,9 @@ fn a_gsn_metamodel_file_opens_read_only() {
     std::fs::write(folder.join("unturned.xmi"), two).unwrap_or_else(|error| panic!("{error}"));
     let (code, arguments) = client.refused("open_case", json!({ "path": "unturned.xmi" }));
     assert_eq!(code, "AF-MCP-003");
-    assert_eq!(arguments.last().map(String::as_str), Some("AF-OPEN-006"));
+    assert_eq!(
+        arguments[1..],
+        ["AF-OPEN-006", "r2", "SACM-MULT-001"].map(str::to_owned)
+    );
     let _ = std::fs::remove_dir_all(&folder);
 }

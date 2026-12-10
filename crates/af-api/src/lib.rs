@@ -4095,6 +4095,7 @@ impl Core {
                     .review
                     .as_ref()
                     .map_or(0, |review| count(review.requests().len())),
+                review_of_other_file: envelope.xmi.is_empty() && envelope.base != open.base,
                 name: envelope.name,
                 written_at: envelope.written_at,
             },

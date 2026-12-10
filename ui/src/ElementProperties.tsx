@@ -1457,9 +1457,11 @@ function RelationshipSection({
   // Another line selected, or another revision: the question is not carried to it.
   useEffect(() => setAsking(false), [details.id, selected.revision]);
   // The line as a refusal names it: the node its lines leave, and those they go to.
+  // A GSN Metamodel line left as read with more than one conclusion is named by each (#1027).
   const upper = details.reasoning ?? details.target;
+  const uppers = details.reasoning ? [details.reasoning] : details.target ? [details.target, ...details.otherTargets] : [];
   const lineName = upper
-    ? heldLineName({ from: upper.identifier ?? upper.id, to: details.sources.map((end) => end.identifier ?? end.id) }, t)
+    ? heldLineName({ from: uppers.map((end) => end.identifier ?? end.id).join(', '), to: details.sources.map((end) => end.identifier ?? end.id) }, t)
     : details.id;
   return (
     <div data-testid="relationship-properties">

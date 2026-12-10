@@ -2256,7 +2256,15 @@ marks: number,
 /**
  * How many review requests it carries (DL16).
  */
-requests: number, } | { "result": "unreadable", code: string, };
+requests: number, 
+/**
+ * The copy holds a review alone, no SACM, made while a GSN
+ * Metamodel file of this name was open read-only (GF-1), and the
+ * file open holds other content: restored, its findings go on this
+ * file's elements of the same ids, which may be other claims, and
+ * the document is left as it is (#1027).
+ */
+reviewOfOtherFile: boolean, } | { "result": "unreadable", code: string, };
 
 export type KeepResult = { "result": "kept" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
 

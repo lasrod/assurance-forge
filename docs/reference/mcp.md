@@ -2109,7 +2109,7 @@ The 331 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | Code | Meaning |
 |---|---|
 | AF-OPEN-005 | The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn\_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over. |
-| AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In the application the refusal names the line and the reader's code of why. |
+| AF-OPEN-006 | The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code. |
 
 ### AF-EDIT (95)
 

@@ -4,6 +4,7 @@
 
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { copies } from './recovery-copies';
 
 const SAMPLE = 'gsn-metamodel.xmi';
 const SHOTS = 'test-results/gf1';
@@ -228,4 +229,45 @@ test('a read-only file that cites other files is refused at once on Save', async
   mkdirSync(SHOTS_1027, { recursive: true });
   await page.screenshot({ path: `${SHOTS_1027}/read-only-save-linked.png` });
   expect((await hook(page)).revision).toBe(1);
+});
+
+// #1027 (2): the copy a read-only file's review left holds that review
+// alone. Found for an editable file of the same name, it is offered,
+// saying the review is of another file, and restored with the file
+// unchanged: it is not set aside as SACM a strict read refuses.
+test('a read-only file’s review is offered to an editable file of its name, saying so', async ({ page, context }) => {
+  const name = 'case.sacm.xmi';
+  const openAs = async (on: Page, sample: string) => {
+    await on.setViewportSize({ width: 1280, height: 900 });
+    await on.goto('/?theme=light&lang=en');
+    await on.getByTestId('open-file').setInputFiles({ name, mimeType: 'application/xml', buffer: readFileSync(`../testdata/sacm/${sample}`) });
+  };
+  await openAs(page, SAMPLE);
+  await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge))?.revision ?? null).toBe(1);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  await page.getByTestId('element-review').getByRole('button', { name: 'File finding…' }).click();
+  await page.getByTestId('finding-search').fill('CL.1');
+  await page.getByRole('dialog').getByRole('checkbox', { name: /^CL\.1 / }).check();
+  await page.getByTestId('finding-problem').fill('Vague.');
+  await page.getByTestId('finding-file').click();
+  await expect.poll(() => copies(page)).toEqual([name]);
+  // The page ends as a crash ends it.
+  await page.close({ runBeforeUnload: false });
+
+  const again = await context.newPage();
+  await openAs(again, 'sacm_example_core_argument.sacm.xmi');
+  const offer = again.getByRole('alertdialog');
+  await expect(offer).toBeVisible();
+  await expect(again.getByTestId('recovery-other-review')).toContainText('The review was made of another file of this name.');
+  await expect(again.getByTestId('recovery-base-changed')).toHaveCount(0);
+  mkdirSync(SHOTS_1027, { recursive: true });
+  await again.screenshot({ path: `${SHOTS_1027}/other-file-review.png` });
+  await again.getByTestId('recovery-restore').click();
+  await expect(offer).toBeHidden();
+  await expect(again.getByTestId('status')).not.toContainText('AF-RECOVER');
+  const state = await hook(again);
+  expect(state.revision).toBe(1);
+  await expect(again.getByTestId('modified')).toHaveCount(0);
+  await expect(again.getByTestId('read-only')).toHaveCount(0);
 });

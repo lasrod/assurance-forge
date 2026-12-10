@@ -519,7 +519,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests });
+          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests, reviewOfOtherFile: found.reviewOfOtherFile });
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }
@@ -2189,12 +2189,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // the desktop asks where to save it (Save As…, Ctrl+Shift+S). Before
       // its history has loaded, the core's is asked (#1027); the desktop
       // refuses before its dialog too.
+      const request = latest.current;
       const readOnly = history !== null ? history.readOnly : await on.history().then((past) => past.readOnly, () => null);
+      // Another file opened meanwhile: this save is not that file's.
+      if (request !== latest.current) return false;
       if (readOnly) {
         setState({ kind: 'saveRefused', code: 'AF-SAVE-013' });
         return false;
       }
-      const request = latest.current;
       const outcomes = await Promise.allSettled([...inflight.current]);
       if (outcomes.some((outcome) => outcome.status === 'fulfilled' && outcome.value === 'refused')) return false;
       const saving = as && on.saveAs ? on.saveAs : on.save;

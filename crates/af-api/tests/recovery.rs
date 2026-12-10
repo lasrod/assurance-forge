@@ -107,6 +107,7 @@ fn a_copy_of_every_sample_edited_restores_to_the_document_copied() {
                 proposals: 0,
                 marks: 0,
                 requests: 0,
+                review_of_other_file: false,
             },
             "{name}"
         );

@@ -295,6 +295,7 @@ fn a_review_of_a_gsn_metamodel_file_is_recovered() {
         af_api::contract::FoundRecovery::Found {
             findings: 1,
             base_matches: true,
+            review_of_other_file: false,
             ..
         }
     ));
@@ -725,8 +726,9 @@ fn a_line_left_as_read_with_two_conclusions_tells_both_as_targets() {
 
 /// #1027 (2): a recovery copy made of a read-only file holds its review
 /// alone, no SACM. Found for a file of the same name later opened editable
-/// (the browser keys copies by name), its review is offered and restored,
-/// and the document is left as it is: it is not set aside as AF-RECOVER-003.
+/// (the browser keys copies by name), its review is offered, saying it is
+/// of another file, and restored, and the document is left as it is: it is
+/// not set aside as AF-RECOVER-003.
 #[test]
 fn a_read_only_files_copy_offers_its_review_to_an_editable_file() {
     let mut core = opened();
@@ -759,6 +761,7 @@ fn a_read_only_files_copy_offers_its_review_to_an_editable_file() {
             af_api::contract::FoundRecovery::Found {
                 findings: 1,
                 base_matches: false,
+                review_of_other_file: true,
                 ..
             }
         ),

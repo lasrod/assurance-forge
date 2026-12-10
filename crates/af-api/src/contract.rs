@@ -2442,6 +2442,12 @@ pub enum FoundRecovery {
         marks: u32,
         /// How many review requests it carries (DL16).
         requests: u32,
+        /// The copy holds a review alone, no SACM, made while a GSN
+        /// Metamodel file of this name was open read-only (GF-1), and the
+        /// file open holds other content: restored, its findings go on this
+        /// file's elements of the same ids, which may be other claims, and
+        /// the document is left as it is (#1027).
+        review_of_other_file: bool,
     },
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), SACM a strict read refuses
