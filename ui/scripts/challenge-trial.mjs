@@ -93,9 +93,10 @@ const READ_MS = dry ? 500 : seconds('--read', 20);
 const PER_CHANGE_MS = dry ? 0 : seconds('--per-change', 2);
 const READ_MAX_MS = dry ? 500 : seconds('--read-max', 60);
 const SESSION_MS = Number(option('--minutes', 60)) * 60_000;
-const ROUNDS = Number(option('--rounds', 6));
-// Notional on a subscription; each session is capped.
-const BUDGET = { build: '15', challenge: '25', round: '10' };
+const ROUNDS = Number(option('--rounds', 4));
+// Notional on a subscription; each session is capped, near twice what the
+// authoring trial and the live review spent ($3.12 a build, $0.25 a challenger).
+const BUDGET = { build: '8', challenge: '12', round: '4' };
 const key = JSON.parse(readFileSync(KEY, 'utf8'));
 
 const env = { ...process.env };
