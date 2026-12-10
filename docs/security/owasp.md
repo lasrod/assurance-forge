@@ -315,7 +315,7 @@ triaged on 8 December 2026 (SR1 of [Security for 1.0](../roadmap/security-1-0.md
 | 6 | Scorecard, Fuzzing | medium | SR9 (SD12): `cargo-fuzz` targets in `fuzz/`, which Scorecard's Fuzzing check recognises; the alert closes on Scorecard's first run on `main` after SR9 is merged |
 | 1 | Scorecard, Branch-Protection | high | After 1.0 (#897): no approving review can be required of a single maintainer |
 | 7 | Scorecard, Code-Review | high | After 1.0 (#897): the same |
-| 8 | Scorecard, CII-Best-Practices | low | After 1.0 (#897): the Best Practices badge is Priority 2 |
+| 8 | Scorecard, CII-Best-Practices | low | Before 1.0, as the user decided on 10 December 2026 (#1019): [the answers](openssf-best-practices.md); the alert clears on Scorecard's first run after the passing badge is held |
 | 2, 3 | Scorecard, Pinned-Dependencies, `pip install` in `ci.yml` and `docs-pages.yml` | medium | After 1.0 (#897): the documentation build ships nothing; the requirements pin versions, not hashes |
 | 31 to 35 | Scorecard, Pinned-Dependencies, `website-kit.yml` | medium | The website kit's test sites' exception, #865 (below) |
 
@@ -324,7 +324,9 @@ move to vitest 4 (#823), and its SAST alert (4) on 4 December 2026. The
 CodeQL alerts dismissed before (16 to 27, `rust/hard-coded-cryptographic-value`
 in `crates/af-mcp`) are the web link's test vectors (RFC 4231 and the shared
 pairing code's), dismissed as used in tests with the user's approval on
-6 December 2026.
+6 December 2026. Alert 36, opened on 9 December 2026, is another of them
+(the test's pairing code in `crates/af-mcp/tests/web.rs`) and waits for the
+same dismissal, by hand ([OpenSSF Best Practices](openssf-best-practices.md#by-hand)).
 
 An exception in `deny.toml`, `osv-scanner.toml` or `.gitleaksignore` names
 its finding, why it does not reach what is shipped, and its issue. The

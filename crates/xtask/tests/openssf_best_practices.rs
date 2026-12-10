@@ -1,0 +1,777 @@
+//! The OpenSSF Best Practices answers (`docs/security/openssf-best-practices.md`,
+//! #1019) kept true against the repository:
+//!
+//! - the passing criteria are answered once each, in the order and at the
+//!   levels of the badge application's `criteria/criteria.yml` at the commit
+//!   the page records, and pinned here; the silver criteria likewise;
+//! - each answer is one the form takes, `N/A` only where the criterion
+//!   allows it, `Maintainer` only for an answer about a person, and every
+//!   `Unmet` cites an issue and is listed under `## Unmet`;
+//! - the counts the page states are those of its tables;
+//! - every path of the repository the page cites exists, and every anchor
+//!   into a Markdown page names one of its headings.
+//!
+//! Each check is a function of the page's text that returns what is wrong,
+//! so the tests at the end show that each finds what it is for.
+
+use std::path::{Path, PathBuf};
+
+/// The page, from the repository's root.
+const PAGE: &str = "docs/security/openssf-best-practices.md";
+
+/// The repository's address, as the page's evidence links begin.
+const REPOSITORY: &str = "https://github.com/lasrod/assurance-forge";
+
+/// The commit of `coreinfrastructure/best-practices-badge` whose
+/// `criteria/criteria.yml` the criteria below are read from: the file's
+/// last change before 10 December 2026.
+const CRITERIA_COMMIT: &str = "880f1cb943a815f4418980391360d47e707321fa";
+
+/// A criterion: its group (`criteria.yml`'s major group), its id, its level
+/// and whether `N/A` is allowed (`na_allowed`).
+type Criterion = (&'static str, &'static str, &'static str, bool);
+
+/// The answers the form takes, and `Maintainer` for one only the
+/// maintainer can give.
+const ANSWERS: [&str; 4] = ["Met", "N/A", "Unmet", "Maintainer"];
+
+/// The criteria about a person rather than the repository.
+const PERSONAL: [&str; 2] = ["know_secure_design", "know_common_errors"];
+
+/// A silver criterion's status for 1.0.
+const STATUSES: [&str; 4] = ["Met", "N/A", "Before 1.0", "Open"];
+
+/// The pages of the repository a link may name without a path.
+const REPOSITORY_PAGES: [&str; 6] = [
+    "",
+    "/issues",
+    "/issues?q=is%3Aissue",
+    "/releases",
+    "/tags",
+    "/commits/main",
+];
+
+/// The passing criteria (level 0), in `criteria.yml`'s order.
+const PASSING: [Criterion; 67] = [
+    ("Basics", "description_good", "MUST", false),
+    ("Basics", "interact", "MUST", false),
+    ("Basics", "contribution", "MUST", false),
+    ("Basics", "contribution_requirements", "SHOULD", false),
+    ("Basics", "floss_license", "MUST", false),
+    ("Basics", "floss_license_osi", "SUGGESTED", false),
+    ("Basics", "license_location", "MUST", false),
+    ("Basics", "documentation_basics", "MUST", true),
+    ("Basics", "documentation_interface", "MUST", true),
+    ("Basics", "sites_https", "MUST", false),
+    ("Basics", "discussion", "MUST", false),
+    ("Basics", "english", "SHOULD", false),
+    ("Basics", "maintained", "MUST", false),
+    ("Change Control", "repo_public", "MUST", false),
+    ("Change Control", "repo_track", "MUST", false),
+    ("Change Control", "repo_interim", "MUST", false),
+    ("Change Control", "repo_distributed", "SUGGESTED", false),
+    ("Change Control", "version_unique", "MUST", false),
+    ("Change Control", "version_semver", "SUGGESTED", false),
+    ("Change Control", "version_tags", "SUGGESTED", false),
+    ("Change Control", "release_notes", "MUST", true),
+    ("Change Control", "release_notes_vulns", "MUST", true),
+    ("Reporting", "report_process", "MUST", false),
+    ("Reporting", "report_tracker", "SHOULD", false),
+    ("Reporting", "report_responses", "MUST", false),
+    ("Reporting", "enhancement_responses", "SHOULD", false),
+    ("Reporting", "report_archive", "MUST", false),
+    ("Reporting", "vulnerability_report_process", "MUST", false),
+    ("Reporting", "vulnerability_report_private", "MUST", true),
+    ("Reporting", "vulnerability_report_response", "MUST", true),
+    ("Quality", "build", "MUST", true),
+    ("Quality", "build_common_tools", "SUGGESTED", true),
+    ("Quality", "build_floss_tools", "SHOULD", true),
+    ("Quality", "test", "MUST", false),
+    ("Quality", "test_invocation", "SHOULD", false),
+    ("Quality", "test_most", "SUGGESTED", false),
+    ("Quality", "test_continuous_integration", "SUGGESTED", false),
+    ("Quality", "test_policy", "MUST", false),
+    ("Quality", "tests_are_added", "MUST", false),
+    ("Quality", "tests_documented_added", "SUGGESTED", false),
+    ("Quality", "warnings", "MUST", true),
+    ("Quality", "warnings_fixed", "MUST", true),
+    ("Quality", "warnings_strict", "SUGGESTED", true),
+    ("Security", "know_secure_design", "MUST", false),
+    ("Security", "know_common_errors", "MUST", false),
+    ("Security", "crypto_published", "MUST", true),
+    ("Security", "crypto_call", "SHOULD", true),
+    ("Security", "crypto_floss", "MUST", true),
+    ("Security", "crypto_keylength", "MUST", true),
+    ("Security", "crypto_working", "MUST", true),
+    ("Security", "crypto_weaknesses", "SHOULD", true),
+    ("Security", "crypto_pfs", "SHOULD", true),
+    ("Security", "crypto_password_storage", "MUST", true),
+    ("Security", "crypto_random", "MUST", true),
+    ("Security", "delivery_mitm", "MUST", false),
+    ("Security", "delivery_unsigned", "MUST", false),
+    ("Security", "vulnerabilities_fixed_60_days", "MUST", false),
+    (
+        "Security",
+        "vulnerabilities_critical_fixed",
+        "SHOULD",
+        false,
+    ),
+    ("Security", "no_leaked_credentials", "MUST", false),
+    ("Analysis", "static_analysis", "MUST", true),
+    (
+        "Analysis",
+        "static_analysis_common_vulnerabilities",
+        "SUGGESTED",
+        true,
+    ),
+    ("Analysis", "static_analysis_fixed", "MUST", true),
+    ("Analysis", "static_analysis_often", "SUGGESTED", true),
+    ("Analysis", "dynamic_analysis", "SUGGESTED", false),
+    ("Analysis", "dynamic_analysis_unsafe", "SUGGESTED", true),
+    (
+        "Analysis",
+        "dynamic_analysis_enable_assertions",
+        "SUGGESTED",
+        false,
+    ),
+    ("Analysis", "dynamic_analysis_fixed", "MUST", true),
+];
+
+/// The silver criteria (level 1), in `criteria.yml`'s order.
+const SILVER: [Criterion; 55] = [
+    ("Basics", "achieve_passing", "MUST", false),
+    ("Basics", "contribution_requirements", "MUST", false),
+    ("Basics", "dco", "SHOULD", false),
+    ("Basics", "governance", "MUST", false),
+    ("Basics", "code_of_conduct", "MUST", false),
+    ("Basics", "roles_responsibilities", "MUST", false),
+    ("Basics", "access_continuity", "MUST", false),
+    ("Basics", "bus_factor", "SHOULD", false),
+    ("Basics", "documentation_roadmap", "MUST", false),
+    ("Basics", "documentation_architecture", "MUST", true),
+    ("Basics", "documentation_security", "MUST", true),
+    ("Basics", "documentation_quick_start", "MUST", true),
+    ("Basics", "documentation_current", "MUST", true),
+    ("Basics", "documentation_achievements", "MUST", false),
+    ("Basics", "accessibility_best_practices", "SHOULD", true),
+    ("Basics", "internationalization", "SHOULD", true),
+    ("Basics", "sites_password_security", "MUST", true),
+    ("Change Control", "maintenance_or_update", "MUST", true),
+    ("Reporting", "report_tracker", "MUST", true),
+    ("Reporting", "vulnerability_report_credit", "MUST", true),
+    ("Reporting", "vulnerability_response_process", "MUST", false),
+    ("Quality", "coding_standards", "MUST", true),
+    ("Quality", "coding_standards_enforced", "MUST", true),
+    ("Quality", "build_standard_variables", "MUST", true),
+    ("Quality", "build_preserve_debug", "SHOULD", true),
+    ("Quality", "build_non_recursive", "MUST", true),
+    ("Quality", "build_repeatable", "MUST", true),
+    ("Quality", "installation_common", "MUST", true),
+    ("Quality", "installation_standard_variables", "MUST", true),
+    ("Quality", "installation_development_quick", "MUST", true),
+    ("Quality", "external_dependencies", "MUST", true),
+    ("Quality", "dependency_monitoring", "MUST", true),
+    ("Quality", "updateable_reused_components", "MUST", true),
+    ("Quality", "interfaces_current", "SHOULD", true),
+    ("Quality", "automated_integration_testing", "MUST", false),
+    ("Quality", "regression_tests_added50", "MUST", true),
+    ("Quality", "test_statement_coverage80", "MUST", true),
+    ("Quality", "test_policy_mandated", "MUST", true),
+    ("Quality", "tests_documented_added", "MUST", true),
+    ("Quality", "warnings_strict", "MUST", true),
+    ("Security", "implement_secure_design", "MUST", true),
+    ("Security", "crypto_weaknesses", "MUST", true),
+    ("Security", "crypto_algorithm_agility", "SHOULD", true),
+    ("Security", "crypto_credential_agility", "MUST", true),
+    ("Security", "crypto_used_network", "SHOULD", true),
+    ("Security", "crypto_tls12", "SHOULD", true),
+    ("Security", "crypto_certificate_verification", "MUST", true),
+    ("Security", "crypto_verification_private", "MUST", true),
+    ("Security", "signed_releases", "MUST", true),
+    ("Security", "version_tags_signed", "SUGGESTED", false),
+    ("Security", "input_validation", "MUST", true),
+    ("Security", "hardening", "SHOULD", true),
+    ("Security", "assurance_case", "MUST", false),
+    (
+        "Analysis",
+        "static_analysis_common_vulnerabilities",
+        "MUST",
+        true,
+    ),
+    ("Analysis", "dynamic_analysis_unsafe", "MUST", true),
+];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn page() -> String {
+    let path = root().join(PAGE);
+    std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// A row of one of the page's tables: the criterion's id, its level, its
+/// answer or status, and the text after them.
+#[derive(Debug)]
+struct Row {
+    id: String,
+    level: String,
+    answer: String,
+    text: String,
+}
+
+/// The text of the section `## {name}`, up to the next `## `, if the page
+/// has one.
+fn section<'a>(page: &'a str, name: &str) -> Option<&'a str> {
+    let heading = format!("## {name}\n");
+    let start = page.find(&heading)? + heading.len();
+    let rest = &page[start..];
+    let end = rest.find("\n## ").map_or(rest.len(), |end| end + 1);
+    Some(&rest[..end])
+}
+
+/// The rows of the tables in `text` whose first cell is an id in backticks.
+fn rows(text: &str) -> Vec<Row> {
+    text.lines()
+        .filter_map(|line| {
+            let cells: Vec<&str> = line
+                .strip_prefix('|')?
+                .strip_suffix('|')?
+                .split('|')
+                .map(str::trim)
+                .collect();
+            let [id, level, answer, text] = cells.as_slice() else {
+                return None;
+            };
+            let id = id.strip_prefix('`')?.strip_suffix('`')?;
+            Some(Row {
+                id: id.to_owned(),
+                level: (*level).to_owned(),
+                answer: (*answer).to_owned(),
+                text: (*text).to_owned(),
+            })
+        })
+        .collect()
+}
+
+/// The groups of `criteria`, in order, each once.
+fn groups(criteria: &[Criterion]) -> Vec<&'static str> {
+    let mut groups: Vec<&'static str> = Vec::new();
+    for &(group, ..) in criteria {
+        if groups.last() != Some(&group) {
+            groups.push(group);
+        }
+    }
+    groups
+}
+
+/// Whether `text` cites an issue or a pull request: `#` and digits.
+fn cites_issue(text: &str) -> bool {
+    text.match_indices('#').any(|(at, _)| {
+        text[at + 1..]
+            .chars()
+            .next()
+            .is_some_and(|next| next.is_ascii_digit())
+    })
+}
+
+/// What is wrong with the rows answering `criteria`, against the pinned
+/// ids, order, levels and allowed answers; `what` names the table.
+fn row_problems(rows: &[Row], criteria: &[Criterion], allowed: &[&str], what: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let found: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+    let pinned: Vec<&str> = criteria.iter().map(|&(_, id, ..)| id).collect();
+    for id in &pinned {
+        match found.iter().filter(|found| *found == id).count() {
+            1 => {}
+            0 => problems.push(format!("{what}: `{id}` is not answered")),
+            n => problems.push(format!("{what}: `{id}` is answered {n} times")),
+        }
+    }
+    for id in &found {
+        if !pinned.contains(id) {
+            problems.push(format!("{what}: `{id}` is no criterion of criteria.yml"));
+        }
+    }
+    if problems.is_empty() && found != pinned {
+        let (found, pinned) = found
+            .iter()
+            .zip(&pinned)
+            .find(|(found, pinned)| found != pinned)
+            .expect("the same ids in another order differ somewhere");
+        problems.push(format!(
+            "{what}: out of order: `{found}` stands where `{pinned}` belongs"
+        ));
+    }
+    for row in rows {
+        let Some(&(_, _, level, na_allowed)) = criteria.iter().find(|&&(_, id, ..)| id == row.id)
+        else {
+            continue;
+        };
+        if row.level != level {
+            problems.push(format!(
+                "{what}: `{}` is {level} in criteria.yml, not {}",
+                row.id, row.level
+            ));
+        }
+        if !allowed.contains(&row.answer.as_str()) {
+            problems.push(format!(
+                "{what}: `{}` has `{}`, which is none of {allowed:?}",
+                row.id, row.answer
+            ));
+        }
+        if row.answer == "N/A" && !na_allowed {
+            problems.push(format!("{what}: `{}` may not be N/A", row.id));
+        }
+        if row.text.is_empty() {
+            problems.push(format!("{what}: `{}` says nothing", row.id));
+        }
+    }
+    problems
+}
+
+/// What is wrong with the passing tables of `page`: one section per group,
+/// in order, each criterion answered once, and each answer its own rules.
+fn passing_problems(page: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut answered = Vec::new();
+    for group in groups(&PASSING) {
+        match section(page, group) {
+            Some(text) => answered.extend(rows(text)),
+            None => problems.push(format!("no section `## {group}`")),
+        }
+    }
+    problems.extend(row_problems(&answered, &PASSING, &ANSWERS, "passing"));
+    for row in &answered {
+        let personal = PERSONAL.contains(&row.id.as_str());
+        if row.answer == "Maintainer" && !personal {
+            problems.push(format!("`{}` is not the maintainer's to answer", row.id));
+        }
+        if row.answer == "Unmet" && !cites_issue(&row.text) {
+            problems.push(format!("`{}` is Unmet and cites no issue", row.id));
+        }
+        if row.answer == "Met" && !row.text.contains("https://") {
+            problems.push(format!("`{}` is Met and links no evidence", row.id));
+        }
+    }
+    problems.extend(unmet_problems(page, &answered));
+    problems.extend(maintainer_problems(page, &answered));
+    problems.extend(count_problems(page, "Passing", &answered, &ANSWERS));
+    problems
+}
+
+/// What is wrong with the silver table of `page`.
+fn silver_problems(page: &str) -> Vec<String> {
+    let Some(text) = section(page, "Silver") else {
+        return vec!["no section `## Silver`".to_owned()];
+    };
+    let answered = rows(text);
+    let mut problems = row_problems(&answered, &SILVER, &STATUSES, "silver");
+    problems.extend(count_problems(page, "Silver", &answered, &STATUSES));
+    problems
+}
+
+/// What is wrong with `## Unmet`: it must list, as bullets beginning with
+/// the id in backticks, exactly the criteria answered Unmet, each with its
+/// issue; with none, it says so.
+fn unmet_problems(page: &str, answered: &[Row]) -> Vec<String> {
+    let Some(text) = section(page, "Unmet") else {
+        return vec!["no section `## Unmet`".to_owned()];
+    };
+    let mut problems = Vec::new();
+    let mut listed = Vec::new();
+    let mut bullet = String::new();
+    // A bullet runs on over its indented lines.
+    let mut bullets = Vec::new();
+    for line in text.lines() {
+        if let Some(start) = line.strip_prefix("- ") {
+            if !bullet.is_empty() {
+                bullets.push(std::mem::take(&mut bullet));
+            }
+            bullet.push_str(start);
+        } else if line.starts_with("  ") && !bullet.is_empty() {
+            bullet.push(' ');
+            bullet.push_str(line.trim());
+        }
+    }
+    if !bullet.is_empty() {
+        bullets.push(bullet);
+    }
+    for bullet in &bullets {
+        let Some(id) = bullet
+            .strip_prefix('`')
+            .and_then(|rest| rest.split_once('`'))
+            .map(|(id, _)| id)
+        else {
+            problems.push(format!("`## Unmet`: a bullet names no criterion: {bullet}"));
+            continue;
+        };
+        if !cites_issue(bullet) {
+            problems.push(format!("`## Unmet`: `{id}` cites no issue"));
+        }
+        listed.push(id.to_owned());
+    }
+    let unmet: Vec<&str> = answered
+        .iter()
+        .filter(|row| row.answer == "Unmet")
+        .map(|row| row.id.as_str())
+        .collect();
+    for id in &unmet {
+        if !listed.iter().any(|listed| listed == id) {
+            problems.push(format!("`{id}` is Unmet and not listed under `## Unmet`"));
+        }
+    }
+    for id in &listed {
+        if !unmet.contains(&id.as_str()) {
+            problems.push(format!(
+                "`{id}` is listed under `## Unmet` and not answered Unmet"
+            ));
+        }
+    }
+    if unmet.is_empty() && !text.trim_start().starts_with("None") {
+        problems.push("`## Unmet` should say None".to_owned());
+    }
+    problems
+}
+
+/// What is wrong with `## The maintainer's answers`: each criterion
+/// answered `Maintainer` has a row there.
+fn maintainer_problems(page: &str, answered: &[Row]) -> Vec<String> {
+    let Some(text) = section(page, "The maintainer's answers") else {
+        return vec!["no section `## The maintainer's answers`".to_owned()];
+    };
+    let proposed = rows(text);
+    answered
+        .iter()
+        .filter(|row| row.answer == "Maintainer")
+        .filter(|row| !proposed.iter().any(|proposed| proposed.id == row.id))
+        .map(|row| {
+            format!(
+                "`{}` is the maintainer's and has no proposed answer",
+                row.id
+            )
+        })
+        .collect()
+}
+
+/// What is wrong with the line `{label}: <n> <answer>, ...` before the
+/// first section: it must give each of `kinds` with the count of `rows`.
+fn count_problems(page: &str, label: &str, rows: &[Row], kinds: &[&str]) -> Vec<String> {
+    let preface = page.split("\n## ").next().unwrap_or_default();
+    let counts: Vec<String> = kinds
+        .iter()
+        .map(|kind| {
+            let n = rows.iter().filter(|row| row.answer == *kind).count();
+            format!("{n} {kind}")
+        })
+        .collect();
+    let line = format!("{label}: {}.", counts.join(", "));
+    if preface.contains(&line) {
+        Vec::new()
+    } else {
+        vec![format!(
+            "the page should say, before its first section: {line}"
+        )]
+    }
+}
+
+/// The `https://` addresses in `text`, each ended by a space, a table's
+/// bar, a closing bracket, a backtick or a quotation mark, and stripped of
+/// a sentence's last stop.
+fn addresses(text: &str) -> Vec<&str> {
+    text.match_indices("https://")
+        .map(|(at, _)| {
+            let rest = &text[at..];
+            let end = rest
+                .find(|c: char| c.is_whitespace() || matches!(c, '|' | ')' | '>' | '`' | ']' | '"'))
+                .unwrap_or(rest.len());
+            rest[..end].trim_end_matches(['.', ',', ';', ':'])
+        })
+        .collect()
+}
+
+/// The relative targets of the Markdown links in `text`: `](target)`, not
+/// an address and not an anchor of the page itself.
+fn relative_links(text: &str) -> Vec<&str> {
+    text.match_indices("](")
+        .filter_map(|(at, _)| {
+            let rest = &text[at + 2..];
+            let target = &rest[..rest.find(')')?];
+            (!target.starts_with("https://") && !target.starts_with("http://")).then_some(target)
+        })
+        .collect()
+}
+
+/// A heading's anchor as GitHub and MkDocs make it: lower case, letters,
+/// digits, `-` and `_` kept, a space made `-`, the rest dropped.
+fn anchor(heading: &str) -> String {
+    heading
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            c if c.is_alphanumeric() || c == '-' || c == '_' => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The anchors of the headings of a Markdown text.
+fn anchors(markdown: &str) -> Vec<String> {
+    markdown
+        .lines()
+        .filter_map(|line| {
+            let hashes = line.chars().take_while(|&c| c == '#').count();
+            (1..=6).contains(&hashes).then(|| &line[hashes..])
+        })
+        .filter_map(|rest| rest.strip_prefix(' '))
+        .map(anchor)
+        .collect()
+}
+
+/// What is wrong with `target`, a path from the repository's root with an
+/// optional `#anchor`: the path is not there, or not a `kind` ("file" or
+/// "folder"), or the anchor names no heading of the Markdown file.
+/// `read` gives a file's text, `folder` whether a folder exists.
+fn target_problems(
+    target: &str,
+    kind: &str,
+    read: &dyn Fn(&str) -> Option<String>,
+    folder: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    let (path, fragment) = target.split_once('#').unwrap_or((target, ""));
+    if kind == "folder" {
+        return if folder(path) {
+            Vec::new()
+        } else {
+            vec![format!("`{path}` is no folder of the repository")]
+        };
+    }
+    let Some(text) = read(path) else {
+        return vec![format!("`{path}` is no file of the repository")];
+    };
+    if fragment.is_empty() || !path.ends_with(".md") {
+        return Vec::new();
+    }
+    if anchors(&text).iter().any(|anchor| anchor == fragment) {
+        Vec::new()
+    } else {
+        vec![format!("`{path}` has no heading `#{fragment}`")]
+    }
+}
+
+/// Joins `relative`, a link from the page's folder, to that folder:
+/// `../` steps up.
+fn joined(relative: &str) -> String {
+    let mut parts: Vec<&str> = PAGE.split('/').collect();
+    parts.pop();
+    for part in relative.split('/') {
+        match part {
+            ".." => {
+                parts.pop();
+            }
+            "." | "" => {}
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+/// What is wrong with the links of `page`: an address into the repository
+/// that names a path not there or a heading not there, or a page of the
+/// repository not known; a relative link to a file not there; an anchor of
+/// the page itself that names none of its headings.
+fn link_problems(
+    page: &str,
+    read: &dyn Fn(&str) -> Option<String>,
+    folder: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    let blob = format!("{REPOSITORY}/blob/main/");
+    let tree = format!("{REPOSITORY}/tree/main/");
+    for address in addresses(page) {
+        if let Some(target) = address.strip_prefix(&blob) {
+            problems.extend(target_problems(target, "file", read, folder));
+        } else if let Some(target) = address.strip_prefix(&tree) {
+            problems.extend(target_problems(target, "folder", read, folder));
+        } else if let Some(rest) = address.strip_prefix(REPOSITORY) {
+            if !REPOSITORY_PAGES.contains(&rest) {
+                problems.push(format!(
+                    "`{address}` is no page of the repository known here"
+                ));
+            }
+        }
+    }
+    let own = anchors(page);
+    for target in relative_links(page) {
+        if let Some(fragment) = target.strip_prefix('#') {
+            if !own.iter().any(|anchor| anchor == fragment) {
+                problems.push(format!("the page has no heading `#{fragment}`"));
+            }
+        } else {
+            let (path, fragment) = target.split_once('#').unwrap_or((target, ""));
+            let path = joined(path);
+            let target = if fragment.is_empty() {
+                path
+            } else {
+                format!("{path}#{fragment}")
+            };
+            problems.extend(target_problems(&target, "file", read, folder));
+        }
+    }
+    problems
+}
+
+fn read_from_root(path: &str) -> Option<String> {
+    let path = root().join(path);
+    if path.is_file() {
+        Some(std::fs::read_to_string(&path).unwrap_or_default())
+    } else {
+        None
+    }
+}
+
+fn folder_from_root(path: &str) -> bool {
+    root().join(path).is_dir()
+}
+
+fn assert_none(problems: &[String]) {
+    assert!(
+        problems.is_empty(),
+        "{PAGE}:\n{}",
+        problems
+            .iter()
+            .map(|problem| format!("- {problem}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+#[test]
+fn the_page_records_the_criteria_it_was_read_against() {
+    assert!(
+        page().contains(&format!("`{CRITERIA_COMMIT}`")),
+        "{PAGE} should name the commit of criteria.yml it was read against, {CRITERIA_COMMIT}"
+    );
+}
+
+#[test]
+fn every_passing_criterion_is_answered_once_in_order_and_counted() {
+    assert_none(&passing_problems(&page()));
+}
+
+#[test]
+fn every_silver_criterion_has_its_status_for_1_0_and_is_counted() {
+    assert_none(&silver_problems(&page()));
+}
+
+#[test]
+fn every_path_and_heading_the_page_cites_is_there() {
+    assert_none(&link_problems(&page(), &read_from_root, &folder_from_root));
+}
+
+// Each check finds what it is for, on the page changed in one place.
+
+/// The page with `from` replaced by `to`, which must be in it once.
+fn changed(from: &str, to: &str) -> String {
+    let page = page();
+    assert_eq!(page.matches(from).count(), 1, "`{from}` once in the page");
+    page.replacen(from, to, 1)
+}
+
+#[test]
+fn a_criterion_answered_at_another_level_or_dropped_is_found() {
+    let level = changed(
+        "| `maintained` | MUST | Met |",
+        "| `maintained` | SHOULD | Met |",
+    );
+    assert!(
+        passing_problems(&level)
+            .iter()
+            .any(|problem| problem.contains("`maintained` is MUST"))
+    );
+    let page = page();
+    let line = page
+        .lines()
+        .find(|line| line.starts_with("| `english` |"))
+        .expect("english answered");
+    let dropped = page.replacen(&format!("{line}\n"), "", 1);
+    assert!(
+        passing_problems(&dropped)
+            .iter()
+            .any(|problem| problem.contains("`english` is not answered"))
+    );
+}
+
+#[test]
+fn an_answer_the_criterion_does_not_allow_is_found() {
+    let not_allowed = changed(
+        "| `repo_public` | MUST | Met |",
+        "| `repo_public` | MUST | N/A |",
+    );
+    assert!(
+        passing_problems(&not_allowed)
+            .iter()
+            .any(|problem| problem.contains("`repo_public` may not be N/A"))
+    );
+}
+
+#[test]
+fn an_unmet_answer_not_listed_or_without_an_issue_is_found() {
+    let unlisted = changed(
+        "| `english` | SHOULD | Met | The documentation is in English",
+        "| `english` | SHOULD | Unmet | The documentation is in English",
+    );
+    let problems = passing_problems(&unlisted);
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("`english` is Unmet and not listed"))
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.contains("`english` is Unmet and cites no issue"))
+    );
+    assert!(
+        problems
+            .iter()
+            .any(|problem| problem.starts_with("the page should say"))
+    );
+}
+
+#[test]
+fn a_silver_status_not_known_is_found() {
+    let status = changed(
+        "| `bus_factor` | SHOULD | Open |",
+        "| `bus_factor` | SHOULD | Later |",
+    );
+    assert!(
+        silver_problems(&status)
+            .iter()
+            .any(|problem| problem.contains("`bus_factor` has `Later`"))
+    );
+}
+
+#[test]
+fn a_path_or_heading_not_there_is_found() {
+    let path = changed(
+        "blob/main/rust-toolchain.toml",
+        "blob/main/rust-toolchain.yml",
+    );
+    assert!(
+        link_problems(&path, &read_from_root, &folder_from_root)
+            .iter()
+            .any(|problem| problem.contains("`rust-toolchain.yml` is no file"))
+    );
+    let heading = changed(
+        "SECURITY.md#remediation-time-frames",
+        "SECURITY.md#remediation",
+    );
+    assert!(
+        link_problems(&heading, &read_from_root, &folder_from_root)
+            .iter()
+            .any(|problem| problem.contains("`SECURITY.md` has no heading `#remediation`"))
+    );
+}

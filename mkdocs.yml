@@ -95,6 +95,7 @@ nav:
     - "OWASP: the plan and the self-assessment": security/owasp.md
     - "ASVS 5.0, Level 2, requirement by requirement": security/asvs-5-l2.md
     - "The security architecture and the threat model": security/threat-model.md
+    - "OpenSSF Best Practices: the answers for the badge": security/openssf-best-practices.md
     - "Release 1.0: the verification report (draft)": security/releases/1.0.md
   - Standards:
     - SACM to GSN mapping: standards/sacm-gsn-mapping.md
