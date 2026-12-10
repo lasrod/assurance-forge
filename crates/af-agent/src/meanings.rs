@@ -134,7 +134,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-029",
-        "The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.",
+        "The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.",
     ),
     (
         "AF-MCP-030",
@@ -217,7 +217,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ("AF-REVIEW-023", "There is no such mark."),
     (
         "AF-REVIEW-024",
-        "The finding's node is not the packet's: file it, or cite it, from that node's own packet.",
+        "The finding's node is not the packet's: file it, cite it, or say it no longer applies, from that node's own packet.",
     ),
     (
         "AF-REVIEW-025",

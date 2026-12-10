@@ -2170,7 +2170,7 @@ pub const TOOLS: &[Tool] = &[
         false,
         CiteRequest,
         Filed,
-        "Says that an open prior finding of the packet's node, in this pass, still applies: call it instead of filing the same problem again. The user sees it on the finding; neither the finding's text nor the case is changed. A problem the finding does not state is filed; one of a resolved finding, back again, is filed anew. One whose problem is no longer there is said so with no_longer_applies."
+        "Says that an open prior finding of the packet's node, in this pass, still applies: call it instead of filing the same problem again. The user sees it on the finding; neither the finding's text nor the case is changed. A problem the finding does not state is filed; one of a resolved finding, back again, is filed anew. One whose problem is no longer there is said so with no_longer_applies. A prior finding with no_longer_applies in the packet was said by an earlier review no longer to apply, for the reason given: citing it takes that word away, so cite it only where its problem is still there."
     ),
     tool!(
         "no_longer_applies",

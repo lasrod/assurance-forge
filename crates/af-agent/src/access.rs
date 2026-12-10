@@ -362,6 +362,7 @@ pub const ACCESS: &[Access] = &[
             codes::STATE_CHANGED,
             codes::NOT_PRIOR,
             codes::REVIEW_STOPPED,
+            codes::CHALLENGE_NOT_ASKED,
         ],
     },
     Access {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
 import { diagramFor, filedKey, findingTag, madeKey, noLongerAppliesKey, proposalChecking, proposalDescribed, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
-import { noLongerAppliesShown, queue, stillAppliesShown } from './reviewQueue';
+import { noLongerAppliesShown, queue, stillAppliesOffered, stillAppliesShown } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id,
@@ -107,6 +107,23 @@ describe('a finding an agent said no longer applies (#832)', () => {
     expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1'))).toBe(false);
     expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, state: stale }))).toBe(true);
     expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, status: resolved }))).toBe(false);
+  });
+  it('is history on a recorded challenge open again as its counter goal is gone, unless said since (CR7)', () => {
+    const recorded = { status: 'resolved', at: 2, by: null, note: null, outcome: 'recorded', counterGoal: 'CG1' } as const;
+    const gone = finding('F1', 'G3', 'CL.1', { noLongerApplies: said, status: recorded, recordedGone: true });
+    // Open again, but the word is what it was resolved on: not live, so not tagged.
+    expect(noLongerAppliesShown(gone)).toBe(false);
+    expect(findingTag(gone, t as never)).not.toContain('reviewNoLongerAppliesTag');
+    // Said after the recording: the word is live.
+    expect(noLongerAppliesShown({ ...gone, noLongerApplies: { ...said, at: 3 } })).toBe(true);
+  });
+  it('offers Still applies for the live word, but not where the node is gone', () => {
+    expect(stillAppliesOffered(finding('F1', 'G3', 'CL.1'))).toBe(false);
+    expect(stillAppliesOffered(finding('F1', 'G3', 'CL.1', { noLongerApplies: said }))).toBe(true);
+    expect(stillAppliesOffered(finding('F1', 'G3', 'CL.1', { state: stale }))).toBe(true);
+    expect(stillAppliesOffered(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, status: resolved }))).toBe(false);
+    // Its node gone, confirming it is always refused: not offered.
+    expect(stillAppliesOffered(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, state: { state: 'orphaned' } }))).toBe(false);
   });
 });
 

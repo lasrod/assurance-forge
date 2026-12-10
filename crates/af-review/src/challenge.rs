@@ -107,6 +107,20 @@ impl Finding {
     pub fn is_open_in(&self, view: &View) -> bool {
         self.status == Status::Open || self.recorded_gone(view)
     }
+
+    /// An agent's word that it no longer applies (#832), while it is live:
+    /// on an open finding, or on a recorded challenge open again against
+    /// `view` when said since it was recorded. Resolving keeps the word as
+    /// what the finding was resolved on: history, not live.
+    pub fn no_longer_applies_live(&self, view: &View) -> Option<&crate::NoLongerApplies> {
+        let said = self.no_longer_applies.as_ref()?;
+        let live = match &self.status {
+            Status::Open => true,
+            Status::Resolved { at, .. } => self.recorded_gone(view) && said.at > *at,
+            Status::Withdrawn { .. } => false,
+        };
+        live.then_some(said)
+    }
 }
 
 impl Review {

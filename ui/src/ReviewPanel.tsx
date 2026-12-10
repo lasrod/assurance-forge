@@ -13,6 +13,7 @@
 // again.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
 import { Button, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
 import { findingOpen, isChallenge } from './challenges';
@@ -35,6 +36,7 @@ import {
   proposalWaits,
   queue,
   noLongerAppliesShown,
+  stillAppliesOffered,
   stillAppliesShown,
   waitingCounts,
   type ChallengeGroup,
@@ -410,7 +412,7 @@ export function ReviewPanel({
   chosenNow.current = chosen;
   const run = (action: () => Promise<string | null>) => {
     if (!acting) return;
-    keepFocus.current = barRef.current?.contains(document.activeElement) ?? false;
+    barFocus.hold();
     const key = chosen;
     void action().then((why) => {
       // Said of the item it was done to, if that is still the one chosen.
@@ -418,21 +420,9 @@ export function ReviewPanel({
       setAsked((before) => ({ key, asking: before.key === key && why !== null ? before.asking : null, refusal: why }));
     });
   };
-  // An action done from the bar can take its own button away (Still applies,
-  // Reopen): focus then goes to the bar's first action, not to the page.
-  const barRef = useRef<HTMLDivElement>(null);
-  const keepFocus = useRef(false);
-  useEffect(() => {
-    if (!keepFocus.current) return;
-    const bar = barRef.current;
-    const now = document.activeElement;
-    if (now !== null && now !== document.body) {
-      if (!bar?.contains(now)) keepFocus.current = false;
-      return;
-    }
-    keepFocus.current = false;
-    bar?.querySelector<HTMLElement>('button')?.focus();
-  });
+  // An action done from the bar that takes its own button away leaves focus
+  // in the bar (Still applies, Reopen).
+  const barFocus = useBarFocus();
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
 
@@ -662,7 +652,7 @@ export function ReviewPanel({
             {t('reviewReopen')}
           </Button>
         )}
-        {(chosenFinding.state.state === 'stale' || noLongerAppliesShown(chosenFinding)) && (
+        {stillAppliesOffered(chosenFinding) && (
           // What it does is said once it is done (RV5). Also where an agent
           // said it no longer applies, for the person who disagrees (#832).
           <Button data-testid="review-confirm" unavailable={held} reason={pausedReason} onClick={() => !paused && run(() => actions.confirm(chosenFinding.id))}>
@@ -864,7 +854,7 @@ export function ReviewPanel({
             {t('proposalNew')}
           </Button>
           {barFor && barId && (
-            <div ref={barRef} className="af-review-item-actions" role="group" aria-label={t('reviewActionsFor', { id: barId })} data-testid="review-actions">
+            <div ref={barFocus.bar} className="af-review-item-actions" role="group" aria-label={t('reviewActionsFor', { id: barId })} data-testid="review-actions">
               <span className="af-review-item-id datum-mono" aria-hidden="true">
                 {t('reviewActionsId', { id: barId })}
               </span>

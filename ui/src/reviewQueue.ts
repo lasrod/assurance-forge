@@ -34,12 +34,28 @@ export function stillAppliesShown(finding: ReviewFinding): boolean {
 }
 
 /**
- * Whether an agent's word that a finding no longer applies (#832) is shown:
- * on a finding still open, stale or not, for the person to resolve. The
- * Review tab and the exports say it under this rule.
+ * Whether an agent's word that a finding no longer applies (#832) is shown,
+ * as a live word for the person to act on: on an open finding, stale or not.
+ * Resolving keeps the word as what the finding was resolved on, history and
+ * not shown; so a recorded challenge whose counter goal is gone, open again
+ * (CR7), shows only a word said since it was recorded. The Review tab, its
+ * Still applies and the exports follow this rule.
  */
 export function noLongerAppliesShown(finding: ReviewFinding): boolean {
-  return finding.noLongerApplies !== null && findingOpen(finding);
+  const said = finding.noLongerApplies;
+  if (said === null) return false;
+  if (finding.status.status === 'open') return true;
+  return finding.recordedGone === true && finding.status.status === 'resolved' && said.at > finding.status.at;
+}
+
+/**
+ * Whether Still applies is offered on a finding (RV5): where its node
+ * changed since it was filed, or where an agent's live word says it no
+ * longer applies, for the person who disagrees (#832). Never where its node
+ * is gone: there is nothing for it to still apply to.
+ */
+export function stillAppliesOffered(finding: ReviewFinding): boolean {
+  return finding.state.state !== 'orphaned' && (finding.state.state === 'stale' || noLongerAppliesShown(finding));
 }
 
 /** A proposal waits on the user until accepted or rejected. */
