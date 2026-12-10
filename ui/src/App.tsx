@@ -317,7 +317,7 @@ function reportReason(code: string, args: readonly string[], t: T): string {
 
 /** An `AF-RECOVER-*` code in words; another code as it is. */
 function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-5]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-00[1-6]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
@@ -537,9 +537,12 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
       // #940: refused for what a line holds, the line and its declaration by name.
+      // A restore's refusal is the recovery copy's (AF-RECOVER-*).
       const reason = state.code.startsWith('AF-REVIEW-')
         ? reviewRefusal(state.code, [], t)
-        : state.held
+        : state.code.startsWith('AF-RECOVER-')
+          ? recoveryReason(state.code, t)
+          : state.held
           ? heldText(state.held.line, state.held.change, t)
           : refusalText(state.code, state.about, t, state.citedBy && citerNames(state.citedBy, t));
       return { text: t('editRefused', { reason }), tone: 'error' };
@@ -552,7 +555,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       }
       return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
     case 'saveRefused': {
-      const known = /^AF-SAVE-(00[1-9]|01[0-2])$/.test(state.code);
+      const known = /^AF-SAVE-(00[1-9]|01[0-3])$/.test(state.code);
       return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey, { document: state.document ?? '' }) : state.code }), tone: 'error' };
     }
     case 'reviewSaved':
@@ -1955,6 +1958,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     acpNode?: boolean;
     /** A line's menu: the ACPs it carries, which it offers to remove. */
     acpsOn?: { claim: string; label: string; argument: number | null }[];
+    /** A node's menu in a file open read-only (GF-1): it asks an agent, and changes nothing. */
+    reviewOnly?: boolean;
     /** A support or context line's menu offers Remove Line, which says why when it cannot. */
     removable?: boolean;
     /** A support or context line's balls (W55), each with why it cannot be chosen. */
@@ -2203,7 +2208,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // A pattern package of the case shown: the pattern's diagram, read only
   // as the architecture view is (TP14).
   const shownCopy = packages.find((item) => item.id === shownPackage && item.pattern) ?? null;
-  const readOnlyView = shownArchitecture || shownCopy !== null;
+  // A GSN Metamodel file is opened read only (GF-1): the core refuses every
+  // edit of it, and nothing is offered. Its code says why.
+  const fileReadOnly = (history?.readOnly ?? null) as MessageKey | null;
+  const readOnlyView = shownArchitecture || shownCopy !== null || fileReadOnly !== null;
+  // Why an edit offered anyway is unavailable on such a file.
+  const editReadOnly = fileReadOnly !== null ? t('AF-EDIT-126') : undefined;
   const shownContract = packages.some((item) => item.id === shownPackage && item.kind === 'ArgumentPackageBinding');
   // A contract module shown as its diagram or as its contract table (GSN v3
   // §2:9.4.1, Table 2:9-1; CA14): the table is derived, read-only, and read
@@ -2621,6 +2631,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     [core],
   );
   const { applyPattern } = doc;
+  // A file open read-only (GF-1) is reviewed, not changed: a node's menu
+  // asks an agent to review or challenge it, where one can be reached, and
+  // opens on nothing else.
+  const openReviewMenu = (parent: string | null, at: { x: number; y: number }, source: ContextMenuSource) => {
+    const node = parent ? diagram?.diagram.nodes.find((each) => each.id === parent) : undefined;
+    if (!parent || !node || !diagram || !agentsReach || proposalOpen || node.kind === 'neutral' || node.kind === 'choice') return;
+    menuRequest.current += 1;
+    setSelected(parent);
+    setMenuSelected(parent);
+    setAddMenu({ revision: diagram.revision, parent, about: node.kind, at, source, choices: [], reviewOnly: true });
+  };
   const patternOffered = () => hasFile && !isPattern && !readOnlyView && proposalOpen === null;
   // Edit ▸ Use pattern… builds under the Goal selected, or a new Goal on the
   // canvas when nothing is: where the menus would offer it, a Goal added
@@ -2682,7 +2703,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (!hasFile) return t('patternsNoCase');
     if (isPattern) return t('patternsWithinPattern');
     if (proposalOpen !== null) return t('patternsProposalOpen');
-    if (readOnlyView) return t('patternsReadOnly');
+    if (readOnlyView) return editReadOnly ?? t('patternsReadOnly');
     if (entry.summary.unusable) return reasonPhrase(entry.summary.unusable, null, t);
     return editPatternReason();
   };
@@ -3042,6 +3063,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // MX21 (a): New Module… on a module of modules' row adds one inside it;
     // New Module Inside… does so on an argument package that holds none.
     const inside = (into: Package) => setModuleAsk({ mode: 'add', beside: null, inside: { id: into.id, name: into.name?.trim() || into.id }, name: fresh });
+    // A file open read-only (GF-1): no module is added, renamed or removed.
+    if (fileReadOnly !== null) return;
     if (id === NEW_MODULE && menuModule && menuInside) inside(menuModule);
     else if (id === NEW_MODULE) setModuleAsk({ mode: 'add', beside: beside ?? shownModule, name: fresh });
     else if (id === NEW_MODULE_INSIDE && menuModule && !menuContract && menuModule.insideRefusal === null) inside(menuModule);
@@ -3781,6 +3804,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         onClose={closeFile}
         onSave={save}
         onSaveAs={core?.saveAs ? saveAs : null}
+        saveReason={fileReadOnly !== null ? t('AF-SAVE-013') : null}
         onSaveReview={() => void saveReviewWith(false)}
         onSaveReviewAs={core?.saveReviewAs ? () => void saveReviewWith(true) : null}
         onOpenReview={openReview}
@@ -3799,7 +3823,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             ? {
                 // The pattern's copy shown is read only (TP14): nothing is built on it.
                 // Asked of the core while the menu is shown: available only once it answers.
-                reason: readOnlyView ? t('patternReadOnly') : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
+                reason: readOnlyView ? (editReadOnly ?? t('patternReadOnly')) : editPatternReason() === undefined ? t('patternChecking') : (editPatternReason() ?? null),
                 onAction: () => {
                   if (!readOnlyView && editPatternReason() === null) startUsePattern(editPatternGoal);
                 },
@@ -3995,18 +4019,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                         >
                           {menuRow?.architecture && <MenuItem id={ARCHITECTURE_VIEW}>{t('architectureView')}</MenuItem>}
                           {menuRow?.architecture && <MenuSeparator />}
-                          <MenuItem id={NEW_MODULE}>{t('newModule')}</MenuItem>
+                          <MenuItem id={NEW_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                            {t('newModule')}
+                          </MenuItem>
                           {menuModule && !menuContract && !menuInside && (
                             <MenuItem
                               id={NEW_MODULE_INSIDE}
                               unavailable={menuModule.insideRefusal !== null}
-                              reason={menuModule.insideRefusal ? t('moduleHoldsArgument') : undefined}
+                              reason={editReadOnly ?? (menuModule.insideRefusal ? t('moduleHoldsArgument') : undefined)}
                             >
                               {t('newModuleInside')}
                             </MenuItem>
                           )}
-                          <MenuItem id={NEW_CONTRACT_MODULE}>{t('newContractModule')}</MenuItem>
-                          {menuModule && <MenuItem id={RENAME_MODULE}>{t(menuContract ? 'renameContractModule' : 'renameModule')}</MenuItem>}
+                          <MenuItem id={NEW_CONTRACT_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                            {t('newContractModule')}
+                          </MenuItem>
+                          {menuModule && (
+                            <MenuItem id={RENAME_MODULE} unavailable={fileReadOnly !== null} reason={editReadOnly}>
+                              {t(menuContract ? 'renameContractModule' : 'renameModule')}
+                            </MenuItem>
+                          )}
                           {menuModule && <MenuSeparator />}
                           {menuModule && (
                             <MenuItem
@@ -4376,7 +4408,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               onTextStyle={onTextStyle}
               // The architecture view is read-only (CA13), and so is a
               // pattern's copy (TP14): no menu, no removal, no drag.
-              onContextMenu={readOnlyView ? noMenu : openAddMenu}
+              onContextMenu={fileReadOnly !== null && !shownArchitecture && shownCopy === null ? openReviewMenu : readOnlyView ? noMenu : openAddMenu}
               onLineMenu={readOnlyView ? undefined : openLineMenu}
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
@@ -4587,10 +4619,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             )}
             {/* A choice is not moved, connected or reviewed: it is the
                 reasoning of the lines below its Goal (AF-EDIT-114). */}
-            {addMenu?.parent && !moving && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && <MenuItem id={MOVE}>{t('move')}</MenuItem>}
             {/* Offered only where W47 may allow it: not on a Strategy, a
                 node of no known kind, a challenger, or a node under none. */}
-            {addMenu?.parent && !moving && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && connectable(addMenu.parent) && <MenuItem id={CONNECT}>{t('connect')}</MenuItem>}
             {/* Offered while an agent can be reached (DL16), as the MCP menu is. */}
             {addMenu?.parent && !moving && agentsReach && !proposalOpen && menuNode?.kind !== 'neutral' && menuNode?.kind !== 'choice' && (
               <MenuItem id={ASK_REVIEW}>{t('askReview')}</MenuItem>
@@ -4611,7 +4643,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {t('removeChoice')}
               </MenuItem>
             )}
-            {addMenu?.parent && !moving && addMenu.about !== 'choice' && (
+            {addMenu?.parent && !moving && !addMenu.reviewOnly && addMenu.about !== 'choice' && (
               <MenuItem id={REMOVE} danger shortcut={t('removeKey')}>
                 {t('remove')}
               </MenuItem>
@@ -5028,6 +5060,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <StatusBarButton tone={hiddenMarks.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
             {t('problemsHidden', { count: hiddenMarks.count })}
           </StatusBarButton>
+        )}
+        {hasFile && fileReadOnly !== null && (
+          // A label, with what it means behind its (?) (no sentence in the frame).
+          <Status>
+            <span data-testid="read-only">{t('readOnlyFile')}</span>
+            <HelpTip label={t('aboutReadOnlyFile')} text={t(fileReadOnly)} data-testid="read-only-tip" />
+          </Status>
         )}
         {modified && (
           <Status data-testid="modified">

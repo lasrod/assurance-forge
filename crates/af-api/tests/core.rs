@@ -95,12 +95,14 @@ fn opening_the_core_sample_gives_its_counts_and_diagram() {
         edges,
         view_codes,
         pattern,
+        read_only,
     } = opened
     else {
         panic!("refused: {opened:?}");
     };
     assert_eq!(revision, 1);
     assert_eq!(pattern, None, "a case, not a pattern file");
+    assert_eq!(read_only, None, "a SACM file, opened to be edited");
     // The problem list's counts (P8), read after the open (RS7): an
     // Assumption as an inference's premise (AF-GSN-004) and an undeveloped
     // Goal that is supported (AF-GSN-010); and, as information, its two
@@ -679,6 +681,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             review_modified: false,
             pattern: None,
             rebasing: 0,
+            read_only: None,
         }
     );
 
@@ -751,6 +754,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             review_modified: false,
             pattern: None,
             rebasing: 0,
+            read_only: None,
         }
     );
 

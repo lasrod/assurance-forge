@@ -463,8 +463,8 @@ reviewed, never saved over. **It is imported later**: written as a new SACM 2.3
 file after the user has decided each Context, choice and away context, once
 libSACM offers LIB-EDIT-016 (discarding a declared subclass; in sacm 0.7.0 as
 `edit::DiscardPreservedContent`) and reads preserved content by value
-([libSACM#170](https://github.com/lasrod/libSACM/issues/170), not yet
-released, which the import now waits for alone). The import
+([libSACM#170](https://github.com/lasrod/libSACM/issues/170), in sacm
+0.7.1, taken on 10 December 2026). The import
 refuses a file with a Strategy marked undeveloped (v2.2's
 `Strategy.undeveloped`), which SACM 2.3 cannot hold (gap row 15), until the
 user decides how it is carried. It is not written
@@ -479,12 +479,74 @@ back as a GSN Metamodel file. **Decided by the user on 5 December 2026**
   whatever its declaration says, since v2.2 pins every declaration to
   `asserted`. The GSN attributes held with it are read by the attribute table.
   A Strategy's `undeveloped` is drawn from the attribute held with it. Context,
-  Choice and AwayContext are drawn neutral with a code. R1 stands until the
-  plan's GF-1 extends it.
+  Choice and AwayContext are drawn neutral with a code. Built with GF-1
+  (below).
 - **Importing** (GM5) asks the user to decide each Context (as W5 writes one,
   or as a Claim), each choice (as pattern plan PT10) and each away context (as
   MX7). It refuses a file with any GSN attribute the attribute table does not
   map, a Strategy's `undeveloped` among them.
+
+**Built 9 and 10 December 2026 (GF-1).** `af_api::gsn_metamodel` reads a
+file that names a GSN namespace tolerantly, every class of the mapping table
+declared a subclass of its SACM class in all three namespaces, and opens it
+read-only when an element was read as one (`AF-OPEN-005`). On the
+`Document` so read, each `SupportedBy` and `InContextOf` whose ids all name
+elements has its ends swapped by one SACM operation (`SetReferences` of
+`source` and `target`, each with its end's cross-document references,
+`href`), since v2.2 has them from the conclusion to the premise (v2.2
+§2.1.1, SupportedBy and InContextOf: "a source is a Goal or a Strategy");
+the swap is in memory, and the file is never written (`AF-SAVE-013`), nor
+any edit made on it (`AF-EDIT-126`, for a person and for an agent's
+`propose`; the problem list offers no repair). One whose ids all name
+elements and that libSACM will not turn round keeps the file from being read
+as GSN, and the strict read refuses it, rather than draw the premise
+supporting the conclusion. A file is a candidate only when it declares a GSN
+namespace (`xmlns`), not when a tag records a GSN type (R1). Findings filed
+on it are kept in the recovery copy, which holds the review alone; a copy
+that holds changes to a case is not restored onto it (`AF-RECOVER-006`). R1
+draws each element by its declared GSN class (above). Since sacm 0.7.1,
+which reads preserved content by value
+([libSACM#170](https://github.com/lasrod/libSACM/issues/170)), the view
+(`af_gsn::metamodel`) also reads, never changing the document:
+
+- **The GSN attributes**, those v2.2 Figure 2 gives each class, by the
+  attribute table below: a Goal's `undeveloped` is R3's decorator, its
+  `toBeSupportedByContract` R29's, which excludes it (both set, R29's alone,
+  as `needsSupport` with the tag reads); a Strategy's `undeveloped` is drawn
+  from the attribute alone, as decided above; `uninstantiated` of a Goal,
+  Strategy, Solution or Context is R13's decorator; `isPublic` of a Goal,
+  Solution or Context is R26's; a `SupportedBy`'s or `InContextOf`'s
+  `isMany` or `isOptional` is R18's ball on its line, and both at once no
+  ball, with AF-VIEW-016. An attribute is read as an XML Schema boolean; one
+  that is not, or not of its element's class, is not drawn, and libSACM's
+  SACM-XMI-003 names it. An away element shows what it cites (R19). An
+  undeveloped Strategy is not reported as supporting nothing (AF-GSN-008):
+  GSN v3 Table 1:2-1 puts the mark on a Strategy for that.
+- **A Context, a Choice and an AwayContext**, which have no SACM class, are
+  each a neutral node with its id as identifier (T1), its `name` (T2), its
+  description in the language shown (T3), and its code: AF-VIEW-028,
+  AF-VIEW-029, AF-VIEW-030. A Context's `isPublic` and `uninstantiated` are
+  drawn. It is a node of the module that holds it.
+- **Their lines.** A `SupportedBy` or `InContextOf` with an id that names no
+  element, such as one of those three, is left as read, in GSN's direction,
+  and drawn so: from each source, the conclusion, to the target, the premise
+  (`af_gsn::metamodel::in_gsn_direction`, which the reader asks too). An end
+  that is neither a node nor one of those is not placed (AF-VIEW-009). Its
+  details tell its ends as SACM names them, the conclusion as the target.
+  libSACM still reports each such id as naming no element (SACM-REF-003).
+- **A Claim read as an away class that is no citation** (an AwayGoal,
+  AwayAssumption or AwayJustification without `isCitation`) is drawn
+  neutral with AF-VIEW-001, not by R2 to R11: its declaration, which v2.2
+  pins to `asserted`, cannot say which it is, and R2 would draw an away
+  assumption as a Goal (principle 3).
+- **A Strategy at the ends of `SupportedBy`**, as v2.2 has every Strategy, is
+  reported with AF-GSN-007, as in any SACM file: the mapping table makes a
+  Strategy the reasoning of an inference, and its fold (above) is an edit,
+  refused on a read-only file. The import (GM5) is where it is folded.
+
+`crates/af-api/tests/gsn_metamodel.rs`, `af-mcp`'s `stdio.rs` and
+`ui/e2e/gsn-metamodel.spec.ts`, on `testdata/sacm/gsn-metamodel.xmi` and
+`testdata/sacm/gsn-metamodel-attributes.xmi`.
 
 ## Attribute mappings for pure-SACM export
 
@@ -623,7 +685,7 @@ E10) carries only its own code.
 
 | Rule | SACM | Drawn as | Status | Basis |
 |---|---|---|---|---|
-| R1 | A recorded GSN type: `sacm.import.extensionType` (Goal, Strategy, Solution, Context, Assumption or Justification, in any GSN namespace above); `assuranceForge.gsn.role` = `Justification`; or `sacm.import.assertionDeclaration` = `justification` | The recorded type, when it agrees with the element (below). Otherwise R2 to R11 decide, with code AF-VIEW-001 | Decided; to be extended to a declared GSN subclass, [decided 2026-12-05](#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05) | "Recording the original GSN type" above; the C++ role tag and the legacy literal it normalized (`src/sacm_adapter/gsn_role_tag.h`, `case_projection.cpp`). An explicit declaration beats the type there too. No sample carries any of these tags, so R1 needs fixtures of its own |
+| R1 | A recorded GSN type: `sacm.import.extensionType` (Goal, Strategy, Solution, Context, Assumption or Justification, in any GSN namespace above); `assuranceForge.gsn.role` = `Justification`; or `sacm.import.assertionDeclaration` = `justification`. **Extended (GF-1):** the GSN class an element was read as, declared a subclass of its SACM class (`SacmElement::subclass()`, a GSN Metamodel file's `xsi:type="gsn_:Goal"` and the rest, in any GSN namespace above) | The recorded type, when it agrees with the element (below). A declared GSN class agrees when it is a subclass of the element's own class (Goal, Assumption, Justification of `Claim`; Strategy of `ArgumentReasoning`; Solution of `ArtifactReference`) whatever its declaration says, which v2.2 pins to `asserted`; a tag that names another type makes it unusable. A declared Away class or module reference records no type: the rule for its own class draws it (R19, R25, R27), with no code. Otherwise R2 to R11 decide, with code AF-VIEW-001; but a `Claim` declared an Away class that is no citation is drawn neutral with AF-VIEW-001, since its declaration, pinned to `asserted`, cannot say which (GF-1, 10 December 2026) | Decided; extended to a declared GSN subclass, [decided 2026-12-05](#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05), built 9 December 2026 (GF-1) | "Recording the original GSN type" above; the C++ role tag and the legacy literal it normalized (`src/sacm_adapter/gsn_role_tag.h`, `case_projection.cpp`). An explicit declaration beats the type there too. No sample carries any of these tags, so R1 needs fixtures of its own |
 | R2 | `Claim`, declared `asserted` | Goal | Decided | Mapping table |
 | R3 | `Claim`, declared `needsSupport` | Goal with the undeveloped decorator | Decided | "`undeveloped` occupies the declaration" above |
 | R4 | `Claim`, declared `assumed` | Assumption | Decided | Mapping table |
@@ -1435,6 +1497,9 @@ Each carries the id of the element or relationship as an argument.
 | AF-VIEW-025 | A choice's `upperBound` or `lowerBound` tags are not what its label says (R37): drawn with its label, the tags kept |
 | AF-VIEW-026 | A citation by `href` of an element of a linked file that was tried and could not be read: not there, outside the folders allowed, not readable, or not SACM 2.3 (R21; module files plan SF3) |
 | AF-VIEW-027 | A citation by `href` of an id the linked file, read, does not hold (R21; module files plan SF3) |
+| AF-VIEW-028 | A GSN Metamodel Context, which has no SACM 2.3 class (mapping table, `[N]`): kept as preserved content, drawn neutral with its text (GSN Metamodel files plan GM3, GF-1) |
+| AF-VIEW-029 | A GSN Metamodel Choice, which has no SACM 2.3 class (`[G]`): drawn neutral with its text, not as the choice R37 reads (GM3, GF-1) |
+| AF-VIEW-030 | A GSN Metamodel AwayContext, whose SACM class is contested (`[G]`): drawn neutral with its text (GM3, GF-1) |
 
 ## Writing GSN as SACM
 
@@ -2330,6 +2395,7 @@ was refused. Nothing changes.
 | AF-EDIT-123 | Instantiate…: the Goal's branch holds no pattern notation, no uninstantiated node, ball or choice (W90) |
 | AF-EDIT-124 | Instantiate…: no Goal to hang the pattern notation from, a concrete Goal above every node of it on the way up, or a node below it there with more than one parent (W90) |
 | AF-EDIT-125 | Instantiate…: the rest of the case names the branch, by a second parent, a reference to one of its elements, something on one of its lines, or the Goal's own context reached from below (W90) |
+| AF-EDIT-126 | The file is open read-only, a GSN Metamodel file (GF-1, GM4): every edit of it is refused, by a person or an agent |
 
 `af-terms` sends its own codes for a change of the glossary that was refused
 (W40 to W43). Nothing changes.

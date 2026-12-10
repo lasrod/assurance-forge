@@ -20,6 +20,10 @@ pub enum OpenResult {
     #[serde(rename_all = "camelCase")]
     Opened {
         revision: u32,
+        /// Why the file is open read-only, as a code: AF-OPEN-005 for a GSN
+        /// Metamodel file (GF-1, GM4), whose edits and Save are refused.
+        /// Null for a file that can be edited.
+        read_only: Option<String>,
         nodes: u32,
         edges: u32,
         /// The view's codes and the elements it did not place.
@@ -2177,6 +2181,10 @@ pub struct History {
     /// How many open proposals wait to be made again on the case as it is
     /// (RS6): the shell asks for each ([`crate::Core::rebase_next`]).
     pub rebasing: u32,
+    /// Why the file is open read-only, as a code: AF-OPEN-005 for a GSN
+    /// Metamodel file (GF-1, GM4). Null for one that can be edited, or
+    /// nothing open.
+    pub read_only: Option<String>,
 }
 
 /// What [`crate::Core::rebase_next`] did: how many open proposals still
@@ -2401,7 +2409,9 @@ pub enum RecoveryCopy {
     Remove { revision: u32 },
     /// No copy was made. `code` is `AF-RECOVER-001` when nothing is open, or
     /// `AF-RECOVER-004` when the document could not be written, or
-    /// `AF-RECOVER-005` when the copy would be larger than is read (SD14).
+    /// `AF-RECOVER-005` when the copy would be larger than is read (SD14),
+    /// or `AF-RECOVER-006` when the copy found for a read-only file holds
+    /// changes to a case and is left as it is (GF-1).
     Refused { code: String },
 }
 

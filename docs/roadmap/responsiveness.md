@@ -1132,6 +1132,7 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 |---|---|
 | `AF-OPEN-001` to `AF-OPEN-003` | An open's phase (RS9): reading the file, checking the case, laying out the diagram (`af_api::contract::OpenPhase`) |
 | `AF-OPEN-004` | A refusal: an open the user cancelled (RS8). The desktop's core answers it; in the browser the worker is stopped and the page answers it in the core's words (`ui/src/core/wasmCore.ts`) |
+| `AF-OPEN-005` | Not a refusal: the file opened is a GSN Metamodel file, open read-only (GF-1, [GM1 b](gsn-metamodel-files.md)); `OpenResult::Opened.read_only` and `History.read_only` carry it |
 
 ## The pieces
 

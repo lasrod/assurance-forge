@@ -1,7 +1,13 @@
 // Generated from crates/af-api/src/contract.rs by its tests; do not edit.
 // To regenerate: AF_UPDATE_BINDINGS=1 cargo test -p af-api --test bindings
 
-export type OpenResult = { "result": "opened", revision: number, nodes: number, edges: number, 
+export type OpenResult = { "result": "opened", revision: number, 
+/**
+ * Why the file is open read-only, as a code: AF-OPEN-005 for a GSN
+ * Metamodel file (GF-1, GM4), whose edits and Save are refused.
+ * Null for a file that can be edited.
+ */
+readOnly: string | null, nodes: number, edges: number, 
 /**
  * The view's codes and the elements it did not place.
  */
@@ -2192,7 +2198,13 @@ pattern: PatternFile | null,
  * How many open proposals wait to be made again on the case as it is
  * (RS6): the shell asks for each ([`crate::Core::rebase_next`]).
  */
-rebasing: number, };
+rebasing: number, 
+/**
+ * Why the file is open read-only, as a code: AF-OPEN-005 for a GSN
+ * Metamodel file (GF-1, GM4). Null for one that can be edited, or
+ * nothing open.
+ */
+readOnly: string | null, };
 
 export type Rebasing = { waiting: number, reviewRevision: number, };
 

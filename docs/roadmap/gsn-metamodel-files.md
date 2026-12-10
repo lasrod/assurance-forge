@@ -30,8 +30,8 @@ InContextOf), in EMF's XMI dialect (LIB-COMPAT-005).
   tolerant save writes it back, a strict save refuses it. Discarding it is
   libSACM's LIB-EDIT-016, `edit::DiscardPreservedContent`, in sacm 0.7.0.
   Reading what is preserved, by value, is
-  [libSACM#170](https://github.com/lasrod/libSACM/issues/170), not yet
-  released. Older SACM namespaces read in tolerant
+  [libSACM#170](https://github.com/lasrod/libSACM/issues/170), in sacm
+  0.7.1. Older SACM namespaces read in tolerant
   mode with SACM-XMI-002 (ADR 0041).
 - **What the mapping record already decides.** Each GSN class's SACM class
   (mapping table: `[M]` for Goal, Strategy, Solution, Assumption,
@@ -85,12 +85,25 @@ and the GSN Metamodel cannot hold most of GSN v3.
 
 ## The goals
 
-- [ ] **GF-1.** Opened read-only (GM2 to GM4): the tolerant read with its
+- [x] **GF-1.** Opened read-only (GM2 to GM4): the tolerant read with its
       declarations in `af-api`, R1's extension and the attribute reading in
       the mapping record, the read-only state in both shells and over MCP;
       fixtures written from the GSN Metamodel v2.2 specification, not copied
       from another tool's output (as the mapping record's interop fixtures
       are).
+      **Built on 9 and 10 December 2026:** the read, R1's extension, the
+      ends of SupportedBy and InContextOf swapped in memory, and the
+      read-only state ("Read-only" in the status bar, `AF-OPEN-005` behind its (?) and in every agent
+      answer's `of`; every edit refused with `AF-EDIT-126`, an agent's
+      `propose` too; Save and Save As… unavailable, `AF-SAVE-013`), in both
+      shells and over MCP, on `testdata/sacm/gsn-metamodel.xmi`. On 10
+      December 2026, with sacm 0.7.1 reading preserved content by value
+      ([libSACM#170](https://github.com/lasrod/libSACM/issues/170)): the
+      GSN attributes drawn as the attribute table reads them (GM3), and the
+      Context, Choice and AwayContext drawn neutral with their text, code
+      and lines (`af_gsn::metamodel`), on
+      `testdata/sacm/gsn-metamodel-attributes.xmi` too
+      ([mapping record](../standards/sacm-gsn-mapping.md#gsn-metamodel-files-read-only-first-imported-later-decided-2026-12-05)).
 - [ ] **GF-2.** Imported (GM5, GM6), after libSACM#170. The
       fixtures include a file with an undeveloped Strategy, which the import
       refuses with the document unchanged and no file written. GM6's first
@@ -98,5 +111,5 @@ and the GSN Metamodel cannot hold most of GSN v3.
       (discard preserved content, LIB-EDIT-016), is in sacm 0.7.0, taken on
       9 December 2026. The import now waits only for
       [libSACM#170](https://github.com/lasrod/libSACM/issues/170) (read
-      preserved content by value), which is not released. Nothing of the
-      import is built.
+      preserved content by value), in sacm 0.7.1, taken on 10 December
+      2026. Nothing of the import is built.

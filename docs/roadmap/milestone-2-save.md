@@ -83,6 +83,7 @@ own rule.
 | AF-SAVE-005 | The file could not be written: the system refused it |
 | AF-SAVE-006 | The document changed while it was being saved |
 | AF-SAVE-007 | The shell or the core did not answer the save (the page's own code) |
+| AF-SAVE-013 | The file is open read-only, a GSN Metamodel file (GF-1, [GM1 b](gsn-metamodel-files.md)): it is never saved over |
 
 ## The pieces
 

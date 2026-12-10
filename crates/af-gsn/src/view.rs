@@ -118,11 +118,22 @@ pub enum Code {
     /// AF-VIEW-027: a citation by `href` of an id the linked file, read,
     /// does not hold (R21; module files plan SF3).
     LinkedElementMissing,
+    /// AF-VIEW-028: a GSN Metamodel Context, which has no SACM 2.3 class
+    /// (mapping table, `[N]`): kept as preserved content, drawn neutral
+    /// with its text (GSN Metamodel files plan GM3).
+    GsnContext,
+    /// AF-VIEW-029: a GSN Metamodel Choice, which has no SACM 2.3 class
+    /// (`[G]`): drawn neutral with its text (GM3), not as the choice the
+    /// editor writes (R37).
+    GsnChoice,
+    /// AF-VIEW-030: a GSN Metamodel AwayContext, whose SACM class is
+    /// contested (`[G]`): drawn neutral with its text (GM3).
+    GsnAwayContext,
 }
 
 impl Code {
     /// Every code, in the order of the mapping record's table.
-    pub const ALL: [Code; 27] = [
+    pub const ALL: [Code; 30] = [
         Code::RecordedTypeNotUsed,
         Code::DeclarationHasNoShape,
         Code::ArtifactReferenceNotPlaced,
@@ -150,6 +161,9 @@ impl Code {
         Code::ChoiceBoundsDiffer,
         Code::LinkedFileNotRead,
         Code::LinkedElementMissing,
+        Code::GsnContext,
+        Code::GsnChoice,
+        Code::GsnAwayContext,
     ];
 
     /// The code as the mapping record writes it, such as `AF-VIEW-001`.
@@ -182,6 +196,9 @@ impl Code {
             Code::ChoiceBoundsDiffer => "AF-VIEW-025",
             Code::LinkedFileNotRead => "AF-VIEW-026",
             Code::LinkedElementMissing => "AF-VIEW-027",
+            Code::GsnContext => "AF-VIEW-028",
+            Code::GsnChoice => "AF-VIEW-029",
+            Code::GsnAwayContext => "AF-VIEW-030",
         }
     }
 }
@@ -615,11 +632,7 @@ pub const SUPPORTED_BY_CONTRACT_VALUE: &str = "true";
 /// `defeated` replaced, which Clear Defeat restores.
 pub const DECLARATION_KEY: &str = "assuranceForge.gsn.declaration";
 /// The GSN namespaces a recorded type may name (mapping record, Namespaces).
-const GSN_NAMESPACES: [&str; 3] = [
-    "http://scsc.acwg.gsn/2.0",
-    "http://acwg.org/3.0/gsn",
-    "http://org.eclipse.acme/1.0/gsn",
-];
+const GSN_NAMESPACES: [&str; 3] = crate::metamodel::NAMESPACES;
 
 /// Derives the GSN view of `document`, with node text in `language`, a BCP 47
 /// tag such as `en` or `ja` (T3).
@@ -791,6 +804,31 @@ fn view_of<'d>(
         .map(|element| (element.id().as_str(), element.kind()))
         .collect();
 
+    // GF-1 (GM3): in a GSN Metamodel file, the elements of a GSN class with
+    // no SACM class, kept as preserved content of a package drawn; nodes,
+    // drawn neutral, which lines reach in GSN's direction.
+    let gsn_file = elements
+        .iter()
+        .any(|element| crate::metamodel::gsn_class(*element).is_some());
+    let kept_whole: Vec<crate::metamodel::Kept<'d>> = if gsn_file {
+        crate::metamodel::kept(document, language)
+            .into_iter()
+            .filter(|kept_one| {
+                let holder = kept_one.holder;
+                let package = matches!(
+                    holder.kind(),
+                    SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
+                );
+                kept(holder)
+                    && !hidden.contains(holder.id().as_str())
+                    && (package || placeable.contains_key(holder.id().as_str()))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let foreign: HashSet<&'d str> = kept_whole.iter().map(|kept_one| kept_one.id).collect();
+
     let mut builder = Builder::default();
     let mut reach: HashMap<&str, Reach> = HashMap::new();
 
@@ -802,7 +840,9 @@ fn view_of<'d>(
             builder.unplaced(id, Code::Placeholder);
         } else if is_relationship(element.kind()) {
             relationship(
+                document,
                 *element,
+                &foreign,
                 &placeable,
                 &placeholders,
                 &relationships,
@@ -871,6 +911,12 @@ fn view_of<'d>(
         for node in &mut builder.nodes {
             node.public = published.contains(&node.id);
         }
+    }
+    for kept_one in &kept_whole {
+        kept_node(kept_one, &mut builder);
+    }
+    if gsn_file {
+        gsn_attributes(document, &mut builder);
     }
     acps(document, &names, &mut builder);
     // What the view places as something else, a placeholder (R16) or an
@@ -1389,8 +1435,11 @@ pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
 }
 
 /// Draws one relationship that is not hidden (E1 to E11).
+#[allow(clippy::too_many_arguments)]
 fn relationship<'a>(
+    document: &Document,
     element: SacmElement<'a>,
+    foreign: &HashSet<&'a str>,
     placeable: &HashMap<&'a str, SacmKind>,
     placeholders: &HashSet<&'a str>,
     relationships: &HashSet<&'a str>,
@@ -1441,6 +1490,16 @@ fn relationship<'a>(
     // R13, E11.
     if element.is_abstract() {
         builder.finding(Code::UninstantiatedNotDrawn, id, None);
+    }
+
+    // GF-1: a GSN Metamodel line left as read, in GSN's direction; a cited
+    // one drawn neutral (E9). GSN has no counter line: one is drawn by E5.
+    if style != Style::Counter && crate::metamodel::in_gsn_direction(document, element) {
+        let neutral = style == Style::NeutralInGsnDirection;
+        gsn_direction(
+            element, foreign, placeable, neutral, defeated, reach, builder,
+        );
+        return;
     }
 
     // E7: the ends that can be placed. E5: a challenge may point at another
@@ -1582,6 +1641,216 @@ fn relationship<'a>(
                 SacmKind::AssertedEvidence => entry.evidence_source = true,
                 SacmKind::AssertedContext => entry.context_source = true,
                 _ => entry.other = true,
+            }
+        }
+    }
+}
+
+/// GF-1 (GM3): the edges of a GSN Metamodel `SupportedBy` or `InContextOf`
+/// left as read ([`crate::metamodel::in_gsn_direction`]): from each source,
+/// a conclusion, to the target, a premise, as GSN gives them (v2.2
+/// §2.1.1), each end a node or an element kept whole (a Context, a Choice,
+/// an away context). An end that is neither cannot be placed (E7); a
+/// reasoning is not linked (E8). Its ends are reached as a live line's are.
+fn gsn_direction<'a>(
+    element: SacmElement<'a>,
+    foreign: &HashSet<&'a str>,
+    placeable: &HashMap<&'a str, SacmKind>,
+    neutral: bool,
+    defeated: bool,
+    reach: &mut HashMap<&'a str, Reach>,
+    builder: &mut Builder,
+) {
+    let id = element.id().as_str();
+    let placed = |end: &str| placeable.contains_key(end) || foreign.contains(end);
+    let premise = match element.target() {
+        Some(target) if placed(target.as_str()) => Some(target.as_str()),
+        Some(target) => {
+            builder.finding(Code::EndNotPlaced, id, Some(target.as_str()));
+            None
+        }
+        None => {
+            builder.finding(Code::EndNotPlaced, id, None);
+            None
+        }
+    };
+    if element.sources().is_empty() {
+        builder.finding(Code::EndNotPlaced, id, None);
+    }
+    let mut conclusions: Vec<&'a str> = Vec::new();
+    for source in element.sources() {
+        let source = source.as_str();
+        if conclusions.contains(&source) {
+            continue;
+        }
+        if placed(source) {
+            conclusions.push(source);
+        } else {
+            builder.finding(Code::EndNotPlaced, id, Some(source));
+        }
+    }
+    if let Some(reasoning) = element.reasoning() {
+        builder.finding(Code::EndNotPlaced, id, Some(reasoning.as_str()));
+    }
+    let kind = if neutral {
+        EdgeKind::Neutral
+    } else if element.kind() == SacmKind::AssertedContext {
+        EdgeKind::InContextOf
+    } else {
+        EdgeKind::SupportedBy
+    };
+    let before = builder.edges.len();
+    if let Some(premise) = premise {
+        for conclusion in &conclusions {
+            builder.edge(conclusion, premise, kind, id);
+        }
+    }
+    for edge in &mut builder.edges[before..] {
+        edge.defeated = defeated;
+    }
+    let mut named: Vec<&str> = Vec::new();
+    for claim in element.meta_claims() {
+        if !named.contains(&claim.as_str()) {
+            named.push(claim.as_str());
+        }
+    }
+    if builder.edges.len() == before {
+        for claim in named {
+            builder.finding(Code::MetaClaimNotDrawn, id, Some(claim));
+        }
+        builder.unplaced(id, Code::EndNotPlaced);
+        return;
+    }
+    for claim in named {
+        builder.acp_links.push((id.to_owned(), claim.to_owned()));
+    }
+    if let Some(premise) = premise.filter(|premise| placeable.contains_key(premise)) {
+        let entry = reach.entry(premise).or_default();
+        match element.kind() {
+            SacmKind::AssertedEvidence => entry.evidence_source = true,
+            SacmKind::AssertedContext => entry.context_source = true,
+            _ => entry.other = true,
+        }
+    }
+    for conclusion in conclusions {
+        if placeable.contains_key(conclusion) {
+            reach.entry(conclusion).or_default().target = true;
+        }
+    }
+}
+
+/// GF-1 (GM3): an element of a GSN class with no SACM class, kept whole,
+/// drawn neutral with its text and its class's code, in the module that
+/// holds it. Its identifier is its id (T1); a Context's `isPublic` and
+/// `uninstantiated` are drawn.
+fn kept_node(kept: &crate::metamodel::Kept<'_>, builder: &mut Builder) {
+    use crate::metamodel::Foreign;
+    let code = match kept.class {
+        Foreign::Context => Code::GsnContext,
+        Foreign::Choice => Code::GsnChoice,
+        Foreign::AwayContext => Code::GsnAwayContext,
+    };
+    builder.finding(code, kept.id, None);
+    let holder = kept.holder;
+    let module = if matches!(
+        holder.kind(),
+        SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
+    ) {
+        Some(holder)
+    } else {
+        package_of(holder)
+    };
+    builder.nodes.push(Node {
+        id: kept.id.to_owned(),
+        kind: NodeKind::Neutral,
+        undeveloped: false,
+        supported_by_contract: false,
+        uninstantiated: kept.uninstantiated,
+        defeated: false,
+        identifier: kept.id.to_owned(),
+        name: kept.name.clone(),
+        statement: kept.statement.clone(),
+        term: None,
+        elsewhere: None,
+        away: None,
+        public: kept.public,
+        reference: None,
+        contract: module
+            .filter(|module| module.kind() == SacmKind::ArgumentPackageBinding)
+            .map(|module| module.id().as_str().to_owned()),
+        module: module.map(|module| module.id().as_str().to_owned()),
+        module_shown: None,
+    });
+}
+
+/// GF-1 (GM3): the GSN attributes held with each element read as a GSN
+/// class, drawn as the mapping record's attribute table reads them: a
+/// Goal's `undeveloped` as R3's decorator, its `toBeSupportedByContract` as
+/// R29's, which excludes it; a Strategy's `undeveloped` from the attribute
+/// alone, which SACM 2.3 cannot carry; `uninstantiated` as R13's,
+/// `isPublic` as R26's; a line's `isMany` or `isOptional` as R18's ball on
+/// its lines, both at once as no ball (AF-VIEW-016). An away element shows
+/// what it cites (R19), and a ball R18 drew is kept.
+fn gsn_attributes(document: &Document, builder: &mut Builder) {
+    for node in &mut builder.nodes {
+        let Some(element) = document.get(node.id.as_str()) else {
+            continue;
+        };
+        if element.is_citation() {
+            continue;
+        }
+        let held = crate::metamodel::attributes(element);
+        match node.kind {
+            NodeKind::Goal if held.supported_by_contract => {
+                node.supported_by_contract = true;
+                node.undeveloped = false;
+            }
+            NodeKind::Goal | NodeKind::Strategy if held.undeveloped => {
+                node.undeveloped = !node.supported_by_contract;
+            }
+            _ => {}
+        }
+        node.uninstantiated |= held.uninstantiated;
+        node.public |= held.public;
+    }
+    let mut lines: Vec<&str> = Vec::new();
+    for edge in &builder.edges {
+        if !lines.contains(&edge.relationship.as_str()) {
+            lines.push(edge.relationship.as_str());
+        }
+    }
+    let mut balls: Vec<(String, MultiplicityKind)> = Vec::new();
+    let mut both: Vec<String> = Vec::new();
+    for line in lines {
+        let Some(element) = document.get(line) else {
+            continue;
+        };
+        match crate::metamodel::attributes(element) {
+            crate::metamodel::Attributes {
+                many: true,
+                optional: true,
+                ..
+            } => both.push(line.to_owned()),
+            crate::metamodel::Attributes { many: true, .. } => {
+                balls.push((line.to_owned(), MultiplicityKind::Many));
+            }
+            crate::metamodel::Attributes { optional: true, .. } => {
+                balls.push((line.to_owned(), MultiplicityKind::Optional));
+            }
+            _ => {}
+        }
+    }
+    for line in both {
+        builder.finding(Code::MultiplicityNotDrawn, &line, None);
+    }
+    for (line, kind) in balls {
+        for edge in &mut builder.edges {
+            if edge.relationship == line
+                && !edge.to_relationship
+                && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                && edge.multiplicity.is_none()
+            {
+                edge.multiplicity = Some(Multiplicity { kind, label: None });
             }
         }
     }
@@ -1895,7 +2164,8 @@ fn away(
     match recorded_type(element) {
         Recorded::None => {}
         Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => {}
-        Recorded::Kind(_) | Recorded::Unusable => {
+        Recorded::Declared(kind) if agrees_with_class(kind, element.kind()) => {}
+        Recorded::Kind(_) | Recorded::Declared(_) | Recorded::Unusable => {
             builder.finding(Code::RecordedTypeNotUsed, &id, None);
         }
     }
@@ -2082,12 +2352,29 @@ fn node(
                 Some(kind)
             }
             Recorded::Kind(kind) if agrees_with(kind, element.kind(), declaration) => Some(kind),
-            Recorded::Kind(_) | Recorded::Unusable => {
+            Recorded::Declared(kind) if agrees_with_class(kind, element.kind()) => Some(kind),
+            Recorded::Kind(_) | Recorded::Declared(_) | Recorded::Unusable => {
                 builder.finding(Code::RecordedTypeNotUsed, id, None);
                 None
             }
         };
+        // GF-1: a Claim read as a GSN class R1 does not draw (an away goal,
+        // assumption or justification that is no citation) is drawn
+        // neutral: its declaration, which v2.2 pins to `asserted`, cannot
+        // say which it is (principle 3).
+        let undrawn_gsn = element.kind() == SacmKind::Claim
+            && crate::metamodel::gsn_class(element).is_some_and(|class| gsn_kind(class).is_none());
         match (recorded, referenced_module(document, element, reached)) {
+            (None, _) if undrawn_gsn => {
+                // Said once: a tag that disagrees has said it already.
+                let said = builder.findings.iter().any(|finding| {
+                    finding.code == Code::RecordedTypeNotUsed && finding.element == id
+                });
+                if !said {
+                    builder.finding(Code::RecordedTypeNotUsed, id, None);
+                }
+                (NodeKind::Neutral, false)
+            }
             (Some(kind), _) => (
                 NodeKind::from_element_kind(kind),
                 kind == ElementKind::Goal
@@ -2346,16 +2633,32 @@ fn by_class(
     }
 }
 
-/// What an element's tagged values record about its GSN type (R1).
+/// What an element's tagged values, or the GSN class it was read as,
+/// record about its GSN type (R1).
 enum Recorded {
     None,
     Kind(ElementKind),
+    /// The GSN class the element was read as (`SacmElement::subclass`), a
+    /// GSN Metamodel file's: drawn as that whatever its declaration says,
+    /// which v2.2 pins to `asserted` (R1 extended, GSN Metamodel files plan
+    /// GM3). Every tag on it names the same kind; one that does not makes
+    /// it `Unusable`.
+    Declared(ElementKind),
     /// A type this step does not draw, or tags that disagree.
     Unusable,
 }
 
 fn recorded_type(element: SacmElement<'_>) -> Recorded {
     let mut found: Vec<Option<ElementKind>> = Vec::new();
+    // R1 extended (GM3): a GSN class declared as a subclass is a recorded
+    // type, as `sacm.import.extensionType` is. One R1 does not draw (an
+    // away class, a module reference) is drawn by the rule for its own
+    // class (R19, R27), so it records nothing here.
+    let declared = element
+        .subclass()
+        .filter(|class| GSN_NAMESPACES.contains(&class.namespace()))
+        .and_then(|class| gsn_kind(class.name()));
+    found.extend(declared.map(Some));
     for tag in element.tagged_values() {
         let Some(key) = first_content(tag.key()) else {
             continue;
@@ -2380,9 +2683,39 @@ fn recorded_type(element: SacmElement<'_>) -> Recorded {
     match found.split_first() {
         None => Recorded::None,
         Some((Some(first), rest)) if rest.iter().all(|kind| *kind == Some(*first)) => {
-            Recorded::Kind(*first)
+            if declared.is_some() {
+                Recorded::Declared(*first)
+            } else {
+                Recorded::Kind(*first)
+            }
         }
         Some(_) => Recorded::Unusable,
+    }
+}
+
+/// A GSN class's local name as R1 draws it: `None` for one this step does
+/// not draw, such as an Away Goal or a Module reference.
+fn gsn_kind(local: &str) -> Option<ElementKind> {
+    match local {
+        "Goal" => Some(ElementKind::Goal),
+        "Strategy" => Some(ElementKind::Strategy),
+        "Solution" => Some(ElementKind::Solution),
+        "Context" => Some(ElementKind::Context),
+        "Assumption" => Some(ElementKind::Assumption),
+        "Justification" => Some(ElementKind::Justification),
+        _ => None,
+    }
+}
+
+/// Whether a GSN class read as a subclass agrees with the element's own
+/// class (R1 extended, GM3): its declaration is not asked.
+fn agrees_with_class(kind: ElementKind, class: SacmKind) -> bool {
+    match kind {
+        ElementKind::Goal | ElementKind::Assumption | ElementKind::Justification => {
+            class == SacmKind::Claim
+        }
+        ElementKind::Strategy => class == SacmKind::ArgumentReasoning,
+        ElementKind::Solution | ElementKind::Context => class == SacmKind::ArtifactReference,
     }
 }
 
@@ -2395,15 +2728,7 @@ fn extension_type(value: &str) -> Option<Option<ElementKind>> {
     if !GSN_NAMESPACES.contains(&namespace) {
         return None;
     }
-    Some(match local {
-        "Goal" => Some(ElementKind::Goal),
-        "Strategy" => Some(ElementKind::Strategy),
-        "Solution" => Some(ElementKind::Solution),
-        "Context" => Some(ElementKind::Context),
-        "Assumption" => Some(ElementKind::Assumption),
-        "Justification" => Some(ElementKind::Justification),
-        _ => None,
-    })
+    Some(gsn_kind(local))
 }
 
 /// Whether a recorded type agrees with the element (R1).
@@ -2874,7 +3199,20 @@ pub fn of_package(document: &Document, whole: &View, package: &str) -> Option<Vi
     if shown.kind() != SacmKind::ArgumentPackage && !is_contract_module(shown) {
         return None;
     }
-    let holder = |id: &str| document.get(id).and_then(package_of);
+    // An element kept whole (GF-1) is in the package that holds it.
+    let holder = |id: &str| {
+        document.get(id).and_then(package_of).or_else(|| {
+            let kept = document.preserved_element(id)?.holder()?;
+            if matches!(
+                kept.kind(),
+                SacmKind::ArgumentPackage | SacmKind::ArgumentPackageBinding
+            ) {
+                Some(kept)
+            } else {
+                package_of(kept)
+            }
+        })
+    };
     let names = ModuleNames::new(document);
     let own: HashSet<&str> = whole
         .nodes

@@ -643,6 +643,9 @@ impl Core {
                 state: format!("{}.{}", context.answerer, case.state()),
                 mode: context.mode.to_owned(),
                 waiting: false,
+                read_only: open
+                    .read_only
+                    .then(|| crate::gsn_metamodel::READ_ONLY.to_owned()),
             };
             self.told_since(of, &asked.since, context.answerer)
                 .map(Answer::ReviewChanges)
@@ -912,6 +915,14 @@ impl Core {
             }
             Request::Propose(asked) => {
                 let of = self.of(&context)?;
+                // A GSN Metamodel file is read-only (GF-1, GM4): nothing is
+                // proposed to change it.
+                if self.open.as_ref().is_some_and(|open| open.read_only) {
+                    return Err(Refusal::new(
+                        crate::gsn_metamodel::EDIT_READ_ONLY,
+                        Vec::new(),
+                    ));
+                }
                 // A session on a request replaced is stopped whatever it
                 // proposes (RP8); the nodes a proposal reaches are checked
                 // once they are known (RP6).
@@ -1380,6 +1391,11 @@ impl Core {
             state: self.agent_state(context.answerer),
             mode: context.mode.to_owned(),
             waiting: false,
+            read_only: self
+                .open
+                .as_ref()
+                .is_some_and(|open| open.read_only)
+                .then(|| crate::gsn_metamodel::READ_ONLY.to_owned()),
         })
     }
 

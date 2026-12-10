@@ -435,6 +435,19 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-SAVE-012",
         "The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written.",
     ),
+    // GSN Metamodel files, opened read-only (GSN Metamodel files plan, GF-1).
+    (
+        "AF-OPEN-005",
+        "The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over.",
+    ),
+    (
+        "AF-EDIT-126",
+        "The case is a GSN Metamodel file, open read-only: nothing is changed in it, and nothing is proposed to change it. File findings and marks instead.",
+    ),
+    (
+        "AF-SAVE-013",
+        "The case is a GSN Metamodel file, open read-only: it is never saved over.",
+    ),
     // GSN well-formedness (milestone 1).
     (
         "AF-GSN-001",
@@ -1210,6 +1223,18 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-VIEW-027",
         "The element cites an id the linked file it names does not hold, so it is drawn neutral.",
+    ),
+    (
+        "AF-VIEW-028",
+        "The element is a GSN Metamodel Context, which SACM 2.3 has no class for (the standards cannot decide between a Claim and an ArtifactReference), so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only.",
+    ),
+    (
+        "AF-VIEW-029",
+        "The element is a GSN Metamodel Choice, which SACM 2.3 has no class for, so it is kept as read and drawn neutral, with its text, not as the choice Assurance Forge writes. A GSN Metamodel file is open read-only.",
+    ),
+    (
+        "AF-VIEW-030",
+        "The element is a GSN Metamodel AwayContext, whose SACM 2.3 class the published metamodels disagree on, so it is kept as read and drawn neutral, with its text. A GSN Metamodel file is open read-only.",
     ),
     // libSACM's, as the interface words them; the template says which form.
     (
