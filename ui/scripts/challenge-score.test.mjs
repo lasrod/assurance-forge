@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DOUBTS, choosePlants, consecutive, fill, locate, markdown, namesIn, recordPlant, renumber, score, treeOf } from './challenge-score.mjs';
+import { DOUBTS, aboveOf, choosePlants, consecutive, fill, locate, markdown, namesIn, recordPlant, renumber, score, treeOf } from './challenge-score.mjs';
 
 const folder = fileURLToPath(new URL('../../testdata/authoring/challenge-trial/', import.meta.url));
 const key = JSON.parse(readFileSync(`${folder}planted-defects.json`, 'utf8'));
@@ -137,7 +137,7 @@ test('a finding counts for a defect that it states; the rest wait for the mainta
     finding('F1', 'sn1', 'undermining', 'Sn1 cites TR-PDS-008, a test of door PD-A-0001, not the PD-B doors claimed.'),
     finding('F2', 'sn9', 'rebutting', 'EV-09 is only planned for April 2026.'),
     finding('F3', 'g1', 'rebutting', 'The top claim says acceptably safe without saying who accepts the risk.'),
-    finding('F4', 's1', 'undercutting', 'The hazard strategy has no goal for H3.'),
+    finding('F4', 's1', 'undercutting', 'The hazard strategy has no goal for H3 or its SF-3.'),
     { ...finding('F5', 'g9', 'undermining', 'The goal rests on a model, not the firmware.'), status: 'withdrawn' },
   ];
   const result = score(key, plants, findings);
@@ -164,7 +164,7 @@ test('a finding counts for a defect that it states; the rest wait for the mainta
   assert.match(markdown(judged), /Planted 10: found 3, missed 7/);
 });
 
-test('a finding goes to the defect whose words it uses most, and counts above its nodes only with two', () => {
+test('a finding goes to the defect whose words it uses most, and counts with two of them', () => {
   const tree = treeOf(built());
   const plants = choosePlants(key, tree).chosen.map(({ defect, found }) => recordPlant(defect, found, {}, {}, tree.parents));
   const d4 = plants.find((plant) => plant.id === 'D4');
@@ -173,7 +173,8 @@ test('a finding goes to the defect whose words it uses most, and counts above it
   assert.ok(d10.above.includes('g3') && d10.above.includes('g1'), 'the nodes above a plant are recorded');
   const finding = (id, node, problem) => ({ id, node: { id: node, identifier: node.toUpperCase() }, doubt: 'undercutting', problem, repair: 'Show it.', status: 'open' });
   const findings = [
-    // On D4's node, about D10's figures: once counted for D4 because of "relies".
+    // On D4's node, about D10's figures: once counted for D4 because of "relies",
+    // one word of D4's, which is not enough.
     finding('F1', 'g3', "G3 relies on G12's rate below 1e-8 per hour, but EV-06 gives 4.1e-8 per hour, higher than that."),
     // At the top, naming the haul drive and A-1: D4 from above.
     finding('F2', 'g1', 'The haul drive is out of scope, yet A-1 is not stated anywhere.'),
@@ -185,6 +186,51 @@ test('a finding goes to the defect whose words it uses most, and counts above it
   assert.deepEqual(of('D10'), ['F1']);
   assert.deepEqual(of('D4'), ['F2']);
   assert.deepEqual(result.rest.map((one) => one.id), ['F3']);
+});
+
+/** Run 1's planted case (10 December 2026), as its outline: EV-07 (Sn6) under G8 and G12, EV-06 (Sn5) under G9 and G11. */
+const run1 = () => {
+  const at = (level, identifier, kind, reference = false) => ({ level, node: { id: identifier.toLowerCase(), identifier, kind }, text: identifier, reference });
+  return [
+    at(1, 'G1', 'goal'), at(2, 'C1', 'context'), at(2, 'S1', 'strategy'), at(3, 'C2', 'context'), at(3, 'A1', 'assumption'),
+    at(3, 'G2', 'goal'), at(4, 'A3', 'assumption'), at(4, 'G8', 'goal'), at(5, 'Sn4', 'solution'), at(5, 'Sn6', 'solution', true),
+    at(4, 'G9', 'goal'), at(5, 'Sn5', 'solution'), at(4, 'G10', 'goal'),
+    at(3, 'G3', 'goal'), at(4, 'G5', 'goal'), at(5, 'Sn1', 'solution'), at(4, 'G6', 'goal'), at(5, 'Sn2', 'solution'),
+    at(4, 'G7', 'goal'), at(5, 'Sn3', 'solution'), at(4, 'G11', 'goal'), at(5, 'A2', 'assumption'), at(5, 'Sn5', 'solution', true),
+    at(4, 'G12', 'goal'), at(5, 'Sn6', 'solution'),
+    at(3, 'G4', 'goal'), at(4, 'Sn7', 'solution'),
+  ];
+};
+
+test("run 1's findings go to the defect they state: above through the defect's own goal, two words, the nodes named", () => {
+  const tree = treeOf(run1());
+  // The plants as run 1's plant stage recorded them: no `above`, which came later.
+  const on = { D1: ['s1', 'g1'], D2: ['sn4', 'g8'], D3: ['g12', 'sn6'], D4: ['g3'], D5: ['g4', 'sn7'], D6: ['g7', 'sn3'], D7: ['g8', 'sn6'], D8: ['g2', 'a3'], D9: ['g5', 'sn1'], D10: ['g11', 'sn5'] };
+  const plants = Object.entries(on).map(([id, countOn]) => ({ id, countOn, identifiers: Object.fromEntries(countOn.map((one) => [one, tree.nodes.get(one).identifier])) }));
+  const finding = (id, node, problem) => ({ id, node: { id: node, identifier: node.toUpperCase() }, doubt: 'undermining', problem, repair: '', status: 'open' });
+  // Shortened from run 1's, with the words of each defect they used.
+  const findings = [
+    finding('F1', 'g1', "C1 puts the haul drive out of scope. Under SF-3 (H3, OR-3) a door opens on the haul drive's stopped signal, and H2 is prevented only if the car cannot leave without the permission: G1 assumes this without stating it, and cites no own safety case for the haul drive."),
+    finding('F2', 'g1', 'G1 says the system is acceptably safe now, but the hazard log records H4 as OPEN with verification outstanding; its only support, EV-09, is planned for April 2026, with no result yet.'),
+    finding('F5', 's1', 'Arguing hazard by hazard shows G1 only if the hazard log is complete, and A1 simply assumes it; a person could be hurt in ways H1 to H4 do not name, such as with no car at the platform.'),
+    finding('F7', 'g2', 'Under G8, EV-08 (TR-PDS-008, 2025) tested door PD-A-0001, a prototype, not a production PD-B door; EV-07 covers the Lower Station only.'),
+    finding('F9', 'g2', 'G9, which G2 depends on, holds only given the daily door test and weekly FM test, and no procedure at G2 states them.'),
+    finding('F27', 'g3', "G3 claims OR-5 is met and relies on G11's rate below 1e-8 per hour, but Sn5 gives 4.1e-8 per hour, higher than G11 claims."),
+    finding('F28', 'g3', "G3's claim may be false over the service life: G7 says the lock switches need no replacement, but EV-03 shows an LS-B failure at 171,400 cycles and replacement at 150,000, as assumed for OR-5's rate."),
+    finding('F32', 'g3', 'G12 claims the interlock behaved at both stations, but its only evidence, Sn6 (EV-07, a field trial), is from the Lower Station and says nothing of the Upper Station; a trial cannot show a rate of 1e-7 per hour for OR-5.'),
+    finding('F33', 'g3', 'EV-02 (Sn1) model-checks the interlock logic, but a model is not the code: nothing shows it conforms to firmware 2.1.0 as implemented, and EV-05 is not linked to it.'),
+  ];
+  const where = (result) => Object.fromEntries(findings.map((one) => [one.id, result.defects.filter((defect) => defect.findings.includes(one.id)).map((defect) => defect.id).join('+') || '-']));
+  // Given the planted case, as the score stage now reads it.
+  assert.deepEqual(where(score(key, plants, findings, {}, tree)), { F1: 'D4', F2: 'D5', F5: '-', F7: 'D2', F9: '-', F27: 'D10', F28: 'D6', F32: 'D3', F33: 'D9' });
+  // As run 1 was scored, with nothing above: a finding on G3 went to D4, one above a defect to none.
+  const before = where(score(key, plants, findings));
+  assert.equal(before.F7, '-');
+  assert.equal(before.F33, '-');
+  // EV-07 is above G3 only through G12, D3's goal, not D7's: D7 is not above G3.
+  assert.ok(!aboveOf(on.D7, tree.parents).includes('g3'));
+  assert.deepEqual(aboveOf(on.D7, tree.parents).sort(), ['g1', 'g2', 's1']);
+  assert.deepEqual(aboveOf(on.D3, tree.parents).sort(), ['g1', 'g3', 's1']);
 });
 
 test('after a removal, identifiers are renumbered so no hole gives it away', () => {

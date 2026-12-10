@@ -28,9 +28,24 @@
 //              challenge the nodes accepted so far, round after round, while it
 //              builds, and once more when it has ended. Nothing is planted;
 //              every finding is for the user to judge. Paid.
-//   score      Each stage's findings against the key: <stage>/score.md and
+//   score      Each stage's findings against the key, the plants placed in the
+//              planted case as af-mcp reads it: <stage>/score.md and
 //              score.json; --judged <file> takes the maintainer's judgements
 //              ({ "challenge": { "defects": {"D3": "found"}, "findings": {"F7": "real"} }, "while": {...} }).
+//   judge-pack For the two AI judges (CR13 as amended on 10 December 2026):
+//              <out-dir>/judging/BRIEF.md and a GSN outline of each case, read
+//              by af-mcp from the saved file. No model: the maintainer starts
+//              each judge in a fresh context with the brief.
+//   judge-merge The judges' judge-A.json and judge-B.json as one: their
+//              agreement (judging/agreement.json), a judgement file of what
+//              they agree on (judging/suggested.json) and what the maintainer
+//              checks (judging/spot-check.md), who saves judging/judged.json
+//              and runs score --judged with it.
+//   report     report.json made again from the files the stages wrote, for a
+//              run whose report was lost. No model.
+//
+// `all` runs build to score and judge-pack. Each run of the script merges
+// what it ran into <out-dir>/report.json: a stage run alone keeps the others'.
 //
 // Measured, as CR13 says: the defects found and missed, each other finding for
 // the user to judge as real, refuted or a duplicate, what/where/why given
@@ -45,7 +60,7 @@
 //   cargo build -p af-desktop --release --features custom-protocol,test-variables
 //   cargo build -p af-mcp
 //   cargo xtask distribution target/debug/af-mcp
-//   node ui/scripts/challenge-trial.mjs <out-dir> [build|plant|challenge|while|score|all] [--dry-run]
+//   node ui/scripts/challenge-trial.mjs <out-dir> [build|plant|challenge|while|score|judge-pack|judge-merge|report|all] [--dry-run]
 //        [--judged <file>] [--read s] [--per-change s] [--read-max s] [--minutes m] [--rounds n]
 //
 // --dry-run calls no model: each client is a scripted af-mcp session instead
@@ -60,20 +75,25 @@ import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFil
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { brief, mergeJudges, outline, spotCheck } from './challenge-judging.mjs';
+import { mergeReport, sessions, stagesFromFiles } from './challenge-report.mjs';
 import { choosePlants, consecutive, fill, markdown, recordPlant, renumber, score, treeOf } from './challenge-score.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
-const STAGES = ['build', 'plant', 'challenge', 'while', 'score'];
+const STAGES = ['build', 'plant', 'challenge', 'while', 'score', 'judge-pack'];
+const ALONE = ['judge-merge', 'report'];
+/** The stages that start no application and call no model. */
+const OFFLINE = ['score', 'judge-pack', 'judge-merge', 'report'];
 const args = process.argv.slice(2);
 const out = args[0];
-const stage = STAGES.includes(args[1]) || args[1] === 'all' ? args[1] : 'all';
+const stage = [...STAGES, ...ALONE, 'all'].includes(args[1]) ? args[1] : 'all';
 const dry = args.includes('--dry-run');
 const option = (name, fallback) => {
   const at = args.indexOf(name);
   return at > 0 ? args[at + 1] : fallback;
 };
 if (!out || out.startsWith('--')) {
-  throw new Error('usage: node ui/scripts/challenge-trial.mjs <out-dir> [build|plant|challenge|while|score|all] [--dry-run] [--judged <file>] [--read s] [--per-change s] [--read-max s] [--minutes m] [--rounds n]');
+  throw new Error('usage: node ui/scripts/challenge-trial.mjs <out-dir> [build|plant|challenge|while|score|judge-pack|judge-merge|report|all] [--dry-run] [--judged <file>] [--read s] [--per-change s] [--read-max s] [--minutes m] [--rounds n]');
 }
 mkdirSync(out, { recursive: true });
 
@@ -157,7 +177,7 @@ function preflight(stages) {
   const leaked = readdirSync(copy, { recursive: true }).filter((file) => /challenge-trial|planted|README/i.test(String(file)));
   check('the folder a client reads holds no key', leaked.length === 0, leaked.join(', '));
   const built = (file, from) => existsSync(file) && statSync(file).mtimeMs > newest(from);
-  if (stages.some((one) => one !== 'score')) {
+  if (stages.some((one) => !OFFLINE.includes(one))) {
     check('af-desktop release build, newer than the last commit to crates/ and ui/src', built(DESKTOP, ['crates', 'ui/src']), DESKTOP);
     check('ui/dist built before af-desktop (it is embedded)', existsSync(join(repo, 'ui/dist/index.html')) && existsSync(DESKTOP) && statSync(join(repo, 'ui/dist/index.html')).mtimeMs <= statSync(DESKTOP).mtimeMs);
     check('af-mcp debug build, newer than the last commit to crates/', built(MCP, ['crates']), MCP);
@@ -166,7 +186,8 @@ function preflight(stages) {
     const same = (file) => existsSync(join(PLUGIN, file)) && readFileSync(join(PLUGIN, file), 'utf8') === readFileSync(join(repo, 'distribution/claude-code', file), 'utf8');
     check('the plugin is made, its challenge skill and challenger agent as in distribution/', same('skills/challenge/SKILL.md') && same('agents/challenger.md'), PLUGIN);
   }
-  if (stages.some((one) => one !== 'plant' && one !== 'score')) {
+  if (stages.some((one) => one === 'score' || one === 'judge-pack')) check('af-mcp built, to read the saved cases', existsSync(MCP), MCP);
+  if (stages.some((one) => one !== 'plant' && !OFFLINE.includes(one))) {
     const version = existsSync(CLAUDE) ? execFileSync(CLAUDE, ['--version'], { encoding: 'utf8', env }).trim() : '';
     check('Claude Code installed', Boolean(version), version || CLAUDE);
     let status = '';
@@ -504,9 +525,12 @@ function buildRules() {
 
 // ---------------------------------------------------------------- af-mcp, scripted
 
-/** A scripted af-mcp session: the dry run's clients, the planting and the reading of results. */
-async function mcpSession(name, instances, log) {
-  const mcp = spawn(MCP, [], { env: { ...env, ASSURANCE_FORGE_INSTANCES: instances }, stdio: ['pipe', 'pipe', 'ignore'] });
+/**
+ * A scripted af-mcp session: the dry run's clients, the planting and the
+ * reading of results; on the files of `allow` instead of the application.
+ */
+async function mcpSession(name, instances, log, allow = undefined) {
+  const mcp = spawn(MCP, allow ? ['--allow', allow] : [], { env: { ...env, ASSURANCE_FORGE_INSTANCES: instances }, stdio: ['pipe', 'pipe', 'ignore'] });
   const waiting = new Map();
   createInterface({ input: mcp.stdout }).on('line', (line) => {
     const message = JSON.parse(line);
@@ -583,6 +607,33 @@ async function readReview(session) {
     cursor = page.next;
   } while (cursor);
   return { findings, marks };
+}
+
+/**
+ * A saved case's `argument_tree` rows and the ids of its undeveloped nodes,
+ * read by af-mcp on a copy of the file, in a folder of its own, with a
+ * folder of no instances: it never reaches an application the user has open.
+ */
+async function caseTree(file) {
+  const folder = join(run, `read-${Date.now()}`);
+  const instances = join(folder, 'no-instances');
+  mkdirSync(instances, { recursive: true });
+  const copy = join(folder, 'case.sacm');
+  copyFileSync(file, copy);
+  const session = await mcpSession('challenge-trial reader', instances, { event() {} }, folder);
+  try {
+    const opened = await session.tool('open_case', { path: copy });
+    if (opened.code) throw new Error(`open_case ${file}: ${opened.code}`);
+    const rows = await readTree(session);
+    const undeveloped = new Set();
+    for (const row of rows.filter((one) => !one.reference && /goal|strategy/i.test(one.node.kind ?? ''))) {
+      if ((await session.tool('element', { id: row.node.id })).undeveloped) undeveloped.add(row.node.id);
+    }
+    return { rows, undeveloped };
+  } finally {
+    session.close();
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 }
 
 /** Proposes `commands` from the case as it is now, and waits for the user's decision. */
@@ -1069,19 +1120,67 @@ async function stageWhile() {
   return all;
 }
 
-function stageScore() {
+async function stageScore() {
   const judged = option('--judged') ? JSON.parse(readFileSync(option('--judged'), 'utf8')) : {};
   const done = {};
   for (const [name, plantsFrom] of [['challenge', join(out, 'plant', 'planted.json')], ['while', null]]) {
     const found = join(out, name, 'findings.json');
     if (!existsSync(found)) continue;
     const plants = plantsFrom ? JSON.parse(readFileSync(plantsFrom, 'utf8')).plants : [];
-    const scored = score(key, plants, JSON.parse(readFileSync(found, 'utf8')).findings, judged[name] ?? {});
+    // The plants placed in the planted case: what is above their nodes, which run 1's record lacks.
+    const tree = plants.length > 0 && existsSync(join(out, 'planted.sacm')) ? treeOf((await caseTree(join(out, 'planted.sacm'))).rows) : undefined;
+    const scored = score(key, plants, JSON.parse(readFileSync(found, 'utf8')).findings, judged[name] ?? {}, tree);
     writeFileSync(join(out, name, 'score.json'), JSON.stringify(scored, null, 2));
     writeFileSync(join(out, name, 'score.md'), markdown(scored, `Challenge trial, ${name === 'while' ? 'While it builds' : 'When I ask'}: the score`));
     done[name] = { planted: scored.planted, found: scored.found, missed: scored.missed, findings: scored.findings, others: scored.others };
   }
   return done;
+}
+
+/** The judges' folder: the brief and an outline of each case scored. */
+async function stageJudgePack() {
+  const folder = join(out, 'judging');
+  mkdirSync(folder, { recursive: true });
+  const slash = (path) => path.replace(/\\/g, '/').replace(/\/$/, '');
+  const stages = [];
+  for (const [name, file, outlined] of [['challenge', 'planted.sacm', 'challenged-case-outline.md'], ['while', 'while-built.sacm', 'while-built-case-outline.md']]) {
+    const scored = join(out, name, 'score.json');
+    if (!existsSync(scored) || !existsSync(join(out, file))) continue;
+    const { rows, undeveloped } = await caseTree(join(out, file));
+    writeFileSync(join(folder, outlined), outline(rows, undeveloped));
+    const { planted, rest, findings } = JSON.parse(readFileSync(scored, 'utf8'));
+    stages.push({ name, defects: planted, rest: rest.map((one) => one.id), findings });
+  }
+  if (stages.length === 0) throw new Error('nothing scored to judge: run the score stage first');
+  writeFileSync(join(folder, 'BRIEF.md'), brief({ out: slash(out), repo: slash(repo), stages }));
+  return { stages: stages.map((one) => ({ name: one.name, defects: one.defects, toJudge: one.rest.length })) };
+}
+
+/** The two judges' calls as one, for the maintainer's spot check. */
+function stageJudgeMerge() {
+  const folder = join(out, 'judging');
+  const [a, b] = ['A', 'B'].map((letter) => JSON.parse(readFileSync(join(folder, `judge-${letter}.json`), 'utf8')));
+  const merged = mergeJudges(a, b);
+  const { suggested, list, ...agreement } = merged;
+  writeFileSync(join(folder, 'agreement.json'), JSON.stringify(agreement, null, 2));
+  writeFileSync(join(folder, 'suggested.json'), JSON.stringify(suggested, null, 2));
+  writeFileSync(join(folder, 'spot-check.md'), spotCheck(a, b, merged, out));
+  return { calls: merged.calls, agreed: merged.agreed, rate: merged.rate, splits: merged.bySplit };
+}
+
+/** The stages' records made again from their files. */
+function stageReport() {
+  const read = (...path) => (existsSync(join(out, ...path)) ? JSON.parse(readFileSync(join(out, ...path), 'utf8')) : undefined);
+  const stages = stagesFromFiles({
+    build: read('build', 'summary.json'),
+    plant: read('plant', 'planted.json'),
+    challenge: read('challenge', 'summary.json'),
+    while: read('while', 'summary.json'),
+    score: { challenge: read('challenge', 'score.json'), while: read('while', 'score.json') },
+  });
+  const agreement = read('judging', 'agreement.json');
+  if (agreement) stages['judge-merge'] = { calls: agreement.calls, agreed: agreement.agreed, rate: agreement.rate, splits: agreement.bySplit };
+  return { stages };
 }
 
 // ---------------------------------------------------------------- the run
@@ -1095,13 +1194,20 @@ if (checks.some((one) => !one.ok) && !dry) {
 const report = { dry, stages: {}, checks };
 let failed = null;
 for (const one of order) {
-  // A dry run needs the builds; a real one everything.
-  if (checks.some((entry) => !entry.ok && (dry ? /build/ : /./).test(entry.what)) && one !== 'score') {
+  // A dry run needs the builds; a real one everything; reading files, af-mcp.
+  if (checks.some((entry) => !entry.ok && (OFFLINE.includes(one) ? /af-mcp built/ : dry ? /build/ : /./).test(entry.what))) {
     report.stages[one] = 'not run: a check it needs failed';
     continue;
   }
   try {
-    report.stages[one] = await { build: stageBuild, plant: stagePlant, challenge: stageChallenge, while: stageWhile, score: stageScore }[one]();
+    if (one === 'report') {
+      // The stages' records from their files, as if each had just run.
+      const rebuilt = stageReport();
+      Object.assign(report.stages, rebuilt.stages);
+      report.dry = Object.values(rebuilt.stages).some((record) => record?.dry);
+      continue;
+    }
+    report.stages[one] = await { build: stageBuild, plant: stagePlant, challenge: stageChallenge, while: stageWhile, score: stageScore, 'judge-pack': stageJudgePack, 'judge-merge': stageJudgeMerge }[one]();
   } catch (error) {
     failed = error;
     console.error(error);
@@ -1109,7 +1215,11 @@ for (const one of order) {
     break;
   }
 }
-writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2));
+// Merged into the report already there: a stage run alone keeps the others' records.
+const reportFile = join(out, 'report.json');
+const merged = mergeReport(existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8')) : null, report, new Date().toISOString());
+merged.sessions = sessions(merged.stages);
+writeFileSync(reportFile, JSON.stringify(merged, null, 2));
 console.log(JSON.stringify({ stages: Object.fromEntries(Object.entries(report.stages).map(([name, value]) => [name, typeof value === 'string' ? value : 'done'])), failedChecks: checks.filter((one) => !one.ok).map((one) => one.what) }, null, 2));
 console.log(`run folder: ${run}`);
 process.exit(failed || checks.some((one) => !one.ok) ? 1 : 0);

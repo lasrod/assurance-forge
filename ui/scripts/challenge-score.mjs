@@ -7,11 +7,15 @@
 // (`locate`), since a model built the case and its identifiers are not known
 // before; is planted by the commands `propose` takes (`commands`), filled in
 // with the ids found; and is counted found when a finding states it: one on
-// its nodes (`countOn`) with one of its words (`match`), or one on a node
-// above them with two. A finding goes to the defect whose words it uses most,
-// so one about another defect's figures is not counted for a defect only
-// because it sits on that defect's node. The maintainer confirms each count
-// and judges every other finding (`judged`).
+// its nodes (`countOn`) or on a node above them (`aboveOf`) with two of its
+// words (`match`). A finding goes to the defect whose words it uses most,
+// then whose nodes it names, so one about another defect's figures is not
+// counted for a defect only because it sits on that defect's node. One word
+// is not enough even on the node: in run 1 a single shared word ("person",
+// "procedure", "no car") put findings about other things under D1 and D8.
+// The words are a first sort, not a judgement: the maintainer confirms each
+// count and judges every other finding (`judged`), the judges' brief
+// (challenge-judging.mjs) says how.
 
 /** The kinds of doubt CR4 names. */
 export const DOUBTS = ['rebutting', 'undercutting', 'undermining'];
@@ -196,30 +200,46 @@ export function consecutive(tree) {
 }
 
 /**
- * The plants as recorded once made: each defect's id, the ids of the nodes
- * a finding about it may be on (`countOn`, `$name` from what the proposal
- * named), the nodes above those in the planted case (`above`, from
- * `parents`), and those nodes' identifiers after planting.
+ * The nodes above a plant's nodes `ids`, by `parents`. A node of the plant
+ * whose parent is also one of its nodes is climbed only through that parent:
+ * a Solution under two goals is above the defect only through the goal the
+ * defect is about (EV-07 under G8 for D7, under G12 for D3), so the other
+ * goal and what is above it are not.
  */
-export function recordPlant(defect, found, named = {}, identifiers = {}, parents = new Map()) {
-  const ids = defect.countOn
-    .map((name) => (name.startsWith('$') ? named[name.slice(1)] : found[name]))
-    .filter(Boolean);
+export function aboveOf(ids, parents) {
   const above = new Set();
+  const climb = (id) => {
+    const all = [...(parents.get(id) ?? [])];
+    const own = all.filter((parent) => ids.includes(parent));
+    return own.length > 0 ? own : all;
+  };
   const next = [...ids];
   while (next.length > 0) {
-    for (const parent of parents.get(next.pop()) ?? []) {
+    for (const parent of climb(next.pop())) {
       if (above.has(parent) || ids.includes(parent)) continue;
       above.add(parent);
       next.push(parent);
     }
   }
+  return [...above];
+}
+
+/**
+ * The plants as recorded once made: each defect's id, the ids of the nodes
+ * a finding about it may be on (`countOn`, `$name` from what the proposal
+ * named), the nodes above those in the planted case (`above`, from
+ * `parents`, `aboveOf`), and those nodes' identifiers after planting.
+ */
+export function recordPlant(defect, found, named = {}, identifiers = {}, parents = new Map()) {
+  const ids = defect.countOn
+    .map((name) => (name.startsWith('$') ? named[name.slice(1)] : found[name]))
+    .filter(Boolean);
   return {
     id: defect.id,
     found,
     named,
     countOn: ids,
-    above: [...above],
+    above: aboveOf(ids, parents),
     identifiers: Object.fromEntries(ids.map((id) => [id, identifiers[id] ?? null])),
   };
 }
@@ -229,10 +249,16 @@ const textOf = (finding) => `${finding.problem ?? ''} ${finding.repair ?? ''}`;
 /** The distinct words of a defect's `match` a finding uses. */
 const wordsIn = (match, finding) => new Set([...textOf(finding).matchAll(new RegExp(match, 'gi'))].map((hit) => hit[0].toLowerCase())).size;
 
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** How many of `identifiers` (G12, Sn6) a finding names, each as a word of its own. */
+const namedIn = (identifiers, finding) => identifiers.filter((identifier) => new RegExp(`(?<![\\w-])${escape(identifier)}(?![\\w-])`).test(textOf(finding))).length;
+
 /**
- * For each finding, the plants it states: of those whose node it is on (one
- * word of theirs enough) or above (two), the ones whose words it uses most;
- * at a tie, those it is on before those it is above.
+ * For each finding, the plants it states: of those whose node it is on or
+ * above, with two of their words, the ones whose words it uses most; at a
+ * tie, those whose nodes it names by identifier most, then those it is on
+ * before those it is above.
  */
 function statedBy(plants, byId, findings) {
   const stated = new Map();
@@ -242,16 +268,34 @@ function statedBy(plants, byId, findings) {
       .map((plant) => {
         const on = plant.countOn.includes(node);
         const words = wordsIn(byId.get(plant.id).match, finding);
-        const counts = on ? words >= 1 : (plant.above ?? []).includes(node) && words >= 2;
-        return counts ? { id: plant.id, on, words } : null;
+        const counts = words >= 2 && (on || (plant.above ?? []).includes(node));
+        const identifiers = [...new Set(Object.values(plant.identifiers ?? {}).filter(Boolean))];
+        return counts ? { id: plant.id, on, words, named: namedIn(identifiers, finding) } : null;
       })
       .filter(Boolean);
-    const most = Math.max(0, ...reach.map((one) => one.words));
-    let best = reach.filter((one) => one.words === most);
-    if (best.some((one) => one.on)) best = best.filter((one) => one.on);
+    let best = reach;
+    for (const better of [(one) => one.words, (one) => one.named, (one) => Number(one.on)]) {
+      const most = Math.max(0, ...best.map(better));
+      best = best.filter((one) => better(one) === most);
+    }
     stated.set(finding.id, new Set(best.map((one) => one.id)));
   }
   return stated;
+}
+
+/**
+ * The plants with what is above their nodes in `tree`, the planted case,
+ * when it is given: a record made before `above` was (run 1 of 10 December
+ * 2026) has none, and one made since is climbed again by today's rule. The
+ * identifiers are the tree's, as the challenger read them.
+ */
+export function placed(plants, tree) {
+  if (!tree) return plants;
+  return plants.map((plant) => ({
+    ...plant,
+    above: aboveOf(plant.countOn, tree.parents),
+    identifiers: Object.fromEntries(plant.countOn.map((id) => [id, tree.nodes.get(id)?.identifier ?? plant.identifiers?.[id] ?? null])),
+  }));
 }
 
 /**
@@ -262,8 +306,10 @@ function statedBy(plants, byId, findings) {
  * maintainer to judge as real, refuted or a duplicate. `judged` overrides:
  * `defects` by id (`found` or `missed`) and `findings` by id (`real`,
  * `refuted`, `duplicate`, or a defect's id when it is about that one).
+ * `tree`, the planted case's (`treeOf`), places the plants in it (`placed`).
  */
-export function score(key, plants, findings, judged = {}) {
+export function score(key, recorded, findings, judged = {}, tree = undefined) {
+  const plants = placed(recorded, tree);
   const byId = new Map(key.defects.map((defect) => [defect.id, defect]));
   const own = findings.filter((finding) => finding.status !== 'withdrawn');
   const claimed = new Map();
