@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DOUBTS, choosePlants, fill, locate, markdown, namesIn, recordPlant, score, treeOf } from './challenge-score.mjs';
+import { DOUBTS, choosePlants, consecutive, fill, locate, markdown, namesIn, recordPlant, renumber, score, treeOf } from './challenge-score.mjs';
 
 const folder = fileURLToPath(new URL('../../testdata/authoring/challenge-trial/', import.meta.url));
 const key = JSON.parse(readFileSync(`${folder}planted-defects.json`, 'utf8'));
@@ -162,4 +162,46 @@ test('a finding counts for a defect on its nodes with its words; the rest wait f
   assert.equal(judged.others.real, 1);
   assert.equal(judged.others.duplicate, 1);
   assert.match(markdown(judged), /Planted 10: found 3, missed 7/);
+});
+
+test('after a removal, identifiers are renumbered so no hole gives it away', () => {
+  /** A row whose identifier is given, not made from its id. */
+  const named = (level, id, kind, identifier) => ({ level, node: { id, identifier, kind }, text: id });
+  // D1 took G12 and Sn7 (H3's goal and its evidence) and D4 took A1; D5 added Sn9 and D8 A3.
+  const planted = treeOf([
+    named(1, 'g1', 'Goal', 'G1'),
+    named(2, 's1', 'Strategy', 'S1'),
+    named(3, 'g11', 'Goal', 'G11'),
+    named(4, 'sn6', 'Solution', 'Sn6'),
+    named(3, 'g13', 'Goal', 'G13'),
+    named(4, 'sn8', 'Solution', 'Sn8'),
+    named(4, 'sn9', 'Solution', 'Sn9'),
+    named(4, 'a2', 'Assumption', 'A2'),
+    named(4, 'a3', 'Assumption', 'A3'),
+    named(3, 'g2', 'Goal', 'G2'),
+    named(4, 'sn6', 'Solution', 'Sn6'),
+  ]);
+  assert.equal(consecutive(planted), false);
+  const changes = renumber(planted);
+  // Each kind from 1, in the order of the numbers it had; a node at its number keeps it.
+  assert.deepEqual(changes, [
+    { id: 'g11', from: 'G11', to: 'G3' },
+    { id: 'g13', from: 'G13', to: 'G4' },
+    { id: 'sn6', from: 'Sn6', to: 'Sn1' },
+    { id: 'sn8', from: 'Sn8', to: 'Sn2' },
+    { id: 'sn9', from: 'Sn9', to: 'Sn3' },
+    { id: 'a2', from: 'A2', to: 'A1' },
+    { id: 'a3', from: 'A3', to: 'A2' },
+  ]);
+  // Applied in that order, no identifier is ever held by two nodes at once.
+  const held = new Map([...planted.nodes.values()].map((node) => [node.identifier, node.id]));
+  for (const change of changes) {
+    assert.ok(!held.has(change.to) || held.get(change.to) === change.id, `${change.to} is still ${held.get(change.to)}'s`);
+    held.delete(change.from);
+    held.set(change.to, change.id);
+  }
+  const after = treeOf([...planted.nodes.values()].map((node) => named(node.level, node.id, node.kind, changes.find((one) => one.id === node.id)?.to ?? node.identifier)));
+  assert.equal(consecutive(after), true);
+  // Two nodes of one identifier are not consecutive either.
+  assert.equal(consecutive(treeOf([named(1, 'x', 'Goal', 'G1'), named(2, 'y', 'Goal', 'G1')])), false);
 });

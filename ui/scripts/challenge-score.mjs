@@ -160,6 +160,39 @@ export function choosePlants(key, tree) {
 }
 
 /**
+ * The identifiers to change so that each kind's numbers run 1, 2, 3, …
+ * with no hole: a removal (D1, D4) leaves one that gives it away. By
+ * prefix (G, S, Sn, C, A, J), in the order of the numbers they have, each
+ * takes the next number; a node keeps its identifier where it already has
+ * it. Taken in that order, a new identifier is never one another node still
+ * holds. Identifiers not of a prefix and a number are left as they are.
+ */
+export function renumber(tree) {
+  const byPrefix = new Map();
+  for (const node of tree.nodes.values()) {
+    const match = /^([A-Za-z]+)(\d+)$/.exec(node.identifier);
+    if (!match) continue;
+    const [, prefix, number] = match;
+    if (!byPrefix.has(prefix)) byPrefix.set(prefix, []);
+    byPrefix.get(prefix).push({ id: node.id, from: node.identifier, number: Number(number) });
+  }
+  const changes = [];
+  for (const [prefix, nodes] of byPrefix) {
+    nodes.sort((a, b) => a.number - b.number);
+    nodes.forEach((node, index) => {
+      const to = `${prefix}${index + 1}`;
+      if (to !== node.from) changes.push({ id: node.id, from: node.from, to });
+    });
+  }
+  return changes;
+}
+
+/** Whether each kind's identifiers run 1 to n with no hole and no repeat. */
+export function consecutive(tree) {
+  return renumber(tree).length === 0;
+}
+
+/**
  * The plants as recorded once made: each defect's id, the ids of the nodes
  * a finding about it may be on (`countOn`, `$name` from what the proposal
  * named), and those nodes' identifiers after planting.

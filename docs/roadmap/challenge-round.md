@@ -325,7 +325,8 @@ waits for the maintainer.
   case with `build_case` at *When I ask*, the user deciding each proposal by
   the authoring trial's rules; saved as `built.sacm`), `plant` (the defects
   found in the built case by kind, words and place, proposed by a scripted
-  af-mcp session and accepted; saved as `planted.sacm`, the review left
+  af-mcp session and accepted, then each kind's identifiers renumbered so
+  that no removal leaves a hole; saved as `planted.sacm`, the review left
   behind), `challenge` (the planted case opened, **Ask an agent to
   challenge…** on the top goal and everything under it, and a fresh client
   with the plugin's `challenge` skill asked to challenge the request, the

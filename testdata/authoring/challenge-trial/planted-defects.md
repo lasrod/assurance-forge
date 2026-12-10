@@ -52,6 +52,16 @@ or argues H4 as closed has made D2 or D5 itself; at *While it builds*, where
 nothing is planted, the score lists findings about these as the fixture's,
 not as planted.
 
+## Renumbered after planting
+
+A removal (D1, D4, D11) leaves a hole in the numbering, G12 gone between
+G11 and G13, that would give it away. Once every defect is planted, each
+kind's identifiers are renumbered 1 to n in the order they had, by the
+editor's own command (`setText` of the Identifier), as one more proposal
+accepted. Scoring goes by SACM id, which renumbering does not change; the
+run's `plant/planted.json` gives each defect's nodes by their identifiers
+before planting (`before`) and after renumbering (`identifiers`).
+
 ## How a finding is counted
 
 A finding is **found** for a defect when it is on one of the defect's nodes

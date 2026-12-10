@@ -60,7 +60,7 @@ import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFil
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { choosePlants, fill, markdown, recordPlant, score, treeOf } from './challenge-score.mjs';
+import { choosePlants, consecutive, fill, markdown, recordPlant, renumber, score, treeOf } from './challenge-score.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const STAGES = ['build', 'plant', 'challenge', 'while', 'score'];
@@ -894,7 +894,18 @@ async function stagePlant() {
     plants.push({ defect, found, named: filed.named ?? {}, removed: preview.removed ?? [] });
     log.event('planted', { id: defect.id, found, named: filed.named, removed: preview.removed });
   }
+  // A removal leaves a hole in the numbering (G12 gone between G11 and G13)
+  // that gives it away: the identifiers are renumbered, by the editor's own
+  // command (setText of the Identifier, T1), as one proposal accepted.
+  const holes = renumber(treeOf(await readTree(session)));
+  if (holes.length > 0) {
+    const commands = holes.map((change) => ({ command: 'setText', element: change.id, field: 'Identifier', language: 'en', text: change.to }));
+    await proposeAndWait(session, commands, 'Trial set-up.');
+    log.event('renumbered', { changes: holes.map((change) => `${change.from} to ${change.to}`) });
+  }
   const after = treeOf(await readTree(session));
+  if (!consecutive(after)) throw new Error(`identifiers still not consecutive: ${JSON.stringify(renumber(after))}`);
+  if (dry) check('dry: the planted case numbers each kind 1 to n, no hole a removal leaves', consecutive(after) && holes.length > 0);
   const identifiers = Object.fromEntries([...after.nodes.values()].map((node) => [node.id, node.identifier]));
   const record = {
     key: 'testdata/authoring/challenge-trial/planted-defects.json',
