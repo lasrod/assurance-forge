@@ -68,6 +68,8 @@ const folder = join(run, 'hillside');
 mkdirSync(instances, { recursive: true });
 cpSync(join(repo, 'testdata/authoring'), folder, { recursive: true });
 rmSync(join(folder, 'README.md'));
+// The challenge trial's answer key (challenge-trial.mjs): never where a client reads.
+rmSync(join(folder, 'challenge-trial'), { recursive: true, force: true });
 const env = { ...process.env, ASSURANCE_FORGE_INSTANCES: instances };
 delete env.ANTHROPIC_API_KEY;
 

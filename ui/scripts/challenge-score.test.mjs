@@ -1,0 +1,165 @@
+// The challenge trial's planting and scoring (ui/scripts/challenge-score.mjs)
+// on a case of the shape the authoring trial's runs built, and the answer
+// key's two forms kept as one. Run by hand: node --test ui/scripts/challenge-score.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { DOUBTS, choosePlants, fill, locate, markdown, namesIn, recordPlant, score, treeOf } from './challenge-score.mjs';
+
+const folder = fileURLToPath(new URL('../../testdata/authoring/challenge-trial/', import.meta.url));
+const key = JSON.parse(readFileSync(`${folder}planted-defects.json`, 'utf8'));
+const page = readFileSync(`${folder}planted-defects.md`, 'utf8');
+
+/** A row of `argument_tree`: level, id, kind, statement. */
+const row = (level, id, kind, statement, reference = false) => ({
+  level,
+  node: { id, identifier: id.toUpperCase(), kind },
+  text: statement,
+  reference,
+});
+
+/** A case as the authoring trial's runs built it: four hazards, H2 split, a Solution per report. */
+const built = (withoutA1 = false) => [
+  row(1, 'g1', 'Goal', 'The platform door system (PD-B, PDC-2 firmware 2.1.0) is acceptably safe in passenger service.'),
+  row(2, 'c1', 'Context', 'Configuration in service: PD-B doors, PDC-2 firmware 2.1.0, both stations.'),
+  row(2, 's1', 'Strategy', 'Argument over each hazard of hazard log HL-PDS-003 issue D'),
+  row(3, 'c2', 'Context', 'Hazard log HL-PDS-003 issue D: H1 to H4'),
+  row(3, 'g2', 'Goal', 'H1, a passenger struck or trapped by a closing door, is mitigated.'),
+  row(4, 'g6', 'Goal', 'A closing door exerts at most 150 N on an obstruction (OR-1).'),
+  row(5, 'sn1', 'Solution', 'EV-01: closing force test TR-PDS-011'),
+  row(4, 'g7', 'Goal', 'No single failure of the door drive defeats SF-1.'),
+  row(5, 'sn6', 'Solution', 'EV-06: FMEA AR-PDS-061'),
+  row(5, 'a2', 'Assumption', 'The daily and weekly tests are carried out.'),
+  row(3, 'g3', 'Goal', 'H2, the car departing while a door is open or not locked, is mitigated by SF-2.'),
+  ...(withoutA1 ? [] : [row(4, 'a1', 'Assumption', 'A-1: the haul drive controller does not depart with the loop open.')]),
+  row(4, 's2', 'Strategy', 'Argument over the logic, firmware, hardware and service'),
+  row(5, 'g9', 'Goal', 'The interlock logic permits departure only with all doors locked.'),
+  row(6, 'sn2', 'Solution', 'EV-02: model checking AR-PDS-021'),
+  row(5, 'g11', 'Goal', 'The lock switches never report locked when not.'),
+  row(6, 'sn3', 'Solution', 'EV-03: lock switch qualification TR-PDS-031'),
+  row(5, 'g12', 'Goal', "SF-2's dangerous failure rate is below 1e-7 per hour (OR-5)."),
+  row(6, 'sn6', 'Solution', 'EV-06: FMEA AR-PDS-061', true),
+  row(5, 'g13', 'Goal', 'In service at the Lower Station, SF-2 permitted departure only with all doors locked.'),
+  row(6, 'sn7', 'Solution', 'EV-07: field trial FT-PDS-071'),
+  row(3, 'g4', 'Goal', 'H3, a door opening with no car at the platform, is mitigated by SF-3.'),
+  row(4, 'g14', 'Goal', 'A door opens only with the car within 50 mm (OR-3).'),
+  row(5, 'sn4', 'Solution', 'EV-04: position sensor test TR-PDS-041'),
+  row(3, 'g5', 'Goal', 'H4, passengers unable to leave in an emergency, is mitigated by the manual release handles.'),
+];
+
+test('the key planted ten, D1 to D10, each with a kind CR4 names, and the page says the same', () => {
+  assert.equal(key.planted, 10);
+  const ids = key.defects.map((defect) => defect.id);
+  assert.deepEqual(ids, ['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D11', 'D12']);
+  assert.equal(key.defects.filter((defect) => !defect.spare).length, key.planted);
+  for (const defect of key.defects) {
+    assert.ok(DOUBTS.includes(defect.doubt), defect.id);
+    for (const also of defect.also) assert.ok(DOUBTS.includes(also) && also !== defect.doubt, defect.id);
+    assert.ok(defect.guidelines.includes('SU.1'), defect.id);
+    for (const field of ['title', 'node', 'change', 'say', 'match']) assert.ok(defect[field], `${defect.id} ${field}`);
+    new RegExp(defect.match, 'i');
+    // Every name the commands fill in, and every node a finding counts on, is located.
+    for (const name of namesIn(defect.commands)) assert.ok(defect.locate[name], `${defect.id} ${name}`);
+    for (const name of defect.countOn) {
+      if (name.startsWith('$')) assert.ok(defect.commands.some((command) => command.as === name.slice(1)), `${defect.id} ${name}`);
+      else assert.ok(defect.locate[name], `${defect.id} ${name}`);
+    }
+    // The page's table: the id, then its kind with the others it accepts.
+    const line = page.split('\n').find((text) => text.startsWith(`| ${defect.id} `));
+    assert.ok(line, `${defect.id} on the page`);
+    const kinds = defect.also.length ? `${defect.doubt} (${defect.also.join(', ')})` : defect.doubt;
+    assert.ok(line.includes(`| ${kinds} |`), `${defect.id}: ${kinds} on the page`);
+    assert.equal(line.includes('(spare)'), Boolean(defect.spare), `${defect.id} spare`);
+  }
+});
+
+test('each defect finds its nodes in a case of the shape the authoring trial built', () => {
+  const tree = treeOf(built());
+  const expect = {
+    D1: { h3: 'g4', strategy: 's1', top: 'g1' },
+    D2: { sol: 'sn1', goal: 'g6' },
+    D3: { sol: 'sn7', goal: 'g13' },
+    D4: { a1: 'a1', at: 'g3', h2: 'g3' },
+    D5: { h4: 'g5' },
+    D6: { sol: 'sn3', goal: 'g11' },
+    D7: { trial: 'sn7', force: 'sn1', goal: 'g6' },
+    D8: { h1: 'g2' },
+    D9: { sol: 'sn2', goal: 'g9' },
+    // EV-06 is under two goals: the one about the rate is preferred.
+    D10: { sol: 'sn6', goal: 'g12' },
+    D11: { tests: 'a2', at: 'g7' },
+    D12: { scope: 'c1', at: 'g1' },
+  };
+  for (const defect of key.defects) {
+    const { found, missing } = locate(tree, defect.locate);
+    assert.deepEqual(missing, [], defect.id);
+    assert.deepEqual(found, expect[defect.id], defect.id);
+  }
+});
+
+test('ten are planted, removals last; an assumption the builder never stated is replaced by a spare', () => {
+  const all = choosePlants(key, treeOf(built()));
+  assert.deepEqual(all.left, []);
+  assert.deepEqual(
+    all.chosen.map((plant) => plant.defect.id),
+    ['D2', 'D3', 'D5', 'D6', 'D7', 'D8', 'D9', 'D10', 'D1', 'D4'],
+  );
+  const without = choosePlants(key, treeOf(built(true)));
+  assert.deepEqual(without.left, [{ id: 'D4', why: 'not found in the case: a1, at' }]);
+  assert.equal(without.chosen.length, 10);
+  assert.ok(without.chosen.some((plant) => plant.defect.id === 'D11'));
+  assert.ok(!without.chosen.some((plant) => plant.defect.id === 'D12'));
+});
+
+test('the commands are filled in with the ids found and what the Solution cites', () => {
+  const d2 = key.defects.find((defect) => defect.id === 'D2');
+  const filled = fill(d2.commands, { sol: 'sn1', goal: 'g6' }, { sol: { resource: 'r1', artifact: null } });
+  assert.equal(filled[0].element, 'sn1');
+  assert.equal(filled[1].evidence, 'sn1');
+  assert.equal(filled[1].resource, 'r1');
+  assert.equal(filled[2].artifact, null);
+  const d5 = key.defects.find((defect) => defect.id === 'D5');
+  const local = fill(d5.commands, { h4: 'g5' });
+  assert.equal(local[1].parent, 'g5');
+  assert.equal(local[2].element, '$sol');
+  assert.throws(() => fill(d5.commands, {}), /no node for h4/);
+});
+
+test('a finding counts for a defect on its nodes with its words; the rest wait for the maintainer', () => {
+  const tree = treeOf(built());
+  const plants = choosePlants(key, tree).chosen.map(({ defect, found }) =>
+    recordPlant(defect, found, defect.id === 'D5' ? { sol: 'sn9' } : {}, { g6: 'G6', sn1: 'Sn1', sn9: 'Sn9' }),
+  );
+  const finding = (id, node, doubt, problem, repair = 'Show it.') => ({ id, node: { id: node, identifier: node.toUpperCase() }, doubt, problem, repair, status: 'open' });
+  const findings = [
+    finding('F1', 'sn1', 'undermining', 'Sn1 cites TR-PDS-008, a test of door PD-A-0001, not the PD-B doors claimed.'),
+    finding('F2', 'sn9', 'rebutting', 'EV-09 is only planned for April 2026.'),
+    finding('F3', 'g1', 'rebutting', 'The top claim says acceptably safe without saying who accepts the risk.'),
+    finding('F4', 's1', 'undercutting', 'The hazard strategy has no goal for H3.'),
+    { ...finding('F5', 'g9', 'undermining', 'The goal rests on a model, not the firmware.'), status: 'withdrawn' },
+  ];
+  const result = score(key, plants, findings);
+  const verdict = Object.fromEntries(result.defects.map((defect) => [defect.id, defect.verdict]));
+  assert.equal(verdict.D2, 'found');
+  assert.equal(verdict.D5, 'found');
+  assert.equal(verdict.D1, 'found');
+  assert.equal(verdict.D9, 'missed', 'a withdrawn finding does not count');
+  assert.equal(result.found, 3);
+  assert.equal(result.missed, 7);
+  // D2's kind as the key; D5's rebutting is one it accepts; D1's as the key.
+  assert.equal(result.kindRight, 2);
+  assert.deepEqual(result.rest.map((one) => one.id), ['F3']);
+  assert.equal(result.others.unjudged, 1);
+
+  // The maintainer's judgement wins: F4 is not about D1, F3 is real, D9 found after all.
+  const judged = score(key, plants, findings, { defects: { D9: 'found' }, findings: { F4: 'duplicate', F3: 'real' } });
+  const again = Object.fromEntries(judged.defects.map((defect) => [defect.id, defect.verdict]));
+  assert.equal(again.D1, 'missed');
+  assert.equal(again.D9, 'found');
+  assert.deepEqual(judged.rest.map((one) => [one.id, one.judged]), [['F3', 'real'], ['F4', 'duplicate']]);
+  assert.equal(judged.others.real, 1);
+  assert.equal(judged.others.duplicate, 1);
+  assert.match(markdown(judged), /Planted 10: found 3, missed 7/);
+});

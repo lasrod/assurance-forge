@@ -293,12 +293,70 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       carries no skill for it: af-mcp serves the prompt to any client.
 - [ ] **G6.** The trial (CR13), written up here, and the setting's default
       confirmed or changed by what it shows.
+      **Prepared** on 10 December 2026, not yet run ([below](#the-trial-prepared)).
 - [ ] **G7.** Also record in the case, for a refuted challenge (CR8), once
       Defeat's G6 is built.
 
 G1 to G4 need nothing that is not built. G5 and G6 wait on the authoring
 plan's G2, G3 and G6. The web application gets all of it with the web link
 (milestone 5, step 3).
+
+### The trial, prepared
+
+What CR13 needs is in place; no model has been called, and the paid run
+waits for the maintainer.
+
+- **The hazard analysis** is the fixture's hazard log,
+  `testdata/authoring/hazard-log.txt`: four hazards, each with its causes,
+  severity, mitigation, evidence and status. Nothing new was written for it.
+- **No built case was kept** by the authoring trial (its runs kept
+  transcripts and screenshots, not the case), so the trial builds one first,
+  with `build_case`.
+- **The planted defects**, written before anything was planted:
+  `testdata/authoring/challenge-trial/planted-defects.md` in words and
+  `planted-defects.json` as the script plants and scores them. Ten, of the
+  kinds CR13 names and others in their spirit, each with the node, what is
+  changed, its kind of doubt (CR4) and what a challenger should say; and
+  two spares for a defect the built case gives no node for. The folder is
+  the answer key: neither script copies it where a client reads.
+- **The script**, `ui/scripts/challenge-trial.mjs`, modelled on the
+  authoring trial's and driving the release application as it does, in
+  stages, each to a folder of its own: `build` (a fresh client builds the
+  case with `build_case` at *When I ask*, the user deciding each proposal by
+  the authoring trial's rules; saved as `built.sacm`), `plant` (the defects
+  found in the built case by kind, words and place, proposed by a scripted
+  af-mcp session and accepted; saved as `planted.sacm`, the review left
+  behind), `challenge` (the planted case opened, **Ask an agent to
+  challenge…** on the top goal and everything under it, and a fresh client
+  with the plugin's `challenge` skill asked to challenge the request, the
+  hazard log and the operator's requirements named as its sources),
+  `while` (a new case at *While it builds*: a fresh client builds it while
+  fresh clients with the `challenge` skill challenge the nodes accepted so
+  far, round after round, and once more when it has ended; nothing is
+  planted) and `score` (each finding against the key, by node and words,
+  for the maintainer to confirm, and every other finding listed to judge as
+  real, refuted or a duplicate, with `--judged` taking the judgements). Each
+  session's turns, time and cost (the CLI's usage) and the refusals met are
+  recorded. `ui/scripts/challenge-score.mjs` plants and scores, with no
+  I/O, and `challenge-score.test.mjs` tests it and keeps the key's two
+  forms as one.
+
+To run it, on Windows with Claude Code signed in to the subscription:
+
+```bash
+pnpm --dir ui exec vite build --mode e2e --outDir dist
+cargo build -p af-desktop --release --features custom-protocol,test-variables
+cargo build -p af-mcp && cargo xtask distribution target/debug/af-mcp
+node ui/scripts/challenge-trial.mjs <out-dir> --dry-run   # no model: scripted clients, and the checks
+node ui/scripts/challenge-trial.mjs <out-dir>             # build, plant, challenge, while, score
+node ui/scripts/challenge-trial.mjs <out-dir> score --judged <judgements.json>
+```
+
+A stage runs alone when named (`build`, `plant`, ...). From the authoring
+trial and the live review, a real run is expected to cost about $15 to $20,
+notional on the subscription, and take about an hour: about $3 and 15
+minutes for each build, and about $0.25 and half a minute a node for a
+fresh challenger, some twenty nodes for each round of the whole case.
 
 ## Decided by the user
 
