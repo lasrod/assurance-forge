@@ -179,8 +179,8 @@ impl Entry {
 #[must_use]
 pub fn files(call: &af_link::Call) -> bool {
     match call.tool.as_str() {
-        "file_finding" | "mark_nothing_found" | "cite_finding" | "amend_finding"
-        | "withdraw_finding" => true,
+        "file_finding" | "mark_nothing_found" | "cite_finding" | "no_longer_applies"
+        | "amend_finding" | "withdraw_finding" => true,
         "propose" => !call
             .arguments
             .as_ref()

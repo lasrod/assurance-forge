@@ -1272,6 +1272,25 @@
       ]
     },
     {
+      "id": "AF-AI-115",
+      "title": "An agent says an earlier finding no longer applies",
+      "description": "An agent reviewing a pass says that an open finding of an earlier review no longer applies, with why; the finding stays open, tagged with the agent's word, and its detail says who said it, when and why, for the user to resolve it or not. The agent never resolves a finding.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-review/tests/findings.rs::an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve",
+        "crates/af-review/tests/reports.rs::a_review_with_a_finding_said_no_longer_to_apply_is_version_12_and_reads_back",
+        "crates/af-api/tests/no_longer_applies.rs::a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open",
+        "crates/af-api/tests/no_longer_applies.rs::a_recovery_copy_keeps_the_word_as_version_15",
+        "crates/af-mcp/tests/stdio.rs::a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_report_keeps_it",
+        "ui/src/ReviewPanel.test.ts::is tagged and said while open, stale or not, and not once resolved",
+        "crates/af-api/tests/no_longer_applies.rs::the_page_is_told_an_agent_said_a_finding_no_longer_applies"
+      ],
+      "docs": [
+        "ARCHITECTURE.md#agents-over-mcp-on-a-file"
+      ]
+    },
+    {
       "id": "AF-AI-110",
       "title": "Where the agent is in a review",
       "description": "In the desktop and the web application, the Review tab says which node the user's agent is checking, measured from the calls the application answers, and the diagram marks each requested node as to check, being checked or checked, as a status over the diagram that leaves its GSN as it is.",

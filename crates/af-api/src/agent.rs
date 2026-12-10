@@ -188,6 +188,7 @@ impl Sessions {
                 review.finding(id).is_some_and(|now| {
                     af_review::Finding {
                         still_applies: filed.still_applies.clone(),
+                        no_longer_applies: filed.no_longer_applies.clone(),
                         ..now.clone()
                     } == *filed
                 })
@@ -868,6 +869,11 @@ impl Core {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
                 self.agent_cite(of, asked, &context)
+            }
+            Request::NoLongerApplies(asked) => {
+                let of = self.of(&context)?;
+                self.not_stopped(&context, &packet_node(&asked.packet))?;
+                self.agent_no_longer(of, asked, &context)
             }
             Request::AmendFinding(asked) => {
                 let of = self.of(&context)?;
@@ -1741,6 +1747,13 @@ impl Core {
                     outcome,
                     counter_goal,
                     counter_goal_gone: finding.recorded_gone(&open.view),
+                    no_longer_applies: finding.no_longer_applies.as_ref().map(|said| {
+                        af_agent::SaidNoLonger {
+                            reason: said.reason.clone(),
+                            client: said.client.clone(),
+                            reviewer: said.by.clone(),
+                        }
+                    }),
                 }
             })
             .collect();
@@ -2669,6 +2682,47 @@ impl Core {
                     &asked.finding,
                     &node,
                     pass.as_deref(),
+                    reviewer.as_deref(),
+                    context.client,
+                    context.at,
+                )
+                .map(|finding| Some(finding.id.clone()))
+        });
+        filed(of, result)
+    }
+}
+
+impl Core {
+    /// `no_longer_applies` (#832): an open prior finding of the packet's
+    /// node, in the pass named, no longer applies, and why: the counterpart
+    /// of `cite_finding`, refused as it is for a finding this session filed
+    /// in the review it is doing (MF17), which it withdraws instead. The
+    /// finding stays open for the person to resolve. Saying a challenge no
+    /// longer holds raises no doubt, so it is taken whatever the user's
+    /// setting for when an agent may challenge (CR11). Not counted among
+    /// what the session filed: the finding is an earlier review's.
+    fn agent_no_longer(
+        &mut self,
+        of: Of,
+        asked: af_agent::NoLongerAppliesRequest,
+        context: &Context<'_>,
+    ) -> Result<Answer, Refusal> {
+        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        if self.filings(context).findings.contains(&asked.finding) {
+            return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
+        }
+        let pass = asked.pass;
+        let reviewer = asked.reviewer;
+        // A challenge recorded whose counter goal is gone is open again,
+        // and said no longer to hold as one (CR7).
+        let result = self.reviewed(|review, case| {
+            review
+                .no_longer_applies_in(
+                    case.view,
+                    &asked.finding,
+                    &node,
+                    pass.as_deref(),
+                    &asked.reason,
                     reviewer.as_deref(),
                     context.client,
                     context.at,

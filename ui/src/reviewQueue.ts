@@ -33,6 +33,15 @@ export function stillAppliesShown(finding: ReviewFinding): boolean {
   return finding.stillApplies !== null && finding.status.status === 'open' && finding.state.state === 'current';
 }
 
+/**
+ * Whether an agent's word that a finding no longer applies (#832) is shown:
+ * on a finding still open, stale or not, for the person to resolve. The
+ * Review tab and the exports say it under this rule.
+ */
+export function noLongerAppliesShown(finding: ReviewFinding): boolean {
+  return finding.noLongerApplies !== null && findingOpen(finding);
+}
+
 /** A proposal waits on the user until accepted or rejected. */
 export const proposalWaits = (proposal: ReviewProposal) => proposal.status.status === 'open';
 

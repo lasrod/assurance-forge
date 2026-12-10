@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewProposal } from './core/Core';
-import { diagramFor, filedKey, findingTag, madeKey, proposalChecking, proposalDescribed, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
-import { queue, stillAppliesShown } from './reviewQueue';
+import { diagramFor, filedKey, findingTag, madeKey, noLongerAppliesKey, proposalChecking, proposalDescribed, proposalOffers, proposalTag, stillAppliesKey } from './ReviewPanel';
+import { noLongerAppliesShown, queue, stillAppliesShown } from './reviewQueue';
 
 const finding = (id: string, node: string, guideline: string, extra: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id,
@@ -21,6 +21,7 @@ const finding = (id: string, node: string, guideline: string, extra: Partial<Rev
   state: { state: 'current' },
   amended: [],
   stillApplies: null,
+  noLongerApplies: null,
   ...extra,
 });
 
@@ -84,6 +85,28 @@ describe('a finding a later review said still applies (MF18)', () => {
     expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said, status: resolved }))).toBe(false);
     const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
     expect(stillAppliesShown(finding('F1', 'G3', 'CL.1', { stillApplies: said, state: stale }))).toBe(false);
+  });
+});
+
+describe('a finding an agent said no longer applies (#832)', () => {
+  const t = (key: string) => key;
+  const said = { at: 1, by: null, client: 'claude-code', reason: 'Fixed.' };
+  const resolved = { status: 'resolved', at: 2, by: null, note: null } as const;
+  const stale: ReviewFinding['state'] = { state: 'stale', changes: [{ change: 'statement' }] };
+  it('names who said it, as who filed it is named', () => {
+    expect(noLongerAppliesKey(null, 'claude-code')).toBe('reviewNoLongerAppliesByAgent');
+    expect(noLongerAppliesKey('Ana', 'claude-code')).toBe('reviewNoLongerAppliesByAgentFor');
+    expect(noLongerAppliesKey('Ana', null)).toBe('reviewNoLongerAppliesBy');
+    expect(noLongerAppliesKey(null, null)).toBe('reviewNoLongerAppliesAnonymous');
+  });
+  it('is tagged and said while open, stale or not, and not once resolved', () => {
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: said }), t as never)).toBe('reviewNoLongerAppliesTag');
+    // Its node changed since: the usual reason a finding no longer applies.
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, state: stale }), t as never)).toBe('reviewStaleTag · reviewNoLongerAppliesTag');
+    expect(findingTag(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, status: resolved }), t as never)).toBe('reviewResolvedTag');
+    expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1'))).toBe(false);
+    expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, state: stale }))).toBe(true);
+    expect(noLongerAppliesShown(finding('F1', 'G3', 'CL.1', { noLongerApplies: said, status: resolved }))).toBe(false);
   });
 });
 

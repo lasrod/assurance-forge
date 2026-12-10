@@ -24,6 +24,7 @@ const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): R
   state: { state: 'current' },
   amended: [],
   stillApplies: null,
+  noLongerApplies: null,
   ...more,
 });
 
@@ -293,6 +294,38 @@ describe('reviewMarkdown', () => {
     expect(text).toContain('- **R1** (mdRequestReplaced, mdRequestBranch, mdAskedBy(name=Cy)): G1, G2');
     expect(text).toContain('- **R2** (mdRequestActive, mdRequestElement): G2');
     expect(text).toContain('mdReviewers(names=Cy)');
+  });
+
+  it('says who said an open finding no longer applies, when and why, and names them at the top (#832)', () => {
+    const input = (more: { t: never; time: (at: number) => string }) =>
+      reviewMarkdown({
+        caseName: 'brake.sacm.xmi',
+        review: {
+          ...review,
+          findings: [
+            finding('F1', 'g1', { noLongerApplies: { at: 5, by: 'Dee', client: 'codex', reason: 'G1 names the *hazard* now.' } }),
+            // Not said once resolved: the person decided.
+            finding('F2', 'g1', { noLongerApplies: { at: 6, by: null, client: 'cursor', reason: 'Gone.' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
+          ],
+        },
+        order: ['g1'],
+        nodeText: () => null,
+        guidelineTitle: () => null,
+        passName: (_, pass) => pass ?? 'all',
+        termName: () => null,
+        ...more,
+      });
+    const text = input({ t: t as never, time: (at) => `t${at}` });
+    expect(text).toContain('- **F1** (mdOpen, mdSaidNoLonger, wording): CL.1');
+    expect(text).toContain('  - mdNoLongerAppliesByAgentFor(reviewer=Dee,client=codex,time=t5): G1 names the \\*hazard\\* now.\n');
+    expect(text).toContain('- **F2** (mdResolved, wording)');
+    expect(text).not.toContain('time=t6');
+    expect(text).toContain('mdAgents(names=codex, cursor)');
+    const en = input({ t: ((key: never, values?: Record<string, string | number>) => translate('en', key, values)) as never, time: () => '10 Dec 2026' });
+    expect(en).toContain('- **F1** (open, said no longer to apply, wording)');
+    expect(en).toContain('  - No longer applies, said by Dee through the agent codex, 10 Dec 2026: G1 names the \\*hazard\\* now.\n');
+    const ja = input({ t: ((key: never, values?: Record<string, string | number>) => translate('ja', key, values)) as never, time: () => '2026/12/10' });
+    expect(ja).toContain('  - Dee がエージェント codex を通じて 2026/12/10 に、もう該当しないと報告: G1 names the \\*hazard\\* now.\n');
   });
 
   it('says who cited an open finding as filed again, and when, and names the citers at the top (MF18)', () => {

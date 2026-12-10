@@ -190,7 +190,8 @@ The canvas, at the corner of a requested node (step 2):
   from `requestNodes` in `review`; the notices held while a run waits or is
   worked on, and one Notice when it finishes; the Ask dialog's (?). Besides
   the four tools named in RP6, `cite_finding` is refused too, as it files,
-  and so are `amend_finding` and `withdraw_finding` (#997).
+  and so are `amend_finding` and `withdraw_finding` (#997) and
+  `no_longer_applies` (#832).
   - RP1 to RP13, built in desktop and web.
   - "Checked" means one thing in the strip, the status bar, the diagram
     and the Review tab's Checked filter (#850), in one function
@@ -199,7 +200,8 @@ The canvas, at the corner of a requested node (step 2):
     asked for in a request the user did not cancel, or since the review
     began if it never was.** A cancelled request, picked up or not, leaves
     earlier checks as they were (RP2).
-    A finding (or a citation of one, MF18) or a mark counts only if it was
+    A finding (or a citation of one, MF18, or an agent's word that it no
+    longer applies, #832) or a mark counts only if it was
     made under the node's current profile and in one of its passes: one
     gone stale by a change of role or of pass does not; one stale only by
     a change of statement or identifier does. A profile without passes

@@ -110,7 +110,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-023",
-        "The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited: only a prior finding of the packet is.",
+        "The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited or said no longer to apply: only a prior finding of the packet is. Correct your own finding with amend_finding, or withdraw it with withdraw_finding.",
     ),
     (
         "AF-MCP-024",
@@ -322,7 +322,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-056",
-        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited or reopened. File a new finding if a problem remains.",
+        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply or reopened. File a new finding if a problem remains.",
     ),
     (
         "AF-REVIEW-057",
@@ -331,6 +331,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-REVIEW-058",
         "Not a refusal: the finding was filed or amended as asked, and its text names a node identifier (the argument) that no node of the case has, though identifiers of its kind are there. Check it against the node's identifier (element gives it); if it is a slip, amend_finding the finding.",
+    ),
+    (
+        "AF-REVIEW-059",
+        "A finding (the argument) said no longer to apply needs a reason: say in reason why its problem is no longer there, from the node as the packet shows it. The user reads it to decide whether to resolve the finding.",
     ),
     (
         "AF-REVIEW-035",
@@ -346,11 +350,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-038",
-        "The finding (the argument) is resolved, so it is not cited as still applying. If its problem is back, file it as a new finding.",
+        "The finding (the argument) is resolved, so it is not cited as still applying, nor said no longer to apply: the user has decided on it. If its problem is back, file it as a new finding.",
     ),
     (
         "AF-REVIEW-039",
-        "The finding (the first argument) is of another pass, the second argument, or of none when it is empty: cite it only from that pass, or without a pass, and file what this pass finds.",
+        "The finding (the first argument) is of another pass, the second argument, or of none when it is empty: cite it, or say it no longer applies, only from that pass, or without a pass, and file what this pass finds.",
     ),
     (
         "AF-REVIEW-040",

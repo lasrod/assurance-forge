@@ -320,6 +320,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "file_finding",
                 "mark_nothing_found",
                 "cite_finding",
+                "no_longer_applies",
                 "amend_finding",
                 "withdraw_finding",
                 "save_review",
@@ -339,6 +340,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "file_finding",
                 "mark_nothing_found",
                 "cite_finding",
+                "no_longer_applies",
                 "amend_finding",
                 "withdraw_finding",
                 "save_review",
@@ -1176,6 +1178,65 @@ fn a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it() {
     assert_eq!(f1["stillApplies"]["client"], "Scripted client", "{f1}");
     assert!(f1["stillApplies"]["at"].is_number(), "{f1}");
     assert_eq!(report["findings"].as_array().map(Vec::len), Some(1));
+    assert_eq!(std::fs::read(&case).unwrap_or_default(), case_before);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A later review on a file says an open prior finding no longer applies,
+/// and why (#832): af-mcp answers with the finding, `review` shows the word
+/// to an agent, and the report saved beside the case keeps it as version
+/// 12 with the finding still open, for its person to resolve. One of this
+/// session's review under way, and one with no reason, are refused, each
+/// with its meaning.
+#[test]
+fn a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_report_keeps_it() {
+    let folder = scratch("no-longer-applies", &["prechecks.sacm.xmi"]);
+    let case = folder.join("prechecks.sacm.xmi");
+    let case_before = std::fs::read(&case).unwrap_or_default();
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let first = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(file_in_pass(&mut client, &first, 0, "Found first."), "F1");
+    let pass = first["packet"]["passes"][0]["id"].clone();
+    let say = |packet: &Value, reason: &str| json!({ "packet": packet["packet_ref"], "pass": pass, "finding": "F1", "reason": reason });
+    // The review under way: F1 is its own, withdrawn instead.
+    let (code, arguments) = client.refused("no_longer_applies", say(&first, "Fixed."));
+    assert_eq!(
+        (code.as_str(), arguments),
+        ("AF-MCP-023", vec!["F1".to_owned()])
+    );
+    client.answered("save_review", json!({}));
+    let again = client.answered("review_packet", json!({ "node": "G3" }));
+    assert_eq!(prior_findings(&again), ["F1"], "{again}");
+    let (code, _) = client.refused("no_longer_applies", say(&again, ""));
+    assert_eq!(code, "AF-REVIEW-059");
+    let said = client.answered(
+        "no_longer_applies",
+        say(&again, "G3 now states the stopping distance."),
+    );
+    assert_eq!(said["finding"], "F1", "{said}");
+    let review = client.answered("review", json!({}));
+    let read = &review["findings"][0];
+    assert_eq!(read["status"], "open", "{review}");
+    assert_eq!(
+        read["no_longer_applies"]["reason"], "G3 now states the stopping distance.",
+        "{review}"
+    );
+    client.answered("save_review", json!({}));
+    let report: Value = serde_json::from_slice(
+        &std::fs::read(folder.join("prechecks.review.json")).unwrap_or_default(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(report["version"], 12, "{report}");
+    let f1 = &report["findings"][0];
+    assert_eq!(f1["problem"], "Found first.", "{f1}");
+    assert_eq!(f1["status"]["state"], "open", "{f1}");
+    assert_eq!(f1["noLongerApplies"]["client"], "Scripted client", "{f1}");
+    assert_eq!(
+        f1["noLongerApplies"]["reason"], "G3 now states the stopping distance.",
+        "{f1}"
+    );
+    assert!(f1["noLongerApplies"]["at"].is_number(), "{f1}");
     assert_eq!(std::fs::read(&case).unwrap_or_default(), case_before);
     let _ = std::fs::remove_dir_all(&folder);
 }
@@ -3597,6 +3658,19 @@ const ENTRIES: &[Entry] = &[
                 vec![json!({ "packet": packet, "pass": pass, "finding": "F999" })]
             }
             None => vec![json!({ "packet": "{}", "finding": "F1" })],
+        },
+        case_text: NONE,
+    },
+    // Nor for its counterpart (#832).
+    Entry {
+        tool: "no_longer_applies",
+        calls: |probe| match &probe.packet {
+            Some((packet, pass, _)) => {
+                vec![
+                    json!({ "packet": packet, "pass": pass, "finding": "F999", "reason": "Fixed." }),
+                ]
+            }
+            None => vec![json!({ "packet": "{}", "finding": "F1", "reason": "Fixed." })],
         },
         case_text: NONE,
     },

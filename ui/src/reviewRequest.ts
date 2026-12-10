@@ -110,7 +110,7 @@ export interface NodeChecked {
   check: NodeCheck;
   marks: Array<Review['marks'][number]>;
   findings: Array<Review['findings'][number]>;
-  /** The ids of those findings that count by being cited again since (MF18), not by when they were filed. */
+  /** The ids of those findings that count by being cited again since (MF18), or said since no longer to apply (#832), not by when they were filed. */
   cited: ReadonlySet<string>;
 }
 
@@ -185,9 +185,11 @@ export function nodeChecks(
   for (const finding of review?.findings ?? []) {
     // Withdrawn by its reviewer, it was filed by mistake (#997).
     if (finding.status.status === 'withdrawn') continue;
-    // Filed since, or cited since as still applying (MF18).
+    // Filed since, or cited since as still applying (MF18), or said since
+    // no longer to apply (#832): the pass looked at it.
+    const said = finding.stillApplies ?? finding.noLongerApplies;
     const asFiled = filed(finding.node.id, finding.state, finding.pass, finding.filedAt);
-    const asCited = asFiled || !finding.stillApplies ? null : filed(finding.node.id, finding.state, finding.pass, finding.stillApplies.at);
+    const asCited = asFiled || !said ? null : filed(finding.node.id, finding.state, finding.pass, said.at);
     (asFiled ?? asCited)?.findings.push(finding);
     asCited?.cited.add(finding.id);
   }
@@ -221,6 +223,7 @@ export function requestProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Pr
     if (finding.filedAt >= ask.at && passes.has(finding.node.id)) findings += 1;
     filed(finding.node.id, finding.filedAt);
     if (finding.stillApplies) filed(finding.node.id, finding.stillApplies.at);
+    if (finding.noLongerApplies) filed(finding.node.id, finding.noLongerApplies.at);
   }
   const nodes = ask.nodes.filter((node) => passes.has(node));
   // The core said each node's passes: none is unknown.
@@ -266,6 +269,7 @@ function challengeProgress(ask: Pick<ReviewAsk, 'nodes' | 'at'>, review: Progres
     if (finding.filedAt >= ask.at) findings += 1;
     filed(finding.node.id, finding.filedAt);
     if (finding.stillApplies) filed(finding.node.id, finding.stillApplies.at);
+    if (finding.noLongerApplies) filed(finding.node.id, finding.noLongerApplies.at);
   }
   const checked = new Set(nodes.filter((node) => said.get(node) === true));
   return {

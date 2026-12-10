@@ -350,6 +350,21 @@ pub const ACCESS: &[Access] = &[
         ],
     },
     Access {
+        tool: "no_longer_applies",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[
+            codes::STATE_CHANGED,
+            codes::NOT_PRIOR,
+            codes::REVIEW_STOPPED,
+        ],
+    },
+    Access {
         tool: "amend_finding",
         grant: Grant::File,
         library: false,

@@ -1032,7 +1032,9 @@
     white-space: pre-wrap;
   }
 
-  .af-finding-stale blockquote {
+  /* Every quote of a finding's detail: what its node said when filed, its
+     earlier text, and why an agent said it no longer applies (#832). */
+  .af-finding blockquote {
     margin: 0 0 var(--datum-space-8);
     padding-inline-start: var(--datum-space-12);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);

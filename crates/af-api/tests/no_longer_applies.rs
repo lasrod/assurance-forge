@@ -1,0 +1,328 @@
+//! An agent says an open prior finding no longer applies, and why (#832):
+//! the counterpart of `cite_finding` (MF18). The finding stays open for the
+//! person to resolve; only a prior finding, of the packet's node and pass,
+//! with a reason; kept by the recovery copy, read by an agent in `review`,
+//! and told to the page as a filing.
+
+use af_agent::{
+    Answer, FileFinding, Filed, NoLongerAppliesRequest, PacketRequest, Request, ReviewRequest,
+};
+use af_api::contract::{FindingStatus, OpenResult, ReviewResult};
+use af_api::{AgentContext, Core, FoundRecovery, RecoveryCopy};
+use af_layout::Style;
+
+const AT: f64 = 1_764_000_000_000.0;
+
+fn context(session: &'static str) -> AgentContext<'static> {
+    AgentContext {
+        answerer: "file-1",
+        case: "prechecks.sacm.xmi",
+        client: Some("Claude Code"),
+        session,
+        at: AT,
+        mode: af_agent::modes::FILE,
+    }
+}
+
+fn opened() -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+/// The first pass of a claim's profile: its id and guidelines.
+fn first_pass() -> (String, Vec<String>) {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .map(|profile| {
+            let pass = &profile.review_passes[0];
+            (pass.id.clone(), pass.guideline_ids.clone())
+        })
+        .unwrap_or_else(|| panic!("claim_review"))
+}
+
+fn packet(core: &mut Core, session: &'static str, node: &str) -> String {
+    match core.answer(
+        Request::ReviewPacket(PacketRequest {
+            node: node.to_owned(),
+            intent: None,
+            pass: None,
+            passes_only: None,
+        }),
+        context(session),
+    ) {
+        Ok(Answer::Packet(packet)) => packet.packet_ref,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn ask(
+    core: &mut Core,
+    session: &'static str,
+    request: Request,
+) -> Result<Filed, (String, Vec<String>)> {
+    match core.answer(request, context(session)) {
+        Ok(Answer::Filed(filed)) => Ok(filed),
+        Ok(other) => panic!("{other:?}"),
+        Err(refusal) => Err((refusal.code, refusal.arguments)),
+    }
+}
+
+/// A finding filed on G3 by `session` in the first pass.
+fn file(core: &mut Core, session: &'static str, problem: &str) -> String {
+    let (pass, guidelines) = first_pass();
+    let packet = packet(core, session, "G3");
+    ask(
+        core,
+        session,
+        Request::FileFinding(FileFinding {
+            packet,
+            pass: Some(pass),
+            guidelines: guidelines[..1].to_vec(),
+            problem: problem.to_owned(),
+            repair: None,
+            reviewer: None,
+            doubt: None,
+        }),
+    )
+    .unwrap_or_else(|refused| panic!("{refused:?}"))
+    .finding
+    .unwrap_or_default()
+}
+
+/// `no_longer_applies` on G3's `finding`, from G3's packet and the first
+/// pass, by `session`.
+fn no_longer(
+    core: &mut Core,
+    session: &'static str,
+    finding: &str,
+    reason: &str,
+) -> Result<Filed, (String, Vec<String>)> {
+    let (pass, _) = first_pass();
+    let packet = packet(core, session, "G3");
+    ask(
+        core,
+        session,
+        Request::NoLongerApplies(NoLongerAppliesRequest {
+            packet,
+            pass: Some(pass),
+            finding: finding.to_owned(),
+            reason: reason.to_owned(),
+            reviewer: Some("Ada".to_owned()),
+        }),
+    )
+}
+
+fn finding(core: &Core, id: &str) -> af_api::contract::ReviewFinding {
+    core.review()
+        .and_then(|review| review.findings.into_iter().find(|each| each.id == id))
+        .unwrap_or_else(|| panic!("no {id}"))
+}
+
+#[test]
+fn a_later_review_says_an_open_prior_finding_no_longer_applies_and_it_stays_open() {
+    let mut core = opened();
+    let revision = core.history().revision;
+    let id = file(&mut core, "s1", "Vague.");
+    // Before the review ends, it is this session's own: withdrawn, not
+    // said no longer to apply.
+    assert_eq!(
+        no_longer(&mut core, "s1", &id, "Fixed."),
+        Err(("AF-MCP-023".to_owned(), vec![id.clone()]))
+    );
+    core.review_saved_by_agent();
+    let before = finding(&core, &id);
+
+    // A reason is needed.
+    assert_eq!(
+        no_longer(&mut core, "s1", &id, " "),
+        Err(("AF-REVIEW-059".to_owned(), vec![id.clone()]))
+    );
+    let said = no_longer(&mut core, "s1", &id, "G3 now names the stopping distance.")
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    assert_eq!(said.finding.as_deref(), Some(id.as_str()));
+    assert!(said.unmarked.is_empty());
+    let now = finding(&core, &id);
+    assert_eq!(
+        now.no_longer_applies,
+        Some(af_api::contract::NoLongerApplies {
+            at: AT,
+            by: Some("Ada".to_owned()),
+            client: Some("Claude Code".to_owned()),
+            reason: "G3 now names the stopping distance.".to_owned(),
+        })
+    );
+    // Still open, nothing else of it changed, nor the case: the person
+    // resolves it.
+    assert!(matches!(now.status, FindingStatus::Open));
+    assert_eq!(
+        af_api::contract::ReviewFinding {
+            no_longer_applies: None,
+            ..now
+        },
+        before
+    );
+    assert_eq!(core.history().revision, revision);
+    assert!(core.history().review_modified);
+
+    // An agent reading the review sees the word, with why.
+    let Ok(Answer::Review(review)) =
+        core.answer(Request::Review(ReviewRequest::default()), context("s2"))
+    else {
+        panic!("review");
+    };
+    let read = review
+        .findings
+        .iter()
+        .find(|each| each.id == id)
+        .unwrap_or_else(|| panic!("{id}"));
+    assert_eq!(read.status, "open");
+    assert_eq!(
+        read.no_longer_applies,
+        Some(af_agent::SaidNoLonger {
+            reason: "G3 now names the stopping distance.".to_owned(),
+            client: Some("Claude Code".to_owned()),
+            reviewer: Some("Ada".to_owned()),
+        })
+    );
+
+    // The person resolves it: the word goes, and no agent says it again.
+    assert!(matches!(
+        core.resolve_finding(&id, Some("Bo"), Some("Agreed."), AT + 1.0),
+        ReviewResult::Done { .. }
+    ));
+    assert_eq!(finding(&core, &id).no_longer_applies, None);
+    assert_eq!(
+        no_longer(&mut core, "s1", &id, "Fixed."),
+        Err(("AF-REVIEW-038".to_owned(), vec![id]))
+    );
+}
+
+/// Another agent's word that a finding no longer applies is not a person's
+/// judgement of it: the finding stays the review of the session that filed
+/// it, left out of what that session reads (MF17).
+#[test]
+fn another_sessions_word_leaves_a_finding_as_filed() {
+    let mut core = opened();
+    let id = file(&mut core, "s1", "Vague.");
+    assert!(no_longer(&mut core, "s2", &id, "Fixed.").is_ok());
+    // s1's review is still under way: it is still its own, so it amends or
+    // withdraws it, and says nothing of it as a prior finding.
+    assert_eq!(
+        no_longer(&mut core, "s1", &id, "Fixed."),
+        Err(("AF-MCP-023".to_owned(), vec![id]))
+    );
+}
+
+/// A recovery copy keeps the word as version 15, and a build before it,
+/// which would drop it, sets it aside.
+#[test]
+fn a_recovery_copy_keeps_the_word_as_version_15() {
+    let mut core = opened();
+    let id = file(&mut core, "s1", "Vague.");
+    core.review_saved_by_agent();
+    no_longer(&mut core, "s1", &id, "Fixed in G3.").unwrap_or_else(|refused| panic!("{refused:?}"));
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 1.0) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 15);
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        af_api::contract::EditResult::Refused { .. }
+    ));
+    assert_eq!(
+        finding(&again, &id)
+            .no_longer_applies
+            .map(|said| said.reason),
+        Some("Fixed in G3.".to_owned())
+    );
+    // An earlier version holding it is not read.
+    let as_fourteen = copy.replace("\"version\":15", "\"version\":14");
+    assert_ne!(as_fourteen, copy, "setup");
+    assert!(matches!(
+        opened().read_recovery(as_fourteen.as_bytes()),
+        FoundRecovery::Unreadable { .. }
+    ));
+}
+
+/// The page is told of the word as of a filing, by the code both shells
+/// answer with, so the status bar says it.
+#[test]
+fn the_page_is_told_an_agent_said_a_finding_no_longer_applies() {
+    use af_api::agents::{AgentEvent, AgentSide, Call, Reply};
+    let mut core = opened();
+    let id = file(&mut core, "s0", "Vague.");
+    core.review_saved_by_agent();
+    let mut side = AgentSide::default();
+    let call = |core: &mut Core, side: &mut AgentSide, tool: &str, arguments: serde_json::Value| {
+        let make = || Call {
+            tool: tool.to_owned(),
+            arguments: Some(arguments.clone()),
+            client: Some("Claude Code".to_owned()),
+            title: None,
+            session: Some("s1".to_owned()),
+            at: AT,
+        };
+        match side.reply(core, Some("prechecks.sacm.xmi"), "app-1", make()) {
+            Reply::Refused {
+                code,
+                arguments: asked,
+            } if code == "AF-MCP-004" || code == "AF-MCP-009" => {
+                side.answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
+                    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+                side.reply(core, Some("prechecks.sacm.xmi"), "app-1", make())
+            }
+            reply => reply,
+        }
+    };
+    let packet = match call(
+        &mut core,
+        &mut side,
+        "review_packet",
+        serde_json::json!({ "node": "G3" }),
+    ) {
+        Reply::Answer { answer } => answer,
+        refused => panic!("{refused:?}"),
+    };
+    side.take_events();
+    let (pass, _) = first_pass();
+    let said = call(
+        &mut core,
+        &mut side,
+        "no_longer_applies",
+        serde_json::json!({ "packet": packet["packet_ref"], "pass": pass,
+                            "finding": id, "reason": "Fixed." }),
+    );
+    assert!(matches!(said, Reply::Answer { .. }), "{said:?}");
+    let told: Vec<(String, Option<String>, Option<String>)> = side
+        .take_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::Filed(filed) => Some((filed.kind, filed.id, filed.node)),
+            AgentEvent::Changed => None,
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [(
+            "noLongerApplies".to_owned(),
+            Some(id),
+            Some("G3".to_owned())
+        )]
+    );
+}

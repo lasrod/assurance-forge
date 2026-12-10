@@ -671,8 +671,8 @@ fn rr3_each_refusal_fires_and_the_report_reads_without_it() {
         NOT_A_REPORT
     );
     assert_eq!(
-        refusal(&changed(|value| value["version"] = 12.into())),
-        (VERSION_UNKNOWN, vec!["12".to_owned()])
+        refusal(&changed(|value| value["version"] = 13.into())),
+        (VERSION_UNKNOWN, vec!["13".to_owned()])
     );
     // An unknown field, at the top, in a finding and in a command.
     assert_eq!(
@@ -1628,4 +1628,110 @@ fn an_earlier_version_holding_a_finding_amended_or_withdrawn_is_refused() {
     let case_now = case.document();
     let kept = with_case(case_now, |at| report::read(&as_ten(""), at));
     assert!(kept.is_ok(), "{kept:?}");
+}
+
+/// [`amended`], with an agent of a later review saying F1 on G2 no longer
+/// applies, for the person named through it (#832).
+fn no_longer() -> (Review, Session) {
+    let (mut review, case) = amended();
+    let pass = review
+        .finding("F1")
+        .and_then(|finding| finding.pass.clone());
+    review
+        .no_longer_applies_by(
+            "F1",
+            "G2",
+            pass.as_deref(),
+            "G2 names the hazard now.",
+            Some("Cy"),
+            Some("Codex"),
+            25.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (review, case)
+}
+
+#[test]
+fn a_review_with_a_finding_said_no_longer_to_apply_is_version_12_and_reads_back() {
+    let (review, case) = no_longer();
+    let bytes = written(&review, case.document());
+    fixture("report-v12.json", &bytes);
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 12);
+    let f1 = &value["findings"][0];
+    assert_eq!(
+        f1["noLongerApplies"],
+        serde_json::json!({
+            "at": 25.0,
+            "by": "Cy",
+            "client": "Codex",
+            "reason": "G2 names the hazard now.",
+        })
+    );
+    // The later word holds: it no longer says it still applies.
+    assert!(f1.get("stillApplies").is_none(), "{f1}");
+    assert_eq!(f1["status"]["state"], "open");
+    assert!(value["findings"][1].get("noLongerApplies").is_none());
+    // Who said it, named through the agent, reviewed it.
+    assert!(
+        value["reviewers"]
+            .as_array()
+            .is_some_and(|names| names.iter().any(|name| name == "Cy")),
+        "{}",
+        value["reviewers"]
+    );
+    let back = read_back(&bytes, case.document());
+    assert_eq!(back.findings(), review.findings());
+    assert!(back.holds_no_longer_applies());
+    // The fixture is read back by this build too.
+    let held = std::fs::read(format!(
+        "{}/tests/fixtures/report-v12.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        read_back(&held, case.document()).findings(),
+        review.findings()
+    );
+    // A review with none is written as before: amended, version 11.
+    let (plain, case) = amended();
+    let value: Value = serde_json::from_slice(&written(&plain, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(value["version"], 11);
+}
+
+#[test]
+fn an_earlier_version_holding_a_finding_said_no_longer_to_apply_is_refused() {
+    let (review, case) = no_longer();
+    let twelve: Value = serde_json::from_slice(&written(&review, case.document()))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let as_eleven = |keep: bool| {
+        let mut value = twelve.clone();
+        value["version"] = 11.into();
+        if !keep {
+            for finding in value["findings"].as_array_mut().into_iter().flatten() {
+                finding
+                    .as_object_mut()
+                    .map(|finding| finding.remove("noLongerApplies"));
+            }
+        }
+        serde_json::to_vec(&value).unwrap_or_default()
+    };
+    assert_eq!(
+        refusal(&as_eleven(true)),
+        (
+            FIELD_UNKNOWN,
+            vec!["noLongerApplies".to_owned(), String::new()]
+        )
+    );
+    // Without it, version 11 reads it.
+    let kept = with_case(case.document(), |at| report::read(&as_eleven(false), at));
+    assert!(kept.is_ok(), "{kept:?}");
+    // A blank reason is no word this build wrote.
+    let mut blank = twelve.clone();
+    blank["findings"][0]["noLongerApplies"]["reason"] = " ".into();
+    assert_eq!(
+        refusal(&serde_json::to_vec(&blank).unwrap_or_default()),
+        (MALFORMED, vec!["F1 noLongerApplies".to_owned()])
+    );
 }

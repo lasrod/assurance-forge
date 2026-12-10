@@ -248,9 +248,24 @@ fn rp6_a_cancelled_requests_nodes_are_refused_to_every_session_until_a_new_reque
             &mut core,
             "pass",
             Request::CiteFinding(CiteRequest {
+                packet: other.clone(),
+                pass: Some(pass.clone()),
+                finding: f1.clone(),
+                reviewer: None,
+            })
+        )),
+        std::slice::from_ref(&r1)
+    );
+    // Its counterpart, that it no longer applies (#832).
+    assert_eq!(
+        stopped(answered(
+            &mut core,
+            "pass",
+            Request::NoLongerApplies(af_agent::NoLongerAppliesRequest {
                 packet: other,
                 pass: Some(pass),
                 finding: f1.clone(),
+                reason: "Fixed.".to_owned(),
                 reviewer: None,
             })
         )),

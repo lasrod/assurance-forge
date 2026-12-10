@@ -158,6 +158,7 @@ impl Review {
         finding.sccg_version = version;
         finding.edited_at = Some(at);
         finding.still_applies = None;
+        finding.no_longer_applies = None;
         self.revision += 1;
         self.unmark(index);
         Ok(&self.findings[index])
@@ -176,6 +177,7 @@ impl Review {
         let finding = &mut self.findings[index];
         finding.status = Status::Withdrawn { at };
         finding.still_applies = None;
+        finding.no_longer_applies = None;
         self.revision += 1;
         Ok(&self.findings[index])
     }

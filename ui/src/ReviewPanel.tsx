@@ -34,6 +34,7 @@ import {
   findingWaits,
   proposalWaits,
   queue,
+  noLongerAppliesShown,
   stillAppliesShown,
   waitingCounts,
   type ChallengeGroup,
@@ -146,6 +147,12 @@ export function stillAppliesKey(reviewer: string | null, client: string | null):
   return reviewer ? 'reviewStillAppliesBy' : 'reviewStillAppliesAnonymous';
 }
 
+/** Who said a finding no longer applies (#832), in words, as {@link filedKey} says who filed it. */
+export function noLongerAppliesKey(reviewer: string | null, client: string | null): MessageKey {
+  if (client) return reviewer ? 'reviewNoLongerAppliesByAgentFor' : 'reviewNoLongerAppliesByAgent';
+  return reviewer ? 'reviewNoLongerAppliesBy' : 'reviewNoLongerAppliesAnonymous';
+}
+
 /** Who made a proposal, in words, as {@link filedKey} says who filed a finding. */
 export function madeKey(reviewer: string | null, client: string | null): MessageKey {
   if (client) return reviewer ? 'proposalMadeByAgentFor' : 'proposalMadeByAgent';
@@ -219,7 +226,8 @@ export function proposalTag(proposal: ReviewProposal, open: string | null, t: T,
 /**
  * A finding's status in a word, when it is not simply open. An open finding
  * as it was filed that a later review's agent said still applies (MF18)
- * says so; once its element changed, a person judges it again (FI4).
+ * says so; once its element changed, a person judges it again (FI4). An open
+ * finding an agent said no longer applies says so too (#832).
  */
 export function findingTag(finding: ReviewFinding, t: T): string | null {
   if (finding.state.state === 'orphaned') return t('reviewOrphanedTag');
@@ -237,6 +245,8 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
     finding.state.state === 'stale' ? t('reviewStaleTag') : null,
     said ? t('reviewStillAppliesTag') : null,
+    // An agent's word, not a status: the person resolves it (#832).
+    noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
   ];
   const shown = parts.filter((part): part is string => part !== null);
   return shown.length > 0 ? shown.join(' · ') : null;
@@ -1206,6 +1216,21 @@ function FindingDetail({
           })}
         </p>
       )}
+      {finding.noLongerApplies && noLongerAppliesShown(finding) && (
+        // An agent's word and why, for the person to resolve (#832).
+        <div data-testid="review-finding-no-longer-applies">
+          <p className="datum-meta">
+            {t(noLongerAppliesKey(finding.noLongerApplies.by, finding.noLongerApplies.client), {
+              reviewer: finding.noLongerApplies.by ?? '',
+              client: agentName(finding.noLongerApplies.client ?? '', t),
+              time: new Date(finding.noLongerApplies.at).toLocaleString(language),
+            })}
+          </p>
+          <blockquote className="af-finding-text" data-testid="review-finding-no-longer-reason">
+            {finding.noLongerApplies.reason}
+          </blockquote>
+        </div>
+      )}
       {finding.state.state === 'stale' && (
         <div className="af-finding-stale" data-testid="review-finding-stale">
           <h4>{t('reviewStaleHeading')}</h4>
@@ -1532,8 +1557,9 @@ function CheckedDetail({
           </li>
         ))}
         {findings.map((finding) => {
-          // Counted by its citation: when it was cited, and by whom.
-          const said = cited.has(finding.id) ? finding.stillApplies : null;
+          // Counted by its citation, or by an agent's word that it no
+          // longer applies (#832): when it was said, and by whom.
+          const said = cited.has(finding.id) ? (finding.stillApplies ?? finding.noLongerApplies) : null;
           const client = said ? said.client : finding.client;
           const name = said ? said.by : finding.reviewer;
           return (
@@ -1544,8 +1570,15 @@ function CheckedDetail({
                 who: client ? t('reviewAgentTag', { client: agentName(client, t) }) : (name ?? t('reviewReviewerNone')),
                 time: new Date(said ? said.at : finding.filedAt).toLocaleString(language),
               })}
-              {said && <span className="af-finding-tag"> {t('reviewStillAppliesTag')}</span>}
-              {finding.state.state === 'stale' && <span className="af-finding-tag"> {t('reviewStaleTag')}</span>}
+              {/* Its tags, joined as a row's are. */}
+              {(said || finding.state.state === 'stale') && (
+                <span className="af-finding-tag">
+                  {' '}
+                  {[said ? t(finding.stillApplies ? 'reviewStillAppliesTag' : 'reviewNoLongerAppliesTag') : null, finding.state.state === 'stale' ? t('reviewStaleTag') : null]
+                    .filter((tag): tag is string => tag !== null)
+                    .join(' · ')}
+                </span>
+              )}
             </li>
           );
         })}

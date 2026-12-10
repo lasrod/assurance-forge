@@ -96,6 +96,9 @@ pub const CITED_RESOLVED: &str = "AF-REVIEW-038";
 /// A finding cited from another pass than its own (MF18): its id and its
 /// pass are the arguments.
 pub const CITED_ANOTHER_PASS: &str = "AF-REVIEW-039";
+/// A finding said no longer to apply with no reason, or a blank one
+/// (#832): the person reads why to judge it.
+pub const NO_REASON: &str = "AF-REVIEW-059";
 /// A pass the node's profile does not have, or none named where it has
 /// passes (PK7).
 pub const PASS_UNKNOWN: &str = "AF-REVIEW-027";
@@ -273,6 +276,12 @@ pub struct Finding {
     /// again after an edit of what it says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub still_applies: Option<StillApplies>,
+    /// The last time a later review's agent said it no longer applies,
+    /// with why (#832), for the person to resolve; `None` until one does,
+    /// and again once the person acts on it or an agent says it still
+    /// applies. Never resolves it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_longer_applies: Option<NoLongerApplies>,
     /// The kind of doubt it is, which makes it a challenge (CR4); `None`
     /// for a finding as FI1 has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -295,6 +304,22 @@ pub struct StillApplies {
     /// The MCP client that said it (MF8), as it names itself,
     /// [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one with no name.
     pub client: Option<String>,
+}
+
+/// An agent's word that an open finding of an earlier review no longer
+/// applies, and why (#832): the counterpart of [`StillApplies`], for the
+/// person to judge. It changes neither the finding's status nor the case.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoLongerApplies {
+    pub at: f64,
+    /// The reviewer's name, if the agent's user gave one.
+    pub by: Option<String>,
+    /// The MCP client that said it (MF8), as it names itself,
+    /// [`UNNAMED_CLIENT`](crate::UNNAMED_CLIENT) for one with no name.
+    pub client: Option<String>,
+    /// Why it no longer applies, as the agent wrote it: never blank.
+    pub reason: String,
 }
 
 /// What a finding says: the guidelines it cites, its problem and repair,
@@ -708,6 +733,7 @@ impl Review {
             status: Status::Open,
             client: client_of(client),
             still_applies: None,
+            no_longer_applies: None,
             doubt: content.doubt,
             amended: Vec::new(),
         });
@@ -775,8 +801,10 @@ impl Review {
         finding.problem = problem;
         finding.repair = repair;
         finding.edited_at = Some(at);
-        // What was said to still apply is what it said before.
+        // What was said to still apply, or no longer to, is what it said
+        // before.
         finding.still_applies = None;
+        finding.no_longer_applies = None;
         self.revision += 1;
         self.unmark(index);
         Ok(&self.findings[index])
@@ -784,7 +812,8 @@ impl Review {
 
     /// Resolves finding `id`, by `by`, with an optional note of how. A
     /// resolved finding is resolved again with the new note. An agent's
-    /// word that it still applies (MF18) goes: it was given before.
+    /// word that it still applies (MF18), or no longer does (#832), goes:
+    /// it was given before, and the person has judged it.
     ///
     /// # Errors
     ///
@@ -828,6 +857,7 @@ impl Review {
                 outcome,
             };
             finding.still_applies = None;
+            finding.no_longer_applies = None;
             self.revision += 1;
         }
         &self.findings[index]
@@ -855,7 +885,8 @@ impl Review {
     /// guidelines are checked against that role's profile, so a finding
     /// whose node now has another profile is refused, and must be edited or
     /// resolved instead. An agent's word that it still applies (MF18), of
-    /// the node as it was, goes.
+    /// the node as it was, goes; an agent's word that it no longer applies
+    /// (#832) goes whatever the node is: the person says it still does.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
@@ -878,8 +909,11 @@ impl Review {
             finding.pass = pass;
             finding.sccg_version = version.clone();
             finding.still_applies = None;
+            finding.no_longer_applies = None;
             self.revision += 1;
             self.unmark(index);
+        } else if finding.no_longer_applies.take().is_some() {
+            self.revision += 1;
         }
         Ok(&self.findings[index])
     }
@@ -888,14 +922,16 @@ impl Review {
     /// applies (MF18): a later review cites it instead of filing it again.
     /// The finding's text, status and the node it was filed against stay as
     /// they are, so a stale one stays stale for its person to judge (FI4);
-    /// only who said it and when are kept, the last time. Taken while a
-    /// proposal is open, as an agent's filing is (AU5).
+    /// only who said it and when are kept, the last time. An earlier word
+    /// that it no longer applies (#832) goes. Taken while a proposal is
+    /// open, as an agent's filing is (AU5).
     ///
     /// # Errors
     ///
     /// `AF-REVIEW-009` for no such finding, `AF-REVIEW-024` for one of
-    /// another node, `AF-REVIEW-039` for one of another pass, and
-    /// `AF-REVIEW-038` for one resolved.
+    /// another node, `AF-REVIEW-039` for one of another pass,
+    /// `AF-REVIEW-056` for one withdrawn, and `AF-REVIEW-038` for one
+    /// resolved.
     pub fn still_applies_by(
         &mut self,
         id: &str,
@@ -940,6 +976,116 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
+        let index = self.said_of(view, id, node, pass)?;
+        let finding = &mut self.findings[index];
+        finding.still_applies = Some(StillApplies {
+            at,
+            by: text(by),
+            client: client_of(client),
+        });
+        // The later word holds: it applies again.
+        finding.no_longer_applies = None;
+        self.revision += 1;
+        Ok(&self.findings[index])
+    }
+
+    /// An agent says that finding `id`, open, of `node` and in `pass`, no
+    /// longer applies, and why (#832): the counterpart of
+    /// [`Review::still_applies_by`]. The finding stays open, with its text
+    /// and what it was filed against, for the person to resolve; only the
+    /// word is kept, the last time, with who said it, when and why. An
+    /// earlier word that it still applies goes. Taken while a proposal is
+    /// open, as an agent's filing is (AU5).
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::still_applies_by`], and [`NO_REASON`] for a blank
+    /// reason.
+    #[allow(clippy::too_many_arguments)]
+    pub fn no_longer_applies_by(
+        &mut self,
+        id: &str,
+        node: &str,
+        pass: Option<&str>,
+        reason: &str,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        self.no_longer_applies(None, id, node, pass, reason, by, client, at)
+    }
+
+    /// As [`Review::no_longer_applies_by`], against `view`, the case as it
+    /// is: a challenge recorded whose counter goal is not a node of it is
+    /// open again (CR7), and is said no longer to apply as an open one is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::no_longer_applies_by`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn no_longer_applies_in(
+        &mut self,
+        view: &View,
+        id: &str,
+        node: &str,
+        pass: Option<&str>,
+        reason: &str,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        self.no_longer_applies(Some(view), id, node, pass, reason, by, client, at)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn no_longer_applies(
+        &mut self,
+        view: Option<&View>,
+        id: &str,
+        node: &str,
+        pass: Option<&str>,
+        reason: &str,
+        by: Option<&str>,
+        client: Option<&str>,
+        at: f64,
+    ) -> Result<&Finding, Refusal> {
+        let index = self.said_of(view, id, node, pass)?;
+        if reason.trim().is_empty() {
+            return Err(Refusal::new(NO_REASON, vec![id.to_owned()]));
+        }
+        let finding = &mut self.findings[index];
+        finding.no_longer_applies = Some(NoLongerApplies {
+            at,
+            by: text(by),
+            client: client_of(client),
+            reason: reason.to_owned(),
+        });
+        // The later word holds: it no longer applies.
+        finding.still_applies = None;
+        self.revision += 1;
+        Ok(&self.findings[index])
+    }
+
+    /// Whether it holds a finding an agent said no longer applies (#832):
+    /// what the report's version 12 and the recovery copy's version 15
+    /// hold, and earlier ones do not.
+    pub fn holds_no_longer_applies(&self) -> bool {
+        self.findings
+            .iter()
+            .any(|finding| finding.no_longer_applies.is_some())
+    }
+
+    /// The index of finding `id`, if an agent may say of it, from `node`'s
+    /// packet and `pass`, that it still applies or no longer does: open
+    /// (against `view` when given, CR7), of that node and pass, and not
+    /// withdrawn.
+    fn said_of(
+        &self,
+        view: Option<&View>,
+        id: &str,
+        node: &str,
+        pass: Option<&str>,
+    ) -> Result<usize, Refusal> {
         let index = self.index(id)?;
         let finding = &self.findings[index];
         if finding.node != node {
@@ -964,13 +1110,7 @@ impl Review {
         if !open {
             return Err(Refusal::new(CITED_RESOLVED, vec![id.to_owned()]));
         }
-        self.findings[index].still_applies = Some(StillApplies {
-            at,
-            by: text(by),
-            client: client_of(client),
-        });
-        self.revision += 1;
-        Ok(&self.findings[index])
+        Ok(index)
     }
 
     /// Removes finding `id`: one filed by mistake. Its id is not given again.

@@ -388,6 +388,14 @@ pub(crate) fn finding(
                 by: said.by.clone(),
                 client: said.client.clone(),
             }),
+        no_longer_applies: finding.no_longer_applies.as_ref().map(|said| {
+            crate::contract::NoLongerApplies {
+                at: said.at,
+                by: said.by.clone(),
+                client: said.client.clone(),
+                reason: said.reason.clone(),
+            }
+        }),
         amended: finding
             .amended
             .iter()

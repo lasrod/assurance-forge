@@ -268,8 +268,8 @@ impl Review {
 
     /// Whether `node` of the challenge request `request` is checked (CR6):
     /// marked as challenged with nothing found, or challenged by a finding
-    /// filed, or by an earlier challenge cited as still holding (MF18), at
-    /// or after the request's time. A challenge its reviewer withdrew
+    /// filed, or by an earlier challenge cited as still holding (MF18), or
+    /// said no longer to hold (#832), at or after the request's time. A challenge its reviewer withdrew
     /// (#997) was filed by mistake, and checks nothing. A review request's
     /// nodes are checked by their passes (DL16), not by this.
     pub fn challenge_checked(&self, request: &Request, node: &str) -> bool {
@@ -286,6 +286,10 @@ impl Review {
                         && (finding.filed_at >= request.at
                             || finding
                                 .still_applies
+                                .as_ref()
+                                .is_some_and(|said| said.at >= request.at)
+                            || finding
+                                .no_longer_applies
                                 .as_ref()
                                 .is_some_and(|said| said.at >= request.at))
                 }))

@@ -23,6 +23,7 @@ const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): R
     state: { state: 'current' },
     amended: [],
     stillApplies: null,
+    noLongerApplies: null,
     ...more,
   }) as ReviewFinding;
 

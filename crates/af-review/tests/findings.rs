@@ -806,3 +806,152 @@ fn mf18_an_agent_says_an_open_finding_still_applies() {
         Some(None)
     );
 }
+
+/// #832: a later review's agent says an open finding no longer applies,
+/// and why, for the person to resolve. The finding stays open with its
+/// text and what it was filed against; only the word is kept, the last
+/// time, with who said it, when and why. The later of the two words, that
+/// it still applies or that it no longer does, holds. The person's
+/// judgement takes it away: resolving it, editing what it says, or saying
+/// it still applies; and no agent says it of a finding withdrawn,
+/// resolved, of another node or pass, or with no reason.
+#[test]
+fn an_agent_says_an_open_finding_no_longer_applies_for_the_person_to_resolve() {
+    let held = Held::new(parse(CASE));
+    let mut review = Review::new();
+    let first = guidelines_of("claim_review", Some(0));
+    let second = guidelines_of("claim_review", Some(1));
+    file(&mut review, &held, "G2", &first[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    file(&mut review, &held, "G2", &second[..1]).unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let pass = |review: &Review, id: &str| {
+        review
+            .finding(id)
+            .and_then(|finding| finding.pass.clone())
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let (f1_pass, f2_pass) = (pass(&review, "F1"), pass(&review, "F2"));
+    let before = review.finding("F1").cloned();
+    let revision = review.revision();
+
+    let said = review
+        .no_longer_applies_by(
+            "F1",
+            "G2",
+            Some(&f1_pass),
+            "G2 now names the brake test.",
+            None,
+            Some("Claude Code"),
+            2000.0,
+        )
+        .cloned()
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(review.revision(), revision + 1);
+    assert_eq!(
+        said.no_longer_applies,
+        Some(af_review::NoLongerApplies {
+            at: 2000.0,
+            by: None,
+            client: Some("Claude Code".to_owned()),
+            reason: "G2 now names the brake test.".to_owned(),
+        })
+    );
+    // Still open, and nothing else of it changes: the person resolves it.
+    assert_eq!(said.status, Status::Open);
+    assert_eq!(
+        Some(Finding {
+            no_longer_applies: None,
+            ..said.clone()
+        }),
+        before
+    );
+
+    // The later word holds, either way.
+    let still = |review: &mut Review, at: f64| {
+        review
+            .still_applies_by("F1", "G2", Some(&f1_pass), None, Some("Codex"), at)
+            .cloned()
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    let no_longer = |review: &mut Review, id: &str, pass: &str, at: f64| {
+        review
+            .no_longer_applies_by(id, "G2", Some(pass), "Fixed.", Some("Bo"), None, at)
+            .cloned()
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    let cited = still(&mut review, 3000.0);
+    assert!(cited.no_longer_applies.is_none() && cited.still_applies.is_some());
+    let again = no_longer(&mut review, "F1", &f1_pass, 4000.0);
+    assert!(again.still_applies.is_none());
+    assert_eq!(
+        again
+            .no_longer_applies
+            .map(|said| (said.at, said.by, said.client)),
+        Some((4000.0, Some("Bo".to_owned()), None))
+    );
+
+    // Refused: no reason, no such finding, another node's, another pass's.
+    let code = |result: Result<&Finding, Refusal>| match result {
+        Ok(finding) => panic!("said: {finding:?}"),
+        Err(refusal) => (refusal.code.to_owned(), refusal.arguments),
+    };
+    assert_eq!(
+        code(review.no_longer_applies_by("F1", "G2", Some(&f1_pass), "  ", None, None, 1.0)),
+        ("AF-REVIEW-059".to_owned(), vec!["F1".to_owned()])
+    );
+    assert_eq!(
+        code(review.no_longer_applies_by("F9", "G2", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        ("AF-REVIEW-009".to_owned(), vec!["F9".to_owned()])
+    );
+    assert_eq!(
+        code(review.no_longer_applies_by("F1", "G1", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        (
+            "AF-REVIEW-024".to_owned(),
+            vec!["G2".to_owned(), "G1".to_owned()]
+        )
+    );
+    assert_eq!(
+        code(review.no_longer_applies_by("F2", "G2", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        (
+            "AF-REVIEW-039".to_owned(),
+            vec!["F2".to_owned(), f2_pass.clone()]
+        )
+    );
+
+    // The person's judgement takes the word away.
+    let word = |review: &Review, id: &str| {
+        review
+            .finding(id)
+            .map(|finding| finding.no_longer_applies.is_some())
+    };
+    // Resolved: and once resolved, no agent says it of it.
+    review
+        .resolve("F1", Some("Ana"), None, 5000.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F1"), Some(false));
+    assert_eq!(
+        code(review.no_longer_applies_by("F1", "G2", Some(&f1_pass), "Fixed.", None, None, 1.0)),
+        ("AF-REVIEW-038".to_owned(), vec!["F1".to_owned()])
+    );
+    // Edited: the word was of what it said before.
+    no_longer(&mut review, "F2", &f2_pass, 6000.0);
+    review
+        .edit(held.case(), "F2", content(&second[..1], "Vaguer."), 6100.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+    // Said to still apply by the person, even of the node unchanged.
+    no_longer(&mut review, "F2", &f2_pass, 7000.0);
+    let revision = review.revision();
+    review
+        .confirm(held.case(), "F2")
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(word(&review, "F2"), Some(false));
+    assert_eq!(review.revision(), revision + 1);
+    // Withdrawn by its reviewer: no agent says it of it.
+    review
+        .withdraw_by("F2", 8000.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(
+        code(review.no_longer_applies_by("F2", "G2", Some(&f2_pass), "Fixed.", None, None, 1.0)),
+        ("AF-REVIEW-056".to_owned(), vec!["F2".to_owned()])
+    );
+}
