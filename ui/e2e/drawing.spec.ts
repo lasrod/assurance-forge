@@ -14,36 +14,50 @@ async function textErrors(page: Page) {
     // The canvas's stacks (DATUM decisions 0021 and 0027).
     const text = "'DATUM Measured Sans', 'DATUM Measured Sans JP'";
     const identifier = `'DATUM Measured Mono', ${text}`;
-    let largest = 0;
-    let worst = '';
+    // How much wider the browser draws a line than the core measured it, and
+    // how much narrower, each with the line it is largest on.
+    let wider = 0;
+    let widest = '';
+    let narrower = 0;
+    let narrowest = '';
     let lines = 0;
     for (const node of state.diagram.diagram.nodes) {
       for (const line of node.text) {
         context.font = `${line.weight} ${line.size}px ${line.role === 'identifier' ? identifier : text}`;
-        const error = Math.abs(context.measureText(line.text).width - line.width);
+        const difference = context.measureText(line.text).width - line.width;
         lines += 1;
-        if (error > largest) {
-          largest = error;
-          worst = line.text;
+        if (difference > wider) {
+          wider = difference;
+          widest = line.text;
+        }
+        if (-difference > narrower) {
+          narrower = -difference;
+          narrowest = line.text;
         }
       }
     }
-    return { largest, worst, lines };
+    return { wider, widest, narrower, narrowest, lines };
   });
 }
 
-// The plan's budget: the browser's width within 1.5 px of the core's, for every line.
-for (const [name, sample, query] of [
-  ['English', 'sacm_example_core_argument.sacm.xmi', ''],
-  ['English, the large case', 'safety-case-sanitized-strict.sacm.xmi', ''],
-  ['Japanese', 'oasc-ja.sacm.xmi', '&lang=ja'],
-]) {
+// The plan's budget: the browser's width within 1.5 px of the core's, for every
+// line. Browsers kern Japanese three ways, so the core measures it on the safe
+// side (#1015): no browser draws a line wider than measured, beyond the rounding
+// of its Latin runs (Firefox's is up to 0.04 px), and none more than 3 px
+// narrower. That holds this sample, whose tightest line is 2.1 px narrower in
+// WebKit; a sample that kerns tighter may raise it, never the wider bound.
+for (const [name, sample, query, wider, narrower] of [
+  ['English', 'sacm_example_core_argument.sacm.xmi', '', 1.5, 1.5],
+  ['English, the large case', 'safety-case-sanitized-strict.sacm.xmi', '', 1.5, 1.5],
+  ['Japanese', 'oasc-ja.sacm.xmi', '&lang=ja', 0.25, 3],
+] as const) {
   test(`text widths match the browser's: ${name}`, async ({ page }) => {
     await opened(page, sample, query);
     const result = await textErrors(page);
     expect(result).not.toBeNull();
     expect(result!.lines).toBeGreaterThan(10);
-    expect(result!.largest, `worst line: ${result!.worst}`).toBeLessThanOrEqual(1.5);
+    expect(result!.wider, `widest line: ${result!.widest}`).toBeLessThanOrEqual(wider);
+    expect(result!.narrower, `narrowest line: ${result!.narrowest}`).toBeLessThanOrEqual(narrower);
   });
 }
 

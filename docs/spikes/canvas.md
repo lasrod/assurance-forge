@@ -46,7 +46,9 @@ Each wrapped line was measured in Rust and again by the browser
 - **The one Japanese difference has a known cause.** The font defines kerning
   between some katakana pairs. HarfBuzz applies it; Chrome and Firefox do not.
   Turning kerning off for that line gives the browser's width exactly. The
-  largest effect seen was 1.4 px on a 210 px line.
+  largest effect seen was 1.4 px on a 210 px line. (Revised by #1015: Chrome
+  kerns a kana and the punctuation after it, and WebKit kerns kana; see the
+  decision below.)
 
 ### 2. Draw on a canvas, not as SVG elements
 
@@ -117,7 +119,7 @@ The spike read the sample with a small throwaway reader instead.
 | Layout and text measurement in Rust | Confirmed. Shape with `rustybuzz`; break lines with `unicode-linebreak`. |
 | Renderer for the diagram | Canvas 2D, drawing only what is in view. Hit testing uses the same geometry. |
 | Measurement cache | Required: keep each node's measured size between layouts. |
-| Kerning | Apply it to Latin text and not to kana, to match browsers. |
+| Kerning | Apply it to Latin text and not to kana, to match browsers. Revised by #1015: browsers kern Japanese three ways (Chromium within a character and the punctuation after it, WebKit within a run of one script, Firefox not at all), so the Japanese faces are measured on the safe side, with only the kerning that sets glyphs apart. |
 
 ## What it leaves open
 

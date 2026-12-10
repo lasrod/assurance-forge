@@ -194,17 +194,35 @@ fn latin_text_is_kerned() {
     assert!(pair < apart - 0.1, "AV {pair} against A + V {apart}");
 }
 
+/// Each pair's width less its two characters' widths, at 14 px.
+fn kerned(engine: &Engine, pair: &str) -> f32 {
+    let apart: f32 = pair
+        .chars()
+        .map(|c| engine.measure(&c.to_string(), 14.0, Font::Regular))
+        .sum();
+    engine.measure(pair, 14.0, Font::Regular) - apart
+}
+
 #[test]
-fn kana_is_not_kerned() {
-    // The Japanese face kerns ー then ノ by -60 units: 0.84 px at 14 px.
+fn japanese_kerning_that_sets_glyphs_together_is_not_counted() {
+    // Browsers kern Japanese three ways (#1015), so a Japanese line is
+    // measured no narrower than any of them draws it. The face kerns ー then
+    // ノ by -60 units, す then 。 by -140 (which Chromium and WebKit apply,
+    // across kana and punctuation) and く then く by -211 (WebKit alone).
     let engine = engine();
-    let pair = engine.measure("ーノ", 14.0, Font::Regular);
-    let apart =
-        engine.measure("ー", 14.0, Font::Regular) + engine.measure("ノ", 14.0, Font::Regular);
-    assert!(
-        (pair - apart).abs() < 0.001,
-        "ーノ {pair} against ー + ノ {apart}"
-    );
+    for pair in ["ーノ", "す。", "くく", "ア。"] {
+        let kerned = kerned(&engine, pair);
+        assert!(kerned.abs() < 0.001, "{pair} kerned by {kerned} px");
+    }
+}
+
+#[test]
+fn japanese_kerning_that_sets_glyphs_apart_is_counted() {
+    // The face kerns い then い by +15 units: 0.21 px at 14 px, which WebKit
+    // applies. Measured without it, WebKit would draw the line wider.
+    let engine = engine();
+    let kerned = kerned(&engine, "いい");
+    assert!((kerned - 0.21).abs() < 0.001, "いい kerned by {kerned} px");
 }
 
 #[test]
