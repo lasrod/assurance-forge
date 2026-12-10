@@ -82,11 +82,11 @@ jobs:
           # The security assurance case (SR14) and what its evidence locates:
           # the pages, the interface's tests and lint, the workflows, the
           # crates and the policies; and the OpenSSF Best Practices answers
-          # (#1019) and what they cite: the root's policies, the toolchain,
-          # the dependency checks' files and the fuzz targets. Their tests
+          # (#1019) and what they cite: the root's pages, the toolchain, the
+          # dependency checks' files and the fuzz targets. Their tests
           # run in the Rust job when that runs, and in a job of their own
           # when only these changed.
-          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|(SECURITY|README|CONTRIBUTING|CODE_OF_CONDUCT|SUPPORT|LICENSE)\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
+          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|[^/]+\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "assurance=$assurance" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"

@@ -5,8 +5,9 @@
 //!   levels of the badge application's `criteria/criteria.yml` at the commit
 //!   the page records, and pinned here; the silver criteria likewise;
 //! - each answer is one the form takes, `N/A` only where the criterion
-//!   allows it, `Maintainer` only for an answer about a person, and every
-//!   `Unmet` cites an issue and is listed under `## Unmet`;
+//!   allows it, `Maintainer` only for an answer only the maintainer can
+//!   give, each answered under its own group's heading, and every `Unmet`
+//!   cites an issue of its own and is listed under `## Unmet`;
 //! - the counts the page states are those of its tables;
 //! - every path of the repository the page cites exists, and every anchor
 //!   into a Markdown page names one of its headings.
@@ -35,8 +36,19 @@ type Criterion = (&'static str, &'static str, &'static str, bool);
 /// maintainer can give.
 const ANSWERS: [&str; 4] = ["Met", "N/A", "Unmet", "Maintainer"];
 
-/// The criteria about a person rather than the repository.
-const PERSONAL: [&str; 2] = ["know_secure_design", "know_common_errors"];
+/// The criteria only the maintainer can answer: two about a person rather
+/// than the repository, and two about the licence of what ships, which the
+/// README describes in a way the maintainer settles for the form.
+const MAINTAINERS: [&str; 4] = [
+    "know_secure_design",
+    "know_common_errors",
+    "floss_license",
+    "floss_license_osi",
+];
+
+/// The issue the whole badge is tracked by, which names no fix for one
+/// criterion.
+const TRACKING_ISSUE: &str = "1019";
 
 /// A silver criterion's status for 1.0.
 const STATUSES: [&str; 4] = ["Met", "N/A", "Before 1.0", "Open"];
@@ -220,10 +232,10 @@ struct Row {
     text: String,
 }
 
-/// The text of the section `## {name}`, up to the next `## `, if the page
-/// has one.
+/// The text of the section `## {name}`, a line of its own, up to the next
+/// `## `, if the page has one.
 fn section<'a>(page: &'a str, name: &str) -> Option<&'a str> {
-    let heading = format!("## {name}\n");
+    let heading = format!("\n## {name}\n");
     let start = page.find(&heading)? + heading.len();
     let rest = &page[start..];
     let end = rest.find("\n## ").map_or(rest.len(), |end| end + 1);
@@ -265,13 +277,15 @@ fn groups(criteria: &[Criterion]) -> Vec<&'static str> {
     groups
 }
 
-/// Whether `text` cites an issue or a pull request: `#` and digits.
+/// Whether `text` cites an issue or a pull request, `#` and digits, other
+/// than the badge's tracking issue.
 fn cites_issue(text: &str) -> bool {
     text.match_indices('#').any(|(at, _)| {
-        text[at + 1..]
+        let digits: String = text[at + 1..]
             .chars()
-            .next()
-            .is_some_and(|next| next.is_ascii_digit())
+            .take_while(char::is_ascii_digit)
+            .collect();
+        !digits.is_empty() && digits != TRACKING_ISSUE
     })
 }
 
@@ -336,15 +350,26 @@ fn passing_problems(page: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let mut answered = Vec::new();
     for group in groups(&PASSING) {
-        match section(page, group) {
-            Some(text) => answered.extend(rows(text)),
-            None => problems.push(format!("no section `## {group}`")),
+        let Some(text) = section(page, group) else {
+            problems.push(format!("no section `## {group}`"));
+            continue;
+        };
+        let rows = rows(text);
+        for row in &rows {
+            let pinned = PASSING.iter().find(|&&(_, id, ..)| id == row.id);
+            if let Some(&(own, ..)) = pinned.filter(|&&(own, ..)| own != group) {
+                problems.push(format!(
+                    "`{}` is answered under `## {group}`, not `## {own}`",
+                    row.id
+                ));
+            }
         }
+        answered.extend(rows);
     }
     problems.extend(row_problems(&answered, &PASSING, &ANSWERS, "passing"));
     for row in &answered {
-        let personal = PERSONAL.contains(&row.id.as_str());
-        if row.answer == "Maintainer" && !personal {
+        let maintainers = MAINTAINERS.contains(&row.id.as_str());
+        if row.answer == "Maintainer" && !maintainers {
             problems.push(format!("`{}` is not the maintainer's to answer", row.id));
         }
         if row.answer == "Unmet" && !cites_issue(&row.text) {
@@ -502,8 +527,8 @@ fn relative_links(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// A heading's anchor as GitHub and MkDocs make it: lower case, letters,
-/// digits, `-` and `_` kept, a space made `-`, the rest dropped.
+/// A heading's anchor as GitHub makes it: lower case, letters, digits, `-`
+/// and `_` kept, a space made `-`, the rest dropped.
 fn anchor(heading: &str) -> String {
     heading
         .trim()
@@ -517,17 +542,42 @@ fn anchor(heading: &str) -> String {
         .collect()
 }
 
-/// The anchors of the headings of a Markdown text.
+/// The anchors of the headings of a Markdown text, as GitHub makes them:
+/// not of a line in a fenced block, and a heading's anchor that another
+/// has already taken followed by `-1`, `-2` and so on.
 fn anchors(markdown: &str) -> Vec<String> {
-    markdown
-        .lines()
-        .filter_map(|line| {
-            let hashes = line.chars().take_while(|&c| c == '#').count();
-            (1..=6).contains(&hashes).then(|| &line[hashes..])
-        })
-        .filter_map(|rest| rest.strip_prefix(' '))
-        .map(anchor)
-        .collect()
+    let mut anchors: Vec<String> = Vec::new();
+    let mut fenced = false;
+    for line in markdown.lines() {
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        let hashes = line.chars().take_while(|&c| c == '#').count();
+        if fenced || !(1..=6).contains(&hashes) {
+            continue;
+        }
+        let Some(heading) = line[hashes..].strip_prefix(' ') else {
+            continue;
+        };
+        let base = anchor(heading);
+        let taken = anchors
+            .iter()
+            .filter(|anchor| {
+                **anchor == base
+                    || anchor
+                        .strip_prefix(&base)
+                        .and_then(|rest| rest.strip_prefix('-'))
+                        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+            })
+            .count();
+        anchors.push(if taken == 0 {
+            base
+        } else {
+            format!("{base}-{taken}")
+        });
+    }
+    anchors
 }
 
 /// What is wrong with `target`, a path from the repository's root with an
@@ -774,4 +824,47 @@ fn a_path_or_heading_not_there_is_found() {
             .iter()
             .any(|problem| problem.contains("`SECURITY.md` has no heading `#remediation`"))
     );
+}
+
+#[test]
+fn a_criterion_under_another_groups_heading_is_found() {
+    // `maintained` ends Basics: moved to the top of Change Control, the
+    // order of all the rows is still the pinned one.
+    let page = page();
+    let line = page
+        .lines()
+        .find(|line| line.starts_with("| `maintained` |"))
+        .expect("maintained answered");
+    let without = page.replacen(&format!("{line}\n"), "", 1);
+    let header = "## Change Control\n\n| Criterion | Level | Answer | Justification to paste |\n|---|---|---|---|\n";
+    assert_eq!(
+        without.matches(header).count(),
+        1,
+        "the Change Control table"
+    );
+    let moved = without.replacen(header, &format!("{header}{line}\n"), 1);
+    assert!(
+        passing_problems(&moved)
+            .iter()
+            .any(|problem| problem.contains("`maintained` is answered under `## Change Control`"))
+    );
+}
+
+#[test]
+fn an_unmet_answer_citing_only_the_tracking_issue_is_found() {
+    let only = changed(
+        "two releases with empty notes. #1028.",
+        "two releases with empty notes. See #1019.",
+    );
+    assert!(
+        passing_problems(&only)
+            .iter()
+            .any(|problem| problem.contains("`## Unmet`: `release_notes` cites no issue"))
+    );
+}
+
+#[test]
+fn anchors_skip_fenced_lines_and_number_a_heading_taken_twice() {
+    let markdown = "# Title\n\n```bash\n# what to expect\n```\n\n## Notes\n\n## Notes\n";
+    assert_eq!(anchors(markdown), ["title", "notes", "notes-1"]);
 }

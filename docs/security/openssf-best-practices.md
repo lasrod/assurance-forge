@@ -7,12 +7,12 @@ status for 1.0 of each of the 55 [silver](https://www.bestpractices.dev/en/crite
 criteria. The maintainer decided on 10 December 2026 to bring the passing
 badge before 1.0 (#1019). Read against the repository on 10 December 2026.
 
-Passing: 57 Met, 5 N/A, 3 Unmet, 2 Maintainer.
+Passing: 55 Met, 5 N/A, 3 Unmet, 4 Maintainer.
 
 Silver: 25 Met, 6 N/A, 18 Before 1.0, 6 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. The badge is passing
-once each Unmet answer below is Met and the maintainer has given their two
+once each Unmet answer below is Met and the maintainer has given their four
 answers. Silver is not within reach for 1.0: three of its MUSTs need what
 one maintainer cannot give alone ([Silver](#silver)).
 
@@ -35,21 +35,26 @@ Each is a MUST of the passing level, with the issue that closes it:
 
 ## The maintainer's answers
 
-These are about a person, not the repository. Only the maintainer can give
-them. The proposed text is a starting point.
+Two are about a person, not the repository. Two are about the licence of
+what ships, which the README describes in a way that only the maintainer can
+settle for the form. The proposed text is a starting point.
 
 | Criterion | Level | Proposed answer | What the maintainer decides |
 |---|---|---|---|
 | `know_secure_design` | MUST | Met: "The maintainer designs Assurance Forge against a written threat model, with its trust boundaries and the secure design principles it applies (least privilege for agents, fail-safe defaults, complete mediation of each agent's access, no `unsafe` code): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md" | Whether the maintainer, the one person who develops the software, knows how to design secure software (the criterion names Saltzer and Schroeder's principles). If so, the text to paste |
+| `floss_license` | MUST | Met: "Assurance Forge's own code (the core, the shells and the interface's code) is under the MIT licence. The application as shipped also includes DATUM, its design system, under a licence of its own that allows its use only as part of Assurance Forge, as the README says: https://github.com/lasrod/assurance-forge/blob/main/README.md#licence" | Whether "the software produced by the project" is Assurance Forge's own code, which is MIT (Met), or the application as shipped, DATUM included, which the README says is not wholly open source in the OSI's sense (Unmet unless DATUM's licence changes) |
+| `floss_license_osi` | SUGGESTED | Met for Assurance Forge's own code, under MIT; or Unmet for the application as shipped, which needs DATUM's licence, which is not OSI-approved | The same decision as `floss_license` |
 | `know_common_errors` | MUST | Met: "The common weaknesses of this kind of software, and what counters each, are mapped requirement by requirement to OWASP ASVS 5.0 Level 2 and the OWASP Top 10 for LLM Applications: https://github.com/lasrod/assurance-forge/blob/main/docs/security/asvs-5-l2.md" | Whether the maintainer knows the common kinds of errors that lead to vulnerabilities in this software, and at least one way to counter or mitigate each. If so, the text to paste |
 
 ### Questions for the maintainer
 
-1. **The two answers above:** Met, and with what text.
-2. **`floss_license`:** answered Met, because Assurance Forge's own code is
-   under MIT. The interface is built with DATUM, the design system, under a
-   licence of its own. The README says so. Is the justification's mention of
-   it the one you want on the form?
+1. **`know_secure_design` and `know_common_errors`:** Met, and with what
+   text.
+2. **`floss_license` and `floss_license_osi`:** the badge asks about "the
+   software produced by the project". If that is Assurance Forge's own
+   code, both are Met. If it is the application as shipped, DATUM
+   included, the README says it is not wholly open source, and
+   `floss_license` is a MUST left unmet unless DATUM's licence changes.
 3. **`vulnerability_report_response`:** answered N/A. GitHub holds no
    security advisory. Please confirm that no vulnerability report came by
    email in the last six months.
@@ -72,7 +77,7 @@ them. The proposed text is a starting point.
    GitHub: the repository `https://github.com/lasrod/assurance-forge`, the
    website `https://lasrod.github.io/assurance-forge/`.
 4. **Paste the answers** from the tables below, criterion by criterion, and
-   give the two that are the maintainer's.
+   give the four that are the maintainer's.
 5. **When #1028, #1029 and #920 are closed**, set each answer to Met on the
    site, as this page will say (the test counts the answers again).
 6. **The README badge**, once the badge is held. The README has no
@@ -93,8 +98,8 @@ them. The proposed text is a starting point.
 | `interact` | MUST | Met | The README says how to obtain it (a release to download, or building from source) and where to go to contribute, report a bug or a vulnerability, and ask a question: https://github.com/lasrod/assurance-forge/blob/main/README.md#contributing |
 | `contribution` | MUST | Met | CONTRIBUTING.md: changes come as pull requests against main, each with one purpose, saying what changed and how it was checked: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#pull-requests |
 | `contribution_requirements` | SHOULD | Met | CONTRIBUTING.md names the checks a change must pass (rustfmt, clippy, the tests), the code style, and when tests are required: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#before-opening-a-pull-request |
-| `floss_license` | MUST | Met | Assurance Forge's own code is under the MIT licence. The interface is built with DATUM, its design system, which has a licence of its own; the README says so: https://github.com/lasrod/assurance-forge/blob/main/LICENSE.md |
-| `floss_license_osi` | SUGGESTED | Met | The MIT licence is approved by the OSI: https://github.com/lasrod/assurance-forge/blob/main/LICENSE.md |
+| `floss_license` | MUST | Maintainer | The maintainer's own answer: see "The maintainer's answers" on this page. |
+| `floss_license_osi` | SUGGESTED | Maintainer | The maintainer's own answer: see "The maintainer's answers" on this page. |
 | `license_location` | MUST | Met | LICENSE.md at the root of the repository: https://github.com/lasrod/assurance-forge/blob/main/LICENSE.md |
 | `documentation_basics` | MUST | Met | The README, the architecture, and the documentation site with the plans, the security pages and the reference: https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md and https://lasrod.github.io/assurance-forge/ |
 | `documentation_interface` | MUST | Met | The MCP server's tools, made from the code and checked current by CI: https://github.com/lasrod/assurance-forge/blob/main/docs/reference/mcp.md; the file format is SACM 2.3 XMI, with the GSN mapping recorded: https://github.com/lasrod/assurance-forge/blob/main/docs/standards/sacm-gsn-mapping.md |
@@ -175,7 +180,7 @@ them. The proposed text is a starting point.
 |---|---|---|---|
 | `static_analysis` | MUST | Met | CodeQL on the Rust and TypeScript sources and clippy run on every pull request and on main, as required checks: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `static_analysis_common_vulnerabilities` | SUGGESTED | Met | CodeQL runs its `security-extended` queries: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
-| `static_analysis_fixed` | MUST | Met | Every open code scanning alert is triaged, with an issue or a reason: CodeQL's one finding in a script was fixed, and those on test vectors dismissed as used in tests: https://github.com/lasrod/assurance-forge/blob/main/docs/security/owasp.md#what-is-checked-and-where |
+| `static_analysis_fixed` | MUST | Met | Every open code scanning alert is triaged, with an issue or a reason: CodeQL's one finding in a script was fixed, and those on test vectors dismissed as used in tests; the latest of them, alert 36 of 9 December 2026, waits for the same dismissal: https://github.com/lasrod/assurance-forge/blob/main/docs/security/owasp.md#what-is-checked-and-where |
 | `static_analysis_often` | SUGGESTED | Met | On every pull request, every push to main, and weekly: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `dynamic_analysis` | SUGGESTED | Met | Five cargo-fuzz targets fuzz the readers of untrusted input under AddressSanitizer each week, and every change runs them over their seeds: https://github.com/lasrod/assurance-forge/tree/main/fuzz/fuzz_targets |
 | `dynamic_analysis_unsafe` | SUGGESTED | N/A | Assurance Forge is written in Rust and TypeScript, and `unsafe` code is forbidden in the whole workspace. |
@@ -195,7 +200,7 @@ signing, which is after 1.0.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
-| `achieve_passing` | MUST | Before 1.0 | The passing badge: the three Unmet answers above, and the maintainer's two |
+| `achieve_passing` | MUST | Before 1.0 | The passing badge: the three Unmet answers above, and the maintainer's four |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `dco` | SHOULD | Before 1.0 | No DCO or CLA. A paragraph in CONTRIBUTING.md adopting the Developer Certificate of Origin, with `git commit -s`: the maintainer's choice |
 | `governance` | MUST | Before 1.0 | A GOVERNANCE.md saying how decisions are made (the maintainer decides) and how a dispute is settled, as libSACM has one |
@@ -219,7 +224,7 @@ signing, which is after 1.0.
 | `coding_standards` | MUST | Before 1.0 | CONTRIBUTING.md names Rust's style (rustfmt and clippy). The interface's (TypeScript strict and the ESLint configuration) is to be named beside it |
 | `coding_standards_enforced` | MUST | Met | rustfmt's check, clippy and ESLint are required checks in CI: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
 | `build_standard_variables` | MUST | Met | Cargo honours `RUSTFLAGS`, C code a dependency builds through the `cc` crate honours `CC` and `CFLAGS`, and the workspace sets no flags of its own: https://github.com/lasrod/assurance-forge/blob/main/.cargo/config.toml |
-| `build_preserve_debug` | SHOULD | Met | Cargo's profiles keep debug information when it is asked for (`CARGO_PROFILE_DEV_DEBUG`, `CARGO_PROFILE_RELEASE_DEBUG`), and the workspace strips nothing of its own: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
+| `build_preserve_debug` | SHOULD | Met | Cargo keeps debug information when it is asked for (`CARGO_PROFILE_DEV_DEBUG=true`, `CARGO_PROFILE_RELEASE_DEBUG=true`). By default the development profile keeps line tables only, to save disk, as its comment says: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `build_non_recursive` | MUST | Met | One Cargo workspace with one dependency graph: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `build_repeatable` | MUST | Open | Nothing shows that two builds of a tag are the same bit for bit. Once SR12 builds the release in CI, a second build compared with the first would show it, and the packages' time stamps would need fixing first |
 | `installation_common` | MUST | Before 1.0 | The Tauri bundler makes an NSIS installer, a `.deb` and a `.dmg`; CI installs and removes the Windows and Linux ones. They are published with the release (#793): https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
