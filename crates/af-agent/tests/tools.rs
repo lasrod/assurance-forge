@@ -267,6 +267,7 @@ fn cr12_build_case_gives_gsns_method_and_names_only_what_an_agent_has() {
         })
         .unwrap_or_default();
     for command in [
+        "connect",
         "setUndeveloped",
         "setEvidenceLocation",
         "setEvidenceArtifact",
@@ -274,11 +275,21 @@ fn cr12_build_case_gives_gsns_method_and_names_only_what_an_agent_has() {
         assert!(text.contains(command), "{command}: {text}");
         assert!(commands.contains(&command), "{command}: {commands:?}");
     }
-    // `after` and `as` are propose's and its commands' own.
-    assert!(
-        schema.pointer("/properties/after").is_some() && schema.to_string().contains("\"as\""),
-        "{schema}"
-    );
+    // `after` is propose's own, and `as` an add command's.
+    assert!(schema.pointer("/properties/after").is_some(), "{schema}");
+    let add = schema
+        .pointer("/$defs/ProposedCommand/oneOf")
+        .and_then(serde_json::Value::as_array)
+        .and_then(|variants| {
+            variants.iter().find(|variant| {
+                variant
+                    .pointer("/properties/command/const")
+                    .and_then(serde_json::Value::as_str)
+                    == Some("add")
+            })
+        })
+        .unwrap_or_else(|| panic!("no add command: {schema}"));
+    assert!(add.pointer("/properties/as").is_some(), "{add}");
     // The server's instructions name it.
     assert!(af_agent::INSTRUCTIONS.contains("build_case"));
 }
