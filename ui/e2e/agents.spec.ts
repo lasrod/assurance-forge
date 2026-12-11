@@ -8,6 +8,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
+import { listenToStatus, statusHeard } from './status-said';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -171,6 +172,20 @@ test('what an agent saves is said in the status bar', async ({ page }) => {
   await expect(page.getByTestId('status')).toHaveText('Claude Code saved prechecks.sacm.xmi.');
   await saved({ client: 'Claude Code', case: null, review: 'prechecks.review.json' });
   await expect(page.getByTestId('status')).toHaveText('Claude Code saved the review to prechecks.review.json.');
+});
+
+// An agent allowed while the case is open may save while the user has a
+// dialog open, which hides the status line (WCAG 4.1.3, #1061).
+test('what an agent saves while a dialog is open is heard', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await listenToStatus(page);
+  await viewMenu(page, 'Agents (MCP)…');
+  await expect(page.getByRole('dialog', { name: 'Agents (MCP)' })).toBeVisible();
+  await page.evaluate(() =>
+    window.__assuranceForgeAgents!.saved({ client: 'Claude Code', case: 'prechecks.sacm.xmi', review: 'prechecks.review.json' }),
+  );
+  await expect.poll(() => statusHeard(page)).toContain('Claude Code saved prechecks.sacm.xmi and its review.');
 });
 
 test('a prior finding an agent cites is said as cited, not filed (MF18)', async ({ page }) => {

@@ -1327,7 +1327,8 @@
         "crates/af-mcp/tests/web.rs::a_save_made_before_the_wait_is_told_at_once",
         "crates/af-mcp/tests/stdio.rs::on_a_file_save_is_save_review_and_never_writes_the_case",
         "ui/e2e/agents.spec.ts::saving is asked apart, never for always, and Escape is Not now",
-        "ui/e2e/agents.spec.ts::what an agent saves is said in the status bar"
+        "ui/e2e/agents.spec.ts::what an agent saves is said in the status bar",
+        "ui/e2e/agents.spec.ts::what an agent saves while a dialog is open is heard"
       ],
       "docs": [
         "docs/roadmap/agent-save.md"
