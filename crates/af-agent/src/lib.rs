@@ -263,6 +263,47 @@ pub struct Of {
     pub read_only: Option<String>,
 }
 
+/// How the application saves (#1045, option 4): what `saved_by` says.
+pub mod saves {
+    /// The case and the review are written to files on this computer: the
+    /// desktop application, and af-mcp on a file.
+    pub const FILE: &str = "file";
+    /// The browser hands each save over as a download (S7, RR7): it lands
+    /// in the browser's downloads, and the page cannot tell whether it was
+    /// kept.
+    pub const DOWNLOAD: &str = "download";
+}
+
+/// Whether the case and the review on disk are what the application holds
+/// (#1045, option 4): what `status` and `review_changes` give, so an agent
+/// asks the user to save only when something is unsaved. Times are by the
+/// shell's clock, in milliseconds since 1970; one the application does not
+/// know is absent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SaveState {
+    /// The case has changes its file does not hold: edits and accepted
+    /// proposals made since it was opened or last saved. Undone back to
+    /// that state, it is saved again. Never on a file, where the case is
+    /// not changed.
+    pub case_unsaved: bool,
+    /// When the case was last saved, in this opening of it; absent when it
+    /// has not been saved since it was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case_saved_at: Option<u64>,
+    /// The review has findings, marks, proposals or decisions its report
+    /// does not hold: until it is saved, only the application's recovery
+    /// copy keeps them.
+    pub review_unsaved: bool,
+    /// When the review was last saved to its report in this opening of the
+    /// case, else when the report it was opened from was saved (its
+    /// `savedAt`); absent when neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_saved_at: Option<u64>,
+    /// How a save reaches the disk ([`saves`]): `file`, written in place,
+    /// or `download`, handed over by the browser as a download.
+    pub saved_by: String,
+}
+
 /// The modes an answer names (DL3).
 pub mod modes {
     /// af-mcp on a case file, with no application open (step 1).
@@ -812,6 +853,11 @@ pub struct Status {
     /// is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web: Option<String>,
+    /// Whether the case and the review on disk are what is open (#1045):
+    /// absent with no case open, and over the link until the user lets
+    /// this client read it (DL6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub save_state: Option<SaveState>,
 }
 
 /// `pair`: the pairing code the web page shows (WL5), as the user gave it.
@@ -1621,6 +1667,10 @@ pub struct ReviewChanges {
     /// This client's questions to the user answered since (DL6, DL7); only
     /// in the application.
     pub answered: Vec<OutcomeAnswer>,
+    /// Whether the case and the review on disk are what is open now
+    /// (#1045). Not counted in `changed`: with `wait`, a change of it
+    /// while waiting answers too.
+    pub save_state: SaveState,
 }
 
 /// A finding resolved (FI3): by whom and how, if they said.
@@ -2064,7 +2114,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         Nothing,
         Status,
-        "Where Assurance Forge is: the mode, the case open if any, the catalogue's version. Answers before anything is open."
+        "Where Assurance Forge is: the mode, the case open if any, the catalogue's version, and, once you may read the case, save_state: whether the case and the review on disk are what is open (case_unsaved, review_unsaved), when each was last saved, and whether a save writes the file or is a browser download (saved_by). Answers before anything is open."
     ),
     tool!(
         "cases",
@@ -2134,7 +2184,7 @@ pub const TOOLS: &[Tool] = &[
         true,
         ReviewChangesRequest,
         ReviewChanges,
-        "What the user decided since since (the place review or review_changes last gave): proposals accepted, rejected with their notes, made again with their ids now (rebased), held stale with their reasons or removed; findings resolved; your questions to the user answered; and the case's state now. With wait, up to 50 seconds, it answers when something changes or the time is up; at once when something has changed since, and on a file, where nothing changes but by you. Use its since for the next call."
+        "What the user decided since since (the place review or review_changes last gave): proposals accepted, rejected with their notes, made again with their ids now (rebased), held stale with their reasons or removed; findings resolved; your questions to the user answered; and the case's state now; and save_state, whether the case and the review on disk are what is open, as status gives it. With wait, up to 50 seconds, it answers when something changes, the save state too, or the time is up; at once when something has changed since, and on a file, where nothing changes but by you. Use its since for the next call."
     ),
     tool!(
         "review_request",
@@ -2254,6 +2304,7 @@ To use a pattern, read it with patterns and pattern, then propose usePattern wit
 to make a new pattern, propose new_pattern with its whole file text, which the user opens and saves. \
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. To learn what the user decided of what you filed, call review_changes with the since review gave, and wait up to 50 seconds. \
+When you need the case or the review on disk, read save_state (status, review_changes): ask the user to save only what it says is unsaved (case_unsaved, review_unsaved), naming which, and wait with review_changes until it changes; when saved_by is download, a save is a download in their browser, not the file you may have. \
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it.";
 
 /// A resource af-mcp serves (MF11), readable before anything is open.

@@ -50,8 +50,14 @@ fn open(test: &str) -> Open {
         "{}/../../testdata/sacm/prechecks.sacm.xmi",
         env!("CARGO_MANIFEST_DIR")
     );
+    open_file(test, sample.into())
+}
+
+/// The desktop with the case `file` open and the link listening in a folder
+/// of its own.
+fn open_file(test: &str, file: std::path::PathBuf) -> Open {
     let (desktop, _) = Desktop::start(&Args {
-        file: Some(sample.into()),
+        file: Some(file),
         smoke: false,
     });
     let desktop = Arc::new(Mutex::new(desktop));
@@ -1425,4 +1431,116 @@ fn an_agent_reads_the_library_the_page_told_over_the_link() {
     assert!(patterns.get("library").is_none(), "{patterns}");
     let (code, _) = refused(call(&mut link, "s2", "pattern", json!({ "library": key })));
     assert_eq!(code, "AF-MCP-026");
+}
+
+/// Milliseconds since 1970 now, by this computer's clock, as the desktop
+/// reads it.
+fn now() -> u64 {
+    af_desktop::recent::now()
+}
+
+#[test]
+fn the_agent_is_told_what_is_unsaved_and_when_the_desktop_saved_it() {
+    // A copy of the sample, as it is saved (#1045, option 4).
+    let folder = std::env::temp_dir().join(format!("af-desktop-save-state-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
+    let case = folder.join("prechecks.sacm.xmi");
+    std::fs::copy(
+        format!(
+            "{}/../../testdata/sacm/prechecks.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        &case,
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let open = open_file("save-state", case.clone());
+    let mut link = open.link();
+    // Before the user lets it read: no save state, as no name (DL6).
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert!(status.get("save_state").is_none(), "{status}");
+    let (_, asked) = refused(call(&mut link, "s1", "case_overview", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(
+        status["save_state"],
+        json!({ "case_unsaved": false, "review_unsaved": false, "saved_by": "file" }),
+        "{status}"
+    );
+    let since = answer(call(&mut link, "s1", "review", json!({})))["since"].clone();
+
+    // The user edits and asks for a review: both unsaved.
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        let core = desktop.core_mut();
+        assert!(matches!(
+            core.set_text(
+                "G3",
+                af_api::contract::TextField::Statement,
+                "Detected within 50 ms."
+            ),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+        assert!(matches!(
+            core.ask_review(
+                af_api::contract::ReviewScope::Element,
+                vec!["G3".to_owned()],
+                None,
+                1_764_000_000_000.0
+            ),
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+    }
+    let told = answer(call(
+        &mut link,
+        "s1",
+        "review_changes",
+        json!({ "since": since }),
+    ));
+    assert_eq!(
+        told["save_state"],
+        json!({ "case_unsaved": true, "review_unsaved": true, "saved_by": "file" }),
+        "{told}"
+    );
+
+    // Saved, the case by its Save and the review by Save Review: each says
+    // when, by the desktop's clock.
+    let before = now();
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        let revision = desktop.core_mut().revision();
+        assert!(matches!(
+            desktop.save_to(&case, revision, false),
+            af_api::contract::SaveResult::Saved { .. }
+        ));
+        let review_revision = desktop
+            .core_mut()
+            .review_revision()
+            .unwrap_or_else(|| panic!("a review"));
+        let report = folder.join("prechecks.review.json");
+        assert!(matches!(
+            desktop.save_review_to(&report, revision, review_revision, now() as f64),
+            af_api::contract::SaveResult::Saved { .. }
+        ));
+    }
+    let after = now();
+    let saved = answer(call(
+        &mut link,
+        "s1",
+        "review_changes",
+        json!({ "since": told["since"] }),
+    ));
+    let state = &saved["save_state"];
+    assert_eq!(state["case_unsaved"], false, "{saved}");
+    assert_eq!(state["review_unsaved"], false, "{saved}");
+    for at in ["case_saved_at", "review_saved_at"] {
+        let at = state[at]
+            .as_u64()
+            .unwrap_or_else(|| panic!("{at}: {saved}"));
+        assert!(before <= at && at <= after, "{at} in {before}..{after}");
+    }
+    let status = answer(call(&mut link, "s1", "status", json!({})));
+    assert_eq!(&status["save_state"], state, "{status}");
+    drop(open);
+    let _ = std::fs::remove_dir_all(&folder);
 }

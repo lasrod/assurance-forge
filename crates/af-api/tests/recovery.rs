@@ -153,7 +153,7 @@ fn a_document_in_its_saved_state_has_no_copy() {
     let WriteResult::Written { revision, .. } = core.write() else {
         panic!("not written");
     };
-    assert!(core.mark_saved(revision));
+    assert!(core.mark_saved(revision, 0.0));
     assert_eq!(
         core.recovery_copy("a", WRITTEN_AT),
         RecoveryCopy::Remove {
@@ -169,7 +169,7 @@ fn a_copy_made_after_a_save_is_of_what_the_save_wrote() {
     let WriteResult::Written { revision, xmi } = core.write() else {
         panic!("not written");
     };
-    assert!(core.mark_saved(revision));
+    assert!(core.mark_saved(revision, 0.0));
     assert!(edit(&mut core));
     let kept = copy(&core);
 

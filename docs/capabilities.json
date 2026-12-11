@@ -1291,6 +1291,24 @@
       ]
     },
     {
+      "id": "AF-AI-116",
+      "title": "An agent knows what is unsaved",
+      "description": "In the desktop and the web application, and on a case file, an agent is told whether the case and the review on disk are what is open, and when each was last saved, so it asks the user to save only what is unsaved, and hears when they have. In the browser it is told that a save is a download.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-api/tests/save_state.rs::the_case_and_the_review_are_each_unsaved_until_saved_and_say_when",
+        "crates/af-api/tests/save_state.rs::an_accept_after_a_save_leaves_the_case_and_the_review_unsaved",
+        "crates/af-api/tests/save_state.rs::over_the_link_status_gives_the_save_state_only_once_the_client_may_read",
+        "crates/af-desktop/tests/link.rs::the_agent_is_told_what_is_unsaved_and_when_the_desktop_saved_it",
+        "crates/af-mcp/tests/web.rs::over_the_web_link_the_agent_is_told_what_is_unsaved_and_hears_the_save",
+        "crates/af-mcp/tests/stdio.rs::on_a_file_status_says_whether_the_review_is_saved_and_when"
+      ],
+      "docs": [
+        "ARCHITECTURE.md#agents-over-mcp-on-a-file"
+      ]
+    },
+    {
       "id": "AF-AI-110",
       "title": "Where the agent is in a review",
       "description": "In the desktop and the web application, the Review tab says which node the user's agent is checking, measured from the calls the application answers, and the diagram marks each requested node as to check, being checked or checked, as a status over the diagram that leaves its GSN as it is.",

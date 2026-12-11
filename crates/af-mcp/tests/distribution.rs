@@ -424,11 +424,13 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
     }
     answers.iter().for_each(|answer| walk(answer, &mut fields));
     let tools = listed();
-    // Values `outcome` and `status` give, and the agent's own name.
+    // Values `outcome` and `status` give (`saved_by`'s too, #1045), and the
+    // agent's own name.
     let values = [
         "allowed",
         "refused",
         "file",
+        af_agent::saves::DOWNLOAD,
         "assurance-forge:pass-reviewer",
         "assurance-forge:challenger",
         "challenge",

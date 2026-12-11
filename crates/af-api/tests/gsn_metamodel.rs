@@ -170,7 +170,7 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
         core.write_relinked(&moved),
         WriteResult::Refused { ref code } if code == "AF-SAVE-013"
     ));
-    assert!(!core.mark_saved_relinked(core.history().revision, &moved));
+    assert!(!core.mark_saved_relinked(core.history().revision, &moved, 0.0));
     // An agent's proposal is refused too (over MCP), with the same code.
     let state = match core.answer(af_agent::Request::CaseOverview, context()) {
         Ok(af_agent::Answer::Overview(overview)) => overview.of.state,

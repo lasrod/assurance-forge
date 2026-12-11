@@ -464,6 +464,9 @@ impl Server {
             applications: u32::try_from(applications).unwrap_or(u32::MAX),
             waiting: false,
             web: self.web.status(),
+            // On a file the case is never changed: only the review can be
+            // unsaved (#1045).
+            save_state: self.open.as_ref().and(self.core.save_state()),
         }
     }
 
@@ -872,7 +875,7 @@ impl Server {
         // followed.
         af_files::replace_whole(&beside, json.as_bytes())
             .map_err(|_| Refusal::new(NOT_WRITABLE, vec![name.clone()]))?;
-        self.core.mark_review_saved(revision);
+        self.core.mark_review_saved(revision, at);
         // Saved, the review ends: a review after it, in this session too,
         // reads what it filed as prior findings (MF17).
         self.core.review_saved_by_agent();
@@ -1131,20 +1134,30 @@ impl ServerHandler for Mcp {
             }
             // `review_changes` waits here, not in the application (AU7): it is
             // asked again each POLL, the lock taken for each ask alone, until
-            // something changed or the time is up. On a file it answers at
-            // once: nothing changes there but by the agent.
+            // something changed, the save state too (#1045), or the time is
+            // up. On a file it answers at once: nothing changes there but by
+            // the agent.
             let until = started + waits(&name, arguments.as_ref());
+            // The save state the wait began with.
+            let mut began: Option<Option<Value>> = None;
             let answer = loop {
                 let answer = self
                     .server
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .call(&name, arguments.as_ref(), client.as_ref(), now());
-                let unchanged = answer.as_ref().is_ok_and(|value| {
-                    value.get("changed") == Some(&Value::Bool(false))
-                        && value.pointer("/of/mode").and_then(Value::as_str)
-                            == Some(af_agent::modes::APPLICATION)
-                });
+                let state = answer
+                    .as_ref()
+                    .ok()
+                    .and_then(|value| value.get("save_state"))
+                    .cloned();
+                let saved = *began.get_or_insert_with(|| state.clone()) != state;
+                let unchanged = !saved
+                    && answer.as_ref().is_ok_and(|value| {
+                        value.get("changed") == Some(&Value::Bool(false))
+                            && value.pointer("/of/mode").and_then(Value::as_str)
+                                == Some(af_agent::modes::APPLICATION)
+                    });
                 let left = until.saturating_duration_since(Instant::now());
                 if !unchanged || left.is_zero() {
                     break answer;

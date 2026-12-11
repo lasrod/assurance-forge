@@ -101,7 +101,10 @@ finding.
 - Call `review` to list what was filed, and apply the node's
   `review_pass_merge` when you sum up.
 - On a file (`status` says `file`), ask the user before `save_review`: it
-  writes the review beside the case. In the application, the user saves it.
+  writes the review beside the case. In the application, the user saves it:
+  ask them to only while `status`'s `save_state` says `review_unsaved` (or
+  `case_unsaved`, when the case on disk is needed too), saying which. When
+  its `saved_by` is `download`, a save is a download in their browser.
 - Tell the user, node by node and pass by pass, what was found (the
   guideline and the problem in a line), the earlier findings cited as still
   applying (by id), or that nothing was, and any refusal with its meaning.

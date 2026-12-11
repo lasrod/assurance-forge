@@ -411,6 +411,8 @@ fn page_answering(port: u16, sample: &str) -> Arc<Mutex<PageCore>> {
         core.open(&bytes),
         af_api::contract::OpenResult::Opened { .. }
     ));
+    // As the page's worker makes its core: it saves by downloads.
+    core.saves_by_download(true);
     let held = Arc::new(Mutex::new(PageCore {
         core,
         side: AgentSide::default(),
@@ -1317,4 +1319,80 @@ fn au7_over_the_web_link_review_changes_waits_for_the_page() {
     );
     assert_eq!(decided["rejected"][0]["id"], id.as_str(), "{decided}");
     assert_eq!(decided["rejected"][0]["note"], "Not that.", "{decided}");
+}
+
+#[test]
+fn over_the_web_link_the_agent_is_told_what_is_unsaved_and_hears_the_save() {
+    // #1045, option 4: the page's save is a download, and the wait answers
+    // when the user saves.
+    let (port, _held) = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    client.answered("pair", json!({ "code": CODE }));
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let before = client.answered("status", json!({}));
+    assert!(before.get("save_state").is_none(), "{before}");
+    let (_, asked) = client.refused("case_overview", json!({}));
+    page.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::WhileOpen, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let since = client.answered("review", json!({}))["since"].clone();
+    // The user edits in the page.
+    {
+        let mut held = page
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        assert!(matches!(
+            held.core.set_text(
+                "G3",
+                af_api::contract::TextField::Statement,
+                "Detected within 50 ms."
+            ),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    let status = client.answered("status", json!({}));
+    assert_eq!(
+        status["save_state"],
+        json!({ "case_unsaved": true, "review_unsaved": false, "saved_by": "download" }),
+        "{status}"
+    );
+    // The user saves while af-mcp waits: told then, with nothing else
+    // changed.
+    let user = Arc::clone(&page);
+    let saving = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        let mut held = user
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let revision = held.core.revision();
+        matches!(
+            held.core.write(),
+            af_api::contract::WriteResult::Written { .. }
+        ) && held.core.mark_saved(revision, 1_764_000_042_000.0)
+    });
+    let started = std::time::Instant::now();
+    let told = client.answered("review_changes", json!({ "since": since, "wait": 40 }));
+    let took = started.elapsed();
+    assert!(saving.join().unwrap_or(false), "saved");
+    assert!(
+        took >= Duration::from_secs(1) && took < Duration::from_secs(20),
+        "{took:?}"
+    );
+    assert_eq!(told["changed"], false, "{told}");
+    assert_eq!(
+        told["save_state"],
+        json!({
+            "case_unsaved": false,
+            "case_saved_at": 1_764_000_042_000_u64,
+            "review_unsaved": false,
+            "saved_by": "download"
+        }),
+        "{told}"
+    );
 }

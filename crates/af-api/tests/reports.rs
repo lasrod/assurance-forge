@@ -76,7 +76,7 @@ fn rr8_the_review_is_saved_when_written_and_marked_and_changes_after() {
     assert!(json.contains("\"format\": \"assurance-forge-review\""));
     // Written is not saved: the shell says when it is.
     assert!(review_modified(&core));
-    assert!(core.mark_review_saved(review_revision));
+    assert!(core.mark_review_saved(review_revision, 0.0));
     assert!(!review_modified(&core));
     // Saved to a report, with the case saved: no copy is kept (RR8).
     assert!(matches!(
@@ -88,7 +88,7 @@ fn rr8_the_review_is_saved_when_written_and_marked_and_changes_after() {
     let (stale, _) = written(&core);
     file(&mut core, "G3");
     assert!(review_modified(&core));
-    assert!(!core.mark_review_saved(stale));
+    assert!(!core.mark_review_saved(stale, 0.0));
     assert!(review_modified(&core));
 }
 
@@ -144,7 +144,7 @@ fn rr8_a_review_emptied_since_it_was_saved_keeps_no_copy() {
     let mut core = opened();
     file(&mut core, "G3");
     let (review_revision, _) = written(&core);
-    assert!(core.mark_review_saved(review_revision));
+    assert!(core.mark_review_saved(review_revision, 0.0));
     assert!(matches!(
         core.remove_finding("F1"),
         ReviewResult::Done { .. }
@@ -217,7 +217,7 @@ fn rt9_previewing_a_proposal_unchanged_is_not_a_change_to_save() {
     ));
     assert!(matches!(core.close_proposal(AT), EditResult::Shown { .. }));
     let (review_revision, _) = written(&core);
-    assert!(core.mark_review_saved(review_revision));
+    assert!(core.mark_review_saved(review_revision, 0.0));
     assert!(!review_modified(&core));
 
     // Choosing it in the Review tab previews it; choosing something else

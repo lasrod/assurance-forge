@@ -410,7 +410,8 @@ export function createWasmCalls(
     saved: async (name, revision, from): Promise<SaveResult> => {
       // Another case was opened since it was written: nothing of it is this one's.
       if (from !== opening) return { result: 'refused', code: 'AF-SAVE-006' };
-      if (!core.markSaved(revision)) return { result: 'refused', code: 'AF-SAVE-006' };
+      // When, by the page's clock: what an agent is told (#1045).
+      if (!core.markSaved(revision, Date.now())) return { result: 'refused', code: 'AF-SAVE-006' };
       // The changes are in the download: their copy goes (R3).
       await recovery.saved(name);
       return { result: 'saved', revision, name };
@@ -431,7 +432,7 @@ export function createWasmCalls(
     reviewSaved: async (caseName, reviewRevision, from): Promise<SaveResult> => {
       const name = reviewName(caseName, 'json');
       if (from !== opening) return { result: 'refused', code: 'AF-REPORT-009' };
-      if (!core.markReviewSaved(reviewRevision)) return { result: 'refused', code: 'AF-REPORT-009' };
+      if (!core.markReviewSaved(reviewRevision, Date.now())) return { result: 'refused', code: 'AF-REPORT-009' };
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);
