@@ -1263,6 +1263,15 @@ edit, a person's kind of doubt, and the setting's control. The export (G4)
 is built: Export Findings… as Markdown and CSV, of what the Review tab
 lists.
 
+How an agent's work reaches the files on disk is planned in
+[saving what an agent's work changed](docs/roadmap/agent-save.md) (decided,
+issue #1045): four options, each its own step, in the desktop and the web
+application: the save state told to the agent in `status` and
+`review_changes`; one Save for the case and its review; an agent's save
+over MCP that the user allows per session; and a setting, off by default,
+that saves on accept. What the browser does for the last three is for the
+user to decide.
+
 Requirements editing places on the parts already built:
 
 - A small edit keeps the order of unrelated branches, does not move context to
