@@ -1269,8 +1269,9 @@ issue #1045): four options, each its own step, in the desktop and the web
 application: the save state told to the agent in `status` and
 `review_changes`; one Save for the case and its review; an agent's save
 over MCP that the user allows per session; and a setting, off by default,
-that saves on accept. What the browser does for the last three is for the
-user to decide.
+that saves on accept. In the browser, Save hands over two downloads, an
+agent's save is refused (AF-MCP-035), and save on accept is not offered
+until the browser has a save that writes a file in place.
 
 Requirements editing places on the parts already built:
 

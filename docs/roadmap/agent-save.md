@@ -4,9 +4,10 @@ Status: **decided by the user on 11 December 2026**: build all four options
 of issue #1045, in this order, each its own pull request: (4) tell the agent
 the save state; (3) save the case and the review together, or say clearly
 which is unsaved; (2) an agent save over MCP, allowed once per session; (1) a
-setting, off by default, that also saves on accept. How each works is
-**proposed** below; the choices this page could not make are the
-[open questions](#open-questions) at the end, for the user.
+setting, off by default, that also saves on accept. How each works was
+proposed below, and the user decided each the same day, with the seven
+[questions](#questions-answered) answered as proposed. Option 4 is built in
+#1056.
 Tracking issue: #1045.
 
 **Authority: plan.** This page says how the four options work in the desktop
@@ -63,12 +64,12 @@ option below means the report when it says "the review is saved".
 | SG1 | **The order and the pieces**: option 4 first, then 3, then 2, then 1, each its own pull request, each working in the desktop and in the web application (or, where it cannot work the same there, saying what it does there, decided by the user first) | Decided by the user on 11 December 2026. Option 4 alone removes most of the confusion; options 1 and 2 remove the chore |
 | SG2 | **"Saved" means the file on disk holds what the application holds**: the case when its document is the one last saved (S3), the review when it is at the revision last saved to or opened from a report (RR8). In the browser it means handed over as a download (S7, RR7), which the agent is told (SG4) | One meaning for the flags, the status bar and the agent |
 | SG3 | **The consent rule holds unchanged**: no option sends anything off the machine. A save writes the user's own file on the user's own computer, in the desktop; in the browser it is a download to the user's own computer. The agent reads nothing more than the read grant already gives it (DL6): what it does with the file afterwards with its own tools (commit it, push it) is outside Assurance Forge, as DL6's question already says. An agent's save (option 2) is still asked for, as it writes the user's files at the agent's word | "No data leaves the machine without the user's explicit consent." Writing a file is a change on the user's disk, not data leaving it; it is asked for because it is the agent acting, not the user (RA10) |
-| SG4 | **Option 4: the save state, told to the agent** (proposed): `status` and `review_changes` give `save_state`: `case_unsaved` and `review_unsaved` (the flags of SG2), `case_saved_at` and `review_saved_at` (milliseconds since 1970, by the shell's clock: the last save in this opening, and for the review the `savedAt` of the report it was opened from when there was none since), each absent where the application does not know it, and `saved_by`, `file` or `download`. `status` gives it only once the client may read the case (DL6), as it gives the case's name; on a file always, once a case is open. `review_changes` with `wait` answers too when the save state changes while it waits, so an agent that asked the user to save hears it. The core keeps the times; the shells hand them in with each save, as they hand in `savedAt` (RR1): the core has no clock | The agent asks for a save only when something is unsaved, and knows a save landed. A time the application did not see (another tool wrote the file) is not guessed |
-| SG5 | **Option 3: one Save for the case and its review** (proposed). Desktop: File ▸ Save writes the case and then, when the review has changes not saved and holds something, the report: the one it was opened from or last saved to, else `<case>.review.json` beside the case when no file is there; when one is there that is not its report, Save asks as Save Review does today. Each file is written whole or not at all; the two are not one transaction: if the report fails, the case stays saved and the status says "Saved safety.sacm. The review was not saved." with the reason. Save Review stays, for the review alone. The status bar names each that is unsaved, "Case not saved" and "Review not saved", as two items, so neither hides the other. Web: see [question 2](#open-questions) | The user's "save" means everything they see. The second half of the option ("say clearly which is unsaved") comes with it, as Save cannot write a review it has nowhere to put |
-| SG6 | **Option 2: an agent save, allowed by the user** (proposed). A tool `save` writes, as File ▸ Save does after SG5, the case and its review, each only when it has changes not saved, and answers what it wrote, with `save_state` (SG4). It saves the case as the application holds it: the case's session, never a proposal open (PP3), so what is saved is what the user accepted or edited themselves; open proposals stay proposals, in the report. It opens no dialog: a case with no path (a dropped file, a new case) is refused (AF-MCP-033), and a review with no report is written to `<case>.review.json` beside the case only when no file is there (else AF-MCP-034). A file changed on disk is not written over (AF-SAVE-004), as for the user. The status bar says "Claude Code saved safety.sacm and its review."; the MCP dialog lists the call (DL10); the desktop's security log records it (SD13) | RA10: no client accepts or applies anything; saving what the user accepted is neither. No dialog can be answered for the user, so where Save would ask, the agent is refused |
-| SG7 | **Option 2's grant** (proposed): saving is asked as reading is (DL6): the first `save` is refused with AF-MCP-032 and a request id while the application asks "Allow *client* to save *case* and its review? It writes what you have accepted to the files on this computer." with **For this session**, **While this case is open** and **Not now**; `outcome` says how it ended; **Not now** answers AF-MCP-005 until the case is opened again. It is a grant of its own, kept by `af_agent::grants` beside Read and File (`Need::Save`), never **Always** (see [question 3](#open-questions) for asking it inside the read question instead) | The user said "allowed once per session, with the same prompt as reading the case (AF-MCP-004)". A grant that outlived the session would let a later conversation write the user's files unasked |
-| SG8 | **AF-MCP-013 is narrowed, not dropped** (proposed): over the link `cases` and `open_case` stay refused with it (the user decides what is open, DL11). `save_review` is no longer refused with it once option 2 is built: over the link it is `save` of the review alone, under the same grant (SG7). On a file `save_review` stays as MF7 has it, asked of no one (the allowed folders are the consent, RA8), and `save` on a file is `save_review`: the case file is never written there | One way to save for an agent in every mode; the refusal stays for what it was for, the choice of the case |
-| SG9 | **Option 1: save on accept** (proposed): a setting, **Save when I accept a proposal**, off until the user turns it on, kept per user in the page's storage as the layout is, never in a file. With it on, the user's Accept (one proposal or a chain, with Resolve or not) is followed by Save as SG5 has it, the case and the review, with no dialog: a case with no path is not saved and the status says so. The accept is never undone by a save that fails: the status says the accept was made and the save refused, with its reason. Where the setting goes is the interaction designer's to propose ([question 5](#open-questions)) | Decided by the user: off by default. A save is the user's own act made at once after their own accept |
+| SG4 | **Option 4: the save state, told to the agent** (decided by the user on 11 December 2026, question 1): `status` and `review_changes` give `save_state`: `case_unsaved` and `review_unsaved` (the flags of SG2), `case_saved_at` and `review_saved_at` (milliseconds since 1970, by the shell's clock: the last save in this opening, and for the review the `savedAt` of the report it was opened from when there was none since), each absent where the application does not know it, and `saved_by`, `file` or `download`. `status` gives it only once the client may read the case (DL6), as it gives the case's name; on a file always, once a case is open. `review_changes` with `wait` answers too when the save state changes while it waits, so an agent that asked the user to save hears it. The core keeps the times; the shells hand them in with each save, as they hand in `savedAt` (RR1): the core has no clock | The agent asks for a save only when something is unsaved, and knows a save landed. A time the application did not see (another tool wrote the file) is not guessed |
+| SG5 | **Option 3: one Save for the case and its review** (decided by the user on 11 December 2026, question 2). Desktop: File ▸ Save writes the case and then, when the review has changes not saved and holds something, the report: the one it was opened from or last saved to, else `<case>.review.json` beside the case when no file is there; when one is there that is not its report, Save asks as Save Review does today. Each file is written whole or not at all; the two are not one transaction: if the report fails, the case stays saved and the status says "Saved safety.sacm. The review was not saved." with the reason. Save Review stays, for the review alone. The status bar names each that is unsaved, "Case not saved" and "Review not saved", as two items, so neither hides the other. Web: Save hands over two downloads, the case and the report (question 2) | The user's "save" means everything they see. The second half of the option ("say clearly which is unsaved") comes with it, as Save cannot write a review it has nowhere to put |
+| SG6 | **Option 2: an agent save, allowed by the user** (decided by the user on 11 December 2026, question 7). A tool `save` writes, as File ▸ Save does after SG5, the case and its review, each only when it has changes not saved, and answers what it wrote, with `save_state` (SG4). It saves the case as the application holds it: the case's session, never a proposal open (PP3), so what is saved is what the user accepted or edited themselves, and a proposal open is left out, the case saved as the user left it; open proposals stay proposals, in the report. It opens no dialog: a case with no path (a dropped file, a new case) is refused (AF-MCP-033), and a review with no report is written to `<case>.review.json` beside the case only when no file is there (else AF-MCP-034). A file changed on disk is not written over (AF-SAVE-004), as for the user. The status bar says "Claude Code saved safety.sacm and its review."; the MCP dialog lists the call (DL10); the desktop's security log records it (SD13) | RA10: no client accepts or applies anything; saving what the user accepted is neither. No dialog can be answered for the user, so where Save would ask, the agent is refused |
+| SG7 | **Option 2's grant** (decided by the user on 11 December 2026, question 3): saving is asked apart from reading, as filing is (DL7), and in the way reading is (DL6): the first `save` is refused with AF-MCP-032 and a request id while the application asks "Allow *client* to save *case* and its review? It writes what you have accepted to the files on this computer." with **For this session**, **While this case is open** and **Not now**; `outcome` says how it ended; **Not now** answers AF-MCP-005 until the case is opened again. It is a grant of its own, kept by `af_agent::grants` beside Read and File (`Need::Save`), never **Always**, and not a box in the read question | The user said "allowed once per session, with the same prompt as reading the case (AF-MCP-004)". A grant that outlived the session would let a later conversation write the user's files unasked |
+| SG8 | **AF-MCP-013 is narrowed, not dropped** (decided by the user on 11 December 2026): over the link `cases` and `open_case` stay refused with it (the user decides what is open, DL11). `save_review` is no longer refused with it once option 2 is built: over the link it is `save` of the review alone, under the same grant (SG7). On a file `save_review` stays as MF7 has it, asked of no one (the allowed folders are the consent, RA8), and `save` on a file is `save_review`: the case file is never written there | One way to save for an agent in every mode; the refusal stays for what it was for, the choice of the case |
+| SG9 | **Option 1: save on accept** (decided by the user on 11 December 2026, questions 5 and 6): a setting, **Save when I accept a proposal**, off until the user turns it on, kept per user in the page's storage as the layout is, never in a file. With it on, the user's Accept (one proposal or a chain, with Resolve or not) is followed by Save as SG5 has it, the case and the review, with no dialog: a case with no path is not saved and the status says so. The accept is never undone by a save that fails: the status says the accept was made and the save refused, with its reason. The setting is in the MCP dialog, beside the challenge setting; the interaction designer proposes its exact place before it is built (question 5). The browser does not offer it until it has a save that writes a file in place (question 6) | Decided by the user: off by default. A save is the user's own act made at once after their own accept |
 | SG10 | **Saved before the last accept landed**: a save is of the document at the revision on screen when it was asked for (S10). An accept the core takes after the save leaves the case unsaved again, and the review too, as the proposal's status changed. A save asked while an accept is on its way reaches the core after it (both are the user's commands, sent in the order made, `ui/src/core/lanes.ts`), names the revision before it, and is refused (AF-SAVE-006) rather than saving a case the user did not see. Either way, with option 4 the agent sees `case_unsaved` and `review_unsaved` after the accept and asks once more, or (option 2) saves; with option 1 the accept saves itself | What happened twice in the session the issue reports |
 
 ## The options, shell by shell
@@ -109,11 +110,8 @@ option below means the report when it says "the review is saved".
   `safety.review.json`. Chromium asks the user once per site before a page
   makes several downloads ("This site is attempting to download multiple
   files"); Firefox and Safari let them through. The page cannot tell whether
-  either was kept (S7). **A question for the user** (question 2): two
-  downloads; or one download, the case, with the status bar naming the
-  review as unsaved and Save Review beside it; or the File System Access API
-  in Chromium, which writes the file the user opened in place, and the
-  downloads elsewhere.
+  either was kept (S7). **Decided** (question 2): two downloads, which keeps
+  the two shells alike.
 - **The status bar, in both**: "Case not saved" and "Review not saved",
   each only while true, in place of today's "Not saved" beside "Review not
   saved". Wording is the UI text plan's to settle ([`ui-text.md`](ui-text.md)).
@@ -131,13 +129,11 @@ option below means the report when it says "the review is saved".
   for, at a time they did not choose. Browsers allow a download without a
   click, but Chromium asks before a page's second and later downloads, and
   each lands in the downloads folder as `safety (1).sacm`, `safety (2).sacm`:
-  not the file the agent has, so it cannot commit it. **A question for the
-  user** (question 4): refuse `save` in the browser with a code of its own
-  (proposed: AF-MCP-035, "the browser cannot save for an agent: the user
-  saves with File ▸ Save, which downloads the case"), leaving option 4 to
-  tell the agent what to ask for; or download as the desktop writes; or the
-  File System Access API in Chromium, writing the file the user opened in
-  place once they allowed it, and refused elsewhere.
+  not the file the agent has, so it cannot commit it. **Decided** (question
+  4): `save` is refused in the browser with a code of its own, AF-MCP-035
+  ("the browser cannot save for an agent: the user saves with File ▸ Save,
+  which downloads the case"), and option 4 tells the agent what to ask
+  for.
 - **af-mcp on a file.** `save` is `save_review` (SG8).
 - **New codes** (each with an English meaning in `af_agent::meanings`; a
   test fails without one):
@@ -148,8 +144,7 @@ option below means the report when it says "the review is saved".
   - AF-MCP-034: the review has no report yet and `<case>.review.json` beside
     the case is another file: the user saves the review first with Save
     Review;
-  - AF-MCP-035, only if question 4 is answered that way: the browser cannot
-    save for an agent;
+  - AF-MCP-035: the browser cannot save for an agent (question 4);
   - AF-MCP-005 is reused for **Not now**, and AF-MCP-013's meaning is
     narrowed to `cases` and `open_case` (SG8);
   - the save refusals an agent then meets, passed on as the core and the
@@ -164,64 +159,53 @@ option below means the report when it says "the review is saved".
   only once the core has read the bytes back (S1). A refused save leaves the
   accept made.
 - **Web.** Each accept would hand over a download, `safety.sacm`,
-  `safety (1).sacm`, …, and two with the review. **A question for the
-  user** (question 6): offer the setting only in the desktop; offer it in
-  the browser and download on each accept; or offer it only where the File
-  System Access API is (Chromium).
+  `safety (1).sacm`, …, and two with the review. **Decided** (question 6):
+  the browser does not offer the setting until it has a save that writes a
+  file in place.
 - **New codes:** none an agent meets; the user's own refusals are the save's
   (AF-SAVE-*, AF-REPORT-*), worded by the interface.
 
 ## The goals
 
-- [ ] **Option 4**: the save state in `status` and `review_changes`, the
+- [ ] **Option 4** (#1056): the save state in `status` and `review_changes`, the
   times handed in by the shells, over the desktop's link, over the web link
   and on a file; the instructions, the descriptions, the review skill and
   the MCP reference. Tests: the flags and times in the core, over a real
   pipe, over a real WebSocket and on a file; `review_changes` answering when
   the save state changes during a wait.
 - [ ] **Option 3**: one Save for both in the desktop; the web as the user
-  decides (question 2); the status bar's two items. Tests: the two files
+  decided: two downloads (question 2); the status bar's two items. Tests: the two files
   written, the report failing after the case, each in both shells; checked
   in the running application in both.
 - [ ] **Option 2**: `save`, `Need::Save` and its question, the narrowed
   AF-MCP-013, the new codes and their meanings, the desktop's security log;
-  the web as the user decides (question 4). Tests: asked once, refused
+  in the web, refused with AF-MCP-035 (question 4). Tests: asked once, refused
   until allowed, Not now, never **Always**; what is saved is the case's
   session, not a proposal open; no dialog, the refusals of SG6; over a real
-  pipe and, as decided, the WebSocket; the MCP reference made again.
+  pipe and the refusal over the WebSocket; the MCP reference made again.
 - [ ] **Option 1**: the setting, Accept then Save in one command, a refused
-  save leaving the accept; the web as the user decides (question 6). Tests
-  in both shells; checked in the running application.
+  save leaving the accept; not offered in the web (question 6). Tests in
+  the desktop, and that the browser does not offer it; checked in the
+  running application.
 
-## Open questions
+## Questions answered
 
-These are for the user. Each says what this page proposes until it is
-answered.
+The user answered each on 11 December 2026, with the option proposed:
 
-1. **The save state's names** (SG4): `save_state` with `case_unsaved`,
-   `case_saved_at`, `review_unsaved`, `review_saved_at` and `saved_by`. Built
-   so in option 4's pull request; a rename later is a change of what agents
-   read, so it is better settled now.
-2. **One Save in the browser** (SG5): two downloads on each Save (Chromium
-   asks once per site before several), or one download and the review left
-   to Save Review with the status bar naming it, or the File System Access
-   API in Chromium? Proposed: two downloads, as it keeps the two shells
-   alike.
+1. **The save state's names** (SG4): kept as built in #1056: `save_state`
+   with `case_unsaved`, `case_saved_at`, `review_unsaved`, `review_saved_at`
+   and `saved_by`.
+2. **One Save in the browser** (SG5): two downloads, the case and the
+   report.
 3. **Where saving is allowed** (SG7): a question of its own at the agent's
-   first `save` (proposed, as filing is asked apart from reading, DL7), or a
-   box in the read question, as the pattern library is (TP15), off by
-   default? "The same prompt as reading the case" can be read either way.
+   first `save`, apart from reading, as filing is asked (DL7); not a box in
+   the read question.
 4. **An agent's save in the browser** (option 2): refused with a code of its
-   own (proposed), downloads, or the File System Access API in Chromium
-   only?
+   own, AF-MCP-035.
 5. **Where the save-on-accept setting lives** (SG9): in the MCP dialog,
-   beside the challenge setting (proposed, as it is about agents' proposals);
-   in the File menu as a checkable item; or both? The interaction designer
-   proposes it before it is built.
-6. **Save on accept in the browser** (option 1): not offered there, offered
-   and downloading on each accept, or offered only with the File System
-   Access API? Proposed: not offered in the browser until question 2's
-   answer gives the browser a save that writes a file in place.
+   beside the challenge setting; the interaction designer proposes the exact
+   place before it is built.
+6. **Save on accept in the browser** (option 1): not offered until the
+   browser has a save that writes a file in place.
 7. **A save the agent asks for while a proposal is open** (SG6): saves the
-   case as the user left it, without the open proposal (proposed, as Save
-   does today, PP3), or refused until the user closes it?
+   case as the user left it, without the open proposal, as Save does (PP3).
