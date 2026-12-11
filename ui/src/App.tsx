@@ -3794,34 +3794,53 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const statusQuiet = saidAtControl.has(state);
   // Its text, hidden from assistive technology while quiet, still describes its Undo.
   const statusTextId = useId();
-  // A message written while a dialog hides the page from assistive
-  // technology (a modal makes it inert) would be shown in the status line
-  // and never said, and the dialog's answer then writes its own in its
-  // place (#1061, WCAG 4.1.3): the recovery copy's Discard, arriving once
-  // the next question is open. Such a message is said at once by a polite
-  // region the dialog leaves exposed (React Aria keeps each
-  // `data-live-announcer` element out of what it hides), keyed so the same
-  // words twice are news. Not one a popup at a control says (#990). Looked
-  // at again in the next frame: a dialog opened in the same task as the
-  // message hides the page after this effect, before the frame is drawn
-  // and the accessibility tree updated.
+  // A message the status line holds while a dialog hides the page from
+  // assistive technology (a modal makes it inert) would be shown and not
+  // said, or cut short as the dialog opens, and the dialog's answer then
+  // writes its own in its place (#1061, WCAG 4.1.3): the recovery copy's
+  // Discard, arriving once the next question is open. So while a message
+  // is the status line's, whenever the status line is hidden, it is said
+  // by a polite region the dialog leaves exposed (React Aria keeps each
+  // `data-live-announcer` element out of what it hides): once per message
+  // and its words, keyed so the same words twice are news, and cleared
+  // once the status line is exposed again. Not one a popup at a control
+  // says (#990). The hiding is watched, not looked at once: a dialog may
+  // open frames after the message, after a read of the disk or the core.
+  // A message the user has acted after (a key or a click) is no longer
+  // news: a dialog they open does not say it again.
   const [saidWhileHidden, setSaidWhileHidden] = useState<{ text: string; key: number } | null>(null);
   const statusKey = messageKey(state);
+  const hiddenText = statusQuiet ? '' : status.text;
+  const statusKeyNow = useRef(statusKey);
+  statusKeyNow.current = statusKey;
+  const actedAfter = useRef<number | null>(null);
   useEffect(() => {
-    const text = statusQuiet ? '' : status.text;
-    const hidden = () => text !== '' && document.getElementById(statusTextId)?.closest('[inert], [aria-hidden="true"]') != null;
-    if (hidden()) {
-      setSaidWhileHidden({ text, key: statusKey });
-      return;
-    }
-    setSaidWhileHidden(null);
-    const frame = requestAnimationFrame(() => {
-      if (hidden()) setSaidWhileHidden({ text, key: statusKey });
-    });
-    return () => cancelAnimationFrame(frame);
-    // Once per message: its key changes with it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusKey]);
+    const acted = () => {
+      actedAfter.current = statusKeyNow.current;
+    };
+    window.addEventListener('keydown', acted, true);
+    window.addEventListener('pointerdown', acted, true);
+    return () => {
+      window.removeEventListener('keydown', acted, true);
+      window.removeEventListener('pointerdown', acted, true);
+    };
+  }, []);
+  useEffect(() => {
+    const look = () => {
+      const hidden = document.getElementById(statusTextId)?.closest('[inert], [aria-hidden="true"]') != null;
+      setSaidWhileHidden((said) => {
+        if (!hidden || hiddenText === '') return null;
+        const saying = said !== null && said.key === statusKey;
+        if (saying && said.text === hiddenText) return said;
+        if (!saying && actedAfter.current === statusKey) return null;
+        return { text: hiddenText, key: statusKey };
+      });
+    };
+    look();
+    const watching = new MutationObserver(look);
+    watching.observe(document.body, { attributes: true, attributeFilter: ['inert', 'aria-hidden'], subtree: true });
+    return () => watching.disconnect();
+  }, [statusKey, hiddenText, statusTextId]);
   const openingShown = useOpeningShown(doc.opening);
   // What a screen reader is told of an open: "Opening safety-case.sacm…"
   // once it is shown, and how it ended, once it has (P7).
@@ -5133,7 +5152,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {/* The status line's message written while a dialog hides it (#1061). Mounted
             from the start: React Aria finds what it leaves exposed as a dialog opens. */}
         <span className="af-visually-hidden" aria-live="polite" data-live-announcer="true" data-testid="status-said-hidden">
-          {saidWhileHidden && <span key={saidWhileHidden.key}>{saidWhileHidden.text}</span>}
+          {saidWhileHidden && <span key={`${saidWhileHidden.key}:${saidWhileHidden.text}`}>{saidWhileHidden.text}</span>}
         </span>
         {hasFile && linkedUnread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).

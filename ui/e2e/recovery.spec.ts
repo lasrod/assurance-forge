@@ -182,6 +182,28 @@ test('the open’s message is heard though the recovery question opens with it (
   await expect.poll(async () => (await statusHeard(again)).some((text) => /\bnodes\b/.test(text))).toBe(true);
 });
 
+// The report beside the case found half a second after Discard, as on a
+// slow disk: its question hides the status line frames after Discard's
+// message, which is then said by the region the dialog leaves exposed
+// (#1061, WCAG 4.1.3).
+test('Discard’s message is said again when a question opens frames after it (#1061)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await listenToStatus(again);
+  await opened(again, '&besideReport=slow');
+  await again.getByTestId('recovery-discard').click();
+  await expect(status(again)).toHaveText('The copy of the changes was discarded.');
+  const beside = again.getByRole('dialog', { name: 'Open the review beside this case?' });
+  await expect(beside).toBeVisible();
+  await expect(again.getByTestId('status-said-hidden')).toHaveText('The copy of the changes was discarded.');
+  // Heard by the status line before the question, and by the exposed region with it.
+  const heard = async () => (await statusHeard(again)).filter((text) => text === 'The copy of the changes was discarded.').length;
+  await expect.poll(heard).toBe(2);
+  // Exposed again, the status line says it: the region keeps nothing.
+  await beside.getByRole('button', { name: 'Not now' }).click();
+  await expect(beside).toBeHidden();
+  await expect(again.getByTestId('status-said-hidden')).toHaveText('');
+});
+
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await opened(again);

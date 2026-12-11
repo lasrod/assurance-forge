@@ -3,7 +3,8 @@
 // and each `aria-live` one), and whether assistive technology could hear it
 // then. Text hidden from it (inert, or aria-hidden on it or anything around
 // it, as a modal dialog makes the page outside it) says nothing, nor does
-// text in a region shown again in the same change that puts the text in it.
+// text in a region shown again in the same change that puts the text in it,
+// nor text hidden by the next frame.
 
 import type { Page } from '@playwright/test';
 
@@ -29,8 +30,13 @@ function listen() {
         const element = node instanceof Element ? node : node.parentElement;
         const region = element?.closest('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
         if (!element || !region || !node.textContent) return;
-        const hidden = element.closest('[aria-hidden="true"], [inert]') !== null;
-        said.push({ text: node.textContent, heard: !hidden && !shownAgain(node) });
+        const hidden = () => element.closest('[aria-hidden="true"], [inert]') !== null;
+        const entry = { text: node.textContent, heard: !hidden() && !shownAgain(node) };
+        said.push(entry);
+        // Hidden by the next frame, before the accessibility tree is updated: not heard either.
+        requestAnimationFrame(() => {
+          if (hidden()) entry.heard = false;
+        });
       };
       for (const record of records) {
         if (record.type === 'characterData') put(record.target);
