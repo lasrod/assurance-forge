@@ -158,7 +158,11 @@ option below means the report when it says "the review is saved".
   path in #1058):
   - **I1.** A review is marked saved only once a durable place holds it:
     its report written (desktop), or in the browser the download handed
-    over and the kept report committed.
+    over and the kept report committed. What Save writes is the review as
+    the core holds it when Save is asked, as it writes the case: an
+    agent's finding that reached the core before the panel showed it is
+    saved with it (#1058, round 12); one that arrives during the save is
+    refused as changed meanwhile (AF-REPORT-009).
   - **I2.** A report written is the report of the case open now (beside
     it, opened with it, or chosen for it), never another case's: after
     Save As… leaves the review in the old case's report, Save writes it

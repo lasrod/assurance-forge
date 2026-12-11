@@ -2186,6 +2186,28 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
 
   /**
+   * The review's revision a save asked now is of: the core's, once the
+   * edits on their way are answered, as the case's is the revision on
+   * screen then. The page's own, from the problem list, can be behind it:
+   * 0 before the list first comes, or before the list brings an agent's
+   * finding or one just filed, and a save at it would be refused as
+   * changed meanwhile though nothing changed during it. A change after
+   * this is still refused (AF-REPORT-009). Read from the history, not the
+   * review, which would be made whole for its revision alone. When the
+   * core does not answer, the page's, or the one the proposals made again
+   * in the background left (RS6).
+   */
+  const reviewAsked = useCallback(async (on: Laned, request: number): Promise<number> => {
+    try {
+      return (await on.history()).reviewRevision;
+    } catch {
+      // The page's, below.
+    }
+    const rebased = rebasedReview.current;
+    return rebased?.request === request ? Math.max(reviewRevisionNow.current, rebased.revision) : reviewRevisionNow.current;
+  }, []);
+
+  /**
    * File ▸ Save, or Save As… when `as` and the shell has a save dialog.
    * Waits for the edits on their way first; when one of them was refused (a
    * field left by Ctrl+S with text the core does not take), nothing is
@@ -2198,28 +2220,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * says how each fared; without, the case alone (the closing question's
    * Save, which asked about the review first).
    */
-  /**
-   * The review's revision a save asked now is of: the core's, once the
-   * edits on their way are answered, as the case's is the revision on
-   * screen then. The page's own, from the problem list, can be behind it:
-   * 0 before the list first comes, or before the list brings an agent's
-   * finding or one just filed, and a save at it would be refused as
-   * changed meanwhile though nothing changed during it. A change after
-   * this is still refused (AF-REPORT-009). When the core does not answer,
-   * the page's, or the one the proposals made again in the background
-   * left (RS6).
-   */
-  const reviewAsked = useCallback(async (on: Laned, request: number): Promise<number> => {
-    try {
-      const review = await on.review();
-      if (review) return review.revision;
-    } catch {
-      // The page's, below.
-    }
-    const rebased = rebasedReview.current;
-    return rebased?.request === request ? Math.max(reviewRevisionNow.current, rebased.revision) : reviewRevisionNow.current;
-  }, []);
-
   const save = useCallback(
     async (as: boolean, withReview = true): Promise<boolean> => {
       const on = coreRef.current;

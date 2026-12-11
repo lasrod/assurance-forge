@@ -3230,6 +3230,7 @@ impl Core {
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             review_modified: open.review_modified(),
+            review_revision: open.review.revision(),
             pattern: af_gsn::pattern::pattern(open.session.document(), &self.language).map(
                 |file| {
                     convert::pattern_file(file, open.session.document(), &open.view, &self.language)

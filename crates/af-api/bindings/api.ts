@@ -2195,6 +2195,12 @@ proposal: string | null,
  */
 reviewModified: boolean, 
 /**
+ * The review's revision (FI6), 0 with nothing open: what a save asked
+ * now saves of it, read without the whole review (SG5 of the agent
+ * save plan).
+ */
+reviewRevision: number, 
+/**
  * What the document at `revision` says of itself when it is a pattern
  * file (R24): read with every revision, so a restore, an undo or a redo
  * that changes the root packages is followed (TP19). Null for a case,
