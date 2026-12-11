@@ -497,18 +497,24 @@ export function createWasmCalls(
         // kept until the review is saved beyond doubt, and offered when the
         // case opens again, its file as that Save downloaded it (SG5,
         // decided by the user on 11 December 2026). The review is marked
-        // saved only once that is kept (I1): otherwise it is downloaded and
-        // still not saved, and Save Review saves it.
-        const kept =
-          report !== null &&
-          report.savedAt === handedOver &&
-          report.reviewRevision === reviewRevision &&
-          core.reviewRevision() === reviewRevision &&
-          (await recovery.handOver(caseName, report.text, handedOver, lastCase === null ? null : await lastCase.digest));
-        if (!kept) return { result: 'saved', revision: reviewRevision, name };
+        // saved only once that is kept (I1).
+        // Not the report written, or the review changed since (an agent's
+        // finding meanwhile): refused, as the desktop and Save Review are.
+        if (report === null || report.savedAt !== handedOver || report.reviewRevision !== reviewRevision || core.reviewRevision() !== reviewRevision) {
+          return { result: 'refused', code: 'AF-REPORT-009' };
+        }
+        const digest = lastCase === null ? null : await lastCase.digest;
+        // Kept nowhere (a new case, a browser that keeps nothing): it is
+        // downloaded and still not saved, and Save Review saves it.
+        if (!(await recovery.handOver(caseName, report.text, handedOver, digest))) return { result: 'saved', revision: reviewRevision, name };
       }
       // Marked saved at the report's own time, when it is the case's Save's.
-      if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) return { result: 'refused', code: 'AF-REPORT-009' };
+      if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) {
+        // The review moved during the awaits: the report just kept is not
+        // the review's, and is not offered as the last Save's.
+        if (handedOver !== null) await recovery.withdrawn();
+        return { result: 'refused', code: 'AF-REPORT-009' };
+      }
       if (handedOver === null) await recovery.confirmed();
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;

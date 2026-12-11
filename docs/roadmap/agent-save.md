@@ -105,7 +105,11 @@ option below means the report when it says "the review is saved".
 - **Desktop.** As SG5: Save writes the case, then the review; Save As…
   writes the case to the file chosen and the review beside it as
   `<new case>.review.json` (the report follows the case, as RR7's default
-  does). The closing question already counts both (RR8).
+  does). When it is not written there (another file is beside the new
+  case, or the review was asked for at a revision since moved on), the
+  old report stays on disk, but it is the old case's: the link to it is
+  dropped, and Save then asks, or writes beside the new case (I2). The
+  closing question already counts both (RR8).
 - **Web.** Save would hand over two downloads, `safety.sacm` and
   `safety.review.json`. Chromium asks the user once per site before a page
   makes several downloads ("This site is attempting to download multiple

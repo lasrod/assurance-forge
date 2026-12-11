@@ -260,10 +260,10 @@ async function crashed(page: Page) {
   return again;
 }
 
-/** Opens `text` as the file `SAMPLE`, as the user picks one, and waits until it is open. */
-async function openCase(page: Page, text: string) {
+/** Opens `text` as the file `name`, as the user picks one, and waits until it is open. */
+async function openCase(page: Page, text: string, name = SAMPLE) {
   const before = (await hook(page))?.revision ?? 0;
-  await page.getByTestId('open-file').setInputFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await page.getByTestId('open-file').setInputFiles({ name, mimeType: 'application/xml', buffer: Buffer.from(text) });
   await expect.poll(async () => (await hook(page))?.revision ?? 0).toBeGreaterThan(before);
 }
 
@@ -355,6 +355,23 @@ test('the "Review not saved" item names File ▸ Save where it keeps the review,
   await select(page, /\bG1$/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
   await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
+});
+
+test('a report kept from File ▸ Save is offered for its case downloaded again under another name', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+  // The browser renamed the download, as it does a repeated one: the same bytes are the same case.
+  const again = await crashed(page);
+  await openCase(again, saved.text, 'prechecks (1).sacm.xmi');
+  const asked = again.getByRole('alertdialog');
+  await expect(asked).toHaveAccessibleName('Open the review of prechecks (1).sacm.xmi?');
+  await asked.getByTestId('report-waiting-open').click();
+  await expect(again.getByTestId('status')).toHaveText(/^Review opened: 1 finding/);
+  await expect.poll(() => reports(again)).toEqual([]);
 });
 
 test('two cases of one name each keep the report their File ▸ Save handed over', async ({ page }) => {

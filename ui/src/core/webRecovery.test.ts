@@ -13,6 +13,12 @@ function memory() {
     getReport: async (name, caseDigest) => reports.get(at(name, caseDigest)),
     putReport: async (name, report) => void reports.set(at(name, report.caseDigest), report),
     deleteReport: async (name, caseDigest) => void reports.delete(at(name, caseDigest)),
+    reportFor: async (caseDigest) => {
+      for (const [key, report] of reports) {
+        if (report.caseDigest === caseDigest) return { name: key.slice(0, key.lastIndexOf('|')), report };
+      }
+      return undefined;
+    },
     get: async (name) => copies.get(name),
     put: async (name, copy) => void copies.set(name, copy),
     delete: async (name) => void copies.delete(name),
@@ -200,6 +206,38 @@ describe('the browser recovery copies', () => {
       await recovery.caseSaved('a.sacm', 'another-project-saved');
       expect(reports.get(at('a.sacm', 'case-a'))).toEqual(KEPT);
       expect(await reopened(recovery, 'case-a')).toEqual(KEPT);
+    });
+
+    it('is offered for the same bytes under another name (a download renamed), and goes as it would under its own', async () => {
+      const { reports, copies, state, recovery } = await handedOver();
+      await recovery.giveUp();
+      expect(await recovery.found('a (1).sacm')).toBeNull();
+      expect(await recovery.waiting('a (1).sacm', 'case-a')).toEqual(KEPT);
+      expect((await recovery.report())?.savedAt).toBe(900);
+      // Brought back: the copy is the case open's, under its own name, and the report goes.
+      state.modified = true;
+      await recovery.broughtBack();
+      expect(copies.get('a (1).sacm')).toBe('ok copy of a (1).sacm at 4');
+      expect(reports.size).toBe(0);
+      // Not offered for other bytes under another name.
+      const second = await handedOver();
+      await second.recovery.giveUp();
+      expect(await second.recovery.found('b.sacm')).toBeNull();
+      expect(await second.recovery.waiting('b.sacm', 'case-b')).toBeNull();
+      // Confirmed under the other name: the report kept under its own goes.
+      await second.recovery.giveUp();
+      expect(await second.recovery.found('a (2).sacm')).toBeNull();
+      expect(await second.recovery.waiting('a (2).sacm', 'case-a')).toEqual(KEPT);
+      await second.recovery.confirmed();
+      expect(second.reports.size).toBe(0);
+    });
+
+    it('goes when its save is refused after it was kept: it is not the review’s', async () => {
+      const { reports, recovery } = await handedOver();
+      expect(reports.size).toBe(1);
+      await recovery.withdrawn();
+      expect(reports.size).toBe(0);
+      expect(await recovery.report()).toBeNull();
     });
 
     it('is kept for each case of one name: a Save of another case of that name replaces nothing', async () => {

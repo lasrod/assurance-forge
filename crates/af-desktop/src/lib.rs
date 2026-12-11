@@ -878,8 +878,10 @@ impl Desktop {
             if !modified && (ours || !holds) {
                 return None;
             }
-            // Saved, it is not asked about unasked: its report stays where
-            // it is when another file is beside the new one.
+            // Saved, it is not asked about unasked: when another file is
+            // beside the new one, nothing is written, and the old report,
+            // the old case's, is no longer the review's link (I2): Save
+            // asks, or writes beside the new case, once it changes.
             if !modified && !ours && beside.exists() {
                 return None;
             }
@@ -960,7 +962,8 @@ impl Desktop {
         // Changed since the page asked: refused as such (AF-REPORT-009),
         // with no dialog for a save that cannot be made. A saved review
         // following the case to a new file is never refused: nothing of it
-        // is lost, and it stays in its report.
+        // is lost. Its old report stays on disk, no longer linked: Save asks,
+        // or writes beside the new case, once it changes (I2).
         if !shown {
             if follows && !self.is_review_modified() {
                 return SavedThenReview::Done(saved);
@@ -4753,7 +4756,7 @@ mod tests {
         );
         assert!(!directory.join("elsewhere.review.json").exists());
         assert!(!desktop.is_review_modified());
-        // It stays in its report, which is not elsewhere.sacm's.
+        // Its old report stays on disk, not elsewhere.sacm's: the link is dropped.
         assert_eq!(desktop.review_path(), None);
         // Saved, with another file beside the new case: left where it is,
         // and nothing asked.

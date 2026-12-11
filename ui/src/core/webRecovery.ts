@@ -31,6 +31,12 @@ export interface RecoveryStore {
    * two cases of one name keep two; one with no digest by the name alone.
    */
   getReport(name: string, caseDigest: string | null): Promise<HandedReport | undefined>;
+  /**
+   * A report kept for the case file of digest `caseDigest` under any name,
+   * with the name it was kept under: a browser renames a repeated download
+   * (`case (1).sacm.xmi`), and the same bytes are the same case.
+   */
+  reportFor(caseDigest: string): Promise<{ name: string; report: HandedReport } | undefined>;
   /** Keeps `report` for the case `name` of its `caseDigest`, in place of one kept for that file. */
   putReport(name: string, report: HandedReport): Promise<void>;
   deleteReport(name: string, caseDigest: string | null): Promise<void>;
@@ -90,6 +96,8 @@ export interface WebRecovery extends Recovery {
   caseSaved(name: string, caseDigest: string | null): Promise<void>;
   /** The review is saved by Save Review: the report kept for the case open goes. */
   confirmed(): Promise<void>;
+  /** The report just handed over is not the review's (it changed meanwhile, and its save was refused): it goes. */
+  withdrawn(): Promise<void>;
   /**
    * The review was brought back from the report kept: a copy of it is
    * written now, and then the report goes; while no copy could be written
@@ -123,9 +131,11 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   // The report kept that is the case open's, by the case's name and its
   // file's digest: handed over by its Save in this session, or found for
   // its file's bytes.
-  let ours: { name: string; caseDigest: string | null } | null = null;
-  // The case open, when the report kept is its.
-  const mine = () => (ours !== null && ours.name === current ? ours : null);
+  // `name` and `caseDigest` are its key; `of`, the name of the case open
+  // it is for, which may be another (a download renamed).
+  let ours: { name: string; caseDigest: string | null; of: string } | null = null;
+  // The report kept for the case open, if it is its.
+  const mine = () => (ours !== null && ours.of === current ? ours : null);
   // The store's last answer: null until it has opened once (probed at
   // start), true when the last write failed: nothing is kept here then.
   let failing: boolean | null = null;
@@ -281,23 +291,31 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       // It is the case's report now: one kept for it under another key (by
       // the name alone) is older.
       const was = mine();
-      ours = { name, caseDigest };
-      if (was !== null && was.caseDigest !== caseDigest) await dropReport(was);
+      ours = { name, caseDigest, of: name };
+      if (was !== null && (was.name !== name || was.caseDigest !== caseDigest)) await dropReport(was);
       return true;
     },
     waiting: async (name, caseDigest) => {
       if (placeless) return null;
       // A look that a later open or close overtook finds nothing for the file open now.
       const looked = generation;
-      // The one kept for this file's bytes, else one kept by the name alone.
+      // The one kept for this file's bytes, under this name or another (a
+      // download renamed), else one kept by the name alone.
       let key = { name, caseDigest };
       let kept = caseDigest === null ? null : await getReport(name, caseDigest);
+      if (kept === null && caseDigest !== null) {
+        const elsewhere = await queue(() => store.reportFor(caseDigest)).catch(() => undefined);
+        if (elsewhere) {
+          key = { name: elsewhere.name, caseDigest };
+          kept = elsewhere.report;
+        }
+      }
       if (kept === null) {
         key = { name, caseDigest: null };
         kept = await getReport(name, null);
       }
       if (looked !== generation || kept === null) return null;
-      ours = key;
+      ours = { ...key, of: name };
       return kept;
     },
     report: async () => {
@@ -306,7 +324,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     },
     caseSaved: async (name, caseDigest) => {
       const was = mine();
-      if (was === null || was.name !== name || was.caseDigest === caseDigest) return;
+      if (was === null || (was.name === name && was.caseDigest === caseDigest)) return;
       const kept = await getReport(was.name, was.caseDigest);
       if (kept === null) return;
       // Kept for the file saved now, and then no longer for the one before.
@@ -315,20 +333,25 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       } catch {
         return;
       }
-      ours = { name, caseDigest };
+      ours = { name, caseDigest, of: name };
       await dropReport(was);
     },
     confirmed: () => dropReport(mine()),
+    withdrawn: async () => {
+      await dropReport(mine());
+      ours = null;
+    },
     broughtBack: async () => {
       const kept = mine();
       if (kept === null || found || placeless) return;
       try {
-        const answer = JSON.parse(core.recoveryCopy(kept.name, now())) as RecoveryCopy;
+        // The copy is the case open's, under its name.
+        const answer = JSON.parse(core.recoveryCopy(kept.of, now())) as RecoveryCopy;
         // Nothing unsaved (an emptied review over one saved empty): nothing
         // to keep, and the report goes. A copy refused keeps it.
         if (answer.result === 'refused') return;
-        if (answer.result === 'keep') await put(kept.name, answer.copy);
-        else await remove(kept.name);
+        if (answer.result === 'keep') await put(kept.of, answer.copy);
+        else await remove(kept.of);
       } catch {
         return;
       }
@@ -446,12 +469,22 @@ export const indexedDbRecovery: RecoveryStore = {
       await request(copies.delete(name));
     }),
   probe: async () => {
-    for (const opening of [copiesDb(), reportsDb()]) (await opening).close();
+    // Both opened, and each that opened closed, whichever failed.
+    const opened = await Promise.allSettled([copiesDb(), reportsDb()]);
+    for (const each of opened) if (each.status === 'fulfilled') each.value.close();
+    const failed = opened.find((each) => each.status === 'rejected');
+    if (failed) throw failed.reason;
   },
   getReport: (name, caseDigest) =>
     reportStore('readonly', async (reports) => {
       const kept = await request(reports.get(reportKey(name, caseDigest)) as IDBRequest<KeptReport | undefined>);
       return kept ? { report: kept.report, savedAt: kept.savedAt, caseDigest: kept.caseDigest } : undefined;
+    }),
+  reportFor: (caseDigest) =>
+    reportStore('readonly', async (reports) => {
+      const all = await request(reports.getAll() as IDBRequest<KeptReport[]>);
+      const kept = all.find((each) => each.caseDigest === caseDigest);
+      return kept ? { name: kept.name, report: { report: kept.report, savedAt: kept.savedAt, caseDigest: kept.caseDigest } } : undefined;
     }),
   putReport: (name, { report, savedAt, caseDigest }) =>
     reportStore('readwrite', async (reports) => {
