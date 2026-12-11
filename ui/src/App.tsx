@@ -120,7 +120,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
-import { savedWords } from './saveWords';
+import { reviewModifiedTip, savedWords } from './saveWords';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { afterGoneWords, proposalWords, touching, type TermName } from './proposalWords';
@@ -3431,6 +3431,23 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Asked only while the review has changes not saved to a report (RR8):
   // one saved there, or holding nothing, loses nothing.
   const reviewModified = diagram !== null && (history?.reviewModified ?? false);
+  // Whether File ▸ Save keeps the review here (the browser cannot for a new
+  // case, or while it keeps nothing): asked again as the history moves.
+  const [saveKeepsReview, setSaveKeepsReview] = useState(true);
+  useEffect(() => {
+    if (!reviewModified || !core?.handedOver) {
+      setSaveKeepsReview(true);
+      return;
+    }
+    let current = true;
+    void core.handedOver
+      .keeps()
+      .then((keeps) => current && setSaveKeepsReview(keeps))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [reviewModified, history, core]);
   const findingsNow = useRef(reviewModified);
   findingsNow.current = reviewModified;
   const [losing, setLosing] = useState<(() => void) | null>(null);
@@ -5140,7 +5157,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         {reviewModified && (
           // A file open read-only (GF-1) refuses Save (#1027): its review is kept by Save Review.
-          <Status title={t(fileReadOnly !== null ? 'reviewModifiedTipReadOnly' : 'reviewModifiedTip')} data-testid="review-modified">
+          <Status title={t(reviewModifiedTip(fileReadOnly !== null, saveKeepsReview))} data-testid="review-modified">
             {t('reviewModified')}
           </Status>
         )}

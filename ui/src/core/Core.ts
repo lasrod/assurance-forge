@@ -137,6 +137,12 @@ export interface HandedOver {
   open(at: number): Promise<ReviewOpened>;
   /** Discards it. */
   discard(): Promise<void>;
+  /**
+   * Whether File ▸ Save can keep the review here: not for a new case, nor
+   * while the browser keeps nothing (its report handed over is then only
+   * downloaded, and Save Review saves the review).
+   */
+  keeps(): Promise<boolean>;
 }
 
 /**

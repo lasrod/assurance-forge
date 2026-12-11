@@ -78,6 +78,12 @@ export interface WebRecovery extends Recovery {
   waiting(name: string, caseDigest: string | null): Promise<HandedReport | null>;
   /** The report kept for the case open; null when none is. */
   report(): Promise<HandedReport | null>;
+  /**
+   * Whether the case's Save can keep the review here: not for a new case,
+   * which keeps nothing (NC3), nor while this browser keeps nothing (the
+   * last write to its store failed: a private window, blocked site data).
+   */
+  keepsReports(): boolean;
   /** The case open is saved as `name`, as the file of digest `caseDigest`: a report kept for it follows it. */
   caseSaved(name: string, caseDigest: string | null): Promise<void>;
   /** The review is saved by Save Review: the report kept for the case open goes. */
@@ -118,6 +124,18 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let ours: { name: string; caseDigest: string | null } | null = null;
   // The case open, when the report kept is its.
   const mine = () => (ours !== null && ours.name === current ? ours : null);
+  // The last write to the store failed: nothing is kept here now.
+  let failing = false;
+  const noting = async <T>(work: Promise<T>): Promise<T> => {
+    try {
+      const done = await work;
+      failing = false;
+      return done;
+    } catch (error) {
+      failing = true;
+      throw error;
+    }
+  };
   // Writes run one after another, in the order asked.
   let writing: Promise<unknown> = Promise.resolve();
   const queue = <T>(work: () => Promise<T>): Promise<T> => {
@@ -127,7 +145,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   };
   const encode = (text: string) => new TextEncoder().encode(text);
   const remove = (name: string) => queue(() => store.delete(name)).catch(() => undefined);
-  const put = (name: string, copy: string) => queue(() => store.put(name, copy));
+  const put = (name: string, copy: string) => noting(queue(() => store.put(name, copy)));
   const getReport = async (name: string, caseDigest: string | null): Promise<HandedReport | null> => {
     try {
       return (await queue(() => store.getReport(name, caseDigest))) ?? null;
@@ -203,7 +221,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
           return { result: 'removed' };
         }
         const { copy } = answer;
-        await queue(() => store.put(name, copy));
+        await put(name, copy);
         return { result: 'kept' };
       } catch {
         return { result: 'refused', code: NOT_WRITTEN };
@@ -247,7 +265,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     handOver: async (name, report, savedAt, caseDigest) => {
       if (placeless) return false;
       try {
-        await queue(() => store.putReport(name, { report, savedAt, caseDigest }));
+        await noting(queue(() => store.putReport(name, { report, savedAt, caseDigest })));
       } catch {
         return false;
       }
@@ -297,13 +315,17 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       if (kept === null || found || placeless) return;
       try {
         const answer = JSON.parse(core.recoveryCopy(kept.name, now())) as RecoveryCopy;
-        if (answer.result !== 'keep') return;
-        await put(kept.name, answer.copy);
+        // Nothing unsaved (an emptied review over one saved empty): nothing
+        // to keep, and the report goes. A copy refused keeps it.
+        if (answer.result === 'refused') return;
+        if (answer.result === 'keep') await put(kept.name, answer.copy);
+        else await remove(kept.name);
       } catch {
         return;
       }
       await dropReport(kept);
     },
+    keepsReports: () => !placeless && !failing,
     reportOpened: async (savedAt) => {
       const kept = mine();
       if (kept === null || savedAt === null) return;

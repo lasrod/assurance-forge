@@ -1102,12 +1102,14 @@ impl Desktop {
         // review still has changes not saved (RR8), which it keeps until
         // they are. It is beside the file they were made on; a copy beside
         // the file saved to, when that is another, is that file's own
-        // unsaved work, and this save leaves it, but the copy kept below
-        // while the review is not saved replaces it (#1062). Saved to
-        // another file, the old file's copy goes whatever the review
-        // holds: that file is not this case's any more, and a copy is kept
-        // beside the new one (R2) while the review is not saved.
+        // unsaved work: this save leaves it, and keeps no copy over it
+        // (the page's next keep still would, #1062). Saved to another
+        // file, the old file's copy goes whatever the review holds: that
+        // file is not this case's any more, and a copy is kept beside the
+        // new one (R2) while the review is not saved.
         let moved = self.file.as_ref().is_some_and(|file| file.path != path);
+        let theirs = self.file.as_ref().is_none_or(|file| file.path != path)
+            && recovery::copy_path(path).is_some_and(|copy| copy.exists());
         if self.found.is_none() && (moved || !self.is_review_modified()) {
             if let Some(file) = &self.file {
                 recovery::remove(&file.path);
@@ -1142,9 +1144,11 @@ impl Desktop {
         // save is refused or cancelled, would lose its findings. When the
         // new copy is not written, the one from before the save goes, as
         // for a save that leaves nothing unsaved: it holds an older case
-        // (I3).
+        // (I3). Over another file's own copy none is kept: the review
+        // stays unsaved and shown, and the closing question asks about it.
         if self.is_review_modified()
             && self.found.is_none()
+            && !theirs
             && !matches!(self.keep_recovery(revision), KeepResult::Kept)
         {
             recovery::remove(path);
@@ -5421,18 +5425,23 @@ mod tests {
         assert!(!directory.join("case.sacm.xmi.af").exists());
         assert!(theirs.is_file());
         let before = std::fs::read(&theirs).unwrap_or_default();
-        // With the review not saved, the copy kept beside the file saved
-        // to, this case's, replaces that file's own (#1062, to be asked or
-        // set aside).
+        // With the review not saved too: Save As… over the other file keeps
+        // no copy over its own. The review stays unsaved and shown, for the
+        // closing question; the page's next keep would still write over it
+        // (#1062).
+        let mut desktop = opened(&file);
+        change(&mut desktop);
         review_change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
         let revision = desktop.core.revision();
         let stale = desktop.core.review_revision().map(|now| now + 1);
         assert!(matches!(
-            desktop.save_with_review(&other, revision, false, stale),
+            desktop.save_with_review(&other, revision, true, stale),
             SavedThenReview::Done(SaveResult::Saved { .. })
         ));
-        assert!(theirs.is_file());
-        assert_ne!(std::fs::read(&theirs).unwrap_or_default(), before);
+        assert!(desktop.is_review_modified());
+        assert_eq!(std::fs::read(&theirs).unwrap_or_default(), before);
+        assert!(!directory.join("case.sacm.xmi.af").exists());
         let _ = std::fs::remove_dir_all(&directory);
     }
 

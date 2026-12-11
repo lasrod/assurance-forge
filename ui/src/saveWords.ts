@@ -35,3 +35,13 @@ export function savedWords(saved: Saved, t: T, reason: (code: string) => string)
   const why = review.result === 'refused' ? reason(review.code) : '';
   return { text: text + t('sentenceJoin') + t('reviewNotSaved', { reason: why }).trimEnd(), tone: 'error' };
 }
+
+/**
+ * The "Review not saved" item's tip: what keeps the review. File ▸ Save,
+ * unless it cannot: a file open read-only refuses Save (#1027), and in the
+ * browser a new case, or a browser that keeps nothing, has its report only
+ * downloaded by Save (`Core.handedOver.keeps`); Save Review keeps it there.
+ */
+export function reviewModifiedTip(readOnly: boolean, saveKeeps: boolean): MessageKey {
+  return readOnly || !saveKeeps ? 'reviewModifiedTipReadOnly' : 'reviewModifiedTip';
+}

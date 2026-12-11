@@ -374,6 +374,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       waiting: worker('handedOverWaiting'),
       open: worker('handedOverOpen'),
       discard: worker('handedOverDiscard'),
+      keeps: worker('handedOverKeeps'),
     },
   };
 }

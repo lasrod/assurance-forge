@@ -342,6 +342,21 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   await expect(asked()).toHaveCount(0);
 });
 
+test('the "Review not saved" item names File ▸ Save where it keeps the review, and Save Review for a new case', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save keeps it.');
+
+  // A new case keeps nothing in the browser (NC3): its Save only downloads the report.
+  await fileMenu(page, 'New Case');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Close without saving the review' }).click();
+  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: 15_000 }).toBe(1);
+  await select(page, /\bG1$/, 'claim_1');
+  await file(page, 'CL.1', 'Vague.');
+  await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
+});
+
 test('two cases of one name each keep the report their File ▸ Save handed over', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

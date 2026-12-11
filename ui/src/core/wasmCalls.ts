@@ -161,6 +161,8 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   handedOverOpen(at: number): Promise<ReviewOpened>;
   /** `Core.handedOver.discard`. */
   handedOverDiscard(): Promise<void>;
+  /** `Core.handedOver.keeps`. */
+  handedOverKeeps(): Promise<boolean>;
   /** `Core.exportSvg`'s file, which the page downloads. */
   exportSvgFile(request: SvgExport): Promise<Exported>;
   /** `Core.exportPage`'s file, which the page downloads. */
@@ -536,6 +538,7 @@ export function createWasmCalls(
       return answered<ReviewOpened>(json);
     },
     handedOverDiscard: () => recovery.confirmed(),
+    handedOverKeeps: async () => recovery.keepsReports(),
     setLanguage: async (language) => core.setLanguage(language),
     setCseProblems: async (on) => core.setCseProblems(on),
     setSharedLeaves: async (once) => core.setSharedLeaves(once),

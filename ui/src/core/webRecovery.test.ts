@@ -252,6 +252,42 @@ describe('the browser recovery copies', () => {
       expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
     });
 
+    it('goes once brought back when nothing is left unsaved: an emptied review over one saved empty', async () => {
+      const { copies, reports, state, recovery } = await handedOver();
+      expect(await reopened(recovery, 'case-a')).toEqual(KEPT);
+      // The core keeps nothing: the review brought back is as saved.
+      state.modified = false;
+      await recovery.broughtBack();
+      expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
+      expect(copies.has('a.sacm')).toBe(false);
+      expect(await reopened(recovery, 'case-a')).toBeNull();
+    });
+
+    it('stays when brought back and the core refuses a copy', async () => {
+      const { reports, state, recovery } = await handedOver();
+      expect(await reopened(recovery, 'case-a')).toEqual(KEPT);
+      Object.assign(state, { modified: true, refuses: true });
+      await recovery.broughtBack();
+      expect(reports.get(at('a.sacm', 'case-a'))).toEqual(KEPT);
+    });
+
+    it('says the case’s Save keeps nothing for a new case, or while the store fails, and keeps again once it writes', async () => {
+      const { store, recovery } = await handedOver();
+      expect(recovery.keepsReports()).toBe(true);
+      const putReport = store.putReport;
+      store.putReport = async () => {
+        throw new Error('indexeddb');
+      };
+      expect(await recovery.handOver('a.sacm', '{}', 950, 'case-a')).toBe(false);
+      expect(recovery.keepsReports()).toBe(false);
+      store.putReport = putReport;
+      expect(await recovery.handOver('a.sacm', '{}', 960, 'case-a')).toBe(true);
+      expect(recovery.keepsReports()).toBe(true);
+      await recovery.giveUp();
+      recovery.unplaced();
+      expect(recovery.keepsReports()).toBe(false);
+    });
+
     it('is offered by the case’s name alone when the browser gave no digest', async () => {
       const { reports, store } = memory();
       const recovery = createWebRecovery(fakeCore({ revision: 4, modified: false }).core, store);
