@@ -103,6 +103,9 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
     expect(await core.save('case.sacm', 3, null)).toEqual({ result: 'saved', revision: 3, name: 'case.sacm' });
     expect(names).toEqual(['case.sacm', 'case.sacm']);
     expect(worker.sent.some((call) => call.method === 'writeReview')).toBe(false);
+    // The case alone is the closing question's Save: the review was answered
+    // there, so the copy kept of it goes (I3).
+    expect(worker.sent.filter((call) => call.method === 'saved').map((call) => call.args[3])).toEqual([false, true]);
   });
 
   it('says nothing of the review when its state cannot be read: the case is downloaded, and the review left as it is', async () => {

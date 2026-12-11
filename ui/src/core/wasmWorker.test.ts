@@ -7,6 +7,31 @@ import type { Answer, Call, Lost, Phase, Poisoned } from './workerLink';
 const saves: number[] = [];
 const reviewSaves: number[] = [];
 
+// The browser's store stood in: the reports kept, and whether writing fails
+// (a private window, a full disk).
+const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false }));
+vi.mock('./webRecovery', async (original) => {
+  const actual = await original<typeof import('./webRecovery')>();
+  const refuse = () => {
+    if (store.fails) throw new Error('indexeddb');
+  };
+  return {
+    ...actual,
+    indexedDbRecovery: {
+      get: async () => undefined,
+      put: async () => refuse(),
+      delete: async () => undefined,
+      setAside: async () => undefined,
+      getReport: async (name: string) => store.reports.get(name),
+      putReport: async (name: string, report: unknown) => {
+        refuse();
+        store.reports.set(name, report);
+      },
+      deleteReport: async (name: string) => void store.reports.delete(name),
+    },
+  };
+});
+
 // af-wasm stood in: its diagram traps, as a Rust panic does in WebAssembly.
 vi.mock('../wasm/af_wasm', () => ({
   default: async () => undefined,
@@ -144,6 +169,36 @@ describe('the core in its worker', () => {
     expect(await send(24, 'saved', ['first.sacm', 1, write.value.opening])).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-SAVE-006' } });
     expect(reviewSaves).toEqual([]);
     expect(saves).toEqual([]);
+  });
+
+  it('marks the review saved by the case’s Save only once the report it handed over is kept (I1)', async () => {
+    reviewSaves.length = 0;
+    store.reports.clear();
+    expect(await send(200, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    const handOver = async (id: number, at: number, said: number | null = at) => {
+      const written = (await send(id, 'writeReview', ['case.sacm', 1, 1, at])) as { value: { opening: number } };
+      return send(id + 1, 'reviewSaved', ['case.sacm', 1, written.value.opening, said]);
+    };
+    // Kept: marked saved.
+    expect(await handOver(201, 500)).toMatchObject({ ok: true, value: { result: 'saved' } });
+    expect(reviewSaves).toEqual([1]);
+    expect(store.reports.has('case.sacm')).toBe(true);
+    // Not kept, the store failing: downloaded, and still not saved.
+    store.fails = true;
+    expect(await handOver(203, 600)).toMatchObject({ ok: true, value: { result: 'saved' } });
+    store.fails = false;
+    // Not the report written: nothing kept.
+    await handOver(205, 700, 701);
+    // No report written since.
+    const opening = (await send(207, 'writeReview', ['case.sacm', 1, 1, 800])) as { value: { opening: number } };
+    await send(208, 'reviewSaved', ['case.sacm', 1, opening.value.opening, null]);
+    expect(reviewSaves).toEqual([1, 1]);
+    expect(await send(209, 'reviewSaved', ['case.sacm', 1, opening.value.opening, 800])).toMatchObject({ ok: true });
+    expect(reviewSaves).toEqual([1, 1]);
+    // A new case keeps nothing (NC3): not marked saved by its Save.
+    expect(await send(210, 'newCase', ['new.sacm', 'Case', 'Package'])).toMatchObject({ ok: true });
+    await handOver(211, 900);
+    expect(reviewSaves).toEqual([1, 1]);
   });
 
   it('takes a trap or an overflowed stack as poisoning, and af-wasm’s own refusals not', () => {

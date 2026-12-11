@@ -139,8 +139,13 @@ export async function caseDigest(bytes: Uint8Array): Promise<string | null> {
 export interface WasmCalls extends Pick<Core, Forwarded> {
   /** `Core.save`'s first half: the case written and checked, at `revision`; nothing is marked saved. */
   write(name: string, revision: number): Promise<Written>;
-  /** Its second half, once the page has downloaded what was written at `revision` of `opening`: marked saved, its copy gone (R3). */
-  saved(name: string, revision: number, opening: number): Promise<SaveResult>;
+  /**
+   * Its second half, once the page has downloaded what was written at
+   * `revision` of `opening`: marked saved, its copy gone (R3).
+   * `reviewAnswered`: the case alone, from the closing question, where the
+   * review was saved or given up: no copy keeps it.
+   */
+  saved(name: string, revision: number, opening: number, reviewAnswered?: boolean): Promise<SaveResult>;
   /** `Core.saveReview`'s first half: the review written and checked; nothing is marked saved. */
   writeReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<Written>;
   /**
@@ -453,14 +458,14 @@ export function createWasmCalls(
       lastCase = { revision: written.revision, digest: caseDigest(new TextEncoder().encode(written.xmi)) };
       return { result: 'written', revision: written.revision, opening, name, text: written.xmi };
     },
-    saved: async (name, revision, from): Promise<SaveResult> => {
+    saved: async (name, revision, from, reviewAnswered = false): Promise<SaveResult> => {
       // Another case was opened since it was written: nothing of it is this one's.
       if (from !== opening) return { result: 'refused', code: 'AF-SAVE-006' };
       // When, by the page's clock: what an agent is told (#1045).
       if (!core.markSaved(revision, Date.now())) return { result: 'refused', code: 'AF-SAVE-006' };
       // The changes are in the download: their copy goes (R3). A report
       // kept for this case follows it to the file downloaded.
-      await recovery.saved(name);
+      await recovery.saved(name, reviewAnswered);
       if (lastCase?.revision === revision) await recovery.caseSaved(name, await lastCase.digest);
       return { result: 'saved', revision, name };
     },
@@ -484,19 +489,25 @@ export function createWasmCalls(
       if (from !== opening) return { result: 'refused', code: 'AF-REPORT-009' };
       const report = lastReport;
       lastReport = null;
-      // Marked saved at the report's own time, when it is the case's Save's.
-      if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) return { result: 'refused', code: 'AF-REPORT-009' };
-      if (handedOver === null) {
-        await recovery.confirmed();
-      } else if (report !== null && report.savedAt === handedOver && report.reviewRevision === reviewRevision) {
+      if (handedOver !== null) {
         // The second download of the case's Save may be blocked unseen
         // (Chromium asks before a page's second download): the report is
         // kept until the review is saved beyond doubt, and offered when the
         // case opens again, its file as that Save downloaded it (SG5,
-        // decided by the user on 11 December 2026).
-        const digest = lastCase === null ? null : await lastCase.digest;
-        await recovery.handOver(caseName, report.text, handedOver, digest);
+        // decided by the user on 11 December 2026). The review is marked
+        // saved only once that is kept (I1): otherwise it is downloaded and
+        // still not saved, and Save Review saves it.
+        const kept =
+          report !== null &&
+          report.savedAt === handedOver &&
+          report.reviewRevision === reviewRevision &&
+          core.reviewRevision() === reviewRevision &&
+          (await recovery.handOver(caseName, report.text, handedOver, lastCase === null ? null : await lastCase.digest));
+        if (!kept) return { result: 'saved', revision: reviewRevision, name };
       }
+      // Marked saved at the report's own time, when it is the case's Save's.
+      if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) return { result: 'refused', code: 'AF-REPORT-009' };
+      if (handedOver === null) await recovery.confirmed();
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);

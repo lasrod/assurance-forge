@@ -282,7 +282,11 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     },
     newCaseShortcut: false,
     save: async (name, revision, reviewRevision) => {
-      const saved = await downloaded(await worker('write')(name, revision), (written, opening) => worker('saved')(name, written, opening));
+      // The case alone (no review revision) is the closing question's Save,
+      // the review answered there: no copy keeps it.
+      const saved = await downloaded(await worker('write')(name, revision), (written, opening) =>
+        worker('saved')(name, written, opening, reviewRevision === null),
+      );
       if (saved.result !== 'saved' || reviewRevision === null) return saved;
       // The review too, when it has changes not saved (SG5 of the agent
       // save plan): a second download, `<case>.review.json`, as Save

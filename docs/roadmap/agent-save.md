@@ -141,7 +141,26 @@ option below means the report when it says "the review is saved".
   saved (as the desktop's save, RR11). A review with nothing in it makes
   no report where none was saved; one emptied since it was saved or
   handed over is, emptied (RR8). With no digest to give (a page not in a
-  secure context), the report is kept by the case's name alone.
+  secure context), the report is kept by the case's name alone. The
+  review is marked saved by the case's Save only once that report is
+  kept: for a new case, which keeps nothing (NC3), or where the browser
+  cannot keep it (a private window with no IndexedDB), the review is
+  downloaded and stays not saved, for Save Review.
+- **Invariants of every save path**, in both shells (checked path by
+  path in #1058):
+  - **I1.** A review is marked saved only once a durable place holds it:
+    its report written (desktop), or in the browser the download handed
+    over and the kept report committed.
+  - **I2.** A report written is the report of the case open now (beside
+    it, opened with it, or chosen for it), never another case's: after
+    Save As… leaves the review in the old case's report, Save writes it
+    beside the new file, or asks.
+  - **I3.** A recovery copy never holds a case older than the file on
+    disk, nor a review the user chose to discard (the closing question's
+    Save of the case alone removes it); no copy of unsaved work is removed
+    before another durable place holds that work.
+  - **I4.** A save never reports the review not saved, in error tone, for
+    a review that is saved.
 - **The status bar, in both**: "Case not saved" and "Review not saved",
   each only while true, in place of today's "Not saved" beside "Review not
   saved". Wording is the UI text plan's to settle ([`ui-text.md`](ui-text.md)).

@@ -108,6 +108,16 @@ describe('the browser recovery copies', () => {
     expect(copies.has('a.sacm')).toBe(false);
   });
 
+  it('keeps no copy of a review answered in the closing question, saved or given up', async () => {
+    const { copies, store } = memory();
+    const state = { revision: 4, modified: true };
+    const recovery = createWebRecovery(fakeCore(state).core, store);
+    await recovery.keep('a.sacm', 4);
+    // The case alone downloaded: the core still keeps the review given up.
+    await recovery.saved('a.sacm', true);
+    expect(copies.has('a.sacm')).toBe(false);
+  });
+
   it('keeps the copy on a save while the core still keeps one: the review not saved (RR8)', async () => {
     const { copies, store } = memory();
     const state = { revision: 4, modified: true };
@@ -230,12 +240,32 @@ describe('the browser recovery copies', () => {
       expect(reports.has('a.sacm')).toBe(false);
     });
 
-    it('is not kept for a new case, which keeps nothing (NC3)', async () => {
+    it('is not kept for a new case, which keeps nothing (NC3), nor where the store fails, and says so', async () => {
       const { reports, store } = memory();
       const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, store);
       recovery.unplaced();
-      await recovery.handOver('new.sacm', '{}', 1, 'case-new');
+      expect(await recovery.handOver('new.sacm', '{}', 1, 'case-new')).toBe(false);
       expect(reports.size).toBe(0);
+      const failing = memory();
+      failing.store.putReport = async () => {
+        throw new Error('indexeddb');
+      };
+      const kept = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, failing.store);
+      expect(await kept.found('a.sacm')).toBeNull();
+      expect(await kept.handOver('a.sacm', '{}', 1, 'case-a')).toBe(false);
+      expect(await recovery.handOver('x', '{}', 1, null)).toBe(false);
+      const working = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, memory().store);
+      expect(await working.handOver('a.sacm', '{}', 1, 'case-a')).toBe(true);
+    });
+
+    it('finds nothing for a file that a later open overtook', async () => {
+      const { recovery } = await handedOver();
+      await recovery.giveUp();
+      expect(await recovery.found('a.sacm')).toBeNull();
+      const looking = recovery.waiting('a.sacm', 'case-a');
+      await recovery.giveUp();
+      expect(await looking).toBeNull();
+      expect(await recovery.report()).toBeNull();
     });
   });
 

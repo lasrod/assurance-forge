@@ -50,9 +50,11 @@ export interface WebRecovery extends Recovery {
    * The case or its review is saved as `name`: its copy goes (R3), unless
    * the core still keeps one, the review's changes not being saved (RR8),
    * which is written now. A copy the core cannot make is no copy: the
-   * save stands, and the old one goes.
+   * save stands, and the old one goes. `reviewAnswered`: the case alone,
+   * saved from the closing question, where the review was saved or given
+   * up: no copy keeps it.
    */
-  saved(name: string): Promise<void>;
+  saved(name: string, reviewAnswered?: boolean): Promise<void>;
   /**
    * The review's report, holding `savedAt`, was handed over as the second
    * download of the case `name`'s Save (SG5 of the agent save plan), which
@@ -60,8 +62,9 @@ export interface WebRecovery extends Recovery {
    * the review is saved beyond doubt (decided by the user on 11 December
    * 2026), for the case whose file has the digest `caseDigest` (null: any
    * file of that name). Not for a new case, which keeps nothing (NC3).
+   * Whether it is kept: only then may the review be marked saved (I1).
    */
-  handOver(name: string, report: string, savedAt: number, caseDigest: string | null): Promise<void>;
+  handOver(name: string, report: string, savedAt: number, caseDigest: string | null): Promise<boolean>;
   /**
    * The report kept for the file `name` just opened, when its bytes have
    * the digest `caseDigest` of the case it was kept for; null otherwise,
@@ -209,26 +212,36 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     },
     // The browser saves under the name the file has, so the session's copy
     // is the one under that name.
-    saved: async (name) => {
+    saved: async (name, reviewAnswered = false) => {
       if (found || placeless) return;
       current = name;
       let kept: string | null = null;
-      try {
-        const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
-        if (answer.result === 'keep') kept = answer.copy;
-      } catch {
-        // No copy made: the old one goes, as for a refusal (R3).
+      if (!reviewAnswered) {
+        try {
+          const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+          if (answer.result === 'keep') kept = answer.copy;
+        } catch {
+          // No copy made: the old one goes, as for a refusal (R3).
+        }
       }
       await (kept !== null ? put(name, kept) : remove(name)).catch(() => undefined);
     },
     handOver: async (name, report, savedAt, caseDigest) => {
-      if (placeless) return;
+      if (placeless) return false;
+      try {
+        await queue(() => store.putReport(name, { report, savedAt, caseDigest }));
+      } catch {
+        return false;
+      }
       ours = name;
-      await queue(() => store.putReport(name, { report, savedAt, caseDigest })).catch(() => undefined);
+      return true;
     },
     waiting: async (name, caseDigest) => {
       if (placeless) return null;
+      // A look that a later open or close overtook finds nothing for the file open now.
+      const mine = generation;
       const kept = await getReport(name);
+      if (mine !== generation) return null;
       if (kept === null || (kept.caseDigest !== null && kept.caseDigest !== caseDigest)) return null;
       ours = name;
       return kept;
