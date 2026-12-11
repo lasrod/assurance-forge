@@ -228,7 +228,7 @@ const mn = {
   "AF-GLOS-003": "{a} uses “{text}”, which the glossary does not define.",
   "check-explicit-strategy": "{a} is supported directly by a sub-claim, with no strategy saying how: a candidate for AR.2.",
   "check-evidence-trace": "{a} has no evidence below it and is not marked undeveloped or to be supported by contract: a candidate for EV.1.",
-  "check-evidence-citation-precision": "{a} cites a whole artifact: no section, table, figure, test identifier, fragment or path of a source, test or data file (EV.4 candidate).",
+  "check-evidence-citation-precision": "{a} cites a whole artifact: no section, table, figure, test identifier, fragment, or source, test or data file path: a candidate for EV.4.",
   "check-evidence-control-attributes": "{a} gives no owner, version, status, date or location: a candidate for EV.7.",
   "check-evidence-state-fixed": "{a} cites content that may change, with no fixed version: a candidate for EV.8.",
   "check-evidence-state-fixed-branch": "{a} cites a location on the branch “{branch}”, which moves: a candidate for EV.8. Pin it to a tag or a commit.",
