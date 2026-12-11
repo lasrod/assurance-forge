@@ -19,6 +19,12 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The welcome page's recent files open by Enter, Space or a click.** The
+  arrow keys, Home and End move through the list and open nothing; before,
+  the down arrow opened a file and Enter did nothing (#1066).
+
 ## [0.4.0-alpha.1] - 2026-12-11
 
 0.4.0-alpha.1 is the first release of Assurance Forge rebuilt in Rust, which
