@@ -175,7 +175,11 @@ test("links relative to the repository's root lead to the tag's files", () => {
   const notes = absoluteLinks(body, REPO, '0.4.0-alpha.1');
   assert.ok(notes.includes(`[CONTRIBUTING.md](${REPO}/blob/0.4.0-alpha.1/CONTRIBUTING.md#pull-requests)`));
   assert.ok(notes.includes('[the site](https://example.org/x)'));
-  assert.ok(notes.includes('[below](#added)'));
+  // An anchor leads into CHANGELOG.md at the tag, not into the release page.
+  assert.ok(notes.includes(`[below](${REPO}/blob/0.4.0-alpha.1/CHANGELOG.md#added)`));
+  // A title, and a link reference definition, are made absolute too.
+  const more = absoluteLinks('[a](docs/a.md "The page")\n\n[b]: docs/b.md\n[c]: https://example.org/c\n', REPO, 'abc');
+  assert.equal(more, `[a](${REPO}/blob/abc/docs/a.md "The page")\n\n[b]: ${REPO}/blob/abc/docs/b.md\n[c]: https://example.org/c\n`);
 });
 
 test('the notes end with how to open the unsigned packages and check them', () => {
@@ -213,6 +217,22 @@ test('an expression ships when one of OR, or all of AND, is allowed or named', (
   assert.equal(licenceVerdict('Apache-2.0 WITH LLVM-exception', allowed).ok, true);
   assert.equal(licenceVerdict('GPL-3.0-only', allowed).ok, false);
   assert.equal(licenceVerdict('Unknown', allowed).ok, false);
+  // AND binds tighter than OR, and parentheses group.
+  assert.deepEqual(licenceVerdict('(MIT AND 0BSD) OR GPL-3.0-only', allowed), {
+    ok: true,
+    licences: [
+      { id: 'MIT', by: 'deny.toml' },
+      { id: '0BSD', by: 'deny.toml' },
+    ],
+  });
+  assert.equal(licenceVerdict('MIT AND 0BSD OR GPL-3.0-only', allowed).ok, true);
+  assert.equal(licenceVerdict('MIT AND (0BSD OR GPL-3.0-only)', allowed).ok, true);
+  assert.equal(licenceVerdict('GPL-3.0-only AND (MIT OR 0BSD)', allowed).ok, false);
+  assert.equal(licenceVerdict('(Apache-2.0 WITH LLVM-exception) OR GPL-3.0-only', allowed).ok, true);
+  // What does not parse is refused, never read leniently.
+  assert.equal(licenceVerdict('MIT AND', allowed).ok, false);
+  assert.equal(licenceVerdict('(MIT OR 0BSD', allowed).ok, false);
+  assert.equal(licenceVerdict('MIT 0BSD', allowed).ok, false);
 });
 
 const pnpm = {

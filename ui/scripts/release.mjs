@@ -170,13 +170,19 @@ export function changelogSection(text, version, { unreleased = false } = {}) {
 
 /**
  * Links relative to the repository's root, as CHANGELOG.md writes them, made
- * absolute at `ref`, so they still lead somewhere from the release's page.
+ * absolute at `ref`, so they still lead somewhere from the release's page:
+ * inline, with or without a title, and as link reference definitions; an
+ * anchor (`#added`) leads into CHANGELOG.md there.
  */
 export function absoluteLinks(markdown, repository, ref) {
-  return markdown.replace(/\]\(([^)\s]+)\)/g, (whole, target) => {
-    if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(target)) return whole;
-    return `](${repository}/blob/${ref}/${target.replace(/^\.\//, '')})`;
-  });
+  const absolute = (target) => {
+    if (target.startsWith('#')) return `${repository}/blob/${ref}/CHANGELOG.md${target}`;
+    if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(target)) return target;
+    return `${repository}/blob/${ref}/${target.replace(/^\.\//, '')}`;
+  };
+  return markdown
+    .replace(/\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g, (_, target, title) => `](${absolute(target)}${title})`)
+    .replace(/^(\s*\[[^\]]+\]:\s+)(\S+)/gm, (_, label, target) => `${label}${absolute(target)}`);
 }
 
 /** What every release's notes say after its CHANGELOG section. */
@@ -270,22 +276,54 @@ export function licenceOf(name, reported) {
  * `{ ok, licences: [{ id, by: 'deny.toml' | 'named' | null }] }`.
  */
 export function licenceVerdict(expression, allowed) {
-  const plain = expression.replace(/[()]/g, ' ').trim();
   const judge = (id) => ({ id, by: allowed.includes(id) ? 'deny.toml' : id in NAMED_LICENCES ? 'named' : null });
-  // A licence WITH an exception is one licence as deny.toml writes it.
-  const leaves = (text, operator) => text.split(new RegExp(`\\s+${operator}\\s+`)).map((part) => part.trim().replace(/\s+/g, ' '));
-  const hasOr = /\sOR\s/.test(plain);
-  const hasAnd = /\sAND\s/.test(plain);
-  if (hasOr && !hasAnd) {
-    const licences = leaves(plain, 'OR').map(judge);
-    const chosen = licences.filter((licence) => licence.by !== null);
-    return { ok: chosen.length > 0, licences: chosen.length > 0 ? chosen : licences };
+  // SPDX's grammar: AND binds tighter than OR, parentheses group, and a
+  // licence WITH an exception is one licence, as deny.toml writes it.
+  const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];
+  let at = 0;
+  const unreadable = () => ({ ok: false, licences: [{ id: expression, by: null }] });
+  const or = () => {
+    const options = [and()];
+    while (tokens[at] === 'OR') {
+      at += 1;
+      options.push(and());
+    }
+    const chosen = options.find((option) => option.ok);
+    return chosen ?? { ok: false, licences: options.flatMap((option) => option.licences) };
+  };
+  const and = () => {
+    const parts = [factor()];
+    while (tokens[at] === 'AND') {
+      at += 1;
+      parts.push(factor());
+    }
+    return { ok: parts.every((part) => part.ok), licences: parts.flatMap((part) => part.licences) };
+  };
+  const factor = () => {
+    if (tokens[at] === '(') {
+      at += 1;
+      const inner = or();
+      if (tokens[at] !== ')') throw new Error('unbalanced');
+      at += 1;
+      return inner;
+    }
+    const id = tokens[at];
+    if (id === undefined || ['AND', 'OR', 'WITH', ')'].includes(id)) throw new Error('no licence');
+    at += 1;
+    let licence = id;
+    if (tokens[at] === 'WITH') {
+      licence = `${id} WITH ${tokens[at + 1]}`;
+      at += 2;
+    }
+    const verdict = judge(licence);
+    return { ok: verdict.by !== null, licences: [verdict] };
+  };
+  try {
+    const verdict = or();
+    return at === tokens.length ? verdict : unreadable();
+  } catch {
+    return unreadable();
   }
-  const licences = plain
-    .split(/\s+(?:AND|OR)\s+/)
-    .map((part) => part.trim().replace(/\s+/g, ' '))
-    .map(judge);
-  return { ok: licences.every((licence) => licence.by !== null), licences };
 }
 
 /**

@@ -27,8 +27,8 @@ fail() {
 answers() {
   local answer
   answer=$(printf '%s\n' "$init" | "$1" --allow "$workspace/testdata/sacm") || fail "$1 did not answer initialize"
-  echo "$answer" | head -c 300
-  echo
+  # Not through head: under pipefail, echo cut off by it would fail the check.
+  printf '%s\n' "${answer:0:300}"
   grep -qF '"serverInfo":{"name":"af-mcp"' <<< "$answer" || fail "$1 did not answer initialize"
 }
 

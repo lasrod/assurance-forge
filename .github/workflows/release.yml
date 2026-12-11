@@ -29,6 +29,9 @@ on:
       - ui/scripts/release.mjs
       - ui/scripts/release.test.mjs
       - ui/scripts/package.mjs
+      # The interface's packages: their licences and the SBOM's npm part.
+      - ui/package.json
+      - ui/pnpm-lock.yaml
       - crates/af-desktop/packaging/**
       - crates/af-desktop/tauri.conf.json
   workflow_dispatch:
@@ -337,6 +340,15 @@ jobs:
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes
+      # Before anything is attested: a run that would be refused leaves no
+      # attestation of files that are never released.
+      - name: No release of the tag yet
+        run: |
+          if [ "$TAG" != "$VERSION" ]; then echo "::error::tag $TAG, version $VERSION"; exit 1; fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::a release of $TAG is there already: delete the draft to make it again"
+            exit 1
+          fi
       - name: SHA256SUMS read back
         working-directory: ${{ runner.temp }}/release
         run: sha256sum --strict -c SHA256SUMS
@@ -345,11 +357,6 @@ jobs:
           subject-path: ${{ runner.temp }}/release/*
       - name: The draft release
         run: |
-          if [ "$TAG" != "$VERSION" ]; then echo "::error::tag $TAG, version $VERSION"; exit 1; fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::a release of $TAG is there already: delete the draft to make it again"
-            exit 1
-          fi
           flags=(--draft --verify-tag --title "Assurance Forge $VERSION" --notes-file "$RUNNER_TEMP/notes/notes.md")
           if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
           gh release create "$TAG" "${flags[@]}" "$RUNNER_TEMP"/release/*
