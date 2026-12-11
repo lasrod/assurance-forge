@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
@@ -3798,6 +3798,43 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The welcome page shows while nothing is open, once the shell has said
   // whether it was started with a file and no file is being read.
   const welcome = !hasFile && !reading && doc.opening === null && (core !== null ? asked : state.kind === 'failed');
+  // Focus as a case opens (#1060). Opened from the welcome page, which goes
+  // as the case opens, or by a control that went with it, focus is left on
+  // the page; so it is when the application starts with a file. A question
+  // opened with the case would return it there once answered. So, when focus
+  // is on the page, it goes to the diagram if the case replaced the welcome
+  // page, if the control that had it is gone, or if a question opens with
+  // the case; and the case's questions open after that, so each returns focus
+  // to the diagram. An open from a control still there (File ▸ Open…, Ctrl+O
+  // on the canvas) leaves focus be, as does a start with no question.
+  const lastFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    const note = (event: FocusEvent) => {
+      lastFocus.current = event.target instanceof Element ? event.target : null;
+    };
+    document.addEventListener('focusin', note);
+    return () => document.removeEventListener('focusin', note);
+  }, []);
+  // Whether the welcome page has shown since the last case opened: a click
+  // there leaves no focus to go by in WebKit, which does not focus a button
+  // clicked, nor does a file dropped on it.
+  const fromWelcome = useRef(false);
+  useEffect(() => {
+    if (welcome) fromWelcome.current = true;
+  }, [welcome]);
+  const asksOnOpen = doc.recovery !== null;
+  const settledFor = useRef<number | null>(null);
+  const [focusedFor, setFocusedFor] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!caseOpen || settledFor.current === opened) return;
+    settledFor.current = opened;
+    const at = document.activeElement;
+    const gone = lastFocus.current !== null && !lastFocus.current.isConnected;
+    if ((at === null || at === document.body) && (fromWelcome.current || gone || asksOnOpen)) focusCanvas();
+    fromWelcome.current = false;
+    setFocusedFor(opened);
+  }, [caseOpen, opened, asksOnOpen]);
+  const questionsMayOpen = caseOpen && focusedFor === opened;
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
@@ -4844,7 +4881,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         {hasFile && (
           <RecoveryDialog
-            offered={doc.recovery}
+            offered={questionsMayOpen ? doc.recovery : null}
             time={doc.recovery ? new Date(doc.recovery.writtenAt).toLocaleString(language) : ''}
             asksWhere={core?.saveAs != null}
             t={t}

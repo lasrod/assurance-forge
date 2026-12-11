@@ -95,6 +95,32 @@ test('the welcome page opens a file from the chooser', async ({ page }) => {
   await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
 });
 
+for (const by of ['keyboard', 'mouse'] as const) {
+  test(`a file opened from the welcome page by the ${by} leaves focus on the canvas, not the page (#1060)`, async ({ page }) => {
+    await page.goto('/');
+    const open = page.getByRole('button', { name: 'Open a file…' });
+    await expect(open).not.toHaveAttribute('aria-disabled', 'true');
+    const chooser = page.waitForEvent('filechooser');
+    // A click in WebKit leaves the button unfocused, so the page has no focus to go by.
+    if (by === 'mouse') await open.click();
+    else {
+      await open.focus();
+      await page.keyboard.press('Enter');
+    }
+    await (await chooser).setFiles(`../testdata/sacm/${SAMPLE}`);
+    await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+    await expect(welcome(page)).toBeHidden();
+    // The button that had focus is gone with the welcome page: focus goes to the diagram.
+    await expect(page.locator('canvas.af-canvas')).toBeFocused();
+  });
+}
+
+test('a file the page starts with, and no question, leaves focus where it was', async ({ page }) => {
+  await page.goto(`/?sample=${SAMPLE}`);
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+  await expect(page.locator('canvas.af-canvas')).not.toBeFocused();
+});
+
 test('the example opens, File ▸ Close returns to the welcome page, and the file is recent', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Open the example' }).click();
