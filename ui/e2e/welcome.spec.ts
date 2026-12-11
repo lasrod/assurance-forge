@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { announced, announcedCount, recordAnnouncements } from './announcements';
 import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
@@ -257,6 +258,41 @@ test('Clear recent files empties the list, and it stays empty', async ({ page })
   await expect(welcome(page)).toContainText('No recent files');
   await page.goto('/');
   await expect(welcome(page)).toContainText('No recent files');
+});
+
+test('Clear recent files by the keyboard leaves focus on Open, and says the list is cleared (#1065)', async ({ page }) => {
+  await recordAnnouncements(page);
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  const from = await announcedCount(page);
+  await page.getByRole('button', { name: 'Clear recent files' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(welcome(page)).toContainText('No recent files');
+  await expect(page.getByRole('button', { name: 'Clear recent files' })).toHaveCount(0);
+  // The button went with the list: focus is on Open, which stays, not on the page.
+  await expect(page.getByRole('button', { name: 'Open a file…' })).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  // Said by the status line, not by a sentence on the page (W1 to W5).
+  await expect(page.getByTestId('status')).toHaveText('Recent files cleared.');
+  await expect.poll(async () => (await announced(page, from)).map((each) => each.text)).toContain('Recent files cleared.');
+  await expect(welcome(page).locator('p')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
+});
+
+test('Clear recent files keeps why an open was refused on the status line', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  await page.getByTestId('open-file').setInputFiles({
+    name: 'broken.sacm.xmi',
+    mimeType: 'application/xml',
+    buffer: Buffer.from('<?xml version="1.0"?>\n<sacm:AssuranceCasePackage\n  oops'),
+  });
+  await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
+  await page.getByRole('button', { name: 'Clear recent files' }).click();
+  await expect(welcome(page)).toContainText('No recent files');
+  // The list goes after the clear is done: the refusal is still what the line says.
+  await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
 });
 
 test('a refused file is not a recent file, and the welcome page shows why it did not open', async ({ page }) => {

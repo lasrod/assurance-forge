@@ -363,6 +363,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     // The Welcome screen says how to start (R11).
     case 'empty':
       return { text: '' };
+    case 'recentCleared':
+      return { text: t('recentCleared') };
     case 'openCancelled':
       return { text: state.name ? t('openCancelled', { name: state.name }) : t('openCancelledUnnamed') };
     case 'recentGone':

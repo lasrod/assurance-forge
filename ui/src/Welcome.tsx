@@ -7,7 +7,7 @@
 // block, which takes it (R11), and what a pattern is and what the browser
 // keeps are behind a (?).
 
-import { useRef, useState, type DragEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { RecentFile } from './core/Core';
 import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
@@ -52,6 +52,26 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   // stays while the pointer crosses them.
   const [dragging, setDragging] = useState(false);
   const inside = useRef(0);
+  // Clearing the list takes the button with it: focus goes to Open, which
+  // stays, rather than to the page (#1065). The status line says it is done.
+  // Once the list is gone, so a clear that fails leaves focus where it was.
+  // The list comes back from the core after each clear, emptied or not: the
+  // clear is over then, so a list emptied later for another reason moves nothing.
+  const open = useRef<HTMLButtonElement>(null);
+  const clearing = useRef(false);
+  const clearRecent = () => {
+    // Before the core has started there is nothing to clear, and no list comes back.
+    if (!ready) return;
+    clearing.current = true;
+    onClearRecent();
+  };
+  useLayoutEffect(() => {
+    if (!clearing.current) return;
+    clearing.current = false;
+    if (recent.length > 0) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body) open.current?.focus();
+  }, [recent]);
   const leave = () => {
     inside.current = 0;
     setDragging(false);
@@ -95,6 +115,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               <li>
                 <div className="af-welcome-action">
                   <Button
+                    ref={open}
                     variant="primary"
                     icon={<FolderOpen aria-hidden="true" />}
                     onClick={onOpen}
@@ -176,7 +197,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                   })}
                 />
                 <div className="af-welcome-foot">
-                  <Button variant="ghost" onClick={onClearRecent}>
+                  <Button variant="ghost" onClick={clearRecent}>
                     {t('clearRecent')}
                   </Button>
                 </div>
