@@ -84,7 +84,7 @@ built from the same code and is hosted in a later release.
 - A case is one SACM file, named `.sacm`. The installed desktop
   application opens a `.sacm` file you double-click.
 - The application calls no AI provider. A model is reached only through
-  your own agent, which you allow to read, and apart to file, per client.
+  your own agent, which you allow, per client, to read and, separately, to file.
 - The desktop application comes as an NSIS installer for Windows, a `.deb`
   for Linux and a `.dmg` for macOS, unsigned, with af-mcp inside.
 

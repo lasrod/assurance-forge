@@ -401,7 +401,7 @@ step ends with `owasp.md` brought up to date.
       document shown, a preview's too. `cargo test -p af-mcp -p af-api
       -p af-files -p af-desktop`; the browser test in Chromium.
       **Left, at the checkpoint:** the browser test in Firefox and WebKit.
-- [ ] **SR12. The release build** (item 8, SD18, SD19): a script that builds
+- [x] **SR12. The release build** (item 8, SD18, SD19): a script that builds
       each artifact from a clean checkout of a tag, in CI with GitHub's
       artifact attestations (SD18: DATUM is public), and writes beside it its
       CycloneDX SBOM, SHA-256 checksums, the interface's licence report and
@@ -412,7 +412,9 @@ step ends with `owasp.md` brought up to date.
       `widestring` (a Windows-only dependency, as the CI job checks); the
       licence report holds only licences `deny.toml` allows, or each other
       one named.
-      **Built** on 11 December 2026 (#1041, R1), not yet run on a tag: the
+      **Built** on 11 December 2026 (#1041, R1) and run on its first tag the
+      same day: [0.4.0-alpha.1](https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.1), published as a
+      pre-release. The
       **Release** workflow (`.github/workflows/release.yml`), its logic in
       `ui/scripts/release.mjs` and tested by `ui/scripts/release.test.mjs`
       (`node --test`). A pushed tag, bare as the earlier ones
@@ -449,10 +451,14 @@ step ends with `owasp.md` brought up to date.
       each seen failing once with what it holds broken; the dry run on the
       pull request that built it, green on the three systems; `actionlint`
       and `zizmor`.
-      **Left, for the release (#1041, R5):** the run on the tag, and the
-      checksums verified from a second download (`gh release download`,
-      `sha256sum -c SHA256SUMS`, `gh attestation verify`). Not in this
-      release: the web build (#562), an Intel `.dmg`, and af-mcp, the bundle
+      *Checked on the tag* (#1041, R5): the run green on the three systems;
+      from a second download of the draft (`gh release download`), every
+      file matched `SHA256SUMS` (`sha256sum -c`) and every file's
+      attestation verified (`gh attestation verify`: `release.yml` at
+      the tag, its commit, a GitHub-hosted runner); the Windows SBOM
+      holds `widestring`; the Windows installer installed and opened a
+      case by hand. Not in this release: the web build (#562), an Intel
+      `.dmg`, and af-mcp, the bundle
       and the plugin as files of their own; the NSIS installer's own stub
       is not in its SBOM, and cargo-cyclonedx may list an optional
       dependency the build leaves out (chrono, under serde_with; SD8).
