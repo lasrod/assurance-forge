@@ -5,11 +5,12 @@ criteria of the [OpenSSF Best Practices badge](https://www.bestpractices.dev/en/
 with a justification ready to paste into the form. It also gives the
 status for 1.0 of each of the 55 [silver](https://www.bestpractices.dev/en/criteria/1)
 criteria. The maintainer decided on 10 December 2026 to bring the passing
-badge before 1.0 (#1019). Read against the repository on 10 December 2026.
+badge before 1.0 (#1019). Read against the repository on 10 December 2026,
+and `release_notes` again on 11 December.
 
-Passing: 60 Met, 5 N/A, 2 Unmet, 0 Maintainer.
+Passing: 61 Met, 5 N/A, 1 Unmet, 0 Maintainer.
 
-Silver: 25 Met, 6 N/A, 18 Before 1.0, 6 Open.
+Silver: 26 Met, 6 N/A, 17 Before 1.0, 6 Open.
 
 Assurance Forge has no entry on bestpractices.dev yet. The badge is passing
 once each Unmet answer below is Met. Silver is not within reach for 1.0: three of its MUSTs need what
@@ -25,7 +26,6 @@ cited in the repository exists.
 
 Each is a MUST of the passing level, with the issue that closes it:
 
-- `release_notes`: no CHANGELOG, and two releases with empty notes. #1028.
 - `crypto_keylength`: the web link's pairing code is HMAC-SHA-256's key
   and has 80 bits, below the 112 bits that NIST's minimum sets for a
   symmetric key through 2030. #920 (V11.2.3, V11.5.1) holds the choice.
@@ -62,19 +62,24 @@ four were answered by the maintainer on 10 December 2026:
 2. **CodeQL alert 36** was dismissed as used in tests on 10 December 2026.
    It is the test's pairing code in `crates/af-mcp/tests/web.rs`, as alerts
    16 to 27 were ([owasp.md](owasp.md#what-is-checked-and-where)).
-3. **Create the entry** at <https://www.bestpractices.dev>, signed in with
+3. **Give 0.3.0-alpha.2 its notes**, the latest release with none: its
+   section of
+   [CHANGELOG.md](https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md),
+   with the notes of 0.3.0-alpha.1 that it carries. Edit the release on
+   GitHub.
+4. **Create the entry** at <https://www.bestpractices.dev>, signed in with
    GitHub: the repository `https://github.com/lasrod/assurance-forge`, the
    website `https://lasrod.github.io/assurance-forge/`.
-4. **Paste the answers** from the tables below, criterion by criterion.
-5. **When #1028 and #920 are closed**, set each answer to Met on the
+5. **Paste the answers** from the tables below, criterion by criterion.
+6. **When #920 is closed**, set its answer to Met on the
    site, as this page will say (the test counts the answers again).
-6. **The README badge**, once the badge is held. The README has no
+7. **The README badge**, once the badge is held. The README has no
    Scorecard badge yet; the two can go side by side, as libSACM has them.
-7. **The records #1019 lists** once the badge is held: #712's Priority 2,
+8. **The records #1019 lists** once the badge is held: #712's Priority 2,
    the "After 1.0" list of [Security for 1.0](../roadmap/security-1-0.md),
    #897, the Scorecard alert in [owasp.md](owasp.md) and the
    [threat model](threat-model.md).
-8. **Keep it true.** Read the answers again before each release. Four
+9. **Keep it true.** Read the answers again before each release. Four
    depend on the date: `report_responses`, `enhancement_responses`,
    `vulnerability_report_response` and `vulnerabilities_fixed_60_days`.
 
@@ -107,8 +112,8 @@ four were answered by the maintainer on 10 December 2026:
 | `version_unique` | MUST | Met | Each release has its own version and tag: https://github.com/lasrod/assurance-forge/releases |
 | `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels (0.3.0-alpha.3); the workspace is at 0.4.0-dev: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `version_tags` | SUGGESTED | Met | Each release is a git tag of its version: https://github.com/lasrod/assurance-forge/tags |
-| `release_notes` | MUST | Unmet | Not yet for every release: there is no CHANGELOG, and 0.1.0-alpha.2 and 0.3.0-alpha.2 have empty notes. #1028 adds a CHANGELOG with a section per release: https://github.com/lasrod/assurance-forge/releases |
-| `release_notes_vulns` | MUST | N/A | No release has fixed a publicly known vulnerability with a CVE or similar. |
+| `release_notes` | MUST | Met | CHANGELOG.md, in the Keep a Changelog form, has a section for each release, written for users: what changed, what the upgrade does to existing files, and each vulnerability fixed with its advisory. Each GitHub release from 0.4.0 carries its section as its notes, and a test holds that the version to be released has its section, dated: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
+| `release_notes_vulns` | MUST | N/A | No release has fixed a publicly known vulnerability with a CVE or similar. A release that does names each in its section of CHANGELOG.md, with its advisory: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 
 ## Reporting
 
@@ -188,7 +193,7 @@ signing, which is after 1.0.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
-| `achieve_passing` | MUST | Before 1.0 | The passing badge: the two Unmet answers above |
+| `achieve_passing` | MUST | Before 1.0 | The passing badge: the one Unmet answer above |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `dco` | SHOULD | Before 1.0 | No DCO or CLA. A paragraph in CONTRIBUTING.md adopting the Developer Certificate of Origin, with `git commit -s`: the maintainer's choice |
 | `governance` | MUST | Before 1.0 | A GOVERNANCE.md saying how decisions are made (the maintainer decides) and how a dispute is settled, as libSACM has one |
@@ -205,7 +210,7 @@ signing, which is after 1.0.
 | `accessibility_best_practices` | SHOULD | Before 1.0 | The browser tests drive the interface by role and keyboard, but no assessment against WCAG 2.2 AA is written. One is needed before 1.0: https://github.com/lasrod/assurance-forge/tree/main/ui/e2e |
 | `internationalization` | SHOULD | Met | The core returns codes, and the interface makes the words from them in one place, ready for translation: https://github.com/lasrod/assurance-forge/tree/main/ui/src/i18n |
 | `sites_password_security` | MUST | N/A | The project's sites are GitHub's; the project stores no passwords |
-| `maintenance_or_update` | MUST | Before 1.0 | Only the latest release is supported (SECURITY.md); each release's notes say what it does to existing files, with #1028 |
+| `maintenance_or_update` | MUST | Met | Only the latest release is supported (SECURITY.md), and the upgrade is the path: each release's section of CHANGELOG.md says under Upgrading what it does to the files of the one before, and what is not carried over: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 | `report_tracker` | MUST | Met | GitHub issues: https://github.com/lasrod/assurance-forge/issues |
 | `vulnerability_report_credit` | MUST | N/A | No vulnerability has been resolved in the last 12 months. SECURITY.md promises credit in the advisory and the release notes |
 | `vulnerability_response_process` | MUST | Met | SECURITY.md: the response times and the remediation time frames by severity: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#what-to-expect |

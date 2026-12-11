@@ -1,0 +1,171 @@
+# Changelog
+
+What changes for a user in each release of Assurance Forge. The format
+follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
+project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+From 0.4.0, each GitHub release carries its section as its notes. A
+section names each vulnerability the release fixes, with its advisory, and
+says under **Upgrading** what the release does to the files of the one
+before. A pull request that changes what a user sees adds a line under
+Unreleased ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
+
+Releases up to 0.3.0-alpha.3 are of the C++ application, now on the
+[`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). Their
+notes are on their release pages, linked from each heading.
+
+## [Unreleased]
+
+0.4.0 is the first release of Assurance Forge rebuilt in Rust, which
+replaced the C++ application on `main` on 15 November 2026. It is a new
+program: it runs as a desktop application and, new, as a web application,
+on the same core. Some of what 0.3.0-alpha.3 did is not in it.
+
+### Upgrading
+
+- **SACM files open as they are.** A file that 0.3.0-alpha.3 wrote opens
+  directly, with no import, or is refused with the reason and the place in
+  the file. It is never changed to fit. The GSN identifiers and types it
+  recorded are read. Saving writes SACM 2.3 XMI, with what the diagram does
+  not show kept.
+- **Some nodes are drawn differently.** A node is drawn as the file
+  declares it, not by where it sits. An `axiomatic` claim reached as context
+  is a Justification, and an asserted claim reached only as context is a
+  Goal, which the problem list reports. 0.3.0-alpha.3 drew both as Context.
+- **Projects are not opened.** Open the argument's file itself, in the
+  project's `arguments/` folder. `af.proj` is not read. Nor is what the
+  project kept beside its arguments: the audit log, baselines, snapshots and
+  working drafts under `.af/`, `reviews/review-items.af.json` and
+  `analysis/confidence.af.json`. Nothing is changed or deleted. Keep
+  0.3.0-alpha.3 if you need them.
+- **Names in a second language**, which 0.3.0-alpha.3 kept in the tag
+  `sacm.import.name`, are kept in the file but not shown.
+- **New files beside a case** in the desktop application: a recovery copy
+  in `<file name>.af/` while changes are not saved, and `<case>.review.json`
+  when you save a review.
+- **An agent is set up again**, for af-mcp: the MCP server of 0.3.0-alpha.3
+  is gone. An API key that 0.3.0-alpha.3 stored in the system's credential
+  store is neither read nor removed.
+
+### Added
+
+- The web application: the same interface in the browser, with the case
+  kept on your machine.
+- GSN v3's extensions: patterns (multiplicity, optionality, choice, a
+  library of pattern files, and using a pattern in a case), modules (away
+  elements, public, contracts, module references, modules in separate
+  files, the architecture view) and dialectics (challenges, counter
+  evidence, defeat).
+- Assurance claim points with their confidence arguments, and a second
+  parent for a node.
+- The evidence register, with each item's location, version and date; the
+  claims and evidence register; a glossary that finds its terms in
+  statements.
+- Review against the Safety Case Core Guidelines: findings, proposals you
+  accept or reject, and a report saved beside the case and exported as
+  Markdown or CSV.
+- Your own AI agent over MCP, in the desktop and the web application: it
+  reviews, challenges when asked, and builds a case through proposals. A
+  Claude Desktop bundle and a Claude Code plugin carry the server.
+- Export as SVG, as one interactive page, or as a kit for a documentation
+  website.
+- A recovery copy after a crash, recent files, and a new case.
+
+### Changed
+
+- A case is one SACM file, named `.sacm`. The installed desktop
+  application opens a `.sacm` file you double-click.
+- The application calls no AI provider. A model is reached only through
+  your own agent, which you allow to read, and apart to file, per client.
+- The desktop application comes as an NSIS installer for Windows, a `.deb`
+  for Linux and a `.dmg` for macOS, unsigned, with af-mcp inside.
+
+### Removed
+
+- Projects: `af.proj`, the project explorer, and importing a SACM file into
+  a project.
+- AI profiles, the OpenAI-compatible provider and the built-in AI review,
+  with the API key they needed.
+- Working drafts and the Draft Changes panel. Proposals take their place.
+- The audit register, the history timeline, baselines and snapshots.
+- The confidence analysis panel, a prototype.
+- The `.zip` and `.tar.gz` archives. The packages above take their place.
+
+### Security
+
+- This release fixes no vulnerability with a published advisory.
+- The application stores no API key.
+- af-mcp opens case files only in the folders you allow it. An agent reads
+  a case only once you allow it, and files only once you allow that too.
+- The desktop application's link to agents is open to your user account
+  only, and it logs each connection and each grant. The web application
+  pairs with an agent by a code it shows you.
+- A file is read only up to a size limit.
+
+## [0.3.0-alpha.3] - 2026-11-15
+
+The last release of the C++ application: a working draft listed by element,
+who made each change, Away Assumptions and Away Justifications.
+
+## [0.3.0-alpha.2] - 2026-09-22
+
+0.3.0-alpha.1's changes, with the Windows installer and zip it lacked.
+
+## [0.3.0-alpha.1] - 2026-09-19
+
+A per-user Windows installer, Away Goals, projects made from a SACM file,
+the evidence register edited, working drafts as SACM documents, and access
+to a project granted per MCP session. No Windows download: use
+0.3.0-alpha.2.
+
+## [0.2.0-alpha.1] - 2026-08-09
+
+The first release with a SACM 2.3 conformance evidence package.
+
+## [0.1.0-alpha.8] - 2026-04-29
+
+The problems panel, the SCCG guidelines, a first AI review, and Linux and
+macOS builds.
+
+## [0.1.0-alpha.7] - 2026-04-28
+
+The project view.
+
+## [0.1.0-alpha.6] - 2026-04-26
+
+A new user interface, and the undeveloped mark.
+
+## [0.1.0-alpha.5] - 2026-04-23
+
+Removing elements.
+
+## [0.1.0-alpha.4] - 2026-04-22
+
+Adding elements.
+
+## [0.1.0-alpha.3] - 2026-04-21
+
+The claims and evidence register and the evidence register as tabs, and a
+summary of the file open.
+
+## [0.1.0-alpha.2] - 2026-04-20
+
+Content in two languages.
+
+## [0.1.0-alpha.1] - 2026-04-20
+
+The first release: SACM files viewed.
+
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.3.0-alpha.3...main
+[0.3.0-alpha.3]: https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3
+[0.3.0-alpha.2]: https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.2
+[0.3.0-alpha.1]: https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.1
+[0.2.0-alpha.1]: https://github.com/lasrod/assurance-forge/releases/tag/0.2.0-alpha.1
+[0.1.0-alpha.8]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.8
+[0.1.0-alpha.7]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.7
+[0.1.0-alpha.6]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.6
+[0.1.0-alpha.5]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.5
+[0.1.0-alpha.4]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.4
+[0.1.0-alpha.3]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.3
+[0.1.0-alpha.2]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.2
+[0.1.0-alpha.1]: https://github.com/lasrod/assurance-forge/releases/tag/0.1.0-alpha.1

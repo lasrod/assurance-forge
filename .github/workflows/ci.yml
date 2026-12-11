@@ -153,7 +153,8 @@ jobs:
   # workflow it cites builds no Rust otherwise, so the test runs here when
   # the Rust job, which runs it with the workspace's, does not. So do the
   # OpenSSF Best Practices answers' (#1019): the criteria, the counts, and
-  # every path and heading the page cites.
+  # every path and heading the page cites; and CHANGELOG.md's (#1028): the
+  # workspace's version has its section, in Keep a Changelog's shape.
   security-case:
     name: Security case (evidence located)
     needs: changes
@@ -169,6 +170,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p af-api --test security_case
       - run: cargo test -p xtask --test openssf_best_practices
+      - run: cargo test -p xtask --test changelog
 
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull

@@ -848,13 +848,13 @@ fn a_criterion_under_another_groups_heading_is_found() {
 #[test]
 fn an_unmet_answer_citing_only_the_tracking_issue_is_found() {
     let only = changed(
-        "two releases with empty notes. #1028.",
-        "two releases with empty notes. See #1019.",
+        "symmetric key through 2030. #920 (V11.2.3, V11.5.1) holds the choice.",
+        "symmetric key through 2030. See #1019.",
     );
     assert!(
         passing_problems(&only)
             .iter()
-            .any(|problem| problem.contains("`## Unmet`: `release_notes` cites no issue"))
+            .any(|problem| problem.contains("`## Unmet`: `crypto_keylength` cites no issue"))
     );
 }
 

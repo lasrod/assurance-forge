@@ -406,6 +406,7 @@ step ends with `owasp.md` brought up to date.
       artifact attestations (SD18: DATUM is public), and writes beside it its
       CycloneDX SBOM, SHA-256 checksums, the interface's licence report and
       a manifest naming the commit, the toolchain and the DATUM version.
+      The release's notes are its section of `CHANGELOG.md` (#1028).
       *Checked:* run on a release-candidate tag; the checksums verified
       from a second download; the SBOM of the Windows package holds
       `widestring` (a Windows-only dependency, as the CI job checks); the
@@ -467,9 +468,14 @@ step ends with `owasp.md` brought up to date.
       accepted (SD6, SD9); the verification report and the release
       security statement written for the release, at
       `docs/security/releases/1.0.md`, and attached to the GitHub release
-      with the SBOMs and checksums. *Checked:* the Security workflow green
+      with the SBOMs and checksums; the release's notes its section of
+      `CHANGELOG.md`, dated, which names each vulnerability the release
+      fixes with its advisory and says under Upgrading what the release
+      does to existing files (#1028). *Checked:* the Security workflow green
       on the tagged commit; the nightly summary in the release pull
-      request; the statement names every open finding and exception.
+      request; the statement names every open finding and exception;
+      `cargo test -p xtask --test changelog` green on the tagged commit,
+      whose version has no `-dev`, so the section is there and dated.
 
 ## After 1.0
 
