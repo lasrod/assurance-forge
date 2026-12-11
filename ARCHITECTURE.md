@@ -986,8 +986,9 @@ each with what the user runs or pastes and a Copy button. A **Claude Code
 plugin** carries af-mcp with a review skill and a pass reviewer, and a
 **Claude Desktop bundle** (`.mcpb`) carries af-mcp alone; both are made by
 `cargo xtask distribution` from the sources in `distribution/`, around an
-af-mcp built before, and checked as they are made. Nothing is published:
-no marketplace, no release upload.
+af-mcp built before, and checked as they are made. Neither is published on
+its own: no marketplace; they reach users inside the desktop packages,
+which the release build puts on a draft release (below).
 
 The desktop packages (#793) carry all three: `pnpm --dir ui package` has the
 Tauri bundler put af-mcp beside the application and the bundle and the
@@ -1002,6 +1003,30 @@ square (DI13); the `.deb` registers `.sacm` as a type of its own and opens
 it in the application (DI14); and the installed application says where it
 finds af-mcp, for CI to check (DI15). DI13 to DI15 were decided by the
 user on 8 December 2026, accepted as proposed.
+
+**The release build** (SR12 of [Security for 1.0](docs/roadmap/security-1-0.md),
+#1041, built on 11 December 2026). The **Release** workflow
+(`.github/workflows/release.yml`) builds the three packages from a clean
+checkout of a pushed version tag, on Windows, macOS (Apple silicon) and
+Linux, with the real interface and no cache, and puts them on a **draft**
+GitHub release that the maintainer publishes. The tag must be the
+workspace version and `tauri.conf.json`'s, on `main`, with a dated section
+in `CHANGELOG.md`, which becomes the notes. Beside each package: a
+CycloneDX SBOM of af-desktop, af-mcp and the interface's production
+packages; and for the release, the interface's licence report, a manifest
+(the commit, each system's toolchain, the DATUM version) and
+`SHA256SUMS`, every file attested by GitHub (`actions/attest-build-provenance`).
+Two things differ from `pnpm --dir ui package` run by hand: the `.deb` is
+made again with apt's order of the version (`0.4.0-alpha.1` becomes
+`0.4.0~alpha.1`, which sorts before `0.4.0`; DI13), its files unchanged;
+and the macOS application is signed ad hoc (`APPLE_SIGNING_IDENTITY=-`, no
+certificate), as Apple silicon calls an unsealed application downloaded
+from the web damaged, with no way past Gatekeeper but the command line.
+The files are named `assurance-forge-<version>-<system>-<processor>`, as
+the bundle is (DI2). Its logic is `ui/scripts/release.mjs`, tested by
+`release.test.mjs`; a pull request that changes either, the workflow or
+what makes the packages, runs it all as a dry run, with no release and no
+write permission.
 
 RA17 decides what is distributed; how was left open, and is this step's:
 DI1 to DI8 below, decided by the user on 7 December 2026 (accepted as
@@ -1109,7 +1134,7 @@ page was a placeholder.
 | Left out or left open | Where it goes |
 |---|---|
 | Signed packages: the certificate, the keys and notarisation; the AppImage by default, which the bundler makes only with a square icon (`assets/icon.png` is 624 by 647, #563; DI13); MSI, which wants a numeric version, as does a `.deb` to publish | The release plan's packages ("Packages from the Tauri bundler"), with publishing |
-| Publishing: the plugin's marketplace, the bundles and the packages on a release, a signed bundle (`mcpb sign`), and the plugin directory's icon and the bundle's 512 by 512 icon: the directory asks for a square PNG of 512 to 2048 px, and the only icon in the repository, `assets/icon.png`, is 624 by 647 (the plugin's README is in `distribution/claude-code`) | A later step, with the packages |
+| Publishing: the plugin's marketplace, the bundles on a release of their own (the packages go on a draft release, above), a signed bundle (`mcpb sign`), and the plugin directory's icon and the bundle's 512 by 512 icon: the directory asks for a square PNG of 512 to 2048 px, and the only icon in the repository, `assets/icon.png`, is 624 by 647 (the plugin's README is in `distribution/claude-code`) | A later step, with the packages |
 | A packet repeats its profile's guidelines for each node (step 1's trial); each pass reviewer reads the packet again, 43 to 57% of it the other passes' guidelines (measured in step 5's live review) | #807: a packet for one pass |
 | VS Code's configuration moved to `.mcp.json` and `~/.copilot/mcp-config.json` in December 2026, and `code --add-mcp` writes the older profile file | Checked with VS Code itself (#793); step 5's live review used Claude Code only |
 
@@ -1120,6 +1145,7 @@ page was a placeholder.
 | Rust: format, lint, tests, the pure crates built for WebAssembly | `cargo` (see `CLAUDE.md`) | CI and locally |
 | The desktop shell builds and opens a sample | `af-desktop --smoke` over a placeholder page | CI, Windows. It does not check the interface |
 | The desktop packages: the Windows installer through nine install and uninstall cycles of the `.sacm` association and once with af-mcp, the bundle and the plugin looked for; the Linux `.deb` installed with apt, started under xvfb where it says what it finds (DI15), a `.sacm` file opened through the system's association, and purged; the AppImage, over a stand-in icon, unpacked and started from its mount (DI10, DI13, DI14) | `pnpm --dir ui package`, `packaging/association-cycle.ps1`, `packaging/linux-package-cycle.sh` | CI, the **Desktop package** jobs (Windows, Linux), on a pull request that touches what the packages hold or what makes them |
+| The release build: the tag, the version and the CHANGELOG section; the three packages built from the tag, installed or mounted and checked, the `.deb`'s version in apt's order; an SBOM per package, the interface's licence report (each licence one `deny.toml` allows, or named), the manifest, `SHA256SUMS` read back; attestations and the draft release only for a tag ([distribution](#distribution), SR12) | `.github/workflows/release.yml`, `ui/scripts/release.mjs` (`node --test ui/scripts/release.test.mjs`) | CI, the **Release** workflow: on a pushed version tag; as a dry run on a pull request that changes it or what it runs, and by hand |
 | The interface: types, lint, unit tests | `pnpm --dir ui check` | CI (the **Interface** job, Windows) and locally |
 | The interface in Chromium, Firefox and WebKit | `pnpm --dir ui e2e` against the production build | CI (the **Interface** job, Windows): Chromium on each pull request, all three on `main`; and locally |
 | Dependencies (RustSec, osv.dev, licences, sources), secrets in the history, CodeQL on Rust and TypeScript, the desktop's CSP and capabilities, an SBOM, OpenSSF Scorecard | `.github/workflows/security.yml`, with `deny.toml`, `osv-scanner.toml`, `.gitleaksignore`; what it is for is [the OWASP plan](docs/security/owasp.md) | CI, every change and weekly; Scorecard on `main` |
