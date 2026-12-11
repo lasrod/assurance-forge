@@ -1210,6 +1210,27 @@ tests = [
 docs = ["docs/roadmap/agent-save.md"]
 
 [[capability]]
+id = "AF-AI-118"
+title = "Save when I accept a proposal"
+description = "In the desktop application, a setting in Agents (MCP), off until the user turns it on, saves the case and its review, as File ▸ Save does, each time the user accepts a proposal, with no dialog. A save refused, or a case with no file yet, leaves the accept made, and the status bar says both. The web application does not offer it until it has a save that writes a file in place."
+status = "available"
+milestone = 5
+tests = [
+  "crates/af-desktop/src/lib.rs::saving_on_accept_writes_the_case_and_its_review",
+  "crates/af-desktop/src/lib.rs::an_accept_refused_saves_nothing",
+  "crates/af-desktop/src/lib.rs::saving_on_accept_of_a_case_with_no_file_keeps_the_accept",
+  "crates/af-desktop/src/lib.rs::saving_on_accept_never_writes_over_a_file_changed_on_disk",
+  "crates/af-desktop/src/lib.rs::saving_on_accept_asks_nothing_where_the_report_goes",
+  "ui/src/agents.test.ts::keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)",
+  "ui/src/AgentsDialog.test.tsx::is off by default, beside the challenge setting, with its (?), and hands a change over",
+  "ui/src/AgentsDialog.test.tsx::is not offered in the browser (question 6)",
+  "ui/src/saveWords.test.ts::says the accept was made and the case not saved, with the reason, as an error",
+  "ui/e2e/save-on-accept.spec.ts::the browser offers no Save when I accept a proposal in the Agents dialog",
+  "ui/e2e/save-on-accept.spec.ts::a setting kept as on saves nothing on accept in the browser",
+]
+docs = ["docs/roadmap/agent-save.md"]
+
+[[capability]]
 id = "AF-AI-110"
 title = "Where the agent is in a review"
 description = "In the desktop and the web application, the Review tab says which node the user's agent is checking, measured from the calls the application answers, and the diagram marks each requested node as to check, being checked or checked, as a status over the diagram that leaves its GSN as it is."

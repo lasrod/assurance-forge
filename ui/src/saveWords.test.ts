@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isReportCode, reviewModifiedTip, savedWords } from './saveWords';
-import { MESSAGES, translate, type Language, type MessageKey } from './i18n/messages';
+import { acceptedSavedWords, isReportCode, reviewModifiedTip, saveReason, savedWords } from './saveWords';
+import { MESSAGES, isMessageKey, translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
 const reason = (code: string) => (code === 'AF-SAVE-005' ? 'The system refused to write the file.' : code);
@@ -65,11 +65,49 @@ describe('the "Review not saved" item’s tip', () => {
 
 describe('a review report’s refusal in words', () => {
   it('words every AF-REPORT code the interface has a message for, and no other', () => {
-    const codes = Object.keys(MESSAGES.en).filter((key) => key.startsWith('AF-REPORT-'));
+    // A pattern file's form (`InPattern`) is asked for through `translate`, not by name.
+    const codes = Object.keys(MESSAGES.en).filter((key) => key.startsWith('AF-REPORT-') && isMessageKey(key));
     expect(codes).toContain('AF-REPORT-013');
     expect(codes).toContain('AF-REPORT-014');
     for (const code of codes) expect(isReportCode(code), code).toBe(true);
     expect(isReportCode('AF-REPORT-999')).toBe(false);
     expect(isReportCode('AF-REVIEW-001')).toBe(false);
+  });
+});
+
+describe('what the status line says of an accept saved (SG9 of the agent save plan)', () => {
+  const t = words('en');
+  const accepted = 'Proposal P1 accepted.';
+  const report = (code: string) => (isReportCode(code) ? t(code) : code);
+
+  it('says the accept, then the case and its review saved', () => {
+    const saved = { result: 'saved', revision: 5, name: 'safety.sacm', review: { result: 'saved', revision: 5, name: 'safety.review.json' } } as const;
+    expect(acceptedSavedWords(accepted, saved, t, report)).toEqual({ text: 'Proposal P1 accepted. Saved safety.sacm. Review saved to safety.review.json.' });
+  });
+
+  it('says the accept was made and the case not saved, with the reason, as an error', () => {
+    expect(acceptedSavedWords(accepted, { result: 'refused', code: 'AF-SAVE-014' }, t, report)).toEqual({
+      text: 'Proposal P1 accepted. Not saved. The case has no file yet. File ▸ Save As… saves it.',
+      tone: 'error',
+    });
+    expect(acceptedSavedWords(accepted, { result: 'refused', code: 'AF-SAVE-004' }, t, report).text).toMatch(/^Proposal P1 accepted\. Not saved\. Changed on disk/);
+  });
+
+  it('says the case saved and the review not, where Save would have asked where it goes', () => {
+    const saved = { result: 'saved', revision: 5, name: 'safety.sacm', review: { result: 'refused', code: 'AF-REPORT-015' } } as const;
+    expect(acceptedSavedWords(accepted, saved, t, report)).toEqual({
+      text: 'Proposal P1 accepted. Saved safety.sacm. The review was not saved. Another file beside the case has its report’s name. File ▸ Save asks where to save it.',
+      tone: 'error',
+    });
+  });
+
+  it('says it in Japanese', () => {
+    const ja = words('ja');
+    expect(acceptedSavedWords('提案 P1 を承認しました。', { result: 'refused', code: 'AF-SAVE-014' }, ja, report).text).toContain('ケースにはまだファイルがありません');
+  });
+
+  it('words the save codes it knows, and leaves another as it is', () => {
+    expect(saveReason('AF-SAVE-014', null, t)).toBe('The case has no file yet. File ▸ Save As… saves it.');
+    expect(saveReason('AF-SAVE-099', null, t)).toBe('AF-SAVE-099');
   });
 });

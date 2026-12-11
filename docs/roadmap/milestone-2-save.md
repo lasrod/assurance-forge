@@ -84,6 +84,7 @@ own rule.
 | AF-SAVE-006 | The document changed while it was being saved |
 | AF-SAVE-007 | The shell or the core did not answer the save (the page's own code) |
 | AF-SAVE-013 | The file is open read-only, a GSN Metamodel file (GF-1, [GM1 b](gsn-metamodel-files.md)): it is never saved over |
+| AF-SAVE-014 | Save on accept (RR12 in `ARCHITECTURE.md`) found no file to save the case to, where File ▸ Save would ask (S6): a new case, a dropped file, a recovery copy restored over a file changed (R6). The desktop's code; the accept stays made |
 
 ## The pieces
 

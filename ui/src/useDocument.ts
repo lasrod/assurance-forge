@@ -252,8 +252,12 @@ type Said =
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
   | { kind: 'proposalShown'; id: string }
   | { kind: 'proposalClosed'; id: string }
-  /** Proposals accepted; `modules`, how the public marks they set changed what modules share (MX16, #753). */
-  | { kind: 'proposalAccepted'; id: string; modules?: ModuleSharing[] }
+  /**
+   * Proposals accepted; `modules`, how the public marks they set changed
+   * what modules share (MX16, #753); `saved`, how the save that followed
+   * went, with Save when I accept a proposal on (SG9 of the agent save plan).
+   */
+  | { kind: 'proposalAccepted'; id: string; modules?: ModuleSharing[]; saved?: SaveResult }
   | { kind: 'proposalRejected'; id: string }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }

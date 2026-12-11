@@ -36,6 +36,29 @@ export function savedWords(saved: Saved, t: T, reason: (code: string) => string)
   return { text: text + t('sentenceJoin') + t('reviewNotSaved', { reason: why }).trimEnd(), tone: 'error' };
 }
 
+/** Why the case was not saved, in words: an `AF-SAVE-*` code's, naming `document`; another code as it is. */
+export function saveReason(code: string, document: string | null | undefined, t: T): string {
+  return /^AF-SAVE-(00[1-9]|01[0-4])$/.test(code) && isMessageKey(code) ? t(code, { document: document ?? '' }) : code;
+}
+
+/**
+ * What the status line says of an accept with Save when I accept a
+ * proposal on (SG9 of the agent save plan): `accepted`, the accept's own
+ * words, then the save's, as File ▸ Save says them. The accept was made
+ * whatever the save says: a case not saved says why, as an error, as a
+ * review not saved does.
+ */
+export function acceptedSavedWords(accepted: string, saved: SaveResult, t: T, reason: (code: string) => string): { text: string; tone?: 'error' } {
+  if (saved.result === 'saved') {
+    const words = savedWords({ name: saved.name, downloaded: false, relinked: saved.relinked, review: saved.review }, t, reason);
+    return { text: accepted + t('sentenceJoin') + words.text, tone: words.tone };
+  }
+  if (saved.result === 'refused') {
+    return { text: accepted + t('sentenceJoin') + t('saveRefused', { reason: saveReason(saved.code, saved.document, t) }), tone: 'error' };
+  }
+  return { text: accepted };
+}
+
 /**
  * The "Review not saved" item's tip: what keeps the review. File ▸ Save,
  * unless it cannot: a file open read-only refuses Save (#1027), and in the

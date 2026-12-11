@@ -231,6 +231,12 @@ const CHANGED_MEANWHILE: &str = "AF-SAVE-006";
 /// AF-SAVE-007: the shell failed to answer, as the page names it when a
 /// command fails (`useDocument.ts`).
 const SHELL_FAILED: &str = "AF-SAVE-007";
+/// AF-SAVE-014: saving on accept (SG9 of the agent save plan) found no file
+/// to save the case to, where File ▸ Save would ask (S6, R6).
+const NO_FILE_ON_ACCEPT: &str = "AF-SAVE-014";
+/// AF-REPORT-015: saving on accept found another file where the review's
+/// report goes beside the case, where File ▸ Save would ask (SG5).
+const REPORT_PLACE_TAKEN_ON_ACCEPT: &str = "AF-REPORT-015";
 
 /// AF-RECOVER-001: no recovery copy is there to restore.
 const NOTHING_FOUND: &str = "AF-RECOVER-001";
@@ -955,6 +961,40 @@ impl Desktop {
             .or(review_refused)
             .map(|code| af_agent::Refusal::new(&code, Vec::new()));
         written
+    }
+
+    /// Save on accept (SG9 of the agent save plan): after an accept the
+    /// core applied, File ▸ Save of the case and then its review as SG5
+    /// has it, with no dialog, in the same call to the commands' thread,
+    /// so nothing is taken between them; the case at the revision the
+    /// accept made (SG10). `None` when `accepted` was not applied: nothing
+    /// is saved. Where Save would ask, nothing is asked and that file is
+    /// not written: a case only Save As… writes (no file, or a recovery
+    /// copy restored over a file changed, R6) is not saved, nor its review
+    /// (AF-SAVE-014), and a review whose place beside the case is another
+    /// file is not, the case saved (AF-REPORT-015). A file open read-only
+    /// is refused as Save refuses it (AF-SAVE-013). A save refused never
+    /// undoes the accept.
+    pub fn save_after_accept(&mut self, accepted: &EditResult) -> Option<SaveResult> {
+        if !matches!(accepted, EditResult::Applied { .. }) {
+            return None;
+        }
+        if let Some(refused) = self.refused_before_asking() {
+            return Some(refused);
+        }
+        let Some(path) = self.save_path().map(Path::to_path_buf) else {
+            return Some(save_refused(NO_FILE_ON_ACCEPT));
+        };
+        let revision = self.core.revision();
+        let review_revision = self.core.review_revision();
+        Some(
+            match self.save_with_review(&path, revision, false, review_revision) {
+                SavedThenReview::Done(saved) => saved,
+                SavedThenReview::Ask { saved, .. } => {
+                    with_review(saved, save_refused(REPORT_PLACE_TAKEN_ON_ACCEPT))
+                }
+            },
+        )
     }
 
     /// Where File ▸ Save writes the review once the case is saved (SG5 of
@@ -3179,6 +3219,49 @@ fn accept_chain(
         .accept_chain(&ids, &resolve, by.as_deref(), at))
 }
 
+/// An accept followed by File ▸ Save (SG9 of the agent save plan): what
+/// the accept made, and the save's outcome, `None` when the accept was not
+/// applied and nothing was saved.
+#[derive(serde::Serialize)]
+struct AcceptedSaved {
+    edit: EditResult,
+    save: Option<SaveResult>,
+}
+
+/// Accepts the proposal `id`, then saves the case and its review with no
+/// dialog, in one call (SG9 of the agent save plan): the page's setting
+/// Save when I accept a proposal.
+#[tauri::command]
+fn accept_proposal_saving(
+    id: String,
+    resolve: Option<String>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<AcceptedSaved, String> {
+    let mut desktop = lock(&state)?;
+    let edit = desktop
+        .core
+        .accept_proposal(&id, resolve.as_deref(), by.as_deref(), at);
+    let save = desktop.save_after_accept(&edit);
+    Ok(AcceptedSaved { edit, save })
+}
+
+/// Accepts the chain `ids`, then saves as [`accept_proposal_saving`] does.
+#[tauri::command]
+fn accept_chain_saving(
+    ids: Vec<String>,
+    resolve: Vec<Option<String>>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<AcceptedSaved, String> {
+    let mut desktop = lock(&state)?;
+    let edit = desktop.core.accept_chain(&ids, &resolve, by.as_deref(), at);
+    let save = desktop.save_after_accept(&edit);
+    Ok(AcceptedSaved { edit, save })
+}
+
 /// Accepts a new pattern proposed (TP18 b; T8): the case unchanged.
 #[tauri::command]
 fn accept_pattern_proposal(
@@ -3817,6 +3900,8 @@ pub fn run(args: Args) -> i32 {
             accept_pattern_proposal,
             open_proposed_pattern,
             accept_chain,
+            accept_proposal_saving,
+            accept_chain_saving,
             reject_proposal,
             set_proposal_why,
             remake_proposal,
@@ -5490,6 +5575,152 @@ mod tests {
         assert_eq!(written.review.as_deref(), Some("chosen.review.json"));
         assert_ne!(std::fs::read(&report).unwrap_or_default(), before);
         assert!(!desktop.is_review_modified());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// P1, proposed and closed: a top-level Goal added, for the user to accept.
+    fn proposed(desktop: &mut Desktop) {
+        assert!(matches!(
+            desktop.core.start_proposal(None, Some("Claude"), 1.0),
+            EditResult::Shown { .. }
+        ));
+        change(desktop);
+        assert!(matches!(
+            desktop.core.close_proposal(2.0),
+            EditResult::Shown { .. }
+        ));
+    }
+
+    /// Save on accept (SG9): accepts P1, then saves as the page's setting asks.
+    fn accept_saving(desktop: &mut Desktop) -> (EditResult, Option<SaveResult>) {
+        let edit = desktop.core.accept_proposal("P1", None, Some("Ana"), 3.0);
+        let save = desktop.save_after_accept(&edit);
+        (edit, save)
+    }
+
+    /// SG9: an accept with the setting on saves the case and its review,
+    /// as File ▸ Save does after SG5, with no dialog: both files hold what
+    /// was accepted, and nothing is left unsaved.
+    #[test]
+    fn saving_on_accept_writes_the_case_and_its_review() {
+        let (directory, file) = scratch("accept-saving");
+        let before = std::fs::read(&file).unwrap_or_default();
+        let mut desktop = opened(&file);
+        proposed(&mut desktop);
+        let (edit, save) = accept_saving(&mut desktop);
+        assert!(matches!(edit, EditResult::Applied { .. }), "{edit:?}");
+        match save {
+            Some(SaveResult::Saved {
+                ref name,
+                review: Some(ref review),
+                ..
+            }) => {
+                assert_eq!(name, "case.sacm.xmi");
+                assert!(
+                    matches!(review.as_ref(), SaveResult::Saved { name, .. } if name == "case.review.json"),
+                    "{review:?}"
+                );
+            }
+            other => panic!("not saved with its review: {other:?}"),
+        }
+        assert_ne!(std::fs::read(&file).unwrap_or_default(), before);
+        let report =
+            std::fs::read_to_string(directory.join("case.review.json")).unwrap_or_default();
+        assert!(report.contains("\"accepted\""), "{report}");
+        assert!(!desktop.is_modified());
+        assert!(!desktop.is_review_modified());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// SG9: an accept the core refuses saves nothing.
+    #[test]
+    fn an_accept_refused_saves_nothing() {
+        let (directory, file) = scratch("accept-refused");
+        let before = std::fs::read(&file).unwrap_or_default();
+        let mut desktop = opened(&file);
+        let edit = desktop.core.accept_proposal("P9", None, None, 3.0);
+        assert!(matches!(edit, EditResult::Refused { .. }), "{edit:?}");
+        assert_eq!(desktop.save_after_accept(&edit), None);
+        assert_eq!(std::fs::read(&file).unwrap_or_default(), before);
+        assert!(!directory.join("case.review.json").exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// SG9: a case with no file is not saved, as Save would ask where; the
+    /// accept stays made, and the case and review stay unsaved.
+    #[test]
+    fn saving_on_accept_of_a_case_with_no_file_keeps_the_accept() {
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(matches!(
+            desktop.new_case("New case.sacm".to_owned(), "Case", "Package"),
+            OpenResult::Opened { .. }
+        ));
+        proposed(&mut desktop);
+        let revision = desktop.core.revision();
+        let (edit, save) = accept_saving(&mut desktop);
+        assert!(
+            matches!(edit, EditResult::Applied { revision: made, .. } if made > revision),
+            "{edit:?}"
+        );
+        assert_eq!(
+            save,
+            Some(SaveResult::Refused {
+                code: "AF-SAVE-014".to_owned(),
+                document: None,
+            })
+        );
+        assert!(desktop.is_modified());
+        assert!(desktop.is_review_modified());
+    }
+
+    /// SG9: a file changed on disk is not written over, and the accept
+    /// stays made: the status says both.
+    #[test]
+    fn saving_on_accept_never_writes_over_a_file_changed_on_disk() {
+        let (directory, file) = scratch("accept-changed");
+        let mut desktop = opened(&file);
+        proposed(&mut desktop);
+        let theirs = std::fs::read(testdata("sacm/sample.sacm.xmi")).unwrap_or_default();
+        assert!(write_whole(&file, &theirs).is_ok());
+        let (edit, save) = accept_saving(&mut desktop);
+        assert!(matches!(edit, EditResult::Applied { .. }), "{edit:?}");
+        assert!(
+            matches!(save, Some(SaveResult::Refused { ref code, .. }) if code == "AF-SAVE-004"),
+            "{save:?}"
+        );
+        assert_eq!(std::fs::read(&file).ok(), Some(theirs));
+        assert!(desktop.is_modified());
+        assert!(!directory.join("case.review.json").exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// SG9: where Save would ask where the review goes (another file beside
+    /// the case), nothing is asked: the case is saved and the review not
+    /// (AF-REPORT-015), and the other file is left as it was.
+    #[test]
+    fn saving_on_accept_asks_nothing_where_the_report_goes() {
+        let (directory, file) = scratch("accept-report-taken");
+        let other = directory.join("case.review.json");
+        assert!(std::fs::write(&other, b"not this review").is_ok());
+        let mut desktop = opened(&file);
+        proposed(&mut desktop);
+        let (_, save) = accept_saving(&mut desktop);
+        match save {
+            Some(SaveResult::Saved {
+                review: Some(ref review),
+                ..
+            }) => assert!(
+                matches!(review.as_ref(), SaveResult::Refused { code, .. } if code == "AF-REPORT-015"),
+                "{review:?}"
+            ),
+            other => panic!("the case not saved alone: {other:?}"),
+        }
+        assert!(!desktop.is_modified());
+        assert!(desktop.is_review_modified());
+        assert_eq!(
+            std::fs::read(&other).ok(),
+            Some(b"not this review".to_vec())
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 

@@ -6,7 +6,7 @@ import { findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
-import { connectedAgent, loadAgentChallenges, loadAgents, saveAgentChallenges, saveAgents } from './agents';
+import { connectedAgent, loadAgentChallenges, loadAgents, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveSaveOnAccept } from './agents';
 import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
@@ -18,7 +18,7 @@ import { DiagramCanvas, ZOOM_STEP, type ProblemPointed, type TermPointed } from 
 import type { DragEnd } from './canvas/drag';
 import { useViewport } from './canvas/useViewport';
 import type { TextOutcome } from './textDraft';
-import type { AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
+import type { AcceptedSaved, AcpChoice, AcpGoal, AcpKind, AcpMark, AddChoice, AwayChoices, LinkedFile, LinkResult, BallGone, Core, DiagramEdge, DiagramNode, EditResult, ElementKind, LineEnds, MoveTargets, MultiplicityChoices, MultiplicityKind, NodeKind, Package, PacketResult, Problem, ReviewResult, TextField, TextStyle } from './core/Core';
 import { acpGoalItems, acpItems, addItems, awayItems, challengeItems, citerNames, contractOffered, heldAddItems, heldLineName, heldText, kindName, reasonPhrase, publicOffered, refusalText, type ContractOffer, type PublicOffer } from './addMenu';
 import { AwayDialog, type AwayAsk } from './AwayDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './ReferenceDialog';
@@ -120,7 +120,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
-import { isReportCode, reviewModifiedTip, savedWords } from './saveWords';
+import { acceptedSavedWords, isReportCode, reviewModifiedTip, saveReason, savedWords } from './saveWords';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { afterGoneWords, proposalWords, touching, type TermName } from './proposalWords';
@@ -555,10 +555,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       // SF8: a save to another folder says which references it rewrote;
       // SG5 of the agent save plan: then how the review's report fared.
       return savedWords(state, t, (code) => reportReason(code, [], t));
-    case 'saveRefused': {
-      const known = /^AF-SAVE-(00[1-9]|01[0-3])$/.test(state.code);
-      return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey, { document: state.document ?? '' }) : state.code }), tone: 'error' };
-    }
+    case 'saveRefused':
+      return { text: t('saveRefused', { reason: saveReason(state.code, state.document, t) }), tone: 'error' };
     case 'reviewSaved':
       return {
         text: state.markdown
@@ -603,10 +601,14 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('proposalShownStatus', { id: state.id }) };
     case 'proposalClosed':
       return { text: t('proposalClosedStatus', { id: state.id }) };
-    case 'proposalAccepted':
+    case 'proposalAccepted': {
       // What the public marks it set changed in modules' sharing, as a mark
       // made from the menu says it (MX16, #753).
-      return { text: [t('proposalAcceptedStatus', { id: state.id }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin')) };
+      const accepted = [t('proposalAcceptedStatus', { id: state.id }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin'));
+      // Saved on accept (SG9 of the agent save plan): the accept was made
+      // whatever the save says, and a save refused says why, as an error.
+      return state.saved ? acceptedSavedWords(accepted, state.saved, t, (code) => reportReason(code, [], t)) : { text: accepted };
+    }
     case 'proposalRejected':
       return { text: t('proposalRejectedStatus', { id: state.id }) };
     case 'proposalRemoved':
@@ -1475,6 +1477,21 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const name = made?.name ?? made?.identifier ?? t('newPatternName');
     guardSettled(() => openProposedPatternWith(patternFileName(name, t('newPatternFile')), id));
   };
+  // Save when I accept a proposal (SG9 of the agent save plan): kept per
+  // user, never in a file, and offered only where the shell saves with the
+  // accept in one call (the desktop; not the browser, question 6).
+  const [saveOnAccept, setSaveOnAcceptShown] = useState(loadSaveOnAccept);
+  const setSaveOnAccept = (on: boolean) => {
+    setSaveOnAcceptShown(on);
+    saveSaveOnAccept(on);
+  };
+  const savesOnAccept = typeof core?.acceptProposalSaving === 'function' && typeof core?.acceptChainSaving === 'function';
+  /** The accept of `accepting`, its save's outcome put in `said` for the status. */
+  const acceptedSaving = async (said: Extract<DocumentState, { kind: 'proposalAccepted' }>, accepting: Promise<AcceptedSaved>): Promise<EditResult> => {
+    const { edit, save } = await accepting;
+    if (save) said.saved = save;
+    return edit;
+  };
   const acceptProposal = (id: string, resolve: boolean) => {
     setDeciding(null);
     // The note is written into the finding as a reviewer's note is, in the
@@ -1492,7 +1509,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       });
       return;
     }
-    void acceptSaying([id], { kind: 'proposalAccepted', id }, (on) => on.acceptProposal(id, note, named, Date.now()));
+    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', id };
+    const saving = saveOnAccept && savesOnAccept;
+    void acceptSaying([id], said, (on) =>
+      saving && on.acceptProposalSaving
+        ? acceptedSaving(said, on.acceptProposalSaving(id, note, named, Date.now()))
+        : on.acceptProposal(id, note, named, Date.now()),
+    );
   };
   /** Accepts the chain from `id`, as the Review tab gives it (AU4). */
   const acceptChain = (id: string, resolve: boolean) => {
@@ -1500,7 +1523,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const chain = review?.proposals.find((each) => each.id === id)?.chain ?? [];
     if (chain.length === 0) return;
     const notes = chain.map((each) => (resolve && answeredOpen(each) !== null ? t('proposalResolvedNote', { id: each }) : null));
-    void acceptSaying(chain, { kind: 'proposalAccepted', id: chain.join(', ') }, (on) => on.acceptChain(chain, notes, named, Date.now()));
+    const said: Extract<DocumentState, { kind: 'proposalAccepted' }> = { kind: 'proposalAccepted', id: chain.join(', ') };
+    const saving = saveOnAccept && savesOnAccept;
+    void acceptSaying(chain, said, (on) =>
+      saving && on.acceptChainSaving
+        ? acceptedSaving(said, on.acceptChainSaving(chain, notes, named, Date.now()))
+        : on.acceptChain(chain, notes, named, Date.now()),
+    );
   };
   const rejectProposal = async (id: string, note: string, those: readonly string[] = []) => {
     setDeciding(null);
@@ -5265,6 +5294,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           onSet={setAgentsOn}
           challenges={agentChallenges}
           onChallenges={setAgentChallenges}
+          saveOnAccept={saveOnAccept}
+          onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {
             navigator.clipboard?.writeText(code).then(
               () => doc.say({ kind: 'pairingCopied' }),
