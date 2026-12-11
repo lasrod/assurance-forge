@@ -60,6 +60,18 @@ export function acceptedSavedWords(accepted: string, saved: SaveResult, t: T, re
 }
 
 /**
+ * Whether `said`, an accept's status, holds a save on accept (SG9) that
+ * wrote less than was asked, the case or its review: what the status line
+ * must say even when the accept's own status is not shown (another file
+ * opened meanwhile, a later command on its way, the picture not read).
+ */
+export function saveNeedsSaying(said: { kind: string; saved?: SaveResult } | undefined): boolean {
+  const saved = said?.kind === 'proposalAccepted' ? said.saved : undefined;
+  if (!saved) return false;
+  return saved.result === 'refused' || (saved.result === 'saved' && saved.review !== undefined && saved.review !== null && saved.review.result !== 'saved');
+}
+
+/**
  * The "Review not saved" item's tip: what keeps the review. File ▸ Save,
  * unless it cannot: a file open read-only refuses Save (#1027), and in the
  * browser a new case, or a browser that keeps nothing, has its report only

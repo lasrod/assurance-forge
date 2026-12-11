@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptedSavedWords, isReportCode, reviewModifiedTip, saveReason, savedWords } from './saveWords';
+import { acceptedSavedWords, isReportCode, reviewModifiedTip, saveNeedsSaying, saveReason, savedWords } from './saveWords';
 import { MESSAGES, isMessageKey, translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -109,5 +109,20 @@ describe('what the status line says of an accept saved (SG9 of the agent save pl
   it('words the save codes it knows, and leaves another as it is', () => {
     expect(saveReason('AF-SAVE-014', null, t)).toBe('The case has no file yet. File ▸ Save As… saves it.');
     expect(saveReason('AF-SAVE-099', null, t)).toBe('AF-SAVE-099');
+  });
+});
+
+describe('a save on accept that wrote less than asked is always said (SG9)', () => {
+  const accepted = { kind: 'proposalAccepted', id: 'P1' } as const;
+  it('is said when the case or the review was not saved', () => {
+    expect(saveNeedsSaying({ ...accepted, saved: { result: 'refused', code: 'AF-SAVE-004' } })).toBe(true);
+    expect(saveNeedsSaying({ ...accepted, saved: { result: 'saved', revision: 3, name: 'a.sacm', review: { result: 'refused', code: 'AF-REPORT-015' } } })).toBe(true);
+  });
+  it('is left to the accept’s own status when everything was saved, or nothing was asked', () => {
+    expect(saveNeedsSaying({ ...accepted, saved: { result: 'saved', revision: 3, name: 'a.sacm' } })).toBe(false);
+    expect(saveNeedsSaying({ ...accepted, saved: { result: 'saved', revision: 3, name: 'a.sacm', review: { result: 'saved', revision: 3, name: 'a.review.json' } } })).toBe(false);
+    expect(saveNeedsSaying(accepted)).toBe(false);
+    expect(saveNeedsSaying(undefined)).toBe(false);
+    expect(saveNeedsSaying({ kind: 'saved', saved: { result: 'refused', code: 'AF-SAVE-004' } })).toBe(false);
   });
 });

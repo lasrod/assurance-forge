@@ -969,9 +969,10 @@ impl Desktop {
     /// so nothing is taken between them; the case at the revision the
     /// accept made (SG10). `None` when `accepted` was not applied: nothing
     /// is saved. Where Save would ask, nothing is asked and that file is
-    /// not written: a case only Save As… writes (no file, or a recovery
-    /// copy restored over a file changed, R6) is not saved, nor its review
-    /// (AF-SAVE-014), and a review whose place beside the case is another
+    /// not written: a case only Save As… writes is not saved, nor its
+    /// review: one with no file (AF-SAVE-014), or a recovery copy restored
+    /// over a file another program changed since (R6), which is refused as
+    /// a file changed on disk is (AF-SAVE-004); a review whose place beside the case is another
     /// file is not, the case saved (AF-REPORT-015). A file open read-only
     /// is refused as Save refuses it (AF-SAVE-013). A save refused never
     /// undoes the accept.
@@ -983,7 +984,14 @@ impl Desktop {
             return Some(refused);
         }
         let Some(path) = self.save_path().map(Path::to_path_buf) else {
-            return Some(save_refused(NO_FILE_ON_ACCEPT));
+            // A file is there, but it changed since the copy restored was
+            // kept (R6): not "no file".
+            let code = if self.file.is_some() && self.save_as_only {
+                CHANGED_ON_DISK
+            } else {
+                NO_FILE_ON_ACCEPT
+            };
+            return Some(save_refused(code));
         };
         let revision = self.core.revision();
         let review_revision = self.core.review_revision();
@@ -5671,6 +5679,32 @@ mod tests {
         );
         assert!(desktop.is_modified());
         assert!(desktop.is_review_modified());
+    }
+
+    /// SG9: a recovery copy restored over a file another program changed
+    /// (R6) is saved only by Save As…: refused as a file changed on disk,
+    /// not as a case with no file, and the file is kept.
+    #[test]
+    fn saving_on_accept_of_a_copy_restored_over_a_newer_file_says_it_changed() {
+        let (directory, file) = scratch("accept-restored");
+        crash_after_a_change(&file);
+        let theirs = std::fs::read(testdata("sacm/sample.sacm.xmi")).unwrap_or_default();
+        assert!(write_whole(&file, &theirs).is_ok());
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(desktop.save_path(), None);
+        proposed(&mut desktop);
+        let (edit, save) = accept_saving(&mut desktop);
+        assert!(matches!(edit, EditResult::Applied { .. }), "{edit:?}");
+        assert!(
+            matches!(save, Some(SaveResult::Refused { ref code, .. }) if code == "AF-SAVE-004"),
+            "{save:?}"
+        );
+        assert_eq!(std::fs::read(&file).ok(), Some(theirs));
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     /// SG9: a file changed on disk is not written over, and the accept
