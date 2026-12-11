@@ -56,3 +56,28 @@ application.
 The previous implementation lives on the
 [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). It receives
 no new features.
+
+## Releasing
+
+The maintainer releases; a release is built by the **Release** workflow
+(`.github/workflows/release.yml`, SR12 of
+[Security for 1.0](docs/roadmap/security-1-0.md)), never on a machine.
+
+1. A release pull request sets the version in `Cargo.toml` and
+   `crates/af-desktop/tauri.conf.json` (`0.4.0-alpha.1`: no `v`), dates its
+   section in `CHANGELOG.md` (`## [0.4.0-alpha.1] - YYYY-MM-DD`), and makes
+   the capabilities and the website's files again. Run the Release
+   workflow on its branch by hand (Actions, Release, Run workflow): the
+   same build and checks as a tag's, with no release.
+2. Once it is merged, tag the merge commit on `main` with the version and
+   push the tag (`git tag -a 0.4.0-alpha.1 -m 0.4.0-alpha.1`,
+   `git push origin 0.4.0-alpha.1`). The workflow refuses a tag that is not
+   the workspace version, is not on `main`, or has no dated section.
+3. The workflow makes a **draft** release with the packages, their SBOMs,
+   the licence report, the manifest and `SHA256SUMS`, every file attested.
+   Read the draft, download its files again elsewhere and check them
+   (`sha256sum -c SHA256SUMS`, `gh attestation verify <file> --repo
+   lasrod/assurance-forge`), then publish it.
+
+To make it again, delete the draft (not the tag) and re-run the workflow's
+failed or all jobs on the tag.

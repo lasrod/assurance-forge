@@ -412,6 +412,50 @@ step ends with `owasp.md` brought up to date.
       `widestring` (a Windows-only dependency, as the CI job checks); the
       licence report holds only licences `deny.toml` allows, or each other
       one named.
+      **Built** on 11 December 2026 (#1041, R1), not yet run on a tag: the
+      **Release** workflow (`.github/workflows/release.yml`), its logic in
+      `ui/scripts/release.mjs` and tested by `ui/scripts/release.test.mjs`
+      (`node --test`). A pushed tag, bare as the earlier ones
+      (`0.4.0-alpha.1`), is refused unless it is the workspace version and
+      `tauri.conf.json`'s, not a `-dev` version, on `main`, with a dated
+      section in `CHANGELOG.md`, which becomes the notes, followed by how to
+      open the unsigned packages and check them. From a clean checkout of
+      the tag, with no cache, Windows, macOS (Apple silicon) and Linux each
+      build the interface and `pnpm --dir ui package`: the NSIS installer,
+      the `.dmg` (the application signed ad hoc, with no certificate, so
+      Gatekeeper offers Open Anyway) and the `.deb`, its version in apt's
+      order (`0.4.0~alpha.1`, checked with `dpkg --compare-versions`, its
+      files unchanged). Each is installed or mounted and checked as CI's
+      package jobs check theirs (`windows-package-check.ps1`,
+      `macos-dmg-check.sh`, `linux-package-cycle.sh`). Beside each, a
+      CycloneDX 1.6 SBOM: af-desktop and af-mcp for that system's target
+      (cargo-cyclonedx 0.5.10) and the interface's production packages
+      (syft 1.57.2 over `ui/pnpm-lock.yaml`, kept to what `pnpm --prod`
+      installs), with DATUM named by name, version and licence (SD19). The
+      interface's licence report is `pnpm licenses list --prod`, each
+      licence one `deny.toml` allows or one named in the script (ISC,
+      OFL-1.1, DATUM's own); the manifest names the commit, the tag, each
+      system's runner image and toolchain (rustc, cargo, Node, pnpm,
+      wasm-pack, the Tauri CLI, the SBOM tools) and DATUM's version, with
+      each file's SHA-256. A job with no write permission checks each
+      file's SHA-256 against what its build recorded and writes
+      `SHA256SUMS`, read back by `sha256sum`; only then does the one job
+      with write permissions attest every file
+      (`actions/attest-build-provenance`) and make a **draft** release,
+      marked pre-release for a pre-release version, which the maintainer
+      publishes. A pull request that changes the workflow or what it runs,
+      or a run by hand, is the same build and every check with no release,
+      no attestation and no write permission. *Checked:* the script's tests,
+      each seen failing once with what it holds broken; the dry run on the
+      pull request that built it, green on the three systems; `actionlint`
+      and `zizmor`.
+      **Left, for the release (#1041, R5):** the run on the tag, and the
+      checksums verified from a second download (`gh release download`,
+      `sha256sum -c SHA256SUMS`, `gh attestation verify`). Not in this
+      release: the web build (#562), an Intel `.dmg`, and af-mcp, the bundle
+      and the plugin as files of their own; the NSIS installer's own stub
+      is not in its SBOM, and cargo-cyclonedx may list an optional
+      dependency the build leaves out (chrono, under serde_with; SD8).
 - [ ] **SR13. The installation, configuration and security guide** (items
       7 and 12): from SR3's data inventory and SR12's artifacts.
       *Checked:* `mkdocs build --strict`; followed once on a Windows
