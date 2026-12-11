@@ -867,7 +867,9 @@ export interface Core {
    * the review's revision on screen, is given and the review has changes
    * not saved: the desktop writes its report, the one it was opened from
    * or last saved to, else `<case>.review.json` beside the case, asking
-   * first when a file there is not its report; the browser downloads
+   * first when a file there is not its report (a case with no path, saved
+   * where the user chooses, takes its review beside it, as Save As…
+   * does); the browser downloads
    * `<case>.review.json` too. The answer's `review` says how that went;
    * the case is saved whatever it says. Null saves the case alone.
    */

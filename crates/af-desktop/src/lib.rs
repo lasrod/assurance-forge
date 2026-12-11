@@ -873,6 +873,11 @@ impl Desktop {
             if !modified && (ours || !self.core.review_holds_something()) {
                 return None;
             }
+            // Saved, it is not asked about unasked: its report stays where
+            // it is when another file is beside the new one.
+            if !modified && !ours && beside.exists() {
+                return None;
+            }
         } else {
             if !modified {
                 return None;
@@ -923,12 +928,15 @@ impl Desktop {
         let Some(target) = self.review_target(chosen) else {
             return SavedThenReview::Done(saved);
         };
-        // Changed since the page asked: refused as such (AF-REPORT-009).
-        let review_revision = if shown {
-            self.core.review_revision().unwrap_or(asked)
-        } else {
-            asked
-        };
+        // Changed since the page asked: refused as such (AF-REPORT-009),
+        // with no dialog for a save that cannot be made.
+        if !shown {
+            return SavedThenReview::Done(with_review(
+                saved,
+                save_refused(af_api::REVIEW_CHANGED_MEANWHILE),
+            ));
+        }
+        let review_revision = self.core.review_revision().unwrap_or(asked);
         match target {
             ReviewTarget::Write(report) => {
                 let review = self.save_review_to(
@@ -1061,10 +1069,12 @@ impl Desktop {
         }
         // The rewrite is a command of its own: the revision saved is its.
         let revision = self.core.revision();
-        // The changes are in a file now: their copy goes (R3). It is beside
-        // the file they were made on; a copy beside the file saved to, when
-        // that is another, is that file's own unsaved work and stays.
-        if self.found.is_none() {
+        // The changes are in a file now: their copy goes (R3), unless the
+        // review still has changes not saved (RR8), which it keeps until
+        // they are. It is beside the file they were made on; a copy beside
+        // the file saved to, when that is another, is that file's own
+        // unsaved work and stays.
+        if self.found.is_none() && !self.is_review_modified() {
             if let Some(file) = &self.file {
                 recovery::remove(&file.path);
             }
@@ -4286,6 +4296,10 @@ mod tests {
         set_read_only(true);
         change(&mut desktop);
         review_change(&mut desktop);
+        let revision = desktop.core.revision();
+        assert!(matches!(desktop.keep_recovery(revision), KeepResult::Kept));
+        let copy_of = recovery::copy_path(&copy).unwrap_or_default();
+        assert!(copy_of.exists(), "setup: a copy is kept");
         let then = save_both(&mut desktop, &copy, false);
         // The case is saved; the report is refused, and says why.
         assert!(
@@ -4297,6 +4311,8 @@ mod tests {
         assert_eq!(std::fs::read(&beside).unwrap_or_default(), report);
         let state = desktop.core.save_state().unwrap_or_else(|| panic!("open"));
         assert!(!state.case_unsaved && state.review_unsaved, "{state:?}");
+        // The review's findings are still only in the recovery copy: it stays (RR8).
+        assert!(copy_of.exists());
         set_read_only(false);
         let _ = std::fs::remove_dir_all(&directory);
     }
@@ -4317,6 +4333,16 @@ mod tests {
         );
         assert!(!desktop.is_modified());
         assert!(!directory.join("case.review.json").exists());
+        // Refused at once, with no dialog, when a file beside it would be
+        // asked about.
+        assert!(std::fs::write(directory.join("case.review.json"), b"another file").is_ok());
+        change(&mut desktop);
+        let revision = desktop.core.revision();
+        let then = desktop.save_with_review(&copy, revision, false, shown);
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Refused { code, .. }) if code == "AF-REPORT-009"),
+            "{then:?}"
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -4365,6 +4391,19 @@ mod tests {
         // Saved As… the same file again: nothing more to write.
         let then = save_both(&mut desktop, &moved, true);
         assert!(review_of(&then).is_none(), "{then:?}");
+        // Saved, with another file beside the new case: left where it is,
+        // and nothing asked.
+        let other = directory.join("other.sacm");
+        assert!(std::fs::write(directory.join("other.review.json"), b"another file").is_ok());
+        let then = save_both(&mut desktop, &other, true);
+        assert!(
+            matches!(
+                then,
+                SavedThenReview::Done(SaveResult::Saved { review: None, .. })
+            ),
+            "{then:?}"
+        );
+        assert_eq!(desktop.review_path(), Some(report.as_path()));
         // A review with changes goes beside the new case, not to its old report.
         review_change(&mut desktop);
         let again = directory.join("again.sacm");
