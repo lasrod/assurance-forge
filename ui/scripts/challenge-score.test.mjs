@@ -164,6 +164,18 @@ test('a finding counts for a defect that it states; the rest wait for the mainta
   assert.match(markdown(judged), /Planted 10: found 3, missed 7/);
 });
 
+test("a finding's own backslash cannot undo the escape of its pipe", () => {
+  const result = {
+    planted: 0, found: 0, missed: 0, kindRight: 0, findings: 1, withoutDoubt: 0, withoutRepair: 0,
+    others: { count: 1, real: 0, refuted: 0, duplicate: 0, unjudged: 1 },
+    defects: [],
+    rest: [{ id: 'F1', node: 'G1', doubt: 'undermining', problem: 'a\\|b', repair: 'c' }],
+  };
+  const row = markdown(result).split('\n').find((line) => line.startsWith('| F1 '));
+  // a, an escaped backslash, an escaped pipe, b: one cell, not two.
+  assert.ok(row.includes('| a\\\\\\|b |'), row);
+});
+
 test('a finding goes to the defect whose words it uses most, and counts with two of them', () => {
   const tree = treeOf(built());
   const plants = choosePlants(key, tree).chosen.map(({ defect, found }) => recordPlant(defect, found, {}, {}, tree.parents));

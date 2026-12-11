@@ -360,7 +360,7 @@ export function score(key, recorded, findings, judged = {}, tree = undefined) {
   };
 }
 
-const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
+const cell = (text) => String(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
 
 /** The score as a Markdown page, for the write-up. */
 export function markdown(result, title = 'Challenge trial: the score') {

@@ -1237,7 +1237,15 @@ for (const one of order) {
 }
 // Merged into the report already there: a stage run alone keeps the others' records.
 const reportFile = join(out, 'report.json');
-const merged = mergeReport(existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, 'utf8')) : null, report, new Date().toISOString());
+const earlier = (() => {
+  try {
+    return JSON.parse(readFileSync(reportFile, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+})();
+const merged = mergeReport(earlier, report, new Date().toISOString());
 merged.sessions = sessions(merged.stages);
 writeFileSync(reportFile, JSON.stringify(merged, null, 2));
 console.log(JSON.stringify({ stages: Object.fromEntries(Object.entries(report.stages).map(([name, value]) => [name, typeof value === 'string' ? value : 'done'])), failedChecks: checks.filter((one) => !one.ok).map((one) => one.what) }, null, 2));
