@@ -251,7 +251,7 @@ const copied = (page: Page) =>
   page.evaluate(
     (name) =>
       new Promise<{ id: string; current: boolean }[] | null>((resolve) => {
-        const opening = indexedDB.open('assurance-forge-recovery', 1);
+        const opening = indexedDB.open('assurance-forge-recovery');
         opening.onerror = () => resolve(null);
         opening.onsuccess = () => {
           const db = opening.result;

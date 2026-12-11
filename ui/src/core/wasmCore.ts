@@ -291,6 +291,8 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       // status bar says whether it is saved once one can.
       const past = await calls.history().catch(() => null);
       if (!past?.reviewModified) return saved;
+      // A review with nothing in it hands over no report (SG5).
+      if (!(await worker('reviewHolds')().catch(() => true))) return saved;
       let review: SaveResult;
       try {
         // One time for the report's `savedAt` and its save: the copy kept
@@ -362,6 +364,12 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       restore: worker('recoveryRestore'),
       discard: worker('recoveryDiscard'),
       keep: worker('recoveryKeep'),
+    },
+    // So is the report the case's Save hands over (SG5).
+    handedOver: {
+      waiting: worker('handedOverWaiting'),
+      open: worker('handedOverOpen'),
+      discard: worker('handedOverDiscard'),
     },
   };
 }

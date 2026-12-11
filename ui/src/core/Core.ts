@@ -128,6 +128,20 @@ export interface Recent {
  * given up (Close, opening another file, closing the window); only an end
  * without a close leaves it.
  */
+/** The browser's report kept from the case's Save (`Core.handedOver`). */
+export interface HandedOver {
+  /** When the report kept for the file just opened as `name` was saved; null when none is. */
+  waiting(name: string): Promise<number | null>;
+  /**
+   * Its review, opened as Open Review… opens a report (RR6), the case as it
+   * is. It stays kept, and is offered again, until the review is saved by
+   * Save Review or opened from the report itself.
+   */
+  open(at: number): Promise<ReviewOpened>;
+  /** Discards it. */
+  discard(): Promise<void>;
+}
+
 export interface Recovery {
   /**
    * The copy kept for the file just opened as `name`: one to offer, until it
@@ -965,5 +979,13 @@ export interface Core {
   readonly recent: Recent;
   readonly library: PatternLibrary;
   readonly recovery: Recovery;
+  /**
+   * The review's report the case's Save handed over as a second download
+   * (SG5 of the agent save plan), which the browser may block unseen: kept
+   * in the browser until the review is saved by Save Review or opened from
+   * that report, and offered when the case opens again. Null in the
+   * desktop, which writes the report itself.
+   */
+  readonly handedOver: HandedOver | null;
   readonly agents: AgentsLink | null;
 }

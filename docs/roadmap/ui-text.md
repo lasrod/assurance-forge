@@ -255,7 +255,7 @@ changed with each English text.
 | DRm5 | `AcpRemoveDialog.tsx:63` | `removeAcpIntro`, `removeAcpIntroTied` | Its confidence argument, {name}, holds these {count} elements. Keep it as an argument of its own, or delete it with the ACP. | Remove ACP with a confidence argument | A choice to make | (3) R6 | None |
 | DRm6 | `AcpRemoveDialog.tsx:77` | `removeAcpUndo`, `removeAcpUndoTied` | Edit ▸ Undo brings back either. | The same | Reassurance | Delete | |
 
-**Save the changes, the review, the recovery copy** (`UnsavedDialog.tsx`, `RecoveryDialog.tsx`)
+**Save the changes, the review, the recovery copy** (`UnsavedDialog.tsx`, `RecoveryDialog.tsx`, `ReportWaitingDialog.tsx`)
 
 | # | Where | Key | English | When | What it tries to say | Treatment | New text |
 |---|---|---|---|---|---|---|---|
@@ -267,6 +267,9 @@ changed with each English text.
 | DRc2 | `RecoveryDialog.tsx:68` | `recoveryBaseChanged`, `recoveryBaseChangedWeb` | The file has changed since then. Restored, the changes replace what it holds now, and Save asks for a file to save them to. | The file changed since | A risk | (2) | Warning icon and "The file changed since then.", the rest behind it |
 | DRc3 | `RecoveryDialog.tsx:73` to `:85` | `recoveryFindings`, `recoveryProposals`, `recoveryFindingsProposals`, `recoveryMarks`, `recoveryMarksOnly`, `recoveryRequests` | It also holds {findings} review findings and {proposals} proposals. | A copy with a review | What else comes back | Shorten | One line of counts: "Also 3 findings, 2 proposals." |
 | DRc4 | `RecoveryDialog.tsx:87` | `recoveryUndo` | Restore makes them one change: Edit ▸ Undo shows the file as it was saved. | Always | Undo works | (1) | Said after Restore (exists as `restored`) |
+| DRw1 | `ReportWaitingDialog.tsx:48` | `reportWaitingTitle`, `reportWaitingText` | Open the review of {name}? The review from your last Save may not have been downloaded. | The browser, a case opened while the report its last Save handed over is kept (SG5 of the agent save plan) | Why it is asked | New, decided by the user on 11 December 2026 | Its own question, apart from the recovery copy's (DRc1) and after it, which keeps its wording |
+| DRw2 | `ReportWaitingDialog.tsx:38` to `:44` | `reportWaitingOpen`, `discard` | Open it · Discard | The same | The answers | New, decided by the user on 11 December 2026 | Open it starts with the focus and is Escape's answer, as Restore is DRc1's: it loses nothing, and the report stays kept until Save Review |
+| DRw3 | `App.tsx` (`reportDiscarded`) | `reportDiscarded` | The copy of the review was discarded. | After Discard | It is gone | (1) | Said after Discard, as `recoveryDiscarded` is |
 
 **Agents (MCP), and an agent's request** (`AgentsDialog.tsx`, `AgentAskDialog.tsx`)
 

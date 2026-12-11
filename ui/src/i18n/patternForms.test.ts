@@ -37,6 +37,10 @@ describe('the messages of a pattern file (#838)', () => {
     expect(translate('en', 'proposalStaleTag', {}, true)).toBe('pattern edited since');
     expect(translate('en', 'askReviewCase', { count: 1 }, true)).toBe('The whole pattern (1 element)');
     expect(translate('en', 'askReviewCase', { count: 3 }, true)).toBe('The whole pattern (3 elements)');
+    // The status bar's item, as App.tsx asks for it (SG5).
+    expect(translate('en', 'modified')).toBe('Case not saved');
+    expect(translate('en', 'modified', {}, true)).toBe('Pattern not saved');
+    expect(translate('ja', 'modified', {}, true)).toBe('パターン未保存');
     // A message with no pattern form reads the same in either.
     expect(translate('en', 'proposalSummaryMore', { first: 'A', more: 2 }, true)).toBe(translate('en', 'proposalSummaryMore', { first: 'A', more: 2 }));
   });

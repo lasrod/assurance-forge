@@ -75,6 +75,7 @@ type OnThePage =
   | 'recent'
   | 'library'
   | 'recovery'
+  | 'handedOver'
   | 'dispose'
   | 'initialFile'
   | 'openDialog'
@@ -130,10 +131,18 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
   /**
    * Its second half, once the page has downloaded the report at
    * `reviewRevision`. `handedOver`: the report's `savedAt` when it was the
-   * second download of the case's Save (SG5), whose copy is kept until the
+   * second download of the case's Save (SG5), which is kept until the
    * review is saved beyond doubt; null for Save Review.
    */
   reviewSaved(caseName: string, reviewRevision: number, opening: number, handedOver: number | null): Promise<SaveResult>;
+  /** Whether the review holds anything: File ▸ Save hands over a report only of one that does (SG5). */
+  reviewHolds(): Promise<boolean>;
+  /** `Core.handedOver.waiting`: when the report kept for the case opened as `name` was saved. */
+  handedOverWaiting(name: string): Promise<number | null>;
+  /** `Core.handedOver.open`: its review, opened as Open Review… opens a report; it stays kept. */
+  handedOverOpen(at: number): Promise<ReviewOpened>;
+  /** `Core.handedOver.discard`. */
+  handedOverDiscard(): Promise<void>;
   /** `Core.exportSvg`'s file, which the page downloads. */
   exportSvgFile(request: SvgExport): Promise<Exported>;
   /** `Core.exportPage`'s file, which the page downloads. */
@@ -224,6 +233,9 @@ export function createWasmCalls(
   // refused for another. The review's revision starts again with each case,
   // so it alone could take an old download for another case's review.
   let opening = 0;
+  // The review's report written last, until its download is said: what the
+  // case's Save hands over is kept from it (SG5).
+  let lastReport: { reviewRevision: number; savedAt: number; text: string } | null = null;
   return {
     // Opening a file gives up the one open, after the page asked about its
     // changes: their copy goes (R3).
@@ -435,6 +447,7 @@ export function createWasmCalls(
     // downloads (RR7), in two calls as a case is: the page says downloaded,
     // not saved.
     writeReview: async (caseName, revision, reviewRevision, at): Promise<Written> => {
+      lastReport = null;
       // The review as the page shows it: checked before the core makes its
       // proposals again on the case, which may move its revision (RS6).
       const history = JSON.parse(core.history()) as History;
@@ -442,20 +455,25 @@ export function createWasmCalls(
       const written = JSON.parse(core.writeReview(caseName, at)) as ReviewWrite;
       if (written.result === 'refused') return written;
       if (!shown) return { result: 'refused', code: 'AF-REPORT-009' };
+      lastReport = { reviewRevision: written.reviewRevision, savedAt: at, text: written.json };
       return { result: 'written', revision: written.reviewRevision, opening, name: reviewName(caseName, 'json'), text: written.json };
     },
     reviewSaved: async (caseName, reviewRevision, from, handedOver): Promise<SaveResult> => {
       const name = reviewName(caseName, 'json');
       if (from !== opening) return { result: 'refused', code: 'AF-REPORT-009' };
-      // The second download of the case's Save may be blocked unseen
-      // (Chromium asks before a page's second download): a copy of the
-      // review is kept until it is saved beyond doubt (SG5, decided by the
-      // user on 11 December 2026). Made before the review is marked saved,
-      // while the core's copy holds it.
-      if (handedOver !== null && core.reviewRevision() === reviewRevision) await recovery.handOver(caseName, handedOver);
+      const report = lastReport;
+      lastReport = null;
       // Marked saved at the report's own time, when it is the case's Save's.
       if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) return { result: 'refused', code: 'AF-REPORT-009' };
-      if (handedOver === null) recovery.confirmed();
+      if (handedOver === null) {
+        await recovery.confirmed();
+      } else if (report !== null && report.savedAt === handedOver && report.reviewRevision === reviewRevision) {
+        // The second download of the case's Save may be blocked unseen
+        // (Chromium asks before a page's second download): the report is
+        // kept until the review is saved beyond doubt, and offered when the
+        // case opens again (SG5, decided by the user on 11 December 2026).
+        await recovery.handOver(caseName, report.text, handedOver);
+      }
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;
       if (!history.modified) await recovery.saved(caseName);
@@ -465,12 +483,21 @@ export function createWasmCalls(
     exportPageFile: async (request): Promise<Exported> => packDrawn(core.exportPage(JSON.stringify(request))),
     openReviewBytes: async (bytes, at) => {
       const json = core.openReview(bytes, at);
-      // The report handed over with the case's Save, opened: it was kept,
-      // and its copy goes as R3 says (SG5).
-      const waiting = recovery.handedOverAt();
-      if (waiting !== null && savedAtOf(bytes) === waiting && (JSON.parse(json) as ReviewOpened).result === 'opened') recovery.confirmed();
+      // The report handed over with the case's Save, opened from where the
+      // browser put it: it was kept, and the one kept here goes (SG5).
+      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.reportOpened(savedAtOf(bytes));
       return answered<ReviewOpened>(json);
     },
+    reviewHolds: async () => core.reviewHoldsSomething(),
+    handedOverWaiting: async (name) => (await recovery.waiting(name))?.savedAt ?? null,
+    handedOverOpen: async (at) => {
+      const kept = await recovery.report();
+      if (kept === null) return answered<ReviewOpened>(JSON.stringify({ result: 'refused', code: 'AF-REPORT-011', arguments: [] }));
+      // Not a report opened from where the browser put it: it stays kept,
+      // and is offered again, until the review is saved by Save Review.
+      return answered<ReviewOpened>(core.openReview(new TextEncoder().encode(kept.report), at));
+    },
+    handedOverDiscard: () => recovery.confirmed(),
     setLanguage: async (language) => core.setLanguage(language),
     setCseProblems: async (on) => core.setCseProblems(on),
     setSharedLeaves: async (once) => core.setSharedLeaves(once),

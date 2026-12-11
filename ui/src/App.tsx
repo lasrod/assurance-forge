@@ -35,6 +35,7 @@ import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
+import { ReportWaitingDialog } from './ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './findingsExport';
@@ -666,6 +667,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
+    case 'reportDiscarded':
+      return { text: t('reportDiscarded') };
     case 'recoverySetAside':
       return { text: t('recoverySetAside', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'recoveryNotKept':
@@ -4890,6 +4893,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             list={(items) => nameList(language, items)}
             onRestore={() => doc.restoreRecovery(followEdit)}
             onDiscard={doc.discardRecovery}
+          />
+        )}
+        {hasFile && (
+          // The browser's report kept from the case's Save (SG5), after the recovery copy's question.
+          <ReportWaitingDialog
+            name={doc.reportWaiting && doc.recovery === null ? (doc.fileName ?? '') : null}
+            t={t}
+            onOpen={() => doc.openWaitingReport(followEdit)}
+            onDiscard={doc.discardWaitingReport}
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />

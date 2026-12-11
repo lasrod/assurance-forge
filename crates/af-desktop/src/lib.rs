@@ -866,19 +866,25 @@ impl Desktop {
     /// as `<case>.review.json` (RR7's default) when the review holds
     /// something, saved or not. Otherwise only a review with changes not
     /// saved (RR8) is written: to the report it was opened from or last
-    /// saved to, else beside the case. Beside the case, a file that is not
-    /// the review's report is not written over unasked.
+    /// saved to, else beside the case when it holds something. Beside the
+    /// case, a file that is not the review's report is not written over
+    /// unasked.
     pub fn review_target(&self, follows: bool) -> Option<ReviewTarget> {
         let beside = self.beside("json")?;
         let ours = self.review_file.as_deref() == Some(beside.as_path());
         let modified = self.is_review_modified();
+        let holds = self.core.review_holds_something();
         if follows {
-            if !modified && (ours || !self.core.review_holds_something()) {
+            if !modified && (ours || !holds) {
                 return None;
             }
             // Saved, it is not asked about unasked: its report stays where
             // it is when another file is beside the new one.
             if !modified && !ours && beside.exists() {
+                return None;
+            }
+            // Nothing in it, and no report of it there: none is made (SG5).
+            if !holds && !ours {
                 return None;
             }
         } else {
@@ -887,6 +893,10 @@ impl Desktop {
             }
             if let Some(report) = &self.review_file {
                 return Some(ReviewTarget::Write(report.clone()));
+            }
+            // A review with nothing in it makes no report where none is.
+            if !holds {
+                return None;
             }
         }
         Some(if ours || !beside.exists() {
@@ -1101,6 +1111,13 @@ impl Desktop {
             path: path.to_owned(),
             content: digest(xmi.as_bytes()),
         });
+        // Saved to another file with the review not saved: its copy is
+        // kept beside the new file at once (R2), so that a crash before
+        // the review is saved, or after its save is refused or cancelled,
+        // loses none of its findings.
+        if moved && self.is_review_modified() {
+            let _ = self.keep_recovery(revision);
+        }
         if let Some((nodes, edges)) = self.core.counts() {
             self.recent.record_counts(path, nodes, edges, recent::now());
         }
@@ -4284,6 +4301,47 @@ mod tests {
     }
 
     #[test]
+    fn a_review_emptied_since_it_was_saved_makes_no_report_where_none_is() {
+        let (directory, copy) = scratch("one-save-emptied");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        let moved = directory.join("moved.sacm");
+        for (path, chosen) in [(&copy, false), (&moved, true)] {
+            // Saved with a finding in it, where no report of it is kept
+            // (an agent's save), then emptied: changed, with nothing in it.
+            review_change(&mut desktop);
+            let saved = desktop.core.review_revision().unwrap_or_default();
+            assert!(desktop.core.mark_review_saved(saved, 1.0));
+            let finding = desktop
+                .core
+                .review()
+                .and_then(|review| review.findings.first().map(|finding| finding.id.clone()))
+                .unwrap_or_default();
+            assert!(matches!(
+                desktop.core.remove_finding(&finding),
+                af_api::contract::ReviewResult::Done { .. }
+            ));
+            assert!(desktop.is_review_modified(), "setup: changed");
+            assert!(!desktop.core.review_holds_something(), "setup: empty");
+            assert_eq!(desktop.review_path(), None, "setup: no report");
+            change(&mut desktop);
+            let then = save_both(&mut desktop, path, chosen);
+            assert!(
+                matches!(
+                    then,
+                    SavedThenReview::Done(SaveResult::Saved { review: None, .. })
+                ),
+                "{then:?}"
+            );
+        }
+        assert!(!directory.join("case.review.json").exists());
+        assert!(!directory.join("moved.review.json").exists());
+        recovery::remove(&copy);
+        recovery::remove(&moved);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
     fn a_report_refused_after_the_case_leaves_the_case_saved_and_the_review_not() {
         let (directory, copy) = scratch("one-save-refused");
         let (mut desktop, _) = Desktop::start(&Args::default());
@@ -4383,6 +4441,7 @@ mod tests {
         assert!(desktop.open_path(&copy).is_ok());
         let copy_of = recovery::copy_path(&copy).unwrap_or_default();
         let moved = directory.join("moved.sacm");
+        let moved_copy = recovery::copy_path(&moved).unwrap_or_default();
         // The case alone, and the case with its review: either way the
         // old file's copy goes, though the review is not saved by the first.
         for review in [false, true] {
@@ -4400,6 +4459,9 @@ mod tests {
             );
             assert_eq!(desktop.is_review_modified(), !review);
             assert!(!copy_of.exists(), "a copy of work saved in moved.sacm");
+            // The review not saved: its copy is beside the new file at once.
+            assert_eq!(moved_copy.exists(), !review, "review saved: {review}");
+            recovery::remove(&moved);
         }
         let _ = std::fs::remove_dir_all(&directory);
     }

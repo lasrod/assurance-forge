@@ -346,6 +346,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       remove: (id) => invoke('remove_pattern_folder', { id }),
       open: async (id, wanted) => (wanted() ? numbered((mine) => invoke<OpenedFile | null>('open_library_file', { id, ticket: mine })) : null),
     },
+    // The desktop writes the report itself: nothing is handed over.
+    handedOver: null,
     // The shell keeps the copy in the working folder beside the file, and
     // knows which file is open: the name is the page's, for the browser.
     recovery: {

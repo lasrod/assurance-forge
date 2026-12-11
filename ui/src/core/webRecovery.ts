@@ -3,7 +3,9 @@
 // name, as recent files are kept: on this machine, never sent anywhere. A
 // copy that cannot be read is set aside under another key (R7). Without
 // IndexedDB (a private window, blocked site data) no copy is kept, and the
-// status says so once (R8).
+// status says so once (R8). Beside them, the review's report handed over
+// as the second download of the case's Save (SG5 of the agent save plan),
+// kept until the review is saved beyond doubt.
 
 import type { EditResult, FoundRecovery, KeepResult, RecoveryCopy, Recovery } from './Core';
 
@@ -21,6 +23,16 @@ export interface RecoveryStore {
   delete(name: string): Promise<void>;
   /** Keeps `copy` where no copy is looked for, and removes it from `name`. */
   setAside(name: string, copy: string, at: number): Promise<void>;
+  /** The report handed over with the case `name`'s Save, if one is kept. */
+  getReport(name: string): Promise<HandedReport | undefined>;
+  putReport(name: string, report: HandedReport): Promise<void>;
+  deleteReport(name: string): Promise<void>;
+}
+
+/** A review's report as the case's Save handed it over: its text, and the `savedAt` it holds. */
+export interface HandedReport {
+  report: string;
+  savedAt: number;
 }
 
 /** The recovery the page uses, and what the browser core tells it of opens, closes and saves. */
@@ -30,22 +42,26 @@ export interface WebRecovery extends Recovery {
   /**
    * The case or its review is saved as `name`: its copy goes (R3), unless
    * the core still keeps one, the review's changes not being saved (RR8),
-   * which is written now; or the report handed over with the case's Save
-   * is not confirmed (`handOver`), whose copy is put back.
+   * which is written now. A copy the core cannot make is no copy: the
+   * save stands, and the old one goes.
    */
   saved(name: string): Promise<void>;
   /**
-   * The review's report, saved at `savedAt`, is about to be handed over as
-   * the second download of the case's Save (SG5 of the agent save plan),
-   * which Chromium may block unseen: a copy of the case and its review as
-   * they are now is kept, and put back in place of removing it, until
-   * `confirmed` (decided by the user on 11 December 2026).
+   * The review's report, holding `savedAt`, was handed over as the second
+   * download of the case `name`'s Save (SG5 of the agent save plan), which
+   * Chromium may block unseen: the report is kept, the review alone, until
+   * the review is saved beyond doubt (decided by the user on 11 December
+   * 2026). Not for a new case, which keeps nothing (NC3).
    */
-  handOver(name: string, savedAt: number): Promise<void>;
-  /** When the report handed over by `handOver` was saved; null when none waits. */
-  handedOverAt(): number | null;
-  /** The review is saved beyond doubt: by Save Review, or opened from the report handed over. Its copy goes as R3 says. */
-  confirmed(): void;
+  handOver(name: string, report: string, savedAt: number): Promise<void>;
+  /** The report kept for the file `name`, opened now; null when none waits. */
+  waiting(name: string): Promise<HandedReport | null>;
+  /** The report kept for the file open; null when none is. */
+  report(): Promise<HandedReport | null>;
+  /** The review is saved by Save Review: the report kept for the file open goes. */
+  confirmed(): Promise<void>;
+  /** A report holding `savedAt` was opened by Open Review…: the one kept for the file open goes, if it is that one. */
+  reportOpened(savedAt: number | null): Promise<void>;
   /**
    * What opens next is a new case (NC3), after `giveUp`: none is looked for
    * and none is kept until another file opens. Every new case has one name
@@ -68,9 +84,6 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let generation = 0;
   // A new case is open (NC3): no copy is looked for or kept.
   let placeless = false;
-  // The copy kept when the review's report was handed over with the case's
-  // Save (SG5), until the review is saved beyond doubt.
-  let handedOver: { name: string; copy: string; savedAt: number } | null = null;
   // Writes run one after another, in the order asked.
   let writing: Promise<unknown> = Promise.resolve();
   const queue = <T>(work: () => Promise<T>): Promise<T> => {
@@ -81,12 +94,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   const encode = (text: string) => new TextEncoder().encode(text);
   const remove = (name: string) => queue(() => store.delete(name)).catch(() => undefined);
   const put = (name: string, copy: string) => queue(() => store.put(name, copy));
-  // A copy the core no longer keeps goes, but the one kept for a report
-  // handed over and not confirmed, which is put back.
-  const settle = (name: string) => {
-    const kept = handedOver?.name === name ? handedOver.copy : null;
-    return kept !== null ? put(name, kept) : queue(() => store.delete(name));
-  };
+  const dropReport = (name: string | null) => (name === null ? Promise.resolve() : queue(() => store.deleteReport(name)).catch(() => undefined));
 
   return {
     found: async (name) => {
@@ -149,10 +157,6 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       current = name;
       try {
         if (answer.result === 'remove') {
-          if (handedOver?.name === name) {
-            await settle(name);
-            return { result: 'kept' };
-          }
           await queue(() => store.delete(name));
           return { result: 'removed' };
         }
@@ -170,33 +174,54 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       const undecided = found !== null;
       found = null;
       current = null;
-      // A report handed over and not confirmed: its copy is put back over
-      // any later one, whose changes the user gave up.
-      if (name !== null && !undecided) await settle(name).catch(() => undefined);
-      handedOver = null;
+      if (name !== null && !undecided) await remove(name);
     },
     // The browser saves under the name the file has, so the session's copy
     // is the one under that name.
     saved: async (name) => {
       if (found || placeless) return;
       current = name;
-      const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
-      if (answer.result === 'refused') return;
-      const kept = answer.result === 'keep' ? answer.copy : null;
-      await (kept !== null ? put(name, kept) : settle(name)).catch(() => undefined);
+      let kept: string | null = null;
+      try {
+        const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+        if (answer.result === 'keep') kept = answer.copy;
+      } catch {
+        // No copy made: the old one goes, as for a refusal (R3).
+      }
+      await (kept !== null ? put(name, kept) : remove(name)).catch(() => undefined);
     },
-    handOver: async (name, savedAt) => {
-      if (found || placeless) return;
-      // Asked before the review is marked saved: the core's copy holds it.
-      const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
-      if (answer.result !== 'keep') return;
-      current = name;
-      handedOver = { name, copy: answer.copy, savedAt };
-      await put(name, answer.copy).catch(() => undefined);
+    handOver: async (name, report, savedAt) => {
+      if (placeless) return;
+      await queue(() => store.putReport(name, { report, savedAt })).catch(() => undefined);
     },
-    handedOverAt: () => handedOver?.savedAt ?? null,
-    confirmed: () => {
-      handedOver = null;
+    waiting: async (name) => {
+      if (placeless) return null;
+      try {
+        return (await queue(() => store.getReport(name))) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    report: async () => {
+      const name = current;
+      if (name === null) return null;
+      try {
+        return (await queue(() => store.getReport(name))) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    confirmed: () => dropReport(current),
+    reportOpened: async (savedAt) => {
+      const name = current;
+      if (name === null || savedAt === null) return;
+      let kept: HandedReport | undefined;
+      try {
+        kept = await queue(() => store.getReport(name));
+      } catch {
+        return;
+      }
+      if (kept?.savedAt === savedAt) await dropReport(name);
     },
     unplaced: () => {
       placeless = true;
@@ -207,7 +232,8 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
 const DATABASE = 'assurance-forge-recovery';
 const COPIES = 'copies';
 const ASIDE = 'set-aside';
-const VERSION = 1;
+const REPORTS = 'reports';
+const VERSION = 2;
 
 function request<T>(made: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -223,6 +249,7 @@ function database(): Promise<IDBDatabase> {
       const db = opening.result;
       if (!db.objectStoreNames.contains(COPIES)) db.createObjectStore(COPIES, { keyPath: 'name' });
       if (!db.objectStoreNames.contains(ASIDE)) db.createObjectStore(ASIDE, { autoIncrement: true });
+      if (!db.objectStoreNames.contains(REPORTS)) db.createObjectStore(REPORTS, { keyPath: 'name' });
     };
     opening.onsuccess = () => resolve(opening.result);
     opening.onerror = () => reject(opening.error ?? new Error('indexeddb'));
@@ -230,16 +257,19 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-async function stores<T>(mode: IDBTransactionMode, work: (copies: IDBObjectStore, aside: IDBObjectStore) => Promise<T>): Promise<T> {
+async function stores<T>(
+  mode: IDBTransactionMode,
+  work: (copies: IDBObjectStore, aside: IDBObjectStore, reports: IDBObjectStore) => Promise<T>,
+): Promise<T> {
   const db = await database();
   try {
-    const transaction = db.transaction([COPIES, ASIDE], mode);
+    const transaction = db.transaction([COPIES, ASIDE, REPORTS], mode);
     const done = new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('indexeddb'));
       transaction.onabort = () => reject(transaction.error ?? new Error('indexeddb-abort'));
     });
-    const result = await work(transaction.objectStore(COPIES), transaction.objectStore(ASIDE));
+    const result = await work(transaction.objectStore(COPIES), transaction.objectStore(ASIDE), transaction.objectStore(REPORTS));
     // A write is kept once its transaction has committed.
     await done;
     return result;
@@ -251,6 +281,10 @@ async function stores<T>(mode: IDBTransactionMode, work: (copies: IDBObjectStore
 interface Kept {
   name: string;
   copy: string;
+}
+
+interface KeptReport extends HandedReport {
+  name: string;
 }
 
 /** The copies in this browser's IndexedDB, in a database of their own. */
@@ -268,5 +302,18 @@ export const indexedDbRecovery: RecoveryStore = {
     stores('readwrite', async (copies, aside) => {
       await request(aside.add({ name, copy, setAsideAt: at }));
       await request(copies.delete(name));
+    }),
+  getReport: (name) =>
+    stores('readonly', async (_copies, _aside, reports) => {
+      const kept = await request(reports.get(name) as IDBRequest<KeptReport | undefined>);
+      return kept ? { report: kept.report, savedAt: kept.savedAt } : undefined;
+    }),
+  putReport: (name, { report, savedAt }) =>
+    stores('readwrite', async (_copies, _aside, reports) => {
+      await request(reports.put({ name, report, savedAt } satisfies KeptReport));
+    }),
+  deleteReport: (name) =>
+    stores('readwrite', async (_copies, _aside, reports) => {
+      await request(reports.delete(name));
     }),
 };

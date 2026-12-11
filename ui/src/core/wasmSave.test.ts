@@ -60,6 +60,7 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
       write: written('case.sacm'),
       saved: () => ({ result: 'saved', revision: 3, name: 'case.sacm' }),
       history: () => ({ revision: 3, reviewModified: true }),
+      reviewHolds: () => true,
       writeReview: written('case.review.json'),
       reviewSaved: () => ({ result: 'saved', revision: 7, name: 'case.review.json' }),
     });
@@ -82,6 +83,7 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
       write: written('case.sacm'),
       saved: () => ({ result: 'saved', revision: 3, name: 'case.sacm' }),
       history: () => ({ revision: 3, reviewModified: true }),
+      reviewHolds: () => true,
       writeReview: () => ({ result: 'refused', code: 'AF-REPORT-009' }),
     });
     const core = await createWasmCore(fonts, 'en', worker.port);
@@ -102,6 +104,21 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
     expect(await core.save('case.sacm', 3, 7)).toEqual({ result: 'saved', revision: 3, name: 'case.sacm' });
     expect(await core.save('case.sacm', 3, null)).toEqual({ result: 'saved', revision: 3, name: 'case.sacm' });
     expect(names).toEqual(['case.sacm', 'case.sacm']);
+    expect(worker.sent.some((call) => call.method === 'writeReview')).toBe(false);
+  });
+
+  it('downloads the case alone when the review has changes not saved but nothing in it (SG5)', async () => {
+    const names = downloadsTaken();
+    const worker = answering({
+      write: written('case.sacm'),
+      saved: () => ({ result: 'saved', revision: 3, name: 'case.sacm' }),
+      history: () => ({ revision: 3, reviewModified: true }),
+      reviewHolds: () => false,
+      writeReview: written('case.review.json'),
+    });
+    const core = await createWasmCore(fonts, 'en', worker.port);
+    expect(await core.save('case.sacm', 3, 7)).toEqual({ result: 'saved', revision: 3, name: 'case.sacm' });
+    expect(names).toEqual(['case.sacm']);
     expect(worker.sent.some((call) => call.method === 'writeReview')).toBe(false);
   });
 
