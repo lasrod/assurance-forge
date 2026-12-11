@@ -1,4 +1,4 @@
-Drawn by Assurance Forge 0.4.0-dev. The faces AF Export Sans, AF Export Sans JP and AF Export Mono in this file are subsets of IBM Plex Sans, IBM Plex Sans JP and IBM Plex Mono, renamed as the licence below asks of a modified version.
+Drawn by Assurance Forge 0.4.0-alpha.1. The faces AF Export Sans, AF Export Sans JP and AF Export Mono in this file are subsets of IBM Plex Sans, IBM Plex Sans JP and IBM Plex Mono, renamed as the licence below asks of a modified version.
 
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
 

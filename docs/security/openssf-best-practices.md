@@ -106,7 +106,7 @@ four were answered by the maintainer on 10 December 2026:
 | `repo_interim` | MUST | Met | Each change is merged to main through a pull request as it is made, between releases: https://github.com/lasrod/assurance-forge/commits/main |
 | `repo_distributed` | SUGGESTED | Met | Git: https://github.com/lasrod/assurance-forge |
 | `version_unique` | MUST | Met | Each release has its own version and tag: https://github.com/lasrod/assurance-forge/releases |
-| `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels (0.3.0-alpha.3); the workspace is at 0.4.0-dev: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
+| `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels (0.3.0-alpha.3); the workspace is at 0.4.0-alpha.1: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `version_tags` | SUGGESTED | Met | Each release is a git tag of its version: https://github.com/lasrod/assurance-forge/tags |
 | `release_notes` | MUST | Met | CHANGELOG.md, in the Keep a Changelog form, has a section for each release, written for users: what changed, what the upgrade does to existing files, and each vulnerability fixed with its advisory. From 0.4.0, the release checkpoint puts the section on its GitHub release as its notes (SR15 of docs/roadmap/security-1-0.md), and a test holds that the version to be released has its section, dated: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 | `release_notes_vulns` | MUST | N/A | No release has fixed a publicly known vulnerability with a CVE or similar. A release that does names each in its section of CHANGELOG.md, with its advisory: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |

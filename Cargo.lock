@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "af-agent"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-sccg",
  "af-session",
@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "af-api"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-agent",
  "af-api",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "af-desktop"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-agent",
  "af-api",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "af-export"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-export",
  "af-gsn",
@@ -85,7 +85,7 @@ dependencies = [
 
 [[package]]
 name = "af-export-wasm"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-export",
  "af-layout",
@@ -95,14 +95,14 @@ dependencies = [
 
 [[package]]
 name = "af-files"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "af-gsn"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-terms",
  "sacm",
@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "af-layout"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-export",
  "af-gsn",
@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "af-link"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-agent",
  "af-files",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "af-mcp"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-agent",
  "af-api",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "af-problems"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-gsn",
  "af-registers",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "af-registers"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-gsn",
  "af-terms",
@@ -184,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "af-review"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-gsn",
  "af-sccg",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "af-sccg"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-gsn",
  "af-terms",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "af-session"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-gsn",
  "af-registers",
@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "af-terms"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "sacm",
  "schemars 1.2.3",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "af-wasm"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-api",
  "af-layout",
@@ -5109,7 +5109,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.4.0-dev"
+version = "0.4.0-alpha.1"
 dependencies = [
  "af-agent",
  "serde",

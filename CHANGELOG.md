@@ -19,10 +19,15 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
-0.4.0 is the first release of Assurance Forge rebuilt in Rust, which
+## [0.4.0-alpha.1] - 2026-12-11
+
+0.4.0-alpha.1 is the first release of Assurance Forge rebuilt in Rust, which
 replaced the C++ application on `main` on 15 November 2026. It is a new
 program: it runs as a desktop application and, new, as a web application,
 on the same core. Some of what 0.3.0-alpha.3 did is not in it.
+
+This alpha comes as the desktop packages, unsigned. The web application is
+built from the same code and is hosted in a later release.
 
 ### Upgrading
 
@@ -159,7 +164,8 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.3.0-alpha.3...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.4.0-alpha.1...main
+[0.4.0-alpha.1]: https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.1
 [0.3.0-alpha.3]: https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3
 [0.3.0-alpha.2]: https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.2
 [0.3.0-alpha.1]: https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.1
