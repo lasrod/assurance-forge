@@ -209,7 +209,8 @@ test('a finding resolved or removed by keyboard, or either cancelled, leaves foc
   const more = page.getByTestId('review-more');
   await more.click();
   await page.getByRole('menuitem', { name: 'Remove…' }).click();
-  await page.getByTestId('review-detail').getByRole('button', { name: 'Cancel' }).focus();
+  // Asked, from its Cancel.
+  await expect(page.getByTestId('review-detail').getByRole('button', { name: 'Cancel' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('review-remove-confirm')).toHaveCount(0);
   await expect(more).toBeFocused();
@@ -240,6 +241,25 @@ test('a finding resolved or removed by keyboard, or either cancelled, leaves foc
   await expect(note).toHaveCount(0);
   await expect(detail(page).locator('h3')).toBeFocused();
   expect(await focusedTag()).not.toBe('BODY');
+});
+
+test('while only the detail is shown, a finding removed by keyboard leaves focus on Back (#1043)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await page.setViewportSize({ width: 820, height: 900 });
+  await reviewTab(page);
+  await rows(page).first().click();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
+  await page.getByTestId('review-remove-confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review-remove-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('review-detail').getByRole('button', { name: 'Back to the list' })).toBeFocused();
 });
 
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {

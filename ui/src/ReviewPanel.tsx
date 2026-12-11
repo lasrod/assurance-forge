@@ -439,10 +439,12 @@ export function ReviewPanel({
   const heading = () => detailPane.current?.querySelector<HTMLElement>('.af-finding > h3');
   const listRow = () => listPane.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"], button');
   const barButton = () => barFocus.bar.current?.querySelector<HTMLElement>('button');
+  // While only the detail is shown, the list is hidden: its Back button is there.
+  const back = () => detailPane.current?.querySelector<HTMLElement>('.af-glossary-back');
   const focusAfter = {
     done: () => asksFocus(() => [heading(), listRow(), barButton()]),
     cancelled: () => asksFocus(() => [opener.current, barButton(), heading()]),
-    removed: () => asksFocus(() => [listRow(), barButton()]),
+    removed: () => asksFocus(() => [listRow(), barButton(), back()]),
   };
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
@@ -1069,6 +1071,8 @@ function ItemAsks({
     if (asking === 'resolve' || asking === 'why') noteField.current?.focus();
     // The ending is chosen first; its radio is the form's first stop.
     if (asking === 'challenge') top.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
+    // A removal is confirmed from its Cancel, the safe one (#1043).
+    if (asking === 'remove') top.current?.querySelector<HTMLButtonElement>('button')?.focus();
     // Asked at the top of a detail scrolled down: brought into sight.
     if (asking !== null || refusal !== null) top.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking, refusal]);
