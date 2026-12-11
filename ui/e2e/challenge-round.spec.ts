@@ -272,6 +272,38 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   expect((await findings(page)).find((finding) => finding.id === wet)!.counter_goal_gone).toBe(true);
 });
 
+test('a challenge ended, or its ending cancelled, by keyboard leaves focus on what is still there (#1043)', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG2$/, 'G2');
+  await fileChallenge(page, /^Undercutting/, 'The decomposition by speed misses a case.');
+  await reviewTab(page);
+  await panel(page).getByRole('listbox', { name: 'Review' }).getByRole('option').first().click();
+  const start = page.getByTestId('review-resolve-start');
+  await start.focus();
+  await page.keyboard.press('Enter');
+  const form = page.getByTestId('review-challenge-resolve');
+  await expect(form.getByRole('radio', { name: /^Fixed$/ })).toBeFocused();
+  // Cancelled: back on Resolve…, which opened it.
+  await form.getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect(start).toBeFocused();
+  // By mouse too, where a click focuses nothing (WebKit).
+  await start.click();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(start).toBeFocused();
+  // Ended with Enter: on the finding's heading, which says how it ended.
+  await page.keyboard.press('Enter');
+  await form.getByTestId('review-resolve-note').focus();
+  await page.keyboard.press('Enter');
+  await expect(form).toHaveCount(0);
+  const heading = page.getByTestId('review-finding').locator('h3');
+  await expect(heading).toBeFocused();
+  await expect(heading).toContainText('fixed');
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+});
+
 test('when an agent may challenge is set in Agents (MCP), kept, and taken by the core', async ({ page }) => {
   await opened(page);
   await page.getByRole('menuitem', { name: 'View', exact: true }).click();

@@ -1018,6 +1018,12 @@
     font-size: var(--datum-type-control-size);
   }
 
+  /* Where focus goes when what is asked of the item is done (#1043): DATUM's ring, as a panel's subject has. */
+  .af-finding > h3:focus-visible {
+    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
+    outline-offset: var(--datum-optical-offset-2);
+  }
+
   .af-finding h4 {
     margin: var(--datum-space-12) 0 var(--datum-space-4);
     font-size: var(--datum-type-control-size);
