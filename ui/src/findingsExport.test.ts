@@ -33,7 +33,7 @@ const input = (findings: ReviewFinding[], language: 'en' | 'ja' = 'en'): Finding
   shown: ['Listed: Challenges 2', 'By element'],
   nodeText: (id) => (id === 'G1' ? 'The brake is safe.' : null),
   guidelineTitle: (id) => (id === 'SU.1' ? 'Identify and address plausible challenges' : null),
-  identifierOf: (id) => (id === 'cg_1' ? 'CG1' : id),
+  identifierOf: (id) => ({ cg_1: 'CG1', cg_2: 'CG2' })[id] ?? id,
   time: (at) => new Date(at).toISOString(),
   t: (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values),
 });
@@ -159,6 +159,14 @@ describe('Export Findings… (CR9)', () => {
     const recorded = finding('F3', 'G1', { doubt: 'rebutting', ...resolved('recorded') });
     const rows = parsed(findingsCsv(input([stale, cited, recorded])));
     expect(rows.slice(1).map((row) => row[7])).toEqual(['open, element changed since', 'open, cited again', 'recorded']);
+  });
+
+  it('names the counter goals of a refutation also recorded in the case (CR8)', () => {
+    const refuted = finding('F1', 'G1', { doubt: 'rebutting', ...resolved('refuted', { note: 'Tested.', counterGoal: 'cg_1', counteredBy: 'cg_2' }) });
+    const rows = parsed(findingsCsv(input([refuted])));
+    expect(rows[1].slice(7, 9)).toEqual(['refuted, in the case as CG1 countered by CG2', 'Tested.']);
+    // Refuted alone, as before.
+    expect(parsed(findingsCsv(input([findings[1]])))[1][7]).toBe('refuted');
   });
 
   it('names the element filed against once it is gone', () => {

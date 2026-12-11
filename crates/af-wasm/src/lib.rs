@@ -782,6 +782,26 @@ impl WasmCore {
         )
     }
 
+    /// Refutes the challenge `id` with `note` and records it in the case,
+    /// one undo step (CR8): its counter goal, a counter goal stating the
+    /// note that challenges its line, and that line marked defeated, from
+    /// the case of `revision`. `RecordResult` as JSON.
+    #[wasm_bindgen(js_name = recordRefutation)]
+    pub fn record_refutation(
+        &mut self,
+        id: &str,
+        by: Option<String>,
+        note: Option<String>,
+        at: f64,
+        revision: u32,
+    ) -> Result<String, JsError> {
+        json(
+            &self
+                .core
+                .record_refutation(id, by.as_deref(), note.as_deref(), at, revision),
+        )
+    }
+
     /// Withdraws the active review request `id` (DL16). `ReviewResult` as
     /// JSON.
     #[wasm_bindgen(js_name = withdrawReviewRequest)]

@@ -100,6 +100,9 @@ built from the same code and is hosted in a later release.
 - Export as SVG, as one interactive page, or as a kit for a documentation
   website.
 - A recovery copy after a crash, recent files, and a new case.
+- A challenge you refute can also be recorded in the case: its counter
+  goal, a second counter goal stating why it does not hold, and the
+  challenge's line marked defeated, in one step Undo takes back.
 
 ### Changed
 

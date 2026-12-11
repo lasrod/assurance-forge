@@ -4992,6 +4992,42 @@ impl Core {
         at: f64,
         revision: u32,
     ) -> contract::RecordResult {
+        self.record_in_case(id, by, note, at, revision, false)
+    }
+
+    /// Refutes the challenge `id`, by `by`, with `note`, its reason, and
+    /// records it in the case (CR8 of the challenge round), as the case of
+    /// `revision` showed it, as one change Undo takes back: the counter goal
+    /// CR7 records ([`Core::record_challenge`]); a second counter goal, its
+    /// statement the note, challenging the first one's challenge line
+    /// (W29, W31; GSN v3 §1:6.3.13); and that line marked defeated (W87),
+    /// as DF6 allows once it is challenged. The finding is resolved as
+    /// refuted, naming both. Undone, it stays refuted: the refutation is the
+    /// person's judgement, kept in the review. Refused with
+    /// `AF-REVIEW-046` for no note, and as `record_challenge` is; nothing is
+    /// then changed.
+    pub fn record_refutation(
+        &mut self,
+        id: &str,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+        revision: u32,
+    ) -> contract::RecordResult {
+        self.record_in_case(id, by, note, at, revision, true)
+    }
+
+    /// [`Core::record_challenge`], or with `refuted`,
+    /// [`Core::record_refutation`].
+    fn record_in_case(
+        &mut self,
+        id: &str,
+        by: Option<&str>,
+        note: Option<&str>,
+        at: f64,
+        revision: u32,
+        refuted: bool,
+    ) -> contract::RecordResult {
         let refused = |code: &str, arguments: Vec<String>| contract::RecordResult::Refused {
             code: code.to_owned(),
             arguments,
@@ -5002,17 +5038,36 @@ impl Core {
         if revision != self.revision {
             return refused(OUT_OF_DATE, Vec::new());
         }
-        let (node, problem) = match open.review.recordable(&open.view, id) {
+        let checked = if refuted {
+            open.review.refutable(&open.view, id, note)
+        } else {
+            open.review.recordable(&open.view, id)
+        };
+        let (node, problem) = match checked {
             Ok(finding) => (finding.node.clone(), finding.problem.clone()),
             Err(refusal) => return refused(refusal.code, refusal.arguments),
         };
-        let made = open.session.challenge_stated(
-            &open.view,
-            Challenged::Node(&node),
-            &problem,
-            &self.language,
-        );
-        let (added, record) = match made {
+        let made = if refuted {
+            open.session
+                .challenge_refuted(
+                    &open.view,
+                    Challenged::Node(&node),
+                    &problem,
+                    note.unwrap_or_default().trim(),
+                    &self.language,
+                )
+                .map(|(made, record)| (made.counter_goal, Some(made.countered_by), record))
+        } else {
+            open.session
+                .challenge_stated(
+                    &open.view,
+                    Challenged::Node(&node),
+                    &problem,
+                    &self.language,
+                )
+                .map(|(added, record)| (added.element, None, record))
+        };
+        let (counter_goal, countered_by, record) = match made {
             Ok(made) => made,
             Err(commands::AddError::Refused(refusal)) => {
                 return refused(
@@ -5025,12 +5080,25 @@ impl Core {
             }
         };
         // Checked above, on the case as it was shown: not refused now.
-        let _ = open
-            .review
-            .recorded(&open.view, id, &added.element, by, note, at);
+        let _ = match &countered_by {
+            Some(countered_by) => open.review.refuted_recorded(
+                &open.view,
+                id,
+                af_review::Refutation {
+                    counter_goal: counter_goal.clone(),
+                    countered_by: countered_by.clone(),
+                },
+                by,
+                note,
+                at,
+            ),
+            None => open
+                .review
+                .recorded(&open.view, id, &counter_goal, by, note, at),
+        };
         open.problems = None;
         open.sessions.as_filed(&open.review);
-        match self.changed(&record, Some(added.element.clone())) {
+        match self.changed(&record, Some(counter_goal.clone())) {
             EditResult::Applied {
                 revision,
                 created,
@@ -5042,7 +5110,8 @@ impl Core {
                 // Read after the change: the open proposals made again on
                 // the case may have moved the review on (AU2).
                 review_revision: self.open.as_ref().map_or(0, |open| open.review.revision()),
-                counter_goal: added.element,
+                counter_goal,
+                countered_by,
                 created,
                 changed,
                 deleted,

@@ -56,8 +56,14 @@ pub const FORMAT: &str = "assurance-forge-review";
 /// before (`amended`), or withdrew (state `withdrawn`; #997), and is written
 /// only for a review that holds one. Version 12 holds a finding an agent
 /// said no longer applies, with why (`noLongerApplies`; #832), and is
-/// written only for a review that holds one.
-pub const VERSION: u32 = 12;
+/// written only for a review that holds one. Version 13 holds a refuted
+/// challenge also recorded in the case (CR8), naming its counter goal
+/// (`counterGoal`) and the counter goal that counters it (`counteredBy`),
+/// and is written only for a review that holds one.
+pub const VERSION: u32 = 13;
+/// The version written for a review that holds a finding said no longer to
+/// apply, and no refuted challenge recorded in the case.
+const VERSION_NO_LONGER: u32 = 12;
 /// The version written for a review that holds a finding amended or
 /// withdrawn, and none said no longer to apply.
 const VERSION_AMENDED: u32 = 11;
@@ -213,13 +219,23 @@ enum FindingStatusOut {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<OutcomeOut>,
         /// Version 10: the counter goal a challenge recorded is, by its
-        /// SACM id; absent for any other.
+        /// SACM id; version 13: that of a refuted challenge recorded in the
+        /// case (CR8) too; absent for any other.
         #[serde(
             default,
             rename = "counterGoal",
             skip_serializing_if = "Option::is_none"
         )]
         counter_goal: Option<String>,
+        /// Version 13: the counter goal that counters a refuted challenge
+        /// recorded in the case (CR8), by its SACM id; absent for any
+        /// other.
+        #[serde(
+            default,
+            rename = "counteredBy",
+            skip_serializing_if = "Option::is_none"
+        )]
+        countered_by: Option<String>,
     },
     /// Version 11: withdrawn by its reviewer (#997).
     Withdrawn { at: f64 },
@@ -506,8 +522,10 @@ pub fn write(
     let challenged = kept.holds_challenges();
     let file = File {
         format: FORMAT.to_owned(),
-        version: if kept.holds_no_longer_applies() {
+        version: if kept.holds_refutations_recorded() {
             VERSION
+        } else if kept.holds_no_longer_applies() {
+            VERSION_NO_LONGER
         } else if kept.holds_amendments() {
             VERSION_AMENDED
         } else if challenged {
@@ -822,21 +840,45 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             vec![format!("{} noLongerApplies", finding.id)],
         ));
     }
-    // A challenge recorded names its counter goal, and only it does; only
-    // a challenge has an outcome (CR7).
+    // Versions 1 to 12 have no refuted challenge recorded in the case
+    // (CR8): its `counteredBy` there is a field they do not have.
+    let has_countered = file.findings.iter().any(|finding| {
+        matches!(
+            &finding.status,
+            FindingStatusOut::Resolved {
+                countered_by: Some(_),
+                ..
+            }
+        )
+    });
+    if version.is_some_and(|version| version < 13) && has_countered {
+        return Err(Refusal::new(
+            FIELD_UNKNOWN,
+            vec!["counteredBy".to_owned(), String::new()],
+        ));
+    }
+    // A challenge recorded names its counter goal, and only it does, but a
+    // refuted one recorded in the case (CR8), which names its counter goal
+    // and the one that counters it, both or neither; only a challenge has
+    // an outcome (CR7).
     for finding in &file.findings {
         if let FindingStatusOut::Resolved {
             outcome,
             counter_goal,
+            countered_by,
             ..
         } = &finding.status
         {
             let recorded = *outcome == Some(OutcomeOut::Recorded);
-            if recorded != counter_goal.is_some()
+            let refuted_recorded = *outcome == Some(OutcomeOut::Refuted)
+                && counter_goal.is_some()
+                && countered_by.is_some();
+            let blank = |id: &Option<String>| id.as_ref().is_some_and(|id| id.trim().is_empty());
+            if (recorded || refuted_recorded) != counter_goal.is_some()
+                || (countered_by.is_some() && !refuted_recorded)
                 || (outcome.is_some() && finding.doubt.is_none())
-                || counter_goal
-                    .as_ref()
-                    .is_some_and(|goal| goal.trim().is_empty())
+                || blank(counter_goal)
+                || blank(countered_by)
             {
                 return Err(Refusal::new(
                     MALFORMED,
@@ -1302,11 +1344,17 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 note: note.clone(),
                 outcome: outcome.as_ref().map(|outcome| match outcome {
                     Outcome::Fixed => OutcomeOut::Fixed,
-                    Outcome::Refuted => OutcomeOut::Refuted,
+                    Outcome::Refuted { .. } => OutcomeOut::Refuted,
                     Outcome::Recorded { .. } => OutcomeOut::Recorded,
                 }),
-                counter_goal: match outcome {
-                    Some(Outcome::Recorded { counter_goal }) => Some(counter_goal.clone()),
+                counter_goal: outcome
+                    .as_ref()
+                    .and_then(Outcome::counter_goal)
+                    .map(str::to_owned),
+                countered_by: match outcome {
+                    Some(Outcome::Refuted {
+                        recorded: Some(refutation),
+                    }) => Some(refutation.countered_by.clone()),
                     _ => None,
                 },
             },
@@ -1361,14 +1409,23 @@ fn finding_in(finding: FindingOut) -> Finding {
                 note,
                 outcome,
                 counter_goal,
+                countered_by,
             } => Status::Resolved {
                 at,
                 by,
                 note,
-                // Read checks a recorded one names its counter goal.
+                // Read checks a recorded one names its counter goal, and a
+                // refuted one recorded in the case both its counter goals.
                 outcome: outcome.map(|outcome| match outcome {
                     OutcomeOut::Fixed => Outcome::Fixed,
-                    OutcomeOut::Refuted => Outcome::Refuted,
+                    OutcomeOut::Refuted => Outcome::Refuted {
+                        recorded: counter_goal.clone().zip(countered_by).map(
+                            |(counter_goal, countered_by)| crate::Refutation {
+                                counter_goal,
+                                countered_by,
+                            },
+                        ),
+                    },
                     OutcomeOut::Recorded => Outcome::Recorded {
                         counter_goal: counter_goal.unwrap_or_default(),
                     },

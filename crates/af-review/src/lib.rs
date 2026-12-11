@@ -43,6 +43,7 @@ pub use amend::{
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
     NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Outcome, RECORDED_ALREADY, REFUTED_WITHOUT_NOTE,
+    Refutation,
 };
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
@@ -1078,6 +1079,21 @@ impl Review {
         self.findings
             .iter()
             .any(|finding| finding.no_longer_applies.is_some())
+    }
+
+    /// Whether it holds a refuted challenge also recorded in the case
+    /// (CR8): what the report's version 13 and the recovery copy's version
+    /// 16 hold, and earlier ones do not.
+    pub fn holds_refutations_recorded(&self) -> bool {
+        self.findings.iter().any(|finding| {
+            matches!(
+                &finding.status,
+                Status::Resolved {
+                    outcome: Some(Outcome::Refuted { recorded: Some(_) }),
+                    ..
+                }
+            )
+        })
     }
 
     /// The index of finding `id`, if an agent may say of it, from `node`'s

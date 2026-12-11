@@ -1099,13 +1099,14 @@ impl<'a> Builder<'a> {
                         ..
                     } = &finding.status
                     {
-                        let (how, counter_goal) = match outcome {
-                            crate::Outcome::Fixed => ("fixed", None),
-                            crate::Outcome::Refuted => ("refuted", None),
-                            crate::Outcome::Recorded { counter_goal } => {
-                                ("recorded", Some(counter_goal))
-                            }
+                        // A refuted one recorded in the case (CR8) names
+                        // its counter goal too.
+                        let how = match outcome {
+                            crate::Outcome::Fixed => "fixed",
+                            crate::Outcome::Refuted { .. } => "refuted",
+                            crate::Outcome::Recorded { .. } => "recorded",
                         };
+                        let counter_goal = outcome.counter_goal();
                         fields.insert("outcome".to_owned(), json!(how));
                         if let Some(counter_goal) = counter_goal {
                             fields.insert("counter_goal".to_owned(), json!(counter_goal));

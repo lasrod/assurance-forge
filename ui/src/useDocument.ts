@@ -277,7 +277,7 @@ type Said =
   /** A challenge request recorded (CR3 of the challenge round). */
   | { kind: 'challengeAsked'; id: string }
   /** A challenge recorded in the case as the counter goal `identifier` (CR7), one undo step. */
-  | { kind: 'challengeRecorded'; finding: string; identifier: string }
+  | { kind: 'challengeRecorded'; finding: string; identifier: string; refuted?: boolean; counteredBy?: string }
   /** The web page's pairing code copied, for the user's agent (WL11). */
   | { kind: 'pairingCopied' }
   | { kind: 'setupCopied'; client: string; copied: boolean }
@@ -1393,18 +1393,33 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * counter goal on its node `at`, one undo step, from the case of `revision`,
    * by `by` with an optional note. Shown as an edit is, the status naming
    * the counter goal. Answers the refusal, its code and arguments, or null.
+   * With `refuted`, it is refuted with `note`, its reason, and recorded so
+   * (CR8): the counter goal, a second stating the note that challenges its
+   * line, and that line marked defeated, still one undo step.
    */
   const recordChallenge = useCallback(
-    async (id: string, at: string | null, by: string | null, note: string | null, revision: number, onShown: EditShown): Promise<{ code: string; arguments: string[] } | null> => {
+    async (
+      id: string,
+      at: string | null,
+      by: string | null,
+      note: string | null,
+      revision: number,
+      onShown: EditShown,
+      refuted = false,
+    ): Promise<{ code: string; arguments: string[] } | null> => {
       let refused: { code: string; arguments: string[] } | null = null;
+      // Said once made: a refutation names the counter goal that counters it too (CR8).
+      const said: Extract<Said, { kind: 'challengeRecorded' }> = { kind: 'challengeRecorded', finding: id, identifier: '', refuted };
       const outcome = await edit(
         async (on) => {
-          const result = await on.recordChallenge(id, by, note, Date.now(), await followingEdits(revision));
+          const following = await followingEdits(revision);
+          const result = refuted ? await on.recordRefutation(id, by, note, Date.now(), following) : await on.recordChallenge(id, by, note, Date.now(), following);
           if (result.result === 'refused') {
             // Said where it was asked, in the Review tab: nothing changed.
             refused = { code: result.code, arguments: result.arguments };
             return { result: 'unchanged' };
           }
+          if (result.counteredBy) said.counteredBy = (await on.element(result.counteredBy))?.identifier ?? undefined;
           return { result: 'applied', revision: result.revision, element: result.counterGoal, created: result.created, changed: result.changed, deleted: result.deleted };
         },
         // The view keeps the challenged node in place, as Add Counter Goal does.
@@ -1412,7 +1427,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         at,
         null,
         onShown,
-        { kind: 'challengeRecorded', finding: id, identifier: '' },
+        said,
       );
       if (outcome === 'refused' && refused === null) refused = { code: REVIEW_NOT_ANSWERED, arguments: [] };
       if (outcome === 'applied') setReviewStale(true);

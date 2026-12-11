@@ -482,3 +482,183 @@ fn cr6_a_node_whose_profile_has_no_su1_is_not_counted_in_a_challenge_request() {
         ]
     );
 }
+
+#[test]
+fn cr8_a_refuted_challenge_recorded_in_the_case_is_one_undo_step() {
+    for node in ["G2", "S1"] {
+        let mut core = opened();
+        let id = filed(
+            &mut core,
+            node,
+            "A hazard may be missing.",
+            Doubt::Undercutting,
+        );
+        let revision = core.revision();
+        let recorded = core.record_refutation(
+            &id,
+            Some("Bo"),
+            Some("  The hazard log lists all four.  "),
+            AT + 1.0,
+            revision,
+        );
+        let RecordResult::Recorded {
+            counter_goal,
+            countered_by: Some(countered_by),
+            created,
+            revision: after,
+            review_revision,
+            ..
+        } = recorded
+        else {
+            panic!("{node}: {recorded:?}");
+        };
+        assert_eq!(after, revision + 1);
+        assert_eq!(review_now(&core), Some(review_revision));
+        assert!(created.contains(&counter_goal) && created.contains(&countered_by));
+        // The doubt, and the reason it does not hold, each a counter goal
+        // for the user to edit.
+        assert_eq!(
+            statement(&core, &counter_goal).as_deref(),
+            Some("A hazard may be missing.")
+        );
+        assert_eq!(
+            statement(&core, &countered_by).as_deref(),
+            Some("The hazard log lists all four.")
+        );
+        // The first one's challenge line is drawn defeated: one of the
+        // relationships made, from it to what it challenges, G2, or for S1
+        // the inference I1 it is the reasoning of (W29).
+        let target = if node == "S1" { "I1" } else { node };
+        let defeated = |core: &Core| {
+            created.iter().any(|relationship| {
+                core.defeat_choice(relationship, Some((&counter_goal, target)))
+                    .is_some_and(|choice| choice.defeated)
+            })
+        };
+        assert!(defeated(&core), "{node}");
+        // The defeat follows a challenge, so it is no problem (DF6,
+        // AF-GSN-034); nor is the refuted finding.
+        let codes: Vec<String> = core
+            .problems()
+            .map(|problems| problems.problems)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|problem| problem.code)
+            .collect();
+        assert!(!codes.iter().any(|code| code == "AF-GSN-034"), "{codes:?}");
+        assert!(listed(&mut core).is_empty(), "{node}");
+        // The finding is refuted with its note, as given, naming both.
+        let refuted = FindingStatus::Resolved {
+            at: AT + 1.0,
+            by: Some("Bo".to_owned()),
+            note: Some("  The hazard log lists all four.  ".to_owned()),
+            outcome: Some(ChallengeOutcome::Refuted),
+            counter_goal: Some(counter_goal.clone()),
+            countered_by: Some(countered_by.clone()),
+        };
+        assert_eq!(finding(&core, &id).status, refuted);
+        // Recorded again while its counter goal is there: refused.
+        let again = core.record_refutation(&id, None, Some("Again."), AT + 2.0, core.revision());
+        assert!(
+            matches!(&again, RecordResult::Refused { code, .. } if code == "AF-REVIEW-051"),
+            "{again:?}"
+        );
+        // One undo takes back both counter goals and the defeat; the
+        // refutation stands, as the person's judgement.
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+        assert!(core.element(&counter_goal).is_none());
+        assert!(core.element(&countered_by).is_none());
+        let undone = finding(&core, &id);
+        assert_eq!(undone.status, refuted);
+        assert_eq!(undone.recorded_gone, None);
+        assert!(listed(&mut core).is_empty());
+        assert!(matches!(core.redo(), EditResult::Applied { .. }));
+        assert!(defeated(&core));
+    }
+}
+
+#[test]
+fn cr8_what_is_not_refuted_and_recorded_changes_nothing() {
+    let mut core = opened();
+    let plain = done(core.file_finding("G2", &su1(), "Vague.", None, None, AT))
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| panic!("setup"));
+    let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+    let revision = core.revision();
+    let review = review_now(&core);
+    let refused = |result: RecordResult| match result {
+        RecordResult::Refused { code, arguments } => (code, arguments),
+        other => panic!("{other:?}"),
+    };
+    // A refutation needs its reason.
+    for note in [None, Some(" ")] {
+        assert_eq!(
+            refused(core.record_refutation(&id, None, note, AT, revision)),
+            ("AF-REVIEW-046".to_owned(), vec![id.clone()])
+        );
+    }
+    // A finding with no doubt is no challenge to refute.
+    assert_eq!(
+        refused(core.record_refutation(&plain, None, Some("No."), AT, revision)).0,
+        "AF-REVIEW-050"
+    );
+    // The menu's revision, as an add's.
+    assert_eq!(
+        refused(core.record_refutation(&id, None, Some("No."), AT, revision + 7)).0,
+        "AF-EDIT-009"
+    );
+    assert_eq!(core.revision(), revision);
+    assert_eq!(review_now(&core), review);
+    assert!(matches!(finding(&core, &id).status, FindingStatus::Open));
+    // A node that cannot be challenged: W29's code, and nothing made.
+    let mut core = opened_with(TWO_INFERENCES.as_bytes());
+    let id = filed(&mut core, "S1", "Not all listed.", Doubt::Undercutting);
+    let revision = core.revision();
+    assert_eq!(
+        refused(core.record_refutation(&id, None, Some("They are."), AT, revision)),
+        (
+            "AF-REVIEW-047".to_owned(),
+            vec!["AF-EDIT-004".to_owned(), "S1".to_owned()]
+        )
+    );
+    assert_eq!(core.revision(), revision);
+    assert!(matches!(finding(&core, &id).status, FindingStatus::Open));
+}
+
+#[test]
+fn cr8_the_recovery_copy_keeps_a_refutation_recorded_as_version_16() {
+    let mut core = opened();
+    let id = filed(&mut core, "G2", "It may not hold.", Doubt::Rebutting);
+    let recorded = core.record_refutation(&id, None, Some("Tested."), AT + 1.0, core.revision());
+    assert!(
+        matches!(recorded, RecordResult::Recorded { .. }),
+        "{recorded:?}"
+    );
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 2.0) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let envelope: serde_json::Value =
+        serde_json::from_str(&copy).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(envelope["version"], 16);
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(finding(&again, &id).status, finding(&core, &id).status);
+    // An earlier version holding it is not read: a build before it would
+    // drop what the refutation names.
+    for version in 13..16 {
+        let older = copy.replace("\"version\":16", &format!("\"version\":{version}"));
+        assert_ne!(older, copy, "setup");
+        assert!(
+            matches!(
+                opened().read_recovery(older.as_bytes()),
+                FoundRecovery::Unreadable { .. }
+            ),
+            "version {version}"
+        );
+    }
+}

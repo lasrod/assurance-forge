@@ -3247,19 +3247,24 @@ fn doubt_word(doubt: af_review::Doubt) -> &'static str {
 }
 
 /// How a challenge ended, as an agent reads it (CR7): `fixed`, `refuted` or
-/// `recorded`, and for one recorded its counter goal's SACM id.
+/// `recorded`, and for one recorded, or refuted and recorded in the case
+/// (CR8), its counter goal's SACM id.
 fn outcome_words(status: &af_review::Status) -> (Option<String>, Option<String>) {
     match status {
         af_review::Status::Resolved {
             outcome: Some(outcome),
             ..
-        } => match outcome {
-            af_review::Outcome::Fixed => (Some("fixed".to_owned()), None),
-            af_review::Outcome::Refuted => (Some("refuted".to_owned()), None),
-            af_review::Outcome::Recorded { counter_goal } => {
-                (Some("recorded".to_owned()), Some(counter_goal.clone()))
-            }
-        },
+        } => {
+            let how = match outcome {
+                af_review::Outcome::Fixed => "fixed",
+                af_review::Outcome::Refuted { .. } => "refuted",
+                af_review::Outcome::Recorded { .. } => "recorded",
+            };
+            (
+                Some(how.to_owned()),
+                outcome.counter_goal().map(str::to_owned),
+            )
+        }
         _ => (None, None),
     }
 }

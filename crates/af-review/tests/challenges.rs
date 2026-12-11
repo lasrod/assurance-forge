@@ -11,7 +11,7 @@ use af_review::challenge::Ending;
 use af_review::{
     CHALLENGE_OPEN, Case, Change, Content, DOUBT_NEEDED, Doubt, MARK_UNKNOWN,
     NO_CHALLENGE_GUIDELINE, OUTCOME_NOT_OF_FINDING, Outcome, RECORDED_ALREADY,
-    REFUTED_WITHOUT_NOTE, RequestKind, RequestScope, Review, State, Status,
+    REFUTED_WITHOUT_NOTE, Refutation, RequestKind, RequestScope, Review, State, Status,
 };
 use af_sccg::{Catalogue, built_in};
 use af_session::Session;
@@ -436,7 +436,7 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
             at: 4.0,
             by: Some("Bo".to_owned()),
             note: Some("Fade is tested at 300 °C.".to_owned()),
-            outcome: Some(Outcome::Refuted),
+            outcome: Some(Outcome::REFUTED),
         })
     );
     // Fixed needs no note.
@@ -587,6 +587,98 @@ fn cr7_a_recorded_challenge_is_open_again_while_its_counter_goal_is_gone() {
         .unwrap_or_else(|| panic!("F2"));
     assert!(!plain.recorded_gone(&undone));
     assert!(plain.is_open_in(&undone));
+}
+
+#[test]
+fn cr8_a_refuted_challenge_recorded_in_the_case_stays_refuted() {
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let before = view(session.document(), "en");
+    ok(review.file(
+        case(session.document(), &before),
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        None,
+        1.0,
+    ));
+    ok(review.file(
+        case(session.document(), &before),
+        "G2",
+        challenge("Vague.", None),
+        None,
+        1.5,
+    ));
+    // A refutation needs its reason, recorded or not; a finding with no
+    // doubt is no challenge to refute.
+    for note in [None, Some(" ")] {
+        assert_eq!(
+            code(review.refutable(&before, "F1", note)),
+            (REFUTED_WITHOUT_NOTE, vec!["F1".to_owned()])
+        );
+    }
+    assert_eq!(
+        code(review.refutable(&before, "F2", Some("No."))).0,
+        OUTCOME_NOT_OF_FINDING
+    );
+    ok(review.refutable(&before, "F1", Some("Fade is tested at 300 °C.")));
+    let (made, _) = session
+        .challenge_refuted(
+            &before,
+            Challenged::Node("G1"),
+            "The brake may fade.",
+            "Fade is tested at 300 °C.",
+            "en",
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+    let refutation = Refutation {
+        counter_goal: made.counter_goal.clone(),
+        countered_by: made.countered_by.clone(),
+    };
+    ok(review.refuted_recorded(
+        &before,
+        "F1",
+        refutation.clone(),
+        Some("Ana"),
+        Some("Fade is tested at 300 °C."),
+        2.0,
+    ));
+    let finding = review
+        .finding("F1")
+        .cloned()
+        .unwrap_or_else(|| panic!("F1"));
+    let refuted = Status::Resolved {
+        at: 2.0,
+        by: Some("Ana".to_owned()),
+        note: Some("Fade is tested at 300 °C.".to_owned()),
+        outcome: Some(Outcome::Refuted {
+            recorded: Some(refutation),
+        }),
+    };
+    assert_eq!(finding.status, refuted);
+    assert!(review.holds_refutations_recorded());
+    let recorded = view(session.document(), "en");
+    assert!(!finding.is_open_in(&recorded));
+    // Recorded again, or resolved another way, while its counter goal is
+    // there: refused, as a recorded one is (CR7).
+    assert_eq!(
+        code(review.refutable(&recorded, "F1", Some("Again."))),
+        (
+            RECORDED_ALREADY,
+            vec!["F1".to_owned(), made.counter_goal.clone()]
+        )
+    );
+    assert_eq!(
+        code(review.resolve_challenge(&recorded, "F1", Ending::Fixed, None, None, 2.5)).0,
+        RECORDED_ALREADY
+    );
+    // Undone, the counter goals are gone, and the refutation stands: it is
+    // a judgement kept in the review, not worked out from the case.
+    assert!(session.undo().is_some());
+    let undone = view(session.document(), "en");
+    assert!(!finding.recorded_gone(&undone));
+    assert!(!finding.is_open_in(&undone));
+    // And it may be recorded again.
+    ok(review.refutable(&undone, "F1", Some("Fade is tested at 300 °C.")));
 }
 
 #[test]

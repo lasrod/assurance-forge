@@ -336,6 +336,7 @@ export function createWasmCalls(
       answered<ReviewResult>(core.fileChallenge(node, guidelines, problem, repair ?? undefined, doubt, reviewer ?? undefined, at)),
     resolveChallenge: async (id, ending, by, note, at) => answered<ReviewResult>(core.resolveChallenge(id, ending, by ?? undefined, note ?? undefined, at)),
     recordChallenge: async (id, by, note, at, revision) => answered<RecordResult>(core.recordChallenge(id, by ?? undefined, note ?? undefined, at, revision)),
+    recordRefutation: async (id, by, note, at, revision) => answered<RecordResult>(core.recordRefutation(id, by ?? undefined, note ?? undefined, at, revision)),
     withdrawReviewRequest: async (id, at) => answered<ReviewResult>(core.withdrawReviewRequest(id, at)),
     dismissReviewRequest: async (id, at) => answered<ReviewResult>(core.dismissReviewRequest(id, at)),
     startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),

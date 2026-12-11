@@ -66,6 +66,9 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
   else if (status.status === 'withdrawn') outcome = t('mdWithdrawn');
   else if (status.status === 'resolved' && status.outcome === 'recorded')
     outcome = status.counterGoal ? t('findingsRecorded', { counterGoal: input.identifierOf(status.counterGoal) }) : t('challengeRecordedTag');
+  else if (status.status === 'resolved' && status.outcome === 'refuted' && status.counterGoal && status.counteredBy)
+    // Refuted, and also recorded in the case (CR8).
+    outcome = t('findingsRefutedRecorded', { counterGoal: input.identifierOf(status.counterGoal), counteredBy: input.identifierOf(status.counteredBy) });
   else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
   else outcome = t('mdResolved');
   // Tagged as the Review tab's list tags it (findingTag).

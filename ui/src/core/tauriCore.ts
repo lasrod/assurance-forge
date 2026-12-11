@@ -166,6 +166,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       invoke<ReviewResult>('file_challenge', { node, guidelines, problem, repair, doubt, reviewer, at }),
     resolveChallenge: (id, ending, by, note, at) => invoke<ReviewResult>('resolve_challenge', { id, ending, by, note, at }),
     recordChallenge: (id, by, note, at, revision) => invoke<RecordResult>('record_challenge', { id, by, note, at, revision }),
+    recordRefutation: (id, by, note, at, revision) => invoke<RecordResult>('record_refutation', { id, by, note, at, revision }),
     withdrawReviewRequest: (id, at) => invoke<ReviewResult>('withdraw_review_request', { id, at }),
     dismissReviewRequest: (id, at) => invoke<ReviewResult>('dismiss_review_request', { id, at }),
     startProposal: (answers, by, at) => invoke<EditResult>('start_proposal', { answers, by, at }),
