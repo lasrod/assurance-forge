@@ -12,7 +12,7 @@ says under **Upgrading** what the release does to the files of the one
 before. A pull request that changes what a user sees adds a line under
 Unreleased ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
 
-Releases up to 0.3.0-alpha.3 are of the C++ application, now on the
+Releases up to 0.3.0-alpha.3 are of the legacy C++ application, now on the
 [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). Their
 sections here are their notes in short; the release pages, linked from
 each heading, have more for most of them.

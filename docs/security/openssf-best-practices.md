@@ -63,24 +63,19 @@ four were answered by the maintainer on 10 December 2026:
 2. **CodeQL alert 36** was dismissed as used in tests on 10 December 2026.
    It is the test's pairing code in `crates/af-mcp/tests/web.rs`, as alerts
    16 to 27 were ([owasp.md](owasp.md#what-is-checked-and-where)).
-3. **Give 0.3.0-alpha.2 and 0.1.0-alpha.2 their notes**, the two
-   releases with none: each its section of
-   [CHANGELOG.md](https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md),
-   and 0.3.0-alpha.2 the notes of 0.3.0-alpha.1 that it carries. Edit
-   each release on GitHub.
-4. **Create the entry** at <https://www.bestpractices.dev>, signed in with
+3. **Create the entry** at <https://www.bestpractices.dev>, signed in with
    GitHub: the repository `https://github.com/lasrod/assurance-forge`, the
    website `https://lasrod.github.io/assurance-forge/`.
-5. **Paste the answers** from the tables below, criterion by criterion.
-6. **When #920 is closed**, set its answer to Met on the
+4. **Paste the answers** from the tables below, criterion by criterion.
+5. **When #920 is closed**, set its answer to Met on the
    site, as this page will say (the test counts the answers again).
-7. **The README badge**, once the badge is held. The README has no
+6. **The README badge**, once the badge is held. The README has no
    Scorecard badge yet; the two can go side by side, as libSACM has them.
-8. **The records #1019 lists** once the badge is held: #712's Priority 2,
+7. **The records #1019 lists** once the badge is held: #712's Priority 2,
    the "After 1.0" list of [Security for 1.0](../roadmap/security-1-0.md),
    #897, the Scorecard alert in [owasp.md](owasp.md) and the
    [threat model](threat-model.md).
-9. **Keep it true.** Read the answers again before each release. Four
+8. **Keep it true.** Read the answers again before each release. Four
    depend on the date: `report_responses`, `enhancement_responses`,
    `vulnerability_report_response` and `vulnerabilities_fixed_60_days`.
 
