@@ -1313,6 +1313,27 @@
       ]
     },
     {
+      "id": "AF-AI-117",
+      "title": "An agent saves what the user accepted",
+      "description": "In the desktop application, an agent saves the case and its review, as File ▸ Save does, once the user allows it in a question of its own, for the session or while the case is open. It saves what the user accepted, never a proposal open, and opens no dialog: where Save would ask, it is refused. In the web application the agent is refused and asks the user to save; on a case file, it saves the review beside the case.",
+      "status": "available",
+      "milestone": 5,
+      "tests": [
+        "crates/af-agent/tests/grants.rs::saving_is_asked_apart_and_never_kept_beyond_the_case",
+        "crates/af-api/tests/agent_save.rs::the_browser_refuses_an_agents_save_and_asks_nothing",
+        "crates/af-api/tests/agent_save.rs::the_desktop_asks_to_save_apart_and_then_hands_the_save_to_the_shell",
+        "crates/af-desktop/tests/link.rs::an_agent_saves_what_the_user_accepted_once_they_allow_it",
+        "crates/af-desktop/tests/link.rs::an_agents_save_refuses_what_would_need_a_dialog",
+        "crates/af-mcp/tests/web.rs::a_save_made_before_the_wait_is_told_at_once",
+        "crates/af-mcp/tests/stdio.rs::on_a_file_save_is_save_review_and_never_writes_the_case",
+        "ui/e2e/agents.spec.ts::saving is asked apart, never for always, and Escape is Not now",
+        "ui/e2e/agents.spec.ts::what an agent saves is said in the status bar"
+      ],
+      "docs": [
+        "docs/roadmap/agent-save.md"
+      ]
+    },
+    {
       "id": "AF-AI-110",
       "title": "Where the agent is in a review",
       "description": "In the desktop and the web application, the Review tab says which node the user's agent is checking, measured from the calls the application answers, and the diagram marks each requested node as to check, being checked or checked, as a status over the diagram that leaves its GSN as it is.",

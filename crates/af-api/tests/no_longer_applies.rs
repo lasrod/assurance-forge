@@ -322,7 +322,7 @@ fn the_page_is_told_an_agent_said_a_finding_no_longer_applies() {
         .into_iter()
         .filter_map(|event| match event {
             AgentEvent::Filed(filed) => Some((filed.kind, filed.id, filed.node)),
-            AgentEvent::Changed => None,
+            AgentEvent::Changed | AgentEvent::Saved(_) => None,
         })
         .collect();
     assert_eq!(

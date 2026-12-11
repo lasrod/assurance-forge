@@ -173,13 +173,17 @@ fn an_agent_reads_and_files_only_as_the_user_lets_it() {
         "AF-MCP-004"
     );
 
-    // What is open and saved is the user's (DL11), granted or not.
-    for tool in ["cases", "save_review"] {
-        assert_eq!(
-            refused(call(&mut link, "s1", tool, json!({}))).0,
-            "AF-MCP-013"
-        );
-    }
+    // What is open is the user's (DL11), granted or not.
+    assert_eq!(
+        refused(call(&mut link, "s1", "cases", json!({}))).0,
+        "AF-MCP-013"
+    );
+    // Saving is asked apart (SG7 of the agent save plan); not answered
+    // here, so nothing is written.
+    assert_eq!(
+        refused(call(&mut link, "s1", "save_review", json!({}))).0,
+        "AF-MCP-032"
+    );
     // Read strictly, as on a file.
     assert_eq!(
         refused(call(
@@ -1541,6 +1545,271 @@ fn the_agent_is_told_what_is_unsaved_and_when_the_desktop_saved_it() {
     }
     let status = answer(call(&mut link, "s1", "status", json!({})));
     assert_eq!(&status["save_state"], state, "{status}");
+    drop(open);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A copy of the sample in a folder of its own, to be saved.
+fn copy_of_sample(test: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let folder =
+        std::env::temp_dir().join(format!("af-desktop-case-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
+    let case = folder.join("prechecks.sacm.xmi");
+    std::fs::copy(
+        format!(
+            "{}/../../testdata/sacm/prechecks.sacm.xmi",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        &case,
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    (folder, case)
+}
+
+/// The user's edit of G3 and their review request: the case and the review
+/// both unsaved.
+fn edit_and_ask_review(open: &Open, statement: &str) {
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let core = desktop.core_mut();
+    assert!(matches!(
+        core.set_text("G3", af_api::contract::TextField::Statement, statement),
+        af_api::contract::EditResult::Applied { .. }
+    ));
+    assert!(matches!(
+        core.ask_review(
+            af_api::contract::ReviewScope::Element,
+            vec!["G3".to_owned()],
+            None,
+            1_764_000_000_000.0
+        ),
+        af_api::contract::ReviewResult::Done { .. }
+    ));
+}
+
+/// SG6, SG7 and PP3 of the agent save plan (#1045, option 2): `save` is
+/// asked apart from reading, once per session, and writes the case and its
+/// review as the user left them, without the proposal they have open.
+#[test]
+fn an_agent_saves_what_the_user_accepted_once_they_allow_it() {
+    let (folder, case) = copy_of_sample("agent-save");
+    let open = open_file("agent-save", case.clone());
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    // Reading first, as every tool that sees the case.
+    let (code, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::WhileOpen);
+    // Then saving, asked apart: the read grant does not allow it.
+    let (code, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    assert_eq!(code, "AF-MCP-032");
+    assert_eq!(
+        open.desktop
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .agents()
+            .asks[0]
+            .need,
+        af_api::contract::AgentNeed::Save
+    );
+    // For this session.
+    open.answer(&asked[0], Answer::Once);
+    // Nothing unsaved: nothing written.
+    let nothing = answer(call(&mut link, "s1", "save", json!({})));
+    assert!(
+        nothing.get("case").is_none() && nothing.get("review").is_none(),
+        "{nothing}"
+    );
+    assert_eq!(nothing["save_state"]["case_unsaved"], false, "{nothing}");
+
+    // The user edits, asks for a review, then opens a proposal and types in
+    // it (PP3).
+    edit_and_ask_review(&open, "Detected within 50 ms.");
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        let core = desktop.core_mut();
+        assert!(!matches!(
+            core.start_proposal(None, None, 0.0),
+            af_api::contract::EditResult::Refused { .. }
+        ));
+        assert!(matches!(
+            core.set_text(
+                "G1",
+                af_api::contract::TextField::Statement,
+                "Typed in the proposal."
+            ),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    }
+    let _ = open.events();
+    let saved = answer(call(&mut link, "s1", "save", json!({})));
+    assert_eq!(saved["case"], "prechecks.sacm.xmi", "{saved}");
+    assert_eq!(saved["review"], "prechecks.review.json", "{saved}");
+    assert_eq!(saved["save_state"]["case_unsaved"], false, "{saved}");
+    assert_eq!(saved["save_state"]["review_unsaved"], false, "{saved}");
+    let text = std::fs::read_to_string(&case).unwrap_or_default();
+    assert!(text.contains("Detected within 50 ms."), "the user's edit");
+    assert!(
+        !text.contains("Typed in the proposal."),
+        "the open proposal"
+    );
+    assert!(folder.join("prechecks.review.json").is_file());
+    // The page is told, to say so and read the save state again.
+    let told = open.events();
+    assert!(
+        told.iter().any(|event| matches!(
+            event,
+            AgentEvent::Saved(saved)
+                if saved.client == "Scripted client"
+                    && saved.case.as_deref() == Some("prechecks.sacm.xmi")
+                    && saved.review.as_deref() == Some("prechecks.review.json")
+        )),
+        "{told:?}"
+    );
+    {
+        let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        // The proposal is still open, with what the user typed.
+        assert_eq!(
+            desktop.core_mut().review().and_then(|review| review.open),
+            Some("P1".to_owned())
+        );
+        assert!(!desktop.is_modified());
+    }
+    // Another session of the client is asked again: it reads while the case
+    // is open, but saving was for the first session.
+    let (code, asked) = refused(call(&mut link, "s2", "save", json!({})));
+    assert_eq!(code, "AF-MCP-032");
+    open.answer(&asked[0], Answer::NotNow);
+    // Not now is the client's until the case is opened again, as for
+    // reading (DL6).
+    for session in ["s2", "s1"] {
+        assert_eq!(
+            refused(call(&mut link, session, "save", json!({}))),
+            ("AF-MCP-005".to_owned(), Vec::new())
+        );
+    }
+    assert!(
+        std::fs::read_to_string(&case)
+            .unwrap_or_default()
+            .contains("Detected within 50 ms."),
+        "refused, not written"
+    );
+    // Each save is a security event, as each grant (SD13).
+    let lines = logged(&log, 10);
+    let seen: Vec<(&str, &str, &str)> = lines
+        .iter()
+        .map(|line| {
+            (
+                line["code"].as_str().unwrap_or_default(),
+                line["need"].as_str().unwrap_or_default(),
+                line["refusal"].as_str().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("AF-SEC-013", "", "AF-MCP-004"),
+            ("AF-SEC-007", "read", ""),
+            ("AF-SEC-013", "", "AF-MCP-032"),
+            ("AF-SEC-007", "save", ""),
+            ("AF-SEC-012", "", ""),
+            ("AF-SEC-012", "", ""),
+            ("AF-SEC-013", "", "AF-MCP-032"),
+            ("AF-SEC-008", "save", ""),
+            ("AF-SEC-013", "", "AF-MCP-005"),
+            ("AF-SEC-013", "", "AF-MCP-005"),
+        ]
+    );
+    drop(open);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// SG6: no dialog opens for an agent, so what File ▸ Save would ask about is
+/// refused, and nothing is written over.
+#[test]
+fn an_agents_save_refuses_what_would_need_a_dialog() {
+    let (folder, case) = copy_of_sample("agent-save-refused");
+    let open = open_file("agent-save-refused", case.clone());
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    let (_, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    open.answer(&asked[0], Answer::Once);
+
+    // The file changed on disk since it was opened: not written over.
+    edit_and_ask_review(&open, "Detected within 50 ms.");
+    let mut theirs = std::fs::read(&case).unwrap_or_else(|error| panic!("{error}"));
+    theirs.push(b'\n');
+    std::fs::write(&case, &theirs).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        refused(call(&mut link, "s1", "save", json!({}))).0,
+        "AF-SAVE-004"
+    );
+    assert_eq!(std::fs::read(&case).unwrap_or_default(), theirs);
+    assert!(!folder.join("prechecks.review.json").exists());
+
+    // Another file where the review's report would go: the case is saved,
+    // the review is not, and the agent is told why.
+    let opened = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .open_path(&case);
+    assert!(
+        matches!(opened, Ok(ref read) if matches!(read.result, OpenResult::Opened { .. })),
+        "{opened:?}"
+    );
+    let (code, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    assert_eq!(code, "AF-MCP-004", "{asked:?}");
+    open.answer(&asked[0], Answer::WhileOpen);
+    let (_, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    edit_and_ask_review(&open, "Detected within 50 ms.");
+    let other = folder.join("prechecks.review.json");
+    std::fs::write(&other, "not this review").unwrap_or_else(|error| panic!("{error}"));
+    let _ = open.events();
+    assert_eq!(
+        refused(call(&mut link, "s1", "save", json!({}))).0,
+        "AF-MCP-034"
+    );
+    assert!(
+        std::fs::read_to_string(&case)
+            .unwrap_or_default()
+            .contains("Detected within 50 ms.")
+    );
+    assert_eq!(
+        std::fs::read_to_string(&other).unwrap_or_default(),
+        "not this review"
+    );
+    assert!(open.events().iter().any(|event| matches!(
+        event,
+        AgentEvent::Saved(saved) if saved.case.is_some() && saved.review.is_none()
+    )));
+
+    // A new case has no file: refused, and the user saves it.
+    let result = open
+        .desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .new_case(
+            "New case.sacm.xmi".to_owned(),
+            "New assurance case",
+            "Argument",
+        );
+    assert!(matches!(result, OpenResult::Opened { .. }), "{result:?}");
+    let (_, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    open.answer(&asked[0], Answer::WhileOpen);
+    let (_, asked) = refused(call(&mut link, "s1", "save", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    assert_eq!(
+        refused(call(&mut link, "s1", "save", json!({}))).0,
+        "AF-MCP-033"
+    );
     drop(open);
     let _ = std::fs::remove_dir_all(&folder);
 }

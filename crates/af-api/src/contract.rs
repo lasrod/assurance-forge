@@ -4112,6 +4112,8 @@ pub struct AgentAsk {
 pub enum AgentNeed {
     Read,
     File,
+    /// To save the case and its review (SG7 of the agent save plan).
+    Save,
 }
 
 /// A client that has called (DL10).
@@ -4144,6 +4146,21 @@ pub struct AgentRequest {
     /// Milliseconds since 1970.
     pub at: f64,
     pub code: Option<String>,
+}
+
+/// What an agent's `save` wrote (SG6 of the agent save plan), for the
+/// page to say and to read the save state again: "Claude Code saved
+/// safety.sacm and its review."
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSaved {
+    /// The client as people are shown it: its title, else its name.
+    pub client: String,
+    /// The case's file name, when the case was written.
+    pub case: Option<String>,
+    /// The review's report's file name, when the review was written.
+    pub review: Option<String>,
 }
 
 /// What an agent filed, for the page to say and show (DL8): "Claude Code
@@ -4624,6 +4641,7 @@ pub fn typescript() -> String {
         AgentRequest::decl(&cfg),
         ReviewActivity::decl(&cfg),
         AgentFiled::decl(&cfg),
+        AgentSaved::decl(&cfg),
         ReviewAsk::decl(&cfg),
         ReviewScope::decl(&cfg),
         RequestKind::decl(&cfg),

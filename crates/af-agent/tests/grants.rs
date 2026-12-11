@@ -214,3 +214,59 @@ fn the_library_is_read_only_when_the_user_included_it_with_reading() {
     assert!(!grants.reads_library("Codex", "s5"));
     assert!(!grants.shares_library("Codex"));
 }
+
+/// SG7 of the agent save plan: saving is asked apart from reading and
+/// filing, for a session or while the case is open, never always, and
+/// refused until the case is opened again.
+#[test]
+fn saving_is_asked_apart_and_never_kept_beyond_the_case() {
+    let mut grants = Grants::new([]);
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    assert!(grants.answer("A1", Answer::WhileOpen).is_ok());
+    // Reading does not allow it.
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::Save)),
+        ("AF-MCP-032".to_owned(), vec!["A2".to_owned()])
+    );
+    assert!(!grants.saves("Claude Code"));
+    // For this session.
+    assert!(grants.answer("A2", Answer::Once).is_ok());
+    assert!(grants.check("Claude Code", "s1", Need::Save).is_ok());
+    assert!(grants.saves("Claude Code"));
+    assert_eq!(
+        code(grants.check("Claude Code", "s2", Need::Save)).1,
+        vec!["A3"]
+    );
+    // Nor does it allow filing.
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::File)).0,
+        "AF-MCP-009"
+    );
+    // An Always, which the question does not offer, is never kept.
+    assert!(grants.answer("A3", Answer::Always).is_ok());
+    assert_eq!(grants.always().count(), 0);
+    assert!(grants.check("Claude Code", "s2", Need::Save).is_ok());
+    // Gone with the case, with reading.
+    grants.case_changed();
+    assert!(!grants.saves("Claude Code"));
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    assert!(grants.answer("A5", Answer::WhileOpen).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::Save)).0,
+        "AF-MCP-032"
+    );
+    // Not now: refused until the case is opened again.
+    assert!(grants.answer("A6", Answer::NotNow).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s2", Need::Save)).0,
+        "AF-MCP-005"
+    );
+    assert!(grants.check("Claude Code", "s2", Need::Read).is_ok());
+    grants.case_changed();
+    let _ = grants.check("Claude Code", "s1", Need::Read);
+    assert!(grants.answer("A7", Answer::WhileOpen).is_ok());
+    assert_eq!(
+        code(grants.check("Claude Code", "s1", Need::Save)).0,
+        "AF-MCP-032"
+    );
+}

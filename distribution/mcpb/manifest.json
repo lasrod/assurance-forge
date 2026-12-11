@@ -46,6 +46,7 @@
     { "name": "amend_finding" },
     { "name": "withdraw_finding" },
     { "name": "save_review" },
+    { "name": "save" },
     { "name": "pair" },
     { "name": "outcome" },
     { "name": "propose" }

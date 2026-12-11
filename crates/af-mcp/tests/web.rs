@@ -677,9 +677,14 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     assert_eq!(status["mode"], "application", "{status}");
     assert_eq!(status["web"], "connected");
     assert!(status["case"].is_null(), "{status}");
-    // The user decides what is open and saved.
+    // The user decides what is open, and the browser cannot save for an
+    // agent (question 4 of the agent save plan): refused by the page with
+    // a code of its own, before anything is asked of the user.
     assert_eq!(client.refused("cases", json!({})).0, "AF-MCP-013");
-    assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-013");
+    for tool in ["save", "save_review"] {
+        assert_eq!(client.refused(tool, json!({})).0, "AF-MCP-035", "{tool}");
+    }
+    assert!(lock().side.agents(true, true, None).asks.is_empty());
 
     // Nothing is read before the user lets it.
     let (code, asked) = client.refused("case_overview", json!({}));
@@ -1395,4 +1400,73 @@ fn over_the_web_link_the_agent_is_told_what_is_unsaved_and_hears_the_save() {
         }),
         "{told}"
     );
+}
+
+#[test]
+fn a_save_made_before_the_wait_is_told_at_once() {
+    // #1057: the user saved after the agent's last answer and before its
+    // wait reached af-mcp. The save state the agent was told rides in
+    // `since`, so the wait answers at once rather than after the whole wait.
+    let (port, _held) = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    client.answered("pair", json!({ "code": CODE }));
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let (_, asked) = client.refused("case_overview", json!({}));
+    page.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .side
+        .answer_ask(&asked[0], af_agent::grants::Answer::WhileOpen, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let since = client.answered("review", json!({}))["since"].clone();
+    let edit = |text: &str| {
+        assert!(matches!(
+            page.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .core
+                .set_text("G3", af_api::contract::TextField::Statement, text),
+            af_api::contract::EditResult::Applied { .. }
+        ));
+    };
+    let save = |at: f64| {
+        let mut held = page
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let revision = held.core.revision();
+        assert!(matches!(
+            held.core.write(),
+            af_api::contract::WriteResult::Written { .. }
+        ));
+        assert!(held.core.mark_saved(revision, at));
+    };
+    // The agent is told the case is unsaved.
+    edit("Detected within 50 ms.");
+    let told = client.answered("review_changes", json!({ "since": since }));
+    assert_eq!(told["save_state"]["case_unsaved"], true, "{told}");
+    // The user saves before the agent waits: told at once.
+    save(1_764_000_042_000.0);
+    let started = std::time::Instant::now();
+    let saved = client.answered(
+        "review_changes",
+        json!({ "since": told["since"], "wait": 40 }),
+    );
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(5), "{took:?}");
+    assert_eq!(saved["save_state"]["case_unsaved"], false, "{saved}");
+    assert_eq!(
+        saved["save_state"]["case_saved_at"], 1_764_000_042_000_u64,
+        "{saved}"
+    );
+    // An edit since the agent was told is no news: the wait runs on.
+    edit("Detected within 40 ms.");
+    let started = std::time::Instant::now();
+    let waited = client.answered(
+        "review_changes",
+        json!({ "since": saved["since"], "wait": 3 }),
+    );
+    assert!(started.elapsed() >= Duration::from_millis(2500), "{waited}");
+    assert_eq!(waited["save_state"]["case_unsaved"], true, "{waited}");
 }

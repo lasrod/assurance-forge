@@ -180,7 +180,11 @@ impl Server {
         client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
-        let mut answer = self.answer(name, arguments, client, at)?;
+        // The save state the agent was told, carried in `since` (#1057), is
+        // af-mcp's: the application and the core are given the place alone.
+        let placed = arguments.and_then(without_save_mark);
+        let mut answer = self.answer(name, placed.as_ref().or(arguments), client, at)?;
+        with_save_mark(&mut answer);
         // An agent has no interface to word a code: each is sent with what
         // it means, and a libSACM problem with its template's words (MF15).
         af_agent::explain_with(&mut answer, &|id| sacm_template(id).map(str::to_owned));
@@ -313,7 +317,9 @@ impl Server {
         client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
-        if matches!(call, Call::Cases | Call::OpenCase(_) | Call::SaveReview) {
+        // Saving is the application's, under its own grant (SG8): `save`
+        // and `save_review` are sent to it.
+        if matches!(call, Call::Cases | Call::OpenCase(_)) {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
         let status = matches!(call, Call::Status);
@@ -351,7 +357,8 @@ impl Server {
         client: Option<&Client>,
         at: f64,
     ) -> Result<Value, Refusal> {
-        if matches!(call, Call::Cases | Call::OpenCase(_) | Call::SaveReview) {
+        // The page refuses `save` and `save_review` itself (AF-MCP-035).
+        if matches!(call, Call::Cases | Call::OpenCase(_)) {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
         let status = matches!(call, Call::Status);
@@ -422,6 +429,19 @@ impl Server {
             Call::Cases => to_value(&self.cases()?),
             Call::OpenCase(open) => to_value(&self.open_case(&open, client, at)?),
             Call::SaveReview => to_value(&self.save_review(client, at)?),
+            // On a file `save` is `save_review`: the case file is never
+            // written (SG8). Answered as `save` is, with the save state.
+            Call::Save => {
+                let saved = self.save_review(client, at)?;
+                to_value(&af_agent::SaveAnswer {
+                    case: None,
+                    review: Some(saved.report),
+                    save_state: self
+                        .core
+                        .save_state()
+                        .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new()))?,
+                })
+            }
             Call::Propose(_) => Err(Refusal::new(codes::NEEDS_APPLICATION, Vec::new())),
             // Answered before any mode is chosen (`answer`).
             Call::Pair(_) => Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()])),
@@ -1084,6 +1104,87 @@ fn waits(name: &str, arguments: Option<&Value>) -> std::time::Duration {
     std::time::Duration::from_secs(u64::from(seconds.min(af_agent::MAX_WAIT)))
 }
 
+/// The save state `state` as `since` carries it (#1057): after a `!`, the
+/// case's flag and save time, then the review's. What the agent was last
+/// told, so a wait that begins after a save the agent has not heard of
+/// answers at once.
+fn save_mark(state: &Value) -> String {
+    let flag = |name: &str| {
+        if state.get(name) == Some(&Value::Bool(true)) {
+            "1"
+        } else {
+            "0"
+        }
+    };
+    let at = |name: &str| {
+        state
+            .get(name)
+            .and_then(Value::as_u64)
+            .map(|at| at.to_string())
+            .unwrap_or_default()
+    };
+    format!(
+        "!{}.{}.{}.{}",
+        flag("case_unsaved"),
+        at("case_saved_at"),
+        flag("review_unsaved"),
+        at("review_saved_at")
+    )
+}
+
+/// The save state a `since` carries, as `save_state` gives it; `None` for
+/// a place with none, or one af-mcp did not make.
+fn told_save_state(since: &str) -> Option<Value> {
+    let (_, mark) = since.rsplit_once('!')?;
+    let parts: Vec<&str> = mark.split('.').collect();
+    let [case, case_at, review, review_at] = parts.as_slice() else {
+        return None;
+    };
+    let flag = |part: &str| match part {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    };
+    let at = |part: &str| -> Option<Option<u64>> {
+        if part.is_empty() {
+            Some(None)
+        } else {
+            part.parse().ok().map(Some)
+        }
+    };
+    let mut state = serde_json::Map::new();
+    state.insert("case_unsaved".to_owned(), Value::Bool(flag(case)?));
+    state.insert("review_unsaved".to_owned(), Value::Bool(flag(review)?));
+    if let Some(at) = at(case_at)? {
+        state.insert("case_saved_at".to_owned(), Value::from(at));
+    }
+    if let Some(at) = at(review_at)? {
+        state.insert("review_saved_at".to_owned(), Value::from(at));
+    }
+    Some(Value::Object(state))
+}
+
+/// `arguments` with the save state taken off their `since` (#1057), when
+/// it carries one: what the application and the core read.
+fn without_save_mark(arguments: &Value) -> Option<Value> {
+    let since = arguments.get("since")?.as_str()?;
+    let (place, _) = since.rsplit_once('!')?;
+    let mut arguments = arguments.clone();
+    arguments["since"] = Value::String(place.to_owned());
+    Some(arguments)
+}
+
+/// `answer`'s `since` with the save state it gives (#1057), so the next
+/// `review_changes` knows what the agent was told.
+fn with_save_mark(answer: &mut Value) {
+    let Some(mark) = answer.get("save_state").map(save_mark) else {
+        return;
+    };
+    if let Some(Value::String(since)) = answer.get_mut("since") {
+        since.push_str(&mark);
+    }
+}
+
 /// Whether something was saved between the save states `began` and `now`
 /// (#1045): a flag from unsaved to saved, or a save time that moved. A
 /// change the other way, the user's first edit, is no news to wait for.
@@ -1153,8 +1254,16 @@ impl ServerHandler for Mcp {
             // up. On a file it answers at once: nothing changes there but by
             // the agent.
             let until = started + waits(&name, arguments.as_ref());
-            // The save state the wait began with.
-            let mut began: Option<Option<Value>> = None;
+            // The save state the wait began with: the one the agent was last
+            // told, which its `since` carries, so a save made before the
+            // wait reached af-mcp answers at once (#1057); else the first
+            // poll's.
+            let mut began: Option<Option<Value>> = arguments
+                .as_ref()
+                .and_then(|arguments| arguments.get("since"))
+                .and_then(Value::as_str)
+                .and_then(told_save_state)
+                .map(Some);
             let answer = loop {
                 let answer = self
                     .server

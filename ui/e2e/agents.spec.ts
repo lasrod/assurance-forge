@@ -24,8 +24,8 @@ async function viewMenu(page: Page, item: string) {
   await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: item }).click();
 }
 
-const ask = (page: Page, client: string, need: 'read' | 'file') =>
-  page.evaluate(([name, wanted]) => window.__assuranceForgeAgents!.ask(name, wanted as 'read' | 'file'), [client, need]);
+const ask = (page: Page, client: string, need: 'read' | 'file' | 'save') =>
+  page.evaluate(([name, wanted]) => window.__assuranceForgeAgents!.ask(name, wanted as 'read' | 'file' | 'save'), [client, need]);
 const answered = (page: Page, id: string) => page.evaluate((asked) => window.__assuranceForgeAgents!.answered(asked), id);
 const setting = (page: Page) => page.evaluate(() => window.__assuranceForgeAgents!.setting());
 /** DATUM's notice (decision 0033): a region named for agents while it is open. */
@@ -130,6 +130,47 @@ test('filing is asked apart, and Always for this client is kept per user', async
   await page.reload();
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(() => setting(page)).toEqual({ on: false, always: ['Claude Code'] });
+});
+
+// SG7 of the agent save plan (#1045, option 2): saving is asked apart, for
+// this session or while the case is open, never always; Escape is Not now.
+test('saving is asked apart, never for always, and Escape is Not now', async ({ page }) => {
+  await opened(page);
+  const id = await ask(page, 'Claude Code', 'save');
+  const question = page.getByRole('alertdialog');
+  await expect(question).toHaveAccessibleName('Allow Claude Code to save prechecks.sacm.xmi and its review?');
+  await expect(question.getByTestId('agent-ask-text')).toHaveText('It writes what you have accepted to the files on this computer.');
+  // Said where reading is asked, not again for saving.
+  await expect(question.getByTestId('agent-ask-caution')).toHaveCount(0);
+  // Three answers, none of them Always (SG7).
+  await expect(question.getByRole('button').filter({ hasText: /\S/ })).toHaveText(['Not now', 'While this case is open', 'For this session']);
+  await page.screenshot({ path: test.info().outputPath('agent-ask-save.png') });
+  await question.getByRole('button', { name: 'For this session' }).click();
+  await expect(question).toHaveCount(0);
+  expect(await answered(page, id)).toBe('once');
+  // Nothing kept for the next session.
+  await expect.poll(() => setting(page)).toEqual({ on: false, always: [] });
+  const second = await ask(page, 'Claude Code', 'save');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'While this case is open' }).click();
+  expect(await answered(page, second)).toBe('whileOpen');
+  const third = await ask(page, 'Codex', 'save');
+  await expect(page.getByRole('alertdialog')).toHaveAccessibleName('Allow Codex to save prechecks.sacm.xmi and its review?');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await answered(page, third)).toBe('notNow');
+});
+
+test('what an agent saves is said in the status bar', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  const saved = (what: { client: string; case: string | null; review: string | null }) =>
+    page.evaluate((said) => window.__assuranceForgeAgents!.saved(said), what);
+  await saved({ client: 'Claude Code', case: 'prechecks.sacm.xmi', review: 'prechecks.review.json' });
+  await expect(page.getByTestId('status')).toHaveText('Claude Code saved prechecks.sacm.xmi and its review.');
+  await saved({ client: 'Claude Code', case: 'prechecks.sacm.xmi', review: null });
+  await expect(page.getByTestId('status')).toHaveText('Claude Code saved prechecks.sacm.xmi.');
+  await saved({ client: 'Claude Code', case: null, review: 'prechecks.review.json' });
+  await expect(page.getByTestId('status')).toHaveText('Claude Code saved the review to prechecks.review.json.');
 });
 
 test('a prior finding an agent cites is said as cited, not filed (MF18)', async ({ page }) => {
@@ -360,6 +401,12 @@ test('the questions are worded in Japanese', async ({ page }) => {
   await ask(page, 'Claude Code', 'file');
   await expect(page.getByRole('alertdialog')).toContainText('Claude Code にこのレビューへの指摘と提案の記録を許可しますか？');
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'このクライアントには常に' })).toBeVisible();
+  await page.getByRole('alertdialog').getByRole('button', { name: '今回のみ' }).click();
+  await ask(page, 'Claude Code', 'save');
+  const saving = page.getByRole('alertdialog');
+  await expect(saving).toHaveAccessibleName('Claude Code に prechecks.sacm.xmi とそのレビューの保存を許可しますか？');
+  await expect(saving.getByRole('button', { name: 'このセッションのみ' })).toBeVisible();
+  await expect(saving.getByRole('button', { name: 'このクライアントには常に' })).toHaveCount(0);
 });
 
 test('a question the shell has dropped, as when the case changes, does not hold the window', async ({ page }) => {

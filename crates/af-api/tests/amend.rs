@@ -355,7 +355,7 @@ fn the_page_is_told_of_what_changed_and_not_of_an_amendment_of_nothing() {
             .into_iter()
             .filter_map(|event| match event {
                 AgentEvent::Filed(filed) => Some((filed.kind, filed.id)),
-                AgentEvent::Changed => None,
+                AgentEvent::Changed | AgentEvent::Saved(_) => None,
             })
             .collect()
     };

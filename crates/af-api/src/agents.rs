@@ -8,9 +8,13 @@
 //! [`AgentSide`], so the grants, what is refused and what the page is told
 //! are one code in both shells. A client reads the case only once the user
 //! lets it, and files only once the user allows it (`af_agent::grants`).
-//! What is open and saved is the user's: an agent cannot open, list or save
-//! (AF-MCP-013). Pure: the shell gives the case's name and the instance
-//! answering, carries the messages and tells the page.
+//! What is open is the user's: an agent cannot open or list (AF-MCP-013).
+//! It saves what the user accepted only once the user allows it, and only
+//! in a shell that writes files (SG6 to SG8 of the agent save plan): the
+//! desktop writes them ([`AgentSide::reply_or_save`], then
+//! [`AgentSide::saved`]); the browser refuses (AF-MCP-035). Pure: the shell
+//! gives the case's name and the instance answering, carries the messages
+//! and tells the page.
 
 use af_agent::grants::{Grants, Need};
 pub use af_agent::link::{Call, MALFORMED, Reply};
@@ -19,7 +23,7 @@ use af_agent::{
 };
 
 use crate::contract::{
-    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, Agents, ReviewActivity,
+    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
 };
 use crate::{AgentContext, Core};
 
@@ -31,6 +35,37 @@ pub enum AgentEvent {
     Changed,
     /// An agent filed in the review (DL8).
     Filed(AgentFiled),
+    /// An agent's `save` wrote the case or its review (SG6).
+    Saved(AgentSaved),
+}
+
+/// A `save` the user allowed (SG6, SG7), for the shell to write: the
+/// desktop, as File ▸ Save does, with no dialog. Answered with
+/// [`AgentSide::saved`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct SaveAsked {
+    /// The client as people are shown it: its title, else its name.
+    pub client: String,
+    /// `save_review` over the link: the review alone (SG8).
+    pub review_only: bool,
+    call: Call,
+}
+
+/// What a shell's save of a [`SaveAsked`] wrote, each by its file name,
+/// and the refusal that stopped it, if one did: the case may be written
+/// and the review refused after it, as File ▸ Save leaves it (SG5).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SaveWritten {
+    pub case: Option<String>,
+    pub review: Option<String>,
+    pub refused: Option<Refusal>,
+}
+
+/// [`AgentSide::reply_or_save`]'s answer: the reply, or a save to write.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Replying {
+    Reply(Reply),
+    Save(SaveAsked),
 }
 
 /// What the user let agents do, and what they asked: the grants, each
@@ -49,6 +84,9 @@ pub struct AgentSide {
     /// What agents did on that request, once one called for it (step 2 of
     /// `docs/roadmap/review-progress.md`).
     activity: Option<Activity>,
+    /// Whether the shell writes files for an agent's `save` (the desktop);
+    /// the browser does not (AF-MCP-035).
+    writes_files: bool,
 }
 
 /// What agents did on the active review request, as [`ReviewActivity`]
@@ -75,29 +113,113 @@ impl AgentSide {
         instance: &str,
         call: Call,
     ) -> Reply {
+        match self.reply_or_save(core, case, instance, call) {
+            Replying::Reply(reply) => reply,
+            // Only a shell that writes files is handed a save to write.
+            Replying::Save(asked) => self.saved(
+                core,
+                asked,
+                SaveWritten {
+                    refused: Some(Refusal::new(codes::BROWSER_CANNOT_SAVE, Vec::new())),
+                    ..SaveWritten::default()
+                },
+            ),
+        }
+    }
+
+    /// The shell writes files for an agent's `save` (the desktop, SG6);
+    /// without, `save` is refused (AF-MCP-035, the browser).
+    pub fn set_writes_files(&mut self, writes: bool) {
+        self.writes_files = writes;
+    }
+
+    /// [`AgentSide::reply`], or, for a `save` (or `save_review` over the
+    /// link, SG8) the user has allowed, the save for the shell to write and
+    /// answer with [`AgentSide::saved`].
+    pub fn reply_or_save(
+        &mut self,
+        core: &mut Core,
+        case: Option<&str>,
+        instance: &str,
+        call: Call,
+    ) -> Replying {
         let client = call.client.clone().unwrap_or_default();
         if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
             self.titles.insert(client.clone(), title);
         }
+        let session = call
+            .session
+            .as_deref()
+            .filter(|session| !session.is_empty())
+            .map(str::to_owned);
         // A grant **Once** is for a session: a call that names none is not
         // one of af-mcp's.
-        let answered = match (
-            call.session
-                .as_deref()
-                .filter(|session| !session.is_empty()),
-            af_agent::call(&call.tool, call.arguments.as_ref()),
-        ) {
+        let answered = match (session, af_agent::call(&call.tool, call.arguments.as_ref())) {
             (None, _) => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
+            (Some(session), Ok(Tool::Save | Tool::SaveReview)) => {
+                // The browser cannot save for an agent (question 4), so it
+                // asks the user nothing.
+                if !self.writes_files {
+                    Err(Refusal::new(codes::BROWSER_CANNOT_SAVE, Vec::new()))
+                } else {
+                    match self.granted_need(core, &client, &session, Need::Save) {
+                        Ok(()) => {
+                            return Replying::Save(SaveAsked {
+                                client: shown(&call),
+                                review_only: call.tool == "save_review",
+                                call,
+                            });
+                        }
+                        Err(refusal) => Err(refusal),
+                    }
+                }
+            }
             (Some(_), Ok(read)) => self.answer(core, case, instance, read, &call),
             (Some(_), Err(refusal)) => Err(refusal),
         };
-        // What the user is shown of a client's requests (DL10): not its
-        // polls of `status`, `outcome` and `review_changes` (AU7), which
-        // would crowd out the rest.
+        Replying::Reply(self.recorded(core, &call, answered))
+    }
+
+    /// The answer to the `save` `asked`, once the shell wrote what it
+    /// could: what it wrote, with the save state after (SG6), or the
+    /// refusal that stopped it. The page is told what was written, even
+    /// when a refusal stopped the rest.
+    pub fn saved(&mut self, core: &Core, asked: SaveAsked, written: SaveWritten) -> Reply {
+        if written.case.is_some() || written.review.is_some() {
+            self.events.push(AgentEvent::Saved(AgentSaved {
+                client: asked.client.clone(),
+                case: written.case.clone(),
+                review: written.review.clone(),
+            }));
+        }
+        let answered = match written.refused {
+            Some(refusal) => Err(refusal),
+            None => match core.save_state() {
+                Some(save_state) => json(&af_agent::SaveAnswer {
+                    case: written.case,
+                    review: written.review,
+                    save_state,
+                }),
+                None => Err(Refusal::new(codes::NO_CASE, Vec::new())),
+            },
+        };
+        self.recorded(core, &asked.call, answered)
+    }
+
+    /// `answered` as the reply to `call`, recorded where the user sees a
+    /// client's requests (DL10): not its polls of `status`, `outcome` and
+    /// `review_changes` (AU7), which would crowd out the rest.
+    fn recorded(
+        &mut self,
+        core: &Core,
+        call: &Call,
+        answered: Result<serde_json::Value, Refusal>,
+    ) -> Reply {
+        let client = call.client.clone().unwrap_or_default();
         if !matches!(call.tool.as_str(), "status" | "outcome" | "review_changes") {
             let refused = answered.as_ref().err().map(|refusal| refusal.code.as_str());
             self.grants.record(&client, &call.tool, call.at, refused);
-            self.heard(core, &call, refused);
+            self.heard(core, call, refused);
             self.events.push(AgentEvent::Changed);
         }
         match answered {
@@ -147,8 +269,12 @@ impl AgentSide {
                 })
             }
             // af-mcp's own: never sent over a link, and refused if it is.
-            Tool::Cases | Tool::OpenCase(_) | Tool::SaveReview | Tool::Pair(_) => {
+            Tool::Cases | Tool::OpenCase(_) | Tool::Pair(_) => {
                 Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
+            }
+            // Taken before (`reply_or_save`).
+            Tool::Save | Tool::SaveReview => {
+                Err(Refusal::new(codes::BROWSER_CANNOT_SAVE, Vec::new()))
             }
             // What the user asked to be reviewed, and the selection: of the
             // case, so under the read grant (DL6, DL16).
@@ -243,6 +369,23 @@ impl AgentSide {
         session: &str,
         files: bool,
     ) -> Result<(), Refusal> {
+        if files {
+            self.granted_need(core, client, session, Need::File)
+        } else {
+            self.granted_need(core, client, session, Need::Read)
+        }
+    }
+
+    /// Whether `client`, in `session`, may read the case, and do what
+    /// `need` says beside: a question made of what is not granted yet is
+    /// told to the page (DL6, DL7, SG7).
+    fn granted_need(
+        &mut self,
+        core: &Core,
+        client: &str,
+        session: &str,
+        need: Need,
+    ) -> Result<(), Refusal> {
         // Nothing open: nothing to ask about.
         if !core.is_open() {
             return Err(Refusal::new(codes::NO_CASE, Vec::new()));
@@ -252,10 +395,10 @@ impl AgentSide {
             .grants
             .check(client, session, Need::Read)
             .and_then(|()| {
-                if files {
-                    self.grants.check(client, session, Need::File)
-                } else {
+                if need == Need::Read {
                     Ok(())
+                } else {
+                    self.grants.check(client, session, need)
                 }
             });
         if self.grants.waiting().count() != asked {
@@ -274,7 +417,10 @@ impl AgentSide {
         let Some(asked) = self.held.asked.as_ref() else {
             return;
         };
-        let waits_on_user = matches!(refused, Some(codes::ASKED_TO_READ | codes::ASKED_TO_FILE));
+        let waits_on_user = matches!(
+            refused,
+            Some(codes::ASKED_TO_READ | codes::ASKED_TO_FILE | codes::ASKED_TO_SAVE)
+        );
         if (refused.is_some() && !waits_on_user) || call.at < asked.at as f64 {
             return;
         }
@@ -446,6 +592,7 @@ impl AgentSide {
                     need: match ask.need {
                         Need::Read => AgentNeed::Read,
                         Need::File => AgentNeed::File,
+                        Need::Save => AgentNeed::Save,
                     },
                 })
                 .collect(),

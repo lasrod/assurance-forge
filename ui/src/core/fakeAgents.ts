@@ -6,7 +6,7 @@
 // A scripted agent's `call` goes to the core itself, in its worker, as the
 // web link's does (`AgentSide`): what the core answers or refuses is real.
 
-import type { AgentFiled, AgentNeed, ReviewAsk } from '../../../crates/af-api/bindings/api';
+import type { AgentFiled, AgentNeed, AgentSaved, ReviewAsk } from '../../../crates/af-api/bindings/api';
 import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentsLink, AgentsPairing } from './Core';
 import type { WorkerAgents } from './webAgents';
 
@@ -18,10 +18,12 @@ export interface FakeAgentsReply {
 }
 
 export interface FakeAgentsHook {
-  /** A client asks to read or to file: a question, as the desktop's grants make it. `title` is its `clientInfo.title`. */
+  /** A client asks to read, to file or to save: a question, as the desktop's grants make it. `title` is its `clientInfo.title`. */
   ask(client: string, need: AgentNeed, title?: string): string;
   /** A client files in the review: the page is told (DL8). */
   filed(what: AgentFiled): void;
+  /** A client's `save` wrote the case or its review: the page is told, as the desktop tells it (SG6). */
+  saved(what: AgentSaved): void;
   /** A client's request, listed (DL10). */
   request(client: string, tool: string, code: string | null): void;
   /** The question `id` dropped without the page being told, as the desktop drops one when the case changes. */
@@ -74,6 +76,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   let next = 0;
   const changes = new Set<() => void>();
   const filings = new Set<(what: AgentFiled) => void>();
+  const savings = new Set<(what: AgentSaved) => void>();
   const changed = () => changes.forEach((listener) => listener());
   // Each client's title by its name, as the desktop keeps them.
   const titles = new Map<string, string>();
@@ -105,6 +108,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   window.__assuranceForgeAgents = {
     ask,
     filed: (what) => filings.forEach((listener) => listener(what)),
+    saved: (what) => savings.forEach((listener) => listener(what)),
     request: (name, tool, code) => {
       client(name).requests.push({ tool, at: Date.now(), code });
       changed();
@@ -196,7 +200,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
           asked.reads = true;
           // As the grants take it: only a reading allowed shares the library.
           if (library) asked.library = true;
-        } else asked.files = true;
+        } else if (ask.need === 'file') asked.files = true;
       }
       if (answer === 'always' && ask.need === 'file' && !state.always.includes(ask.client)) state.always.push(ask.client);
       return copy();
@@ -220,14 +224,16 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     setChallenges: async (setting) => {
       await core?.setChallenges(setting);
     },
-    listen: async (onChanged, onFiled) => {
+    listen: async (onChanged, onFiled, onSaved) => {
       // The shell's listening is a round trip, as Tauri's is; a test may make it a slow one.
       await new Promise((resolve) => setTimeout(resolve, window.__assuranceForgeAgentsListenDelay ?? 50));
       changes.add(onChanged);
       filings.add(onFiled);
+      if (onSaved) savings.add(onSaved);
       return () => {
         changes.delete(onChanged);
         filings.delete(onFiled);
+        if (onSaved) savings.delete(onSaved);
       };
     },
   };

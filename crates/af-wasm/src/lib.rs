@@ -163,6 +163,8 @@ impl WasmCore {
             match event {
                 AgentEvent::Changed => replied.changed = true,
                 AgentEvent::Filed(filed) => replied.filed.push(filed),
+                // The browser saves nothing for an agent (AF-MCP-035).
+                AgentEvent::Saved(_) => {}
             }
         }
         json(&replied)

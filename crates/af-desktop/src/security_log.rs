@@ -65,6 +65,11 @@ pub mod codes {
     /// The user stopped sharing their pattern library with a client
     /// (TP15, #900).
     pub const LIBRARY_WITHDRAWN: &str = "AF-SEC-011";
+    /// A client's `save` (or `save_review`) wrote the case or its review
+    /// to the user's files (SG6 of the agent save plan).
+    pub const SAVE_ALLOWED: &str = "AF-SEC-012";
+    /// A client's `save` was refused, with the refusal's code.
+    pub const SAVE_REFUSED: &str = "AF-SEC-013";
 }
 
 /// One line of the log.
@@ -77,7 +82,7 @@ pub struct Entry {
     pub client: Option<String>,
     /// Its session.
     pub session: Option<String>,
-    /// A grant's need: `read` or `file`.
+    /// A grant's need: `read`, `file` or `save`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub need: Option<String>,
     /// A grant's answer: `once`, `whileOpen`, `always` or `notNow`.
@@ -157,6 +162,22 @@ impl Entry {
         }
     }
 
+    /// What became of `call`, a save, answered with `reply`.
+    #[must_use]
+    pub fn saving(call: &af_link::Call, reply: &af_link::Reply) -> Self {
+        let (code, refusal) = match reply {
+            af_link::Reply::Answer { .. } => (codes::SAVE_ALLOWED, None),
+            af_link::Reply::Refused { code, .. } => (codes::SAVE_REFUSED, Some(code.clone())),
+        };
+        Self {
+            client: call.client.clone(),
+            session: call.session.clone(),
+            tool: Some(call.tool.clone()),
+            refusal,
+            ..Self::new(code)
+        }
+    }
+
     /// What became of `call`, a filing, answered with `reply`.
     #[must_use]
     pub fn filing(call: &af_link::Call, reply: &af_link::Reply) -> Self {
@@ -172,6 +193,13 @@ impl Entry {
             ..Self::new(code)
         }
     }
+}
+
+/// Whether `call` saves the user's files (SG6 of the agent save plan):
+/// `save`, and `save_review` over the link (SG8).
+#[must_use]
+pub fn saves(call: &af_link::Call) -> bool {
+    matches!(call.tool.as_str(), "save" | "save_review")
 }
 
 /// Whether `call` files in the review: a finding, a mark, a word on a

@@ -266,6 +266,7 @@ type Said =
   | { kind: 'linkedWrongName'; document: string; chosen: string }
   /** What an agent filed in the review (milestone 5, step 2, DL8). */
   | { kind: 'agentFiled'; client: string; what: string; id: string; node: string }
+  | { kind: 'agentSaved'; client: string; case: string | null; review: string | null }
   /** A review request recorded for the user's own agent (DL16). */
   | { kind: 'reviewAsked'; id: string }
   /** A challenge request recorded (CR3 of the challenge round). */
@@ -2833,6 +2834,19 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       if (!on) return;
       setReviewStale(true);
       readProblems(on, latest.current);
+    },
+    /** An agent's save wrote the case or its review (SG6): said, and what is saved read again. */
+    agentSaved: (said: DocumentState) => {
+      const on = coreRef.current;
+      if (!on) return;
+      const request = latest.current;
+      setState(said);
+      void on.history().then(
+        (past) => {
+          if (request === latest.current) setHistory(past);
+        },
+        () => undefined,
+      );
     },
     save,
     saveReview,

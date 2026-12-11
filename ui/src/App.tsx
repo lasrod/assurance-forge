@@ -7,7 +7,7 @@ import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
 import { connectedAgent, loadAgentChallenges, loadAgents, saveAgentChallenges, saveAgents } from './agents';
-import type { AgentAnswer, AgentChallenges, AgentFiled, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
+import type { AgentAnswer, AgentChallenges, AgentFiled, AgentSaved, Agents, AgentServer, ContractTable, Doubt, RequestKind, DefeatChoice, ExportScope, ExportSplitOffer, ExportTheme, PageReading, PatternUseAsk, ReviewAsk, ReviewScope } from './core/Core';
 import { ExportPageDialog } from './ExportPageDialog';
 import { exportWords as exportWordsOf } from './export/exportWords';
 import { kitReadme } from './export/kitReadme';
@@ -625,6 +625,10 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('linkedNotRead', { name: state.document, reason: linkedReason(state, t) }), tone: 'error' };
     case 'linkedWrongName':
       return { text: t('linkedWrongName', { name: linkedFileName(state.document), chosen: state.chosen }), tone: 'error' };
+    case 'agentSaved':
+      if (state.case !== null && state.review !== null) return { text: t('agentSavedBoth', { client: state.client, case: state.case }) };
+      if (state.case !== null) return { text: t('agentSavedCase', { client: state.client, case: state.case }) };
+      return { text: t('agentSavedReview', { client: state.client, review: state.review ?? '' }) };
     case 'agentFiled':
       return {
         text:
@@ -756,6 +760,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const [agentServer, setAgentServer] = useState<AgentServer | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const agentFiled = useRef<(what: AgentFiled) => void>(() => undefined);
+  const agentSaved = useRef<(what: AgentSaved) => void>(() => undefined);
   // What an agent filed that the user has not been to see: the notice asks
   // whether to show it (DL8). Another file, a report opened in place of the
   // review or a recovery copy restored starts with none: their ids are
@@ -785,6 +790,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The setting kept, handed to the shell as the page starts: what the user
   // changes after waits for it, so the hand-over cannot undo the change.
   const agentsHandedOver = useRef<Promise<unknown>>(Promise.resolve());
+  // An agent's save (SG6 of the agent save plan): said in the status
+  // line, and the save state read again, as the user's own Save does.
+  agentSaved.current = (what) => {
+    doc.agentSaved({ kind: 'agentSaved', client: clientName(what.client, t), case: what.case, review: what.review });
+  };
   agentFiled.current = (what) => {
     doc.reviewChanged();
     const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
@@ -830,6 +840,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           );
         },
         (what) => agentFiled.current(what),
+        (what) => agentSaved.current(what),
       )
       .then(
         (unlisten) => {

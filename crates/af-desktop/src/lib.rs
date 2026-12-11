@@ -404,7 +404,7 @@ impl Desktop {
             review_file: None,
             foreign_copy: false,
             unplaced_name: None,
-            agents: link::AgentLink::default(),
+            agents: link::AgentLink::new(),
             security: security_log::SecurityLog::default(),
         };
         desktop.look_for_recovery();
@@ -870,6 +870,85 @@ impl Desktop {
             relinked: None,
             review: None,
         }
+    }
+
+    /// An agent's `save` (SG6 of the agent save plan), allowed by the user:
+    /// as File ▸ Save does, the case to its file and then the review to its
+    /// report, each only when it has changes not saved, with no dialog, at
+    /// this computer's clock. The case's session is what is written, never
+    /// a proposal open (PP3). `review_only` is `save_review` over the link
+    /// (SG8). Where Save would ask, the agent is refused: a case with no
+    /// file (AF-MCP-033, and a review with no report and no case file to be
+    /// beside), a review whose place beside the case is another file
+    /// (AF-MCP-034, after the case is saved, as Save asks after it). A file
+    /// changed on disk is not written over (AF-SAVE-004).
+    pub fn agent_save(&mut self, review_only: bool) -> af_api::agents::SaveWritten {
+        use af_api::agents::SaveWritten;
+        let refused = |code: &str| SaveWritten {
+            refused: Some(af_agent::Refusal::new(code, Vec::new())),
+            ..SaveWritten::default()
+        };
+        // Unsaved as the agent is told (SG4): a new case, which no file
+        // holds, is unsaved for it though it opens saved for the person.
+        let told = self.core.save_state();
+        let case_unsaved = !review_only && told.as_ref().is_some_and(|told| told.case_unsaved);
+        let review_unsaved = told.as_ref().is_some_and(|told| told.review_unsaved);
+        if !case_unsaved && !review_unsaved {
+            return SaveWritten::default();
+        }
+        if let Some(SaveResult::Refused { code, .. }) = self.refused_before_asking() {
+            return refused(&code);
+        }
+        let path = self.file.as_ref().map(|file| file.path.clone());
+        if path.is_none() && (case_unsaved || self.review_file.is_none()) {
+            return refused(af_agent::codes::NO_FILE_TO_SAVE);
+        }
+        let mut written = SaveWritten::default();
+        if case_unsaved && let Some(path) = &path {
+            match self.save_to(path, self.core.revision(), false) {
+                SaveResult::Saved { name, .. } => written.case = Some(name),
+                SaveResult::Refused { code, .. } => return refused(&code),
+                _ => return refused(CHANGED_MEANWHILE),
+            }
+        }
+        if review_unsaved {
+            let target = match self.review_target(false) {
+                Some(ReviewTarget::Write(report)) => report,
+                Some(ReviewTarget::Ask(_)) => {
+                    written.refused = Some(af_agent::Refusal::new(
+                        af_agent::codes::REPORT_PLACE_TAKEN,
+                        Vec::new(),
+                    ));
+                    return written;
+                }
+                // No case file to be beside: the report it was saved to.
+                None => match &self.review_file {
+                    Some(report) => report.clone(),
+                    None => return written,
+                },
+            };
+            let Some(review_revision) = self.core.review_revision() else {
+                return written;
+            };
+            match self.save_review_to(
+                &target,
+                self.core.history().revision,
+                review_revision,
+                recent::now() as f64,
+            ) {
+                SaveResult::Saved { name, .. } => written.review = Some(name),
+                SaveResult::Refused { code, .. } => {
+                    written.refused = Some(af_agent::Refusal::new(&code, Vec::new()));
+                }
+                _ => {
+                    written.refused = Some(af_agent::Refusal::new(
+                        af_api::REVIEW_CHANGED_MEANWHILE,
+                        Vec::new(),
+                    ));
+                }
+            }
+        }
+        written
     }
 
     /// Where File ▸ Save writes the review once the case is saved (SG5 of
