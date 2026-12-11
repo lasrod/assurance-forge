@@ -7,7 +7,8 @@ which is unsaved; (2) an agent save over MCP, allowed once per session; (1) a
 setting, off by default, that also saves on accept. How each works was
 proposed below, and the user decided each the same day, with the seven
 [questions](#questions-answered) answered as proposed. Option 4 is built in
-#1056, option 3 after it (RR11 in `ARCHITECTURE.md`).
+#1056, option 3 after it (RR11 in `ARCHITECTURE.md`), option 2 (DL21) and
+option 1 (RR12) after that: all four are built.
 Tracking issue: #1045.
 
 **Authority: plan.** This page says how the four options work in the desktop
@@ -250,10 +251,12 @@ option below means the report when it says "the review is saved".
   until allowed, Not now, never **Always**; what is saved is the case's
   session, not a proposal open; no dialog, the refusals of SG6; over a real
   pipe and the refusal over the WebSocket; the MCP reference made again.
-- [ ] **Option 1**: the setting, Accept then Save in one command, a refused
+- [x] **Option 1** (RR12 in ARCHITECTURE.md): the setting, Accept then Save in one command, a refused
   save leaving the accept; not offered in the web (question 6). Tests in
-  the desktop, and that the browser does not offer it; checked in the
-  running application.
+  the desktop (`save_after_accept`, and over CDP,
+  `ui/scripts/desktop-save-on-accept.mjs`), and that the browser does not
+  offer it (`ui/e2e/save-on-accept.spec.ts`); checked in the running
+  application.
 
 ## Questions answered
 

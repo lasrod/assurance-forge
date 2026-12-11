@@ -67,6 +67,8 @@ import { createWebRecovery, indexedDbRecovery } from './webRecovery';
 type OnThePage =
   | 'newCaseShortcut'
   | 'saveAs'
+  | 'acceptProposalSaving'
+  | 'acceptChainSaving'
   | 'saveReviewAs'
   | 'openReviewDialog'
   | 'reviewBeside'

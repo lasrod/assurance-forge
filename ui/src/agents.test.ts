@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, saveAgentChallenges, saveAgents } from './agents';
+import { CONNECTED_FOR, connectedAgent, loadAgentChallenges, loadAgents, loadSaveOnAccept, saveAgentChallenges, saveAgents, saveSaveOnAccept } from './agents';
 import type { Agents } from './core/Core';
 
 const agents = (clients: Agents['clients']): Agents => ({ on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null });
@@ -47,6 +47,32 @@ describe('the Agents (MCP) setting kept per user (DL5, DL7)', () => {
     expect(loadAgents()).toEqual({ on: false, always: [] });
     localStorage.setItem('assurance-forge.agent-challenges.v1', 'always');
     expect(loadAgentChallenges()).toBe('whenAsked');
+  });
+
+  it('keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)', () => {
+    expect(loadSaveOnAccept()).toBe(false);
+    saveSaveOnAccept(true);
+    expect(loadSaveOnAccept()).toBe(true);
+    // Kept apart from the other settings, which it leaves as they were.
+    expect(loadAgents()).toEqual({ on: false, always: [] });
+    expect(loadAgentChallenges()).toBe('whenAsked');
+    saveSaveOnAccept(false);
+    expect(loadSaveOnAccept()).toBe(false);
+    localStorage.setItem('assurance-forge.save-on-accept.v1', 'true');
+    expect(loadSaveOnAccept()).toBe(false);
+  });
+
+  it('is off when the storage cannot be read', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('denied');
+      },
+      setItem: () => {
+        throw new Error('denied');
+      },
+    });
+    expect(loadSaveOnAccept()).toBe(false);
+    expect(() => saveSaveOnAccept(true)).not.toThrow();
   });
 });
 

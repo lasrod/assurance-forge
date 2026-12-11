@@ -7,6 +7,7 @@ import type { AgentChallenges, Agents } from './core/Core';
 
 const AGENTS_KEY = 'assurance-forge.agents.v1';
 const CHALLENGES_KEY = 'assurance-forge.agent-challenges.v1';
+const SAVE_ON_ACCEPT_KEY = 'assurance-forge.save-on-accept.v1';
 
 /** What the page keeps of agents: Agents (MCP) on or off, and the clients always allowed to file. */
 export interface AgentsSetting {
@@ -57,6 +58,27 @@ export function loadAgentChallenges(): AgentChallenges {
 export function saveAgentChallenges(setting: AgentChallenges): void {
   try {
     localStorage.setItem(CHALLENGES_KEY, setting);
+  } catch {
+    // Not kept: the setting holds for this session only.
+  }
+}
+
+/**
+ * Save when I accept a proposal (SG9 of the agent save plan): kept per user
+ * as the challenge setting is, never in a file; off until the user turns it
+ * on, and when what is kept cannot be read.
+ */
+export function loadSaveOnAccept(): boolean {
+  try {
+    return localStorage.getItem(SAVE_ON_ACCEPT_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export function saveSaveOnAccept(on: boolean): void {
+  try {
+    localStorage.setItem(SAVE_ON_ACCEPT_KEY, on ? 'on' : 'off');
   } catch {
     // Not kept: the setting holds for this session only.
   }

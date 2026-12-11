@@ -5,3 +5,9 @@
 # The C++ version's test of its instance registry (on the cpp branch): the
 # project key "0123456789abcdef" is a made-up fixture, not a key.
 e0b8e26fc94a84aa87b28036a085258201f17507:tests/test_instance_registry.cpp:generic-api-key:192
+#
+# Save when I accept a proposal (#1045, option 1): the page's storage key
+# "assurance-forge.save-on-accept.v1", in the page and in the desktop
+# script that clears it, is a name, not a key.
+54bb0ba7ff21d398c967f4c4fac15ccf473daf30:ui/src/agents.ts:generic-api-key:10
+54bb0ba7ff21d398c967f4c4fac15ccf473daf30:ui/scripts/desktop-save-on-accept.mjs:generic-api-key:35

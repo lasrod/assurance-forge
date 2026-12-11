@@ -429,6 +429,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-012",
         "The review report beside the case is larger than a report is read (64 MiB), so it is not read; the case is not opened, so the report is never written over unread. Ask the user to move it aside.",
     ),
+    (
+        "AF-REPORT-015",
+        "The desktop saved the case on the user's accept (Save when I accept a proposal) but not its review: another file is where its report goes beside the case. The user saves the review with File ▸ Save, which asks where.",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),

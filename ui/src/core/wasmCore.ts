@@ -332,6 +332,9 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       return { ...saved, review };
     },
     saveAs: null,
+    // Save on accept is not offered in the browser (question 6 of the agent save plan).
+    acceptProposalSaving: null,
+    acceptChainSaving: null,
     saveReview: async (caseName, revision, reviewRevision, at) =>
       downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening, null)),
     saveReviewAs: null,

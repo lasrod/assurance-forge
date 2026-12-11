@@ -334,6 +334,16 @@ export interface OpenPhaseHeard {
   name: string | null;
 }
 
+/**
+ * An accept followed by File ▸ Save (SG9 of the agent save plan): what the
+ * accept made, and how the save went; `save` is null when the accept was
+ * not applied, and nothing was saved. A save refused leaves the accept made.
+ */
+export interface AcceptedSaved {
+  edit: EditResult;
+  save: SaveResult | null;
+}
+
 export interface Core {
   /** Reads a SACM 2.3 XMI file. A refused file leaves nothing open. Its diagram is laid out as its last phase. */
   open(bytes: Uint8Array, name?: string): Promise<OpenResult>;
@@ -491,6 +501,17 @@ export interface Core {
   acceptProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<EditResult>;
   /** Accepts the chain `ids` as one undo step (AU4), each answered finding resolved with its note in `resolve`, in order. */
   acceptChain(ids: string[], resolve: (string | null)[], by: string | null, at: number): Promise<EditResult>;
+  /**
+   * Save when I accept a proposal (SG9 of the agent save plan): the accept
+   * of `acceptProposal`, then File ▸ Save of the case and its review with
+   * no dialog, in one call to the shell, so nothing is taken between them.
+   * The desktop's alone: null or absent in the browser, which does not
+   * offer the setting until it has a save that writes a file in place
+   * (question 6).
+   */
+  readonly acceptProposalSaving?: ((id: string, resolve: string | null, by: string | null, at: number) => Promise<AcceptedSaved>) | null;
+  /** The accept of `acceptChain`, then File ▸ Save, as `acceptProposalSaving`. */
+  readonly acceptChainSaving?: ((ids: string[], resolve: (string | null)[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
   /**
    * Accepts the new pattern proposed as `id` (TP18 b; pattern templates
    * plan, T8): recorded accepted, the case unchanged; with `resolve`, the

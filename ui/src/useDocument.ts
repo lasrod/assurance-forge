@@ -71,6 +71,7 @@ import type { Details } from './ElementProperties';
 import type { HeldChange } from './addMenu';
 import type { OfferedRecovery } from './RecoveryDialog';
 import { newerDiagram } from './freshness';
+import { saveNeedsSaying } from './saveWords';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from './fileCaps';
 import type { Language } from './i18n/messages';
 import type { TextOutcome } from './textDraft';
@@ -252,8 +253,12 @@ type Said =
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2). */
   | { kind: 'proposalShown'; id: string }
   | { kind: 'proposalClosed'; id: string }
-  /** Proposals accepted; `modules`, how the public marks they set changed what modules share (MX16, #753). */
-  | { kind: 'proposalAccepted'; id: string; modules?: ModuleSharing[] }
+  /**
+   * Proposals accepted; `modules`, how the public marks they set changed
+   * what modules share (MX16, #753); `saved`, how the save that followed
+   * went, with Save when I accept a proposal on (SG9 of the agent save plan).
+   */
+  | { kind: 'proposalAccepted'; id: string; modules?: ModuleSharing[]; saved?: SaveResult }
   | { kind: 'proposalRejected'; id: string }
   | { kind: 'proposalRemoved'; id: string }
   | { kind: 'proposalRemade'; id: string }
@@ -970,6 +975,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (request === latest.current) setState({ kind: 'relayoutFailed' });
         return 'refused';
       }
+      // A save on accept (SG9) wrote a file: the recent files follow, as
+      // after File ▸ Save. One that wrote less than asked is said below
+      // even where the accept's own status is not shown.
+      if (said?.kind === 'proposalAccepted' && said.saved?.result === 'saved') refreshRecent(on);
+      const sayTheSave = () => {
+        if (saveNeedsSaying(said) && said) setState(said);
+      };
       // A text set to what it was: nothing to show.
       if (result.result === 'unchanged') return 'unchanged';
       // A recovery copy of the same document restored its findings alone
@@ -1013,11 +1025,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           setState({ kind: 'relayoutFailed' });
           readProblems(on, request);
         }
+        sayTheSave();
         return 'applied';
       }
       const [next, rows, held, past, details] = answers;
       // Another file was opened meanwhile, or a later command is on its way.
-      if (request !== latest.current || !next || next.revision !== result.revision) return 'applied';
+      if (request !== latest.current || !next || next.revision !== result.revision) {
+        sayTheSave();
+        return 'applied';
+      }
       shown.current = result.revision;
       if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
       readProblems(on, request);
@@ -1061,7 +1077,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') say({ kind: 'textChanged', field: what });
       return 'applied';
     },
-    [showRelayout, readProblems],
+    [showRelayout, readProblems, refreshRecent],
   );
   /**
    * `runEdit`, kept among the edits in flight until it is answered: a save

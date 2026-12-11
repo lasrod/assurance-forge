@@ -6,7 +6,9 @@
 // text: the requests are tools, times and codes. A client the user shared
 // their pattern library with says so, and the user can stop it there
 // (TP15, #900); reading the case stays. When an agent may challenge (CR11
-// of the challenge round): three choices, each with its (?).
+// of the challenge round): three choices, each with its (?). On the
+// desktop, Save when I accept a proposal (SG9 of the agent save plan),
+// beside it, with its (?).
 
 import { useState } from 'react';
 import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl } from './design';
@@ -80,6 +82,8 @@ export function AgentsDialog({
   onWithdrawLibrary,
   challenges = 'whenAsked',
   onChallenges,
+  saveOnAccept = false,
+  onSaveOnAccept,
   onClose,
 }: {
   agents: Agents;
@@ -103,6 +107,10 @@ export function AgentsDialog({
   challenges?: AgentChallenges;
   /** Sets it; none where it cannot be set. */
   onChallenges?: (setting: AgentChallenges) => void;
+  /** Save when I accept a proposal (SG9 of the agent save plan), as kept per user. */
+  saveOnAccept?: boolean;
+  /** Sets it; none in the browser, which does not offer it (question 6). */
+  onSaveOnAccept?: (on: boolean) => void;
   onClose: () => void;
 }) {
   const [client, setClient] = useState<SetupClient>('claudeCode');
@@ -177,6 +185,16 @@ export function AgentsDialog({
           ]}
           className="af-agents-challenges"
           data-testid="agents-challenges"
+        />
+      )}
+      {/* Save when I accept a proposal (SG9 of the agent save plan): what it does behind its (?). */}
+      {onSaveOnAccept && (
+        <Checkbox
+          label={t('agentsSaveOnAccept')}
+          toggletip={<HelpTip label={t('agentsSaveOnAcceptAbout')} text={t('agentsSaveOnAcceptTip')} data-testid="agents-save-on-accept-tip" />}
+          checked={saveOnAccept}
+          data-testid="agents-save-on-accept"
+          onChange={(event) => onSaveOnAccept(event.target.checked)}
         />
       )}
       {/* The setup of each client (RA17): what Copy gives is what is shown. */}

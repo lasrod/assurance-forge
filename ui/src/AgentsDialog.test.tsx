@@ -101,3 +101,64 @@ describe('when an agent may challenge (CR11)', () => {
     expect(radios()[1].closest('label')?.textContent).toBe('構築中も');
   });
 });
+
+describe('Save when I accept a proposal (SG9 of the agent save plan)', () => {
+  let set: boolean[];
+  beforeEach(() => {
+    set = [];
+  });
+  /** The dialog, offering the setting as the desktop does (`desktop`), or not, as the browser does not. */
+  function offered(desktop: boolean, saveOnAccept?: boolean, language: Language = 'en') {
+    const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
+    const agents: Agents = { on: false, listening: false, failed: null, asks: [], clients: [], always: [], activity: null };
+    act(() =>
+      root.render(
+        <AgentsDialog
+          agents={agents}
+          server={null}
+          web={!desktop}
+          t={t}
+          time={() => '12:00'}
+          onSet={() => undefined}
+          onCopy={() => undefined}
+          onCopySetup={() => undefined}
+          onWithdrawLibrary={() => undefined}
+          onChallenges={() => undefined}
+          saveOnAccept={saveOnAccept}
+          onSaveOnAccept={desktop ? (on) => set.push(on) : undefined}
+          onClose={() => undefined}
+        />,
+      ),
+    );
+  }
+  const box = () => document.querySelector<HTMLInputElement>('input[data-testid="agents-save-on-accept"]');
+
+  it('is off by default, beside the challenge setting, with its (?), and hands a change over', () => {
+    offered(true);
+    const input = box()!;
+    expect(input).not.toBeNull();
+    expect(input.checked).toBe(false);
+    expect(input.closest('label')?.textContent).toContain('Save when I accept a proposal');
+    expect(document.querySelector('[data-testid="agents-save-on-accept-tip"]')).not.toBeNull();
+    // Shown with Agents (MCP) off too: it is about the user's own Accept.
+    // After the challenge setting, before the setup.
+    const challenges = document.querySelector('[data-testid="agents-challenges"]')!;
+    expect(challenges.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No sentence in the dialog explains it: it is behind its (?).
+    expect(host.ownerDocument.body.textContent).not.toContain('with no dialog');
+    act(() => input.click());
+    expect(set).toEqual([true]);
+  });
+
+  it('shows the setting kept, in Japanese too', () => {
+    offered(true, true, 'ja');
+    expect(box()?.checked).toBe(true);
+    expect(box()?.closest('label')?.textContent).toContain('提案を承認したら保存する');
+  });
+
+  it('is not offered in the browser (question 6)', () => {
+    offered(false, true);
+    expect(box()).toBeNull();
+    expect(document.querySelector('[data-testid="agents-save-on-accept-tip"]')).toBeNull();
+  });
+});
