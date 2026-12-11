@@ -7,15 +7,16 @@ stored as standard SACM 2.3 XMI, so it is never locked into the tool.
 ## Status
 
 **Assurance Forge is being rebuilt in Rust, and `main` is where that happens.**
-The rebuild opens a SACM 2.3 file and shows its argument as a GSN diagram, in
-a desktop application and in the browser. Elements can be added and removed
+Its first release is 0.4.0-alpha.1. It opens a SACM 2.3 file and shows its
+argument as a GSN diagram, in a desktop application and in the browser. Elements can be added and removed
 and their text edited, with undo and redo, and the case saved back to SACM 2.3
 XMI, with a recovery copy kept while changes are not saved.
 
 | | |
 |---|---|
-| This branch | The Rust rebuild: a viewer and editor, with saving. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for what is built and the [plan](docs/roadmap/rust-rebuild-phase-0.md) for what comes. |
-| A tool you can use today | The C++ application: download [release 0.3.0-alpha.3](https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3), or read its source and documentation on the [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). It is alpha software. |
+| This branch | The Rust rebuild: an editor, with review against the guidelines and your own agent over MCP. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for what is built and the [plan](docs/roadmap/rust-rebuild-phase-0.md) for what comes. |
+| Download | [Release 0.4.0-alpha.1](https://github.com/lasrod/assurance-forge/releases/tag/0.4.0-alpha.1): the desktop application for Windows x64, macOS on Apple silicon and Linux x64 (`.deb`), unsigned; its notes say how to open it and check it. It is alpha software. |
+| The C++ application | Releases up to [0.3.0-alpha.3](https://github.com/lasrod/assurance-forge/releases/tag/0.3.0-alpha.3); its source and documentation are on the [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). |
 | Licence | [MIT](LICENSE.md); the interface's design system, DATUM, is under [its own licence](https://github.com/lasrod/datum-ui/blob/master/LICENSE) |
 
 ## What the tool does
@@ -40,11 +41,13 @@ These describe the tool as a whole. So far the rebuild reads a case, draws it,
 edits it (assurance claim points, challenges and a node's second parent
 among the edits), saves it, and reviews it against the Safety Case Core
 Guidelines with findings, proposals, review packets and review reports, on
-the desktop and in the browser. Your own agent can review a case file over
-MCP (`af-mcp`), in the folders you allow it; its link to the open
-application comes next. Patterns and modules are not built yet. The
-[plan](docs/roadmap/rust-rebuild-phase-0.md) says which of the rest arrive in
-which release.
+the desktop and in the browser. Your own agent can review, challenge and
+propose changes over MCP (`af-mcp`), on a case file in the folders you allow
+it or on the case open in the application. Patterns, used and instantiated in
+a case, and modules with away elements are built; module interfaces and
+contract modules are not finished. [The capability file](docs/capabilities.toml)
+lists what is available, and the [plan](docs/roadmap/rust-rebuild-phase-0.md)
+says which of the rest arrive in which release.
 
 ## How it is built
 

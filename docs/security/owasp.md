@@ -186,7 +186,7 @@ the rules in `CLAUDE.md`.
 | | Security requirements | 1 | Recorded decisions with codes, the code citing them; dependency rules in `deny.toml` |
 | | Security architecture | 1 | A pure core with no I/O, no `unsafe`, consent before anything leaves, allowed folders |
 | Implementation | Secure build | 1 | CI on every change, pinned actions, dependency gates, an SBOM per run. Not reproducible, not signed |
-| | Secure deployment | 0 | The Rust application has not been released. No signing, checksums or provenance |
+| | Secure deployment | 1 | Since 0.4.0-alpha.1, the **Release** workflow builds each release from its tag in CI, with `SHA256SUMS`, provenance attestations and an SBOM per package, into a draft the maintainer publishes (SR12). Not signed (#793); the web application is not deployed yet (#562) |
 | | Defect management | 1 | An issue per finding; code scanning alerts, each with an issue or a reason; Dependabot. Time frames for fixing by severity ([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames), SD22); no metrics yet |
 | Verification | Architecture assessment | 1 | This self-assessment, and the security assurance case (`docs/assurance/security-1-0.sacm`, SR14). No independent review |
 | | Requirements-driven testing | 1 | Tests hold MF3, MF10, the grants and the link's token |
