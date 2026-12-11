@@ -50,6 +50,7 @@ nav:
   - Home: index.md
   - User guide:
     - A diagram on a website: user-guide/website-kit.md
+    - "Case study: libSACM's security case": user-guide/case-study-libsacm.md
   - Roadmap:
     - Rust rebuild, Phase 0: roadmap/rust-rebuild-phase-0.md
     - "Milestone 1, step 1: the diagram": roadmap/milestone-1-diagram.md
