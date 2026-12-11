@@ -340,13 +340,15 @@ impl EvidenceItem {
 
 impl EvidenceItem {
     /// Whether it cites at least one located `Resource`, and each says
-    /// where in it by a fragment, in any of its languages (V17).
+    /// where in it by a fragment, or is itself a portion of what holds it,
+    /// in any of its languages (V17).
     fn located_within(&self) -> bool {
         !self.resources.is_empty()
-            && self
-                .resources
-                .iter()
-                .all(|values| values.iter().any(|value| points_within(value)))
+            && self.resources.iter().all(|values| {
+                values
+                    .iter()
+                    .any(|value| points_within(value) || names_portion(value))
+            })
     }
 
     /// Its first location on a branch of a hosted repository, as the URL
@@ -431,6 +433,54 @@ fn points_within(location: &str) -> bool {
         VIEWER_PARAMETERS.contains(&key.to_ascii_lowercase().as_str())
     });
     path && !fragment.is_empty() && !fragment.contains(char::is_whitespace) && !viewing
+}
+
+/// The extensions of the files that are an artifact portion by their path
+/// alone (EV.4; issue #1033): source code and its tests, test scenarios,
+/// and data. Each holds the support itself, not chapters about it. Any
+/// other file, a document, a page a server makes, an archive or a
+/// repository, is a whole that a fragment makes precise.
+const PORTIONS: [&str; 62] = [
+    // Source code and its tests.
+    "rs", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "hxx", "py", "ts", "tsx", "js", "jsx", "mjs",
+    "cjs", "java", "kt", "kts", "go", "cs", "fs", "swift", "scala", "rb", "m", "mm", "adb", "ads",
+    "f90", "vhd", "vhdl", "sv", "v", "sql", "sh", "ps1", "lua", "r", "jl", "hs", "ml", "erl", "ex",
+    "exs", "dart", "zig", // Test scenarios.
+    "feature", "robot", // Data.
+    "csv", "tsv", "json", "jsonl", "ndjson", "yaml", "yml", "toml", "xml", "arxml", "parquet",
+    "arff", "avro",
+];
+
+/// Whether a location is the path alone of one source, test or data file
+/// inside a folder (`PORTIONS`): the portion of the folder or repository
+/// that supports the claim (EV.4's "artifact portion"; issue #1033). The
+/// path, without the prose punctuation around it, its query and its
+/// fragment, has no space. Its last part is a file's name, a stem and one
+/// of those extensions, and a named folder comes before it: not `.`, `..`,
+/// `~` or a drive. So `crates/sacm/tests/serde.rs` and `data/runs.csv`;
+/// not `reports/vr-04.pdf`, `docs/threat-model.md`, `bundle.zip` or
+/// `x/y.git`, which a fragment makes precise or which are wholes, not
+/// `serde.rs`, inside nothing named, and not a folder.
+fn names_portion(location: &str) -> bool {
+    let location = unpunctuated(location.trim());
+    let (path, _) = split_address(location, location.contains("://"));
+    let path = match path.split_once("://") {
+        Some((_, after)) => host_and_rest(after).1,
+        None => path,
+    };
+    if path.contains(char::is_whitespace) {
+        return false;
+    }
+    let Some((folders, name)) = path.rsplit_once(['/', '\\']) else {
+        return false;
+    };
+    let folder = folders
+        .split(['/', '\\'])
+        .any(|part| !part.is_empty() && !matches!(part, "." | ".." | "~") && !part.ends_with(':'));
+    let file = name.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty() && PORTIONS.contains(&extension.to_ascii_lowercase().as_str())
+    });
+    folder && file
 }
 
 /// Whether a location (lower case) holds one of `terms` (V17, issue #925).

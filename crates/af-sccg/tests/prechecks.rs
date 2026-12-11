@@ -230,10 +230,138 @@ fn evidence_beside_a_sub_claim_does_not_silence_ar2() {
     );
 }
 
+/// One Solution per location, its statement holding no marker, under one
+/// claim; and the Solutions EV.4 fires on.
+fn ev4_on(locations: &[&str]) -> Vec<String> {
+    let mut nodes = String::new();
+    let mut resources = String::new();
+    let mut sources = Vec::new();
+    for (at, location) in locations.iter().enumerate() {
+        let n = at + 1;
+        nodes.push_str(&format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn{n}" referencedArtifactElement="R{n}"><name content="Sn{n}"/><description xmi:id="d{n}"><content><value lang="en" content="Malformed input is refused."/></content></description></argumentElement>
+"#
+        ));
+        resources.push_str(&format!(
+            r#"<artifactElement xmi:type="sacm:Resource" xmi:id="R{n}"><name content="Work product"/><location xmi:id="l{n}"><value lang="en" content="{location}"/></location></artifactElement>
+"#
+        ));
+        sources.push(format!("Sn{n}"));
+    }
+    let document = parse(&format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    {nodes}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="AE1" source="{}" target="G1"><name content="AE1"/></argumentElement>
+  </argumentPackage>
+  <artifactPackage xmi:id="ap"><name content="Artifacts"/>
+    {resources}
+  </artifactPackage>
+</sacm:AssuranceCasePackage>"#,
+        sources.join(" ")
+    ));
+    candidates(&document)
+        .into_iter()
+        .filter(|(check, _)| check == "check-evidence-citation-precision")
+        .map(|(_, element)| element)
+        .collect()
+}
+
+#[test]
+fn a_source_test_or_data_file_in_a_folder_is_precise_for_ev4() {
+    // V17, issue #1033: a test, a source file or a dataset, located by its
+    // path inside a folder or a repository, is the portion of it that
+    // supports the claim (EV.4's "artifact portion"), so its statement
+    // need not say more. Each of these is silent.
+    let precise = [
+        "crates/sacm/tests/w3c_xml_conformance.rs",
+        "https://github.com/lasrod/libSACM/blob/v0.9.0/crates/sacm/tests/serde.rs",
+        "data/runs/braking-2026-11.csv",
+        "C:\\cases\\tests\\core.c",
+        "./xtask/tests/workflows.rs?plain=1",
+        "src/brake/Main.java",
+        "features/braking.feature",
+        "data/runs/2026-11.parquet",
+        "(crates/sacm/tests/serde.rs).",
+    ];
+    assert_eq!(ev4_on(&precise), Vec::<String>::new());
+}
+
+/// Each location's Solution is a candidate.
+fn all_fire(locations: &[&str]) {
+    let mut each: Vec<String> = (1..=locations.len()).map(|n| format!("Sn{n}")).collect();
+    each.sort();
+    assert_eq!(ev4_on(locations), each, "{locations:?}");
+}
+
+#[test]
+fn a_web_page_or_an_office_file_is_a_whole_for_ev4() {
+    // V17, issue #1033: only a source, test or data file is a portion; a
+    // page a server makes, or a document of any other format, is a whole
+    // that a fragment would make precise.
+    all_fire(&[
+        "intranet/reports/braking.aspx",
+        "wiki/pages/view.php",
+        "app/results/run.jsp",
+        "docs/index.shtml",
+        "results/runs.xlsm",
+        "docs/plan.docm",
+        "docs/architecture.vsdx",
+        "docs/report.xps",
+        "archive/page.mht",
+        "slides/review.key",
+    ]);
+}
+
+#[test]
+fn an_archive_or_a_repository_is_a_whole_for_ev4() {
+    // V17, issue #1033: what holds many files is the whole, not a portion.
+    all_fire(&[
+        "https://github.com/x/y.git",
+        "releases/v1/evidence-bundle.zip",
+        "releases/v1/evidence.tar.gz",
+        "releases/v1/evidence.7z",
+    ]);
+}
+
+#[test]
+fn an_address_with_a_space_in_its_path_is_no_one_file_for_ev4() {
+    // V17, issue #1033: a location that starts as an address and goes on
+    // in prose names more than one file, or none alone.
+    all_fire(&[
+        "./reports/vr-04.pdf, tests/core.rs",
+        "https://example.org/reports/vr-04.pdf and tests/core.rs",
+    ]);
+}
+
+#[test]
+fn a_document_a_bare_file_name_or_a_folder_is_a_whole_for_ev4() {
+    // V17, issue #1033: a report, a page or a spreadsheet has sections,
+    // pages or sheets, and its path alone cites the whole of it; a bare file
+    // name is inside nothing named; a folder, a page with no file name and
+    // a path in prose name no one file. Each fires.
+    let whole = [
+        "reports/vr-04.pdf",
+        "docs/threat-model.md",
+        "docs/security/report.HTML",
+        "results/runs.xlsx",
+        "w3c_xml_conformance.rs",
+        "./w3c_xml_conformance.rs",
+        "~/w3c_xml_conformance.rs",
+        "crates/sacm/tests/",
+        "https://wiki.example.org/braking",
+        "the fuzz targets and crates/sacm/tests/serde.rs",
+    ];
+    all_fire(&whole);
+}
+
 #[test]
 fn a_location_with_a_fragment_is_precise_for_ev4() {
-    // V17: Sn1 cites a line of a file, which says where in it; Sn2 the
-    // whole file, which does not. Neither text holds a marker.
+    // V17: Sn1 cites a line of a file, which says where in it; Sn2 a whole
+    // report, which does not. Neither text holds a marker.
     let document = parse(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
@@ -252,7 +380,7 @@ fn a_location_with_a_fragment_is_precise_for_ev4() {
   </argumentPackage>
   <artifactPackage xmi:id="ap"><name content="Artifacts"/>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Test"/><location xmi:id="l1"><value lang="en" content="crates/af-api/tests/core.rs#L217"/></location></artifactElement>
-    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Tests"/><location xmi:id="l2"><value lang="en" content="crates/af-api/tests/core.rs"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Tests"/><location xmi:id="l2"><value lang="en" content="reports/core-tests.pdf"/></location></artifactElement>
   </artifactPackage>
 </sacm:AssuranceCasePackage>"#,
     );
@@ -314,7 +442,7 @@ fn an_href_fragment_or_one_precise_location_of_two_is_not_precise_for_ev4() {
 #[test]
 fn a_marker_inside_a_locations_path_is_no_word_of_it() {
     // Issue #925 (V17): Sn1's test is named after a page, and Sn2's file is
-    // page.rs; neither cites a live page, so no EV.8. Sn3's file is named
+    // page.rs; neither cites a live page, so no EV.8. Sn3's report is named
     // after a table, and says nowhere where in it: EV.4. Sn4 cites a wiki
     // by its host, a whole part of the URL, which is read: EV.8. Sn5 cites
     // the same wiki at a revision, in the URL's query: no EV.8. None of
@@ -350,7 +478,7 @@ fn a_marker_inside_a_locations_path_is_no_word_of_it() {
   <artifactPackage xmi:id="ap"><name content="Artifacts"/>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R1"><name content="Test"/><location xmi:id="l1"><value lang="en" content="crates/af-desktop/tests/commands.rs#no_command_takes_a_path_from_the_page"/></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R2"><name content="Tests"/><location xmi:id="l2"><value lang="en" content="crates/af-export/tests/page.rs#L12"/></location></artifactElement>
-    <artifactElement xmi:type="sacm:Resource" xmi:id="R3"><name content="Tests"/><location xmi:id="l3"><value lang="en" content="crates/x/tests/contract_table.rs"/></location></artifactElement>
+    <artifactElement xmi:type="sacm:Resource" xmi:id="R3"><name content="Tests"/><location xmi:id="l3"><value lang="en" content="crates/x/docs/contract_table.pdf"/></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R4"><name content="Plan"/><location xmi:id="l4"><value lang="en" content="https://wiki.example.org/braking"/></location></artifactElement>
     <artifactElement xmi:type="sacm:Resource" xmi:id="R5"><name content="Plan"/><location xmi:id="l5"><value lang="en" content="https://wiki.example.org/pages/viewpage.action?pageId=12&amp;revision=7"/></location></artifactElement>
   </artifactPackage>

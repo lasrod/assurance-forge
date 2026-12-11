@@ -25,7 +25,7 @@ test('the candidates are information in a Guidelines source, by check and guidel
   await expect(toggle(page, 'Guidelines')).toHaveText(/5$/);
   await expect(row(page, 'Goal G2 is supported directly by a sub-claim')).toContainText('check-explicit-strategy · AR.2');
   await expect(row(page, 'Goal G3 has no evidence below it')).toContainText('check-evidence-trace · EV.1');
-  await expect(row(page, 'Solution Sn2 cites an artifact without a section')).toContainText('EV.4');
+  await expect(row(page, 'Solution Sn2 cites a whole artifact')).toContainText('EV.4');
   await expect(row(page, 'Solution Sn2 gives no owner, version, status, date or location')).toContainText('EV.7');
   await expect(row(page, 'Solution Sn3 cites content that may change')).toContainText('EV.8');
   await expect(row(page, 'candidate for').first().getByRole('img', { name: 'Information' })).toBeVisible();

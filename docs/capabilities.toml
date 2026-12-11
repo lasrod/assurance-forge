@@ -943,11 +943,12 @@ tests = [
 [[capability]]
 id = "AF-AI-010"
 title = "SCCG guidance for an agent"
-description = "The SCCG catalogue is served to an agent as resources, and the methods to review, challenge and build a case as prompts."
+description = "The SCCG catalogue is served to an agent as resources, and the methods to review, challenge and build a case as prompts. One writing guidance, given in the instructions, the prompts and the tools that write, keeps a case at the level of the argument and findings brief: the main point first, detail in the work product, guidelines cited by id."
 status = "available"
 milestone = 5
 tests = [
   "crates/af-mcp/tests/stdio.rs::the_catalogue_is_served_and_the_method_given_as_prompts",
+  "crates/af-agent/tests/tools.rs::the_writing_guidance_reaches_each_workflow_that_writes",
   "crates/af-api/tests/agent.rs::guidelines_are_whole_only_by_id_and_given_before_a_case",
 ]
 

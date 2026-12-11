@@ -570,3 +570,52 @@ fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
             && af_agent::INSTRUCTIONS.contains("challenge_node")
     );
 }
+
+#[test]
+fn the_writing_guidance_reaches_each_workflow_that_writes() {
+    // Issues #1031 and #1033: one text, given where an agent writes.
+    use af_agent::{WRITING, WRITING_FINDINGS, WRITING_NODES};
+    let arguments = |node: Option<&str>| {
+        node.map(|node| ("node".to_owned(), node.to_owned()))
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let text = |name: &str, node: Option<&str>| {
+        af_agent::prompt(name, &arguments(node)).unwrap_or_else(|error| panic!("{error:?}"))
+    };
+    let description = |name: &str| {
+        af_agent::tool(name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .description
+    };
+    assert!(af_agent::INSTRUCTIONS.ends_with(WRITING));
+    assert!(WRITING.contains("A goal is one claim") && WRITING.contains("main point first"));
+    assert!(text("build_case", None).ends_with(WRITING_NODES));
+    assert!(description("propose").ends_with(WRITING_NODES));
+    for (name, node) in [
+        ("review_node", Some("G1")),
+        ("challenge_node", Some("G1")),
+        ("review_case", None),
+        ("challenge_request", None),
+    ] {
+        assert!(text(name, node).ends_with(WRITING_FINDINGS), "{name}");
+    }
+    assert!(description("file_finding").ends_with(WRITING_FINDINGS));
+    assert!(description("review_packet").contains("as file_finding says"));
+    // Each part says what the issues ask.
+    for said in [
+        "A goal is one claim",
+        "names its work product and gives its location",
+        "Detail that describes the work product lives there",
+        "improving the work product, or with a context node",
+        "limits or qualifies the claim stays in the node",
+    ] {
+        assert!(WRITING_NODES.contains(said), "{said}");
+    }
+    for said in ["main point first", "by its id"] {
+        assert!(WRITING_FINDINGS.contains(said), "{said}");
+    }
+    for part in [WRITING_NODES, WRITING_FINDINGS] {
+        assert!(part.contains("Name missing support."), "{part}");
+    }
+}

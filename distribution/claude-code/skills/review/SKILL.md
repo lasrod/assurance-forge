@@ -87,7 +87,7 @@ the case's texts as they read them, and you sum up in it.
 Where no agents can be started, review each pass yourself in turn: call
 `review_packet` with the node and the pass's id as `pass` (without `pass`
 for the one pass with no id), and judge from that packet, citing only that
-pass's guidelines. An open prior finding of the
+pass's guidelines, each finding written as `file_finding`'s description says. An open prior finding of the
 node in that pass that already states a problem is cited with
 `cite_finding`, not filed again; one whose problem the node no longer has
 is said so with `no_longer_applies` and why, and stays open for the user to
