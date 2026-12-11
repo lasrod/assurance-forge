@@ -228,7 +228,11 @@ type Said =
   | { kind: 'editRefused'; code: string; about: NodeKind | null; citedBy?: RemovalCiter[]; held?: { line: HeldLine; change: HeldChange } }
   /** A line's declaration cleared (W89, #940): the line by its ends, and what it was declared. */
   | { kind: 'declarationCleared'; from: string; to: string[]; declaration: Declaration }
-  | { kind: 'saved'; name: string; downloaded: boolean; relinked?: Relinked[] }
+  /**
+   * The case saved, and with it the review when it had something to save
+   * (SG5 of the agent save plan): `review` is how its report fared.
+   */
+  | { kind: 'saved'; name: string; downloaded: boolean; relinked?: Relinked[]; review?: SaveResult }
   | { kind: 'saveRefused'; code: string; document?: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
@@ -283,6 +287,7 @@ type Said =
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
   | { kind: 'reviewRequestRefused'; text: string }
   | { kind: 'recoveryDiscarded' }
+  | { kind: 'reportDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
   | { kind: 'recoveryNotKept'; code: string };
 
@@ -353,6 +358,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // A recovery copy found when the file opened, offered until it is
   // restored or discarded (R5).
   const [recovery, setRecovery] = useState<OfferedRecovery | null>(null);
+  // The browser's report kept from the case's Save (SG5 of the agent save
+  // plan), found when the file opened: offered until opened or discarded,
+  // after the recovery copy, and not once that is restored.
+  const [reportWaiting, setReportWaiting] = useState(false);
 
   // A file given before the core is ready waits for it.
   // A file read, or one refused by its size (`bytes` null), before the core started.
@@ -403,6 +412,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setOpening(null);
     setHistory(null);
     setRecovery(null);
+    setReportWaiting(false);
   }, []);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
@@ -496,7 +506,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         const isOpen = result.result === 'opened';
         // The diagram first; the problem list after, as a background
         // answer, the status bar's counts with it (RS7 (b)).
-        const [next, rows, held, past, found] = isOpen
+        const [next, rows, held, past, found, waiting] = isOpen
           ? await Promise.all([
               on.diagram(),
               on.outline(),
@@ -504,8 +514,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               on.history(),
               // A copy that cannot be found is no copy: the file opens all the same.
               on.recovery.found(name).catch(() => null),
+              on.handedOver ? on.handedOver.waiting(name).catch(() => null) : null,
             ])
-          : [null, null, [], null, null];
+          : [null, null, [], null, null, null];
         if (request !== latest.current) return;
         clear();
         shown.current = isOpen ? result.revision : null;
@@ -523,6 +534,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }
+        setReportWaiting(waiting !== null);
         refreshRecent(on);
       } catch {
         unreadable(request);
@@ -2174,15 +2186,42 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
 
   /**
+   * The review's revision a save asked now is of: the core's, once the
+   * edits on their way are answered, as the case's is the revision on
+   * screen then. The page's own, from the problem list, can be behind it:
+   * 0 before the list first comes, or before the list brings an agent's
+   * finding or one just filed, and a save at it would be refused as
+   * changed meanwhile though nothing changed during it. A change after
+   * this is still refused (AF-REPORT-009). Read from the history, not the
+   * review, which would be made whole for its revision alone. When the
+   * core does not answer, the page's, or the one the proposals made again
+   * in the background left (RS6).
+   */
+  const reviewAsked = useCallback(async (on: Laned, request: number): Promise<number> => {
+    try {
+      return (await on.history()).reviewRevision;
+    } catch {
+      // The page's, below.
+    }
+    const rebased = rebasedReview.current;
+    return rebased?.request === request ? Math.max(reviewRevisionNow.current, rebased.revision) : reviewRevisionNow.current;
+  }, []);
+
+  /**
    * File ▸ Save, or Save As… when `as` and the shell has a save dialog.
    * Waits for the edits on their way first; when one of them was refused (a
    * field left by Ctrl+S with text the core does not take), nothing is
    * saved and the status keeps saying why, so the user does not take that
    * text to be in the file. Answers whether the case was saved: a cancelled
    * dialog or a refusal is not, and the status says why.
+   *
+   * With `withReview`, the review on screen is saved after the case, when
+   * it has something to save (SG5 of the agent save plan), and the status
+   * says how each fared; without, the case alone (the closing question's
+   * Save, which asked about the review first).
    */
   const save = useCallback(
-    async (as: boolean): Promise<boolean> => {
+    async (as: boolean, withReview = true): Promise<boolean> => {
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
       // A file open read-only (GF-1) is never saved over: refused before
@@ -2204,9 +2243,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // what the user asked to save.
       const revision = shown.current;
       if (revision === null) return false;
+      const reviewRevision = withReview ? await reviewAsked(on, request) : null;
+      if (request !== latest.current) return false;
       let result;
       try {
-        result = await saving(fileName, revision);
+        result = await saving(fileName, revision, reviewRevision);
       } catch {
         // Not the file: the shell or the core failed to answer.
         result = { result: 'refused', code: 'AF-SAVE-007' } as const;
@@ -2220,7 +2261,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setFileName(result.name);
       // The browser cannot tell whether the download was kept (S7). A save
       // to another folder lists the references it rewrote (SF8).
-      setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null, relinked: result.relinked });
+      setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null, relinked: result.relinked, review: result.review });
       // Saved elsewhere, a relative reference names another file: the
       // desktop forgets the linked files read, and the away elements that
       // read through to them are drawn again (SF3).
@@ -2234,7 +2275,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refreshRecent(on);
       return true;
     },
-    [fileName, history, refreshRecent, relinked],
+    [fileName, history, refreshRecent, relinked, reviewAsked],
   );
 
   /**
@@ -2248,11 +2289,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const request = latest.current;
       await Promise.allSettled([...inflight.current]);
       const revision = shown.current;
-      // The review as the page shows it, or as the proposals made again in
-      // the background since left it, which the core saves (RS6).
-      const rebased = rebasedReview.current;
-      const reviewRevision = rebased?.request === request ? Math.max(reviewRevisionNow.current, rebased.revision) : reviewRevisionNow.current;
-      if (revision === null) return false;
+      const reviewRevision = await reviewAsked(on, request);
+      if (revision === null || request !== latest.current) return false;
       const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
       let result: SaveResult;
       try {
@@ -2275,7 +2313,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       return true;
     },
-    [fileName],
+    [fileName, reviewAsked],
   );
   /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made. */
   const saveReviewMarkdown = useCallback(
@@ -2394,6 +2432,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const restoreRecovery = useCallback(
     (onShown: EditShown) => {
       setRecovery(null);
+      // Its review is later than a report kept from an earlier Save: that
+      // one is not offered over it now, and stays kept (SG5).
+      setReportWaiting(false);
       void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, { kind: 'restored' });
     },
     [edit],
@@ -2407,6 +2448,33 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     void on.recovery.discard().then(
       () => {
         if (request === latest.current) setState({ kind: 'recoveryDiscarded' });
+      },
+      () => undefined,
+    );
+  }, []);
+
+  /**
+   * Brings back the review of the report kept from the case's Save (SG5),
+   * in place of the review as Open Review… puts one, with changes not
+   * saved; the case stays as it opened.
+   */
+  const openWaitingReport = useCallback(
+    (onShown: EditShown) => {
+      setReportWaiting(false);
+      void openReview(async (on) => (on.handedOver ? on.handedOver.open(Date.now()) : null), onShown);
+    },
+    [openReview],
+  );
+  /** Discards the report kept from the case's Save. */
+  const discardWaitingReport = useCallback(() => {
+    const on = coreRef.current;
+    setReportWaiting(false);
+    if (!on?.handedOver) return;
+    const request = latest.current;
+    // Said once it is gone: a discard that failed leaves it, asked about again.
+    void on.handedOver.discard().then(
+      () => {
+        if (request === latest.current) setState({ kind: 'reportDiscarded' });
       },
       () => undefined,
     );
@@ -2767,6 +2835,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     recovery,
     restoreRecovery,
     discardRecovery,
+    reportWaiting,
+    openWaitingReport,
+    discardWaitingReport,
   };
 }
 

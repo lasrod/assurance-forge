@@ -7,6 +7,36 @@ import type { Answer, Call, Lost, Phase, Poisoned } from './workerLink';
 const saves: number[] = [];
 const reviewSaves: number[] = [];
 
+// The browser's store stood in: the reports kept, and whether writing fails
+// (a private window, a full disk).
+const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false, onPut: () => undefined as void }));
+// The review's revision in the stood-in core: an agent's finding moves it.
+const review = vi.hoisted(() => ({ revision: 1 }));
+vi.mock('./webRecovery', async (original) => {
+  const actual = await original<typeof import('./webRecovery')>();
+  const refuse = () => {
+    if (store.fails) throw new Error('indexeddb');
+  };
+  return {
+    ...actual,
+    indexedDbRecovery: {
+      get: async () => undefined,
+      put: async () => refuse(),
+      delete: async () => undefined,
+      setAside: async () => undefined,
+      probe: async () => undefined,
+      getReport: async (name: string, caseDigest: string | null) => store.reports.get(`${name}|${caseDigest ?? ''}`),
+      putReport: async (name: string, report: { caseDigest: string | null }) => {
+        refuse();
+        store.reports.set(`${name}|${report.caseDigest ?? ''}`, report);
+        store.onPut();
+      },
+      reportFor: async () => undefined,
+      deleteReport: async (name: string, caseDigest: string | null) => void store.reports.delete(`${name}|${caseDigest ?? ''}`),
+    },
+  };
+});
+
 // af-wasm stood in: its diagram traps, as a Rust panic does in WebAssembly.
 vi.mock('../wasm/af_wasm', () => ({
   default: async () => undefined,
@@ -28,20 +58,25 @@ vi.mock('../wasm/af_wasm', () => ({
     write(): string {
       return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
     }
+    // Saved, nothing is left for a recovery copy to keep.
+    recoveryCopy(): string {
+      return JSON.stringify({ result: 'remove', revision: 1 });
+    }
     markSaved(revision: number): boolean {
       saves.push(revision);
       return revision === 1;
     }
     // The review's revision starts again with each case: 1 in the first and the second.
     reviewRevision(): number {
-      return 1;
+      return review.revision;
     }
     writeReview(): string {
-      return JSON.stringify({ result: 'written', reviewRevision: 1, json: '{}' });
+      return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: '{}' });
     }
     markReviewSaved(revision: number): boolean {
+      if (revision !== review.revision) return false;
       reviewSaves.push(revision);
-      return revision === 1;
+      return true;
     }
   },
 }));
@@ -140,6 +175,75 @@ describe('the core in its worker', () => {
     expect(await send(24, 'saved', ['first.sacm', 1, write.value.opening])).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-SAVE-006' } });
     expect(reviewSaves).toEqual([]);
     expect(saves).toEqual([]);
+  });
+
+  it('marks the review saved by the case’s Save only once the report it handed over is kept (I1)', async () => {
+    reviewSaves.length = 0;
+    store.reports.clear();
+    expect(await send(200, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    const handOver = async (id: number, at: number, said: number | null = at) => {
+      const written = (await send(id, 'writeReview', ['case.sacm', 1, 1, at])) as { value: { opening: number } };
+      return send(id + 1, 'reviewSaved', ['case.sacm', 1, written.value.opening, said]);
+    };
+    // Kept: marked saved.
+    expect(await handOver(201, 500)).toMatchObject({ ok: true, value: { result: 'saved' } });
+    expect(reviewSaves).toEqual([1]);
+    expect([...store.reports.keys()].some((key) => key.startsWith('case.sacm|'))).toBe(true);
+    // Not kept, the store failing: downloaded, and still not saved, as the
+    // answer says, so the status does not say it saved.
+    store.fails = true;
+    expect(await handOver(203, 600)).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-014' } });
+    store.fails = false;
+    // Not the report written: nothing kept.
+    await handOver(205, 700, 701);
+    // No report written since.
+    const opening = (await send(207, 'writeReview', ['case.sacm', 1, 1, 800])) as { value: { opening: number } };
+    await send(208, 'reviewSaved', ['case.sacm', 1, opening.value.opening, null]);
+    expect(reviewSaves).toEqual([1, 1]);
+    expect(await send(209, 'reviewSaved', ['case.sacm', 1, opening.value.opening, 800])).toMatchObject({ ok: true });
+    expect(reviewSaves).toEqual([1, 1]);
+    // A new case keeps nothing (NC3): not marked saved by its Save, and said so.
+    expect(await send(210, 'newCase', ['new.sacm', 'Case', 'Package'])).toMatchObject({ ok: true });
+    expect(await handOver(211, 900)).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-014' } });
+    expect(reviewSaves).toEqual([1, 1]);
+  });
+
+  it('refuses the case’s Save of the review when it changed meanwhile, and keeps no report of it', async () => {
+    reviewSaves.length = 0;
+    store.reports.clear();
+    review.revision = 1;
+    expect(await send(230, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    // The page looks for a copy of the file it opened: the file is the session's.
+    expect(await send(239, 'recoveryFound', ['case.sacm'])).toMatchObject({ ok: true });
+    // Changed between the report written and its save: refused, as the desktop does.
+    const first = (await send(231, 'writeReview', ['case.sacm', 1, 1, 500])) as { value: { opening: number } };
+    review.revision = 2;
+    let puts = 0;
+    store.onPut = () => void (puts += 1);
+    expect(await send(232, 'reviewSaved', ['case.sacm', 1, first.value.opening, 500])).toMatchObject({
+      ok: true,
+      value: { result: 'refused', code: 'AF-REPORT-009' },
+    });
+    // Refused before anything is kept.
+    expect(puts).toBe(0);
+    expect(store.reports.size).toBe(0);
+    // Changed while the report was being kept: refused, and the report kept goes.
+    const second = (await send(233, 'writeReview', ['case.sacm', 1, 2, 600])) as { value: { opening: number } };
+    store.onPut = () => void (review.revision = 3);
+    expect(await send(234, 'reviewSaved', ['case.sacm', 2, second.value.opening, 600])).toMatchObject({
+      ok: true,
+      value: { result: 'refused', code: 'AF-REPORT-009' },
+    });
+    store.onPut = () => undefined;
+    expect(store.reports.size).toBe(0);
+    expect(reviewSaves).toEqual([]);
+    review.revision = 1;
+  });
+
+  it('says the review kept is no longer kept when Open it finds none, not that a file could not be read', async () => {
+    store.reports.clear();
+    expect(await send(220, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    expect(await send(221, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
   });
 
   it('takes a trap or an overflowed stack as poisoning, and af-wasm’s own refusals not', () => {

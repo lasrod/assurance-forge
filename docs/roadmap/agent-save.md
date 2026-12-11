@@ -7,7 +7,7 @@ which is unsaved; (2) an agent save over MCP, allowed once per session; (1) a
 setting, off by default, that also saves on accept. How each works was
 proposed below, and the user decided each the same day, with the seven
 [questions](#questions-answered) answered as proposed. Option 4 is built in
-#1056.
+#1056, option 3 after it (RR11 in `ARCHITECTURE.md`).
 Tracking issue: #1045.
 
 **Authority: plan.** This page says how the four options work in the desktop
@@ -65,7 +65,7 @@ option below means the report when it says "the review is saved".
 | SG2 | **"Saved" means the file on disk holds what the application holds**: the case when its document is the one last saved (S3), the review when it is at the revision last saved to or opened from a report (RR8). In the browser it means handed over as a download (S7, RR7), which the agent is told (SG4) | One meaning for the flags, the status bar and the agent |
 | SG3 | **The consent rule holds unchanged**: no option sends anything off the machine. A save writes the user's own file on the user's own computer, in the desktop; in the browser it is a download to the user's own computer. The agent reads nothing more than the read grant already gives it (DL6): what it does with the file afterwards with its own tools (commit it, push it) is outside Assurance Forge, as DL6's question already says. An agent's save (option 2) is still asked for, as it writes the user's files at the agent's word | "No data leaves the machine without the user's explicit consent." Writing a file is a change on the user's disk, not data leaving it; it is asked for because it is the agent acting, not the user (RA10) |
 | SG4 | **Option 4: the save state, told to the agent** (decided by the user on 11 December 2026, question 1): `status` and `review_changes` give `save_state`: `case_unsaved` and `review_unsaved` (the flags of SG2), `case_saved_at` and `review_saved_at` (milliseconds since 1970, by the shell's clock: the last save in this opening, and for the review the `savedAt` of the report it was opened from when there was none since), each absent where the application does not know it (a review restored from a recovery copy has no save time: the copy is not the report), and `saved_by`, `file` or `download`. `status` gives it only once the client may read the case (DL6), as it gives the case's name; on a file always, once a case is open. A new case or pattern, which no file holds (NC3), is unsaved for the agent until its first save, though it opens saved for the person (NC1). `review_changes` with `wait` answers too when something is saved while it waits (a flag goes from unsaved to saved, or a save time changes), so an agent that asked the user to save hears it; an edit does not wake it. The core keeps the times; the shells hand them in with each save, as they hand in `savedAt` (RR1): the core has no clock | The agent asks for a save only when something is unsaved, and knows a save landed. A time the application did not see (another tool wrote the file) is not guessed |
-| SG5 | **Option 3: one Save for the case and its review** (decided by the user on 11 December 2026, question 2). Desktop: File ▸ Save writes the case and then, when the review has changes not saved and holds something, the report: the one it was opened from or last saved to, else `<case>.review.json` beside the case when no file is there; when one is there that is not its report, Save asks as Save Review does today. Each file is written whole or not at all; the two are not one transaction: if the report fails, the case stays saved and the status says "Saved safety.sacm. The review was not saved." with the reason. Save Review stays, for the review alone. The status bar names each that is unsaved, "Case not saved" and "Review not saved", as two items, so neither hides the other. Web: Save hands over two downloads, the case and the report (question 2) | The user's "save" means everything they see. The second half of the option ("say clearly which is unsaved") comes with it, as Save cannot write a review it has nowhere to put |
+| SG5 | **Option 3: one Save for the case and its review** (decided by the user on 11 December 2026, question 2). Desktop: File ▸ Save writes the case and then, when the review has changes not saved and holds something, the report: the one it was opened from or last saved to, else `<case>.review.json` beside the case when no file is there; when one is there that is not its report, Save asks as Save Review does today. Each file is written whole or not at all; the two are not one transaction: if the report fails, the case stays saved and the status says "Saved safety.sacm. The review was not saved." with the reason. Save Review stays, for the review alone. The status bar names each that is unsaved, "Case not saved" and "Review not saved", as two items, so neither hides the other. Web: Save hands over two downloads, the case and the report (question 2). Chromium may block the second unseen ("download multiple files"), and the page cannot tell (S7): the browser keeps the report it handed over, the review alone, never the case, until the review is saved beyond doubt, by Save Review or by opening that report again (Open Review… of the report with its `savedAt`). It is kept for the case's file that Save downloaded (its SHA-256 digest, following later saves of that case in the session), so another file of that name is neither offered it nor removes it. Opening that case again while one is kept asks, in a question of its own apart from the recovery copy's and after it, "The review from your last Save may not have been downloaded." with **Open it** and **Discard** (decided by the user on 11 December 2026, twice: a safety copy, then the review alone in a question of its own). Open it brings the review back in place of the review, the case as it opened, and the report kept goes into it: the review brought back is unsaved, so its usual protections hold (the status bar, the closing question, the recovery copy), and the next Save hands it over again (settled in review within the user's decision). Discard asks no confirmation: a review is relatively easy to reproduce (decided by the user on 11 December 2026, answering the accessibility audit's WCAG 3.3.4 point). The recovery copy keeps R3: removed once nothing is unsaved. The status bar still clears "Review not saved", as S7 has it | The user's "save" means everything they see. The second half of the option ("say clearly which is unsaved") comes with it, as Save cannot write a review it has nowhere to put |
 | SG6 | **Option 2: an agent save, allowed by the user** (decided by the user on 11 December 2026, question 7). A tool `save` writes, as File ▸ Save does after SG5, the case and its review, each only when it has changes not saved, and answers what it wrote, with `save_state` (SG4). It saves the case as the application holds it: the case's session, never a proposal open (PP3), so what is saved is what the user accepted or edited themselves, and a proposal open is left out, the case saved as the user left it; open proposals stay proposals, in the report. It opens no dialog: a case with no path (a dropped file, a new case) is refused (AF-MCP-033), and a review with no report is written to `<case>.review.json` beside the case only when no file is there (else AF-MCP-034). A file changed on disk is not written over (AF-SAVE-004), as for the user. The status bar says "Claude Code saved safety.sacm and its review."; the MCP dialog lists the call (DL10); the desktop's security log records it (SD13) | RA10: no client accepts or applies anything; saving what the user accepted is neither. No dialog can be answered for the user, so where Save would ask, the agent is refused |
 | SG7 | **Option 2's grant** (decided by the user on 11 December 2026, question 3): saving is asked apart from reading, as filing is (DL7), and in the way reading is (DL6): the first `save` is refused with AF-MCP-032 and a request id while the application asks "Allow *client* to save *case* and its review? It writes what you have accepted to the files on this computer." with **For this session**, **While this case is open** and **Not now**; `outcome` says how it ended; **Not now** answers AF-MCP-005 until the case is opened again. It is a grant of its own, kept by `af_agent::grants` beside Read and File (`Need::Save`), never **Always**, and not a box in the read question | The user said "allowed once per session, with the same prompt as reading the case (AF-MCP-004)". A grant that outlived the session would let a later conversation write the user's files unasked |
 | SG8 | **AF-MCP-013 is narrowed, not dropped** (decided by the user on 11 December 2026): over the link `cases` and `open_case` stay refused with it (the user decides what is open, DL11). `save_review` is no longer refused with it once option 2 is built: over the link it is `save` of the review alone, under the same grant (SG7). On a file `save_review` stays as MF7 has it, asked of no one (the allowed folders are the consent, RA8), and `save` on a file is `save_review`: the case file is never written there | One way to save for an agent in every mode; the refusal stays for what it was for, the choice of the case |
@@ -105,13 +105,80 @@ option below means the report when it says "the review is saved".
 - **Desktop.** As SG5: Save writes the case, then the review; Save As…
   writes the case to the file chosen and the review beside it as
   `<new case>.review.json` (the report follows the case, as RR7's default
-  does). The closing question already counts both (RR8).
+  does). When it is not written there (another file is beside the new
+  case, or the review was asked for at a revision since moved on), the
+  old report stays on disk, but it is the old case's: the link to it is
+  dropped, and Save then asks, or writes beside the new case (I2). The
+  closing question already counts both (RR8).
 - **Web.** Save would hand over two downloads, `safety.sacm` and
   `safety.review.json`. Chromium asks the user once per site before a page
   makes several downloads ("This site is attempting to download multiple
   files"); Firefox and Safari let them through. The page cannot tell whether
   either was kept (S7). **Decided** (question 2): two downloads, which keeps
-  the two shells alike.
+  the two shells alike. **Decided** by the user on 11 December 2026: since
+  the second download can be blocked unseen, the browser keeps the report
+  it handed over, the review alone (`ui/src/core/webRecovery.ts`,
+  `handOver`, in a store of its own beside the recovery copies), until the
+  review is saved beyond doubt: by Save Review, or by Open Review… of the
+  report that Save handed over (the same `savedAt`). Opening the case again
+  while one is kept asks, apart from the recovery copy's question and after
+  it (not at all once a recovery copy is restored, whose review is later):
+  "The review from your last Save may not have been downloaded.", with
+  **Open it** and **Discard** (`ui/src/ReportWaitingDialog.tsx`; Escape
+  answers Open it, which loses nothing, as the recovery copy's Escape
+  restores). Open it brings the review back in place of the review, the
+  case as it opened, and the report kept goes: the review brought back is
+  unsaved, so its usual protections hold (the status bar, the closing
+  question, the recovery copy), and the next Save hands it over again,
+  keeping a new report (settled in review within the user's decision of
+  11 December 2026). Discard deletes the report with no confirmation: a
+  review is relatively easy to reproduce (decided by the user on 11
+  December 2026, answering the accessibility audit's point under WCAG
+  3.3.4). The report is kept for the case's file that Save
+  downloaded, by its SHA-256 digest, and follows later saves of that case
+  in the session: another file of that name, from another project, is
+  neither offered it nor removes it, and two cases of one name keep a
+  report each (kept by name and digest, in a database of their own, so
+  the recovery copies' database stays at the version every build opens).
+  A first version kept the recovery copy of the case and the
+  review instead: after a later Save of the case alone, it offered back
+  an older case, whose restore would have undone saved edits; so the
+  recovery copy keeps R3 (removed once nothing is unsaved). The case's
+  download no longer removes that copy while the review has changes not
+  saved (as the desktop's save, RR11). A review with nothing in it makes
+  no report where none was saved; one emptied since it was saved or
+  handed over is, emptied (RR8). With no digest to give (a page not in a
+  secure context), the report is kept by the case's name alone. The
+  review is marked saved by the case's Save only once that report is
+  kept: for a new case, which keeps nothing (NC3), or where the browser
+  cannot keep it (a private window with no IndexedDB), the review is
+  downloaded and stays not saved, for Save Review, and the status says
+  so (AF-REPORT-014), never that it was saved.
+- **Invariants of every save path**, in both shells (checked path by
+  path in #1058):
+  - **I1.** A review is marked saved only once a durable place holds it:
+    its report written (desktop), or in the browser the download handed
+    over and the kept report committed. What Save writes is the review as
+    the core holds it when Save is asked, as it writes the case: an
+    agent's finding that reached the core before the panel showed it is
+    saved with it (#1058, round 12); one that arrives during the save is
+    refused as changed meanwhile (AF-REPORT-009).
+  - **I2.** A report written is the report of the case open now (beside
+    it, opened with it, or chosen for it), never another case's: after
+    Save As… leaves the review in the old case's report, Save writes it
+    beside the new file, or asks.
+  - **I3.** A recovery copy never holds a case older than the file on
+    disk, nor a review the user chose to discard (the closing question's
+    Save of the case alone removes it; a copy that cannot be written after
+    a save takes the one from before it away); no copy of unsaved work is
+    removed before another durable place holds that work, and a copy that
+    is another file's own (a file saved over by Save As…) is never removed
+    by this case's saves or close (#1062 is about the page's keep writing
+    over it).
+  - **I4.** A save never reports the review not saved, in error tone, for
+    a review that is saved, nor saved for a review that is not: the review
+    saved is the core's when Save is asked, which the page's list may not
+    have caught up with.
 - **The status bar, in both**: "Case not saved" and "Review not saved",
   each only while true, in place of today's "Not saved" beside "Review not
   saved". Wording is the UI text plan's to settle ([`ui-text.md`](ui-text.md)).
@@ -167,13 +234,13 @@ option below means the report when it says "the review is saved".
 
 ## The goals
 
-- [ ] **Option 4** (#1056): the save state in `status` and `review_changes`, the
+- [x] **Option 4** (#1056): the save state in `status` and `review_changes`, the
   times handed in by the shells, over the desktop's link, over the web link
   and on a file; the instructions, the descriptions, the review skill and
   the MCP reference. Tests: the flags and times in the core, over a real
   pipe, over a real WebSocket and on a file; `review_changes` answering when
   something is saved during a wait, and not on an edit.
-- [ ] **Option 3**: one Save for both in the desktop; the web as the user
+- [x] **Option 3** (RR11 in ARCHITECTURE.md): one Save for both in the desktop; the web as the user
   decided: two downloads (question 2); the status bar's two items. Tests: the two files
   written, the report failing after the case, each in both shells; checked
   in the running application in both.

@@ -201,11 +201,12 @@ changed with each English text.
 | SB6 | `App.tsx:3541` | `patternModeTip` | This file is a pattern: uninstantiated elements, multiplicity and optionality are set here. In a case they are only removed. | Tooltip on "Pattern" | What a pattern file allows | (2) | Toggletip: "Pattern notation is set here." |
 | SB7 | `App.tsx:3568` | `checkingTip` | Checking the case again after the last change. The last results stay until the new ones come, and cannot be acted on meanwhile. | Tooltip on "Checking…" | Why the counts wait | Shorten | "Checking after the last change." |
 | SB8 | `App.tsx:3584` | `problemsHiddenTip` | Errors and warnings about this diagram that the Problems panel's filters hide, with their marks. Show the panel to change the filters. | Tooltip on the hidden count | Filters hide some | Shorten | "Hidden by the Problems filters." |
-| SB9 | `App.tsx:3590` | `modifiedTip` | The case has changes that are not saved. | Tooltip on "Not saved" | Repeats the label | Delete | |
-| SB10 | `App.tsx:3595` | `reviewModifiedTip` | The review has changes not saved to a review report. File ▸ Save Review keeps them beside the case. | Tooltip on "Review not saved" | How to save it | Shorten | "File ▸ Save Review keeps it." |
+| SB9 | `App.tsx:3590` | `modifiedTip` | The case has changes that are not saved. | Tooltip on "Not saved" ("Case not saved", or "Pattern not saved" in a pattern file, since option 3 of #1045) | Repeats the label | Delete | |
+| SB10 | `App.tsx:3595` | `reviewModifiedTip` | The review has changes not saved to a review report. File ▸ Save Review keeps them beside the case. | Tooltip on "Review not saved" | How to save it | Shorten | "File ▸ Save Review keeps it."; "File ▸ Save keeps it." since option 3 of #1045, which made Save save the review too (SG5 of the agent save plan), and still "File ▸ Save Review keeps it." (`reviewModifiedTipReadOnly`) in a file open read-only (GF-1), where Save is refused (#1027), and in the browser for a new case or while it keeps nothing (a private window), where Save only downloads the report (`reviewModifiedTip` in `saveWords.ts`, `Core.handedOver.keeps`) |
 | SB11 | `App.tsx:3602` | `agentsStatusTip` | An agent called in the last two minutes. Open Agents (MCP). | Tooltip on "Agent: …" | What clicking does | Shorten | "Open Agents (MCP)" |
 | SB12 | `OpeningProgress.tsx:68` | `openingCancelTip` | Stop opening the file. Nothing is open after it. | Tooltip on Cancel while opening | What Cancel does | Delete | |
 | SB13 | `App.tsx:411` | `editRefused` and the `AF-EDIT-*` reasons | Nothing changed. {reason} | A refused edit | Why | (1) | Kept as the answer to an action; the long reasons are shortened (see [Too long](#too-long-problem-and-refusal-messages)) |
+| SB14 | `saveWords.ts` | `reviewNotSaved` with `AF-REPORT-014` | (new with option 3 of #1045) | After File ▸ Save in the browser of a new case, or where the browser keeps nothing (a private window): the report is downloaded and not kept | The review is still not saved, and what keeps it | New | "Downloaded {case}. The review was not saved. Its report was downloaded, but this browser does not keep it. File ▸ Save Review keeps it.", as an error, as every review not saved is; "File ▸ Save Review keeps it." as SB10's tip says there |
 
 ### Dialogs
 
@@ -255,7 +256,7 @@ changed with each English text.
 | DRm5 | `AcpRemoveDialog.tsx:63` | `removeAcpIntro`, `removeAcpIntroTied` | Its confidence argument, {name}, holds these {count} elements. Keep it as an argument of its own, or delete it with the ACP. | Remove ACP with a confidence argument | A choice to make | (3) R6 | None |
 | DRm6 | `AcpRemoveDialog.tsx:77` | `removeAcpUndo`, `removeAcpUndoTied` | Edit ▸ Undo brings back either. | The same | Reassurance | Delete | |
 
-**Save the changes, the review, the recovery copy** (`UnsavedDialog.tsx`, `RecoveryDialog.tsx`)
+**Save the changes, the review, the recovery copy** (`UnsavedDialog.tsx`, `RecoveryDialog.tsx`, `ReportWaitingDialog.tsx`)
 
 | # | Where | Key | English | When | What it tries to say | Treatment | New text |
 |---|---|---|---|---|---|---|---|
@@ -267,6 +268,9 @@ changed with each English text.
 | DRc2 | `RecoveryDialog.tsx:68` | `recoveryBaseChanged`, `recoveryBaseChangedWeb` | The file has changed since then. Restored, the changes replace what it holds now, and Save asks for a file to save them to. | The file changed since | A risk | (2) | Warning icon and "The file changed since then.", the rest behind it |
 | DRc3 | `RecoveryDialog.tsx:73` to `:85` | `recoveryFindings`, `recoveryProposals`, `recoveryFindingsProposals`, `recoveryMarks`, `recoveryMarksOnly`, `recoveryRequests` | It also holds {findings} review findings and {proposals} proposals. | A copy with a review | What else comes back | Shorten | One line of counts: "Also 3 findings, 2 proposals." |
 | DRc4 | `RecoveryDialog.tsx:87` | `recoveryUndo` | Restore makes them one change: Edit ▸ Undo shows the file as it was saved. | Always | Undo works | (1) | Said after Restore (exists as `restored`) |
+| DRw1 | `ReportWaitingDialog.tsx:48` | `reportWaitingTitle`, `reportWaitingText` | Open the review of {name}? The review from your last Save may not have been downloaded. | The browser, a case opened while the report its last Save handed over is kept (SG5 of the agent save plan) | Why it is asked | New, decided by the user on 11 December 2026 | Its own question, apart from the recovery copy's (DRc1) and after it, which keeps its wording |
+| DRw2 | `ReportWaitingDialog.tsx:38` to `:44` | `reportWaitingOpen`, `discard` | Open it · Discard | The same | The answers | New, decided by the user on 11 December 2026 | Open it starts with the focus and is Escape's answer, as Restore is DRc1's: it loses nothing, as the review comes back unsaved, and the next Save hands it over again. Discard asks no confirmation: a review is relatively easy to reproduce (decided by the user on 11 December 2026) |
+| DRw3 | `App.tsx` (`reportDiscarded`) | `reportDiscarded` | The copy of the review was discarded. | After Discard | It is gone | (1) | Said after Discard, as `recoveryDiscarded` is |
 
 **Agents (MCP), and an agent's request** (`AgentsDialog.tsx`, `AgentAskDialog.tsx`)
 

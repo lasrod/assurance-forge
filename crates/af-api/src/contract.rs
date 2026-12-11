@@ -2178,6 +2178,10 @@ pub struct History {
     /// The review has changes not saved to a report: it is not at the
     /// revision it was opened from or last saved to a report at (RR8).
     pub review_modified: bool,
+    /// The review's revision (FI6), 0 with nothing open: what a save asked
+    /// now saves of it, read without the whole review (SG5 of the agent
+    /// save plan).
+    pub review_revision: u32,
     /// What the document at `revision` says of itself when it is a pattern
     /// file (R24): read with every revision, so a restore, an undo or a redo
     /// that changes the root packages is followed (TP19). Null for a case,
@@ -2365,6 +2369,14 @@ pub enum SaveResult {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         relinked: Option<Vec<Relinked>>,
+        /// File ▸ Save's second file (SG5 of the agent save plan): how the
+        /// review's report fared once the case was saved, saved, refused
+        /// or its dialog cancelled; absent when the review had nothing to
+        /// save. The case is saved whatever it says: the two files are not
+        /// one transaction.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        review: Option<Box<SaveResult>>,
     },
     /// Nothing was saved, and the file on disk is as it was. `code` is an
     /// `AF-SAVE-*` code: those of [`WriteResult`], the file changed on disk

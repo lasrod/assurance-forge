@@ -55,7 +55,7 @@ test('a case opened is saved; a change marks the title and the status bar, and F
   await page.keyboard.press('Escape');
 
   await change(page);
-  await expect(modified(page)).toHaveText('Not saved');
+  await expect(modified(page)).toHaveText('Case not saved');
   await expect(page).toHaveTitle(`● ${SAMPLE} – Assurance Forge`);
 
   const file = await downloaded(page, async () => {

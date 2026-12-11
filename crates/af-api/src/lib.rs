@@ -3230,6 +3230,7 @@ impl Core {
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             review_modified: open.review_modified(),
+            review_revision: open.review.revision(),
             pattern: af_gsn::pattern::pattern(open.session.document(), &self.language).map(
                 |file| {
                     convert::pattern_file(file, open.session.document(), &open.view, &self.language)
@@ -3814,6 +3815,16 @@ impl Core {
         self.open.as_ref().map(|open| open.review.revision())
     }
 
+    /// Whether the review holds anything a report would keep: a finding, a
+    /// proposal, a mark or a request. `false` when nothing is open. Save
+    /// As… writes a review that does beside the case's new file (SG5 of
+    /// the agent save plan).
+    pub fn review_holds_something(&self) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| !open.review.is_empty())
+    }
+
     /// The shell has saved what [`Core::write_review`] gave at
     /// `review_revision`, at `at` (milliseconds since 1970, by its clock):
     /// the review is saved, until it changes (RR8). `false`, and nothing
@@ -3839,6 +3850,19 @@ impl Core {
     /// first; when it cannot be, nothing changes (`AF-REPORT-008`). The
     /// review is then saved: it is the report's.
     pub fn open_review(&mut self, bytes: &[u8], at: f64) -> contract::ReviewOpened {
+        self.read_review(bytes, at, true)
+    }
+
+    /// As [`Core::open_review`], for a report no file may hold: the
+    /// browser's copy of the one File ▸ Save handed over as a second
+    /// download (SG5 of the agent save plan). The review brought back has
+    /// changes not saved, so its usual protections hold (RR8): the status
+    /// bar, the closing question and the recovery copy.
+    pub fn open_review_unsaved(&mut self, bytes: &[u8], at: f64) -> contract::ReviewOpened {
+        self.read_review(bytes, at, false)
+    }
+
+    fn read_review(&mut self, bytes: &[u8], at: f64, saved: bool) -> contract::ReviewOpened {
         let refused = |code: &str, arguments: Vec<String>| contract::ReviewOpened::Refused {
             code: code.to_owned(),
             arguments,
@@ -3881,10 +3905,17 @@ impl Core {
         // The review is another: what a session filed is in it or not as
         // the report says, and an id may be another finding's.
         open.sessions = agent::Sessions::default();
-        open.review_saved = open.review.kept_revision();
-        open.review_saved_empty = open.review.is_empty();
-        // Saved when the report says it was, by the clock that saved it.
-        open.review_saved_at = Some(millis(saved_at));
+        if saved {
+            open.review_saved = open.review.kept_revision();
+            open.review_saved_empty = open.review.is_empty();
+            // Saved when the report says it was, by the clock that saved it.
+            open.review_saved_at = Some(millis(saved_at));
+        } else {
+            // Taking it in was a change, which moved the review's revision
+            // on from the one last saved: it has changes not saved, and no
+            // time it was saved.
+            open.review_saved_at = None;
+        }
         open.problems = None;
         let case = af_review::Case {
             document: &document,

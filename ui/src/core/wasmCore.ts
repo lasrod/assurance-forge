@@ -14,8 +14,25 @@ import { StartError, type FontBytes } from './start';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
 import { createLink, type Port } from './workerLink';
 
+/** When the page last handed over a download, by `performance.now()`. */
+let lastDownload = Number.NEGATIVE_INFINITY;
+
+/**
+ * How long a download the page hands over right after another waits: WebKit
+ * loses, now and then, the second of two downloads started close together
+ * (#1067), which File ▸ Save's two are (SG5 of the agent save plan).
+ */
+export const DOWNLOAD_GAP_MS = 250;
+
+/** Waits until `DOWNLOAD_GAP_MS` have passed since the last download. */
+export async function spacedFromLastDownload(): Promise<void> {
+  const wait = lastDownload + DOWNLOAD_GAP_MS - performance.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+}
+
 /** Hands `text` to the browser as a download named `name`: where the browser keeps downloads. */
 export function download(content: string | Uint8Array<ArrayBuffer>, name: string, type = 'application/xml'): void {
+  lastDownload = performance.now();
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
@@ -281,10 +298,42 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       link.restart(ports(), start, then, (call) => (OPENS.has(call.method) ? { value: CANCELLED } : null));
     },
     newCaseShortcut: false,
-    save: async (name, revision) => downloaded(await worker('write')(name, revision), (at, opening) => worker('saved')(name, at, opening)),
+    save: async (name, revision, reviewRevision) => {
+      // The case alone (no review revision) is the closing question's Save,
+      // the review answered there: no copy keeps it.
+      const saved = await downloaded(await worker('write')(name, revision), (written, opening) =>
+        worker('saved')(name, written, opening, reviewRevision === null),
+      );
+      if (saved.result !== 'saved' || reviewRevision === null) return saved;
+      // The review too, when it has changes not saved (SG5 of the agent
+      // save plan): a second download, `<case>.review.json`, as Save
+      // Review hands over. The case is downloaded whatever comes of it.
+      // A history that cannot be read leaves the review as it is: the
+      // status bar says whether it is saved once one can.
+      const past = await calls.history().catch(() => null);
+      // One with nothing in it has changes only when it held something when
+      // last saved or opened (RR8): its report is handed over, emptied.
+      if (!past?.reviewModified) return saved;
+      let review: SaveResult;
+      try {
+        // Handed over once the first is taken, not on its heels (#1067);
+        // waited for before the report is written, so the review is judged
+        // as it is when it goes.
+        await spacedFromLastDownload();
+        // One time for the report's `savedAt` and its save: the copy kept
+        // for it goes when that report is opened again.
+        const at = Date.now();
+        review = await downloaded(await worker('writeReview')(name, revision, reviewRevision, at), (written, opening) =>
+          worker('reviewSaved')(name, written, opening, at),
+        );
+      } catch {
+        review = { result: 'refused', code: 'AF-SAVE-007' };
+      }
+      return { ...saved, review };
+    },
     saveAs: null,
     saveReview: async (caseName, revision, reviewRevision, at) =>
-      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening)),
+      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening, null)),
     saveReviewAs: null,
     openReviewDialog: null,
     // The browser has no file beside a case. The browser tests stand in a
@@ -340,6 +389,13 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       restore: worker('recoveryRestore'),
       discard: worker('recoveryDiscard'),
       keep: worker('recoveryKeep'),
+    },
+    // So is the report the case's Save hands over (SG5).
+    handedOver: {
+      waiting: worker('handedOverWaiting'),
+      open: worker('handedOverOpen'),
+      discard: worker('handedOverDiscard'),
+      keeps: worker('handedOverKeeps'),
     },
   };
 }

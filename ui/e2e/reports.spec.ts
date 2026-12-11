@@ -2,10 +2,12 @@
 // review as `<case>.review.json` in the browser (RR7), File ▸ Open Review…
 // brings one back in place of the review, asking first when the review has
 // changes not saved (RR6), the closing question offers Save Review (RR8),
-// and Export Review as Markdown… downloads a readable report (RR10).
+// Export Review as Markdown… downloads a readable report (RR10), and File ▸
+// Save downloads the report after the case (SG5 of the agent save plan).
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { copies, copiesVersion, reports } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -34,7 +36,7 @@ async function file(page: Page, guideline: string, problem: string) {
 
 async function fileMenu(page: Page, item: string) {
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item, exact: true }).click();
 }
 
 /** Chooses `item` in the File menu and gives what the browser downloaded. */
@@ -155,6 +157,356 @@ test('closing with a review not saved asks, and Save Review saves it before clos
   await fileMenu(page, 'Close');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await closed(page);
+});
+
+/**
+ * The downloads `act` starts, by name, with their text, sorted by name,
+ * once `done` says the save is over: the page hands over both before it
+ * says so.
+ */
+async function downloads(page: Page, act: () => Promise<void>, expected: number, done: () => Promise<void>) {
+  const got: { name: string; text: string }[] = [];
+  const taking: Promise<void>[] = [];
+  const take = (download: Download) =>
+    void taking.push(download.path().then((path) => void got.push({ name: download.suggestedFilename(), text: readFileSync(path, 'utf-8') })));
+  page.on('download', take);
+  await act();
+  await done();
+  await expect.poll(() => taking.length).toBe(expected);
+  await Promise.all(taking);
+  page.off('download', take);
+  return got.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Changes G3's statement in Element Properties: a change to the case. */
+async function changeCase(page: Page) {
+  await select(page, /\bG3$/, 'G3');
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect(page.getByTestId('modified')).toHaveText('Case not saved');
+}
+
+test('File ▸ Save downloads the case and then the review’s report, and the status bar names each that is not saved (SG5)', async ({ page }) => {
+  await opened(page);
+  const unsavedCase = page.getByTestId('modified');
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  // The review alone is not saved: only it is named.
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  await expect(unsavedCase).toHaveCount(0);
+  await changeCase(page);
+  // Both, each its own item.
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+
+  const said = () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.');
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, said);
+  expect(got.map((each) => each.name)).toEqual(['prechecks.review.json', 'prechecks.sacm.xmi']);
+  const json = JSON.parse(got[0].text);
+  expect(json.format).toBe('assurance-forge-review');
+  expect(json.findings.map((finding: { id: string }) => finding.id)).toEqual(['F1']);
+  expect(got[1].text).toContain('Unintended braking is detected within 50 ms.');
+  await expect(unsavedCase).toHaveCount(0);
+  await expect(unsavedReview(page)).toHaveCount(0);
+
+  // The case alone changed: Save hands over the case alone.
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 40 ms.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect(unsavedCase).toHaveText('Case not saved');
+  const alone = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
+  expect(alone.map((each) => each.name)).toEqual(['prechecks.sacm.xmi']);
+});
+
+// A Save asked before the page has the review's newest revision (the
+// problem list brings it): an agent's finding, then Ctrl+S at once. The
+// review saved is the core's as it is when Save is asked; nothing changed
+// during the save, so it is not refused as changed meanwhile.
+test('File ▸ Save asked at once after an agent’s finding saves the review with it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=en&agents=fake');
+  const said = () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.');
+  const got = await downloads(
+    page,
+    () =>
+      page.evaluate(async () => {
+        const call = (tool: string, args: Record<string, unknown>) =>
+          window.__assuranceForgeAgents!.call('Claude Code', 's1', tool, args) as Promise<{ answer: Record<string, unknown> | null; code: string | null }>;
+        const read = await call('review_packet', { node: 'G3' });
+        const packet = read.answer as { packet_ref: string; packet: { passes: Array<{ id: string; guideline_ids: string[] }> } };
+        const pass = packet.packet.passes[0];
+        const filed = await call('file_finding', { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'Vague.', repair: 'Say how.' });
+        if (filed.code !== null) throw new Error(filed.code);
+        // In the same task: the page has not read the review again yet.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }));
+      }),
+    2,
+    said,
+  );
+  expect(got.map((each) => each.name)).toEqual(['prechecks.review.json', 'prechecks.sacm.xmi']);
+  expect(JSON.parse(got[0].text).findings.map((finding: { problem: string }) => finding.problem)).toEqual(['Vague.']);
+  await expect(unsavedReview(page)).toHaveCount(0);
+});
+
+// Decided by the user on 11 December 2026 (SG5): Chromium may block the
+// second download unseen, so the browser keeps the report itself, the
+// review alone, after Save, until the review is saved beyond doubt, and
+// offers it in a question of its own when the case opens again.
+test('after File ▸ Save the review’s report is kept, until Save Review or Open Review of that report', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const both = 'Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.';
+  await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(both));
+  await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+  // Past the page's next keep: the recovery copy is as R3 has it, gone with nothing unsaved.
+  await page.waitForTimeout(1500);
+  expect(await copies(page)).toEqual([]);
+  await expect(unsavedReview(page)).toHaveCount(0);
+
+  // Saved by Save Review, beyond doubt: the report kept goes.
+  await downloaded(page, 'Save Review');
+  await expect.poll(() => reports(page)).toEqual([]);
+
+  // Saved again by File ▸ Save, then that report opened: it goes.
+  await file(page, 'CL.2', 'Two claims.');
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(both));
+  const report = got.find((each) => each.name === 'prechecks.review.json');
+  expect(report).toBeDefined();
+  await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+  await openReport(page, report!.text);
+  await expect(status(page)).toHaveText(/^Review opened: 2 findings/);
+  await expect.poll(() => reports(page)).toEqual([]);
+  // The copies' database stays at version 1, which a tab on an earlier build opens.
+  expect(await copiesVersion(page)).toBe(1);
+});
+
+/** A page as a crash leaves it: closed without asking, and a new one in its place. */
+async function crashed(page: Page) {
+  const context = page.context();
+  await page.close({ runBeforeUnload: false });
+  const again = await context.newPage();
+  await again.setViewportSize({ width: 1280, height: 900 });
+  await again.goto('/?lang=en');
+  return again;
+}
+
+/** Opens `text` as the file `name`, as the user picks one, and waits until it is open. */
+async function openCase(page: Page, text: string, name = SAMPLE) {
+  const before = (await hook(page))?.revision ?? 0;
+  await page.getByTestId('open-file').setInputFiles({ name, mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await expect.poll(async () => (await hook(page))?.revision ?? 0).toBeGreaterThan(before);
+}
+
+test('a report kept from File ▸ Save is offered for its case alone, and Open it brings the review back unsaved', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const first = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  // The case alone changed and saved after: the report follows it to that file.
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 40 ms.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect(page.getByTestId('modified')).toHaveText('Case not saved');
+  const [later] = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
+  await page.waitForTimeout(1500);
+  expect(await copies(page)).toEqual([]);
+  expect(await reports(page)).toEqual([SAMPLE]);
+
+  // The page ends as a crash ends it. Another file of this name, the case
+  // as the first Save downloaded it: nothing asked, and the report stays.
+  let again = await crashed(page);
+  const asked = () => again.getByRole('alertdialog');
+  await openCase(again, first[1].text);
+  await again.waitForTimeout(500);
+  await expect(asked()).toHaveCount(0);
+  expect(await reports(again)).toEqual([SAMPLE]);
+
+  // The case saved last: the report's question, not the recovery copy's.
+  await openCase(again, later.text);
+  await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+  await expect(asked().getByTestId('report-waiting')).toHaveText('The review from your last Save may not have been downloaded.');
+  await expect(again.getByTestId('recovery-restore')).toHaveCount(0);
+  // It starts on the answer that loses nothing.
+  await expect(asked().getByTestId('report-waiting-open')).toBeFocused();
+  await asked().getByTestId('report-waiting-open').click();
+  await expect(asked()).toHaveCount(0);
+  await expect(again.getByTestId('status')).toHaveText(/^Review opened: 1 finding/);
+  // Back with changes not saved, the case as it opened; the report kept is in it now.
+  await expect(unsavedReview(again)).toHaveText('Review not saved');
+  await expect(again.getByTestId('modified')).toHaveCount(0);
+  await select(again, /\bG3$/, 'G3');
+  await expect(again.getByTestId('element-statement')).toHaveValue('Unintended braking is detected within 40 ms.');
+  await expect.poll(() => reports(again)).toEqual([]);
+  await again.waitForTimeout(1500);
+  expect(await copies(again)).toEqual([SAMPLE]);
+
+  // Opened again with no Save between: not asked again; the recovery copy has the review.
+  again = await crashed(again);
+  await openCase(again, later.text);
+  await expect(asked()).toHaveAccessibleName('Restore the changes to prechecks.sacm.xmi?');
+  await expect(again.getByTestId('report-waiting')).toHaveCount(0);
+  await asked().getByTestId('recovery-restore').click();
+  await expect(unsavedReview(again)).toHaveText('Review not saved');
+  // The next Save hands it over again, and keeps a new report.
+  const [, newer] = await downloads(again, () => fileMenu(again, 'Save'), 2, () => expect(status(again)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(again)).toEqual([SAMPLE]);
+
+  // Escape answers Open it.
+  again = await crashed(again);
+  await openCase(again, newer.text);
+  await expect(asked()).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+  await again.keyboard.press('Escape');
+  await expect(asked()).toHaveCount(0);
+  await expect(unsavedReview(again)).toHaveText('Review not saved');
+  await expect.poll(() => reports(again)).toEqual([]);
+
+  // Saved, and opened again from that download: Discard drops it, and says so.
+  const [, newest] = await downloads(again, () => fileMenu(again, 'Save'), 2, () => expect(status(again)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(again)).toEqual([SAMPLE]);
+  await openCase(again, newest.text);
+  await asked().getByTestId('report-waiting-discard').click();
+  await expect(again.getByTestId('status')).toHaveText('The copy of the review was discarded.');
+  await expect.poll(() => reports(again)).toEqual([]);
+  await openCase(again, newest.text);
+  await again.waitForTimeout(500);
+  await expect(asked()).toHaveCount(0);
+});
+
+test('the "Review not saved" item names File ▸ Save where it keeps the review, and Save Review for a new case', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save keeps it.');
+
+  // A new case keeps nothing in the browser (NC3): its Save only downloads the report.
+  await fileMenu(page, 'New Case');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Close without saving the review' }).click();
+  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: 15_000 }).toBe(1);
+  await select(page, /\bG1$/, 'claim_1');
+  await file(page, 'CL.1', 'Vague.');
+  await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
+});
+
+test('a new case’s File ▸ Save downloads its report and says the review is still not saved, which closing asks about', async ({ page }) => {
+  await opened(page);
+  // A new case keeps nothing in the browser (NC3): its report is downloaded and not kept.
+  await fileMenu(page, 'New Case');
+  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: 15_000 }).toBe(1);
+  await select(page, /\bG1$/, 'claim_1');
+  await file(page, 'CL.1', 'Vague.');
+  const said = () =>
+    expect(status(page)).toHaveText(
+      /^Downloaded New case\.sacm\. The review was not saved\. Its report was downloaded, but this browser does not keep it\. File ▸ Save Review keeps it\.$/,
+    );
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, said);
+  expect(got.map((each) => each.name).filter((name) => name.endsWith('.review.json'))).toHaveLength(1);
+  await expect(status(page)).toHaveAttribute('data-tone', 'error');
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  await fileMenu(page, 'Close');
+  await expect(page.getByRole('alertdialog')).toContainText('Save the review first?');
+});
+
+test('a report kept from File ▸ Save is offered for its case downloaded again under another name', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+  // The browser renamed the download, as it does a repeated one: the same bytes are the same case.
+  const again = await crashed(page);
+  await openCase(again, saved.text, 'prechecks (1).sacm.xmi');
+  const asked = again.getByRole('alertdialog');
+  await expect(asked).toHaveAccessibleName('Open the review of prechecks (1).sacm.xmi?');
+  await asked.getByTestId('report-waiting-open').click();
+  await expect(again.getByTestId('status')).toHaveText(/^Review opened: 1 finding/);
+  await expect.poll(() => reports(again)).toEqual([]);
+});
+
+for (const answer of ['report-waiting-open', 'report-waiting-discard'] as const) {
+  test(`a report kept from File ▸ Save, asked about after an open from the welcome page and answered by ${answer === 'report-waiting-open' ? 'Open it' : 'Discard'}, returns focus to the canvas (#1060)`, async ({ page }) => {
+    await opened(page);
+    await select(page, /\bG3$/, 'G3');
+    await file(page, 'CL.1', 'Vague.');
+    await changeCase(page);
+    const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+    await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+    // The page ends as a crash ends it; the next opens the case from the welcome page, by the keyboard.
+    const again = await crashed(page);
+    const open = again.getByRole('button', { name: 'Open a file…' });
+    await expect(open).not.toHaveAttribute('aria-disabled', 'true');
+    const chooser = again.waitForEvent('filechooser');
+    await open.focus();
+    await again.keyboard.press('Enter');
+    await (await chooser).setFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: Buffer.from(saved.text) });
+    const asked = again.getByRole('alertdialog');
+    await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+    await asked.getByTestId(answer).press('Enter');
+    await expect(asked).toBeHidden();
+    await expect(again.locator('canvas.af-canvas')).toBeFocused();
+  });
+}
+
+test('two cases of one name each keep the report their File ▸ Save handed over', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const [, first] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+
+  // Another case of that name (another project's file): opened, changed
+  // and saved with its review. The first case's report is not replaced.
+  let again = await crashed(page);
+  const other = first.text.replace('within 50 ms', 'within 70 ms');
+  expect(other).not.toBe(first.text);
+  await openCase(again, other);
+  await again.waitForTimeout(500);
+  await expect(again.getByRole('alertdialog')).toHaveCount(0);
+  await select(again, /\bG3$/, 'G3');
+  await file(again, 'CL.2', 'Two claims.');
+  await again.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
+  await again.locator('canvas.af-canvas').focus();
+  await expect(again.getByTestId('modified')).toHaveText('Case not saved');
+  await downloads(again, () => fileMenu(again, 'Save'), 2, () => expect(status(again)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(again)).toEqual([SAMPLE, SAMPLE]);
+
+  // The first case opened again: its report is still offered.
+  again = await crashed(again);
+  await openCase(again, first.text);
+  await expect(again.getByRole('alertdialog')).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+});
+
+test('File ▸ Save hands over a review emptied since it was saved, and it is saved', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  // F1 removed: the review holds nothing, and its report on disk still holds F1.
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByTestId('review-panel').getByRole('option').first().click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
+  await page.getByTestId('review-remove-confirm').click();
+  await expect.poll(() => findingCount(page)).toBe(0);
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  expect(JSON.parse(got[0].text).findings).toEqual([]);
+  await expect(unsavedReview(page)).toHaveCount(0);
+});
+
+test('closing, a review the user chose not to save is not downloaded by the case’s Save', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  await fileMenu(page, 'Close');
+  // The review is asked about first: closed without saving it.
+  await page.getByRole('alertdialog').getByTestId('losing-close').click();
+  const got = await downloads(page, () => page.getByRole('alertdialog').getByTestId('unsaved-save').click(), 1, () => closed(page));
+  expect(got.map((each) => each.name)).toEqual(['prechecks.sacm.xmi']);
 });
 
 test('Export Review as Markdown… downloads a readable report by node', async ({ page }) => {

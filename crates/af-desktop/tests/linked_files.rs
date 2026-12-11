@@ -126,6 +126,7 @@ fn sf8_saved_to_another_folder_each_reference_names_the_same_file() {
                 relinked("linked-steering.sacm.xmi"),
                 relinked("linked-absent.sacm.xmi"),
             ]),
+            review: None,
         }
     );
     // Each reference written names, from the new folder, the very file it

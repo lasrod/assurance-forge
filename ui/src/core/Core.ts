@@ -120,6 +120,31 @@ export interface Recent {
   readonly keepsCopies: boolean;
 }
 
+/** The browser's report kept from the case's Save (`Core.handedOver`). */
+export interface HandedOver {
+  /**
+   * When the report kept for the file just opened as `name` was saved;
+   * null when none is kept for this file: one kept for another file of
+   * that name, other bytes, is neither offered nor removed.
+   */
+  waiting(name: string): Promise<number | null>;
+  /**
+   * Its review, in place of the review as Open Review… puts a report
+   * (RR6), the case as it is, with changes not saved: no file may hold it,
+   * so its usual protections hold, and the next Save hands it over again.
+   * The report kept goes.
+   */
+  open(at: number): Promise<ReviewOpened>;
+  /** Discards it. */
+  discard(): Promise<void>;
+  /**
+   * Whether File ▸ Save can keep the review here: not for a new case, nor
+   * while the browser keeps nothing (its report handed over is then only
+   * downloaded, and Save Review saves the review).
+   */
+  keeps(): Promise<boolean>;
+}
+
 /**
  * Copies of the changes not saved, against a crash (plan decisions R1 to R8).
  * The core makes and reads each copy; the shell keeps it: the desktop
@@ -862,10 +887,25 @@ export interface Core {
    * `name`. Refused with an `AF-SAVE-*` code when nothing was saved (the
    * file on disk is then as it was), and with `AF-SAVE-006` when the
    * document is no longer at `revision`.
+   *
+   * Then the review (SG5 of the agent save plan), when `reviewRevision`,
+   * the review's revision on screen, is given and the review has changes
+   * not saved: the desktop writes its report, the one it was opened from
+   * or last saved to, else `<case>.review.json` beside the case, asking
+   * first when a file there is not its report (a case with no path, saved
+   * where the user chooses, takes its review beside it, as Save As…
+   * does); the browser downloads
+   * `<case>.review.json` too. The answer's `review` says how that went;
+   * the case is saved whatever it says. Null saves the case alone.
    */
-  save(name: string, revision: number): Promise<SaveResult>;
-  /** File ▸ Save As…, where the shell has a save dialog; null in the browser, which downloads. */
-  readonly saveAs: ((name: string, revision: number) => Promise<SaveResult>) | null;
+  save(name: string, revision: number, reviewRevision: number | null): Promise<SaveResult>;
+  /**
+   * File ▸ Save As…, where the shell has a save dialog; null in the
+   * browser, which downloads. The review, when `reviewRevision` is given
+   * and it holds something, goes beside the new file as
+   * `<case>.review.json` (SG5).
+   */
+  readonly saveAs: ((name: string, revision: number, reviewRevision: number | null) => Promise<SaveResult>) | null;
   /**
    * File ▸ Save Review (RR7) of the case file `caseName`, at `at` by the
    * page's clock. The desktop application writes the report the review was
@@ -950,5 +990,13 @@ export interface Core {
   readonly recent: Recent;
   readonly library: PatternLibrary;
   readonly recovery: Recovery;
+  /**
+   * The review's report the case's Save handed over as a second download
+   * (SG5 of the agent save plan), which the browser may block unseen: kept
+   * in the browser until the review is saved by Save Review or opened from
+   * that report, and offered when the case opens again. Null in the
+   * desktop, which writes the report itself.
+   */
+  readonly handedOver: HandedOver | null;
   readonly agents: AgentsLink | null;
 }

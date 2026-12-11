@@ -35,6 +35,7 @@ import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
+import { ReportWaitingDialog } from './ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './findingsExport';
@@ -119,6 +120,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
+import { isReportCode, reviewModifiedTip, savedWords } from './saveWords';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { afterGoneWords, proposalWords, touching, type TermName } from './proposalWords';
@@ -309,8 +311,8 @@ function focusCanvas() {
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
-  if (/^AF-REPORT-0(0[1-9]|1[0-2])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
-    return t(code as MessageKey, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
+  if (isReportCode(code)) {
+    return t(code, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
 }
@@ -548,12 +550,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('editRefused', { reason }), tone: 'error' };
     }
     case 'saved':
-      // SF8: a save to another folder says which references it rewrote.
-      if (state.relinked && state.relinked.length > 0) {
-        const list = state.relinked.map((each) => t('relinkedPair', { from: each.from, to: each.to })).join(', ');
-        return { text: t('savedRelinked', { name: state.name, list }) };
-      }
-      return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
+      // SF8: a save to another folder says which references it rewrote;
+      // SG5 of the agent save plan: then how the review's report fared.
+      return savedWords(state, t, (code) => reportReason(code, [], t));
     case 'saveRefused': {
       const known = /^AF-SAVE-(00[1-9]|01[0-3])$/.test(state.code);
       return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey, { document: state.document ?? '' }) : state.code }), tone: 'error' };
@@ -668,6 +667,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
       return { text: t('recoveryDiscarded') };
+    case 'reportDiscarded':
+      return { text: t('reportDiscarded') };
     case 'recoverySetAside':
       return { text: t('recoverySetAside', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'recoveryNotKept':
@@ -3430,6 +3431,26 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // Asked only while the review has changes not saved to a report (RR8):
   // one saved there, or holding nothing, loses nothing.
   const reviewModified = diagram !== null && (history?.reviewModified ?? false);
+  // Whether File ▸ Save keeps the review here (the browser cannot for a new
+  // case, or while it keeps nothing): asked again as the history moves.
+  // Not known to keep it until the core says so: a private window may not.
+  const [saveKeepsReview, setSaveKeepsReview] = useState(false);
+  useEffect(() => {
+    if (!reviewModified || !core?.handedOver) {
+      setSaveKeepsReview(true);
+      return;
+    }
+    let current = true;
+    // Not said to keep it while the answer is pending, nor when none comes.
+    setSaveKeepsReview(false);
+    void core.handedOver
+      .keeps()
+      .then((keeps) => current && setSaveKeepsReview(keeps))
+      .catch(() => current && setSaveKeepsReview(false));
+    return () => {
+      current = false;
+    };
+  }, [reviewModified, history, core]);
   const findingsNow = useRef(reviewModified);
   findingsNow.current = reviewModified;
   const [losing, setLosing] = useState<(() => void) | null>(null);
@@ -3823,7 +3844,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (welcome) fromWelcome.current = true;
   }, [welcome]);
-  const asksOnOpen = doc.recovery !== null;
+  const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -3838,6 +3859,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setFocusedFor(opened);
   }, [caseOpen, opened, asksOnOpen]);
   const questionsMayOpen = caseOpen && focusedFor === opened;
+  // The browser's report kept from the case's Save (SG5) is asked about
+  // after the recovery copy's question, once the case's focus has settled;
+  // with focus on the page as it opens, focus goes to the diagram first, so
+  // its answer returns there (#1060), as the report beside the case does.
+  const reportAsks = questionsMayOpen && doc.reportWaiting && doc.recovery === null;
+  const [reportAskedFor, setReportAskedFor] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!reportAsks || reportAskedFor === opened) return;
+    if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
+    setReportAskedFor(opened);
+  }, [reportAsks, reportAskedFor, opened]);
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
@@ -4753,9 +4785,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onSave={() => {
               const then = unsaved;
               setUnsaved(null);
+              // The case alone: the review was asked about first (RR8).
               linkedGate(
                 () =>
-                  void saveWith(false).then((saved) => {
+                  void saveWith(false, false).then((saved) => {
                     if (saved) then?.();
                   }),
               );
@@ -4891,6 +4924,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             list={(items) => nameList(language, items)}
             onRestore={() => doc.restoreRecovery(followEdit)}
             onDiscard={doc.discardRecovery}
+          />
+        )}
+        {hasFile && (
+          // The browser's report kept from the case's Save (SG5), after the recovery copy's question.
+          <ReportWaitingDialog
+            name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
+            t={t}
+            onOpen={() => doc.openWaitingReport(followEdit)}
+            onDiscard={doc.discardWaitingReport}
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
@@ -5121,13 +5163,15 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             <HelpTip label={t('aboutReadOnlyFile')} text={t(fileReadOnly)} data-testid="read-only-tip" />
           </Status>
         )}
+        {/* Each that is unsaved, named apart, so neither hides the other (SG5 of the agent save plan). */}
         {modified && (
           <Status data-testid="modified">
             {t('modified')}
           </Status>
         )}
         {reviewModified && (
-          <Status title={t('reviewModifiedTip')} data-testid="review-modified">
+          // A file open read-only (GF-1) refuses Save (#1027): its review is kept by Save Review.
+          <Status title={t(reviewModifiedTip(fileReadOnly !== null, saveKeepsReview))} data-testid="review-modified">
             {t('reviewModified')}
           </Status>
         )}

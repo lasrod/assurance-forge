@@ -268,8 +268,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     undo: () => invoke<EditResult>('undo'),
     redo: () => invoke<EditResult>('redo'),
     history: () => invoke<History>('history'),
-    save: (name, revision) => invoke<SaveResult>('save', { name, revision }),
-    saveAs: (name, revision) => invoke<SaveResult>('save_as', { name, revision }),
+    save: (name, revision, reviewRevision) => invoke<SaveResult>('save', { name, revision, reviewRevision }),
+    saveAs: (name, revision, reviewRevision) => invoke<SaveResult>('save_as', { name, revision, reviewRevision }),
     // The shell names the report beside the case; the page's name is for the browser.
     saveReview: (_caseName, revision, reviewRevision, at) => invoke<SaveResult>('save_review', { revision, reviewRevision, at }),
     saveReviewAs: (_caseName, revision, reviewRevision, at) => invoke<SaveResult>('save_review_as', { revision, reviewRevision, at }),
@@ -346,6 +346,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       remove: (id) => invoke('remove_pattern_folder', { id }),
       open: async (id, wanted) => (wanted() ? numbered((mine) => invoke<OpenedFile | null>('open_library_file', { id, ticket: mine })) : null),
     },
+    // The desktop writes the report itself: nothing is handed over.
+    handedOver: null,
     // The shell keeps the copy in the working folder beside the file, and
     // knows which file is open: the name is the page's, for the browser.
     recovery: {

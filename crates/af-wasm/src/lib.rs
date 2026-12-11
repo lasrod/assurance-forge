@@ -1641,6 +1641,14 @@ impl WasmCore {
         self.core.review_revision()
     }
 
+    /// `ReviewOpened` as JSON: the report `bytes` the browser kept from
+    /// File ▸ Save (SG5) in place of the review, at `at`, brought back with
+    /// changes not saved: no file may hold it.
+    #[wasm_bindgen(js_name = openReviewUnsaved)]
+    pub fn open_review_unsaved(&mut self, bytes: &[u8], at: f64) -> Result<String, JsError> {
+        json(&self.core.open_review_unsaved(bytes, at))
+    }
+
     /// The page has saved (downloaded) what `writeReview` gave at
     /// `review_revision`, at `at` (milliseconds since 1970, by the page's
     /// clock). `false` when the review has changed since.
