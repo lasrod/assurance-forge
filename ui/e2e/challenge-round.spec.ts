@@ -288,6 +288,11 @@ test('a challenge ended, or its ending cancelled, by keyboard leaves focus on wh
   await page.keyboard.press('Enter');
   await expect(form).toHaveCount(0);
   await expect(start).toBeFocused();
+  // By mouse too, where a click focuses nothing (WebKit).
+  await start.click();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(start).toBeFocused();
   // Ended with Enter: on the finding's heading, which says how it ended.
   await page.keyboard.press('Enter');
   await form.getByTestId('review-resolve-note').focus();

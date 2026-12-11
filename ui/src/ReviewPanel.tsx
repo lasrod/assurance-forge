@@ -430,12 +430,12 @@ export function ReviewPanel({
   // An action done from the bar that takes its own button away leaves focus
   // in the bar (Still applies, Reopen).
   const barFocus = useBarFocus();
-  // What is asked at the top of a detail, closed with focus in it, leaves
+  // What is asked at the top of a detail, closed by the person, leaves
   // focus on what is still there (#1043): done, on the item's heading;
   // cancelled, on what opened it; removed, on the list.
-  const asksFocus = useAsksFocus();
   const listPane = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLDivElement>(null);
+  const asksFocus = useAsksFocus(() => detailPane.current?.querySelector<HTMLElement>('.af-review-asks'));
   const heading = () => detailPane.current?.querySelector<HTMLElement>('.af-finding > h3');
   const listRow = () => listPane.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"], button');
   const barButton = () => barFocus.bar.current?.querySelector<HTMLElement>('button');
@@ -444,7 +444,8 @@ export function ReviewPanel({
   const focusAfter = {
     done: () => asksFocus(() => [heading(), listRow(), barButton()]),
     cancelled: () => asksFocus(() => [opener.current, barButton(), heading()]),
-    removed: () => asksFocus(() => [listRow(), barButton(), back()]),
+    // Once the item has gone from the review, with its row and its bar.
+    removed: () => asksFocus(() => [listRow(), barButton(), back()], true),
   };
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
@@ -1022,7 +1023,7 @@ export function ReviewPanel({
  * for a challenge, how it ended too, each ending's meaning behind its (?)
  * (CR7); or whether to remove it; and why what was done was refused.
  */
-function ItemAsks({
+export function ItemAsks({
   asking,
   refusal,
   id,
@@ -1071,11 +1072,14 @@ function ItemAsks({
     if (asking === 'resolve' || asking === 'why') noteField.current?.focus();
     // The ending is chosen first; its radio is the form's first stop.
     if (asking === 'challenge') top.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.focus();
-    // A removal is confirmed from its Cancel, the safe one (#1043).
-    if (asking === 'remove') top.current?.querySelector<HTMLButtonElement>('button')?.focus();
     // Asked at the top of a detail scrolled down: brought into sight.
     if (asking !== null || refusal !== null) top.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking, refusal]);
+  // A removal is confirmed from its Cancel, the safe one, as it is asked
+  // (#1043); not again when it is refused: focus stays on Remove, to retry.
+  useEffect(() => {
+    if (asking === 'remove') top.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  }, [asking]);
   if (asking === null && refusal === null) return null;
   return (
     <div ref={top} className="af-review-asks">

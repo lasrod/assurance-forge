@@ -114,4 +114,11 @@ test('Say why, saved or cancelled by keyboard, leaves focus on what is still the
   await expect(field).toHaveCount(0);
   await expect(page.getByTestId('review-proposal').locator('h3')).toBeFocused();
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+  // Saved by mouse too, where a click focuses nothing (WebKit).
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Say why…' }).click();
+  await field.fill('F2 asks how the claim is bounded, in metres.');
+  await page.getByTestId('review-proposal-why-save').click();
+  await expect(field).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal').locator('h3')).toBeFocused();
 });
