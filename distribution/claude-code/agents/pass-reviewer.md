@@ -61,7 +61,8 @@ look for them: judge the node as its review packet gives it.
 4. File each other problem: call `file_finding` with the `packet_ref` as
    `packet`, the pass id, the guidelines of this pass it breaks, the
    problem in the node's own terms, and the repair, written in the language
-   the node's texts are read in, as the packet gives them. One problem per finding;
+   the node's texts are read in, as the packet gives them. Write them as
+   `file_finding`'s description says. One problem per finding;
    the reviewer's name if you were given one. File a problem no prior
    finding states, and one whose prior finding is resolved: it is back.
    A slip in a finding you filed in this pass (a wrong path, count or

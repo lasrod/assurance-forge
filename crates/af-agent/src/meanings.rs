@@ -613,7 +613,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "check-evidence-citation-precision",
-        "The evidence cites an artifact without a section, table, figure or test identifier: a candidate finding under EV.4, for a reviewer to judge.",
+        "The evidence cites a whole artifact: no section, table, figure or test identifier, no fragment, and no file inside a folder that is not a document. A candidate finding under EV.4, for a reviewer to judge.",
     ),
     (
         "check-evidence-control-attributes",

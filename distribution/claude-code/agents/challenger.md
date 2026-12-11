@@ -58,7 +58,8 @@ reasoning as given: you look for what could make the node fail.
    SU.1 among the `guidelines` (and any other guideline of that pass the
    doubt shows broken), `doubt` set to its kind, the `problem` saying what is
    doubted, where and why it matters, and the `repair` saying what would
-   settle it, both in the language the node's texts are read in. Not a doubt you cannot say why a reviewer would hold.
+   settle it, both in the language the node's texts are read in, and written
+   as `file_finding`'s description says. Not a doubt you cannot say why a reviewer would hold.
    A slip in a doubt you filed (a wrong path, count or identifier;
    AF-REVIEW-058 in the answer names an identifier no node has): call
    `amend_finding` with its id and the corrected `problem` or `repair`; it

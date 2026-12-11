@@ -340,13 +340,15 @@ impl EvidenceItem {
 
 impl EvidenceItem {
     /// Whether it cites at least one located `Resource`, and each says
-    /// where in it by a fragment, in any of its languages (V17).
+    /// where in it by a fragment, or is itself a portion of what holds it,
+    /// in any of its languages (V17).
     fn located_within(&self) -> bool {
         !self.resources.is_empty()
-            && self
-                .resources
-                .iter()
-                .all(|values| values.iter().any(|value| points_within(value)))
+            && self.resources.iter().all(|values| {
+                values
+                    .iter()
+                    .any(|value| points_within(value) || names_portion(value))
+            })
     }
 
     /// Its first location on a branch of a hosted repository, as the URL
@@ -431,6 +433,50 @@ fn points_within(location: &str) -> bool {
         VIEWER_PARAMETERS.contains(&key.to_ascii_lowercase().as_str())
     });
     path && !fragment.is_empty() && !fragment.contains(char::is_whitespace) && !viewing
+}
+
+/// The extensions of documents: files with sections, pages or sheets,
+/// whose path alone cites the whole report (EV.4's bad example).
+const DOCUMENTS: [&str; 21] = [
+    "pdf", "doc", "docx", "odt", "rtf", "ppt", "pptx", "odp", "xls", "xlsx", "ods", "html", "htm",
+    "xhtml", "md", "markdown", "rst", "adoc", "txt", "tex", "epub",
+];
+
+/// Whether a location is the path of one file inside a folder, and the
+/// file is no document: a test, a source file or a dataset, which is the
+/// portion of the folder or repository that supports the claim (EV.4's
+/// "artifact portion"; issue #1033). The location is the path alone: one
+/// that starts as an address, or has no space. Its last part is a file's
+/// name, a stem and an extension of one to five letters or digits, one a
+/// letter, and at least one folder comes before it. So
+/// `crates/sacm/tests/serde.rs` and `data/runs.csv`; not
+/// `reports/vr-04.pdf` or `docs/threat-model.md`, which a fragment makes
+/// precise, not `serde.rs`, inside nothing named, and not a folder.
+fn names_portion(location: &str) -> bool {
+    let location = location.trim();
+    if location.contains(char::is_whitespace) && !starts_as_address(location) {
+        return false;
+    }
+    let url = location.contains("://");
+    let (path, _) = split_address(location, url);
+    let path = match path.split_once("://") {
+        Some((_, after)) => host_and_rest(after).1,
+        None => path,
+    };
+    let Some((folders, name)) = path.rsplit_once(['/', '\\']) else {
+        return false;
+    };
+    let folder = folders
+        .split(['/', '\\'])
+        .any(|part| !part.is_empty() && part != "." && part != ".." && !part.ends_with(':'));
+    let file = name.rsplit_once('.').is_some_and(|(stem, extension)| {
+        !stem.is_empty()
+            && (1..=5).contains(&extension.len())
+            && extension.chars().all(|c| c.is_ascii_alphanumeric())
+            && extension.chars().any(|c| c.is_ascii_alphabetic())
+            && !DOCUMENTS.contains(&extension.to_ascii_lowercase().as_str())
+    });
+    folder && file
 }
 
 /// Whether a location (lower case) holds one of `terms` (V17, issue #925).

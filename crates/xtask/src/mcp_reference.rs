@@ -798,6 +798,10 @@ anything of a case, and both are readable before anything is open or granted \
         }
         page.line("Its text, each `{argument}` replaced by the one given:\n");
         page.line(&format!("> {}\n", verbatim(prompt.text)));
+        if !prompt.guidance.is_empty() {
+            page.line("Then, after a blank line, its part of the writing guidance:\n");
+            page.line(&format!("> {}\n", verbatim(prompt.guidance)));
+        }
     }
     page.line("### Resources\n");
     page.line("| URI | What it is |");
