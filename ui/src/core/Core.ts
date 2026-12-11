@@ -862,10 +862,23 @@ export interface Core {
    * `name`. Refused with an `AF-SAVE-*` code when nothing was saved (the
    * file on disk is then as it was), and with `AF-SAVE-006` when the
    * document is no longer at `revision`.
+   *
+   * Then the review (SG5 of the agent save plan), when `reviewRevision`,
+   * the review's revision on screen, is given and the review has changes
+   * not saved: the desktop writes its report, the one it was opened from
+   * or last saved to, else `<case>.review.json` beside the case, asking
+   * first when a file there is not its report; the browser downloads
+   * `<case>.review.json` too. The answer's `review` says how that went;
+   * the case is saved whatever it says. Null saves the case alone.
    */
-  save(name: string, revision: number): Promise<SaveResult>;
-  /** File ▸ Save As…, where the shell has a save dialog; null in the browser, which downloads. */
-  readonly saveAs: ((name: string, revision: number) => Promise<SaveResult>) | null;
+  save(name: string, revision: number, reviewRevision: number | null): Promise<SaveResult>;
+  /**
+   * File ▸ Save As…, where the shell has a save dialog; null in the
+   * browser, which downloads. The review, when `reviewRevision` is given
+   * and it holds something, goes beside the new file as
+   * `<case>.review.json` (SG5).
+   */
+  readonly saveAs: ((name: string, revision: number, reviewRevision: number | null) => Promise<SaveResult>) | null;
   /**
    * File ▸ Save Review (RR7) of the case file `caseName`, at `at` by the
    * page's clock. The desktop application writes the report the review was

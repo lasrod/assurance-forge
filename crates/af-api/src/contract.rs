@@ -2365,6 +2365,14 @@ pub enum SaveResult {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         relinked: Option<Vec<Relinked>>,
+        /// File ▸ Save's second file (SG5 of the agent save plan): how the
+        /// review's report fared once the case was saved, saved, refused
+        /// or its dialog cancelled; absent when the review had nothing to
+        /// save. The case is saved whatever it says: the two files are not
+        /// one transaction.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        review: Option<Box<SaveResult>>,
     },
     /// Nothing was saved, and the file on disk is as it was. `code` is an
     /// `AF-SAVE-*` code: those of [`WriteResult`], the file changed on disk

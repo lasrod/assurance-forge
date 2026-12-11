@@ -2,9 +2,10 @@
 // review as `<case>.review.json` in the browser (RR7), File ▸ Open Review…
 // brings one back in place of the review, asking first when the review has
 // changes not saved (RR6), the closing question offers Save Review (RR8),
-// and Export Review as Markdown… downloads a readable report (RR10).
+// Export Review as Markdown… downloads a readable report (RR10), and File ▸
+// Save downloads the report after the case (SG5 of the agent save plan).
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -34,7 +35,7 @@ async function file(page: Page, guideline: string, problem: string) {
 
 async function fileMenu(page: Page, item: string) {
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
-  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item, exact: true }).click();
 }
 
 /** Chooses `item` in the File menu and gives what the browser downloaded. */
@@ -155,6 +156,75 @@ test('closing with a review not saved asks, and Save Review saves it before clos
   await fileMenu(page, 'Close');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await closed(page);
+});
+
+/**
+ * The downloads `act` starts, by name, with their text, sorted by name,
+ * once `done` says the save is over: the page hands over both before it
+ * says so.
+ */
+async function downloads(page: Page, act: () => Promise<void>, expected: number, done: () => Promise<void>) {
+  const got: { name: string; text: string }[] = [];
+  const taking: Promise<void>[] = [];
+  const take = (download: Download) =>
+    void taking.push(download.path().then((path) => void got.push({ name: download.suggestedFilename(), text: readFileSync(path, 'utf-8') })));
+  page.on('download', take);
+  await act();
+  await done();
+  await expect.poll(() => taking.length).toBe(expected);
+  await Promise.all(taking);
+  page.off('download', take);
+  return got.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Changes G3's statement in Element Properties: a change to the case. */
+async function changeCase(page: Page) {
+  await select(page, /\bG3$/, 'G3');
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 50 ms.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect(page.getByTestId('modified')).toHaveText('Case not saved');
+}
+
+test('File ▸ Save downloads the case and then the review’s report, and the status bar names each that is not saved (SG5)', async ({ page }) => {
+  await opened(page);
+  const unsavedCase = page.getByTestId('modified');
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  // The review alone is not saved: only it is named.
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  await expect(unsavedCase).toHaveCount(0);
+  await changeCase(page);
+  // Both, each its own item.
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+
+  const said = () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.');
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, said);
+  expect(got.map((each) => each.name)).toEqual(['prechecks.review.json', 'prechecks.sacm.xmi']);
+  const json = JSON.parse(got[0].text);
+  expect(json.format).toBe('assurance-forge-review');
+  expect(json.findings.map((finding: { id: string }) => finding.id)).toEqual(['F1']);
+  expect(got[1].text).toContain('Unintended braking is detected within 50 ms.');
+  await expect(unsavedCase).toHaveCount(0);
+  await expect(unsavedReview(page)).toHaveCount(0);
+
+  // The case alone changed: Save hands over the case alone.
+  await page.getByTestId('element-statement').fill('Unintended braking is detected within 40 ms.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect(unsavedCase).toHaveText('Case not saved');
+  const alone = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
+  expect(alone.map((each) => each.name)).toEqual(['prechecks.sacm.xmi']);
+});
+
+test('closing, a review the user chose not to save is not downloaded by the case’s Save', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  await fileMenu(page, 'Close');
+  // The review is asked about first: closed without saving it.
+  await page.getByRole('alertdialog').getByTestId('losing-close').click();
+  const got = await downloads(page, () => page.getByRole('alertdialog').getByTestId('unsaved-save').click(), 1, () => closed(page));
+  expect(got.map((each) => each.name)).toEqual(['prechecks.sacm.xmi']);
 });
 
 test('Export Review as Markdown… downloads a readable report by node', async ({ page }) => {

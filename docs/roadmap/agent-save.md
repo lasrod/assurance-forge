@@ -7,7 +7,7 @@ which is unsaved; (2) an agent save over MCP, allowed once per session; (1) a
 setting, off by default, that also saves on accept. How each works was
 proposed below, and the user decided each the same day, with the seven
 [questions](#questions-answered) answered as proposed. Option 4 is built in
-#1056.
+#1056, option 3 after it (RR11 in `ARCHITECTURE.md`).
 Tracking issue: #1045.
 
 **Authority: plan.** This page says how the four options work in the desktop
@@ -167,13 +167,13 @@ option below means the report when it says "the review is saved".
 
 ## The goals
 
-- [ ] **Option 4** (#1056): the save state in `status` and `review_changes`, the
+- [x] **Option 4** (#1056): the save state in `status` and `review_changes`, the
   times handed in by the shells, over the desktop's link, over the web link
   and on a file; the instructions, the descriptions, the review skill and
   the MCP reference. Tests: the flags and times in the core, over a real
   pipe, over a real WebSocket and on a file; `review_changes` answering when
   something is saved during a wait, and not on an edit.
-- [ ] **Option 3**: one Save for both in the desktop; the web as the user
+- [x] **Option 3** (RR11 in ARCHITECTURE.md): one Save for both in the desktop; the web as the user
   decided: two downloads (question 2); the status bar's two items. Tests: the two files
   written, the report failing after the case, each in both shells; checked
   in the running application in both.

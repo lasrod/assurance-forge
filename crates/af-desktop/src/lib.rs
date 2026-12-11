@@ -241,6 +241,53 @@ fn save_refused(code: &str) -> SaveResult {
     }
 }
 
+/// `saved`, the case's save, with how the review's save after it fared
+/// (SG5 of the agent save plan). A case not saved is left as it is.
+fn with_review(saved: SaveResult, review: SaveResult) -> SaveResult {
+    match saved {
+        SaveResult::Saved {
+            revision,
+            name,
+            relinked,
+            ..
+        } => SaveResult::Saved {
+            revision,
+            name,
+            relinked,
+            review: Some(Box::new(review)),
+        },
+        other => other,
+    }
+}
+
+/// Where File ▸ Save writes the review's report once the case is saved
+/// (SG5 of the agent save plan).
+#[derive(Debug, PartialEq, Eq)]
+pub enum ReviewTarget {
+    /// Written there, without asking.
+    Write(PathBuf),
+    /// Asked where first, starting there: a file is there that is not the
+    /// review's report, as Save Review asks (RR7).
+    Ask(PathBuf),
+}
+
+/// File ▸ Save of the case, and then of its review (SG5 of the agent save
+/// plan), as far as the desktop goes without the user.
+#[derive(Debug)]
+pub enum SavedThenReview {
+    /// Done: the case's save, with the review's in it when it had one.
+    Done(SaveResult),
+    /// The case is saved; where its review goes is asked first, from
+    /// `start`, then saved at `review_revision` with the case at
+    /// `revision`.
+    Ask {
+        saved: SaveResult,
+        start: PathBuf,
+        revision: u32,
+        review_revision: u32,
+    },
+}
+
 /// What the window's commands share: the core, the file named on the
 /// command line until the page has taken it, the file the open document is
 /// saved to, and the recent files.
@@ -805,6 +852,99 @@ impl Desktop {
             revision: review_revision,
             name: file_name(path),
             relinked: None,
+            review: None,
+        }
+    }
+
+    /// Where File ▸ Save writes the review once the case is saved (SG5 of
+    /// the agent save plan); `None` when it writes none. `follows`: the case
+    /// was saved to a file chosen in the save dialog (Save As…, or Save of a
+    /// case with no path), and its report follows it beside the new file
+    /// as `<case>.review.json` (RR7's default) when the review holds
+    /// something, saved or not. Otherwise only a review with changes not
+    /// saved (RR8) is written: to the report it was opened from or last
+    /// saved to, else beside the case. Beside the case, a file that is not
+    /// the review's report is not written over unasked.
+    pub fn review_target(&self, follows: bool) -> Option<ReviewTarget> {
+        let beside = self.beside("json")?;
+        let ours = self.review_file.as_deref() == Some(beside.as_path());
+        let modified = self.is_review_modified();
+        if follows {
+            if !modified && (ours || !self.core.review_holds_something()) {
+                return None;
+            }
+        } else {
+            if !modified {
+                return None;
+            }
+            if let Some(report) = &self.review_file {
+                return Some(ReviewTarget::Write(report.clone()));
+            }
+        }
+        Some(if ours || !beside.exists() {
+            ReviewTarget::Write(beside)
+        } else {
+            ReviewTarget::Ask(beside)
+        })
+    }
+
+    /// File ▸ Save of the case to `path` (as [`Desktop::save_to`]), and
+    /// then of its review where [`Desktop::review_target`] says, at
+    /// `review_revision`, the review's revision on screen when the page
+    /// asked; `None` saves the case alone (the closing question's Save, the
+    /// review's having been answered). Each file is written whole or not at
+    /// all, but the two are not one transaction: a review refused leaves
+    /// the case saved, and the answer says both. Times are this
+    /// computer's clock (`recent::now`).
+    pub fn save_with_review(
+        &mut self,
+        path: &Path,
+        revision: u32,
+        chosen: bool,
+        review_revision: Option<u32>,
+    ) -> SavedThenReview {
+        // The review on screen, judged before the case's save: a save to
+        // another folder rewrites the case's references (SF8), a command
+        // of its own, which may move the review's revision too.
+        let shown = review_revision.map(|asked| self.core.review_revision() == Some(asked));
+        let saved = self.save_to(path, revision, chosen);
+        let (
+            SaveResult::Saved {
+                revision: saved_revision,
+                ..
+            },
+            Some(shown),
+            Some(asked),
+        ) = (&saved, shown, review_revision)
+        else {
+            return SavedThenReview::Done(saved);
+        };
+        let saved_revision = *saved_revision;
+        let Some(target) = self.review_target(chosen) else {
+            return SavedThenReview::Done(saved);
+        };
+        // Changed since the page asked: refused as such (AF-REPORT-009).
+        let review_revision = if shown {
+            self.core.review_revision().unwrap_or(asked)
+        } else {
+            asked
+        };
+        match target {
+            ReviewTarget::Write(report) => {
+                let review = self.save_review_to(
+                    &report,
+                    saved_revision,
+                    review_revision,
+                    recent::now() as f64,
+                );
+                SavedThenReview::Done(with_review(saved, review))
+            }
+            ReviewTarget::Ask(start) => SavedThenReview::Ask {
+                saved,
+                start,
+                revision: saved_revision,
+                review_revision,
+            },
         }
     }
 
@@ -951,6 +1091,7 @@ impl Desktop {
             revision,
             name: file_name(path),
             relinked: (!relinked.is_empty()).then_some(relinked),
+            review: None,
         }
     }
 
@@ -1600,13 +1741,16 @@ pub fn findings_name(case: &str, extension: &str) -> String {
 
 /// File ▸ Save of the document at `revision`: to the file it was read from
 /// or last saved to; Save As… when there is none (S6). `name` is the file
-/// name the page shows, which the save dialog then starts with.
+/// name the page shows, which the save dialog then starts with. Then the
+/// review at `review_revision`, the one on screen, when it has something
+/// to save (SG5 of the agent save plan); `None` saves the case alone.
 #[tauri::command]
 async fn save(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     name: String,
     revision: u32,
+    review_revision: Option<u32>,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
     let known = {
@@ -1623,7 +1767,46 @@ async fn save(
             None => return Ok(SaveResult::Cancelled),
         },
     };
-    Ok(lock(&state)?.save_to(&path, revision, chosen))
+    let then = lock(&state)?.save_with_review(&path, revision, chosen, review_revision);
+    review_then(&app, &window, &state, then)
+}
+
+/// The rest of a save of the case and its review (SG5 of the agent save
+/// plan): where the review goes asked, when [`Desktop::save_with_review`]
+/// left it to ask, as Save Review asks (RR7). Cancelled, the case stays
+/// saved and the review not.
+fn review_then(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+    state: &Shared<'_>,
+    then: SavedThenReview,
+) -> Result<SaveResult, String> {
+    match then {
+        SavedThenReview::Done(saved) => Ok(saved),
+        SavedThenReview::Ask {
+            saved,
+            start,
+            revision,
+            review_revision,
+        } => {
+            let review = match choose_path(
+                app,
+                window,
+                Some(start),
+                "review.json",
+                ("Review", &["json"]),
+            ) {
+                Some(path) => lock(state)?.save_review_to(
+                    &path,
+                    revision,
+                    review_revision,
+                    recent::now() as f64,
+                ),
+                None => SaveResult::Cancelled,
+            };
+            Ok(with_review(saved, review))
+        }
+    }
 }
 
 /// File ▸ Save Review: to the report the review was opened from or last
@@ -1768,6 +1951,7 @@ async fn save_findings(
         revision: 0,
         name: file_name(&path),
         relinked: None,
+        review: None,
     })
 }
 
@@ -1792,6 +1976,7 @@ async fn save_review_markdown(
         revision: 0,
         name: file_name(&path),
         relinked: None,
+        review: None,
     })
 }
 
@@ -1872,17 +2057,21 @@ fn export_with(
         revision: 0,
         name: file_name(&path),
         relinked: None,
+        review: None,
     })
 }
 
 /// File ▸ Save As… of the document at `revision`: to a file the user names
-/// in the save dialog.
+/// in the save dialog, and the review beside it as `<case>.review.json`
+/// when it holds something (SG5 of the agent save plan), at
+/// `review_revision`; `None` saves the case alone.
 #[tauri::command]
 async fn save_as(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     name: String,
     revision: u32,
+    review_revision: Option<u32>,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
     let known = {
@@ -1896,7 +2085,8 @@ async fn save_as(
     let Some(path) = choose_save_path(&app, &window, known, &name) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(&state)?.save_to(&path, revision, true))
+    let then = lock(&state)?.save_with_review(&path, revision, true, review_revision);
+    review_then(&app, &window, &state, then)
 }
 
 /// The page has asked about the changes that are not saved, and the window
@@ -3981,6 +4171,209 @@ mod tests {
         sacm::xmi::read(bytes, &options)
             .ok()
             .map(|output| output.into_document())
+    }
+
+    /// File ▸ Save of the case as it is now to the file it was opened from,
+    /// and of the review on screen (SG5 of the agent save plan).
+    fn save_both(desktop: &mut Desktop, path: &Path, chosen: bool) -> SavedThenReview {
+        let revision = desktop.core.revision();
+        let review_revision = desktop.core.review_revision();
+        desktop.save_with_review(path, revision, chosen, review_revision)
+    }
+
+    /// How the review's save after the case's fared, of a save done.
+    fn review_of(then: &SavedThenReview) -> Option<&SaveResult> {
+        match then {
+            SavedThenReview::Done(SaveResult::Saved { review, .. }) => review.as_deref(),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn one_save_writes_the_case_and_then_its_review_beside_it() {
+        let (directory, copy) = scratch("one-save");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        let beside = directory.join("case.review.json");
+        // The case alone changed: Save writes no report.
+        change(&mut desktop);
+        let then = save_both(&mut desktop, &copy, false);
+        assert!(
+            matches!(
+                then,
+                SavedThenReview::Done(SaveResult::Saved { review: None, .. })
+            ),
+            "{then:?}"
+        );
+        assert!(!beside.exists());
+
+        change(&mut desktop);
+        review_change(&mut desktop);
+        let then = save_both(&mut desktop, &copy, false);
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Saved { name, .. }) if name == "case.review.json"),
+            "{then:?}"
+        );
+        assert!(!desktop.is_modified());
+        assert!(!desktop.is_review_modified());
+        assert_eq!(desktop.review_path(), Some(beside.as_path()));
+        let on_disk = std::fs::read_to_string(&beside).unwrap_or_default();
+        assert!(on_disk.contains("\"format\": \"assurance-forge-review\""));
+        assert!(strict(&std::fs::read(&copy).unwrap_or_default()).is_some());
+        // What an agent is told (option 4): both saved, each with its time.
+        let state = desktop.core.save_state().unwrap_or_else(|| panic!("open"));
+        assert!(!state.case_unsaved && !state.review_unsaved, "{state:?}");
+        assert!(
+            state.case_saved_at.is_some() && state.review_saved_at.is_some(),
+            "{state:?}"
+        );
+        // Nothing to save in the review: its report is not written again.
+        let written = std::fs::metadata(&beside).and_then(|m| m.modified()).ok();
+        change(&mut desktop);
+        let then = save_both(&mut desktop, &copy, false);
+        assert!(review_of(&then).is_none(), "{then:?}");
+        assert_eq!(
+            std::fs::metadata(&beside).and_then(|m| m.modified()).ok(),
+            written
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_review_with_nothing_in_it_writes_no_report() {
+        let (directory, copy) = scratch("one-save-empty");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        change(&mut desktop);
+        let moved = directory.join("moved.sacm");
+        for (path, chosen) in [(&copy, false), (&moved, true)] {
+            let then = save_both(&mut desktop, path, chosen);
+            assert!(
+                matches!(
+                    then,
+                    SavedThenReview::Done(SaveResult::Saved { review: None, .. })
+                ),
+                "{then:?}"
+            );
+        }
+        assert!(!directory.join("case.review.json").exists());
+        assert!(!directory.join("moved.review.json").exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_report_refused_after_the_case_leaves_the_case_saved_and_the_review_not() {
+        let (directory, copy) = scratch("one-save-refused");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        let beside = directory.join("case.review.json");
+        review_change(&mut desktop);
+        assert!(matches!(
+            save_both(&mut desktop, &copy, false),
+            SavedThenReview::Done(SaveResult::Saved {
+                review: Some(_),
+                ..
+            })
+        ));
+        let report = std::fs::read(&beside).unwrap_or_default();
+        let set_read_only = |read_only: bool| {
+            let mut permissions = std::fs::metadata(&beside).map(|m| m.permissions());
+            if let Ok(permissions) = &mut permissions {
+                permissions.set_readonly(read_only);
+                assert!(std::fs::set_permissions(&beside, permissions.clone()).is_ok());
+            }
+        };
+        set_read_only(true);
+        change(&mut desktop);
+        review_change(&mut desktop);
+        let then = save_both(&mut desktop, &copy, false);
+        // The case is saved; the report is refused, and says why.
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Refused { code, .. }) if code == "AF-SAVE-005"),
+            "{then:?}"
+        );
+        assert!(!desktop.is_modified());
+        assert!(desktop.is_review_modified());
+        assert_eq!(std::fs::read(&beside).unwrap_or_default(), report);
+        let state = desktop.core.save_state().unwrap_or_else(|| panic!("open"));
+        assert!(!state.case_unsaved && state.review_unsaved, "{state:?}");
+        set_read_only(false);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_review_asked_for_before_it_changed_is_not_saved_with_the_case() {
+        let (directory, copy) = scratch("one-save-stale");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        change(&mut desktop);
+        review_change(&mut desktop);
+        let revision = desktop.core.revision();
+        let shown = desktop.core.review_revision().map(|at| at - 1);
+        let then = desktop.save_with_review(&copy, revision, false, shown);
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Refused { code, .. }) if code == "AF-REPORT-009"),
+            "{then:?}"
+        );
+        assert!(!desktop.is_modified());
+        assert!(!directory.join("case.review.json").exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_file_beside_the_case_that_is_not_its_report_is_asked_about() {
+        let (directory, copy) = scratch("one-save-ask");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        let beside = directory.join("case.review.json");
+        assert!(std::fs::write(&beside, b"another file").is_ok());
+        review_change(&mut desktop);
+        let then = save_both(&mut desktop, &copy, false);
+        let SavedThenReview::Ask { saved, start, .. } = then else {
+            panic!("not asked: {then:?}");
+        };
+        assert!(matches!(saved, SaveResult::Saved { .. }));
+        assert_eq!(start, beside);
+        assert_eq!(std::fs::read(&beside).unwrap_or_default(), b"another file");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn save_as_puts_the_review_beside_the_new_case() {
+        let (directory, copy) = scratch("one-save-as");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        review_change(&mut desktop);
+        assert!(matches!(
+            save_both(&mut desktop, &copy, false),
+            SavedThenReview::Done(SaveResult::Saved {
+                review: Some(_),
+                ..
+            })
+        ));
+        // Saved, and still the report follows the case to its new file.
+        assert!(!desktop.is_review_modified());
+        let moved = directory.join("moved.sacm");
+        let then = save_both(&mut desktop, &moved, true);
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Saved { name, .. }) if name == "moved.review.json"),
+            "{then:?}"
+        );
+        let report = directory.join("moved.review.json");
+        assert!(report.exists());
+        assert_eq!(desktop.review_path(), Some(report.as_path()));
+        // Saved As… the same file again: nothing more to write.
+        let then = save_both(&mut desktop, &moved, true);
+        assert!(review_of(&then).is_none(), "{then:?}");
+        // A review with changes goes beside the new case, not to its old report.
+        review_change(&mut desktop);
+        let again = directory.join("again.sacm");
+        let then = save_both(&mut desktop, &again, true);
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Saved { name, .. }) if name == "again.review.json"),
+            "{then:?}"
+        );
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     /// File ▸ Save of the document as it is now, to `path`.

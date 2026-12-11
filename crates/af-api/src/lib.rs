@@ -3814,6 +3814,16 @@ impl Core {
         self.open.as_ref().map(|open| open.review.revision())
     }
 
+    /// Whether the review holds anything a report would keep: a finding, a
+    /// proposal, a mark or a request. `false` when nothing is open. Save
+    /// As… writes a review that does beside the case's new file (SG5 of
+    /// the agent save plan).
+    pub fn review_holds_something(&self) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| !open.review.is_empty())
+    }
+
     /// The shell has saved what [`Core::write_review`] gave at
     /// `review_revision`, at `at` (milliseconds since 1970, by its clock):
     /// the review is saved, until it changes (RR8). `false`, and nothing

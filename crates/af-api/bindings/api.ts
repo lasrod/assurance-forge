@@ -2228,7 +2228,15 @@ export type SaveResult = { "result": "saved", revision: number, name: string,
  * (module files plan SF8), which the save's confirmation lists;
  * absent when none was.
  */
-relinked?: Array<Relinked>, } | { "result": "refused", code: string, 
+relinked?: Array<Relinked>, 
+/**
+ * File ▸ Save's second file (SG5 of the agent save plan): how the
+ * review's report fared once the case was saved, saved, refused
+ * or its dialog cancelled; absent when the review had nothing to
+ * save. The case is saved whatever it says: the two files are not
+ * one transaction.
+ */
+review?: SaveResult, } | { "result": "refused", code: string, 
 /**
  * The `href`'s document part the refusal is about, for those of a
  * save to another folder.

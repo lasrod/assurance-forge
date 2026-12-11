@@ -228,7 +228,11 @@ type Said =
   | { kind: 'editRefused'; code: string; about: NodeKind | null; citedBy?: RemovalCiter[]; held?: { line: HeldLine; change: HeldChange } }
   /** A line's declaration cleared (W89, #940): the line by its ends, and what it was declared. */
   | { kind: 'declarationCleared'; from: string; to: string[]; declaration: Declaration }
-  | { kind: 'saved'; name: string; downloaded: boolean; relinked?: Relinked[] }
+  /**
+   * The case saved, and with it the review when it had something to save
+   * (SG5 of the agent save plan): `review` is how its report fared.
+   */
+  | { kind: 'saved'; name: string; downloaded: boolean; relinked?: Relinked[]; review?: SaveResult }
   | { kind: 'saveRefused'; code: string; document?: string }
   /** The review saved to a report (RR7), or its Markdown written (RR10). */
   | { kind: 'reviewSaved'; name: string; downloaded: boolean; markdown: boolean }
@@ -2180,9 +2184,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * saved and the status keeps saying why, so the user does not take that
    * text to be in the file. Answers whether the case was saved: a cancelled
    * dialog or a refusal is not, and the status says why.
+   *
+   * With `withReview`, the review on screen is saved after the case, when
+   * it has something to save (SG5 of the agent save plan), and the status
+   * says how each fared; without, the case alone (the closing question's
+   * Save, which asked about the review first).
    */
   const save = useCallback(
-    async (as: boolean): Promise<boolean> => {
+    async (as: boolean, withReview = true): Promise<boolean> => {
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
       // A file open read-only (GF-1) is never saved over: refused before
@@ -2204,9 +2213,17 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // what the user asked to save.
       const revision = shown.current;
       if (revision === null) return false;
+      // The review as the page shows it, or as the proposals made again in
+      // the background since left it, which the core saves (RS6).
+      const rebased = rebasedReview.current;
+      const reviewRevision = !withReview
+        ? null
+        : rebased?.request === request
+          ? Math.max(reviewRevisionNow.current, rebased.revision)
+          : reviewRevisionNow.current;
       let result;
       try {
-        result = await saving(fileName, revision);
+        result = await saving(fileName, revision, reviewRevision);
       } catch {
         // Not the file: the shell or the core failed to answer.
         result = { result: 'refused', code: 'AF-SAVE-007' } as const;
@@ -2220,7 +2237,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setFileName(result.name);
       // The browser cannot tell whether the download was kept (S7). A save
       // to another folder lists the references it rewrote (SF8).
-      setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null, relinked: result.relinked });
+      setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null, relinked: result.relinked, review: result.review });
       // Saved elsewhere, a relative reference names another file: the
       // desktop forgets the linked files read, and the away elements that
       // read through to them are drawn again (SF3).

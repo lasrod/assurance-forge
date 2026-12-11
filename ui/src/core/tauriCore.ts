@@ -268,8 +268,8 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
     undo: () => invoke<EditResult>('undo'),
     redo: () => invoke<EditResult>('redo'),
     history: () => invoke<History>('history'),
-    save: (name, revision) => invoke<SaveResult>('save', { name, revision }),
-    saveAs: (name, revision) => invoke<SaveResult>('save_as', { name, revision }),
+    save: (name, revision, reviewRevision) => invoke<SaveResult>('save', { name, revision, reviewRevision }),
+    saveAs: (name, revision, reviewRevision) => invoke<SaveResult>('save_as', { name, revision, reviewRevision }),
     // The shell names the report beside the case; the page's name is for the browser.
     saveReview: (_caseName, revision, reviewRevision, at) => invoke<SaveResult>('save_review', { revision, reviewRevision, at }),
     saveReviewAs: (_caseName, revision, reviewRevision, at) => invoke<SaveResult>('save_review_as', { revision, reviewRevision, at }),

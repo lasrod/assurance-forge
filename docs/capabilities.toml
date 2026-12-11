@@ -882,7 +882,7 @@ tests = [
 [[capability]]
 id = "AF-METH-106"
 title = "Review reports"
-description = "The review is saved as a report beside the case, opened again later, and exported as Markdown to read."
+description = "The review is saved as a report beside the case, by Save Review or by File ▸ Save after the case, opened again later, and exported as Markdown to read."
 status = "available"
 milestone = 4
 tests = [
@@ -890,6 +890,9 @@ tests = [
   "ui/e2e/reports.spec.ts::Save Review downloads the report beside the case, and the review is saved until it changes",
   "ui/e2e/reports.spec.ts::Open Review… replaces the review, asking first when it has changes not saved",
   "ui/e2e/reports.spec.ts::Export Review as Markdown… downloads a readable report by node",
+  "ui/e2e/reports.spec.ts::File ▸ Save downloads the case and then the review’s report, and the status bar names each that is not saved (SG5)",
+  "crates/af-desktop/src/lib.rs::one_save_writes_the_case_and_then_its_review_beside_it",
+  "crates/af-desktop/src/lib.rs::a_report_refused_after_the_case_leaves_the_case_saved_and_the_review_not",
 ]
 
 # Milestone 5: agents over MCP

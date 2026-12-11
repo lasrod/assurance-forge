@@ -119,6 +119,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
+import { savedWords } from './saveWords';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { afterGoneWords, proposalWords, touching, type TermName } from './proposalWords';
@@ -548,12 +549,9 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('editRefused', { reason }), tone: 'error' };
     }
     case 'saved':
-      // SF8: a save to another folder says which references it rewrote.
-      if (state.relinked && state.relinked.length > 0) {
-        const list = state.relinked.map((each) => t('relinkedPair', { from: each.from, to: each.to })).join(', ');
-        return { text: t('savedRelinked', { name: state.name, list }) };
-      }
-      return { text: t(state.downloaded ? 'downloaded' : 'saved', { name: state.name }) };
+      // SF8: a save to another folder says which references it rewrote;
+      // SG5 of the agent save plan: then how the review's report fared.
+      return savedWords(state, t, (code) => reportReason(code, [], t));
     case 'saveRefused': {
       const known = /^AF-SAVE-(00[1-9]|01[0-3])$/.test(state.code);
       return { text: t('saveRefused', { reason: known ? t(state.code as MessageKey, { document: state.document ?? '' }) : state.code }), tone: 'error' };
@@ -4753,9 +4751,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             onSave={() => {
               const then = unsaved;
               setUnsaved(null);
+              // The case alone: the review was asked about first (RR8).
               linkedGate(
                 () =>
-                  void saveWith(false).then((saved) => {
+                  void saveWith(false, false).then((saved) => {
                     if (saved) then?.();
                   }),
               );
@@ -5121,6 +5120,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             <HelpTip label={t('aboutReadOnlyFile')} text={t(fileReadOnly)} data-testid="read-only-tip" />
           </Status>
         )}
+        {/* Each that is unsaved, named apart, so neither hides the other (SG5 of the agent save plan). */}
         {modified && (
           <Status data-testid="modified">
             {t('modified')}

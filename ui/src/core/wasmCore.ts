@@ -281,7 +281,23 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       link.restart(ports(), start, then, (call) => (OPENS.has(call.method) ? { value: CANCELLED } : null));
     },
     newCaseShortcut: false,
-    save: async (name, revision) => downloaded(await worker('write')(name, revision), (at, opening) => worker('saved')(name, at, opening)),
+    save: async (name, revision, reviewRevision) => {
+      const saved = await downloaded(await worker('write')(name, revision), (written, opening) => worker('saved')(name, written, opening));
+      if (saved.result !== 'saved' || reviewRevision === null) return saved;
+      // The review too, when it has changes not saved (SG5 of the agent
+      // save plan): a second download, `<case>.review.json`, as Save
+      // Review hands over. The case is downloaded whatever comes of it.
+      let review: SaveResult;
+      try {
+        if (!(await calls.history()).reviewModified) return saved;
+        review = await downloaded(await worker('writeReview')(name, revision, reviewRevision, Date.now()), (written, opening) =>
+          worker('reviewSaved')(name, written, opening),
+        );
+      } catch {
+        review = { result: 'refused', code: 'AF-SAVE-007' };
+      }
+      return { ...saved, review };
+    },
     saveAs: null,
     saveReview: async (caseName, revision, reviewRevision, at) =>
       downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening)),
