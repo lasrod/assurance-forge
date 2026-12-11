@@ -8,6 +8,7 @@
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { copies, copiesVersion, reports } from './recovery-copies';
+import { listenToStatus, statusHeard } from './status-said';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -444,6 +445,43 @@ for (const answer of ['report-waiting-open', 'report-waiting-discard'] as const)
     await asked.getByTestId(answer).press('Enter');
     await expect(asked).toBeHidden();
     await expect(again.locator('canvas.af-canvas')).toBeFocused();
+  });
+}
+
+// The recovery copy's Discard says so while the report's question that
+// follows has the page hidden from assistive technology: said then, by a
+// region the dialog leaves exposed, not lost when that question's answer
+// writes its own message (#1061, WCAG 4.1.3).
+for (const [answer, after] of [
+  ['report-waiting-open', /^Review opened: 1 finding/],
+  ['report-waiting-discard', /^The copy of the review was discarded\.$/],
+] as const) {
+  test(`the recovery copy’s Discard is heard while the report’s question after it is open, then its answer, ${answer === 'report-waiting-open' ? 'Open it' : 'Discard'} (#1061)`, async ({ page }) => {
+    await opened(page);
+    await select(page, /\bG3$/, 'G3');
+    await file(page, 'CL.1', 'Vague.');
+    await changeCase(page);
+    const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+    await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+    // A change after the Save: a recovery copy beside the report kept.
+    await page.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
+    await page.locator('canvas.af-canvas').focus();
+    await expect.poll(() => copies(page)).toEqual([SAMPLE]);
+
+    const again = await crashed(page);
+    await listenToStatus(again);
+    await openCase(again, saved.text);
+    const asked = again.getByRole('alertdialog');
+    await expect(asked).toHaveAccessibleName('Restore the changes to prechecks.sacm.xmi?');
+    await asked.getByTestId('recovery-discard').click();
+    await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+    // Written while the report's question hides the status line: shown there, and heard.
+    await expect(status(again)).toHaveText('The copy of the changes was discarded.');
+    await expect.poll(() => statusHeard(again)).toContain('The copy of the changes was discarded.');
+    await asked.getByTestId(answer).click();
+    await expect(asked).toHaveCount(0);
+    await expect(status(again)).toHaveText(after);
+    await expect.poll(async () => (await statusHeard(again)).some((text) => after.test(text))).toBe(true);
   });
 }
 
