@@ -170,12 +170,13 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               <p className="af-welcome-empty">{t('noRecent')}</p>
             ) : (
               <>
-                {/* Choosing a file opens it, as choosing a case does in a case list. */}
+                {/* A list of things to open (DATUM's ListBox with an action, #1066):
+                    the arrows, Home and End only move, and Enter, Space or a
+                    click opens the file that has the focus. */}
                 <ListBox
                   label={t('recentFiles')}
                   className="af-welcome-recent"
-                  value={null}
-                  onChange={onRecent}
+                  onAction={onRecent}
                   items={recent.map((file) => {
                     const where = file.location ?? openedOn(file.openedAt, language);
                     return {

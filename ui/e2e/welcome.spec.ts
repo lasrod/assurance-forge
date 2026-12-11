@@ -180,6 +180,113 @@ test('a recent file opens again after the page is loaded again, most recent firs
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
 });
 
+/**
+ * Counts the copies of recent files read from IndexedDB: one each time a
+ * recent file is opened. Before the page loads, so every read is counted.
+ */
+async function countRecentReads(page: Page) {
+  await page.addInitScript(() => {
+    const get = IDBObjectStore.prototype.get;
+    const counted = window as { recentReads?: number };
+    counted.recentReads = 0;
+    IDBObjectStore.prototype.get = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['get']>) {
+      if (this.name === 'recent-bytes') counted.recentReads = (counted.recentReads ?? 0) + 1;
+      return get.apply(this, args);
+    };
+  });
+}
+const recentReads = (page: Page) => page.evaluate(() => (window as { recentReads?: number }).recentReads ?? 0);
+
+/** The welcome page with the two samples listed, the core sample first, and nothing read yet. */
+async function welcomeWithTwo(page: Page) {
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  await expect(recent(page).getByRole('option').first()).not.toHaveAttribute('aria-disabled', 'true');
+  expect(await recentReads(page)).toBe(0);
+}
+
+test('the arrows, Home and End move through the recent files and open none (#1066)', async ({ page }) => {
+  await countRecentReads(page);
+  await welcomeWithTwo(page);
+  const options = recent(page).getByRole('option');
+  await options.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(options.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(options.first()).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(options.last()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(options.first()).toBeFocused();
+  // Nothing is selected by moving: no option says so.
+  await expect(options.first()).toHaveAttribute('aria-selected', 'false');
+  await expect(options.last()).toHaveAttribute('aria-selected', 'false');
+  // Long after the moves, nothing was opened.
+  await page.waitForTimeout(500);
+  expect(await recentReads(page)).toBe(0);
+  await expect(welcome(page)).toBeVisible();
+  await expect(page).toHaveTitle('Assurance Forge');
+});
+
+for (const key of ['Enter', 'Space'] as const) {
+  test(`${key} opens the recent file that has the focus (#1066)`, async ({ page }) => {
+    await countRecentReads(page);
+    await welcomeWithTwo(page);
+    await recent(page).getByRole('option').last().focus();
+    await page.keyboard.press(key);
+    await expect(welcome(page)).toBeHidden();
+    await expect(page).toHaveTitle('sample.sacm.xmi – Assurance Forge');
+    expect(await recentReads(page)).toBe(1);
+  });
+}
+
+test('a click opens a recent file, and a double click opens it once (#1066)', async ({ page }) => {
+  await countRecentReads(page);
+  await welcomeWithTwo(page);
+  // Moved to by the keyboard first, which opens nothing, then double-clicked.
+  const options = recent(page).getByRole('option');
+  await options.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(options.last()).toBeFocused();
+  expect(await recentReads(page)).toBe(0);
+  await options.last().dblclick();
+  await expect(welcome(page)).toBeHidden();
+  await expect(page).toHaveTitle('sample.sacm.xmi – Assurance Forge');
+  await page.waitForTimeout(500);
+  expect(await recentReads(page)).toBe(1);
+
+  // A single click, from the welcome page again.
+  await fileMenu(page, 'Close');
+  await expect(welcome(page)).toBeVisible();
+  await recent(page).getByRole('option', { name: new RegExp(SAMPLE) }).click();
+  await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
+  expect(await recentReads(page)).toBe(2);
+});
+
+test('Tab comes back to the recent file last focused, which is not drawn chosen (#1066)', async ({ page }) => {
+  await countRecentReads(page);
+  await welcomeWithTwo(page);
+  const options = recent(page).getByRole('option');
+  await options.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(options.last()).toBeFocused();
+  // Out of the list to Clear recent files, and back.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Clear recent files' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(options.last()).toBeFocused();
+  // Into the list from before it, too.
+  await page.getByRole('button', { name: 'Open the example' }).focus();
+  await page.keyboard.press('Tab');
+  // The (?) of what the browser keeps comes first, then the list.
+  if (await page.getByRole('button', { name: 'About recent files' }).evaluate((button) => button === document.activeElement)) await page.keyboard.press('Tab');
+  await expect(options.last()).toBeFocused();
+  await expect(options.last()).toHaveAttribute('aria-selected', 'false');
+  expect(await recentReads(page)).toBe(0);
+  await expect(welcome(page)).toBeVisible();
+});
+
 async function openRecent(page: Page, name: string) {
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Open Recent' }).click();
