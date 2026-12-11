@@ -457,8 +457,29 @@ impl Core {
         watch.phase(contract::OpenPhase::Reading);
         // A GSN Metamodel file is read tolerantly with the GSN classes
         // declared, and opened read-only (GF-1, GM2, GM4); any other file
-        // strictly (D8).
-        let (document, read, read_only) = if let Some(gsn) = gsn_metamodel::read(bytes) {
+        // strictly (D8). One with a line that cannot be turned round is
+        // refused, saying which and why (#1027).
+        let gsn = match gsn_metamodel::read(bytes) {
+            Ok(gsn) => gsn,
+            Err(not_turned) => {
+                self.open = None;
+                let text = |name: &str, value: String| MessageArgument {
+                    name: name.to_owned(),
+                    value: ArgumentValue::Text(value),
+                };
+                return OpenResult::Refused(Refusal {
+                    code: gsn_metamodel::LINE_NOT_TURNED.to_owned(),
+                    template: String::new(),
+                    arguments: vec![
+                        text("relationship", not_turned.relationship),
+                        text("code", not_turned.code),
+                    ],
+                    line: None,
+                    column: None,
+                });
+            }
+        };
+        let (document, read, read_only) = if let Some(gsn) = gsn {
             (gsn.document, gsn.diagnostics, true)
         } else {
             let output = match xmi::read(bytes, &ReadOptions::default().with_mode(Mode::Strict)) {
@@ -1191,11 +1212,15 @@ impl Core {
             }
         }
         let mut target = element.target().map(|target| end(target.as_str()));
+        let mut other_targets = Vec::new();
         // GF-1: a GSN Metamodel line left as read runs from the conclusion
-        // to the premise, so its ends are told the other way round.
+        // to the premise, so its ends are told the other way round: each
+        // source a conclusion, told as a target, and the target the premise.
         if af_gsn::metamodel::in_gsn_direction(document, element) {
             let premise = target.take();
-            target = (!sources.is_empty()).then(|| sources.remove(0));
+            let mut conclusions = std::mem::take(&mut sources).into_iter();
+            target = conclusions.next();
+            other_targets = conclusions.collect();
             sources.extend(premise);
         }
         Some(RelationshipDetails {
@@ -1207,6 +1232,7 @@ impl Core {
                 .and_then(|name| name.content())
                 .map(str::to_owned),
             target,
+            other_targets,
             sources,
             reasoning: element.reasoning().map(|reasoning| end(reasoning.as_str())),
             codes: codes(view, id),
@@ -4069,6 +4095,7 @@ impl Core {
                     .review
                     .as_ref()
                     .map_or(0, |review| count(review.requests().len())),
+                review_of_other_file: envelope.xmi.is_empty() && envelope.base != open.base,
                 name: envelope.name,
                 written_at: envelope.written_at,
             },
@@ -4109,8 +4136,9 @@ impl Core {
         if !envelope.linked.is_empty() {
             open.review.set_linked_recorded(envelope.linked.clone());
         }
-        // A file open read-only (GF-1): its copy holds the review alone,
-        // restored on the document open, which is never changed.
+        // A file open read-only (GF-1), or a copy of one found for a file
+        // of its name that can be edited (#1027): the copy holds the review
+        // alone, restored on the document open, which it does not change.
         let Some(document) = document else {
             return match envelope.review {
                 Some(review) => {
@@ -6601,7 +6629,10 @@ fn checked_xmi(document: &sacm::model::Document) -> Result<String, &'static str>
 /// The envelope in `copy` and the document its XMI holds, by the strict read
 /// a file is opened with, or the `AF-RECOVER-*` code of why not.
 /// The recovery copy's envelope and its document, read strictly: none for a
-/// file open read-only (GF-1), whose copy holds the review alone.
+/// file open read-only (GF-1), whose copy holds the review alone; none
+/// either for a copy that holds the review alone, made of a file of the same
+/// name open read-only, found for a file that can be edited (#1027): its
+/// review is offered, and the document open is left as it is.
 fn read_copy(
     copy: &[u8],
     read_only: bool,
@@ -6610,7 +6641,7 @@ fn read_copy(
         return Err(RECOVER_TOO_LARGE);
     }
     let envelope = recovery::Envelope::read(copy).ok_or(RECOVER_UNKNOWN)?;
-    if read_only {
+    if read_only || (envelope.xmi.is_empty() && envelope.review.is_some()) {
         return Ok((envelope, None));
     }
     let document = xmi::read(

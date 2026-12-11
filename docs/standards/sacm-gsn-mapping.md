@@ -498,12 +498,15 @@ elements has its ends swapped by one SACM operation (`SetReferences` of
 the swap is in memory, and the file is never written (`AF-SAVE-013`), nor
 any edit made on it (`AF-EDIT-126`, for a person and for an agent's
 `propose`; the problem list offers no repair). One whose ids all name
-elements and that libSACM will not turn round keeps the file from being read
-as GSN, and the strict read refuses it, rather than draw the premise
-supporting the conclusion. A file is a candidate only when it declares a GSN
+elements and that libSACM will not turn round refuses the file, rather than
+draw the premise supporting the conclusion: `AF-OPEN-006`, naming the line
+and libSACM's code of why (#1027), not the strict read's refusal of the GSN
+classes. A file is a candidate only when it declares a GSN
 namespace (`xmlns`), not when a tag records a GSN type (R1). Findings filed
 on it are kept in the recovery copy, which holds the review alone; a copy
-that holds changes to a case is not restored onto it (`AF-RECOVER-006`). R1
+that holds changes to a case is not restored onto it (`AF-RECOVER-006`), and
+a copy of it found for an editable file of the same name offers its review
+alone, the document left as it is (#1027). R1
 draws each element by its declared GSN class (above). Since sacm 0.7.1,
 which reads preserved content by value
 ([libSACM#170](https://github.com/lasrod/libSACM/issues/170)), the view
@@ -532,7 +535,9 @@ which reads preserved content by value
   and drawn so: from each source, the conclusion, to the target, the premise
   (`af_gsn::metamodel::in_gsn_direction`, which the reader asks too). An end
   that is neither a node nor one of those is not placed (AF-VIEW-009). Its
-  details tell its ends as SACM names them, the conclusion as the target.
+  details tell its ends as SACM names them, the conclusion as the target;
+  each conclusion of one with more than one source is told as a target
+  (`RelationshipDetails.other_targets`, #1027), never as a premise.
   libSACM still reports each such id as naming no element (SACM-REF-003).
 - **A Claim read as an away class that is no citation** (an AwayGoal,
   AwayAssumption or AwayJustification without `isCitation`) is drawn

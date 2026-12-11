@@ -25,6 +25,7 @@ const en: Reasons = {
   'SACM-ID-002': 'An id is not a valid XML name.',
   'AF-NEW-001': 'The new case could not be made.',
   'AF-OPEN-004': 'You cancelled the open.',
+  'AF-OPEN-006': 'A line of this GSN Metamodel file cannot be turned round to SACM’s direction, so it would read as the premise supporting the conclusion.',
 };
 
 const ja: Reasons = {
@@ -44,6 +45,7 @@ const ja: Reasons = {
   'SACM-ID-002': 'id が XML の名前として正しくありません。',
   'AF-NEW-001': '新しいケースを作成できませんでした。',
   'AF-OPEN-004': '開くのを取り消しました。',
+  'AF-OPEN-006': 'この GSN メタモデルのファイルの線を SACM の向きに反転できないため、前提が結論を支持すると読まれてしまいます。',
 };
 
 /** Every reason, by language: for the test of their length (UT11). */

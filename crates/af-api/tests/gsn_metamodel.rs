@@ -295,6 +295,7 @@ fn a_review_of_a_gsn_metamodel_file_is_recovered() {
         af_api::contract::FoundRecovery::Found {
             findings: 1,
             base_matches: true,
+            review_of_other_file: false,
             ..
         }
     ));
@@ -309,8 +310,9 @@ fn a_review_of_a_gsn_metamodel_file_is_recovered() {
 
 /// A SupportedBy that cannot be turned round, its ends all elements (here
 /// two conclusions, where SACM's target is one): drawn as read it would say
-/// the premise supports the conclusion, so the file is not opened as GSN,
-/// and the strict read refuses it.
+/// the premise supports the conclusion, so the file is not opened. The
+/// refusal says why (#1027): AF-OPEN-006, naming the line and libSACM's
+/// code, not the strict read's refusal of the GSN classes.
 #[test]
 fn a_line_that_cannot_be_turned_round_refuses_the_file() {
     let bytes = String::from_utf8(testdata("sacm/gsn-metamodel.xmi")).expect("UTF-8");
@@ -319,9 +321,37 @@ fn a_line_that_cannot_be_turned_round_refuses_the_file() {
         r#"xmi:id="r2" assertionDeclaration="asserted" source="S1 G1""#,
     );
     assert_ne!(two, bytes, "setup");
-    assert!(af_api::gsn_metamodel::read(two.as_bytes()).is_none());
+    let Err(not_turned) = af_api::gsn_metamodel::read(two.as_bytes()) else {
+        panic!("read as GSN")
+    };
+    assert_eq!(not_turned.relationship, "r2");
     let mut core = Core::without_fonts(Style::default(), "en");
-    assert!(matches!(core.open(two.as_bytes()), OpenResult::Refused(_)));
+    let OpenResult::Refused(refusal) = core.open(two.as_bytes()) else {
+        panic!("opened")
+    };
+    assert_eq!(refusal.code, "AF-OPEN-006");
+    let arguments: Vec<(&str, &af_api::contract::ArgumentValue)> = refusal
+        .arguments
+        .iter()
+        .map(|argument| (argument.name.as_str(), &argument.value))
+        .collect();
+    assert_eq!(
+        arguments,
+        [
+            (
+                "relationship",
+                &af_api::contract::ArgumentValue::Text("r2".to_owned())
+            ),
+            (
+                "code",
+                &af_api::contract::ArgumentValue::Text(not_turned.code.clone())
+            ),
+        ]
+    );
+    // libSACM refuses a second target by its multiplicity.
+    assert_eq!(not_turned.code, "SACM-MULT-001");
+    // Nothing is open after it.
+    assert!(core.element("G1").is_none());
 }
 
 /// The edges the diagram draws for the relationship `id`: from, to and
@@ -471,7 +501,10 @@ fn a_line_turned_round_keeps_its_references_to_other_files() {
         r#"source="G3"><target href="evidence.xmi#Sn9"/>"#,
     );
     assert_ne!(cited, bytes, "setup");
-    let read = af_api::gsn_metamodel::read(cited.as_bytes()).expect("read as GSN");
+    let read = af_api::gsn_metamodel::read(cited.as_bytes())
+        .ok()
+        .flatten()
+        .expect("read as GSN");
     let r4 = read.document.get("r4").expect("r4");
     let hrefs = |end| {
         r4.hrefs(end)
@@ -645,4 +678,112 @@ fn a_cited_line_to_an_away_context_is_drawn_neutral_from_the_conclusion() {
         edges_of(&mut core, "r7"),
         [("G1".to_owned(), "AC1".to_owned(), "Neutral".to_owned())]
     );
+}
+
+/// #1027 (1): a line left as read, in GSN's direction, with two sources has
+/// two conclusions. Its details tell both as targets, as SACM would name a
+/// conclusion, and the premise alone as its source: never the second
+/// conclusion as a premise.
+#[test]
+fn a_line_left_as_read_with_two_conclusions_tells_both_as_targets() {
+    let bytes = String::from_utf8(testdata("sacm/gsn-metamodel-attributes.xmi")).expect("UTF-8");
+    let two = bytes.replace(
+        r#"xmi:id="r7" assertionDeclaration="asserted" source="G1""#,
+        r#"xmi:id="r7" assertionDeclaration="asserted" source="G1 G2""#,
+    );
+    assert_ne!(two, bytes, "setup");
+    let fonts = af_layout::Fonts::new(
+        testdata("fonts/IBMPlexSans-Regular.ttf"),
+        testdata("fonts/IBMPlexSans-SemiBold.ttf"),
+        testdata("fonts/AFTestSansJP-Regular.ttf"),
+        testdata("fonts/AFTestSansJP-SemiBold.ttf"),
+        testdata("fonts/IBMPlexMono-Regular.ttf"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"));
+    let mut core = Core::new(fonts, Style::default(), "en");
+    assert!(matches!(
+        core.open(two.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    // Drawn from each conclusion to the AwayContext.
+    let mut drawn = edges_of(&mut core, "r7");
+    drawn.sort_unstable();
+    assert_eq!(
+        drawn,
+        [
+            ("G1".to_owned(), "AC1".to_owned(), "InContextOf".to_owned()),
+            ("G2".to_owned(), "AC1".to_owned(), "InContextOf".to_owned()),
+        ]
+    );
+    let r7 = core.relationship("r7").expect("r7 is drawn");
+    let ids = |ends: &[af_api::contract::RelationshipEnd]| {
+        ends.iter().map(|end| end.id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(r7.target.map(|end| end.id).as_deref(), Some("G1"));
+    assert_eq!(ids(&r7.other_targets), ["G2"]);
+    assert_eq!(ids(&r7.sources), ["AC1"]);
+}
+
+/// #1027 (2): a recovery copy made of a read-only file holds its review
+/// alone, no SACM. Found for a file of the same name later opened editable
+/// (the browser keys copies by name), its review is offered, saying it is
+/// of another file, and restored, and the document is left as it is: it is
+/// not set aside as AF-RECOVER-003.
+#[test]
+fn a_read_only_files_copy_offers_its_review_to_an_editable_file() {
+    let mut core = opened();
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    let Some(guideline) = catalogue
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "claim_review")
+        .map(|profile| profile.review_passes[0].guideline_ids[0].clone())
+    else {
+        panic!("setup: claim_review")
+    };
+    let filed = core.file_finding("G3", &[guideline], "Vague.", None, None, 1.0);
+    assert!(
+        matches!(filed, af_api::contract::ReviewResult::Done { .. }),
+        "{filed:?}"
+    );
+    let af_api::contract::RecoveryCopy::Keep { copy, .. } =
+        core.recovery_copy("case.sacm.xmi", 2.0)
+    else {
+        panic!("no copy kept")
+    };
+    let mut editable = Core::without_fonts(Style::default(), "en");
+    let sample = testdata("sacm/sacm_example_core_argument.sacm.xmi");
+    assert!(matches!(editable.open(&sample), OpenResult::Opened { .. }));
+    let found = editable.read_recovery(copy.as_bytes());
+    assert!(
+        matches!(
+            found,
+            af_api::contract::FoundRecovery::Found {
+                findings: 1,
+                base_matches: false,
+                review_of_other_file: true,
+                ..
+            }
+        ),
+        "{found:?}"
+    );
+    assert!(matches!(
+        editable.restore(copy.as_bytes()),
+        EditResult::Reviewed { .. }
+    ));
+    assert_eq!(editable.review().expect("a review").findings.len(), 1);
+    let history = editable.history();
+    assert_eq!(history.revision, 1);
+    assert!(!history.modified);
+    assert_eq!(history.read_only, None);
+    // The document is the file's, unchanged: it is written as it was read.
+    let WriteResult::Written { xmi, .. } = editable.write() else {
+        panic!("not written")
+    };
+    let mut again = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(again.open(&sample), OpenResult::Opened { .. }));
+    let WriteResult::Written { xmi: before, .. } = again.write() else {
+        panic!("not written")
+    };
+    assert_eq!(xmi, before);
 }

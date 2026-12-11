@@ -441,6 +441,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The case is a GSN Metamodel file (its elements typed with the GSN Metamodel's classes, such as gsn_:Goal): it is open read-only, drawn, checked and reviewed, and never changed or saved over.",
     ),
     (
+        "AF-OPEN-006",
+        "The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code.",
+    ),
+    (
         "AF-EDIT-126",
         "The case is a GSN Metamodel file, open read-only: nothing is changed in it, and nothing is proposed to change it. File findings and marks instead.",
     ),

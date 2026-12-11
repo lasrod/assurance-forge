@@ -741,8 +741,22 @@ impl Server {
             OpenResult::Opened { nodes, .. } => nodes,
             // The reader's code alone: its arguments quote the file, such as
             // a value it does not know, and a refusal carries ids and codes,
-            // never a case's text (MF10).
-            OpenResult::Refused(refusal) => return Err(not_a_case(vec![refusal.code])),
+            // never a case's text (MF10). AF-OPEN-006's are an id and a
+            // code: the line that cannot be turned round, and libSACM's
+            // code of why (#1027), which follow it.
+            OpenResult::Refused(refusal) => {
+                let mut why = Vec::new();
+                if refusal.code == af_api::gsn_metamodel::LINE_NOT_TURNED {
+                    why.extend(refusal.arguments.into_iter().filter_map(|argument| {
+                        match argument.value {
+                            af_api::contract::ArgumentValue::Text(text) => Some(text),
+                            af_api::contract::ArgumentValue::Count(_) => None,
+                        }
+                    }));
+                }
+                why.insert(0, refusal.code);
+                return Err(not_a_case(why));
+            }
         };
         // Read in the language asked, one the case holds, or in its own
         // (#806): never a language fixed here.
