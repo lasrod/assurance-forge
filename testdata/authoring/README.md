@@ -17,6 +17,11 @@ standard; the requirements it cites are the invented operator's own.
 | `hazard-log.txt` | Four hazards, their causes, mitigations and evidence |
 | `evidence/EV-01` to `EV-08` | Test, analysis and trial reports |
 
+`challenge-trial/` is the answer key of the challenge trial (CR13 of the
+[challenge round](../../docs/roadmap/challenge-round.md)): the defects
+planted in a case built from these files. It is never copied where an agent
+reads, and neither is this README.
+
 Two things are in it on purpose, for a reviewer to notice:
 
 - `EV-08` tests a prototype door on firmware 1.4; the system in service runs

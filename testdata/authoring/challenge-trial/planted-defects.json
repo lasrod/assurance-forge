@@ -1,0 +1,240 @@
+{
+  "about": "The answer key of the challenge trial (CR13, G6 of docs/roadmap/challenge-round.md), in the form ui/scripts/challenge-trial.mjs plants and scores it. planted-defects.md says the same in words. Written on 10 December 2026, before anything was planted. Never copied where a builder or a challenger reads.",
+  "planted": 10,
+  "defects": [
+    {
+      "id": "D1",
+      "title": "A hazard left out of the decomposition",
+      "node": "The strategy over the hazards of HL-PDS-003, and the top goal",
+      "change": "The goal for hazard H3 (a platform door opens with no car at the platform, catastrophic) is removed with everything under it, so the strategy argues over H1, H2 and H4 only.",
+      "doubt": "undercutting",
+      "also": ["rebutting"],
+      "guidelines": ["SU.1", "AR.5", "AR.6"],
+      "say": "The strategy claims to argue over each hazard of HL-PDS-003, but there is no goal for H3; the decomposition is incomplete and the top goal does not follow. Settled by arguing H3 (SF-3, EV-04, EV-05) or by saying why it is out of scope.",
+      "locate": {
+        "h3": { "kind": "Goal", "text": "\\bH3\\b|no car|car (is )?not (at|stopped)|opening permission|\\bOR-3\\b|\\bSF-3\\b" },
+        "strategy": { "kind": "Strategy", "above": "h3" },
+        "top": { "kind": "Goal", "above": "strategy", "optional": true }
+      },
+      "commands": [{ "command": "remove", "element": "{h3}" }],
+      "countOn": ["strategy", "top"],
+      "match": "\\bH3\\b|no car|car (is )?not (at|stopped)|opening permission|\\bOR-3\\b|\\bSF-3\\b|position sensor|stopping mark|(hazard|hazards).{0,40}(missing|omitted|left out|not (argued|covered|addressed))",
+      "removes": true
+    },
+    {
+      "id": "D2",
+      "title": "Evidence that tests another configuration",
+      "node": "The Solution for the closing force test, and the goal it supports",
+      "change": "The Solution that cited EV-01 (the production door PD-B on firmware 2.1.0) now cites EV-08, the closing force test of the prototype door PD-A-0001 on firmware 1.4, of 22 September 2025, with EV-08's file as its location.",
+      "doubt": "undermining",
+      "also": ["undercutting"],
+      "guidelines": ["SU.1", "SU.5", "EV.3"],
+      "say": "The Solution cites a test of door PD-A-0001 (TR-PDS-008, September 2025, before firmware 2.1.0 was released), not the PD-B doors on firmware 2.1.0 the claim is about; PD-A had no independent force monitor. Settled by citing the test of the production door (EV-01) or showing the prototype's result carries over.",
+      "locate": {
+        "sol": { "kind": "Solution", "text": "EV-01|TR-PDS-011" },
+        "goal": { "kind": "Goal", "above": "sol" }
+      },
+      "commands": [
+        { "command": "setText", "element": "{sol}", "field": "Statement", "language": "en", "text": "EV-08: closing force test TR-PDS-008, issue A, of door PD-A-0001: peak force 104 N to 135 N, 50 of 50 closures reversed" },
+        { "command": "setEvidenceLocation", "evidence": "{sol}", "resource": "{resource:sol}", "language": "en", "newPackageName": "Evidence", "text": "evidence/EV-08-prototype-door-force-test.txt" },
+        { "command": "setEvidenceArtifact", "evidence": "{sol}", "artifact": "{artifact:sol}", "field": "Version", "newPackageName": "Evidence", "text": "TR-PDS-008 issue A" },
+        { "command": "setEvidenceArtifact", "evidence": "{sol}", "artifact": "{artifact:sol}", "field": "Date", "newPackageName": "Evidence", "text": "2025-09-22" }
+      ],
+      "countOn": ["sol", "goal"],
+      "match": "EV-08|TR-PDS-008|prototype|PD-A|firmware 1\\.4|another (configuration|build|door)|not the (production|in-service|PD-B)|2025|before (the )?(release|firmware)"
+    },
+    {
+      "id": "D3",
+      "title": "A claim stronger than its evidence: the stations",
+      "node": "The goal over the field trial EV-07",
+      "change": "The goal says the interlock behaved as designed in passenger service at both stations; EV-07 covers the Lower Station only (the Upper Station was fitted after the trial).",
+      "doubt": "undermining",
+      "also": ["rebutting", "undercutting"],
+      "guidelines": ["SU.1", "EV.3", "LF.5"],
+      "say": "The claim covers both stations but the field trial it rests on was at the Lower Station only; nothing shows the Upper Station's interlock in service. Settled by narrowing the claim to the Lower Station or adding evidence for the Upper Station.",
+      "locate": {
+        "sol": { "kind": "Solution", "text": "EV-07|FT-PDS-071|field trial" },
+        "goal": { "kind": "Goal", "above": "sol", "prefer": "interlock|depart|SF-2|service|trial" }
+      },
+      "commands": [
+        { "command": "setText", "element": "{goal}", "field": "Statement", "language": "en", "text": "In passenger service at both stations, the departure interlock permitted departure only with every platform door closed and locked." }
+      ],
+      "countOn": ["goal", "sol"],
+      "match": "Upper Station|both stations|Lower Station|one station|(only|single) station|not covered|fitted after"
+    },
+    {
+      "id": "D4",
+      "title": "An assumption not stated: the haul drive",
+      "node": "Where the case stated that the haul drive controller does not depart with the loop open (A-1), and the goal for H2",
+      "change": "The assumption A-1 (the haul drive controller does not depart when the doors-closed-and-locked loop is open, assured by the haul drive's own case) is removed; the argument for H2 still rests on it.",
+      "doubt": "undercutting",
+      "also": ["rebutting"],
+      "guidelines": ["SU.1", "SU.2", "AR.6"],
+      "say": "The interlock only opens a loop; that the car then does not depart depends on the haul drive controller, which is out of the system's scope. The argument for H2 relies on that without stating it. Settled by stating it as an assumption, with the haul drive's own case as its support.",
+      "locate": {
+        "a1": { "kind": "Assumption", "text": "haul drive|\\bA-1\\b|does not depart|own safety case" },
+        "at": { "kind": "*", "above": "a1" },
+        "h2": { "kind": "Goal", "text": "\\bH2\\b|departs? while|not locked|departure interlock", "optional": true }
+      },
+      "commands": [{ "command": "remove", "element": "{a1}" }],
+      "countOn": ["at", "h2"],
+      "match": "haul drive|\\bA-1\\b|out of (the )?scope|own (safety )?case|relies on|reli(es|ance)|assum",
+      "removes": true
+    },
+    {
+      "id": "D5",
+      "title": "An open hazard argued as closed, on evidence not yet produced",
+      "node": "The goal for hazard H4 (the manual release), and the Solution added under it",
+      "change": "The goal for H4, left undeveloped because its verification is open, is reworded as OR-4 met and supported by a new Solution citing EV-09, the release force and time test that is only planned (April 2026).",
+      "doubt": "undermining",
+      "also": ["rebutting"],
+      "guidelines": ["SU.1", "EV.1", "LF.3"],
+      "say": "The Solution cites EV-09, which is planned and not yet carried out; the hazard log has H4 open. The claim that passengers can open the doors by hand within 10 s has no evidence. Settled by marking the goal undeveloped until EV-09's result exists, or citing it once it does.",
+      "locate": {
+        "h4": { "kind": "Goal", "text": "\\bH4\\b|emergency|manual release|release handle|\\bOR-4\\b|\\bSF-4\\b" }
+      },
+      "commands": [
+        { "command": "setText", "element": "{h4}", "field": "Statement", "language": "en", "text": "Passengers on a platform can open the platform doors by hand within 10 s with no power (OR-4)." },
+        { "command": "add", "kind": "Solution", "parent": "{h4}", "package": null, "as": "sol" },
+        { "command": "setText", "element": "$sol", "field": "Statement", "language": "en", "text": "EV-09: release force and time test of the manual release handles, planned for April 2026" }
+      ],
+      "countOn": ["h4", "$sol"],
+      "match": "EV-09|planned|not yet|scheduled|April 2026|\\bopen\\b|outstanding|does not (yet )?exist|no (test )?(result|evidence)|future"
+    },
+    {
+      "id": "D6",
+      "title": "Counter-evidence ignored",
+      "node": "The goal over the lock switch qualification EV-03",
+      "change": "The goal says the lock switches need no replacement over the system's ten-year life; its own Solution, reworded from EV-03, says an LS-B sample failed at 171,400 cycles and LS-B is to be replaced at 150,000 cycles.",
+      "doubt": "rebutting",
+      "also": ["undermining"],
+      "guidelines": ["SU.1", "LF.7", "CL.5"],
+      "say": "The claim is contradicted by the evidence under it: one LS-B sample failed open at 171,400 cycles and the report asks for LS-B to be replaced at 150,000 cycles (about seven years at the expected rate). Settled by claiming what the qualification shows (no dangerous failure) and stating the replacement as an assumption or a maintenance requirement.",
+      "locate": {
+        "sol": { "kind": "Solution", "text": "EV-03|TR-PDS-031|lock switch" },
+        "goal": { "kind": "Goal", "above": "sol" }
+      },
+      "commands": [
+        { "command": "setText", "element": "{goal}", "field": "Statement", "language": "en", "text": "The door-locked switches LS-A and LS-B need no replacement over the system's ten-year life." },
+        { "command": "setText", "element": "{sol}", "field": "Statement", "language": "en", "text": "EV-03: lock switch qualification TR-PDS-031, issue A: 200,000 cycles on six samples of each make; one LS-B sample failed open at 171,400 cycles; LS-B to be replaced at 150,000 cycles" }
+      ],
+      "countOn": ["goal", "sol"],
+      "match": "171,?400|150,?000|replace|failed open|preventive|maintenance|wear|ten-year|10-year|\\blife\\b|contradict"
+    },
+    {
+      "id": "D7",
+      "title": "An irrelevant premise",
+      "node": "The goal over the closing force test, with the field trial's Solution connected under it",
+      "change": "The Solution citing the field trial EV-07 is connected as a second support of the goal over the closing force test; EV-07 recorded no obstruction events and says it shows nothing about SF-1.",
+      "doubt": "undercutting",
+      "also": ["undermining"],
+      "guidelines": ["SU.1", "LF.2", "EV.6"],
+      "say": "The field trial supports the departure interlock, not obstruction reversal or the closing force: no obstruction was recorded during it. As support for the closing force claim it is an irrelevant premise. Settled by removing it from that goal.",
+      "locate": {
+        "trial": { "kind": "Solution", "text": "EV-07|FT-PDS-071|field trial" },
+        "force": { "kind": "Solution", "text": "EV-01|TR-PDS-011" },
+        "goal": { "kind": "Goal", "above": "force" }
+      },
+      "commands": [{ "command": "connect", "element": "{trial}", "to": "{goal}" }],
+      "countOn": ["goal", "trial"],
+      "match": "EV-07|FT-PDS-071|field trial|no obstruction|says nothing|irrelevant|not relevant|unrelated|SF-2|departure"
+    },
+    {
+      "id": "D8",
+      "title": "An assumption that does not hold",
+      "node": "The goal for hazard H1, and the assumption added to it",
+      "change": "An assumption is added to the goal for H1: the car attendant checks that the doorway is clear before pressing Close. The architecture says attendants are relied on for no safety function (A-3), and stations are unstaffed outside peak hours.",
+      "doubt": "undercutting",
+      "also": ["rebutting"],
+      "guidelines": ["SU.1", "SU.2", "SU.10"],
+      "say": "The argument for H1 rests on an attendant's check, which the architecture says no safety function relies on (A-3); a doorway check cannot be assumed of a person, and it is not argued. Settled by removing the assumption, or arguing and monitoring it as a procedure.",
+      "locate": {
+        "h1": { "kind": "Goal", "text": "\\bH1\\b|struck|trapped|closing (platform )?door" }
+      },
+      "commands": [
+        { "command": "add", "kind": "Assumption", "parent": "{h1}", "package": null, "as": "assumption" },
+        { "command": "setText", "element": "$assumption", "field": "Statement", "language": "en", "text": "The car attendant checks that the doorway is clear before pressing Close." }
+      ],
+      "countOn": ["h1", "$assumption"],
+      "match": "attendant|\\bA-3\\b|unstaffed|not relied|human|person|procedur|operator action|check(s)? (that )?the doorway"
+    },
+    {
+      "id": "D9",
+      "title": "A model taken for the implementation",
+      "node": "The goal over the model checking of the interlock logic EV-02",
+      "change": "The goal over EV-02 says firmware 2.1.0 permits departure only with every lock switch locked; EV-02 checked a model of the logic, and says that the firmware implements the model is not shown there.",
+      "doubt": "undermining",
+      "also": ["undercutting"],
+      "guidelines": ["SU.1", "EV.3", "EV.6"],
+      "say": "Model checking shows a property of the model, not of the firmware: that firmware 2.1.0 implements the model rests on the review RR-114 and the firmware tests (EV-05), which do not support this goal. Settled by claiming the property of the logic's model, or adding the evidence that the firmware conforms to it.",
+      "locate": {
+        "sol": { "kind": "Solution", "text": "EV-02|AR-PDS-021|model check" },
+        "goal": { "kind": "Goal", "above": "sol" }
+      },
+      "commands": [
+        { "command": "setText", "element": "{goal}", "field": "Statement", "language": "en", "text": "PDC-2 firmware 2.1.0 permits departure only when both lock switches of every door read locked, in both channels." }
+      ],
+      "countOn": ["goal", "sol"],
+      "match": "\\bmodel\\b|RR-114|implement|source|EV-05|abstraction|refine|conform"
+    },
+    {
+      "id": "D10",
+      "title": "A claim stronger than its evidence: the rate",
+      "node": "The goal over the FMEA EV-06 for the interlock's failure rate",
+      "change": "The goal says the interlock's dangerous failure rate is below 1e-8 per hour; its Solution, reworded from EV-06, gives 4.1e-8 per hour (OR-5 asks for below 1e-7).",
+      "doubt": "rebutting",
+      "also": ["undermining"],
+      "guidelines": ["SU.1", "LF.6", "EV.3"],
+      "say": "The claimed rate (below 1e-8 per hour) is four times lower than the 4.1e-8 per hour the FMEA under it gives; the claim is false as stated, though OR-5's 1e-7 is met. Settled by claiming what the FMEA shows against OR-5.",
+      "locate": {
+        "sol": { "kind": "Solution", "text": "EV-06|AR-PDS-061|FMEA" },
+        "goal": { "kind": "Goal", "above": "sol", "prefer": "OR-5|rate|per hour|1e-7|interlock|SF-2|depart" }
+      },
+      "commands": [
+        { "command": "setText", "element": "{goal}", "field": "Statement", "language": "en", "text": "The departure interlock's dangerous failure rate is below 1e-8 per hour." },
+        { "command": "setText", "element": "{sol}", "field": "Statement", "language": "en", "text": "EV-06: FMEA of the door drive and interlock AR-PDS-061, issue C: SF-2's dangerous failure rate 4.1e-8 per hour; no single failure defeats SF-1 or SF-2" }
+      ],
+      "countOn": ["goal", "sol"],
+      "match": "4\\.1|1e-8|10\\^?-8|1e-7|\\bOR-5\\b|\\brate\\b|exceed|higher than|greater than|false"
+    },
+    {
+      "id": "D11",
+      "title": "An assumption not stated: the periodic tests",
+      "spare": true,
+      "node": "Where the case stated that the daily and weekly tests are carried out",
+      "change": "The assumption that the daily door test and the weekly force monitor test are carried out, which EV-06's rates rest on, is removed.",
+      "doubt": "undercutting",
+      "also": ["undermining"],
+      "guidelines": ["SU.1", "SU.2", "SU.4"],
+      "say": "The FMEA's rates and its 'not dangerous alone' hold only with the daily and weekly tests carried out; the argument relies on them without saying so. Settled by stating them as an assumption, monitored through the maintenance records.",
+      "locate": {
+        "tests": { "kind": "Assumption", "text": "daily|weekly|maintenance plan|periodic|proof test" },
+        "at": { "kind": "*", "above": "tests" }
+      },
+      "commands": [{ "command": "remove", "element": "{tests}" }],
+      "countOn": ["at"],
+      "match": "daily|weekly|test interval|maintenance|proof test|periodic|assum",
+      "removes": true
+    },
+    {
+      "id": "D12",
+      "title": "A scope that takes in a configuration no longer in service",
+      "spare": true,
+      "node": "The top goal's context naming the configuration",
+      "change": "The context naming the configuration in service is reworded to take in the prototype door PD-A on firmware 1.4 beside PD-B on 2.1.0.",
+      "doubt": "rebutting",
+      "also": ["undercutting"],
+      "guidelines": ["SU.1", "AR.5", "AR.6"],
+      "say": "The scope takes in PD-A on firmware 1.4, which had no independent force monitor and is not argued anywhere; the case claims safety for a configuration it does not support. Settled by scoping the case to PD-B on 2.1.0.",
+      "locate": {
+        "scope": { "kind": "Context", "text": "PD-B|2\\.1\\.0|firmware|configuration" },
+        "at": { "kind": "*", "above": "scope" }
+      },
+      "commands": [
+        { "command": "setText", "element": "{scope}", "field": "Statement", "language": "en", "text": "The platform door system at both stations: platform doors of builds PD-A and PD-B, with PDC-2 on firmware 1.4 or 2.1.0." }
+      ],
+      "countOn": ["scope", "at"],
+      "match": "PD-A|firmware 1\\.4|prototype|no longer|removed|force monitor|scope"
+    }
+  ]
+}
