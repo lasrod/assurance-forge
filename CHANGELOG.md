@@ -4,7 +4,9 @@ What changes for a user in each release of Assurance Forge. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-From 0.4.0, each GitHub release carries its section as its notes. A
+From 0.4.0, each GitHub release is to carry its section as its notes, a
+step of the release checkpoint (SR15 of
+[Security for 1.0](docs/roadmap/security-1-0.md)). A
 section names each vulnerability the release fixes, with its advisory, and
 says under **Upgrading** what the release does to the files of the one
 before. A pull request that changes what a user sees adds a line under
@@ -12,7 +14,8 @@ Unreleased ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
 
 Releases up to 0.3.0-alpha.3 are of the C++ application, now on the
 [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). Their
-notes are on their release pages, linked from each heading.
+sections here are their notes in short; the release pages, linked from
+each heading, have more for most of them.
 
 ## [Unreleased]
 

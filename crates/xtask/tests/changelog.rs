@@ -16,6 +16,7 @@
 //! Each check is a function of the file's text that returns what is wrong,
 //! so the tests at the end show that each finds what it is for.
 
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 /// The file, from the repository's root.
@@ -152,6 +153,46 @@ fn is_version(version: &str) -> bool {
                     .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')))
 }
 
+/// Semantic Versioning's precedence of two versions `is_version` accepts
+/// (semver.org, item 11): the numbers in turn; then a version with no
+/// pre-release label above one with a label; then the labels' dotted parts
+/// in turn, numbers by value and below words, words in ASCII order, and
+/// more parts above fewer.
+fn precedence(a: &str, b: &str) -> Ordering {
+    let parts = |version: &str| -> (Vec<u64>, Option<Vec<String>>) {
+        let (core, label) = match version.split_once('-') {
+            Some((core, label)) => (core, Some(label)),
+            None => (version, None),
+        };
+        (
+            core.split('.')
+                .map(|number| number.parse().unwrap_or(0))
+                .collect(),
+            label.map(|label| label.split('.').map(str::to_owned).collect()),
+        )
+    };
+    let ((a_core, a_label), (b_core, b_label)) = (parts(a), parts(b));
+    a_core.cmp(&b_core).then_with(|| match (a_label, b_label) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(a_label), Some(b_label)) => {
+            for (x, y) in a_label.iter().zip(&b_label) {
+                let order = match (x.parse::<u64>(), y.parse::<u64>()) {
+                    (Ok(x), Ok(y)) => x.cmp(&y),
+                    (Ok(_), Err(_)) => Ordering::Less,
+                    (Err(_), Ok(_)) => Ordering::Greater,
+                    (Err(_), Err(_)) => x.cmp(y),
+                };
+                if order != Ordering::Equal {
+                    return order;
+                }
+            }
+            a_label.len().cmp(&b_label.len())
+        }
+    })
+}
+
 /// The date of a release's heading, ` - <date>`, if it has one.
 fn date(heading: &Heading) -> Option<&str> {
     heading.rest.strip_prefix(" - ")
@@ -234,6 +275,10 @@ fn shape_problems(text: &str) -> Vec<String> {
         if newer_date < older_date {
             problems.push(format!(
                 "`## [{newer}]` of {newer_date} stands above `## [{older}]` of {older_date}: the newest first"
+            ));
+        } else if newer_date == older_date && precedence(newer, older) == Ordering::Less {
+            problems.push(format!(
+                "`## [{newer}]` stands above `## [{older}]`, a later version of the same day: the newest first"
             ));
         }
     }
@@ -413,6 +458,31 @@ fn releases_out_of_order_or_twice_are_found() {
             .iter()
             .any(|problem| problem.contains("`## [0.2.0]` of 2026-04-26 stands above"))
     );
+    // Two releases of one day: the later version first, as SemVer orders them.
+    let same_day = changed("## [0.1.1] - 2026-04-23", "## [0.1.1] - 2026-04-20");
+    assert!(
+        shape_problems(&same_day).is_empty(),
+        "{:?}",
+        shape_problems(&same_day)
+    );
+    let swapped = changed(
+        "## [0.1.1] - 2026-04-23\n\nA fix.\n\n## [0.1.0] - 2026-04-20\n\nThe first release.\n",
+        "## [0.1.0] - 2026-04-20\n\nThe first release.\n\n## [0.1.1] - 2026-04-20\n\nA fix.\n",
+    );
+    assert!(shape_problems(&swapped).iter().any(|problem| {
+        problem.contains("`## [0.1.0]` stands above `## [0.1.1]`, a later version of the same day")
+    }));
+    assert_eq!(
+        precedence("0.1.0-alpha.2", "0.1.0-alpha.1"),
+        Ordering::Greater
+    );
+    assert_eq!(
+        precedence("0.1.0-alpha.10", "0.1.0-alpha.9"),
+        Ordering::Greater
+    );
+    assert_eq!(precedence("0.1.0", "0.1.0-alpha.9"), Ordering::Greater);
+    assert_eq!(precedence("0.1.0-alpha", "0.1.0-alpha.1"), Ordering::Less);
+    assert_eq!(precedence("0.1.0-1", "0.1.0-alpha"), Ordering::Less);
     let twice = changed("## [0.1.1] - 2026-04-23", "## [0.1.0] - 2026-04-23");
     assert!(
         shape_problems(&twice)

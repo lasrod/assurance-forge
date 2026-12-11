@@ -6,7 +6,8 @@ with a justification ready to paste into the form. It also gives the
 status for 1.0 of each of the 55 [silver](https://www.bestpractices.dev/en/criteria/1)
 criteria. The maintainer decided on 10 December 2026 to bring the passing
 badge before 1.0 (#1019). Read against the repository on 10 December 2026,
-and `release_notes` again on 11 December.
+and on 11 December again for `release_notes`, `release_notes_vulns`,
+`maintenance_or_update` and `achieve_passing` (#1028).
 
 Passing: 61 Met, 5 N/A, 1 Unmet, 0 Maintainer.
 
@@ -62,11 +63,11 @@ four were answered by the maintainer on 10 December 2026:
 2. **CodeQL alert 36** was dismissed as used in tests on 10 December 2026.
    It is the test's pairing code in `crates/af-mcp/tests/web.rs`, as alerts
    16 to 27 were ([owasp.md](owasp.md#what-is-checked-and-where)).
-3. **Give 0.3.0-alpha.2 its notes**, the latest release with none: its
-   section of
+3. **Give 0.3.0-alpha.2 and 0.1.0-alpha.2 their notes**, the two
+   releases with none: each its section of
    [CHANGELOG.md](https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md),
-   with the notes of 0.3.0-alpha.1 that it carries. Edit the release on
-   GitHub.
+   and 0.3.0-alpha.2 the notes of 0.3.0-alpha.1 that it carries. Edit
+   each release on GitHub.
 4. **Create the entry** at <https://www.bestpractices.dev>, signed in with
    GitHub: the repository `https://github.com/lasrod/assurance-forge`, the
    website `https://lasrod.github.io/assurance-forge/`.
@@ -112,7 +113,7 @@ four were answered by the maintainer on 10 December 2026:
 | `version_unique` | MUST | Met | Each release has its own version and tag: https://github.com/lasrod/assurance-forge/releases |
 | `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels (0.3.0-alpha.3); the workspace is at 0.4.0-dev: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `version_tags` | SUGGESTED | Met | Each release is a git tag of its version: https://github.com/lasrod/assurance-forge/tags |
-| `release_notes` | MUST | Met | CHANGELOG.md, in the Keep a Changelog form, has a section for each release, written for users: what changed, what the upgrade does to existing files, and each vulnerability fixed with its advisory. Each GitHub release from 0.4.0 carries its section as its notes, and a test holds that the version to be released has its section, dated: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
+| `release_notes` | MUST | Met | CHANGELOG.md, in the Keep a Changelog form, has a section for each release, written for users: what changed, what the upgrade does to existing files, and each vulnerability fixed with its advisory. From 0.4.0, the release checkpoint puts the section on its GitHub release as its notes (SR15 of docs/roadmap/security-1-0.md), and a test holds that the version to be released has its section, dated: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 | `release_notes_vulns` | MUST | N/A | No release has fixed a publicly known vulnerability with a CVE or similar. A release that does names each in its section of CHANGELOG.md, with its advisory: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 
 ## Reporting
