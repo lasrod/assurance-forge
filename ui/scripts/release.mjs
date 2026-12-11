@@ -570,21 +570,15 @@ function check(args) {
   const repository = workspaceRepository(cargoToml);
   const changelog = join(root, 'CHANGELOG.md');
   const development = isDevelopment(version);
+  // A tag and a dry run alike take their notes from CHANGELOG.md.
+  if (!existsSync(changelog)) fail('there is no CHANGELOG.md: a release takes its notes from its section');
   let section;
-  if (!existsSync(changelog)) {
-    // A tag always needs its notes. A dry run before CHANGELOG.md exists
-    // (#1039) says so and goes on, so the rest is still checked.
-    if (tag !== null) fail('there is no CHANGELOG.md: a release takes its notes from its section');
-    console.log('::warning title=Release dry run::there is no CHANGELOG.md yet: the notes are a placeholder');
-    section = `(CHANGELOG.md is not in this commit: a release's notes are its section there.)`;
-  } else {
-    try {
-      const found = changelogSection(readFileSync(changelog, 'utf8'), version, { unreleased: tag === null && development });
-      section = found.body || '(Nothing under Unreleased yet.)';
-      console.log(found.date ? `CHANGELOG.md: ${version}, dated ${found.date}` : 'CHANGELOG.md: the Unreleased section (a dry run of a development version)');
-    } catch (error) {
-      fail(error.message);
-    }
+  try {
+    const found = changelogSection(readFileSync(changelog, 'utf8'), version, { unreleased: tag === null && development });
+    section = found.body || '(Nothing under Unreleased yet.)';
+    console.log(found.date ? `CHANGELOG.md: ${version}, dated ${found.date}` : 'CHANGELOG.md: the Unreleased section (a dry run of a development version)');
+  } catch (error) {
+    fail(error.message);
   }
   const notes = releaseNotes({ section: absoluteLinks(section, repository, tag ?? process.env.GITHUB_SHA ?? 'main'), repository });
   if (opts.notes) writeFileSync(opts.notes, notes);
