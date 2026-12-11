@@ -16,10 +16,12 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $env:GITHUB_ACTIONS) { throw 'this runs on a CI runner only: it installs the application' }
 
-$installer = Get-Item -LiteralPath $Installer
-"$($installer.Name): $($installer.Length) bytes"
+# Not $installer: PowerShell's names ignore case, and the [string]
+# parameter would turn the file back into its path.
+$setup = Get-Item -LiteralPath $Installer
+"$($setup.Name): $($setup.Length) bytes"
 $dir = Join-Path $env:RUNNER_TEMP 'Assurance Forge'
-$p = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+$p = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$dir" -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
 foreach ($file in 'af-desktop.exe', 'af-mcp.exe', 'agents/claude-code/.claude-plugin/marketplace.json', 'agents/claude-code/plugins/assurance-forge/server/af-mcp.exe') {
   if (-not (Test-Path (Join-Path $dir $file))) { throw "$file is not installed" }
