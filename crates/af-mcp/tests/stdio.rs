@@ -2774,7 +2774,8 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                 applications: 1,
                 waiting: false,
                 web: None,
-                save_state: core.save_state(),
+                // Read by no grant here, as `case` says: none (DL6).
+                save_state: None,
             })
             .unwrap_or_default()),
             Ok(

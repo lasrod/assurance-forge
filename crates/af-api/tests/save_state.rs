@@ -317,3 +317,56 @@ fn over_the_link_status_gives_the_save_state_only_once_the_client_may_read() {
         "{told}"
     );
 }
+
+#[test]
+fn a_new_case_is_unsaved_for_an_agent_until_its_first_save() {
+    // It opens saved (NC1), so closing it asks nothing, but no file holds
+    // it (NC3): an agent is told to ask for a save.
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.new_case("New assurance case", "Main argument"),
+        OpenResult::Opened { .. }
+    ));
+    assert!(!core.history().modified, "it opens saved");
+    assert_eq!(state(&core), unsaved(true, false));
+    save(&mut core, AT);
+    assert_eq!(
+        state(&core),
+        SaveState {
+            case_saved_at: Some(1_764_000_000_000),
+            ..unsaved(false, false)
+        }
+    );
+    // A file opened after it is on disk again.
+    assert!(matches!(core.open(&bytes()), OpenResult::Opened { .. }));
+    assert_eq!(state(&core), unsaved(false, false));
+}
+
+#[test]
+fn a_recovery_copy_restored_is_not_the_report_and_has_no_save_time() {
+    let mut core = opened();
+    ask(&mut core, AT);
+    let report = save_review(&mut core, AT + 5_000.0);
+    // The review changed after the report, and a copy kept of it.
+    ask(&mut core, AT + 6_000.0);
+    let copy = match core.recovery_copy(CASE, AT + 7_000.0) {
+        af_api::contract::RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    // Opened again with its report, then the copy restored over it.
+    let mut again = opened();
+    assert!(matches!(
+        again.open_review(report.as_bytes(), AT),
+        ReviewOpened::Opened { .. }
+    ));
+    assert_eq!(state(&again).review_saved_at, Some(1_764_000_005_000));
+    let restored = again.restore(copy.as_bytes());
+    assert!(
+        matches!(
+            restored,
+            EditResult::Reviewed { .. } | EditResult::Applied { .. }
+        ),
+        "{restored:?}"
+    );
+    assert_eq!(state(&again), unsaved(false, true));
+}

@@ -1084,6 +1084,21 @@ fn waits(name: &str, arguments: Option<&Value>) -> std::time::Duration {
     std::time::Duration::from_secs(u64::from(seconds.min(af_agent::MAX_WAIT)))
 }
 
+/// Whether something was saved between the save states `began` and `now`
+/// (#1045): a flag from unsaved to saved, or a save time that moved. A
+/// change the other way, the user's first edit, is no news to wait for.
+fn saved_since(began: Option<&Value>, now: Option<&Value>) -> bool {
+    let (Some(began), Some(now)) = (began, now) else {
+        return false;
+    };
+    let flag = |state: &Value, name: &str| state.get(name) == Some(&Value::Bool(true));
+    ["case", "review"].iter().any(|what| {
+        let unsaved = format!("{what}_unsaved");
+        let at = format!("{what}_saved_at");
+        (flag(began, &unsaved) && !flag(now, &unsaved)) || began.get(&at) != now.get(&at)
+    })
+}
+
 fn now() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1151,7 +1166,8 @@ impl ServerHandler for Mcp {
                     .ok()
                     .and_then(|value| value.get("save_state"))
                     .cloned();
-                let saved = *began.get_or_insert_with(|| state.clone()) != state;
+                let began = began.get_or_insert_with(|| state.clone());
+                let saved = saved_since(began.as_ref(), state.as_ref());
                 let unchanged = !saved
                     && answer.as_ref().is_ok_and(|value| {
                         value.get("changed") == Some(&Value::Bool(false))

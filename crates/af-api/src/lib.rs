@@ -180,6 +180,10 @@ struct Open {
     /// When the case was last saved in this opening, by the shell's clock
     /// (milliseconds since 1970): what an agent is told (#1045).
     case_saved_at: Option<u64>,
+    /// A new case or pattern (NC1, W64) not saved yet: it opens saved, so
+    /// closing it unchanged asks nothing, but no file holds it, so an agent
+    /// is told it is unsaved (#1045). Cleared by its first save.
+    no_file: bool,
     /// When the review was last saved to a report in this opening, else
     /// when the report it was opened from was saved (its `savedAt`).
     review_saved_at: Option<u64>,
@@ -320,7 +324,8 @@ impl Core {
     /// shell gave the saves. `None` with nothing open.
     pub fn save_state(&self) -> Option<af_agent::SaveState> {
         self.open.as_ref().map(|open| af_agent::SaveState {
-            case_unsaved: open.case().is_modified(),
+            // A new case is in its saved state (NC1), but on no disk.
+            case_unsaved: open.case().is_modified() || open.no_file,
             case_saved_at: open.case_saved_at,
             review_unsaved: open.review_modified(),
             review_saved_at: open.review_saved_at,
@@ -591,6 +596,7 @@ impl Core {
             review_saved_empty: review.is_empty(),
             case_saved_at: None,
             review_saved_at: None,
+            no_file: false,
             review,
             proposed: None,
             sessions: agent::Sessions::default(),
@@ -662,7 +668,14 @@ impl Core {
             Err(commands::AddError::Refused(refusal)) => Err(refusal.code()),
         };
         match xmi {
-            Ok(xmi) => self.open(xmi.as_bytes()),
+            Ok(xmi) => {
+                let opened = self.open(xmi.as_bytes());
+                // No file holds it until it is saved (NC3).
+                if let Some(open) = self.open.as_mut() {
+                    open.no_file = true;
+                }
+                opened
+            }
             Err(cause) => {
                 self.close();
                 self.revision += 1;
@@ -4037,6 +4050,7 @@ impl Core {
             Some(open) if revision == self.revision => {
                 open.case_mut().mark_saved();
                 open.case_saved_at = Some(millis(at));
+                open.no_file = false;
                 if let Some((_, written)) = open.written.take_if(|(at, _)| *at == revision) {
                     open.base = written;
                 }
@@ -4191,6 +4205,9 @@ impl Core {
             return match envelope.review {
                 Some(review) => {
                     open.review.restore(review, open.session.document());
+                    // Not the report's review any more: when that was saved
+                    // is not when this one was (#1045).
+                    open.review_saved_at = None;
                     open.sessions = agent::Sessions::default();
                     open.problems = None;
                     EditResult::Reviewed {
@@ -4202,6 +4219,7 @@ impl Core {
         };
         let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review, &document);
+            open.review_saved_at = None;
             if !envelope.linked.is_empty() {
                 open.review.set_linked_recorded(envelope.linked.clone());
             }

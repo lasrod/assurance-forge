@@ -1342,46 +1342,46 @@ fn over_the_web_link_the_agent_is_told_what_is_unsaved_and_hears_the_save() {
         .answer_ask(&asked[0], af_agent::grants::Answer::WhileOpen, false)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let since = client.answered("review", json!({}))["since"].clone();
-    // The user edits in the page.
-    {
-        let mut held = page
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        assert!(matches!(
-            held.core.set_text(
-                "G3",
-                af_api::contract::TextField::Statement,
-                "Detected within 50 ms."
-            ),
-            af_api::contract::EditResult::Applied { .. }
-        ));
-    }
     let status = client.answered("status", json!({}));
     assert_eq!(
         status["save_state"],
-        json!({ "case_unsaved": true, "review_unsaved": false, "saved_by": "download" }),
+        json!({ "case_unsaved": false, "review_unsaved": false, "saved_by": "download" }),
         "{status}"
     );
-    // The user saves while af-mcp waits: told then, with nothing else
-    // changed.
+    // While af-mcp waits, the user edits, which is no news, then saves,
+    // which is: told then, with nothing else changed.
     let user = Arc::clone(&page);
     let saving = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(1500));
+        std::thread::sleep(Duration::from_millis(1000));
+        let edited = matches!(
+            user.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .core
+                .set_text(
+                    "G3",
+                    af_api::contract::TextField::Statement,
+                    "Detected within 50 ms."
+                ),
+            af_api::contract::EditResult::Applied { .. }
+        );
+        std::thread::sleep(Duration::from_millis(2000));
         let mut held = user
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let revision = held.core.revision();
-        matches!(
-            held.core.write(),
-            af_api::contract::WriteResult::Written { .. }
-        ) && held.core.mark_saved(revision, 1_764_000_042_000.0)
+        edited
+            && matches!(
+                held.core.write(),
+                af_api::contract::WriteResult::Written { .. }
+            )
+            && held.core.mark_saved(revision, 1_764_000_042_000.0)
     });
     let started = std::time::Instant::now();
     let told = client.answered("review_changes", json!({ "since": since, "wait": 40 }));
     let took = started.elapsed();
     assert!(saving.join().unwrap_or(false), "saved");
     assert!(
-        took >= Duration::from_secs(1) && took < Duration::from_secs(20),
+        took >= Duration::from_millis(2500) && took < Duration::from_secs(20),
         "{took:?}"
     );
     assert_eq!(told["changed"], false, "{told}");
