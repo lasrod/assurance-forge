@@ -639,12 +639,14 @@ fn issue_1040_a_context_packet_lists_its_prior_findings() {
         .map(|each| (each.id.as_str(), each.required))
         .collect();
     let profiles = profile.required_data.len() + profile.optional_data.len();
-    // If SCCG adds it to the profile, the profile's place for it holds.
-    let added = !profile
-        .optional_data
+    // Appended only while the profile does not name it; once SCCG adds it
+    // (safety-case-core-guidelines#31), it is sent in the profile's place.
+    let appended = !profile
+        .required_data
         .iter()
+        .chain(&profile.optional_data)
         .any(|id| id == "CHANGE_HISTORY");
-    if added {
+    if appended {
         assert_eq!(sent[profiles], ("CHANGE_HISTORY", false));
     }
     assert_eq!(sent.last(), Some(&("USER_REVIEW_INTENT", false)));
