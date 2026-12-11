@@ -874,12 +874,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   const clearRecent = () => {
     if (!core) return;
-    // A file chosen while the list clears says its own news, not this.
+    // A file chosen while the list clears says its own news, not this; and
+    // news already on the line, such as why an open was refused, stays.
     const request = latest.current;
     core.recent.clear().then(
       () => {
         refreshRecent(core);
-        if (latest.current === request) setState({ kind: 'recentCleared' });
+        if (latest.current !== request) return;
+        setState((now) => (now.kind === 'empty' || now.kind === 'starting' ? { kind: 'recentCleared' } : now));
       },
       () => refreshRecent(core),
     );

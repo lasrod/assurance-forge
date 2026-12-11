@@ -9,7 +9,7 @@
 
 import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { RecentFile } from './core/Core';
-import { ActionListBox, Button, FilePlus, FileText, FolderOpen, HelpTip } from './design';
+import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
 // The application's mark (assets/icon.png), 96 px high: drawn at 48.
@@ -55,18 +55,23 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   // Clearing the list takes the button with it: focus goes to Open, which
   // stays, rather than to the page (#1065). The status line says it is done.
   // Once the list is gone, so a clear that fails leaves focus where it was.
+  // The list comes back from the core after each clear, emptied or not: the
+  // clear is over then, so a list emptied later for another reason moves nothing.
   const open = useRef<HTMLButtonElement>(null);
   const clearing = useRef(false);
   const clearRecent = () => {
+    // Before the core has started there is nothing to clear, and no list comes back.
+    if (!ready) return;
     clearing.current = true;
     onClearRecent();
   };
   useLayoutEffect(() => {
-    if (!clearing.current || recent.length > 0) return;
+    if (!clearing.current) return;
     clearing.current = false;
+    if (recent.length > 0) return;
     const active = document.activeElement;
     if (active === null || active === document.body) open.current?.focus();
-  }, [recent.length]);
+  }, [recent]);
   const leave = () => {
     inside.current = 0;
     setDragging(false);
@@ -165,12 +170,12 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               <p className="af-welcome-empty">{t('noRecent')}</p>
             ) : (
               <>
-                {/* Choosing a file opens it, as choosing a case does in a case
-                    list: a click, Enter or Space. The arrows only move (#1066). */}
-                <ActionListBox
+                {/* Choosing a file opens it, as choosing a case does in a case list. */}
+                <ListBox
                   label={t('recentFiles')}
                   className="af-welcome-recent"
-                  onAction={onRecent}
+                  value={null}
+                  onChange={onRecent}
                   items={recent.map((file) => {
                     const where = file.location ?? openedOn(file.openedAt, language);
                     return {

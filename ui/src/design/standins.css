@@ -59,10 +59,4 @@
     block-size: 6px;
     clip-path: circle(50%);
   }
-
-  /* --- A list whose items act (ActionListBox.tsx) ---
-     The wrapper only listens: the list lays out as if it were not there. */
-  .af-action-list {
-    display: contents;
-  }
 }
