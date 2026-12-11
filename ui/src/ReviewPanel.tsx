@@ -13,6 +13,7 @@
 // again.
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
 import { Button, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
@@ -399,8 +400,14 @@ export function ReviewPanel({
   const [ending, setEnding] = useState<ChallengeOutcome>('fixed');
   const asking = asked.key === chosen ? asked.asking : null;
   const refusal = asked.key === chosen ? asked.refusal : null;
-  const ask = (what: Asking) => {
+  // What opened what is asked, for focus to go back to when it is cancelled (#1043).
+  const opener = useRef<HTMLElement | null>(null);
+  const ask = (what: Asking, from?: Element | null) => {
     if (what !== null && !acting) return;
+    if (what !== null) {
+      const now = from ?? document.activeElement;
+      opener.current = now instanceof HTMLElement && barFocus.bar.current?.contains(now) ? now : null;
+    }
     setAsked({ key: chosen, asking: what, refusal: null });
     if (what === 'resolve' || what === 'challenge') setNote('');
     if (what === 'challenge') setEnding('fixed');
@@ -423,6 +430,20 @@ export function ReviewPanel({
   // An action done from the bar that takes its own button away leaves focus
   // in the bar (Still applies, Reopen).
   const barFocus = useBarFocus();
+  // What is asked at the top of a detail, closed with focus in it, leaves
+  // focus on what is still there (#1043): done, on the item's heading;
+  // cancelled, on what opened it; removed, on the list.
+  const asksFocus = useAsksFocus();
+  const listPane = useRef<HTMLDivElement>(null);
+  const detailPane = useRef<HTMLDivElement>(null);
+  const heading = () => detailPane.current?.querySelector<HTMLElement>('.af-finding > h3');
+  const listRow = () => listPane.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"], button');
+  const barButton = () => barFocus.bar.current?.querySelector<HTMLElement>('button');
+  const focusAfter = {
+    done: () => asksFocus(() => [heading(), listRow(), barButton()]),
+    cancelled: () => asksFocus(() => [opener.current, barButton(), heading()]),
+    removed: () => asksFocus(() => [listRow(), barButton()]),
+  };
   // Following a selection of nothing shows nothing: no node has this id.
   const only = selectedOnly ? (selected ?? '') : null;
 
@@ -666,10 +687,10 @@ export function ReviewPanel({
           <Menu
             label={t('reviewMore')}
             trigger={more('review-more')}
-            onAction={(id) => {
+            onAction={(id, anchor) => {
               if (!acting) return;
               if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
-              if (id === 'remove') ask('remove');
+              if (id === 'remove') ask('remove', anchor as Element | null);
             }}
           >
             <MenuItem id="edit">{t('reviewEdit')}</MenuItem>
@@ -728,9 +749,9 @@ export function ReviewPanel({
           <Menu
             label={t('reviewMore')}
             trigger={more('review-proposal-more')}
-            onAction={(action) => {
-              if (action === 'remove') ask('remove');
-              if (action === 'why') ask('why');
+            onAction={(action, anchor) => {
+              if (action === 'remove') ask('remove', anchor as Element | null);
+              if (action === 'why') ask('why', anchor as Element | null);
             }}
           >
             {offers.includes('why') ? (
@@ -761,18 +782,31 @@ export function ReviewPanel({
       t={t}
       reviewer={reviewer}
       onName={onName}
-      onCancel={() => ask(null)}
+      onCancel={() => {
+        focusAfter.cancelled();
+        ask(null);
+      }}
       checking={checking}
-      onResolve={() => finding && run(() => actions.resolve(finding.id, note))}
+      onResolve={() => {
+        if (!finding) return;
+        focusAfter.done();
+        run(() => actions.resolve(finding.id, note));
+      }}
       ending={ending}
       onEnding={setEnding}
       challengedNode={finding ? elementName(finding.node, language) : ''}
       onEnd={() => {
         if (!finding) return;
+        focusAfter.done();
         run(() => (ending === 'recorded' ? actions.recordChallenge(finding.id, note) : actions.resolveChallenge(finding.id, ending, note)));
       }}
-      onWhy={() => proposal && run(() => actions.proposals.setWhy(proposal.id, note))}
+      onWhy={() => {
+        if (!proposal) return;
+        focusAfter.done();
+        run(() => actions.proposals.setWhy(proposal.id, note));
+      }}
       onRemove={() => {
+        focusAfter.removed();
         if (finding) run(() => actions.remove(finding.id));
         else if (proposal) run(() => actions.proposals.remove(proposal.id));
       }}
@@ -870,6 +904,7 @@ export function ReviewPanel({
       ) : (
         <div className="af-glossary-body">
           <div
+            ref={listPane}
             className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
@@ -928,6 +963,7 @@ export function ReviewPanel({
             )}
           </div>
           <div
+            ref={detailPane}
             className="af-glossary-detail"
             data-testid="review-detail"
             onKeyDown={(event) => {
@@ -1161,7 +1197,8 @@ function FindingDetail({
   const counterGoal = recorded ? (words.nodeName?.(recorded) ?? recorded) : '';
   return (
     <article className="af-finding" data-testid="review-finding" data-doubt={finding.doubt}>
-      <h3>
+      {/* Where focus goes when what is asked of it is done (#1043). */}
+      <h3 tabIndex={-1}>
         {finding.id}{' '}
         {gone ? (
           t('reviewOnNode', { node: elementName(finding.node, language) })
@@ -1397,7 +1434,7 @@ function ProposalDetail({
   const stale = status === 'open' && proposal.state === 'stale' && !previewing && !remaking;
   return (
     <article className="af-finding" data-testid="review-proposal">
-      <h3>
+      <h3 tabIndex={-1}>
         {t('proposalShown', { id: proposal.id })}{' '}
         <span className="af-finding-tag">
           {proposalTag(proposal, open, t, checking)}

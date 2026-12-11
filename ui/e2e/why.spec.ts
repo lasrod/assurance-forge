@@ -92,3 +92,26 @@ test('a person says why of their own proposal, and clears it', async ({ page }) 
   await expect(page.getByTestId('review-proposal-why')).toHaveCount(0);
   await expect(page.getByTestId('proposal-why')).toHaveCount(0);
 });
+
+test('Say why, saved or cancelled by keyboard, leaves focus on what is still there (#1043)', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'P2');
+  const more = page.getByTestId('review-proposal-more');
+  const field = page.getByTestId('review-proposal-why-field');
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Say why…' }).click();
+  await expect(field).toBeFocused();
+  // Cancelled: back on More, which opened it.
+  await page.getByTestId('review-detail').getByRole('button', { name: 'Cancel' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveCount(0);
+  await expect(more).toBeFocused();
+  // Saved with Enter: on the proposal's heading.
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Say why…' }).click();
+  await field.fill('F2 asks how the claim is bounded.');
+  await field.press('Enter');
+  await expect(field).toHaveCount(0);
+  await expect(page.getByTestId('review-proposal').locator('h3')).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
+});
