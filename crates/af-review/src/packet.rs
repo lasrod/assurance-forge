@@ -32,6 +32,8 @@ pub const NO_CARRIER: &str = "AF-REVIEW-020";
 pub const NO_PACKET: &str = "AF-REVIEW-021";
 /// The package of the user's intent, which no profile of 0.11.0 names.
 const INTENT: &str = "USER_REVIEW_INTENT";
+/// Of every packet, whether its profile names it or not (#1040).
+const HISTORY: &str = "CHANGE_HISTORY";
 /// Filed from a packet: the finding's node is not the packet's (PK9).
 pub const NOT_THE_PACKETS_NODE: &str = "AF-REVIEW-024";
 /// Filed from a packet: a guideline is not in the pass named (PK9).
@@ -392,15 +394,26 @@ impl<'a> Builder<'a> {
             .chain(profile.optional_data.iter().map(|id| (id, false)));
         // The glossary and the history are of every element the packet
         // names, so they are built after the others.
-        let mut later: Vec<(&String, bool)> = Vec::new();
+        let mut later: Vec<(&str, bool)> = Vec::new();
         for (id, required) in ids {
-            if id == "PROJECT_GLOSSARY" || id == "CHANGE_HISTORY" {
+            if id == "PROJECT_GLOSSARY" || id == HISTORY {
                 later.push((id, required));
                 out.push(placeholder(id, required));
                 continue;
             }
             let built = self.build(id);
             out.push(self.package(profile, id, required, built));
+        }
+        // Every packet carries the history (#1040): a node's open prior
+        // findings are what an agent cites or says no longer apply, and a
+        // pass with one open is not marked nothing found (AF-REVIEW-022).
+        // `context_review` names none, so it is sent after the profile's
+        // packages, as optional, as the intent is.
+        if !later.iter().any(|(id, _)| *id == HISTORY)
+            && self.case.catalogue.data_package(HISTORY).is_some()
+        {
+            out.push(placeholder(HISTORY, false));
+            later.push((HISTORY, false));
         }
         let mut named = named_elements(&self.node.id, &out);
         // The ends of the lines whose ACPs the packet names are its

@@ -244,13 +244,17 @@ fn pk2_every_field_sent_is_one_the_catalogue_publishes_and_every_required_one_is
             .iter()
             .find(|profile| profile.id == built.profile.id)
             .unwrap_or_else(|| panic!("no profile"));
-        // Every package the profile names, in its order, required first.
-        let expected: Vec<&str> = profile
+        // Every package the profile names, in its order, required first;
+        // then the history, where the profile does not name it (#1040).
+        let mut expected: Vec<&str> = profile
             .required_data
             .iter()
             .chain(&profile.optional_data)
             .map(String::as_str)
             .collect();
+        if !expected.contains(&"CHANGE_HISTORY") {
+            expected.push("CHANGE_HISTORY");
+        }
         let sent: Vec<&str> = built
             .data_packages
             .iter()
@@ -590,6 +594,66 @@ fn pk2_the_intent_and_the_history_are_the_users_and_the_reviews() {
         .packet(&review, "Sn3", None)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(state(&sn3, "CHANGE_HISTORY"), Availability::Empty);
+}
+
+/// A profile that does not name the history still gets it (#1040): SCCG's
+/// `context_review` lists no `CHANGE_HISTORY`, and a context's packet then
+/// hid its open prior findings from an agent told to cite them or say they
+/// no longer apply. It is sent after the profile's packages, as optional,
+/// before the intent.
+#[test]
+fn issue_1040_a_context_packet_lists_its_prior_findings() {
+    let held = Held::sample();
+    let profile = catalogue()
+        .review_profiles
+        .iter()
+        .find(|profile| profile.id == "context_review")
+        .unwrap_or_else(|| panic!("no context_review"));
+    let mut review = Review::new();
+    review
+        .file(
+            held.case(),
+            "C1",
+            Content {
+                guidelines: vec!["AR.6".to_owned()],
+                problem: "The ODD is not defined.".to_owned(),
+                repair: None,
+                doubt: None,
+            },
+            Some("Ada"),
+            1.0,
+        )
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let built = held
+        .packet(&review, "C1", Some("The ODD."))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(built.profile.id, "context_review");
+    assert_eq!(state(&built, "CHANGE_HISTORY"), Availability::Available);
+    let prior = field(&built, "CHANGE_HISTORY", "prior_findings");
+    assert_eq!(prior[0]["finding_id"], "F1");
+    assert_eq!(prior[0]["element_id"], "C1");
+    assert_eq!(prior[0]["status"], "open");
+    let sent: Vec<(&str, bool)> = built
+        .data_packages
+        .iter()
+        .map(|each| (each.id.as_str(), each.required))
+        .collect();
+    let profiles = profile.required_data.len() + profile.optional_data.len();
+    // If SCCG adds it to the profile, the profile's place for it holds.
+    let added = !profile
+        .optional_data
+        .iter()
+        .any(|id| id == "CHANGE_HISTORY");
+    if added {
+        assert_eq!(sent[profiles], ("CHANGE_HISTORY", false));
+    }
+    assert_eq!(sent.last(), Some(&("USER_REVIEW_INTENT", false)));
+    assert_eq!(
+        sent.iter()
+            .filter(|(id, _)| *id == "CHANGE_HISTORY")
+            .count(),
+        1
+    );
 }
 
 /// An agent's word that a prior finding no longer applies is in the packet
