@@ -43,6 +43,12 @@ application.
 
 - One purpose per pull request.
 - Say what changed for a user, and how you checked it.
+- A change a user would notice adds a line under `## [Unreleased]` in
+  [`CHANGELOG.md`](CHANGELOG.md), in its group (Added, Changed, Deprecated,
+  Removed, Fixed or Security), in words for a user rather than for a
+  developer. A fix of a vulnerability names its advisory. A change to what a
+  file holds, or to which files are read, says under Upgrading what it does
+  to existing files.
 - Do not edit files under `external/` or `examples/`; they are submodules.
 
 ## The C++ application
