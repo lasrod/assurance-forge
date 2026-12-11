@@ -271,7 +271,7 @@ fn ev4_on(locations: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn a_file_in_a_folder_that_is_no_document_is_precise_for_ev4() {
+fn a_source_test_or_data_file_in_a_folder_is_precise_for_ev4() {
     // V17, issue #1033: a test, a source file or a dataset, located by its
     // path inside a folder or a repository, is the portion of it that
     // supports the claim (EV.4's "artifact portion"), so its statement
@@ -282,12 +282,63 @@ fn a_file_in_a_folder_that_is_no_document_is_precise_for_ev4() {
         "data/runs/braking-2026-11.csv",
         "C:\\cases\\tests\\core.c",
         "./xtask/tests/workflows.rs?plain=1",
+        "src/brake/Main.java",
+        "features/braking.feature",
+        "data/runs/2026-11.parquet",
+        "(crates/sacm/tests/serde.rs).",
     ];
     assert_eq!(ev4_on(&precise), Vec::<String>::new());
 }
 
+/// Each location's Solution is a candidate.
+fn all_fire(locations: &[&str]) {
+    let mut each: Vec<String> = (1..=locations.len()).map(|n| format!("Sn{n}")).collect();
+    each.sort();
+    assert_eq!(ev4_on(locations), each, "{locations:?}");
+}
+
 #[test]
-fn a_document_a_bare_file_name_or_a_folder_is_still_a_whole_for_ev4() {
+fn a_web_page_or_an_office_file_is_a_whole_for_ev4() {
+    // V17, issue #1033: only a source, test or data file is a portion; a
+    // page a server makes, or a document of any other format, is a whole
+    // that a fragment would make precise.
+    all_fire(&[
+        "intranet/reports/braking.aspx",
+        "wiki/pages/view.php",
+        "app/results/run.jsp",
+        "docs/index.shtml",
+        "results/runs.xlsm",
+        "docs/plan.docm",
+        "docs/architecture.vsdx",
+        "docs/report.xps",
+        "archive/page.mht",
+        "slides/review.key",
+    ]);
+}
+
+#[test]
+fn an_archive_or_a_repository_is_a_whole_for_ev4() {
+    // V17, issue #1033: what holds many files is the whole, not a portion.
+    all_fire(&[
+        "https://github.com/x/y.git",
+        "releases/v1/evidence-bundle.zip",
+        "releases/v1/evidence.tar.gz",
+        "releases/v1/evidence.7z",
+    ]);
+}
+
+#[test]
+fn an_address_with_a_space_in_its_path_is_no_one_file_for_ev4() {
+    // V17, issue #1033: a location that starts as an address and goes on
+    // in prose names more than one file, or none alone.
+    all_fire(&[
+        "./reports/vr-04.pdf, tests/core.rs",
+        "https://example.org/reports/vr-04.pdf and tests/core.rs",
+    ]);
+}
+
+#[test]
+fn a_document_a_bare_file_name_or_a_folder_is_a_whole_for_ev4() {
     // V17, issue #1033: a report, a page or a spreadsheet has sections,
     // pages or sheets, and its path alone cites the whole of it; a bare file
     // name is inside nothing named; a folder, a page with no file name and
@@ -299,16 +350,12 @@ fn a_document_a_bare_file_name_or_a_folder_is_still_a_whole_for_ev4() {
         "results/runs.xlsx",
         "w3c_xml_conformance.rs",
         "./w3c_xml_conformance.rs",
+        "~/w3c_xml_conformance.rs",
         "crates/sacm/tests/",
         "https://wiki.example.org/braking",
         "the fuzz targets and crates/sacm/tests/serde.rs",
     ];
-    assert_eq!(
-        ev4_on(&whole),
-        (1..=whole.len())
-            .map(|n| format!("Sn{n}"))
-            .collect::<Vec<_>>()
-    );
+    all_fire(&whole);
 }
 
 #[test]

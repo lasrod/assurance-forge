@@ -25,20 +25,21 @@ Its words, as [the MCP reference](../reference/mcp.md) prints them:
   does not need.
 - Write the case at the level of the argument. A goal is one claim; a strategy
   is one line. A Solution names its work product and gives its location: a
-  file's path, or a URL or section anchor. Detail lives in the work product,
-  not the node: counts, file lists, requirement ids and mechanisms. Answer a
-  finding that asks for detail by improving the work product, or with a
-  context node; do not grow the node.
+  file's path, or a URL or section anchor. Detail that describes the work
+  product lives there, not in the node: counts, file lists, requirement ids
+  and mechanisms. A count or id that limits or qualifies the claim stays in
+  the node, as a known failure does. Answer a finding that asks for detail by
+  improving the work product, or with a context node; do not grow the node.
 - Write a finding's main point first, briefly, then why it matters. Cite an
   SCCG guideline by its id; do not restate its text.
 - Brevity never drops scope, assumptions, qualifications or evidence
   references. Name missing support.
 
 EV.4's pre-check now takes a precise location as precise: a fragment
-(`report.pdf#page=12`), or the path of one file inside a folder that is no
-document (`crates/sacm/tests/serde.rs`). It no longer pushes a Solution to
-carry the detail its file gives (mapping record, V17). A document's path alone
-still cites the whole report.
+(`report.pdf#page=12`), or the path of one source, test or data file inside a
+folder (`crates/sacm/tests/serde.rs`). It no longer pushes a Solution to carry
+the detail its file gives (mapping record, V17). A document's path alone still
+cites the whole report, and so does an archive's or a repository's.
 
 ## 1. A finding
 
@@ -94,11 +95,13 @@ The libSACM Solution quoted in #1033.
 - Version (`setEvidenceArtifact`): the release tag the case is made for
 
 The counts, the exclusions and their reasons stay in the test file, and so
-does the requirement id LIB-SEC-006. A reader who needs them goes there. "For
+does the requirement id LIB-SEC-006. They describe the work product. The word
+"selected" stays in the node, because it bounds the claim; which cases are
+selected is the file's to say. A reader who needs them goes there. "For
 G6" is the line from the Solution to G6. "Hostile input that ends in a refusal"
 says why it supports G6, so it belongs to G6 or its strategy. EV.4 no longer
-fires on this Solution: its location is a file inside a folder, and the file
-is no document.
+fires on this Solution: its location is the path of a test file inside a
+folder.
 
 ## 3. A revision that answers a finding
 
@@ -140,7 +143,9 @@ failures:
 > Brake test campaign BT-7: 412 of 415 scenarios pass; the 3 failures are open
 > (ISS-88).
 
-The counts and the issue id stay, because they limit the support. RD.3 says a
+The counts and the issue id stay, because they limit the support. The
+guidance says so: a count or id that limits or qualifies the claim stays in
+the node. RD.3 says a
 known limitation stays visible where the claim is read. Without them, the node
 claims more than the evidence shows. This differs from example 2: those numbers
 described the work product, and these qualify the claim.

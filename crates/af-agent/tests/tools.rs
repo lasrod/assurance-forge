@@ -606,8 +606,9 @@ fn the_writing_guidance_reaches_each_workflow_that_writes() {
     for said in [
         "A goal is one claim",
         "names its work product and gives its location",
-        "Detail lives in the work product",
+        "Detail that describes the work product lives there",
         "improving the work product, or with a context node",
+        "limits or qualifies the claim stays in the node",
     ] {
         assert!(WRITING_NODES.contains(said), "{said}");
     }

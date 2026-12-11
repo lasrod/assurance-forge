@@ -2109,7 +2109,8 @@ macro_rules! writing_nodes {
     () => {
         "Write the case at the level of the argument. A goal is one claim; a strategy is one line. \
 A Solution names its work product and gives its location: a file's path, or a URL or section anchor. \
-Detail lives in the work product, not the node: counts, file lists, requirement ids and mechanisms. \
+Detail that describes the work product lives there, not in the node: counts, file lists, requirement ids \
+and mechanisms. A count or id that limits or qualifies the claim stays in the node, as a known failure does. \
 Answer a finding that asks for detail by improving the work product, or with a context node; do not \
 grow the node. "
     };
