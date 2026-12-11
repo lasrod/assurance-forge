@@ -558,6 +558,17 @@ pub fn write(
 ///
 /// A refusal with one of the `AF-REPORT-*` codes; nothing is read in part.
 pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
+    read_saved(bytes, case).map(|(review, _)| review)
+}
+
+/// The review `bytes` hold, as [`read`] reads it, and when the report was
+/// saved (`savedAt`, RR1): milliseconds since 1970, by the clock of the
+/// shell that saved it (#1045, option 4).
+///
+/// # Errors
+///
+/// As [`read`].
+pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal> {
     let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
     if length > BYTES_MAX {
         return Err(too_large(length));
@@ -1013,7 +1024,7 @@ pub fn read(bytes: &[u8], case: Case<'_>) -> Result<Review, Refusal> {
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
     review.last_request = file.next.request.unwrap_or(1).saturating_sub(1);
-    Ok(review)
+    Ok((review, file.saved_at))
 }
 
 /// The place of a JSON error, as `line:column`.

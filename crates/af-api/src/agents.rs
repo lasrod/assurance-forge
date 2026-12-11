@@ -135,6 +135,8 @@ impl AgentSide {
                     applications: 1,
                     waiting: false,
                     web: None,
+                    // Of the case, so as its name is (DL6; #1045).
+                    save_state: core.save_state().filter(|_| reads),
                 })
             }
             Tool::Outcome(asked) => {

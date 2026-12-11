@@ -111,6 +111,8 @@ impl WasmCore {
         // The page asks for the open proposals made again after each change
         // of the case, one a call (RS6).
         core.rebase_in_slices(true);
+        // The browser saves by downloads (S7, RR7): agents are told so.
+        core.saves_by_download(true);
         Ok(Self {
             core,
             agents: AgentSide::default(),
@@ -1558,11 +1560,12 @@ impl WasmCore {
         json(&self.core.restore(copy))
     }
 
-    /// The page has saved (downloaded) what `write` gave at `revision`.
-    /// `false` when the document has changed since.
+    /// The page has saved (downloaded) what `write` gave at `revision`, at
+    /// `at` (milliseconds since 1970, by the page's clock). `false` when the
+    /// document has changed since.
     #[wasm_bindgen(js_name = markSaved)]
-    pub fn mark_saved(&mut self, revision: u32) -> bool {
-        self.core.mark_saved(revision)
+    pub fn mark_saved(&mut self, revision: u32, at: f64) -> bool {
+        self.core.mark_saved(revision, at)
     }
 
     /// File ▸ Export ▸ Diagram as SVG…: the file `request` (an `SvgExport`
@@ -1639,10 +1642,11 @@ impl WasmCore {
     }
 
     /// The page has saved (downloaded) what `writeReview` gave at
-    /// `review_revision`. `false` when the review has changed since.
+    /// `review_revision`, at `at` (milliseconds since 1970, by the page's
+    /// clock). `false` when the review has changed since.
     #[wasm_bindgen(js_name = markReviewSaved)]
-    pub fn mark_review_saved(&mut self, review_revision: u32) -> bool {
-        self.core.mark_review_saved(review_revision)
+    pub fn mark_review_saved(&mut self, review_revision: u32, at: f64) -> bool {
+        self.core.mark_review_saved(review_revision, at)
     }
 
     /// `ReviewOpened` as JSON: the report `bytes` in place of the review

@@ -138,7 +138,7 @@ fn nothing_open_is_nothing_to_write() {
             code: "AF-SAVE-001".to_owned()
         }
     );
-    assert!(!core.mark_saved(0));
+    assert!(!core.mark_saved(0, 0.0));
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn saved_follows_the_state_of_the_document_not_its_revision() {
     let (revision, _) = written(&mut core, "core sample");
     // Written is not saved: the shell has not said it put the bytes anywhere.
     assert!(core.history().modified);
-    assert!(core.mark_saved(revision));
+    assert!(core.mark_saved(revision, 0.0));
     assert!(!core.history().modified);
 
     // Undo leaves the saved state; redo comes back to it, at a new revision.
@@ -170,7 +170,7 @@ fn saved_follows_the_state_of_the_document_not_its_revision() {
     // What was written at an earlier revision is not marked saved.
     let (stale, _) = written(&mut core, "core sample");
     assert!(matches!(core.undo(), EditResult::Applied { .. }));
-    assert!(!core.mark_saved(stale));
+    assert!(!core.mark_saved(stale, 0.0));
     assert!(core.history().modified);
 
     // A file opened again starts saved.

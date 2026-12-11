@@ -792,7 +792,7 @@ impl Desktop {
         if write_whole(path, json.as_bytes()).is_err() {
             return save_refused(NOT_WRITABLE);
         }
-        if !self.core.mark_review_saved(review_revision) {
+        if !self.core.mark_review_saved(review_revision, saved_at) {
             return save_refused(af_api::REVIEW_CHANGED_MEANWHILE);
         }
         self.review_file = Some(path.to_owned());
@@ -909,10 +909,12 @@ impl Desktop {
         if write_whole(path, xmi.as_bytes()).is_err() {
             return save_refused(NOT_WRITABLE);
         }
+        // When, by this computer's clock: what an agent is told (#1045).
+        let at = recent::now() as f64;
         let marked = if relinked.is_empty() {
-            self.core.mark_saved(revision)
+            self.core.mark_saved(revision, at)
         } else {
-            self.core.mark_saved_relinked(revision, &relinked)
+            self.core.mark_saved_relinked(revision, &relinked, at)
         };
         if !marked {
             return save_refused(CHANGED_MEANWHILE);

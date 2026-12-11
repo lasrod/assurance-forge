@@ -128,6 +128,9 @@ pub struct Core {
     /// When an agent may challenge (CR11 of the challenge round), as the
     /// shell last set it from the page: kept from one file to the next.
     challenges: af_agent::ChallengeSetting,
+    /// How the shell saves, as an agent is told it (`af_agent::saves`,
+    /// #1045): files, or the browser's downloads.
+    saved_by: &'static str,
 }
 
 struct Open {
@@ -174,6 +177,16 @@ struct Open {
     /// such as one with a proposal started and not changed (PP11), has
     /// nothing to lose.
     review_saved_empty: bool,
+    /// When the case was last saved in this opening, by the shell's clock
+    /// (milliseconds since 1970): what an agent is told (#1045).
+    case_saved_at: Option<u64>,
+    /// A new case or pattern (NC1, W64) not saved yet: it opens saved, so
+    /// closing it unchanged asks nothing, but no file holds it, so an agent
+    /// is told it is unsaved (#1045). Cleared by its first save.
+    no_file: bool,
+    /// When the review was last saved to a report in this opening, else
+    /// when the report it was opened from was saved (its `savedAt`).
+    review_saved_at: Option<u64>,
     /// The proposal open, whose session is `session` while it is: the
     /// case's session waits here (PP3). Every query and edit then answers
     /// for the case as the proposal leaves it; only saving, the recovery
@@ -290,7 +303,34 @@ impl Core {
             library: Vec::new(),
             told: 0,
             challenges: af_agent::ChallengeSetting::default(),
+            saved_by: af_agent::saves::FILE,
         }
+    }
+
+    /// The shell saves by handing over downloads, as the browser does (S7,
+    /// RR7), rather than writing files: what an agent is told in
+    /// `save_state` (#1045, option 4).
+    pub fn saves_by_download(&mut self, downloads: bool) {
+        self.saved_by = if downloads {
+            af_agent::saves::DOWNLOAD
+        } else {
+            af_agent::saves::FILE
+        };
+    }
+
+    /// Whether the case and the review on disk are what is open, as an
+    /// agent is told it (#1045, option 4): the case saved (S3) and the
+    /// review saved (RR8), whatever proposal is open, with the times the
+    /// shell gave the saves. `None` with nothing open.
+    pub fn save_state(&self) -> Option<af_agent::SaveState> {
+        self.open.as_ref().map(|open| af_agent::SaveState {
+            // A new case is in its saved state (NC1), but on no disk.
+            case_unsaved: open.case().is_modified() || open.no_file,
+            case_saved_at: open.case_saved_at,
+            review_unsaved: open.review_modified(),
+            review_saved_at: open.review_saved_at,
+            saved_by: self.saved_by.to_owned(),
+        })
     }
 
     /// When an agent may challenge (CR11 of the challenge round), as the
@@ -554,6 +594,9 @@ impl Core {
             kept: Kept::default(),
             review_saved: review.kept_revision(),
             review_saved_empty: review.is_empty(),
+            case_saved_at: None,
+            review_saved_at: None,
+            no_file: false,
             review,
             proposed: None,
             sessions: agent::Sessions::default(),
@@ -625,7 +668,14 @@ impl Core {
             Err(commands::AddError::Refused(refusal)) => Err(refusal.code()),
         };
         match xmi {
-            Ok(xmi) => self.open(xmi.as_bytes()),
+            Ok(xmi) => {
+                let opened = self.open(xmi.as_bytes());
+                // No file holds it until it is saved (NC3).
+                if let Some(open) = self.open.as_mut() {
+                    open.no_file = true;
+                }
+                opened
+            }
             Err(cause) => {
                 self.close();
                 self.revision += 1;
@@ -3765,13 +3815,15 @@ impl Core {
     }
 
     /// The shell has saved what [`Core::write_review`] gave at
-    /// `review_revision`: the review is saved, until it changes (RR8).
-    /// `false`, and nothing marked, when it has changed since.
-    pub fn mark_review_saved(&mut self, review_revision: u32) -> bool {
+    /// `review_revision`, at `at` (milliseconds since 1970, by its clock):
+    /// the review is saved, until it changes (RR8). `false`, and nothing
+    /// marked, when it has changed since.
+    pub fn mark_review_saved(&mut self, review_revision: u32, at: f64) -> bool {
         match self.open.as_mut() {
             Some(open) if open.review.revision() == review_revision => {
                 open.review_saved = open.review.kept_revision();
                 open.review_saved_empty = open.review.is_empty();
+                open.review_saved_at = Some(millis(at));
                 // SF6: the report saved records the linked files as read
                 // now, which a file changed since is then compared with.
                 let now = open.review.linked_now().to_vec();
@@ -3802,7 +3854,7 @@ impl Core {
         let read = {
             let case = open.case().document();
             let view = open.linked.view(case, &self.language);
-            af_review::report::read(
+            af_review::report::read_saved(
                 bytes,
                 af_review::Case {
                     document: case,
@@ -3811,8 +3863,8 @@ impl Core {
                 },
             )
         };
-        let kept = match read {
-            Ok(kept) => kept,
+        let (kept, saved_at) = match read {
+            Ok(read) => read,
             Err(refusal) => return refused(refusal.code, refusal.arguments),
         };
         if open.proposed.is_some() {
@@ -3831,6 +3883,8 @@ impl Core {
         open.sessions = agent::Sessions::default();
         open.review_saved = open.review.kept_revision();
         open.review_saved_empty = open.review.is_empty();
+        // Saved when the report says it was, by the clock that saved it.
+        open.review_saved_at = Some(millis(saved_at));
         open.problems = None;
         let case = af_review::Case {
             document: &document,
@@ -3951,8 +4005,14 @@ impl Core {
     /// command undo takes back, the linked files read are kept under their
     /// new document parts, and the document is saved. `false`, and nothing
     /// changed, when the document has changed since, a proposal is open or
-    /// the file is open read-only (GF-1).
-    pub fn mark_saved_relinked(&mut self, revision: u32, documents: &[contract::Relinked]) -> bool {
+    /// the file is open read-only (GF-1). Saved at `at`, as
+    /// [`Core::mark_saved`].
+    pub fn mark_saved_relinked(
+        &mut self,
+        revision: u32,
+        documents: &[contract::Relinked],
+        at: f64,
+    ) -> bool {
         let documents = relinked_of(documents);
         let record = match self.open.as_mut() {
             Some(open)
@@ -3977,18 +4037,20 @@ impl Core {
                     .map(|(_, digest)| (self.revision, digest));
             }
         }
-        self.mark_saved(self.revision)
+        self.mark_saved(self.revision, at)
     }
 
-    /// The shell has saved what [`Core::write`] gave at `revision`: the
-    /// document is now saved, until it changes, and what was written is what
-    /// its file holds. `false`, and nothing marked, when the document has
-    /// changed since (a revision other than the one written) or nothing is
-    /// open.
-    pub fn mark_saved(&mut self, revision: u32) -> bool {
+    /// The shell has saved what [`Core::write`] gave at `revision`, at `at`
+    /// (milliseconds since 1970, by its clock): the document is now saved,
+    /// until it changes, and what was written is what its file holds.
+    /// `false`, and nothing marked, when the document has changed since (a
+    /// revision other than the one written) or nothing is open.
+    pub fn mark_saved(&mut self, revision: u32, at: f64) -> bool {
         match self.open.as_mut() {
             Some(open) if revision == self.revision => {
                 open.case_mut().mark_saved();
+                open.case_saved_at = Some(millis(at));
+                open.no_file = false;
                 if let Some((_, written)) = open.written.take_if(|(at, _)| *at == revision) {
                     open.base = written;
                 }
@@ -4143,6 +4205,9 @@ impl Core {
             return match envelope.review {
                 Some(review) => {
                     open.review.restore(review, open.session.document());
+                    // Not the report's review any more: when that was saved
+                    // is not when this one was (#1045).
+                    open.review_saved_at = None;
                     open.sessions = agent::Sessions::default();
                     open.problems = None;
                     EditResult::Reviewed {
@@ -4154,6 +4219,7 @@ impl Core {
         };
         let reviewed = envelope.review.clone().map(|review| {
             open.review.restore(review, &document);
+            open.review_saved_at = None;
             if !envelope.linked.is_empty() {
                 open.review.set_linked_recorded(envelope.linked.clone());
             }
@@ -7013,6 +7079,11 @@ fn codes(view: &View, id: &str) -> Vec<ViewCode> {
 
 fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// A time a shell gave, as whole milliseconds since 1970, never before it.
+fn millis(at: f64) -> u64 {
+    at.max(0.0) as u64
 }
 
 /// The largest case file libSACM reads, in bytes (`xmi::Limits`, 32 MiB):

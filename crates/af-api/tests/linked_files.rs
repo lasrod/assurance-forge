@@ -642,7 +642,7 @@ fn sf6_a_file_changed_is_said_against_a_copy_with_no_review_and_the_report_saved
     else {
         panic!("not written");
     };
-    assert!(core.mark_review_saved(review_revision));
+    assert!(core.mark_review_saved(review_revision, 0.0));
     let _ = core.link_file(STEERING, &sample(STEERING));
     assert!(changed(&core), "changed since the report saved");
 }

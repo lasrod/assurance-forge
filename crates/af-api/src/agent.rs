@@ -689,6 +689,10 @@ impl Core {
             resolved: Vec::new(),
             removed: Vec::new(),
             answered: Vec::new(),
+            // As it is now, whatever the place: not part of `changed`.
+            save_state: self
+                .save_state()
+                .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?,
         };
         // In the review's order, as `review` lists them.
         for proposal in open.review.proposals() {

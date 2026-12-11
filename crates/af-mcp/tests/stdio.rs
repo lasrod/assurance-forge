@@ -2774,6 +2774,8 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                 applications: 1,
                 waiting: false,
                 web: None,
+                // Read by no grant here, as `case` says: none (DL6).
+                save_state: None,
             })
             .unwrap_or_default()),
             Ok(
@@ -5828,4 +5830,72 @@ fn a_gsn_metamodel_file_opens_read_only() {
         ["AF-OPEN-006", "r2", "SACM-MULT-001"].map(str::to_owned)
     );
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn on_a_file_status_says_whether_the_review_is_saved_and_when() {
+    // #1045, option 4: on a file the case is never changed; the review is
+    // unsaved until `save_review`, and a report opened says when it was
+    // saved.
+    let folder = scratch("save-state", &["prechecks.sacm.xmi"]);
+    let report = folder.join("prechecks.review.json");
+    let mut client = Client::start(&[&folder], STATELESS);
+    let nothing = client.answered("status", json!({}));
+    assert!(nothing.get("save_state").is_none(), "{nothing}");
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    assert_eq!(
+        client.answered("status", json!({}))["save_state"],
+        json!({ "case_unsaved": false, "review_unsaved": false, "saved_by": "file" })
+    );
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    client.answered(
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": "Vague."
+        }),
+    );
+    let since = client.answered("review", json!({}))["since"].clone();
+    assert_eq!(
+        client.answered("status", json!({}))["save_state"],
+        json!({ "case_unsaved": false, "review_unsaved": true, "saved_by": "file" })
+    );
+    let before = now();
+    client.answered("save_review", json!({}));
+    let after = now();
+    let state = client.answered("status", json!({}))["save_state"].clone();
+    assert_eq!(state["review_unsaved"], false, "{state}");
+    assert_eq!(state["case_unsaved"], false, "{state}");
+    let at = state["review_saved_at"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("{state}"));
+    assert!(before <= at && at <= after, "{at} in {before}..{after}");
+    let told = client.answered("review_changes", json!({ "since": since }));
+    assert_eq!(told["save_state"], state, "{told}");
+
+    // Opened again, with its report: saved when the report says.
+    let written: Value =
+        serde_json::from_slice(&std::fs::read(&report).unwrap_or_default()).unwrap_or_default();
+    let mut again = Client::start(&[&folder], STATELESS);
+    again.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let reopened = again.answered("status", json!({}))["save_state"].clone();
+    assert_eq!(reopened["review_unsaved"], false, "{reopened}");
+    assert_eq!(
+        reopened["review_saved_at"].as_u64(),
+        written["savedAt"].as_f64().map(|at| at as u64),
+        "{reopened}"
+    );
+    assert!(reopened.get("case_saved_at").is_none(), "{reopened}");
+}
+
+/// Milliseconds since 1970 now.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
