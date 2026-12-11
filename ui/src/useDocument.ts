@@ -2198,6 +2198,28 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * says how each fared; without, the case alone (the closing question's
    * Save, which asked about the review first).
    */
+  /**
+   * The review's revision a save asked now is of: the core's, once the
+   * edits on their way are answered, as the case's is the revision on
+   * screen then. The page's own, from the problem list, can be behind it:
+   * 0 before the list first comes, or before the list brings an agent's
+   * finding or one just filed, and a save at it would be refused as
+   * changed meanwhile though nothing changed during it. A change after
+   * this is still refused (AF-REPORT-009). When the core does not answer,
+   * the page's, or the one the proposals made again in the background
+   * left (RS6).
+   */
+  const reviewAsked = useCallback(async (on: Laned, request: number): Promise<number> => {
+    try {
+      const review = await on.review();
+      if (review) return review.revision;
+    } catch {
+      // The page's, below.
+    }
+    const rebased = rebasedReview.current;
+    return rebased?.request === request ? Math.max(reviewRevisionNow.current, rebased.revision) : reviewRevisionNow.current;
+  }, []);
+
   const save = useCallback(
     async (as: boolean, withReview = true): Promise<boolean> => {
       const on = coreRef.current;
@@ -2221,14 +2243,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // what the user asked to save.
       const revision = shown.current;
       if (revision === null) return false;
-      // The review as the page shows it, or as the proposals made again in
-      // the background since left it, which the core saves (RS6).
-      const rebased = rebasedReview.current;
-      const reviewRevision = !withReview
-        ? null
-        : rebased?.request === request
-          ? Math.max(reviewRevisionNow.current, rebased.revision)
-          : reviewRevisionNow.current;
+      const reviewRevision = withReview ? await reviewAsked(on, request) : null;
+      if (request !== latest.current) return false;
       let result;
       try {
         result = await saving(fileName, revision, reviewRevision);
@@ -2259,7 +2275,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refreshRecent(on);
       return true;
     },
-    [fileName, history, refreshRecent, relinked],
+    [fileName, history, refreshRecent, relinked, reviewAsked],
   );
 
   /**
@@ -2273,11 +2289,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const request = latest.current;
       await Promise.allSettled([...inflight.current]);
       const revision = shown.current;
-      // The review as the page shows it, or as the proposals made again in
-      // the background since left it, which the core saves (RS6).
-      const rebased = rebasedReview.current;
-      const reviewRevision = rebased?.request === request ? Math.max(reviewRevisionNow.current, rebased.revision) : reviewRevisionNow.current;
-      if (revision === null) return false;
+      const reviewRevision = await reviewAsked(on, request);
+      if (revision === null || request !== latest.current) return false;
       const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
       let result: SaveResult;
       try {
@@ -2300,7 +2313,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       return true;
     },
-    [fileName],
+    [fileName, reviewAsked],
   );
   /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made. */
   const saveReviewMarkdown = useCallback(

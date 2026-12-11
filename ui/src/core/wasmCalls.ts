@@ -505,8 +505,10 @@ export function createWasmCalls(
         }
         const digest = lastCase === null ? null : await lastCase.digest;
         // Kept nowhere (a new case, a browser that keeps nothing): it is
-        // downloaded and still not saved, and Save Review saves it.
-        if (!(await recovery.handOver(caseName, report.text, handedOver, digest))) return { result: 'saved', revision: reviewRevision, name };
+        // downloaded and still not saved, and Save Review saves it. Said
+        // so, as a review not saved (AF-REPORT-014): the status bar still
+        // says "Review not saved", and the closing question still asks.
+        if (!(await recovery.handOver(caseName, report.text, handedOver, digest))) return { result: 'refused', code: 'AF-REPORT-014' };
       }
       // Marked saved at the report's own time, when it is the case's Save's.
       if (!core.markReviewSaved(reviewRevision, handedOver ?? Date.now())) {

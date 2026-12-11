@@ -216,6 +216,36 @@ test('File ▸ Save downloads the case and then the review’s report, and the s
   expect(alone.map((each) => each.name)).toEqual(['prechecks.sacm.xmi']);
 });
 
+// A Save asked before the page has the review's newest revision (the
+// problem list brings it): an agent's finding, then Ctrl+S at once. The
+// review saved is the core's as it is when Save is asked; nothing changed
+// during the save, so it is not refused as changed meanwhile.
+test('File ▸ Save asked at once after an agent’s finding saves the review with it', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=en&agents=fake');
+  const said = () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.');
+  const got = await downloads(
+    page,
+    () =>
+      page.evaluate(async () => {
+        const call = (tool: string, args: Record<string, unknown>) =>
+          window.__assuranceForgeAgents!.call('Claude Code', 's1', tool, args) as Promise<{ answer: Record<string, unknown> | null; code: string | null }>;
+        const read = await call('review_packet', { node: 'G3' });
+        const packet = read.answer as { packet_ref: string; packet: { passes: Array<{ id: string; guideline_ids: string[] }> } };
+        const pass = packet.packet.passes[0];
+        const filed = await call('file_finding', { packet: packet.packet_ref, pass: pass.id, guidelines: [pass.guideline_ids[0]], problem: 'Vague.', repair: 'Say how.' });
+        if (filed.code !== null) throw new Error(filed.code);
+        // In the same task: the page has not read the review again yet.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true }));
+      }),
+    2,
+    said,
+  );
+  expect(got.map((each) => each.name)).toEqual(['prechecks.review.json', 'prechecks.sacm.xmi']);
+  expect(JSON.parse(got[0].text).findings.map((finding: { problem: string }) => finding.problem)).toEqual(['Vague.']);
+  await expect(unsavedReview(page)).toHaveCount(0);
+});
+
 // Decided by the user on 11 December 2026 (SG5): Chromium may block the
 // second download unseen, so the browser keeps the report itself, the
 // review alone, after Save, until the review is saved beyond doubt, and
@@ -355,6 +385,25 @@ test('the "Review not saved" item names File ▸ Save where it keeps the review,
   await select(page, /\bG1$/, 'claim_1');
   await file(page, 'CL.1', 'Vague.');
   await expect(unsavedReview(page)).toHaveAttribute('title', 'File ▸ Save Review keeps it.');
+});
+
+test('a new case’s File ▸ Save downloads its report and says the review is still not saved, which closing asks about', async ({ page }) => {
+  await opened(page);
+  // A new case keeps nothing in the browser (NC3): its report is downloaded and not kept.
+  await fileMenu(page, 'New Case');
+  await expect.poll(async () => (await hook(page))?.diagram?.diagram.nodes.length, { timeout: 15_000 }).toBe(1);
+  await select(page, /\bG1$/, 'claim_1');
+  await file(page, 'CL.1', 'Vague.');
+  const said = () =>
+    expect(status(page)).toHaveText(
+      /^Downloaded New case\.sacm\. The review was not saved\. Its report was downloaded, but this browser does not keep it\. File ▸ Save Review keeps it\.$/,
+    );
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, said);
+  expect(got.map((each) => each.name).filter((name) => name.endsWith('.review.json'))).toHaveLength(1);
+  await expect(status(page)).toHaveAttribute('data-tone', 'error');
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  await fileMenu(page, 'Close');
+  await expect(page.getByRole('alertdialog')).toContainText('Save the review first?');
 });
 
 test('a report kept from File ▸ Save is offered for its case downloaded again under another name', async ({ page }) => {

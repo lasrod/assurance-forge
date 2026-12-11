@@ -152,7 +152,8 @@ option below means the report when it says "the review is saved".
   review is marked saved by the case's Save only once that report is
   kept: for a new case, which keeps nothing (NC3), or where the browser
   cannot keep it (a private window with no IndexedDB), the review is
-  downloaded and stays not saved, for Save Review.
+  downloaded and stays not saved, for Save Review, and the status says
+  so (AF-REPORT-014), never that it was saved.
 - **Invariants of every save path**, in both shells (checked path by
   path in #1058):
   - **I1.** A review is marked saved only once a durable place holds it:
@@ -166,9 +167,14 @@ option below means the report when it says "the review is saved".
     disk, nor a review the user chose to discard (the closing question's
     Save of the case alone removes it; a copy that cannot be written after
     a save takes the one from before it away); no copy of unsaved work is
-    removed before another durable place holds that work.
+    removed before another durable place holds that work, and a copy that
+    is another file's own (a file saved over by Save As…) is never removed
+    by this case's saves or close (#1062 is about the page's keep writing
+    over it).
   - **I4.** A save never reports the review not saved, in error tone, for
-    a review that is saved.
+    a review that is saved, nor saved for a review that is not: the review
+    saved is the core's when Save is asked, which the page's list may not
+    have caught up with.
 - **The status bar, in both**: "Case not saved" and "Review not saved",
   each only while true, in place of today's "Not saved" beside "Review not
   saved". Wording is the UI text plan's to settle ([`ui-text.md`](ui-text.md)).

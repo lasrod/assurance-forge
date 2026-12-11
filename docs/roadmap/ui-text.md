@@ -206,6 +206,7 @@ changed with each English text.
 | SB11 | `App.tsx:3602` | `agentsStatusTip` | An agent called in the last two minutes. Open Agents (MCP). | Tooltip on "Agent: …" | What clicking does | Shorten | "Open Agents (MCP)" |
 | SB12 | `OpeningProgress.tsx:68` | `openingCancelTip` | Stop opening the file. Nothing is open after it. | Tooltip on Cancel while opening | What Cancel does | Delete | |
 | SB13 | `App.tsx:411` | `editRefused` and the `AF-EDIT-*` reasons | Nothing changed. {reason} | A refused edit | Why | (1) | Kept as the answer to an action; the long reasons are shortened (see [Too long](#too-long-problem-and-refusal-messages)) |
+| SB14 | `saveWords.ts` | `reviewNotSaved` with `AF-REPORT-014` | (new with option 3 of #1045) | After File ▸ Save in the browser of a new case, or where the browser keeps nothing (a private window): the report is downloaded and not kept | The review is still not saved, and what keeps it | New | "Downloaded {case}. The review was not saved. Its report was downloaded, but this browser does not keep it. File ▸ Save Review keeps it.", as an error, as every review not saved is; "File ▸ Save Review keeps it." as SB10's tip says there |
 
 ### Dialogs
 

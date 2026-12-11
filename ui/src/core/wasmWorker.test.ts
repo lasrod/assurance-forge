@@ -189,9 +189,10 @@ describe('the core in its worker', () => {
     expect(await handOver(201, 500)).toMatchObject({ ok: true, value: { result: 'saved' } });
     expect(reviewSaves).toEqual([1]);
     expect([...store.reports.keys()].some((key) => key.startsWith('case.sacm|'))).toBe(true);
-    // Not kept, the store failing: downloaded, and still not saved.
+    // Not kept, the store failing: downloaded, and still not saved, as the
+    // answer says, so the status does not say it saved.
     store.fails = true;
-    expect(await handOver(203, 600)).toMatchObject({ ok: true, value: { result: 'saved' } });
+    expect(await handOver(203, 600)).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-014' } });
     store.fails = false;
     // Not the report written: nothing kept.
     await handOver(205, 700, 701);
@@ -201,9 +202,9 @@ describe('the core in its worker', () => {
     expect(reviewSaves).toEqual([1, 1]);
     expect(await send(209, 'reviewSaved', ['case.sacm', 1, opening.value.opening, 800])).toMatchObject({ ok: true });
     expect(reviewSaves).toEqual([1, 1]);
-    // A new case keeps nothing (NC3): not marked saved by its Save.
+    // A new case keeps nothing (NC3): not marked saved by its Save, and said so.
     expect(await send(210, 'newCase', ['new.sacm', 'Case', 'Package'])).toMatchObject({ ok: true });
-    await handOver(211, 900);
+    expect(await handOver(211, 900)).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-014' } });
     expect(reviewSaves).toEqual([1, 1]);
   });
 

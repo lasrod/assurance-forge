@@ -336,7 +336,10 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       ours = { name, caseDigest, of: name };
       await dropReport(was);
     },
-    confirmed: () => dropReport(mine()),
+    confirmed: async () => {
+      await dropReport(mine());
+      ours = null;
+    },
     withdrawn: async () => {
       await dropReport(mine());
       ours = null;

@@ -271,6 +271,10 @@ describe('the browser recovery copies', () => {
       expect((await recovery.report())?.savedAt).toBe(900);
       await recovery.confirmed();
       expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
+      // No longer the case's: one another tab keeps under that key since is not offered as its.
+      reports.set(at('a.sacm', 'case-a'), { ...KEPT, savedAt: 950 });
+      expect(await recovery.report()).toBeNull();
+      reports.delete(at('a.sacm', 'case-a'));
       expect(await reopened(recovery, 'case-a')).toBeNull();
     });
 

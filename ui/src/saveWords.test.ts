@@ -67,6 +67,7 @@ describe('a review report’s refusal in words', () => {
   it('words every AF-REPORT code the interface has a message for, and no other', () => {
     const codes = Object.keys(MESSAGES.en).filter((key) => key.startsWith('AF-REPORT-'));
     expect(codes).toContain('AF-REPORT-013');
+    expect(codes).toContain('AF-REPORT-014');
     for (const code of codes) expect(isReportCode(code), code).toBe(true);
     expect(isReportCode('AF-REPORT-999')).toBe(false);
     expect(isReportCode('AF-REVIEW-001')).toBe(false);
