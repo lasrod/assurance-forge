@@ -459,9 +459,9 @@ step ends with `owasp.md` brought up to date.
       holds `widestring`; the Windows installer installed and opened a
       case by hand. Not in this release: the web build (#562), an Intel
       `.dmg`, and af-mcp, the bundle and the plugin as files of their own;
-      the NSIS installer's own stub
-      is not in its SBOM, and cargo-cyclonedx may list an optional
-      dependency the build leaves out (chrono, under serde_with; SD8).
+      the NSIS installer's own stub is not in its SBOM, and cargo-cyclonedx
+      may list an optional dependency the build leaves out (chrono, under
+      serde_with; SD8).
 - [ ] **SR13. The installation, configuration and security guide** (items
       7 and 12): from SR3's data inventory and SR12's artifacts.
       *Checked:* `mkdocs build --strict`; followed once on a Windows
