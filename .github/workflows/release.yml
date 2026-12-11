@@ -148,7 +148,7 @@ jobs:
           targets: wasm32-unknown-unknown
       # Each download checked against taiki-e's manifest of SHA-256s; the
       # SBOM tools at the versions the Security workflow's SBOM job pins.
-      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: wasm-pack@0.15.0,cargo-cyclonedx@0.5.10,syft@1.57.2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
