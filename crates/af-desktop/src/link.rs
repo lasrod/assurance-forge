@@ -62,6 +62,7 @@ impl Desktop {
         // A filing or a save, allowed or refused, is a security event (SD13).
         let filing = security_log::files(&call).then(|| call.clone());
         let saving = security_log::saves(&call).then(|| call.clone());
+        let mut wrote = None;
         let reply =
             match self
                 .agents
@@ -72,14 +73,15 @@ impl Desktop {
                 // Allowed: written here, under the page's lock (DL12).
                 Replying::Save(asked) => {
                     let written = self.agent_save(asked.review_only);
+                    wrote = Some(written.clone());
                     self.agents.side.saved(&self.core, asked, written)
                 }
             };
         if let Some(call) = filing {
             self.security.record(Entry::filing(&call, &reply));
         }
-        if let Some(call) = saving {
-            self.security.record(Entry::saving(&call, &reply));
+        if let Some(entry) = saving.and_then(|call| Entry::saving(&call, wrote.as_ref(), &reply)) {
+            self.security.record(entry);
         }
         reply
     }

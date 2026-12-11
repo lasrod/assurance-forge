@@ -5939,6 +5939,10 @@ fn on_a_file_save_is_save_review_and_never_writes_the_case() {
     let original = std::fs::read(&case).unwrap_or_default();
     let mut client = Client::start(&[&folder], STATELESS);
     client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    // Nothing unsaved: no report is written, which would end the review.
+    let nothing = client.answered("save", json!({}));
+    assert!(nothing.get("review").is_none(), "{nothing}");
+    assert!(!folder.join("prechecks.review.json").exists());
     let packet = client.answered("review_packet", json!({ "node": "G3" }));
     let pass = &packet["packet"]["passes"][0];
     let filed = client.answered(

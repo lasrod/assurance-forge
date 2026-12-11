@@ -150,7 +150,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-033",
-        "The case has no file to save to (it was dropped in or is new), so saving it would open the save dialog, which no agent answers. Nothing was written. Ask the user to save it with Save As….",
+        "The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save_state says). Ask the user to save the case with Save As….",
     ),
     (
         "AF-MCP-034",

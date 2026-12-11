@@ -431,11 +431,23 @@ impl Server {
             Call::SaveReview => to_value(&self.save_review(client, at)?),
             // On a file `save` is `save_review`: the case file is never
             // written (SG8). Answered as `save` is, with the save state.
+            // Only a review with changes not saved is written, as the
+            // description says: a report rewritten for nothing would end the
+            // review it holds (MF17).
             Call::Save => {
-                let saved = self.save_review(client, at)?;
+                let unsaved = self
+                    .core
+                    .save_state()
+                    .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new()))?
+                    .review_unsaved;
+                let review = if unsaved {
+                    Some(self.save_review(client, at)?.report)
+                } else {
+                    None
+                };
                 to_value(&af_agent::SaveAnswer {
                     case: None,
-                    review: Some(saved.report),
+                    review,
                     save_state: self
                         .core
                         .save_state()

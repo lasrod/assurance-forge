@@ -877,77 +877,83 @@ impl Desktop {
     /// report, each only when it has changes not saved, with no dialog, at
     /// this computer's clock. The case's session is what is written, never
     /// a proposal open (PP3). `review_only` is `save_review` over the link
-    /// (SG8). Where Save would ask, the agent is refused: a case with no
-    /// file (AF-MCP-033, and a review with no report and no case file to be
-    /// beside), a review whose place beside the case is another file
-    /// (AF-MCP-034, after the case is saved, as Save asks after it). A file
-    /// changed on disk is not written over (AF-SAVE-004).
+    /// (SG8). Where Save would ask, the agent is refused: a case only Save
+    /// As… writes (no file, or a recovery copy restored over it, R6:
+    /// AF-MCP-033) and a read-only GSN Metamodel file (AF-SAVE-013) are not
+    /// written, though the review still is where it has a report; a review
+    /// with nowhere to go (AF-MCP-033) or whose place beside the case is
+    /// another file (AF-MCP-034, after the case is saved, as Save asks after
+    /// it) is not. A file changed on disk is not written over (AF-SAVE-004),
+    /// and then nothing is.
     pub fn agent_save(&mut self, review_only: bool) -> af_api::agents::SaveWritten {
         use af_api::agents::SaveWritten;
-        let refused = |code: &str| SaveWritten {
-            refused: Some(af_agent::Refusal::new(code, Vec::new())),
-            ..SaveWritten::default()
-        };
         // Unsaved as the agent is told (SG4): a new case, which no file
         // holds, is unsaved for it though it opens saved for the person.
         let told = self.core.save_state();
         let case_unsaved = !review_only && told.as_ref().is_some_and(|told| told.case_unsaved);
         let review_unsaved = told.as_ref().is_some_and(|told| told.review_unsaved);
-        if !case_unsaved && !review_unsaved {
-            return SaveWritten::default();
-        }
-        if let Some(SaveResult::Refused { code, .. }) = self.refused_before_asking() {
-            return refused(&code);
-        }
-        let path = self.file.as_ref().map(|file| file.path.clone());
-        if path.is_none() && (case_unsaved || self.review_file.is_none()) {
-            return refused(af_agent::codes::NO_FILE_TO_SAVE);
-        }
         let mut written = SaveWritten::default();
-        if case_unsaved && let Some(path) = &path {
-            match self.save_to(path, self.core.revision(), false) {
-                SaveResult::Saved { name, .. } => written.case = Some(name),
-                SaveResult::Refused { code, .. } => return refused(&code),
-                _ => return refused(CHANGED_MEANWHILE),
+        // The case, as File ▸ Save writes it: refused where Save would ask
+        // (a file only Save As… writes, R6, S6) or never writes (a GSN
+        // Metamodel file open read-only); the review is still written where
+        // it has a place, as Save Review writes it, and the answer is the
+        // case's refusal.
+        let mut case_refused: Option<String> = None;
+        if case_unsaved {
+            if let Some(SaveResult::Refused { code, .. }) = self.refused_before_asking() {
+                case_refused = Some(code);
+            } else if let Some(path) = self.save_path().map(Path::to_path_buf) {
+                match self.save_to(&path, self.core.revision(), false) {
+                    SaveResult::Saved { name, .. } => written.case = Some(name),
+                    // Not written: nor is the review, as File ▸ Save stops.
+                    SaveResult::Refused { code, .. } => {
+                        written.refused = Some(af_agent::Refusal::new(&code, Vec::new()));
+                        return written;
+                    }
+                    _ => {
+                        written.refused =
+                            Some(af_agent::Refusal::new(CHANGED_MEANWHILE, Vec::new()));
+                        return written;
+                    }
+                }
+            } else {
+                case_refused = Some(af_agent::codes::NO_FILE_TO_SAVE.to_owned());
             }
         }
+        let mut review_refused: Option<String> = None;
         if review_unsaved {
             let target = match self.review_target(false) {
-                Some(ReviewTarget::Write(report)) => report,
+                Some(ReviewTarget::Write(report)) => Some(report),
                 Some(ReviewTarget::Ask(_)) => {
-                    written.refused = Some(af_agent::Refusal::new(
-                        af_agent::codes::REPORT_PLACE_TAKEN,
-                        Vec::new(),
-                    ));
-                    return written;
+                    review_refused = Some(af_agent::codes::REPORT_PLACE_TAKEN.to_owned());
+                    None
                 }
-                // No case file to be beside: the report it was saved to.
-                None => match &self.review_file {
-                    Some(report) => report.clone(),
-                    None => return written,
-                },
-            };
-            let Some(review_revision) = self.core.review_revision() else {
-                return written;
-            };
-            match self.save_review_to(
-                &target,
-                self.core.history().revision,
-                review_revision,
-                recent::now() as f64,
-            ) {
-                SaveResult::Saved { name, .. } => written.review = Some(name),
-                SaveResult::Refused { code, .. } => {
-                    written.refused = Some(af_agent::Refusal::new(&code, Vec::new()));
+                // No case file to be beside: the report it was saved to, else
+                // nowhere without a dialog.
+                None => {
+                    let report = self.review_file.clone();
+                    if report.is_none() {
+                        review_refused = Some(af_agent::codes::NO_FILE_TO_SAVE.to_owned());
+                    }
+                    report
                 }
-                _ => {
-                    written.refused = Some(af_agent::Refusal::new(
-                        af_api::REVIEW_CHANGED_MEANWHILE,
-                        Vec::new(),
-                    ));
+            };
+            if let (Some(target), Some(review_revision)) = (target, self.core.review_revision()) {
+                match self.save_review_to(
+                    &target,
+                    self.core.history().revision,
+                    review_revision,
+                    recent::now() as f64,
+                ) {
+                    SaveResult::Saved { name, .. } => written.review = Some(name),
+                    SaveResult::Refused { code, .. } => review_refused = Some(code),
+                    _ => review_refused = Some(af_api::REVIEW_CHANGED_MEANWHILE.to_owned()),
                 }
             }
         }
+        written.refused = case_refused
+            .or(review_refused)
+            .map(|code| af_agent::Refusal::new(&code, Vec::new()));
         written
     }
 
@@ -5380,6 +5386,111 @@ mod tests {
         );
         let editable = opened(&testdata("sacm/sacm_example_core_argument.sacm.xmi"));
         assert_eq!(editable.refused_before_asking(), None);
+    }
+
+    /// A finding on `node` under the claim review's first guideline: a
+    /// change to the review.
+    fn finding_on(desktop: &mut Desktop, node: &str) {
+        let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+        let guideline = catalogue
+            .review_profiles
+            .iter()
+            .find(|profile| profile.id == "claim_review")
+            .map(|profile| profile.review_passes[0].guideline_ids[0].clone())
+            .unwrap_or_else(|| panic!("setup"));
+        assert!(matches!(
+            desktop
+                .core
+                .file_finding(node, &[guideline], "Vague.", None, None, 1.0),
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+    }
+
+    fn refusal(written: &af_api::agents::SaveWritten) -> Option<&str> {
+        written
+            .refused
+            .as_ref()
+            .map(|refused| refused.code.as_str())
+    }
+
+    /// An agent's save (SG6) writes the case only where File ▸ Save does: a
+    /// recovery copy restored over a file another program changed is saved
+    /// with Save As… alone (R6), so it is refused, and the file is kept.
+    #[test]
+    fn an_agents_save_never_writes_a_restored_copy_over_a_newer_file() {
+        let (directory, file) = scratch("agent-save-restored");
+        crash_after_a_change(&file);
+        let theirs = std::fs::read(testdata("sacm/sample.sacm.xmi")).unwrap_or_default();
+        assert!(write_whole(&file, &theirs).is_ok());
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.restore_recovery(),
+            EditResult::Applied { .. }
+        ));
+        assert_eq!(desktop.save_path(), None);
+        let written = desktop.agent_save(false);
+        assert_eq!(refusal(&written), Some("AF-MCP-033"), "{written:?}");
+        assert_eq!(written.case, None);
+        assert_eq!(std::fs::read(&file).ok(), Some(theirs));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// A GSN Metamodel file open read-only is never saved over, but its
+    /// review is, as File ▸ Save Review writes it.
+    #[test]
+    fn an_agent_saves_the_review_of_a_read_only_file() {
+        let (directory, _) = scratch("agent-save-read-only");
+        let file = directory.join("gsn-metamodel.xmi");
+        assert!(std::fs::copy(testdata("sacm/gsn-metamodel.xmi"), &file).is_ok());
+        let original = std::fs::read(&file).unwrap_or_default();
+        let mut desktop = opened(&file);
+        finding_on(&mut desktop, "G1");
+        let written = desktop.agent_save(false);
+        assert_eq!(refusal(&written), None, "{written:?}");
+        assert_eq!(written.case, None);
+        assert!(written.review.is_some(), "{written:?}");
+        assert!(directory.join("gsn-metamodel.review.json").is_file());
+        assert_eq!(std::fs::read(&file).ok(), Some(original));
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// A case with no file whose review was saved to a report: the review
+    /// is saved there, and the case refused in the same answer.
+    #[test]
+    fn an_agent_saves_the_review_of_a_case_with_no_file_to_its_report() {
+        let (directory, _) = scratch("agent-save-no-file");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(matches!(
+            desktop.new_case("New case.sacm".to_owned(), "Case", "Package"),
+            OpenResult::Opened { .. }
+        ));
+        let revision = desktop.core.revision();
+        let goal = match desktop
+            .core
+            .add(None, af_api::contract::ElementKind::Goal, revision)
+        {
+            af_api::contract::EditResult::Applied {
+                element: Some(goal),
+                ..
+            } => goal,
+            other => panic!("setup: {other:?}"),
+        };
+        finding_on(&mut desktop, &goal);
+        let report = directory.join("chosen.review.json");
+        let review_revision = desktop.core.review_revision().unwrap_or_default();
+        assert!(matches!(
+            desktop.save_review_to(&report, desktop.core.revision(), review_revision, 1.0),
+            SaveResult::Saved { .. }
+        ));
+        let before = std::fs::read(&report).unwrap_or_default();
+        finding_on(&mut desktop, &goal);
+        let written = desktop.agent_save(false);
+        assert_eq!(refusal(&written), Some("AF-MCP-033"), "{written:?}");
+        assert_eq!(written.case, None);
+        assert_eq!(written.review.as_deref(), Some("chosen.review.json"));
+        assert_ne!(std::fs::read(&report).unwrap_or_default(), before);
+        assert!(!desktop.is_review_modified());
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     fn keep(desktop: &mut Desktop) -> KeepResult {

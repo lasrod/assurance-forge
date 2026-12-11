@@ -1699,7 +1699,7 @@ fn an_agent_saves_what_the_user_accepted_once_they_allow_it() {
         "refused, not written"
     );
     // Each save is a security event, as each grant (SD13).
-    let lines = logged(&log, 10);
+    let lines = logged(&log, 9);
     let seen: Vec<(&str, &str, &str)> = lines
         .iter()
         .map(|line| {
@@ -1710,6 +1710,14 @@ fn an_agent_saves_what_the_user_accepted_once_they_allow_it() {
             )
         })
         .collect();
+    // What was written, never a name.
+    assert_eq!(
+        lines
+            .iter()
+            .find(|line| line["code"] == "AF-SEC-012")
+            .map(|line| line["wrote"].clone()),
+        Some(json!(["case", "review"]))
+    );
     assert_eq!(
         seen,
         [
@@ -1717,7 +1725,8 @@ fn an_agent_saves_what_the_user_accepted_once_they_allow_it() {
             ("AF-SEC-007", "read", ""),
             ("AF-SEC-013", "", "AF-MCP-032"),
             ("AF-SEC-007", "save", ""),
-            ("AF-SEC-012", "", ""),
+            // The save with nothing to write is no event; the one that
+            // wrote is.
             ("AF-SEC-012", "", ""),
             ("AF-SEC-013", "", "AF-MCP-032"),
             ("AF-SEC-008", "save", ""),
@@ -1735,6 +1744,11 @@ fn an_agent_saves_what_the_user_accepted_once_they_allow_it() {
 fn an_agents_save_refuses_what_would_need_a_dialog() {
     let (folder, case) = copy_of_sample("agent-save-refused");
     let open = open_file("agent-save-refused", case.clone());
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
     let mut link = open.link();
     let (_, asked) = refused(call(&mut link, "s1", "save", json!({})));
     open.answer(&asked[0], Answer::WhileOpen);
@@ -1790,6 +1804,15 @@ fn an_agents_save_refuses_what_would_need_a_dialog() {
         event,
         AgentEvent::Saved(saved) if saved.case.is_some() && saved.review.is_none()
     )));
+    // Logged as the case written and the review refused.
+    let lines = logged(&log, 1);
+    let wrote: Vec<&Value> = lines
+        .iter()
+        .filter(|line| line["code"] == "AF-SEC-012")
+        .collect();
+    assert_eq!(wrote.len(), 1, "{lines:?}");
+    assert_eq!(wrote[0]["wrote"], json!(["case"]));
+    assert_eq!(wrote[0]["refusal"], "AF-MCP-034");
 
     // A new case has no file: refused, and the user saves it.
     let result = open

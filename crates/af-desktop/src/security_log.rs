@@ -65,10 +65,12 @@ pub mod codes {
     /// The user stopped sharing their pattern library with a client
     /// (TP15, #900).
     pub const LIBRARY_WITHDRAWN: &str = "AF-SEC-011";
-    /// A client's `save` (or `save_review`) wrote the case or its review
-    /// to the user's files (SG6 of the agent save plan).
+    /// A client's `save` (or `save_review`) wrote the case, its review or
+    /// both (`wrote`) to the user's files, with the refusal that stopped
+    /// the rest if one did (SG6 of the agent save plan).
     pub const SAVE_ALLOWED: &str = "AF-SEC-012";
-    /// A client's `save` was refused, with the refusal's code.
+    /// A client's `save` was refused before it wrote anything, with the
+    /// refusal's code.
     pub const SAVE_REFUSED: &str = "AF-SEC-013";
 }
 
@@ -95,9 +97,12 @@ pub struct Entry {
     /// A filing's tool.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tool: Option<String>,
-    /// A filing's refusal, by its code.
+    /// A filing's or a save's refusal, by its code.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refusal: Option<String>,
+    /// What an agent's save wrote: `case`, `review` or both, never a name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrote: Option<Vec<String>>,
 }
 
 impl Entry {
@@ -162,20 +167,45 @@ impl Entry {
         }
     }
 
-    /// What became of `call`, a save, answered with `reply`.
+    /// What became of `call`, a save: what the desktop `wrote`, once the
+    /// user allowed it, with the refusal that stopped the rest; or, refused
+    /// before anything was written, `reply`'s refusal. `None` for a save
+    /// that had nothing to write.
     #[must_use]
-    pub fn saving(call: &af_link::Call, reply: &af_link::Reply) -> Self {
-        let (code, refusal) = match reply {
-            af_link::Reply::Answer { .. } => (codes::SAVE_ALLOWED, None),
-            af_link::Reply::Refused { code, .. } => (codes::SAVE_REFUSED, Some(code.clone())),
+    pub fn saving(
+        call: &af_link::Call,
+        wrote: Option<&af_api::agents::SaveWritten>,
+        reply: &af_link::Reply,
+    ) -> Option<Self> {
+        let (code, written, refusal) = match wrote {
+            Some(wrote) => {
+                let written: Vec<String> = [("case", &wrote.case), ("review", &wrote.review)]
+                    .into_iter()
+                    .filter(|(_, name)| name.is_some())
+                    .map(|(what, _)| what.to_owned())
+                    .collect();
+                let refusal = wrote.refused.as_ref().map(|refused| refused.code.clone());
+                match (written.is_empty(), refusal) {
+                    (true, None) => return None,
+                    (true, refusal) => (codes::SAVE_REFUSED, None, refusal),
+                    (false, refusal) => (codes::SAVE_ALLOWED, Some(written), refusal),
+                }
+            }
+            None => match reply {
+                af_link::Reply::Answer { .. } => return None,
+                af_link::Reply::Refused { code, .. } => {
+                    (codes::SAVE_REFUSED, None, Some(code.clone()))
+                }
+            },
         };
-        Self {
+        Some(Self {
             client: call.client.clone(),
             session: call.session.clone(),
             tool: Some(call.tool.clone()),
+            wrote: written,
             refusal,
             ..Self::new(code)
-        }
+        })
     }
 
     /// What became of `call`, a filing, answered with `reply`.
