@@ -133,7 +133,10 @@ option below means the report when it says "the review is saved".
   3.3.4). The report is kept for the case's file that Save
   downloaded, by its SHA-256 digest, and follows later saves of that case
   in the session: another file of that name, from another project, is
-  neither offered it nor removes it. A first version kept the recovery copy of the case and the
+  neither offered it nor removes it, and two cases of one name keep a
+  report each (kept by name and digest, in a database of their own, so
+  the recovery copies' database stays at the version every build opens).
+  A first version kept the recovery copy of the case and the
   review instead: after a later Save of the case alone, it offered back
   an older case, whose restore would have undone saved edits; so the
   recovery copy keeps R3 (removed once nothing is unsaved). The case's
@@ -157,8 +160,9 @@ option below means the report when it says "the review is saved".
     beside the new file, or asks.
   - **I3.** A recovery copy never holds a case older than the file on
     disk, nor a review the user chose to discard (the closing question's
-    Save of the case alone removes it); no copy of unsaved work is removed
-    before another durable place holds that work.
+    Save of the case alone removes it; a copy that cannot be written after
+    a save takes the one from before it away); no copy of unsaved work is
+    removed before another durable place holds that work.
   - **I4.** A save never reports the review not saved, in error tone, for
     a review that is saved.
 - **The status bar, in both**: "Case not saved" and "Review not saved",

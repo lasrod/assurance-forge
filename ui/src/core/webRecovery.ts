@@ -23,10 +23,15 @@ export interface RecoveryStore {
   delete(name: string): Promise<void>;
   /** Keeps `copy` where no copy is looked for, and removes it from `name`. */
   setAside(name: string, copy: string, at: number): Promise<void>;
-  /** The report handed over with the case `name`'s Save, if one is kept. */
-  getReport(name: string): Promise<HandedReport | undefined>;
+  /**
+   * The report handed over with the Save of the case `name` whose file has
+   * the digest `caseDigest`, if one is kept. Reports are kept by both, so
+   * two cases of one name keep two; one with no digest by the name alone.
+   */
+  getReport(name: string, caseDigest: string | null): Promise<HandedReport | undefined>;
+  /** Keeps `report` for the case `name` of its `caseDigest`, in place of one kept for that file. */
   putReport(name: string, report: HandedReport): Promise<void>;
-  deleteReport(name: string): Promise<void>;
+  deleteReport(name: string, caseDigest: string | null): Promise<void>;
 }
 
 /**
@@ -107,9 +112,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let generation = 0;
   // A new case is open (NC3): no copy is looked for or kept.
   let placeless = false;
-  // The name of the case open when a report kept under it is this case's:
-  // handed over by its Save in this session, or found for its file's bytes.
-  let ours: string | null = null;
+  // The report kept that is the case open's, by the case's name and its
+  // file's digest: handed over by its Save in this session, or found for
+  // its file's bytes.
+  let ours: { name: string; caseDigest: string | null } | null = null;
+  // The case open, when the report kept is its.
+  const mine = () => (ours !== null && ours.name === current ? ours : null);
   // Writes run one after another, in the order asked.
   let writing: Promise<unknown> = Promise.resolve();
   const queue = <T>(work: () => Promise<T>): Promise<T> => {
@@ -120,14 +128,15 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   const encode = (text: string) => new TextEncoder().encode(text);
   const remove = (name: string) => queue(() => store.delete(name)).catch(() => undefined);
   const put = (name: string, copy: string) => queue(() => store.put(name, copy));
-  const getReport = async (name: string): Promise<HandedReport | null> => {
+  const getReport = async (name: string, caseDigest: string | null): Promise<HandedReport | null> => {
     try {
-      return (await queue(() => store.getReport(name))) ?? null;
+      return (await queue(() => store.getReport(name, caseDigest))) ?? null;
     } catch {
       return null;
     }
   };
-  const dropReport = (name: string | null) => (name === null ? Promise.resolve() : queue(() => store.deleteReport(name)).catch(() => undefined));
+  const dropReport = (kept: { name: string; caseDigest: string | null } | null) =>
+    kept === null ? Promise.resolve() : queue(() => store.deleteReport(kept.name, kept.caseDigest)).catch(() => undefined);
 
   return {
     found: async (name) => {
@@ -224,7 +233,16 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
           // No copy made: the old one goes, as for a refusal (R3).
         }
       }
-      await (kept !== null ? put(name, kept) : remove(name)).catch(() => undefined);
+      if (kept !== null) {
+        try {
+          await put(name, kept);
+          return;
+        } catch {
+          // Not written: the copy from before the save holds an older
+          // case, and goes, as for a refusal (I3).
+        }
+      }
+      await remove(name);
     },
     handOver: async (name, report, savedAt, caseDigest) => {
       if (placeless) return false;
@@ -233,44 +251,64 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       } catch {
         return false;
       }
-      ours = name;
+      // It is the case's report now: one kept for it under another key (by
+      // the name alone) is older.
+      const was = mine();
+      ours = { name, caseDigest };
+      if (was !== null && was.caseDigest !== caseDigest) await dropReport(was);
       return true;
     },
     waiting: async (name, caseDigest) => {
       if (placeless) return null;
       // A look that a later open or close overtook finds nothing for the file open now.
-      const mine = generation;
-      const kept = await getReport(name);
-      if (mine !== generation) return null;
-      if (kept === null || (kept.caseDigest !== null && kept.caseDigest !== caseDigest)) return null;
-      ours = name;
+      const looked = generation;
+      // The one kept for this file's bytes, else one kept by the name alone.
+      let key = { name, caseDigest };
+      let kept = caseDigest === null ? null : await getReport(name, caseDigest);
+      if (kept === null) {
+        key = { name, caseDigest: null };
+        kept = await getReport(name, null);
+      }
+      if (looked !== generation || kept === null) return null;
+      ours = key;
       return kept;
     },
-    report: async () => (ours !== null && ours === current ? getReport(ours) : null),
-    caseSaved: async (name, caseDigest) => {
-      if (ours !== name) return;
-      const kept = await getReport(name);
-      if (kept) await queue(() => store.putReport(name, { ...kept, caseDigest })).catch(() => undefined);
+    report: async () => {
+      const kept = mine();
+      return kept === null ? null : getReport(kept.name, kept.caseDigest);
     },
-    confirmed: () => dropReport(ours !== null && ours === current ? ours : null),
-    broughtBack: async () => {
-      const name = ours !== null && ours === current ? ours : null;
-      if (name === null || found || placeless) return;
+    caseSaved: async (name, caseDigest) => {
+      const was = mine();
+      if (was === null || was.name !== name || was.caseDigest === caseDigest) return;
+      const kept = await getReport(was.name, was.caseDigest);
+      if (kept === null) return;
+      // Kept for the file saved now, and then no longer for the one before.
       try {
-        const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
-        if (answer.result !== 'keep') return;
-        await put(name, answer.copy);
+        await queue(() => store.putReport(name, { ...kept, caseDigest }));
       } catch {
         return;
       }
-      await dropReport(name);
+      ours = { name, caseDigest };
+      await dropReport(was);
+    },
+    confirmed: () => dropReport(mine()),
+    broughtBack: async () => {
+      const kept = mine();
+      if (kept === null || found || placeless) return;
+      try {
+        const answer = JSON.parse(core.recoveryCopy(kept.name, now())) as RecoveryCopy;
+        if (answer.result !== 'keep') return;
+        await put(kept.name, answer.copy);
+      } catch {
+        return;
+      }
+      await dropReport(kept);
     },
     reportOpened: async (savedAt) => {
-      const name = current;
-      if (name === null || savedAt === null) return;
-      // That report opened from where the browser put it was downloaded,
-      // whichever case of this name it was kept for.
-      if ((await getReport(name))?.savedAt === savedAt) await dropReport(name);
+      const kept = mine();
+      if (kept === null || savedAt === null) return;
+      // That report opened from where the browser put it was downloaded.
+      if ((await getReport(kept.name, kept.caseDigest))?.savedAt === savedAt) await dropReport(kept);
     },
     unplaced: () => {
       placeless = true;
@@ -281,8 +319,11 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
 const DATABASE = 'assurance-forge-recovery';
 const COPIES = 'copies';
 const ASIDE = 'set-aside';
+// The reports kept have a database of their own: adding a store to the
+// copies' would raise its version, and a tab still on an earlier build,
+// which opens it at version 1, could keep no copy (VersionError).
+const REPORTS_DATABASE = 'assurance-forge-reports';
 const REPORTS = 'reports';
-const VERSION = 2;
 
 function request<T>(made: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -291,14 +332,18 @@ function request<T>(made: IDBRequest<T>): Promise<T> {
   });
 }
 
-function database(): Promise<IDBDatabase> {
+/**
+ * Opens `name` at the version it has (1 when it is made), with `names`
+ * made when it is made: no build raises a version another build opens.
+ */
+function database(name: string, names: { store: string; keyPath?: string }[]): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DATABASE, VERSION);
+    const opening = indexedDB.open(name);
     opening.onupgradeneeded = () => {
       const db = opening.result;
-      if (!db.objectStoreNames.contains(COPIES)) db.createObjectStore(COPIES, { keyPath: 'name' });
-      if (!db.objectStoreNames.contains(ASIDE)) db.createObjectStore(ASIDE, { autoIncrement: true });
-      if (!db.objectStoreNames.contains(REPORTS)) db.createObjectStore(REPORTS, { keyPath: 'name' });
+      for (const { store, keyPath } of names) {
+        if (!db.objectStoreNames.contains(store)) db.createObjectStore(store, keyPath ? { keyPath } : { autoIncrement: true });
+      }
     };
     opening.onsuccess = () => resolve(opening.result);
     opening.onerror = () => reject(opening.error ?? new Error('indexeddb'));
@@ -306,26 +351,41 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-async function stores<T>(
+async function within<T>(
+  db: Promise<IDBDatabase>,
+  names: string[],
   mode: IDBTransactionMode,
-  work: (copies: IDBObjectStore, aside: IDBObjectStore, reports: IDBObjectStore) => Promise<T>,
+  work: (...stores: IDBObjectStore[]) => Promise<T>,
 ): Promise<T> {
-  const db = await database();
+  const opened = await db;
   try {
-    const transaction = db.transaction([COPIES, ASIDE, REPORTS], mode);
+    const transaction = opened.transaction(names, mode);
     const done = new Promise<void>((resolve, reject) => {
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('indexeddb'));
       transaction.onabort = () => reject(transaction.error ?? new Error('indexeddb-abort'));
     });
-    const result = await work(transaction.objectStore(COPIES), transaction.objectStore(ASIDE), transaction.objectStore(REPORTS));
+    const result = await work(...names.map((each) => transaction.objectStore(each)));
     // A write is kept once its transaction has committed.
     await done;
     return result;
   } finally {
-    db.close();
+    opened.close();
   }
 }
+
+const copiesDb = () =>
+  database(DATABASE, [
+    { store: COPIES, keyPath: 'name' },
+    { store: ASIDE },
+  ]);
+const stores = <T>(mode: IDBTransactionMode, work: (copies: IDBObjectStore, aside: IDBObjectStore) => Promise<T>): Promise<T> =>
+  within(copiesDb(), [COPIES, ASIDE], mode, (copies, aside) => work(copies, aside));
+const reportStore = <T>(mode: IDBTransactionMode, work: (reports: IDBObjectStore) => Promise<T>): Promise<T> =>
+  within(database(REPORTS_DATABASE, [{ store: REPORTS, keyPath: 'key' }]), [REPORTS], mode, (reports) => work(reports));
+
+/** The key a report is kept by: its case's name and file digest, or the name alone. */
+const reportKey = (name: string, caseDigest: string | null): IDBValidKey => (caseDigest === null ? [name] : [name, caseDigest]);
 
 interface Kept {
   name: string;
@@ -333,6 +393,7 @@ interface Kept {
 }
 
 interface KeptReport extends HandedReport {
+  key: IDBValidKey;
   name: string;
 }
 
@@ -352,17 +413,17 @@ export const indexedDbRecovery: RecoveryStore = {
       await request(aside.add({ name, copy, setAsideAt: at }));
       await request(copies.delete(name));
     }),
-  getReport: (name) =>
-    stores('readonly', async (_copies, _aside, reports) => {
-      const kept = await request(reports.get(name) as IDBRequest<KeptReport | undefined>);
+  getReport: (name, caseDigest) =>
+    reportStore('readonly', async (reports) => {
+      const kept = await request(reports.get(reportKey(name, caseDigest)) as IDBRequest<KeptReport | undefined>);
       return kept ? { report: kept.report, savedAt: kept.savedAt, caseDigest: kept.caseDigest } : undefined;
     }),
   putReport: (name, { report, savedAt, caseDigest }) =>
-    stores('readwrite', async (_copies, _aside, reports) => {
-      await request(reports.put({ name, report, savedAt, caseDigest } satisfies KeptReport));
+    reportStore('readwrite', async (reports) => {
+      await request(reports.put({ key: reportKey(name, caseDigest), name, report, savedAt, caseDigest } satisfies KeptReport));
     }),
-  deleteReport: (name) =>
-    stores('readwrite', async (_copies, _aside, reports) => {
-      await request(reports.delete(name));
+  deleteReport: (name, caseDigest) =>
+    reportStore('readwrite', async (reports) => {
+      await request(reports.delete(reportKey(name, caseDigest)));
     }),
 };

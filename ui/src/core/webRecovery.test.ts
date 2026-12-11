@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { createWebRecovery, type HandedReport, type RecoveryCore, type RecoveryStore } from './webRecovery';
 
+/** Where the map keeps a report: by its case's name and file digest, as the browser's store does. */
+const at = (name: string, caseDigest: string | null) => `${name}|${caseDigest ?? ''}`;
+
 /** A store in a map, with what was set aside, and the reports kept. */
 function memory() {
   const copies = new Map<string, string>();
   const reports = new Map<string, HandedReport>();
   const aside: { name: string; copy: string; at: number }[] = [];
   const store: RecoveryStore = {
-    getReport: async (name) => reports.get(name),
-    putReport: async (name, report) => void reports.set(name, report),
-    deleteReport: async (name) => void reports.delete(name),
+    getReport: async (name, caseDigest) => reports.get(at(name, caseDigest)),
+    putReport: async (name, report) => void reports.set(at(name, report.caseDigest), report),
+    deleteReport: async (name, caseDigest) => void reports.delete(at(name, caseDigest)),
     get: async (name) => copies.get(name),
     put: async (name, copy) => void copies.set(name, copy),
     delete: async (name) => void copies.delete(name),
@@ -118,6 +121,21 @@ describe('the browser recovery copies', () => {
     expect(copies.has('a.sacm')).toBe(false);
   });
 
+  it('removes the copy from before a save when the copy after it cannot be written: it holds an older case (I3)', async () => {
+    const { copies, store } = memory();
+    const state = { revision: 4, modified: true };
+    const recovery = createWebRecovery(fakeCore(state).core, store);
+    await recovery.keep('a.sacm', 4);
+    expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
+    // Saved at 5 with the review not saved: the new copy is refused.
+    state.revision = 5;
+    store.put = async () => {
+      throw new Error('quota');
+    };
+    await expect(recovery.saved('a.sacm')).resolves.toBeUndefined();
+    expect(copies.has('a.sacm')).toBe(false);
+  });
+
   it('keeps the copy on a save while the core still keeps one: the review not saved (RR8)', async () => {
     const { copies, store } = memory();
     const state = { revision: 4, modified: true };
@@ -160,7 +178,7 @@ describe('the browser recovery copies', () => {
 
     it('keeps the report alone, which no save of the case, keep or close removes', async () => {
       const { copies, reports, state, recovery } = await handedOver();
-      expect(reports.get('a.sacm')).toEqual(KEPT);
+      expect(reports.get(at('a.sacm', 'case-a'))).toEqual(KEPT);
       // The crash copy is as R3 has it: nothing unsaved, none kept.
       expect(copies.has('a.sacm')).toBe(false);
       state.modified = true;
@@ -179,18 +197,33 @@ describe('the browser recovery copies', () => {
       // Neither Save Review nor a save of that other case touches it.
       await recovery.confirmed();
       await recovery.caseSaved('a.sacm', 'another-project-saved');
-      expect(reports.get('a.sacm')).toEqual(KEPT);
+      expect(reports.get(at('a.sacm', 'case-a'))).toEqual(KEPT);
       expect(await reopened(recovery, 'case-a')).toEqual(KEPT);
+    });
+
+    it('is kept for each case of one name: a Save of another case of that name replaces nothing', async () => {
+      const { reports, store, recovery } = await handedOver();
+      // Case B, another file named a.sacm, opened and saved with its review.
+      expect(await reopened(recovery, 'case-b')).toBeNull();
+      expect(await recovery.handOver('a.sacm', '{"savedAt":950}', 950, 'case-b')).toBe(true);
+      expect(reports.size).toBe(2);
+      // A's report is still kept, and offered when A opens again; B's for B.
+      expect(await reopened(recovery, 'case-a')).toEqual(KEPT);
+      await recovery.confirmed();
+      expect(await reopened(recovery, 'case-b')).toMatchObject({ savedAt: 950 });
+      expect(await store.getReport('a.sacm', 'case-a')).toBeUndefined();
     });
 
     it('follows its case to a later save of it, in the session that kept it or the one that found it', async () => {
       const { reports, recovery } = await handedOver();
       await recovery.caseSaved('a.sacm', 'case-a-later');
-      expect(reports.get('a.sacm')?.caseDigest).toBe('case-a-later');
+      expect(reports.get(at('a.sacm', 'case-a-later'))?.caseDigest).toBe('case-a-later');
+      expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
       expect(await reopened(recovery, 'case-a')).toBeNull();
       expect(await reopened(recovery, 'case-a-later')).toMatchObject({ savedAt: 900 });
       await recovery.caseSaved('a.sacm', 'case-a-latest');
-      expect(reports.get('a.sacm')?.caseDigest).toBe('case-a-latest');
+      expect(reports.get(at('a.sacm', 'case-a-latest'))?.caseDigest).toBe('case-a-latest');
+      expect([...reports.keys()]).toEqual([at('a.sacm', 'case-a-latest')]);
     });
 
     it('goes once Save Review saves the review, or it is brought back', async () => {
@@ -198,7 +231,7 @@ describe('the browser recovery copies', () => {
       expect(await reopened(recovery, 'case-a')).toEqual(KEPT);
       expect((await recovery.report())?.savedAt).toBe(900);
       await recovery.confirmed();
-      expect(reports.has('a.sacm')).toBe(false);
+      expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
       expect(await reopened(recovery, 'case-a')).toBeNull();
     });
 
@@ -212,11 +245,11 @@ describe('the browser recovery copies', () => {
         throw new Error('quota');
       };
       await recovery.broughtBack();
-      expect(reports.get('a.sacm')).toEqual(KEPT);
+      expect(reports.get(at('a.sacm', 'case-a'))).toEqual(KEPT);
       store.put = put;
       await recovery.broughtBack();
       expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
-      expect(reports.has('a.sacm')).toBe(false);
+      expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
     });
 
     it('is offered by the case’s name alone when the browser gave no digest', async () => {
@@ -224,7 +257,7 @@ describe('the browser recovery copies', () => {
       const recovery = createWebRecovery(fakeCore({ revision: 4, modified: false }).core, store);
       expect(await recovery.found('a.sacm')).toBeNull();
       await recovery.handOver('a.sacm', KEPT.report, 900, null);
-      expect(reports.get('a.sacm')?.caseDigest).toBeNull();
+      expect(reports.get(at('a.sacm', null))?.caseDigest).toBeNull();
       await recovery.giveUp();
       expect(await recovery.found('a.sacm')).toBeNull();
       expect(await recovery.waiting('a.sacm', 'any-file')).toMatchObject({ savedAt: 900 });
@@ -235,9 +268,9 @@ describe('the browser recovery copies', () => {
       const { reports, recovery } = await handedOver();
       await recovery.reportOpened(899);
       await recovery.reportOpened(null);
-      expect(reports.has('a.sacm')).toBe(true);
+      expect(reports.has(at('a.sacm', 'case-a'))).toBe(true);
       await recovery.reportOpened(900);
-      expect(reports.has('a.sacm')).toBe(false);
+      expect(reports.has(at('a.sacm', 'case-a'))).toBe(false);
     });
 
     it('is not kept for a new case, which keeps nothing (NC3), nor where the store fails, and says so', async () => {

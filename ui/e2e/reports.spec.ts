@@ -7,7 +7,7 @@
 
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { copies, reports } from './recovery-copies';
+import { copies, copiesVersion, reports } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -246,6 +246,8 @@ test('after File ▸ Save the review’s report is kept, until Save Review or Op
   await openReport(page, report!.text);
   await expect(status(page)).toHaveText(/^Review opened: 2 findings/);
   await expect.poll(() => reports(page)).toEqual([]);
+  // The copies' database stays at version 1, which a tab on an earlier build opens.
+  expect(await copiesVersion(page)).toBe(1);
 });
 
 /** A page as a crash leaves it: closed without asking, and a new one in its place. */
@@ -338,6 +340,36 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   await openCase(again, newest.text);
   await again.waitForTimeout(500);
   await expect(asked()).toHaveCount(0);
+});
+
+test('two cases of one name each keep the report their File ▸ Save handed over', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const [, first] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+
+  // Another case of that name (another project's file): opened, changed
+  // and saved with its review. The first case's report is not replaced.
+  let again = await crashed(page);
+  const other = first.text.replace('within 50 ms', 'within 70 ms');
+  expect(other).not.toBe(first.text);
+  await openCase(again, other);
+  await again.waitForTimeout(500);
+  await expect(again.getByRole('alertdialog')).toHaveCount(0);
+  await select(again, /\bG3$/, 'G3');
+  await file(again, 'CL.2', 'Two claims.');
+  await again.getByTestId('element-statement').fill('Unintended braking is detected within 60 ms.');
+  await again.locator('canvas.af-canvas').focus();
+  await expect(again.getByTestId('modified')).toHaveText('Case not saved');
+  await downloads(again, () => fileMenu(again, 'Save'), 2, () => expect(status(again)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await expect.poll(() => reports(again)).toEqual([SAMPLE, SAMPLE]);
+
+  // The first case opened again: its report is still offered.
+  again = await crashed(again);
+  await openCase(again, first.text);
+  await expect(again.getByRole('alertdialog')).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
 });
 
 test('File ▸ Save hands over a review emptied since it was saved, and it is saved', async ({ page }) => {

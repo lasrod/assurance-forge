@@ -525,7 +525,8 @@ export function createWasmCalls(
     handedOverWaiting: async (name) => (await recovery.waiting(name, await openedDigest))?.savedAt ?? null,
     handedOverOpen: async (at) => {
       const kept = await recovery.report();
-      if (kept === null) return answered<ReviewOpened>(JSON.stringify({ result: 'refused', code: 'AF-REPORT-011', arguments: [] }));
+      // Gone since it was offered (Discard or Save Review in another tab).
+      if (kept === null) return answered<ReviewOpened>(JSON.stringify({ result: 'refused', code: 'AF-REPORT-013', arguments: [] }));
       // No file may hold it: the review comes back with changes not saved,
       // so its usual protections hold (the status bar, the closing question,
       // the recovery copy), and the next Save hands it over again. The

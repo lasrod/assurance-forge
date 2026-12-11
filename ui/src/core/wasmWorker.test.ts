@@ -22,12 +22,12 @@ vi.mock('./webRecovery', async (original) => {
       put: async () => refuse(),
       delete: async () => undefined,
       setAside: async () => undefined,
-      getReport: async (name: string) => store.reports.get(name),
-      putReport: async (name: string, report: unknown) => {
+      getReport: async (name: string, caseDigest: string | null) => store.reports.get(`${name}|${caseDigest ?? ''}`),
+      putReport: async (name: string, report: { caseDigest: string | null }) => {
         refuse();
-        store.reports.set(name, report);
+        store.reports.set(`${name}|${report.caseDigest ?? ''}`, report);
       },
-      deleteReport: async (name: string) => void store.reports.delete(name),
+      deleteReport: async (name: string, caseDigest: string | null) => void store.reports.delete(`${name}|${caseDigest ?? ''}`),
     },
   };
 });
@@ -182,7 +182,7 @@ describe('the core in its worker', () => {
     // Kept: marked saved.
     expect(await handOver(201, 500)).toMatchObject({ ok: true, value: { result: 'saved' } });
     expect(reviewSaves).toEqual([1]);
-    expect(store.reports.has('case.sacm')).toBe(true);
+    expect([...store.reports.keys()].some((key) => key.startsWith('case.sacm|'))).toBe(true);
     // Not kept, the store failing: downloaded, and still not saved.
     store.fails = true;
     expect(await handOver(203, 600)).toMatchObject({ ok: true, value: { result: 'saved' } });
@@ -199,6 +199,12 @@ describe('the core in its worker', () => {
     expect(await send(210, 'newCase', ['new.sacm', 'Case', 'Package'])).toMatchObject({ ok: true });
     await handOver(211, 900);
     expect(reviewSaves).toEqual([1, 1]);
+  });
+
+  it('says the review kept is no longer kept when Open it finds none, not that a file could not be read', async () => {
+    store.reports.clear();
+    expect(await send(220, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    expect(await send(221, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
   });
 
   it('takes a trap or an overflowed stack as poisoning, and af-wasm’s own refusals not', () => {
