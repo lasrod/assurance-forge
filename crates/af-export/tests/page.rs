@@ -1563,3 +1563,119 @@ fn x7_locations_problems_and_findings_are_in_the_schema_on_their_nodes_and_escap
     );
     assert_eq!(g1["mark"], serde_json::json!([x + w, y]));
 }
+
+#[test]
+fn x7_a_public_nodes_mark_keeps_clear_of_its_public_decorator() {
+    // Each node public and named by a problem (#1022): the goal's decorator
+    // inside its box, the solution's, the assumption's and the
+    // justification's outside their curve, where the mark would be.
+    let bytes = testdata("sacm/public-problems.sacm.xmi");
+    let read = xmi::read(&bytes, &ReadOptions::default())
+        .unwrap_or_else(|error| panic!("setup: {}", error.code().as_str()));
+    let view = af_gsn::view::view(read.document(), "en");
+    let mut engine = engine();
+    let diagram = engine.layout(&view);
+    let ids = ["G1", "Sn1", "A1", "J1"];
+    let named = |id: &str| page::Named {
+        id: id.to_owned(),
+        identifier: Some(id.to_owned()),
+        kind: None,
+    };
+    let shown = Shown {
+        view: &view,
+        diagram: &diagram,
+        title: "Public",
+        description: "Goals: 1.",
+        module: None,
+        architecture: false,
+    };
+    let mut kinds = std::collections::BTreeSet::new();
+    let reading = Reading {
+        problems: Some(vec![page::Problem {
+            code: "SACM-ID-003".to_owned(),
+            requirement: None,
+            severity: page::Severity::Error,
+            arguments: Vec::new(),
+            elements: ids.iter().map(|id| named(id)).collect(),
+        }]),
+        ..Reading::default()
+    };
+    let page = page::page(
+        &engine,
+        &shown,
+        &[],
+        "en",
+        af_export::NOTICE,
+        &viewer(),
+        &reading,
+    )
+    .unwrap_or_else(|refusal| panic!("refused: {refusal:?}"));
+    let data = data_of(&engine, &page);
+    for id in ids {
+        let drawn = diagram
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .unwrap_or_else(|| panic!("setup: {id} drawn"));
+        kinds.insert(format!("{:?}", drawn.shape.kind));
+        let Some((symbol, tab)) = drawn
+            .decorators
+            .iter()
+            .find_map(|decorator| match decorator {
+                af_layout::Decorator::Public { symbol, tab } => Some((*symbol, *tab)),
+                _ => None,
+            })
+        else {
+            panic!("setup: {id} is drawn public");
+        };
+        let node = data["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|node| node["id"] == id)
+            .unwrap_or_else(|| panic!("{id}"));
+        let [x, y] = [0, 1].map(|at| node["mark"][at].as_f64().unwrap_or(f64::NAN) as f32);
+        // The viewer's mark, an error's circle 8 in radius and a warning's
+        // triangle 8.5 to each side, 8 up and 7 down, and the decorator's
+        // symbol and tab: apart by 2 at least.
+        let apart = |part: af_layout::Rect| {
+            let near =
+                (x.clamp(part.x, part.right()) - x).hypot(y.clamp(part.y, part.bottom()) - y);
+            let boxed = x - 8.5 - 2.0 >= part.right() - 0.01
+                || x + 8.5 + 2.0 <= part.x + 0.01
+                || y - 8.0 - 2.0 >= part.bottom() - 0.01
+                || y + 7.0 + 2.0 <= part.y + 0.01;
+            near >= 10.0 - 0.01 && boxed
+        };
+        assert!(
+            apart(symbol) && apart(tab),
+            "{id}: {x}, {y} on {symbol:?} {tab:?}"
+        );
+        // The goal's on its corner, clear of the decorator inside it; the
+        // others' down their curve, below the decorator, above the middle
+        // of the side.
+        let r = drawn.shape.rect;
+        if id == "G1" {
+            assert_eq!((x, y), (round(r.right()), round(r.y)), "{id}");
+        } else {
+            let (a, b) = (r.width / 2.0, r.height / 2.0);
+            let on = ((x - r.x - a) / a).powi(2) + ((y - r.y - b) / b).powi(2);
+            assert!((on - 1.0).abs() < 0.01, "{id}: {x}, {y} on the curve");
+            assert!(
+                y >= symbol.bottom() + 10.0 - 0.01,
+                "{id}: below the decorator"
+            );
+            assert!(y + 10.0 <= r.y + b + 0.01, "{id}: above the middle");
+        }
+    }
+    assert_eq!(
+        kinds.len(),
+        3,
+        "setup: a box, an ellipse and a circle: {kinds:?}"
+    );
+}
+
+/// A mark's coordinate as the data rounds it.
+fn round(value: f32) -> f32 {
+    ((f64::from(value) * 100.0).round() / 100.0) as f32
+}

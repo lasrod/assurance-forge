@@ -5,7 +5,10 @@
 // click chooses that problem in the Problems panel, which opens. Information
 // marks nothing.
 
+import { join } from 'node:path';
+
 import { expect, test, type Page } from '@playwright/test';
+import { problemMarkCentre } from '../src/canvas/draw';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -14,9 +17,9 @@ const canvas = (page: Page) => page.locator('canvas.af-canvas');
 const list = (page: Page) => page.getByRole('listbox', { name: 'Problems' });
 const toggle = (page: Page, name: string) => page.getByRole('toolbar', { name: 'Problem filters' }).getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
 
-async function opened(page: Page, query = '&lang=en&theme=light') {
+async function opened(page: Page, query = '&lang=en&theme=light', sample = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SAMPLE}${query}`);
+  await page.goto(`/?sample=${sample}${query}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
 }
@@ -212,4 +215,58 @@ test('a filter that takes away the mark under the pointer takes its tip away too
   await expect(toggle(page, 'Warnings')).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(600);
   await expect(page.getByTestId('problem-mark-tip')).toBeHidden();
+});
+
+test('a public node keeps its decorator clear of its mark, near and far, on a box and on round shapes (#1022)', async ({ page, browserName }) => {
+  // Each node of the sample is public and has an error: the goal's
+  // decorator inside its box, the others' outside their curve.
+  await opened(page, '&lang=en&theme=light', 'public-problems.sacm.xmi');
+  // Wide enough for the whole argument at 100%.
+  await page.setViewportSize({ width: 1800, height: 900 });
+  await canvas(page).focus();
+  await page.keyboard.press('Shift+Digit0');
+  await expect.poll(async () => (await hook(page)).viewport!.scale).toBeCloseTo(1, 3);
+  for (const [zoom, presses] of [
+    ['100', 0],
+    ['50', 3],
+    ['far', 4],
+  ] as const) {
+    for (let step = 0; step < presses; step += 1) await page.keyboard.press('-');
+    const scale = zoom === '100' ? 1 : zoom === '50' ? 0.512 : 0.2097;
+    await expect.poll(async () => (await hook(page)).viewport!.scale).toBeCloseTo(scale, 3);
+    const state = await hook(page);
+    const view = state.viewport!;
+    const box = (await canvas(page).boundingBox())!;
+    const onPage = (x: number, y: number) => ({ x: box.x + x * view.scale + view.offsetX, y: box.y + y * view.scale + view.offsetY });
+    // For the pull request, looked at in one browser.
+    if (browserName === 'chromium') {
+      const { bounds } = state.diagram!.diagram;
+      const corner = onPage(bounds.x, bounds.y);
+      const clip = { x: corner.x - 24, y: corner.y - 24, width: bounds.width * view.scale + 48, height: bounds.height * view.scale + 48 };
+      await page.screenshot({ path: join(test.info().project.outputDir, '1022', `public-problems-${zoom}.png`), clip });
+    }
+    for (const id of ['G1', 'Sn1', 'A1', 'J1']) {
+      const node = state.diagram!.diagram.nodes.find((each) => each.id === id)!;
+      const decorator = node.decorators.find((each) => each.type === 'public');
+      if (decorator?.type !== 'public') throw new Error(`${id} is not drawn public`);
+      // The mark is drawn where the canvas says it is, in red.
+      const centre = problemMarkCentre(node, view);
+      expect(await reddest(page, { x: box.x + centre.x, y: box.y + centre.y }, [-2, 0, 2]), `${id} at ${zoom}`).toBeGreaterThan(60);
+      // No point of the decorator is under it: its corners, a pixel in, and its middle.
+      for (const part of [decorator.symbol, decorator.tab]) {
+        const inset = Math.min(1, (part.width * view.scale) / 3, (part.height * view.scale) / 3) / view.scale;
+        const points = [
+          onPage(part.x + inset, part.y + inset),
+          onPage(part.x + part.width - inset, part.y + inset),
+          onPage(part.x + inset, part.y + part.height - inset),
+          onPage(part.x + part.width - inset, part.y + part.height - inset),
+          onPage(part.x + part.width / 2, part.y + part.height / 2),
+        ];
+        for (const point of points) {
+          const { r, g } = await colour(page, point);
+          expect(r - g, `${id} at ${zoom}`).toBeLessThan(40);
+        }
+      }
+    }
+  }
 });
