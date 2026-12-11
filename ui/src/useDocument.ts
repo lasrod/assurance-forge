@@ -2441,8 +2441,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
 
   /**
-   * Opens the review of the report kept from the case's Save (SG5), as
-   * Open Review… opens a report; the case stays as it opened.
+   * Brings back the review of the report kept from the case's Save (SG5),
+   * in place of the review as Open Review… puts one, with changes not
+   * saved; the case stays as it opened.
    */
   const openWaitingReport = useCallback(
     (onShown: EditShown) => {

@@ -9,9 +9,9 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
  * which the browser may have blocked unseen: kept by the browser until the
  * review is saved by Save Review or opened from that report (decided by the
  * user on 11 December 2026). Apart from the recovery copy's question, and
- * after it. Open it opens the review as Open Review… does and keeps the
- * report, so it is the answer that loses nothing: Escape opens it too.
- * Discard deletes the report kept.
+ * after it. Open it brings the review back with changes not saved, so its
+ * usual protections hold, and the report kept goes into it: the answer that
+ * loses nothing, so Escape opens it too. Discard deletes the report kept.
  */
 export function ReportWaitingDialog({
   name,

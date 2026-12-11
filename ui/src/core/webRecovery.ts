@@ -29,10 +29,16 @@ export interface RecoveryStore {
   deleteReport(name: string): Promise<void>;
 }
 
-/** A review's report as the case's Save handed it over: its text, and the `savedAt` it holds. */
+/**
+ * A review's report as the case's Save handed it over: its text, the
+ * `savedAt` it holds, and the SHA-256 digest of the case's file that Save
+ * handed over with it (or saved after it in the same session), which is
+ * the case it is offered for.
+ */
 export interface HandedReport {
   report: string;
   savedAt: number;
+  caseDigest: string;
 }
 
 /** The recovery the page uses, and what the browser core tells it of opens, closes and saves. */
@@ -51,14 +57,21 @@ export interface WebRecovery extends Recovery {
    * download of the case `name`'s Save (SG5 of the agent save plan), which
    * Chromium may block unseen: the report is kept, the review alone, until
    * the review is saved beyond doubt (decided by the user on 11 December
-   * 2026). Not for a new case, which keeps nothing (NC3).
+   * 2026), for the case whose file has the digest `caseDigest`. Not for a
+   * new case, which keeps nothing (NC3).
    */
-  handOver(name: string, report: string, savedAt: number): Promise<void>;
-  /** The report kept for the file `name`, opened now; null when none waits. */
-  waiting(name: string): Promise<HandedReport | null>;
-  /** The report kept for the file open; null when none is. */
+  handOver(name: string, report: string, savedAt: number, caseDigest: string): Promise<void>;
+  /**
+   * The report kept for the file `name` just opened, when its bytes have
+   * the digest `caseDigest` of the case it was kept for; null otherwise,
+   * and one kept for another file of that name stays kept.
+   */
+  waiting(name: string, caseDigest: string | null): Promise<HandedReport | null>;
+  /** The report kept for the case open; null when none is. */
   report(): Promise<HandedReport | null>;
-  /** The review is saved by Save Review: the report kept for the file open goes. */
+  /** The case open is saved as `name`, as the file of digest `caseDigest`: a report kept for it follows it. */
+  caseSaved(name: string, caseDigest: string | null): Promise<void>;
+  /** The review is saved by Save Review, or brought back from the report: the report kept for the case open goes. */
   confirmed(): Promise<void>;
   /** A report holding `savedAt` was opened by Open Review…: the one kept for the file open goes, if it is that one. */
   reportOpened(savedAt: number | null): Promise<void>;
@@ -84,6 +97,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let generation = 0;
   // A new case is open (NC3): no copy is looked for or kept.
   let placeless = false;
+  // The name of the case open when a report kept under it is this case's:
+  // handed over by its Save in this session, or found for its file's bytes.
+  let ours: string | null = null;
   // Writes run one after another, in the order asked.
   let writing: Promise<unknown> = Promise.resolve();
   const queue = <T>(work: () => Promise<T>): Promise<T> => {
@@ -94,6 +110,13 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   const encode = (text: string) => new TextEncoder().encode(text);
   const remove = (name: string) => queue(() => store.delete(name)).catch(() => undefined);
   const put = (name: string, copy: string) => queue(() => store.put(name, copy));
+  const getReport = async (name: string): Promise<HandedReport | null> => {
+    try {
+      return (await queue(() => store.getReport(name))) ?? null;
+    } catch {
+      return null;
+    }
+  };
   const dropReport = (name: string | null) => (name === null ? Promise.resolve() : queue(() => store.deleteReport(name)).catch(() => undefined));
 
   return {
@@ -174,6 +197,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       const undecided = found !== null;
       found = null;
       current = null;
+      ours = null;
       if (name !== null && !undecided) await remove(name);
     },
     // The browser saves under the name the file has, so the session's copy
@@ -190,38 +214,31 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       }
       await (kept !== null ? put(name, kept) : remove(name)).catch(() => undefined);
     },
-    handOver: async (name, report, savedAt) => {
+    handOver: async (name, report, savedAt, caseDigest) => {
       if (placeless) return;
-      await queue(() => store.putReport(name, { report, savedAt })).catch(() => undefined);
+      ours = name;
+      await queue(() => store.putReport(name, { report, savedAt, caseDigest })).catch(() => undefined);
     },
-    waiting: async (name) => {
-      if (placeless) return null;
-      try {
-        return (await queue(() => store.getReport(name))) ?? null;
-      } catch {
-        return null;
-      }
+    waiting: async (name, caseDigest) => {
+      if (placeless || caseDigest === null) return null;
+      const kept = await getReport(name);
+      if (kept?.caseDigest !== caseDigest) return null;
+      ours = name;
+      return kept;
     },
-    report: async () => {
-      const name = current;
-      if (name === null) return null;
-      try {
-        return (await queue(() => store.getReport(name))) ?? null;
-      } catch {
-        return null;
-      }
+    report: async () => (ours !== null && ours === current ? getReport(ours) : null),
+    caseSaved: async (name, caseDigest) => {
+      if (ours !== name || caseDigest === null) return;
+      const kept = await getReport(name);
+      if (kept) await queue(() => store.putReport(name, { ...kept, caseDigest })).catch(() => undefined);
     },
-    confirmed: () => dropReport(current),
+    confirmed: () => dropReport(ours !== null && ours === current ? ours : null),
     reportOpened: async (savedAt) => {
       const name = current;
       if (name === null || savedAt === null) return;
-      let kept: HandedReport | undefined;
-      try {
-        kept = await queue(() => store.getReport(name));
-      } catch {
-        return;
-      }
-      if (kept?.savedAt === savedAt) await dropReport(name);
+      // That report opened from where the browser put it was downloaded,
+      // whichever case of this name it was kept for.
+      if ((await getReport(name))?.savedAt === savedAt) await dropReport(name);
     },
     unplaced: () => {
       placeless = true;
@@ -306,11 +323,11 @@ export const indexedDbRecovery: RecoveryStore = {
   getReport: (name) =>
     stores('readonly', async (_copies, _aside, reports) => {
       const kept = await request(reports.get(name) as IDBRequest<KeptReport | undefined>);
-      return kept ? { report: kept.report, savedAt: kept.savedAt } : undefined;
+      return kept ? { report: kept.report, savedAt: kept.savedAt, caseDigest: kept.caseDigest } : undefined;
     }),
-  putReport: (name, { report, savedAt }) =>
+  putReport: (name, { report, savedAt, caseDigest }) =>
     stores('readwrite', async (_copies, _aside, reports) => {
-      await request(reports.put({ name, report, savedAt } satisfies KeptReport));
+      await request(reports.put({ name, report, savedAt, caseDigest } satisfies KeptReport));
     }),
   deleteReport: (name) =>
     stores('readwrite', async (_copies, _aside, reports) => {

@@ -115,6 +115,30 @@ fn rr6_a_report_replaces_the_review_and_is_saved() {
 }
 
 #[test]
+fn sg5_a_report_brought_back_from_the_browsers_copy_is_not_saved() {
+    let mut core = opened();
+    file(&mut core, "G3");
+    let (_, json) = written(&core);
+    let mut core = opened();
+    assert!(!review_modified(&core), "setup");
+    assert!(matches!(
+        core.open_review_unsaved(json.as_bytes(), AT),
+        ReviewOpened::Opened { findings: 1, .. }
+    ));
+    assert_eq!(core.review().map(|review| review.findings.len()), Some(1));
+    // Not saved: the status bar, the closing question and the recovery copy keep it.
+    assert!(review_modified(&core));
+    assert!(matches!(
+        core.recovery_copy("case.sacm.xmi", AT),
+        RecoveryCopy::Keep { .. }
+    ));
+    assert_eq!(
+        core.save_state().and_then(|state| state.review_saved_at),
+        None
+    );
+}
+
+#[test]
 fn rr6_the_next_id_follows_the_reports_not_the_review_it_replaced() {
     let mut core = opened();
     file(&mut core, "G3");

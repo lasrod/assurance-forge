@@ -130,12 +130,17 @@ export interface Recent {
  */
 /** The browser's report kept from the case's Save (`Core.handedOver`). */
 export interface HandedOver {
-  /** When the report kept for the file just opened as `name` was saved; null when none is. */
+  /**
+   * When the report kept for the file just opened as `name` was saved;
+   * null when none is kept for this file: one kept for another file of
+   * that name, other bytes, is neither offered nor removed.
+   */
   waiting(name: string): Promise<number | null>;
   /**
-   * Its review, opened as Open Review… opens a report (RR6), the case as it
-   * is. It stays kept, and is offered again, until the review is saved by
-   * Save Review or opened from the report itself.
+   * Its review, in place of the review as Open Review… puts a report
+   * (RR6), the case as it is, with changes not saved: no file may hold it,
+   * so its usual protections hold, and the next Save hands it over again.
+   * The report kept goes.
    */
   open(at: number): Promise<ReviewOpened>;
   /** Discards it. */

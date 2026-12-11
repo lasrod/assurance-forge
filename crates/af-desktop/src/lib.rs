@@ -1111,11 +1111,13 @@ impl Desktop {
             path: path.to_owned(),
             content: digest(xmi.as_bytes()),
         });
-        // Saved to another file with the review not saved: its copy is
-        // kept beside the new file at once (R2), so that a crash before
-        // the review is saved, or after its save is refused or cancelled,
-        // loses none of its findings.
-        if moved && self.is_review_modified() {
+        // The review not saved: a copy of it with the case as now saved is
+        // written at once beside the file saved (R2), the same file or
+        // another, or the first of a new case. One written before the save
+        // may hold an older case, which restored would undo saved edits;
+        // without one, a crash before the review is saved, or after its
+        // save is refused or cancelled, would lose its findings.
+        if self.is_review_modified() {
             let _ = self.keep_recovery(revision);
         }
         if let Some((nodes, edges)) = self.core.counts() {
@@ -4463,6 +4465,92 @@ mod tests {
             assert_eq!(moved_copy.exists(), !review, "review saved: {review}");
             recovery::remove(&moved);
         }
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_save_that_leaves_the_review_unsaved_keeps_a_copy_of_the_case_as_saved() {
+        let (directory, copy) = scratch("one-save-fresh-copy");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        change(&mut desktop);
+        review_change(&mut desktop);
+        assert!(matches!(
+            desktop.keep_recovery(desktop.core.revision()),
+            KeepResult::Kept
+        ));
+        // Changed again, and saved before the page's next copy: the case
+        // alone, the review left unsaved.
+        change(&mut desktop);
+        let revision = desktop.core.revision();
+        let then = desktop.save_with_review(&copy, revision, false, None);
+        assert!(
+            matches!(then, SavedThenReview::Done(SaveResult::Saved { .. })),
+            "{then:?}"
+        );
+        assert!(desktop.is_review_modified());
+        drop(desktop);
+        // The copy found is of the file as saved, not of the case before.
+        let mut again = opened(&copy);
+        assert!(
+            matches!(
+                again.recovery_found(),
+                Some(FoundRecovery::Found {
+                    base_matches: true,
+                    ..
+                })
+            ),
+            "{:?}",
+            again.recovery_found()
+        );
+        again.give_up_recovery();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn the_first_save_of_a_new_case_with_its_review_unsaved_keeps_a_copy_beside_it() {
+        let (directory, _) = scratch("one-save-new-case-copy");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(matches!(
+            desktop.new_case("New case.sacm".to_owned(), "Case", "Package"),
+            OpenResult::Opened { .. }
+        ));
+        let revision = desktop.core.revision();
+        let goal = match desktop
+            .core
+            .add(None, af_api::contract::ElementKind::Goal, revision)
+        {
+            af_api::contract::EditResult::Applied {
+                element: Some(goal),
+                ..
+            } => goal,
+            other => panic!("setup: {other:?}"),
+        };
+        let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+        let guideline = catalogue
+            .review_profiles
+            .iter()
+            .find(|profile| profile.id == "claim_review")
+            .map(|profile| profile.review_passes[0].guideline_ids[0].clone())
+            .unwrap_or_else(|| panic!("setup"));
+        assert!(matches!(
+            desktop
+                .core
+                .file_finding(&goal, &[guideline], "Vague.", None, None, 1.0),
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+        let saved = directory.join("new.sacm");
+        let saved_copy = recovery::copy_path(&saved).unwrap_or_default();
+        // Saved as the case alone, the review not.
+        let revision = desktop.core.revision();
+        let then = desktop.save_with_review(&saved, revision, true, None);
+        assert!(
+            matches!(then, SavedThenReview::Done(SaveResult::Saved { .. })),
+            "{then:?}"
+        );
+        assert!(desktop.is_review_modified());
+        assert!(saved_copy.exists(), "a copy beside the new file");
+        recovery::remove(&saved);
         let _ = std::fs::remove_dir_all(&directory);
     }
 
