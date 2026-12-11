@@ -102,6 +102,74 @@ test('Escape restores, since Undo takes it back', async ({ page, context }) => {
   await expect.poll(async () => (await hook(again)).diagram!.diagram.nodes.length).toBe(9);
 });
 
+test('the question starts on Restore, the answer that loses nothing (#1059)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await opened(again);
+  await expect(dialog(again)).toBeVisible();
+  await expect(again.getByTestId('recovery-restore')).toBeFocused();
+  // Discard, which cannot be undone, is a Shift+Tab away, not the first Tab stop.
+  await again.keyboard.press('Shift+Tab');
+  await expect(again.getByTestId('recovery-discard')).toBeFocused();
+  await again.keyboard.press('Tab');
+  await again.keyboard.press('Enter');
+  await expect(status(again)).toHaveText('Changes restored. Edit ▸ Undo takes them back.');
+});
+
+/**
+ * Opens the sample from the welcome page's Open a file…, by the keyboard, as
+ * #1060 found it, or by the mouse, which in WebKit leaves the button unfocused.
+ */
+async function openFromWelcome(page: Page, by: 'keyboard' | 'mouse') {
+  await page.goto('/?lang=en');
+  const open = page.getByRole('button', { name: 'Open a file…' });
+  await expect(open).not.toHaveAttribute('aria-disabled', 'true');
+  const chooser = page.waitForEvent('filechooser');
+  if (by === 'mouse') await open.click();
+  else {
+    await open.focus();
+    await page.keyboard.press('Enter');
+  }
+  const bytes = readFileSync(fileURLToPath(new URL(`../../testdata/sacm/${SAMPLE}`, import.meta.url)));
+  await (await chooser).setFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: bytes });
+}
+
+for (const by of ['keyboard', 'mouse'] as const) {
+  for (const answer of ['recovery-restore', 'recovery-discard'] as const) {
+    test(`answered by ${answer === 'recovery-restore' ? 'Restore' : 'Discard'} after an open from the welcome page by the ${by}, focus goes to the canvas, not the page (#1060)`, async ({ page, context }) => {
+      const again = await crashAfterAChange(page, context);
+      await openFromWelcome(again, by);
+      await expect(dialog(again)).toBeVisible();
+      await again.getByTestId(answer).press('Enter');
+      await expect(dialog(again)).toBeHidden();
+      await expect(again.locator('canvas.af-canvas')).toBeFocused();
+    });
+  }
+}
+
+test('answered after a start with the file, as the desktop opens one it was given, focus goes to the canvas, not the page (#1060)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await opened(again);
+  await expect(dialog(again)).toBeVisible();
+  await again.keyboard.press('Escape');
+  await expect(dialog(again)).toBeHidden();
+  await expect(again.locator('canvas.af-canvas')).toBeFocused();
+});
+
+// The desktop's question about a review report beside the case (RR9), a
+// report stood in for the browser's build: it opens after the case, on its
+// own, and answered returns focus to the diagram, not the page (#1060).
+for (const answer of ['Not now', 'Escape'] as const) {
+  test(`the report beside a case it starts with, answered by ${answer}, returns focus to the canvas, not the page (#1060)`, async ({ page }) => {
+    await opened(page, '&besideReport=fake');
+    const beside = page.getByRole('dialog', { name: 'Open the review beside this case?' });
+    await expect(beside).toBeVisible();
+    if (answer === 'Escape') await page.keyboard.press('Escape');
+    else await beside.getByRole('button', { name: 'Not now' }).press('Enter');
+    await expect(beside).toBeHidden();
+    await expect(page.locator('canvas.af-canvas')).toBeFocused();
+  });
+}
+
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await opened(again);

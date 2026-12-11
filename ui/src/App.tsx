@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
@@ -3547,7 +3547,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const name = reviewName(fileName, 'json');
     void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
       const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0;
-      if (exists && empty && besideAsked.current === opened) setBeside(name);
+      if (!exists || !empty || besideAsked.current !== opened) return;
+      // Its answer returns focus to where it was as it opened: the diagram, not the page (#1060).
+      if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
+      setBeside(name);
     });
   }, [core, diagram, doc.recovery, opened, fileName]);
   // Made at the moment it is asked for, from the review as shown.
@@ -3798,6 +3801,43 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // The welcome page shows while nothing is open, once the shell has said
   // whether it was started with a file and no file is being read.
   const welcome = !hasFile && !reading && doc.opening === null && (core !== null ? asked : state.kind === 'failed');
+  // Focus as a case opens (#1060). Opened from the welcome page, which goes
+  // as the case opens, or by a control that went with it, focus is left on
+  // the page; so it is when the application starts with a file. A question
+  // opened with the case would return it there once answered. So, when focus
+  // is on the page, it goes to the diagram if the case replaced the welcome
+  // page, if the control that had focus as the open began is gone, or if a
+  // question opens with the case; and the case's questions open after that,
+  // so each returns focus to the diagram. The report beside the case (RR9),
+  // asked about later, does the same as its question opens. An open from a
+  // control still there (File ▸ Open…, Ctrl+O on the canvas) leaves focus
+  // be, as does a start with no question.
+  const focusAtStart = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (reading) focusAtStart.current = document.activeElement;
+  }, [reading]);
+  // Whether the welcome page has shown since the last case opened: a click
+  // there leaves no focus to go by in WebKit, which does not focus a button
+  // clicked, nor does a file dropped on it.
+  const fromWelcome = useRef(false);
+  useEffect(() => {
+    if (welcome) fromWelcome.current = true;
+  }, [welcome]);
+  const asksOnOpen = doc.recovery !== null;
+  const settledFor = useRef<number | null>(null);
+  const [focusedFor, setFocusedFor] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!caseOpen || settledFor.current === opened) return;
+    settledFor.current = opened;
+    const at = document.activeElement;
+    const started = focusAtStart.current;
+    focusAtStart.current = null;
+    const gone = started !== null && started !== document.body && !started.isConnected;
+    if ((at === null || at === document.body) && (fromWelcome.current || gone || asksOnOpen)) focusCanvas();
+    fromWelcome.current = false;
+    setFocusedFor(opened);
+  }, [caseOpen, opened, asksOnOpen]);
+  const questionsMayOpen = caseOpen && focusedFor === opened;
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
@@ -4803,7 +4843,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             }}
           />
         )}
-        {hasFile && beside !== null && (
+        {hasFile && questionsMayOpen && beside !== null && (
           <BesideReviewDialog
             name={beside}
             t={t}
@@ -4844,7 +4884,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         )}
         {hasFile && (
           <RecoveryDialog
-            offered={doc.recovery}
+            offered={questionsMayOpen ? doc.recovery : null}
             time={doc.recovery ? new Date(doc.recovery.writtenAt).toLocaleString(language) : ''}
             asksWhere={core?.saveAs != null}
             t={t}

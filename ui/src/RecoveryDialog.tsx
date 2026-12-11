@@ -28,7 +28,8 @@ export interface OfferedRecovery {
  * when the application ended without closing the file (plan decision R5).
  * Restore makes them one change, which Edit ▸ Undo takes back, and says so
  * after (DRc4 of docs/roadmap/ui-text.md), so it is the answer that loses
- * nothing: Escape restores too. Discard deletes the copy.
+ * nothing: Escape restores too, and the question starts on it. Discard
+ * deletes the copy.
  */
 export function RecoveryDialog({
   offered,
@@ -64,7 +65,8 @@ export function RecoveryDialog({
           <Button variant="danger" data-testid="recovery-discard" onClick={onDiscard}>
             {t('discard')}
           </Button>
-          <Button variant="primary" data-testid="recovery-restore" onClick={onRestore}>
+          {/* A destructive confirmation starts on the safe choice (DATUM's component contract, Overlays; #1059). */}
+          <Button variant="primary" autoFocus data-testid="recovery-restore" onClick={onRestore}>
             {t('restore')}
           </Button>
         </>

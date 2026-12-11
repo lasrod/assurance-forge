@@ -287,7 +287,11 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening)),
     saveReviewAs: null,
     openReviewDialog: null,
-    reviewBeside: null,
+    // The browser has no file beside a case. The browser tests stand in a
+    // report beside the case opened (`?besideReport=fake`), to try the
+    // desktop's question about it (RR9), in a build made for them.
+    reviewBeside:
+      import.meta.env.MODE === 'e2e' && testing?.get('besideReport') === 'fake' ? { exists: async () => true, open: async () => null } : null,
     saveReviewMarkdown: async (caseName, text): Promise<SaveResult> => {
       const name = reviewName(caseName, 'md');
       download(text, name);
