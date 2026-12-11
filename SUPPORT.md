@@ -13,8 +13,8 @@ guarantee.
 | Report something broken | [Open a bug report](https://github.com/lasrod/assurance-forge/issues/new/choose) |
 | Report a security vulnerability | **Not an issue** — see [SECURITY.md](SECURITY.md) |
 | Contribute code | [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Find out whether a capability exists | [Capability matrix](docs/features/feature-matrix.md) |
-| Understand SACM conformance | [SACM 2.3 conformance matrix](docs/sacm/sacm-conformance-matrix.md) |
+| Find out whether a capability exists | [The capability file](docs/capabilities.toml), explained in [its reference page](docs/reference/capabilities.md) |
+| Understand how a GSN argument is held in SACM 2.3 | [GSN to SACM 2.3 mapping](docs/standards/sacm-gsn-mapping.md) |
 
 ## Before reporting a bug
 
@@ -45,8 +45,9 @@ accordingly. Keep the original file unmodified if you can — it is the evidence
   safety case is adequate, or whether it satisfies a standard or a regulator.
 - **Certification support.** Assurance Forge is not certified or qualified for
   use in any regulated process. See
-  [Status and limitations](README.md#status-and-limitations).
+  [What this policy does not claim](SECURITY.md#what-this-policy-does-not-claim).
 - **Older releases.** Only the latest release is maintained.
-- **Platforms other than the built ones.** CI builds Windows, Linux and macOS;
-  pre-built binaries are Windows x64 only. Other platforms may work but are not
-  tested.
+- **Platforms other than the built ones.** CI builds and tests Windows, Linux
+  and macOS. From 0.4.0-alpha.1, each release has unsigned packages for Windows
+  x64, macOS on Apple silicon and Linux x64 (`.deb`); earlier releases are
+  Windows x64 only. Other platforms may work but are not tested.
