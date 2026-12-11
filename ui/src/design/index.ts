@@ -81,6 +81,9 @@ export { Dialog, type DialogProps } from './Dialog';
 export { FieldLabelRow } from './FieldLabelRow';
 // Until DATUM has a radio group with a (?) for each choice: its stand-in.
 export { ChoiceGroup, type Choice } from './ChoiceGroup';
+// Until DATUM's ListBox has an action for its items (lasrod/datum-ui#128): its stand-in,
+// whose arrows only move and whose click, Enter and Space act.
+export { ActionListBox } from './ActionListBox';
 export {
   Check,
   CircleHelp,

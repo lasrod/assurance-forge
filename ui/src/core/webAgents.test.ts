@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AgentFiled } from '../../../crates/af-api/bindings/api';
 import { AGENTS_PORT, CODE_LENGTH, createWebAgents, newCode, proof, shownCode, type Socket, type WorkerAgents } from './webAgents';
 import type { ShellAgents } from './Core';
@@ -95,7 +95,11 @@ function setUp(code = 'K7QM4TXD9PWRH2FB') {
   return { link, sockets, asked, kept, worker, tick, block: () => void (blocked = true) };
 }
 
-/** Lets the page's queued work (the proofs, the worker's answers) run. */
+/**
+ * Lets the page's queued work run, where nothing it does can be waited on:
+ * the welcome, and a check that nothing happened. What can be seen, such as
+ * a reply or the connection's end, is waited on itself (#1063).
+ */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** Plays af-mcp's side of the pairing on `made`, holding `code`; true once the page proved it. */
@@ -103,7 +107,8 @@ async function pair(made: ReturnType<typeof fakeSocket>, code: string): Promise<
   made.open();
   const hello = JSON.parse(made.sent[0]) as { pair: { page: string } };
   made.say({ challenge: { mcp: 'bb', proof: await proof(code, 'af-mcp', hello.pair.page, 'bb') } });
-  await settle();
+  // The page's proofs take as long as the machine takes: until it answered, or ended the connection.
+  await vi.waitFor(() => expect(made.sent.length > 1 || made.closed()).toBe(true));
   const answer = made.sent[1] ? (JSON.parse(made.sent[1]) as { proof: string }) : null;
   if (!answer || answer.proof !== (await proof(code, 'page', hello.pair.page, 'bb'))) return false;
   made.say({ welcome: { session: 'af-mcp-1' } });
@@ -167,7 +172,7 @@ describe('the web link', () => {
     expect(state.listening).toBe(true);
     const call = { tool: 'file_finding', arguments: {}, client: 'claude-code', title: 'Claude Code', session: 'af-mcp-1', at: 1 };
     sockets[0].say(call);
-    await settle();
+    await expect.poll(() => sockets[0].sent.length).toBe(3);
     const reply = asked.find((each) => each.method === 'reply');
     expect(reply?.args[1]).toBe(JSON.stringify(call));
     expect(String(reply?.args[0])).toMatch(/^web-[0-9a-f]{16}$/);
@@ -195,8 +200,7 @@ describe('the web link', () => {
     await link.set(true, []);
     sockets[0].open();
     sockets[0].say({ refused: { code: 'AF-MCP-022' } });
-    await settle();
-    expect((await link.state()).pairing?.refused).toBe('AF-MCP-022');
+    await expect.poll(async () => (await link.state()).pairing?.refused).toBe('AF-MCP-022');
     tick();
     expect(sockets).toHaveLength(2);
     // Paired after all: what it says follows.
@@ -213,8 +217,7 @@ describe('the web link', () => {
     await link.set(true, []);
     block();
     sockets[0].drop();
-    await settle();
-    expect((await link.state()).pairing?.state).toBe('blocked');
+    await expect.poll(async () => (await link.state()).pairing?.state).toBe('blocked');
   });
 
   it('tells the worker the request, the selection and the case’s name, and the page a case changed only while on', async () => {
@@ -273,8 +276,7 @@ describe('the web link', () => {
       throw new Error('core-poisoned');
     };
     sockets[0].say({ tool: 'status', arguments: {}, client: 'c', title: null, session: 's', at: 1 });
-    await settle();
-    expect(sockets[0].closed()).toBe(true);
+    await expect.poll(() => sockets[0].closed()).toBe(true);
     const state = await link.state();
     expect(state.pairing?.state).toBe('dialing');
     expect(state.listening).toBe(false);

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { announced, announcedCount, recordAnnouncements } from './announcements';
 import { toggletipSaid } from './patterns';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
@@ -257,6 +258,77 @@ test('Clear recent files empties the list, and it stays empty', async ({ page })
   await expect(welcome(page)).toContainText('No recent files');
   await page.goto('/');
   await expect(welcome(page)).toContainText('No recent files');
+});
+
+test('Clear recent files by the keyboard leaves focus on Open, and says the list is cleared (#1065)', async ({ page }) => {
+  await recordAnnouncements(page);
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  const from = await announcedCount(page);
+  await page.getByRole('button', { name: 'Clear recent files' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(welcome(page)).toContainText('No recent files');
+  await expect(page.getByRole('button', { name: 'Clear recent files' })).toHaveCount(0);
+  // The button went with the list: focus is on Open, which stays, not on the page.
+  await expect(page.getByRole('button', { name: 'Open a file…' })).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  // Said by the status line, not by a sentence on the page (W1 to W5).
+  await expect(page.getByTestId('status')).toHaveText('Recent files cleared.');
+  await expect.poll(async () => (await announced(page, from)).map((each) => each.text)).toContain('Recent files cleared.');
+  await expect(welcome(page).locator('p')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
+});
+
+test('in the recent files the arrows, Home and End move, and Enter opens the file focused (#1066)', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  const options = recent(page).getByRole('option');
+  await expect(options).toHaveCount(2);
+  // Tab reaches the list at its first file; the arrows move and open nothing.
+  await page.getByRole('button', { name: 'Clear recent files' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(options.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(options.last()).toBeFocused();
+  await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(options.first()).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(options.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(options.first()).toBeFocused();
+  // Leaving the list leaves nothing marked: nothing was chosen.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Clear recent files' })).toBeFocused();
+  await expect(recent(page).locator('[aria-selected="true"]')).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(options.first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(options.last()).toBeFocused();
+  // Nothing opened while moving.
+  await expect(welcome(page)).toBeVisible();
+  await expect(page).toHaveTitle('Assurance Forge');
+  await page.keyboard.press('Enter');
+  await expect(welcome(page)).toBeHidden();
+  await expect(page).toHaveTitle('sample.sacm.xmi – Assurance Forge');
+});
+
+test('in the recent files Space opens the file focused (#1066)', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  const options = recent(page).getByRole('option');
+  await expect(options).toHaveCount(2);
+  await options.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(options.first()).toBeFocused();
+  // With a modifier it is not the key that opens.
+  await page.keyboard.press('Control+Enter');
+  await expect(welcome(page)).toBeVisible();
+  await page.keyboard.press(' ');
+  await expect(welcome(page)).toBeHidden();
+  await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
 });
 
 test('a refused file is not a recent file, and the welcome page shows why it did not open', async ({ page }) => {

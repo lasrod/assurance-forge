@@ -113,6 +113,8 @@ type Said =
   | { kind: 'libraryGone' }
   | { kind: 'failed'; code: string; detail: string }
   | { kind: 'empty' }
+  /** The recent files cleared from the welcome page: said, as the list going is not (#1065). */
+  | { kind: 'recentCleared' }
   | { kind: 'unreadable' }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
@@ -872,8 +874,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   const clearRecent = () => {
     if (!core) return;
+    // A file chosen while the list clears says its own news, not this.
+    const request = latest.current;
     core.recent.clear().then(
-      () => refreshRecent(core),
+      () => {
+        refreshRecent(core);
+        if (latest.current === request) setState({ kind: 'recentCleared' });
+      },
       () => refreshRecent(core),
     );
   };

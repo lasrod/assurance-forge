@@ -7,9 +7,9 @@
 // block, which takes it (R11), and what a pattern is and what the browser
 // keeps are behind a (?).
 
-import { useRef, useState, type DragEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { RecentFile } from './core/Core';
-import { Button, FilePlus, FileText, FolderOpen, HelpTip, ListBox } from './design';
+import { ActionListBox, Button, FilePlus, FileText, FolderOpen, HelpTip } from './design';
 import type { Language, MessageKey } from './i18n/messages';
 import { newCaseKeyShortcuts, newCaseShortcut as newCaseKey, openKeyShortcuts, openShortcut } from './shortcuts';
 // The application's mark (assets/icon.png), 96 px high: drawn at 48.
@@ -52,6 +52,21 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
   // stays while the pointer crosses them.
   const [dragging, setDragging] = useState(false);
   const inside = useRef(0);
+  // Clearing the list takes the button with it: focus goes to Open, which
+  // stays, rather than to the page (#1065). The status line says it is done.
+  // Once the list is gone, so a clear that fails leaves focus where it was.
+  const open = useRef<HTMLButtonElement>(null);
+  const clearing = useRef(false);
+  const clearRecent = () => {
+    clearing.current = true;
+    onClearRecent();
+  };
+  useLayoutEffect(() => {
+    if (!clearing.current || recent.length > 0) return;
+    clearing.current = false;
+    const active = document.activeElement;
+    if (active === null || active === document.body) open.current?.focus();
+  }, [recent.length]);
   const leave = () => {
     inside.current = 0;
     setDragging(false);
@@ -95,6 +110,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               <li>
                 <div className="af-welcome-action">
                   <Button
+                    ref={open}
                     variant="primary"
                     icon={<FolderOpen aria-hidden="true" />}
                     onClick={onOpen}
@@ -149,12 +165,12 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
               <p className="af-welcome-empty">{t('noRecent')}</p>
             ) : (
               <>
-                {/* Choosing a file opens it, as choosing a case does in a case list. */}
-                <ListBox
+                {/* Choosing a file opens it, as choosing a case does in a case
+                    list: a click, Enter or Space. The arrows only move (#1066). */}
+                <ActionListBox
                   label={t('recentFiles')}
                   className="af-welcome-recent"
-                  value={null}
-                  onChange={onRecent}
+                  onAction={onRecent}
                   items={recent.map((file) => {
                     const where = file.location ?? openedOn(file.openedAt, language);
                     return {
@@ -176,7 +192,7 @@ export function Welcome({ t, language, ready, onOpen, onNewCase, onNewPattern, n
                   })}
                 />
                 <div className="af-welcome-foot">
-                  <Button variant="ghost" onClick={onClearRecent}>
+                  <Button variant="ghost" onClick={clearRecent}>
                     {t('clearRecent')}
                   </Button>
                 </div>
