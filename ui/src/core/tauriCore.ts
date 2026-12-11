@@ -6,6 +6,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
   AgentFiled,
+  AgentSaved,
   Agents,
   AgentServer,
   AcpChoices,
@@ -306,10 +307,11 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       setChallenges: (setting) => invoke('set_agent_challenges', { setting }),
       tell: (asked, selected) => invoke('tell_agents', { asked, selected }),
       tellPatterns: (patterns) => invoke('tell_agents_patterns', { patterns }),
-      listen: async (changed, filed) => {
+      listen: async (changed, filed, saved) => {
         const stops = await Promise.all([
           listen('af-agents-changed', () => changed()),
           listen<AgentFiled>('af-review-changed', (event) => filed(event.payload)),
+          listen<AgentSaved>('af-agent-saved', (event) => saved?.(event.payload)),
         ]);
         return () => stops.forEach((stop) => stop());
       },

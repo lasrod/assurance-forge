@@ -5,6 +5,7 @@
 
 import type {
   AgentFiled,
+  AgentSaved,
   ArtifactField,
   Agents as ShellAgents,
   ReviewAsk,
@@ -307,8 +308,8 @@ export interface AgentsLink {
   withdrawLibrary(client: string): Promise<Agents>;
   /** When an agent may challenge, as the page keeps it per user beside the setting (CR11 of the challenge round): held by the core, which refuses an agent's challenge it does not take. */
   setChallenges(setting: AgentChallenges): Promise<void>;
-  /** Calls `changed` when the agents change, and `filed` when one files in the review (DL8, DL10). */
-  listen(changed: () => void, filed: (what: AgentFiled) => void): Promise<() => void>;
+  /** Calls `changed` when the agents change, `filed` when one files in the review (DL8, DL10), and `saved` when one's `save` wrote the case or its review (SG6 of the agent save plan; the desktop's only). */
+  listen(changed: () => void, filed: (what: AgentFiled) => void, saved?: (what: AgentSaved) => void): Promise<() => void>;
   /** The user's active review request and the node selected now, for an agent's `review_request` (DL16); in the browser, the case's name as the page shows it, which answers name it by (the desktop knows its own). */
   tell(asked: ReviewAsk | null, selected: string | null, caseName?: string | null): Promise<void>;
   /** The patterns of the library the Patterns tab lists, with their texts, for an agent's `patterns` and `pattern` (TP15, #900): by where each comes from and its file's name, never a path. Each replaces what was told before. */

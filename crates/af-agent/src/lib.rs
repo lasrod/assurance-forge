@@ -60,8 +60,9 @@ pub mod codes {
     /// Several applications are running with Agents (MCP) on: none is
     /// chosen (DL4).
     pub const SEVERAL: &str = "AF-MCP-007";
-    /// On the link, the application decides which case is open and when
-    /// the review is saved (DL11).
+    /// On the link, the application decides which case is open (DL11):
+    /// `cases` and `open_case` are refused. Saving is `save`, asked of the
+    /// user (SG8 of the agent save plan).
     pub const APPLICATION_DECIDES: &str = "AF-MCP-013";
     /// The link closed during a call: a change may or may not have been
     /// made, and is not sent again (DL3).
@@ -147,6 +148,22 @@ pub mod codes {
     /// language asked is the first argument, the case's languages follow.
     /// The case open stays as it was.
     pub const LANGUAGE_NOT_HELD: &str = "AF-MCP-031";
+    /// Asked in the application whether the client may save the case and
+    /// its review (SG7 of the agent save plan): the user has not answered
+    /// yet; the ask's id is the argument.
+    pub const ASKED_TO_SAVE: &str = "AF-MCP-032";
+    /// `save`: the case has no file to save to (a dropped file, a new
+    /// case), so saving it would open the save dialog (SG6): the user
+    /// saves it first with Save As….
+    pub const NO_FILE_TO_SAVE: &str = "AF-MCP-033";
+    /// `save`: the review has no report yet, and `<case>.review.json`
+    /// beside the case is another file (SG6): the user saves the review
+    /// first with Save Review.
+    pub const REPORT_PLACE_TAKEN: &str = "AF-MCP-034";
+    /// `save` in the browser, which cannot save for an agent (question 4 of
+    /// the agent save plan): the user saves with File ▸ Save, which
+    /// downloads the case.
+    pub const BROWSER_CANNOT_SAVE: &str = "AF-MCP-035";
 }
 
 /// When an agent may challenge the case (CR11 of the challenge round): the
@@ -908,6 +925,20 @@ pub struct Opened {
 pub struct Saved {
     pub of: Of,
     pub report: String,
+}
+
+/// `save` (SG6 of the agent save plan): what it wrote, each by its file
+/// name, and the save state after.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SaveAnswer {
+    /// The case's file, when the case was written: never on a file, nor
+    /// when it had no changes not saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<String>,
+    /// The review's report, when the review was written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    pub save_state: SaveState,
 }
 
 /// Counts by name.
@@ -2307,7 +2338,14 @@ pub const TOOLS: &[Tool] = &[
         false,
         Nothing,
         Saved,
-        "Writes the review as a report beside the case, which Assurance Forge opens. The case file is never written."
+        "Writes the review as a report beside the case, which Assurance Forge opens. The case file is never written. In the application it is save of the review alone, under save's grant."
+    ),
+    tool!(
+        "save",
+        false,
+        Nothing,
+        SaveAnswer,
+        "Saves what the user has accepted in Assurance Forge, as their File, Save does: the case to its file and the review to its report, each only when save_state says it is unsaved; answers what it wrote, with save_state. A proposal the user has open is left out: the case is saved as they left it, and open proposals stay proposals, in the report. The first save asks the user in the application (AF-MCP-032, then outcome): saving is allowed apart from reading and filing, for this session or while the case is open. No dialog opens: a case with no file (AF-MCP-033), or a review whose report place is another file (AF-MCP-034), is refused, and the user saves it first; a file changed on disk is not written over (AF-SAVE-004). Refused in a web browser (AF-MCP-035): ask the user to save. On a file it is save_review: the case file is never written."
     ),
     tool!(
         "pair",
@@ -2363,6 +2401,7 @@ to make a new pattern, propose new_pattern with its whole file text, which the u
 Propose from the state of your last answer, even when the user has accepted or edited since: it is \
 made against the case now unless a change touched what it names, and AF-MCP-006 then says what. To learn what the user decided of what you filed, call review_changes with the since review gave, and wait up to 50 seconds. \
 When you need the case or the review on disk, read save_state (status, review_changes): ask the user to save only what it says is unsaved (case_unsaved, review_unsaved), naming which, and wait with review_changes until it says saved; when saved_by is download, a save is a download in their browser, not the file you may have. \
+In the desktop application you may instead save with save, which writes only what the user accepted, once they allow it. \
 When the user gives you a pairing code from Assurance Forge in a web browser, call pair with it. On AF-MCP-024 the user stopped the review: stop, file nothing more, and tell them what you filed. Nothing you file changes the case: a person reviews it. ",
     writing_answers!(),
     writing_nodes!(),
@@ -2551,6 +2590,10 @@ pub enum Call {
     Cases,
     OpenCase(OpenCase),
     SaveReview,
+    /// The case and its review saved for the agent, as File ▸ Save does
+    /// (SG6): the application's, under its own grant; `save_review` on a
+    /// file (SG8).
+    Save,
     /// Answered by the core over the link (step 2); refused on a file.
     Propose(ProposeRequest),
     /// The application's: how an ask of its user ended (DL6, DL7).
@@ -2581,6 +2624,7 @@ pub fn call(name: &str, arguments: Option<&Value>) -> Result<Call, Refusal> {
         "cases" => read::<Nothing>(given).map(|_| Call::Cases)?,
         "open_case" => Call::OpenCase(read(given)?),
         "save_review" => read::<Nothing>(given).map(|_| Call::SaveReview)?,
+        "save" => read::<Nothing>(given).map(|_| Call::Save)?,
         "propose" => Call::Propose(read(given)?),
         "outcome" => Call::Outcome(read(given)?),
         "review_request" => Call::ReviewRequest(read(given)?),

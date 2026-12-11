@@ -244,7 +244,7 @@ option below means the report when it says "the review is saved".
   decided: two downloads (question 2); the status bar's two items. Tests: the two files
   written, the report failing after the case, each in both shells; checked
   in the running application in both.
-- [ ] **Option 2**: `save`, `Need::Save` and its question, the narrowed
+- [x] **Option 2** (DL21 in ARCHITECTURE.md): `save`, `Need::Save` and its question, the narrowed
   AF-MCP-013, the new codes and their meanings, the desktop's security log;
   in the web, refused with AF-MCP-035 (question 4). Tests: asked once, refused
   until allowed, Not now, never **Always**; what is saved is the case's

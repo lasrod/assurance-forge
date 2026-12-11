@@ -324,6 +324,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "amend_finding",
                 "withdraw_finding",
                 "save_review",
+                "save",
                 "pair",
                 "outcome",
                 "propose"
@@ -344,6 +345,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "amend_finding",
                 "withdraw_finding",
                 "save_review",
+                "save",
                 "pair",
                 "propose",
             ];
@@ -2778,13 +2780,22 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                 save_state: None,
             })
             .unwrap_or_default()),
-            Ok(
-                Call::Cases
-                | Call::OpenCase(_)
-                | Call::SaveReview
-                | Call::Outcome(_)
-                | Call::Pair(_),
-            ) => Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new())),
+            Ok(Call::Cases | Call::OpenCase(_) | Call::Outcome(_) | Call::Pair(_)) => {
+                Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
+            }
+            // The application's own save (SG6, SG8), as the desktop answers
+            // it once allowed: here it writes nothing and says so.
+            Ok(Call::Save | Call::SaveReview) => core
+                .save_state()
+                .map(|save_state| {
+                    serde_json::to_value(af_agent::SaveAnswer {
+                        case: None,
+                        review: None,
+                        save_state,
+                    })
+                    .unwrap_or_default()
+                })
+                .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new())),
             Ok(Call::Propose(asked)) => core
                 .answer(Request::Propose(asked), context)
                 .map(|answer| answer.to_value()),
@@ -2895,13 +2906,19 @@ fn with_the_application_open_the_agent_works_on_its_case() {
             .is_some_and(|state| state.starts_with(&app.server.record().instance)),
         "{overview}"
     );
-    // The application decides what is open and when it is saved (DL11).
+    // The application decides what is open (DL11).
     for (tool, arguments) in [
         ("cases", json!({})),
         ("open_case", json!({ "path": "prechecks.sacm.xmi" })),
-        ("save_review", json!({})),
     ] {
         assert_eq!(client.refused(tool, arguments).0, "AF-MCP-013", "{tool}");
+    }
+    // Saving is the application's, under its own grant (SG8): `save` and
+    // `save_review` are sent to it, and its answer comes back.
+    for tool in ["save", "save_review"] {
+        let saved = client.answered(tool, json!({}));
+        assert!(saved["save_state"].is_object(), "{tool}: {saved}");
+        assert_eq!(app.calls(tool), 1, "{tool}");
     }
     // What the user asked to be reviewed, and the selection, are read
     // from the application (DL16), each node with its kind and profile.
@@ -2967,7 +2984,14 @@ fn au7_review_changes_waits_in_af_mcp_until_the_user_decides() {
     let none = client.answered("review_changes", json!({ "since": since, "wait": 2 }));
     assert!(started.elapsed() >= Duration::from_millis(1500), "{none}");
     assert_eq!(none["changed"], false, "{none}");
-    assert_eq!(none["since"], since);
+    // The same place, with the save state it told (#1057).
+    let place = since.as_str().unwrap_or_default();
+    assert!(
+        none["since"]
+            .as_str()
+            .is_some_and(|told| told.starts_with(&format!("{place}!"))),
+        "{none}"
+    );
     // af-mcp waited, asking again; the application answered each at once.
     assert!(app.calls("review_changes") >= asked + 2);
     // A call while one waits is answered meanwhile: the agent is not held
@@ -3690,6 +3714,12 @@ const ENTRIES: &[Entry] = &[
     },
     Entry {
         tool: "save_review",
+        calls: |_| vec![json!({})],
+        case_text: NONE,
+    },
+    // On a file, save is save_review: the case file is never written.
+    Entry {
+        tool: "save",
         calls: |_| vec![json!({})],
         case_text: NONE,
     },
@@ -5898,4 +5928,38 @@ fn now() -> u64 {
         .map_or(0, |since| {
             u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
         })
+}
+
+#[test]
+fn on_a_file_save_is_save_review_and_never_writes_the_case() {
+    // SG8 of the agent save plan: `save` on a file writes the review beside
+    // the case, as `save_review`, asked of no one; the case file never.
+    let folder = scratch("save-on-file", &["prechecks.sacm.xmi"]);
+    let case = folder.join("prechecks.sacm.xmi");
+    let original = std::fs::read(&case).unwrap_or_default();
+    let mut client = Client::start(&[&folder], STATELESS);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    // Nothing unsaved: no report is written, which would end the review.
+    let nothing = client.answered("save", json!({}));
+    assert!(nothing.get("review").is_none(), "{nothing}");
+    assert!(!folder.join("prechecks.review.json").exists());
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    let filed = client.answered(
+        "file_finding",
+        json!({
+            "packet": packet["packet_ref"],
+            "pass": pass["id"],
+            "guidelines": [pass["guideline_ids"][0]],
+            "problem": "Vague."
+        }),
+    );
+    assert_eq!(filed["finding"], "F1", "{filed}");
+    let saved = client.answered("save", json!({}));
+    assert_eq!(saved["review"], "prechecks.review.json", "{saved}");
+    assert!(saved.get("case").is_none(), "{saved}");
+    assert_eq!(saved["save_state"]["review_unsaved"], false, "{saved}");
+    assert!(folder.join("prechecks.review.json").is_file());
+    assert_eq!(std::fs::read(&case).unwrap_or_default(), original);
+    let _ = std::fs::remove_dir_all(&folder);
 }

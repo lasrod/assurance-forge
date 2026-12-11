@@ -31,6 +31,7 @@ fn the_tool_list_is_held() {
             "amend_finding",
             "withdraw_finding",
             "save_review",
+            "save",
             "pair",
             "outcome",
             "propose",

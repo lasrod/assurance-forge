@@ -30,6 +30,9 @@ pub enum Grant {
     /// As [`Grant::File`], but reading alone with `preview`, which files
     /// nothing (`propose`, DL9).
     FileUnlessPreview,
+    /// Reading, then saving the case and its review, per client and per
+    /// case, never kept past it (SG7 of the agent save plan).
+    Save,
 }
 
 /// Whether a tool is answered in a mode, or refused there with a code.
@@ -96,6 +99,9 @@ impl Access {
             Grant::File | Grant::FileUnlessPreview => {
                 said.extend([codes::ASKED_TO_READ, codes::ASKED_TO_FILE, codes::NOT_NOW])
             }
+            Grant::Save => {
+                said.extend([codes::ASKED_TO_READ, codes::ASKED_TO_SAVE, codes::NOT_NOW])
+            }
         }
         for mode in [self.file, self.link] {
             if let Mode::Refused(code) = mode {
@@ -135,6 +141,29 @@ const ANSWERED: Mode = Mode::Answered;
 /// af-mcp's refusal of a review report it cannot write beside the case,
 /// the code a person's Save Review meets too.
 const NOT_WRITABLE: &str = "AF-SAVE-005";
+
+/// What `save` and `save_review` are refused with, beside their grant: on a
+/// file, af-mcp's own refusals of a report it cannot write; over the link,
+/// the browser's (AF-MCP-035) and the desktop's where File ▸ Save would ask
+/// (AF-MCP-033, AF-MCP-034) or a file changed on disk (AF-SAVE-004).
+const SAVE_REFUSALS: &[&str] = &[
+    codes::NOT_ALLOWED,
+    codes::REPORT_CHANGED,
+    NOT_WRITABLE,
+    codes::NO_FILE_TO_SAVE,
+    codes::REPORT_PLACE_TAKEN,
+    codes::BROWSER_CANNOT_SAVE,
+    // The desktop's save, as the user's (SG6): the case written wrong, the
+    // file changed on disk, the case or the review changed meanwhile, a
+    // GSN Metamodel file open read-only, the report not read back.
+    "AF-SAVE-002",
+    "AF-SAVE-003",
+    "AF-SAVE-004",
+    "AF-SAVE-006",
+    "AF-SAVE-013",
+    "AF-REPORT-009",
+    "AF-REPORT-010",
+];
 
 /// Each tool of [`crate::TOOLS`], in its order.
 pub const ACCESS: &[Access] = &[
@@ -387,16 +416,30 @@ pub const ACCESS: &[Access] = &[
         own_form: None,
         particular: &[codes::NOT_THIS_REVIEW, codes::REVIEW_STOPPED],
     },
+    // On a file the folders allowed are the consent (RA8); over the link it
+    // is `save` of the review alone, under save's grant (SG8).
     Access {
         tool: "save_review",
-        grant: Grant::None,
+        grant: Grant::Save,
         library: false,
         case: true,
         file: ANSWERED,
-        link: Mode::Refused(codes::APPLICATION_DECIDES),
+        link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::NOT_ALLOWED, codes::REPORT_CHANGED, NOT_WRITABLE],
+        particular: SAVE_REFUSALS,
+    },
+    // Written by the desktop; refused by the web page (SG6, question 4).
+    Access {
+        tool: "save",
+        grant: Grant::Save,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: SAVE_REFUSALS,
     },
     Access {
         tool: "pair",

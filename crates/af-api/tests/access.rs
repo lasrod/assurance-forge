@@ -79,6 +79,14 @@ fn code(refused: Option<&(String, Vec<String>)>) -> Option<&str> {
 }
 
 /// The tools the application answers: not af-mcp's own.
+/// The application's side as the desktop has it, which writes an agent's
+/// `save`; the web page refuses it (AF-MCP-035, in its `particular`).
+fn desktop() -> AgentSide {
+    let mut side = AgentSide::default();
+    side.set_writes_files(true);
+    side
+}
+
 fn sent() -> impl Iterator<Item = &'static Access> {
     ACCESS.iter().filter(|access| !access.own)
 }
@@ -87,7 +95,7 @@ fn sent() -> impl Iterator<Item = &'static Access> {
 fn the_tools_refused_over_a_link_are_those_recorded() {
     for open in [false, true] {
         let mut core = core(open);
-        let mut side = AgentSide::default();
+        let mut side = desktop();
         for access in sent() {
             let refused = call(&mut core, &mut side, access.tool, arguments(access.tool));
             match access.link {
@@ -108,7 +116,7 @@ fn the_tools_refused_over_a_link_are_those_recorded() {
 #[test]
 fn a_tool_needs_a_case_open_as_recorded() {
     let mut core = core(false);
-    let mut side = AgentSide::default();
+    let mut side = desktop();
     for access in sent().filter(|access| access.link == Mode::Answered) {
         let refused = call(&mut core, &mut side, access.tool, arguments(access.tool));
         // With no case open, af-mcp answers `patterns` with the pattern
@@ -127,7 +135,7 @@ fn a_tool_needs_a_case_open_as_recorded() {
 #[test]
 fn a_tool_asks_for_the_grant_recorded_reading_first() {
     let mut core = core(true);
-    let mut side = AgentSide::default();
+    let mut side = desktop();
     let answered = |side: &mut AgentSide, asked: Option<(String, Vec<String>)>| {
         if let Some((_, arguments)) = asked {
             side.answer_ask(&arguments[0], Answer::Once, false)
@@ -174,6 +182,13 @@ fn a_tool_asks_for_the_grant_recorded_reading_first() {
             "{}: {refused:?}",
             access.tool
         );
+        // A tool that saves asks to save, apart (SG7).
+        assert_eq!(
+            code(refused.as_ref()) == Some(codes::ASKED_TO_SAVE),
+            access.grant == Grant::Save,
+            "{}: {refused:?}",
+            access.tool
+        );
         if access.grant == Grant::FileUnlessPreview {
             let mut preview = arguments(access.tool);
             preview["preview"] = Value::Bool(true);
@@ -191,7 +206,7 @@ fn a_tool_asks_for_the_grant_recorded_reading_first() {
 #[test]
 fn the_library_is_refused_until_the_user_shares_it_as_recorded() {
     let mut core = core(true);
-    let mut side = AgentSide::default();
+    let mut side = desktop();
     let asked = call(&mut core, &mut side, "status", json!({}));
     assert_eq!(asked, None);
     let Some((_, ask)) = call(&mut core, &mut side, "case_overview", json!({})) else {

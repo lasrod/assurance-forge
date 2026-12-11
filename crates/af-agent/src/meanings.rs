@@ -38,7 +38,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-005",
-        "The user did not allow it now, reading or filing: it stays refused until the case is opened again in the application.",
+        "The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.",
     ),
     (
         "AF-MCP-006",
@@ -70,7 +70,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-013",
-        "The application decides which case is open and when the review is saved: over the link, cases, open_case and save_review are refused. The case is the one open in the application, and the user saves the review there.",
+        "The application decides which case is open: over the link, cases and open_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there.",
     ),
     (
         "AF-MCP-014",
@@ -143,6 +143,22 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-031",
         "The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own.",
+    ),
+    (
+        "AF-MCP-032",
+        "Saving is not allowed yet: the application is asking the user whether you may save the case and its review. The argument is the request; call outcome with it, and save again once it says allowed.",
+    ),
+    (
+        "AF-MCP-033",
+        "The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save_state says). Ask the user to save the case with Save As….",
+    ),
+    (
+        "AF-MCP-034",
+        "The review has no report yet, and the file where it would go, <case>.review.json beside the case, is another file, which is not written over. The case was saved first if it had changes not saved; the review was not. Ask the user to save the review with Save Review.",
+    ),
+    (
+        "AF-MCP-035",
+        "A web browser cannot save for an agent: a save there is a download the user takes. Nothing was written. Ask the user to save with File, Save, which downloads the case; save_state says when it is done.",
     ),
     // The review (milestone 4).
     (
@@ -413,7 +429,26 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-012",
         "The review report beside the case is larger than a report is read (64 MiB), so it is not read; the case is not opened, so the report is never written over unread. Ask the user to move it aside.",
     ),
+    // A save an agent asks for (`save`, SG6 of the agent save plan) is
+    // refused as the user's is.
+    ("AF-SAVE-001", "Nothing is open, so nothing was saved."),
+    (
+        "AF-SAVE-002",
+        "The case could not be written as SACM, so nothing was written. This is a fault in Assurance Forge: tell the user.",
+    ),
+    (
+        "AF-SAVE-003",
+        "What would be written does not read back as the case, so nothing was written. This is a fault in Assurance Forge: tell the user.",
+    ),
+    (
+        "AF-SAVE-004",
+        "The case's file changed on disk since it was opened or saved, so it was not written over. Ask the user how to go on: they may save it under another name or replace it with Save As….",
+    ),
     ("AF-SAVE-005", "The system refused to write the file."),
+    (
+        "AF-SAVE-006",
+        "The case changed while it was being saved, so it was not saved: save again.",
+    ),
     // A save to another folder (modular-files plan SF8), in the desktop.
     (
         "AF-SAVE-008",

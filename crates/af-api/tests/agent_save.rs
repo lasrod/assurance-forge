@@ -1,0 +1,212 @@
+//! An agent's `save` on the application's side (#1045, option 2 of
+//! `docs/roadmap/agent-save.md`, SG6 to SG8): refused in the browser with a
+//! code of its own and nothing asked; in the desktop asked apart from
+//! reading, then handed to the shell to write, and answered with what it
+//! wrote and the save state after.
+
+use af_agent::grants::Answer;
+use af_api::Core;
+use af_api::agents::{AgentEvent, AgentSide, Call, Replying, SaveWritten};
+use af_api::contract::{AgentNeed, EditResult, OpenResult, TextField};
+use af_layout::Style;
+use serde_json::{Value, json};
+
+const AT: f64 = 1_764_000_000_000.0;
+const CASE: &str = "prechecks.sacm.xmi";
+
+fn opened() -> Core {
+    let path = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    core
+}
+
+fn call(tool: &str, session: &str) -> Call {
+    Call {
+        tool: tool.to_owned(),
+        arguments: Some(json!({})),
+        client: Some("claude-code".to_owned()),
+        title: Some("Claude Code".to_owned()),
+        session: Some(session.to_owned()),
+        at: AT,
+    }
+}
+
+fn refused(replying: Replying) -> (String, Vec<String>) {
+    match replying {
+        Replying::Reply(af_api::agents::Reply::Refused { code, arguments }) => (code, arguments),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+fn answer(reply: af_api::agents::Reply) -> Value {
+    match reply {
+        af_api::agents::Reply::Answer { answer } => answer,
+        af_api::agents::Reply::Refused { code, arguments } => {
+            panic!("refused: {code} {arguments:?}")
+        }
+    }
+}
+
+/// The desktop's side, with reading allowed for the session `s1`.
+fn reading() -> (Core, AgentSide) {
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    side.set_writes_files(true);
+    let (code, asked) =
+        refused(side.reply_or_save(&mut core, Some(CASE), "app-1", call("save", "s1")));
+    assert_eq!(code, "AF-MCP-004");
+    side.answer_ask(&asked[0], Answer::Once, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    (core, side)
+}
+
+#[test]
+fn the_browser_refuses_an_agents_save_and_asks_nothing() {
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    for tool in ["save", "save_review"] {
+        let reply = side.reply(&mut core, Some(CASE), "app-1", call(tool, "s1"));
+        assert_eq!(
+            reply,
+            af_api::agents::Reply::Refused {
+                code: "AF-MCP-035".to_owned(),
+                arguments: Vec::new()
+            },
+            "{tool}"
+        );
+    }
+    // Asked nothing, not even to read; listed as the user's other requests.
+    let agents = side.agents(true, true, None);
+    assert!(agents.asks.is_empty(), "{:?}", agents.asks);
+    assert!(
+        agents.clients[0]
+            .requests
+            .iter()
+            .any(|request| request.tool == "save" && request.code.as_deref() == Some("AF-MCP-035"))
+    );
+}
+
+#[test]
+fn the_desktop_asks_to_save_apart_and_then_hands_the_save_to_the_shell() {
+    let (mut core, mut side) = reading();
+    let (code, asked) =
+        refused(side.reply_or_save(&mut core, Some(CASE), "app-1", call("save", "s1")));
+    assert_eq!(code, "AF-MCP-032");
+    let agents = side.agents(true, true, None);
+    assert_eq!(agents.asks.len(), 1);
+    assert_eq!(agents.asks[0].need, AgentNeed::Save);
+    side.answer_ask(&asked[0], Answer::Once, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // Allowed: the shell writes, the review alone for save_review (SG8).
+    for (tool, review_only) in [("save", false), ("save_review", true)] {
+        match side.reply_or_save(&mut core, Some(CASE), "app-1", call(tool, "s1")) {
+            Replying::Save(asked) => {
+                assert_eq!(asked.client, "Claude Code");
+                assert_eq!(asked.review_only, review_only, "{tool}");
+            }
+            other => panic!("{tool}: {other:?}"),
+        }
+    }
+    // Another session is asked again.
+    assert_eq!(
+        refused(side.reply_or_save(&mut core, Some(CASE), "app-1", call("save", "s2"))).0,
+        "AF-MCP-004"
+    );
+}
+
+#[test]
+fn a_save_is_answered_with_what_was_written_and_the_page_is_told() {
+    let (mut core, mut side) = reading();
+    let (_, asked) =
+        refused(side.reply_or_save(&mut core, Some(CASE), "app-1", call("save", "s1")));
+    side.answer_ask(&asked[0], Answer::WhileOpen, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let _ = side.take_events();
+    let save = |side: &mut AgentSide, core: &mut Core| match side.reply_or_save(
+        core,
+        Some(CASE),
+        "app-1",
+        call("save", "s1"),
+    ) {
+        Replying::Save(asked) => asked,
+        other => panic!("{other:?}"),
+    };
+
+    // Nothing written: answered, and nothing to tell.
+    let asked = save(&mut side, &mut core);
+    let nothing = answer(side.saved(&core, asked, SaveWritten::default()));
+    assert_eq!(
+        nothing,
+        json!({ "save_state": { "case_unsaved": false, "review_unsaved": false, "saved_by": "file" } })
+    );
+    assert!(
+        !side
+            .take_events()
+            .iter()
+            .any(|event| matches!(event, AgentEvent::Saved(_)))
+    );
+
+    // Both written.
+    let asked = save(&mut side, &mut core);
+    let written = SaveWritten {
+        case: Some(CASE.to_owned()),
+        review: Some("prechecks.review.json".to_owned()),
+        refused: None,
+    };
+    let both = answer(side.saved(&core, asked, written));
+    assert_eq!(both["case"], CASE);
+    assert_eq!(both["review"], "prechecks.review.json");
+    assert!(both["save_state"].is_object(), "{both}");
+    let told = side.take_events();
+    assert!(
+        told.iter().any(|event| matches!(
+            event,
+            AgentEvent::Saved(saved)
+                if saved.client == "Claude Code"
+                    && saved.case.as_deref() == Some(CASE)
+                    && saved.review.as_deref() == Some("prechecks.review.json")
+        )),
+        "{told:?}"
+    );
+
+    // The case written, the review refused after it: the agent hears the
+    // refusal, the page what was written.
+    assert!(matches!(
+        core.set_text("G3", TextField::Statement, "Detected within 50 ms."),
+        EditResult::Applied { .. }
+    ));
+    let asked = save(&mut side, &mut core);
+    let written = SaveWritten {
+        case: Some(CASE.to_owned()),
+        review: None,
+        refused: Some(af_agent::Refusal::new("AF-MCP-034", Vec::new())),
+    };
+    assert_eq!(
+        side.saved(&core, asked, written),
+        af_api::agents::Reply::Refused {
+            code: "AF-MCP-034".to_owned(),
+            arguments: Vec::new()
+        }
+    );
+    assert!(side.take_events().iter().any(|event| matches!(
+        event,
+        AgentEvent::Saved(saved) if saved.case.as_deref() == Some(CASE) && saved.review.is_none()
+    )));
+    // Each save listed with the user's other requests (DL10).
+    let agents = side.agents(true, true, None);
+    let saves: Vec<Option<&str>> = agents.clients[0]
+        .requests
+        .iter()
+        .filter(|request| request.tool == "save")
+        .map(|request| request.code.as_deref())
+        .collect();
+    assert_eq!(saves.last().copied(), Some(Some("AF-MCP-034")), "{saves:?}");
+}

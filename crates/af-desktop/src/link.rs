@@ -5,13 +5,15 @@
 //! lock as the page's commands, so the user's edits and an agent's are
 //! taken one at a time. A client reads the case only once the user lets it,
 //! and files only once the user allows it (`af_agent::grants`). What is
-//! open and saved is the user's: an agent cannot open, list or save
-//! (AF-MCP-013). What changed is queued as events for the page.
+//! open is the user's: an agent cannot open or list (AF-MCP-013). It saves
+//! what the user accepted, as File ▸ Save does with no dialog, once the user
+//! allows it (SG6, SG7 of the agent save plan; [`Desktop::agent_save`]).
+//! What changed is queued as events for the page.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
 pub use af_api::agents::AgentEvent;
-use af_api::agents::AgentSide;
+use af_api::agents::{AgentSide, Replying};
 use af_api::contract::Agents;
 use af_link::{Call, Reply};
 
@@ -23,6 +25,9 @@ use crate::security_log::{self, Entry, SecurityLog};
 pub const AGENTS_CHANGED: &str = "af-agents-changed";
 /// The event that says an agent filed in the review (DL8), with what.
 pub const REVIEW_CHANGED: &str = "af-review-changed";
+/// The event that says an agent's `save` wrote the case or its review
+/// (SG6), with what: the page reads the save state again and says so.
+pub const AGENT_SAVED: &str = "af-agent-saved";
 
 /// The agents' side of the desktop: the setting, the link, and what the
 /// user let agents do (`af_api::agents`, as the web page's).
@@ -34,20 +39,49 @@ pub struct AgentLink {
     side: AgentSide,
 }
 
+impl AgentLink {
+    /// Agents off, nothing granted; the desktop writes the files of an
+    /// agent's `save` (SG6).
+    #[must_use]
+    pub fn new() -> Self {
+        let mut side = AgentSide::default();
+        side.set_writes_files(true);
+        Self {
+            side,
+            ..Self::default()
+        }
+    }
+}
+
 impl Desktop {
     /// The answer to af-mcp's `call` over the link, the application being
     /// the instance `instance` (MF13): `af_api::agents` answers it on the
     /// case open, as the web page does.
     pub fn link_reply(&mut self, instance: &str, call: Call) -> Reply {
         let case = self.case_name();
-        // A filing, allowed or refused, is a security event (SD13).
+        // A filing or a save, allowed or refused, is a security event (SD13).
         let filing = security_log::files(&call).then(|| call.clone());
-        let reply = self
-            .agents
-            .side
-            .reply(&mut self.core, case.as_deref(), instance, call);
+        let saving = security_log::saves(&call).then(|| call.clone());
+        let mut wrote = None;
+        let reply =
+            match self
+                .agents
+                .side
+                .reply_or_save(&mut self.core, case.as_deref(), instance, call)
+            {
+                Replying::Reply(reply) => reply,
+                // Allowed: written here, under the page's lock (DL12).
+                Replying::Save(asked) => {
+                    let written = self.agent_save(asked.review_only);
+                    wrote = Some(written.clone());
+                    self.agents.side.saved(&self.core, asked, written)
+                }
+            };
         if let Some(call) = filing {
             self.security.record(Entry::filing(&call, &reply));
+        }
+        if let Some(entry) = saving.and_then(|call| Entry::saving(&call, wrote.as_ref(), &reply)) {
+            self.security.record(entry);
         }
         reply
     }
@@ -212,8 +246,14 @@ pub fn emit(app: &tauri::AppHandle, events: Vec<AgentEvent>) {
         let _ = app.emit(AGENTS_CHANGED, ());
     }
     for event in events {
-        if let AgentEvent::Filed(filed) = event {
-            let _ = app.emit(REVIEW_CHANGED, filed);
+        match event {
+            AgentEvent::Filed(filed) => {
+                let _ = app.emit(REVIEW_CHANGED, filed);
+            }
+            AgentEvent::Saved(saved) => {
+                let _ = app.emit(AGENT_SAVED, saved);
+            }
+            AgentEvent::Changed => {}
         }
     }
 }

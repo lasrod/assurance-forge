@@ -7,7 +7,7 @@ description: Review a safety case in Assurance Forge against the Safety Case Cor
 
 Assurance Forge's tools come from its MCP server, af-mcp: `status`,
 `review_request`, `argument_tree`, `element`, `review_packet`, `file_finding`,
-`cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`,
+`cite_finding`, `no_longer_applies`, `amend_finding`, `withdraw_finding`, `mark_nothing_found`, `review`, `outcome`, `save_review`, `save`,
 `cases`, `open_case` and `pair`. A review follows SCCG's method: per node, per pass of
 the node's review profile, each pass judged by a reviewer of its own.
 
@@ -104,7 +104,10 @@ finding.
   writes the review beside the case. In the application, the user saves it:
   ask them to only while `status`'s `save_state` says `review_unsaved` (or
   `case_unsaved`, when the case on disk is needed too), saying which. When
-  its `saved_by` is `download`, a save is a download in their browser.
+  its `saved_by` is `download`, a save is a download in their browser. In
+  the desktop application you may instead call `save` when the review on
+  disk is needed: it writes only what the user accepted, and the first one
+  asks them to allow it.
 - Tell the user, node by node and pass by pass, what was found (the
   guideline and the problem in a line), the earlier findings cited as still
   applying (by id), or that nothing was, and any refusal with its meaning.

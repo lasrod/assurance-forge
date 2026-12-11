@@ -1,5 +1,7 @@
 // The application's question about an agent (milestone 5, step 2; DL6,
-// DL7): whether a client may read the case open, or file in its review. The
+// DL7): whether a client may read the case open, or file in its review, or
+// save the case and its review (SG7 of the agent save plan), never for
+// longer than the case is open. The
 // question is the application's, not the client's: elicitation is not
 // relied on. Escape is Not now, the answer that lets nothing through. Its
 // words are few (DAA1 to DAA3 of docs/roadmap/ui-text.md), but the caution
@@ -36,6 +38,7 @@ export function AgentAskDialog({
   const given = ask ? (ask.title ?? ask.client) : '';
   const client = clientName(given, t);
   const reading = ask?.need === 'read';
+  const saving = ask?.need === 'save';
   const included = reading && library !== null && library.id === ask?.id && library.included;
   const answer = (given: AgentAnswer) => {
     if (ask) onAnswer(ask.id, given, given !== 'notNow' && included);
@@ -43,7 +46,13 @@ export function AgentAskDialog({
   return (
     <Dialog
       role="alertdialog"
-      title={reading ? t('agentsAskReadTitle', { client, case: caseName }) : t('agentsAskFileTitle', { client })}
+      title={
+        reading
+          ? t('agentsAskReadTitle', { client, case: caseName })
+          : saving
+            ? t('agentsAskSaveTitle', { client, case: caseName })
+            : t('agentsAskFileTitle', { client })
+      }
       // A client that gives no name has none to doubt; one that does is
       // warned of by its name, in the title (DL7).
       titleTip={
@@ -66,16 +75,19 @@ export function AgentAskDialog({
           <Button data-testid="agent-ask-not-now" onClick={() => answer('notNow')}>
             {t('agentsNotNow')}
           </Button>
-          <Button data-testid="agent-ask-lasting" onClick={() => answer(reading ? 'whileOpen' : 'always')}>
-            {t(reading ? 'agentsWhileOpen' : 'agentsAlways')}
+          {/* Saving lasts no longer than the case is open, never Always (SG7). */}
+          <Button data-testid="agent-ask-lasting" onClick={() => answer(reading || saving ? 'whileOpen' : 'always')}>
+            {t(reading || saving ? 'agentsWhileOpen' : 'agentsAlways')}
           </Button>
           <Button variant="primary" data-testid="agent-ask-once" onClick={() => answer('once')}>
-            {t('agentsOnce')}
+            {t(saving ? 'agentsForThisSession' : 'agentsOnce')}
           </Button>
         </>
       )}
     >
-      <p data-testid="agent-ask-text">{reading ? t('agentsAskReadText', { client }) : t('agentsAskFileText', { client })}</p>
+      <p data-testid="agent-ask-text">
+        {reading ? t('agentsAskReadText', { client }) : saving ? t('agentsAskSaveText') : t('agentsAskFileText', { client })}
+      </p>
       {/* The one moment the user decides whether this case's text reaches a
           model: a case may carry text aimed at their agent (MF10, DL6). Not
           hidden behind a click (UT10), and not by its sign's colour alone. */}

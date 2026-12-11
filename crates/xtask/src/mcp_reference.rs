@@ -84,7 +84,8 @@ modes:
   SACM files there and `open_case` opens one, read-only, with the review
   report beside it if there is one (MF4). Findings and marks go into
   af-mcp's own review of the case (MF7), and `save_review` writes that
-  review as a report beside the case. The case file is never written.
+  review as a report beside the case; `save` is `save_review` here (SG8).
+  The case file is never written.
   Nothing is asked of the user in this mode: the folders given are what
   af-mcp may read (MF3). `propose` and `review_request` are refused here
   (AF-MCP-008, AF-MCP-017). While that review holds findings or marks not
@@ -95,10 +96,12 @@ modes:
   writes an instance record readable by the user alone, and af-mcp
   connects to it over a named pipe or Unix socket for the current user
   only, with a 256-bit token (DL1, DL2, DL13). The application answers on
-  the case it has open: it decides which case that is and when the review
-  is saved, so `cases`, `open_case` and `save_review` are refused
-  (AF-MCP-013, DL11). With several applications running with the setting
-  on, af-mcp chooses none (AF-MCP-007, DL4).
+  the case it has open: it decides which case that is, so `cases` and
+  `open_case` are refused (AF-MCP-013, DL11). `save` writes what the user
+  accepted, the case to its file and the review to its report, as File ▸
+  Save does with no dialog, once the user allows it; `save_review` is its
+  review alone (SG6 to SG8). With several applications running with the
+  setting on, af-mcp chooses none (AF-MCP-007, DL4).
 - **Over the web link.** Assurance Forge in a browser shows a pairing code
   under **View ▸ Agents (MCP)**; the user gives it to the agent, which
   calls `pair` (WL5). Only then does af-mcp listen, on 127.0.0.1 alone,
@@ -108,7 +111,10 @@ modes:
   without sending it and lets in one page at a time (WL5, WL6). A page
   paired is answered before a desktop application and before af-mcp's own
   file (WL7). The application's side is the same code as the desktop's
-  (WL1), so the same tools are refused and the same grants asked.
+  (WL1), so the same tools are refused and the same grants asked, but for
+  `save` and `save_review`: the browser cannot save for an agent, and
+  refuses them with AF-MCP-035 before asking anything; the agent asks the
+  user to save (question 4 of the agent save plan).
 
 **What the user grants, and when.** Over either link, the application
 asks its user the first time a client needs it (DL6, DL7, DL14):
@@ -123,6 +129,11 @@ asks its user the first time a client needs it (DL6, DL7, DL14):
   client: **Once**, **Always for this client** (kept per user) or **Not
   now**; refused with AF-MCP-009 until answered (DL7). A `propose` with
   `preview` files nothing and needs reading only.
+- **Saving** the case and its review (`save`, and `save_review` over the
+  link), per client and per case, asked apart from reading and filing at
+  the first save: **For this session**, **While this case is open** or
+  **Not now**, never kept past the case; refused with AF-MCP-032 until
+  answered (SG7). In the desktop only.
 - **The pattern library**: shown to a client only when the user ticks
   **Include my pattern library** in the question to read, for as long as
   that reading lasts, and stopped apart from it (TP15, #900).
@@ -311,6 +322,7 @@ fn grant_word(access: &Access) -> &'static str {
         Grant::Read => "read",
         Grant::File => "read, then file",
         Grant::FileUnlessPreview => "read, then file (read for a preview)",
+        Grant::Save => "read, then save",
     }
 }
 
@@ -323,6 +335,17 @@ fn mode_word(mode: Mode) -> String {
 
 fn access_of(name: &str) -> &'static Access {
     af_agent::access::access(name).unwrap_or_else(|| panic!("{name}: not in af_agent::access"))
+}
+
+/// The web link's column: the desktop link's, `link`, but for the tools
+/// under save's grant, which the browser refuses (AF-MCP-035, question 4
+/// of the agent save plan).
+fn web_word(access: &Access, link: &str) -> String {
+    if access.grant == Grant::Save {
+        format!("no, {}", af_agent::codes::BROWSER_CANNOT_SAVE)
+    } else {
+        link.to_owned()
+    }
 }
 
 fn summary(page: &mut Writer) {
@@ -344,13 +367,14 @@ answered there, or the code it is refused with.\n",
         } else {
             mode_word(access.link)
         };
+        let web = web_word(access, &link);
         let library = if access.library {
             "; library apart"
         } else {
             ""
         };
         page.line(&format!(
-            "| [`{name}`](#{name}) | {reads} | {grant}{library} | {file} | {link} | {link} |",
+            "| [`{name}`](#{name}) | {reads} | {grant}{library} | {file} | {link} | {web} |",
             name = tool.name,
             reads = if tool.read_only { "yes" } else { "no" },
             grant = grant_word(access),
@@ -366,8 +390,12 @@ answered there, or the code it is refused with.\n",
   because both are answered by the same code, `af_api::agents::AgentSide`
   (WL1), and af-mcp refuses the same tools before sending a call over either
   (`Server::over_link` and `Server::over_web` in `crates/af-mcp/src/lib.rs`).
+  The one difference is saving: the browser cannot save for an agent, so
+  `AgentSide` refuses the tools under save's grant there with AF-MCP-035
+  before asking anything (question 4 of the agent save plan).
   af-api's `tests/access.rs` holds the link column and the grants to what
-  `AgentSide` does; af-mcp's `tests/access.rs` holds the file column.
+  `AgentSide` does, and its `tests/agent_save.rs` the browser's refusal;
+  af-mcp's `tests/access.rs` holds the file column.
 - *Library apart*: the user's pattern library is read only when the user
   also shared it (TP15, #900); a key of it is refused with AF-MCP-026 until
   then, and `patterns` lists none.
@@ -404,11 +432,16 @@ and no test makes each of them happen.\n",
         let link = if access.own {
             "answered by af-mcp itself in every mode".to_owned()
         } else {
-            format!(
-                "on a file: {}; over a link: {}",
-                mode_word(access.file),
-                mode_word(access.link)
-            )
+            let link = mode_word(access.link);
+            let web = web_word(access, &link);
+            if web == link {
+                format!("on a file: {}; over a link: {link}", mode_word(access.file))
+            } else {
+                format!(
+                    "on a file: {}; over the desktop link: {link}; over the web link: {web}",
+                    mode_word(access.file)
+                )
+            }
         };
         page.line(&format!(
             "{}. Grant over a link: {}{}. Case needed: {}. Modes: {link}.\n",

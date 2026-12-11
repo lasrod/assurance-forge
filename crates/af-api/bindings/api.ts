@@ -2848,7 +2848,7 @@ title: string | null,
  */
 need: AgentNeed, };
 
-export type AgentNeed = "read" | "file";
+export type AgentNeed = "read" | "file" | "save";
 
 export type AgentClient = { 
 /**
@@ -2937,6 +2937,20 @@ id: string | null,
  * finding amended or withdrawn.
  */
 node: string | null, };
+
+export type AgentSaved = { 
+/**
+ * The client as people are shown it: its title, else its name.
+ */
+client: string, 
+/**
+ * The case's file name, when the case was written.
+ */
+case: string | null, 
+/**
+ * The review's report's file name, when the review was written.
+ */
+review: string | null, };
 
 export type ReviewAsk = { 
 /**
