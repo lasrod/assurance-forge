@@ -374,6 +374,30 @@ test('a report kept from File ▸ Save is offered for its case downloaded again 
   await expect.poll(() => reports(again)).toEqual([]);
 });
 
+for (const answer of ['report-waiting-open', 'report-waiting-discard'] as const) {
+  test(`a report kept from File ▸ Save, asked about after an open from the welcome page and answered by ${answer === 'report-waiting-open' ? 'Open it' : 'Discard'}, returns focus to the canvas (#1060)`, async ({ page }) => {
+    await opened(page);
+    await select(page, /\bG3$/, 'G3');
+    await file(page, 'CL.1', 'Vague.');
+    await changeCase(page);
+    const [, saved] = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+    await expect.poll(() => reports(page)).toEqual([SAMPLE]);
+    // The page ends as a crash ends it; the next opens the case from the welcome page, by the keyboard.
+    const again = await crashed(page);
+    const open = again.getByRole('button', { name: 'Open a file…' });
+    await expect(open).not.toHaveAttribute('aria-disabled', 'true');
+    const chooser = again.waitForEvent('filechooser');
+    await open.focus();
+    await again.keyboard.press('Enter');
+    await (await chooser).setFiles({ name: SAMPLE, mimeType: 'application/xml', buffer: Buffer.from(saved.text) });
+    const asked = again.getByRole('alertdialog');
+    await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
+    await asked.getByTestId(answer).press('Enter');
+    await expect(asked).toBeHidden();
+    await expect(again.locator('canvas.af-canvas')).toBeFocused();
+  });
+}
+
 test('two cases of one name each keep the report their File ▸ Save handed over', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

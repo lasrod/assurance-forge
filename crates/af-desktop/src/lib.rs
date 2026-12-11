@@ -864,11 +864,13 @@ impl Desktop {
     /// was saved to a file chosen in the save dialog (Save As…, or Save of a
     /// case with no path), and its report follows it beside the new file
     /// as `<case>.review.json` (RR7's default) when the review holds
-    /// something, saved or not. Otherwise only a review with changes not
-    /// saved (RR8) is written: to the report it was opened from or last
-    /// saved to, else beside the case when it holds something. Beside the
-    /// case, a file that is not the review's report is not written over
-    /// unasked.
+    /// something, saved or not, or has changes not saved. Otherwise only a
+    /// review with changes not saved (RR8) is written: to the report it was
+    /// opened from or last saved to, else beside the case. One with nothing
+    /// in it has changes only when it held something when last saved or
+    /// opened, so it is written emptied, as the browser hands it over; one
+    /// that never held anything makes no report. Beside the case, a file
+    /// that is not the review's report is not written over unasked.
     pub fn review_target(&self, follows: bool) -> Option<ReviewTarget> {
         let beside = self.beside("json")?;
         let ours = self.review_file.as_deref() == Some(beside.as_path());
@@ -885,20 +887,12 @@ impl Desktop {
             if !modified && !ours && beside.exists() {
                 return None;
             }
-            // Nothing in it, and no report of it there: none is made (SG5).
-            if !holds && !ours {
-                return None;
-            }
         } else {
             if !modified {
                 return None;
             }
             if let Some(report) = &self.review_file {
                 return Some(ReviewTarget::Write(report.clone()));
-            }
-            // A review with nothing in it makes no report where none is.
-            if !holds {
-                return None;
             }
         }
         Some(if ours || !beside.exists() {
@@ -4344,15 +4338,15 @@ mod tests {
     }
 
     #[test]
-    fn a_review_emptied_since_it_was_saved_makes_no_report_where_none_is() {
+    fn a_review_emptied_since_it_was_saved_is_written_beside_the_case_emptied() {
         let (directory, copy) = scratch("one-save-emptied");
         let (mut desktop, _) = Desktop::start(&Args::default());
         assert!(desktop.open_path(&copy).is_ok());
-        let moved = directory.join("moved.sacm");
-        for (path, chosen) in [(&copy, false), (&moved, true)] {
-            // Saved with a finding in it, where no report of it is kept
-            // (an agent's save), then emptied: changed, with nothing in it.
-            review_change(&mut desktop);
+        // Saved with a finding in it, where no report of it is kept (an
+        // agent's save), then emptied: changed, with nothing in it. As the
+        // browser does, Save writes it, emptied (RR8), where `path`'s report goes.
+        let emptied = |desktop: &mut Desktop| {
+            review_change(desktop);
             let saved = desktop.core.review_revision().unwrap_or_default();
             assert!(desktop.core.mark_review_saved(saved, 1.0));
             let finding = desktop
@@ -4366,21 +4360,40 @@ mod tests {
             ));
             assert!(desktop.is_review_modified(), "setup: changed");
             assert!(!desktop.core.review_holds_something(), "setup: empty");
-            assert_eq!(desktop.review_path(), None, "setup: no report");
-            change(&mut desktop);
-            let then = save_both(&mut desktop, path, chosen);
-            assert!(
-                matches!(
-                    then,
-                    SavedThenReview::Done(SaveResult::Saved { review: None, .. })
-                ),
-                "{then:?}"
-            );
-        }
-        assert!(!directory.join("case.review.json").exists());
-        assert!(!directory.join("moved.review.json").exists());
+            change(desktop);
+        };
+        emptied(&mut desktop);
+        assert_eq!(desktop.review_path(), None, "setup: no report");
+        let then = save_both(&mut desktop, &copy, false);
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Saved { name, .. }) if name == "case.review.json"),
+            "{then:?}"
+        );
+        assert!(!desktop.is_review_modified());
+        assert!(directory.join("case.review.json").is_file());
+
+        // Save As… to another file: beside it.
+        emptied(&mut desktop);
+        let moved = directory.join("moved.sacm");
+        let then = save_both(&mut desktop, &moved, true);
+        assert!(
+            matches!(review_of(&then), Some(SaveResult::Saved { name, .. }) if name == "moved.review.json"),
+            "{then:?}"
+        );
+        assert!(!desktop.is_review_modified());
+
+        // Another file beside the case it is saved to: asked about.
+        emptied(&mut desktop);
+        let other = directory.join("other.sacm");
+        assert!(std::fs::write(directory.join("other.review.json"), b"another file").is_ok());
+        let then = save_both(&mut desktop, &other, true);
+        assert!(
+            matches!(&then, SavedThenReview::Ask { start, .. } if start == &directory.join("other.review.json")),
+            "{then:?}"
+        );
         recovery::remove(&copy);
         recovery::remove(&moved);
+        recovery::remove(&other);
         let _ = std::fs::remove_dir_all(&directory);
     }
 

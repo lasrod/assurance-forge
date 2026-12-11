@@ -14,8 +14,25 @@ import { StartError, type FontBytes } from './start';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
 import { createLink, type Port } from './workerLink';
 
+/** When the page last handed over a download, by `performance.now()`. */
+let lastDownload = Number.NEGATIVE_INFINITY;
+
+/**
+ * How long a download the page hands over right after another waits: WebKit
+ * loses, now and then, the second of two downloads started close together
+ * (#1067), which File ▸ Save's two are (SG5 of the agent save plan).
+ */
+export const DOWNLOAD_GAP_MS = 250;
+
+/** Waits until `DOWNLOAD_GAP_MS` have passed since the last download. */
+export async function spacedFromLastDownload(): Promise<void> {
+  const wait = lastDownload + DOWNLOAD_GAP_MS - performance.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+}
+
 /** Hands `text` to the browser as a download named `name`: where the browser keeps downloads. */
 export function download(content: string | Uint8Array<ArrayBuffer>, name: string, type = 'application/xml'): void {
+  lastDownload = performance.now();
   const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
@@ -299,6 +316,10 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       if (!past?.reviewModified) return saved;
       let review: SaveResult;
       try {
+        // Handed over once the first is taken, not on its heels (#1067);
+        // waited for before the report is written, so the review is judged
+        // as it is when it goes.
+        await spacedFromLastDownload();
         // One time for the report's `savedAt` and its save: the copy kept
         // for it goes when that report is opened again.
         const at = Date.now();

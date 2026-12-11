@@ -3441,10 +3441,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       return;
     }
     let current = true;
+    // Not said to keep it while the answer is pending, nor when none comes.
+    setSaveKeepsReview(false);
     void core.handedOver
       .keeps()
       .then((keeps) => current && setSaveKeepsReview(keeps))
-      .catch(() => undefined);
+      .catch(() => current && setSaveKeepsReview(false));
     return () => {
       current = false;
     };
@@ -3842,7 +3844,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   useEffect(() => {
     if (welcome) fromWelcome.current = true;
   }, [welcome]);
-  const asksOnOpen = doc.recovery !== null;
+  const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -3857,6 +3859,17 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     setFocusedFor(opened);
   }, [caseOpen, opened, asksOnOpen]);
   const questionsMayOpen = caseOpen && focusedFor === opened;
+  // The browser's report kept from the case's Save (SG5) is asked about
+  // after the recovery copy's question, once the case's focus has settled;
+  // with focus on the page as it opens, focus goes to the diagram first, so
+  // its answer returns there (#1060), as the report beside the case does.
+  const reportAsks = questionsMayOpen && doc.reportWaiting && doc.recovery === null;
+  const [reportAskedFor, setReportAskedFor] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!reportAsks || reportAskedFor === opened) return;
+    if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
+    setReportAskedFor(opened);
+  }, [reportAsks, reportAskedFor, opened]);
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
@@ -4916,7 +4929,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         {hasFile && (
           // The browser's report kept from the case's Save (SG5), after the recovery copy's question.
           <ReportWaitingDialog
-            name={doc.reportWaiting && doc.recovery === null ? (doc.fileName ?? '') : null}
+            name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
             t={t}
             onOpen={() => doc.openWaitingReport(followEdit)}
             onDiscard={doc.discardWaitingReport}

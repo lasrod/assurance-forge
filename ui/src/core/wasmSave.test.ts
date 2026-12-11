@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWasmCore } from './wasmCore';
+import { createWasmCore, DOWNLOAD_GAP_MS } from './wasmCore';
 import type { FontBytes } from './start';
 import { crossing, type Call, type FromWorker, type Port } from './workerLink';
 
@@ -74,6 +74,24 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
     const at = worker.sent.find((call) => call.method === 'writeReview')?.args[3];
     expect(typeof at).toBe('number');
     expect(worker.sent.find((call) => call.method === 'reviewSaved')?.args[3]).toBe(at);
+  });
+
+  it('hands over the report once the case’s download is taken, not on its heels: WebKit may lose it (#1067)', async () => {
+    const times: number[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => void times.push(performance.now()));
+    const worker = answering({
+      write: written('case.sacm'),
+      saved: () => ({ result: 'saved', revision: 3, name: 'case.sacm' }),
+      history: () => ({ revision: 3, reviewModified: true }),
+      writeReview: written('case.review.json'),
+      reviewSaved: () => ({ result: 'saved', revision: 7, name: 'case.review.json' }),
+    });
+    const core = await createWasmCore(fonts, 'en', worker.port);
+    await core.save('case.sacm', 3, 7);
+    expect(times).toHaveLength(2);
+    expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(DOWNLOAD_GAP_MS - 5);
   });
 
   it('leaves the case downloaded and says the review was not, with its code, when the report is refused', async () => {
