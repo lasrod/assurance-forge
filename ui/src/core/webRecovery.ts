@@ -23,6 +23,8 @@ export interface RecoveryStore {
   delete(name: string): Promise<void>;
   /** Keeps `copy` where no copy is looked for, and removes it from `name`. */
   setAside(name: string, copy: string, at: number): Promise<void>;
+  /** Opens the store once, writing nothing: rejects where this browser keeps nothing (a private window, blocked site data). */
+  probe(): Promise<void>;
   /**
    * The report handed over with the Save of the case `name` whose file has
    * the digest `caseDigest`, if one is kept. Reports are kept by both, so
@@ -124,8 +126,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let ours: { name: string; caseDigest: string | null } | null = null;
   // The case open, when the report kept is its.
   const mine = () => (ours !== null && ours.name === current ? ours : null);
-  // The last write to the store failed: nothing is kept here now.
-  let failing = false;
+  // The store's last answer: null until it has opened once (probed at
+  // start), true when the last write failed: nothing is kept here then.
+  let failing: boolean | null = null;
   const noting = async <T>(work: Promise<T>): Promise<T> => {
     try {
       const done = await work;
@@ -144,6 +147,12 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
     return next;
   };
   const encode = (text: string) => new TextEncoder().encode(text);
+  // Whether this browser keeps anything is not known until the store opens;
+  // a write's answer, earlier or later, is the newer word.
+  void store.probe().then(
+    () => void (failing ??= false),
+    () => void (failing ??= true),
+  );
   const remove = (name: string) => queue(() => store.delete(name)).catch(() => undefined);
   const put = (name: string, copy: string) => noting(queue(() => store.put(name, copy)));
   const getReport = async (name: string, caseDigest: string | null): Promise<HandedReport | null> => {
@@ -302,7 +311,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       if (kept === null) return;
       // Kept for the file saved now, and then no longer for the one before.
       try {
-        await queue(() => store.putReport(name, { ...kept, caseDigest }));
+        await noting(queue(() => store.putReport(name, { ...kept, caseDigest })));
       } catch {
         return;
       }
@@ -325,7 +334,7 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       }
       await dropReport(kept);
     },
-    keepsReports: () => !placeless && !failing,
+    keepsReports: () => !placeless && failing === false,
     reportOpened: async (savedAt) => {
       const kept = mine();
       if (kept === null || savedAt === null) return;
@@ -403,8 +412,9 @@ const copiesDb = () =>
   ]);
 const stores = <T>(mode: IDBTransactionMode, work: (copies: IDBObjectStore, aside: IDBObjectStore) => Promise<T>): Promise<T> =>
   within(copiesDb(), [COPIES, ASIDE], mode, (copies, aside) => work(copies, aside));
+const reportsDb = () => database(REPORTS_DATABASE, [{ store: REPORTS, keyPath: 'key' }]);
 const reportStore = <T>(mode: IDBTransactionMode, work: (reports: IDBObjectStore) => Promise<T>): Promise<T> =>
-  within(database(REPORTS_DATABASE, [{ store: REPORTS, keyPath: 'key' }]), [REPORTS], mode, (reports) => work(reports));
+  within(reportsDb(), [REPORTS], mode, (reports) => work(reports));
 
 /** The key a report is kept by: its case's name and file digest, or the name alone. */
 const reportKey = (name: string, caseDigest: string | null): IDBValidKey => (caseDigest === null ? [name] : [name, caseDigest]);
@@ -435,6 +445,9 @@ export const indexedDbRecovery: RecoveryStore = {
       await request(aside.add({ name, copy, setAsideAt: at }));
       await request(copies.delete(name));
     }),
+  probe: async () => {
+    for (const opening of [copiesDb(), reportsDb()]) (await opening).close();
+  },
   getReport: (name, caseDigest) =>
     reportStore('readonly', async (reports) => {
       const kept = await request(reports.get(reportKey(name, caseDigest)) as IDBRequest<KeptReport | undefined>);

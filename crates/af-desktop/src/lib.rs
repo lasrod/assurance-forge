@@ -927,12 +927,17 @@ impl Desktop {
         let shown = review_revision.map(|asked| self.core.review_revision() == Some(asked));
         // The review follows the case only to another file: Save As… to the
         // file it is in is a Save.
-        let follows = chosen && self.file.as_ref().is_none_or(|file| file.path != path);
+        let moves = self.file.as_ref().is_none_or(|file| file.path != path);
+        let follows = chosen && moves;
+        // A copy beside another file saved over is that file's own unsaved
+        // work, not this session's (#1062): no save of this case removes it.
+        let theirs = moves && recovery::copy_path(path).is_some_and(|copy| copy.exists());
         let saved = self.save_to(path, revision, chosen);
         // The case alone, from the closing question: the review was answered
         // there, saved or given up, so no copy keeps it (I3).
         if review_revision.is_none()
             && self.found.is_none()
+            && !theirs
             && matches!(saved, SaveResult::Saved { .. })
         {
             recovery::remove(path);
@@ -4648,6 +4653,31 @@ mod tests {
         );
         assert!(desktop.is_review_modified());
         assert!(!copy_of.exists(), "no copy of an older case");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn the_closing_questions_save_over_another_file_leaves_that_files_copy() {
+        let (directory, file) = scratch("one-save-closing-theirs");
+        crash_after_a_change(&file);
+        let theirs = recovery::copy_path(&file).unwrap_or_default();
+        let before = std::fs::read(&theirs).unwrap_or_default();
+        assert!(!before.is_empty());
+        // A new case saved over that file from the closing question: the
+        // case alone. The copy is that file's own unsaved work.
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(matches!(
+            desktop.new_case("New case.sacm".to_owned(), "Case", "Package"),
+            OpenResult::Opened { .. }
+        ));
+        change(&mut desktop);
+        let revision = desktop.core.revision();
+        let then = desktop.save_with_review(&file, revision, true, None);
+        assert!(
+            matches!(then, SavedThenReview::Done(SaveResult::Saved { .. })),
+            "{then:?}"
+        );
+        assert_eq!(std::fs::read(&theirs).unwrap_or_default(), before);
         let _ = std::fs::remove_dir_all(&directory);
     }
 

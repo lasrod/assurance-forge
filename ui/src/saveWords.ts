@@ -1,5 +1,5 @@
 import type { Relinked, SaveResult } from './core/Core';
-import type { MessageKey } from './i18n/messages';
+import { isMessageKey, type MessageKey } from './i18n/messages';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -44,4 +44,12 @@ export function savedWords(saved: Saved, t: T, reason: (code: string) => string)
  */
 export function reviewModifiedTip(readOnly: boolean, saveKeeps: boolean): MessageKey {
   return readOnly || !saveKeeps ? 'reviewModifiedTipReadOnly' : 'reviewModifiedTip';
+}
+
+/**
+ * A review report's refusal, or a save's, that the interface words: every
+ * `AF-REPORT-*` code it has a message for, so a new one is never shown raw.
+ */
+export function isReportCode(code: string): code is MessageKey {
+  return (/^AF-REPORT-\d{3}$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) && isMessageKey(code);
 }

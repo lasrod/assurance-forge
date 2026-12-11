@@ -120,7 +120,7 @@ import { useCse, useDetails, useDocument, useEvidence, useGlossary, useGuideline
 import { FindingDialog, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import { PacketDialog, type PacketFor } from './PacketDialog';
 import { loadReviewer, saveReviewer } from './reviewer';
-import { reviewModifiedTip, savedWords } from './saveWords';
+import { isReportCode, reviewModifiedTip, savedWords } from './saveWords';
 import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './ReviewerDialog';
 import { afterGoneWords, proposalWords, touching, type TermName } from './proposalWords';
@@ -311,8 +311,8 @@ function focusCanvas() {
 
 /** Why a review report was not saved or opened, in words: its code's, with its arguments. */
 function reportReason(code: string, args: readonly string[], t: T): string {
-  if (/^AF-REPORT-0(0[1-9]|1[0-2])$/.test(code) || /^AF-SAVE-00[1-7]$/.test(code)) {
-    return t(code as MessageKey, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
+  if (isReportCode(code)) {
+    return t(code, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
 }
@@ -3433,7 +3433,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const reviewModified = diagram !== null && (history?.reviewModified ?? false);
   // Whether File ▸ Save keeps the review here (the browser cannot for a new
   // case, or while it keeps nothing): asked again as the history moves.
-  const [saveKeepsReview, setSaveKeepsReview] = useState(true);
+  // Not known to keep it until the core says so: a private window may not.
+  const [saveKeepsReview, setSaveKeepsReview] = useState(false);
   useEffect(() => {
     if (!reviewModified || !core?.handedOver) {
       setSaveKeepsReview(true);

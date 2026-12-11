@@ -20,6 +20,7 @@ function memory() {
       aside.push({ name, copy, at });
       copies.delete(name);
     },
+    probe: async () => undefined,
   };
   return { copies, reports, aside, store };
 }
@@ -269,6 +270,35 @@ describe('the browser recovery copies', () => {
       Object.assign(state, { modified: true, refuses: true });
       await recovery.broughtBack();
       expect(reports.get(at('a.sacm', 'case-a'))).toEqual(KEPT);
+    });
+
+    it('says the case’s Save keeps nothing until the store has opened, nor where it cannot', async () => {
+      const opening = memory();
+      let open: () => void = () => undefined;
+      opening.store.probe = () => new Promise<void>((resolve) => (open = resolve));
+      const recovery = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, opening.store);
+      // Not yet known: a private window may keep nothing.
+      expect(recovery.keepsReports()).toBe(false);
+      open();
+      await expect.poll(() => recovery.keepsReports()).toBe(true);
+      const blocked = memory();
+      blocked.store.probe = async () => {
+        throw new Error('indexeddb');
+      };
+      const none = createWebRecovery(fakeCore({ revision: 1, modified: false }).core, blocked.store);
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(none.keepsReports()).toBe(false);
+    });
+
+    it('says the case’s Save keeps nothing once a report cannot follow its case to a later save', async () => {
+      const { store, recovery } = await handedOver();
+      expect(recovery.keepsReports()).toBe(true);
+      store.putReport = async () => {
+        throw new Error('indexeddb');
+      };
+      await recovery.caseSaved('a.sacm', 'case-a-later');
+      expect(recovery.keepsReports()).toBe(false);
     });
 
     it('says the case’s Save keeps nothing for a new case, or while the store fails, and keeps again once it writes', async () => {

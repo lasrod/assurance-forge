@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { reviewModifiedTip, savedWords } from './saveWords';
-import { translate, type Language, type MessageKey } from './i18n/messages';
+import { isReportCode, reviewModifiedTip, savedWords } from './saveWords';
+import { MESSAGES, translate, type Language, type MessageKey } from './i18n/messages';
 
 const words = (language: Language) => (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
 const reason = (code: string) => (code === 'AF-SAVE-005' ? 'The system refused to write the file.' : code);
@@ -60,5 +60,15 @@ describe('the "Review not saved" item’s tip', () => {
     // Read-only (#1027); a new case or a browser that keeps nothing: Save only downloads its report.
     expect(translate('en', reviewModifiedTip(true, true))).toBe('File ▸ Save Review keeps it.');
     expect(translate('en', reviewModifiedTip(false, false))).toBe('File ▸ Save Review keeps it.');
+  });
+});
+
+describe('a review report’s refusal in words', () => {
+  it('words every AF-REPORT code the interface has a message for, and no other', () => {
+    const codes = Object.keys(MESSAGES.en).filter((key) => key.startsWith('AF-REPORT-'));
+    expect(codes).toContain('AF-REPORT-013');
+    for (const code of codes) expect(isReportCode(code), code).toBe(true);
+    expect(isReportCode('AF-REPORT-999')).toBe(false);
+    expect(isReportCode('AF-REVIEW-001')).toBe(false);
   });
 });

@@ -22,6 +22,7 @@ vi.mock('./webRecovery', async (original) => {
       put: async () => refuse(),
       delete: async () => undefined,
       setAside: async () => undefined,
+      probe: async () => undefined,
       getReport: async (name: string, caseDigest: string | null) => store.reports.get(`${name}|${caseDigest ?? ''}`),
       putReport: async (name: string, report: { caseDigest: string | null }) => {
         refuse();
