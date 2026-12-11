@@ -69,6 +69,11 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
     expect(names).toEqual(['case.sacm', 'case.review.json']);
     // The review as the page showed it, at its revision.
     expect(worker.sent.find((call) => call.method === 'writeReview')?.args.slice(0, 3)).toEqual(['case.sacm', 3, 7]);
+    // Handed over with the case's Save at the report's own time, for the
+    // copy kept until it is saved beyond doubt (SG5).
+    const at = worker.sent.find((call) => call.method === 'writeReview')?.args[3];
+    expect(typeof at).toBe('number');
+    expect(worker.sent.find((call) => call.method === 'reviewSaved')?.args[3]).toBe(at);
   });
 
   it('leaves the case downloaded and says the review was not, with its code, when the report is refused', async () => {

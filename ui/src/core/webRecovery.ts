@@ -27,8 +27,25 @@ export interface RecoveryStore {
 export interface WebRecovery extends Recovery {
   /** The open file is given up by the user's choice (Close, opening another): its copy goes, unless it is one found and not yet decided on. */
   giveUp(): Promise<void>;
-  /** The case is saved as `name`: its copy goes (R3). */
+  /**
+   * The case or its review is saved as `name`: its copy goes (R3), unless
+   * the core still keeps one, the review's changes not being saved (RR8),
+   * which is written now; or the report handed over with the case's Save
+   * is not confirmed (`handOver`), whose copy is put back.
+   */
   saved(name: string): Promise<void>;
+  /**
+   * The review's report, saved at `savedAt`, is about to be handed over as
+   * the second download of the case's Save (SG5 of the agent save plan),
+   * which Chromium may block unseen: a copy of the case and its review as
+   * they are now is kept, and put back in place of removing it, until
+   * `confirmed` (decided by the user on 11 December 2026).
+   */
+  handOver(name: string, savedAt: number): Promise<void>;
+  /** When the report handed over by `handOver` was saved; null when none waits. */
+  handedOverAt(): number | null;
+  /** The review is saved beyond doubt: by Save Review, or opened from the report handed over. Its copy goes as R3 says. */
+  confirmed(): void;
   /**
    * What opens next is a new case (NC3), after `giveUp`: none is looked for
    * and none is kept until another file opens. Every new case has one name
@@ -51,6 +68,9 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   let generation = 0;
   // A new case is open (NC3): no copy is looked for or kept.
   let placeless = false;
+  // The copy kept when the review's report was handed over with the case's
+  // Save (SG5), until the review is saved beyond doubt.
+  let handedOver: { name: string; copy: string; savedAt: number } | null = null;
   // Writes run one after another, in the order asked.
   let writing: Promise<unknown> = Promise.resolve();
   const queue = <T>(work: () => Promise<T>): Promise<T> => {
@@ -60,6 +80,13 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
   };
   const encode = (text: string) => new TextEncoder().encode(text);
   const remove = (name: string) => queue(() => store.delete(name)).catch(() => undefined);
+  const put = (name: string, copy: string) => queue(() => store.put(name, copy));
+  // A copy the core no longer keeps goes, but the one kept for a report
+  // handed over and not confirmed, which is put back.
+  const settle = (name: string) => {
+    const kept = handedOver?.name === name ? handedOver.copy : null;
+    return kept !== null ? put(name, kept) : queue(() => store.delete(name));
+  };
 
   return {
     found: async (name) => {
@@ -122,6 +149,10 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       current = name;
       try {
         if (answer.result === 'remove') {
+          if (handedOver?.name === name) {
+            await settle(name);
+            return { result: 'kept' };
+          }
           await queue(() => store.delete(name));
           return { result: 'removed' };
         }
@@ -139,14 +170,33 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       const undecided = found !== null;
       found = null;
       current = null;
-      if (name !== null && !undecided) await remove(name);
+      // A report handed over and not confirmed: its copy is put back over
+      // any later one, whose changes the user gave up.
+      if (name !== null && !undecided) await settle(name).catch(() => undefined);
+      handedOver = null;
     },
     // The browser saves under the name the file has, so the session's copy
     // is the one under that name.
     saved: async (name) => {
       if (found || placeless) return;
       current = name;
-      await remove(name);
+      const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+      if (answer.result === 'refused') return;
+      const kept = answer.result === 'keep' ? answer.copy : null;
+      await (kept !== null ? put(name, kept) : settle(name)).catch(() => undefined);
+    },
+    handOver: async (name, savedAt) => {
+      if (found || placeless) return;
+      // Asked before the review is marked saved: the core's copy holds it.
+      const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+      if (answer.result !== 'keep') return;
+      current = name;
+      handedOver = { name, copy: answer.copy, savedAt };
+      await put(name, answer.copy).catch(() => undefined);
+    },
+    handedOverAt: () => handedOver?.savedAt ?? null,
+    confirmed: () => {
+      handedOver = null;
     },
     unplaced: () => {
       placeless = true;

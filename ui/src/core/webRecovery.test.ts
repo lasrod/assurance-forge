@@ -88,13 +88,66 @@ describe('the browser recovery copies', () => {
 
   it('removes the copy of changes given up or saved', async () => {
     const { copies, store } = memory();
-    const recovery = createWebRecovery(fakeCore({ revision: 4, modified: true }).core, store);
+    const state = { revision: 4, modified: true };
+    const recovery = createWebRecovery(fakeCore(state).core, store);
     await recovery.keep('a.sacm', 4);
     await recovery.giveUp();
     expect(copies.has('a.sacm')).toBe(false);
     await recovery.keep('a.sacm', 4);
+    // Saved: the core keeps nothing.
+    state.modified = false;
     await recovery.saved('a.sacm');
     expect(copies.has('a.sacm')).toBe(false);
+  });
+
+  it('keeps the copy on a save while the core still keeps one: the review not saved (RR8)', async () => {
+    const { copies, store } = memory();
+    const state = { revision: 4, modified: true };
+    const recovery = createWebRecovery(fakeCore(state).core, store);
+    // The case downloaded, its review not saved: the core still answers keep.
+    await recovery.saved('a.sacm');
+    expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
+  });
+
+  describe('a report handed over with the case’s Save (SG5), which the browser may block unseen', () => {
+    /** The case and the review saved by one Save, the report handed over at 900. */
+    async function handedOver() {
+      const memo = memory();
+      // Before the review is marked saved, the core's copy holds it.
+      const state = { revision: 4, modified: true };
+      const recovery = createWebRecovery(fakeCore(state).core, memo.store);
+      await recovery.handOver('a.sacm', 900);
+      state.modified = false;
+      await recovery.saved('a.sacm');
+      return { ...memo, state, recovery };
+    }
+
+    it('keeps a copy of the case and its review, which neither the save nor a keep with nothing unsaved removes', async () => {
+      const { copies, recovery } = await handedOver();
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
+      expect(recovery.handedOverAt()).toBe(900);
+      expect(await recovery.keep('a.sacm', 4)).toEqual({ result: 'kept' });
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
+    });
+
+    it('puts it back over a later copy when the file is given up, its later changes with it', async () => {
+      const { copies, state, recovery } = await handedOver();
+      state.modified = true;
+      state.revision = 5;
+      await recovery.keep('a.sacm', 5);
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 5');
+      await recovery.giveUp();
+      expect(copies.get('a.sacm')).toBe('ok copy of a.sacm at 4');
+      expect(recovery.handedOverAt()).toBeNull();
+    });
+
+    it('lets it go once the review is saved beyond doubt', async () => {
+      const { copies, recovery } = await handedOver();
+      recovery.confirmed();
+      expect(recovery.handedOverAt()).toBeNull();
+      expect(await recovery.keep('a.sacm', 4)).toEqual({ result: 'removed' });
+      expect(copies.has('a.sacm')).toBe(false);
+    });
   });
 
   it('sets aside a copy that cannot be read and says so', async () => {

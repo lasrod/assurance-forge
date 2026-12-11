@@ -7,6 +7,7 @@
 
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { copies } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -213,6 +214,50 @@ test('File ▸ Save downloads the case and then the review’s report, and the s
   await expect(unsavedCase).toHaveText('Case not saved');
   const alone = await downloads(page, () => page.keyboard.press('Control+s'), 1, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi.'));
   expect(alone.map((each) => each.name)).toEqual(['prechecks.sacm.xmi']);
+});
+
+// Decided by the user on 11 December 2026 (SG5): Chromium may block the
+// second download unseen, so the browser keeps the recovery copy of the case
+// and its review after Save, until the review is saved beyond doubt.
+test('after File ▸ Save the review’s copy is kept, until Save Review or Open Review of that report', async ({ page, context }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  const both = 'Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.';
+  await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(both));
+  // Past the page's next keep, which removes a copy of nothing unsaved.
+  await page.waitForTimeout(1500);
+  expect(await copies(page)).toEqual([SAMPLE]);
+  await expect(unsavedReview(page)).toHaveCount(0);
+
+  // Saved by Save Review, beyond doubt: the copy goes.
+  await downloaded(page, 'Save Review');
+  await expect.poll(() => copies(page)).toEqual([]);
+
+  // Saved again by File ▸ Save, then that report opened: the copy goes.
+  await file(page, 'CL.2', 'Two claims.');
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText('Downloaded prechecks.sacm.xmi. Downloaded prechecks.review.json.'));
+  const report = got.find((each) => each.name === 'prechecks.review.json');
+  expect(report).toBeDefined();
+  await page.waitForTimeout(1500);
+  expect(await copies(page)).toEqual([SAMPLE]);
+  await openReport(page, report!.text);
+  await expect(status(page)).toHaveText(/^Review opened: 2 findings/);
+  await expect.poll(() => copies(page)).toEqual([]);
+
+  // Saved again, and the page ends as a crash ends it: opening the case
+  // again offers the copy, with the review.
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.1', 'Vague too.');
+  await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  await page.waitForTimeout(1500);
+  expect(await copies(page)).toEqual([SAMPLE]);
+  await page.close({ runBeforeUnload: false });
+  const again = await context.newPage();
+  await again.setViewportSize({ width: 1280, height: 900 });
+  await again.goto(`/?sample=${SAMPLE}&lang=en`);
+  await expect(again.getByRole('alertdialog')).toBeVisible();
 });
 
 test('closing, a review the user chose not to save is not downloaded by the case’s Save', async ({ page }) => {

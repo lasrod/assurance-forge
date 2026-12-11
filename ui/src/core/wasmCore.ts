@@ -293,8 +293,11 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       if (!past?.reviewModified) return saved;
       let review: SaveResult;
       try {
-        review = await downloaded(await worker('writeReview')(name, revision, reviewRevision, Date.now()), (written, opening) =>
-          worker('reviewSaved')(name, written, opening),
+        // One time for the report's `savedAt` and its save: the copy kept
+        // for it goes when that report is opened again.
+        const at = Date.now();
+        review = await downloaded(await worker('writeReview')(name, revision, reviewRevision, at), (written, opening) =>
+          worker('reviewSaved')(name, written, opening, at),
         );
       } catch {
         review = { result: 'refused', code: 'AF-SAVE-007' };
@@ -303,7 +306,7 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
     },
     saveAs: null,
     saveReview: async (caseName, revision, reviewRevision, at) =>
-      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening)),
+      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening, null)),
     saveReviewAs: null,
     openReviewDialog: null,
     // The browser has no file beside a case. The browser tests stand in a

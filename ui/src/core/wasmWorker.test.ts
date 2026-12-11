@@ -28,6 +28,10 @@ vi.mock('../wasm/af_wasm', () => ({
     write(): string {
       return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
     }
+    // Saved, nothing is left for a recovery copy to keep.
+    recoveryCopy(): string {
+      return JSON.stringify({ result: 'remove', revision: 1 });
+    }
     markSaved(revision: number): boolean {
       saves.push(revision);
       return revision === 1;
