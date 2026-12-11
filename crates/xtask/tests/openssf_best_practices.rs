@@ -37,14 +37,9 @@ type Criterion = (&'static str, &'static str, &'static str, bool);
 const ANSWERS: [&str; 4] = ["Met", "N/A", "Unmet", "Maintainer"];
 
 /// The criteria only the maintainer can answer: two about a person rather
-/// than the repository, and two about the licence of what ships, which the
-/// README describes in a way the maintainer settles for the form.
-const MAINTAINERS: [&str; 4] = [
-    "know_secure_design",
-    "know_common_errors",
-    "floss_license",
-    "floss_license_osi",
-];
+/// than the repository. The licence pair, once here, was answered Met by
+/// the maintainer on 10 December 2026.
+const MAINTAINERS: [&str; 2] = ["know_secure_design", "know_common_errors"];
 
 /// The issue the whole badge is tracked by, which names no fix for one
 /// criterion.
