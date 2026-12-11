@@ -1649,13 +1649,6 @@ impl WasmCore {
         json(&self.core.open_review_unsaved(bytes, at))
     }
 
-    /// Whether the review holds anything: File ▸ Save hands over a report
-    /// only of one that does (SG5 of the agent save plan).
-    #[wasm_bindgen(js_name = reviewHoldsSomething)]
-    pub fn review_holds_something(&self) -> bool {
-        self.core.review_holds_something()
-    }
-
     /// The page has saved (downloaded) what `writeReview` gave at
     /// `review_revision`, at `at` (milliseconds since 1970, by the page's
     /// clock). `false` when the review has changed since.

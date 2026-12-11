@@ -942,8 +942,13 @@ impl Desktop {
             return SavedThenReview::Done(saved);
         };
         // Changed since the page asked: refused as such (AF-REPORT-009),
-        // with no dialog for a save that cannot be made.
+        // with no dialog for a save that cannot be made. A saved review
+        // following the case to a new file is never refused: nothing of it
+        // is lost, and it stays in its report.
         if !shown {
+            if chosen && !self.is_review_modified() {
+                return SavedThenReview::Done(saved);
+            }
             return SavedThenReview::Done(with_review(
                 saved,
                 save_refused(af_api::REVIEW_CHANGED_MEANWHILE),
@@ -4581,6 +4586,24 @@ mod tests {
         // Saved As… the same file again: nothing more to write.
         let then = save_both(&mut desktop, &moved, true);
         assert!(review_of(&then).is_none(), "{then:?}");
+        // A saved review asked for at a revision since moved on (a proposal
+        // opened and closed, a rebase) follows as shown or not at all, and
+        // is never said not saved.
+        let elsewhere = directory.join("elsewhere.sacm");
+        let revision = desktop.core.revision();
+        let stale = desktop.core.review_revision().map(|now| now + 1);
+        let then = desktop.save_with_review(&elsewhere, revision, true, stale);
+        assert!(
+            matches!(
+                then,
+                SavedThenReview::Done(SaveResult::Saved { review: None, .. })
+            ),
+            "{then:?}"
+        );
+        assert!(!directory.join("elsewhere.review.json").exists());
+        assert!(!desktop.is_review_modified());
+        // It stays in its report.
+        assert_eq!(desktop.review_path(), Some(report.as_path()));
         // Saved, with another file beside the new case: left where it is,
         // and nothing asked.
         let other = directory.join("other.sacm");

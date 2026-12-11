@@ -33,12 +33,13 @@ export interface RecoveryStore {
  * A review's report as the case's Save handed it over: its text, the
  * `savedAt` it holds, and the SHA-256 digest of the case's file that Save
  * handed over with it (or saved after it in the same session), which is
- * the case it is offered for.
+ * the case it is offered for; null where the browser gave none, offered
+ * for a file of the case's name.
  */
 export interface HandedReport {
   report: string;
   savedAt: number;
-  caseDigest: string;
+  caseDigest: string | null;
 }
 
 /** The recovery the page uses, and what the browser core tells it of opens, closes and saves. */
@@ -57,10 +58,10 @@ export interface WebRecovery extends Recovery {
    * download of the case `name`'s Save (SG5 of the agent save plan), which
    * Chromium may block unseen: the report is kept, the review alone, until
    * the review is saved beyond doubt (decided by the user on 11 December
-   * 2026), for the case whose file has the digest `caseDigest`. Not for a
-   * new case, which keeps nothing (NC3).
+   * 2026), for the case whose file has the digest `caseDigest` (null: any
+   * file of that name). Not for a new case, which keeps nothing (NC3).
    */
-  handOver(name: string, report: string, savedAt: number, caseDigest: string): Promise<void>;
+  handOver(name: string, report: string, savedAt: number, caseDigest: string | null): Promise<void>;
   /**
    * The report kept for the file `name` just opened, when its bytes have
    * the digest `caseDigest` of the case it was kept for; null otherwise,
@@ -71,8 +72,14 @@ export interface WebRecovery extends Recovery {
   report(): Promise<HandedReport | null>;
   /** The case open is saved as `name`, as the file of digest `caseDigest`: a report kept for it follows it. */
   caseSaved(name: string, caseDigest: string | null): Promise<void>;
-  /** The review is saved by Save Review, or brought back from the report: the report kept for the case open goes. */
+  /** The review is saved by Save Review: the report kept for the case open goes. */
   confirmed(): Promise<void>;
+  /**
+   * The review was brought back from the report kept: a copy of it is
+   * written now, and then the report goes; while no copy could be written
+   * it stays, to be offered again.
+   */
+  broughtBack(): Promise<void>;
   /** A report holding `savedAt` was opened by Open Review…: the one kept for the file open goes, if it is that one. */
   reportOpened(savedAt: number | null): Promise<void>;
   /**
@@ -220,19 +227,31 @@ export function createWebRecovery(core: RecoveryCore, store: RecoveryStore, now:
       await queue(() => store.putReport(name, { report, savedAt, caseDigest })).catch(() => undefined);
     },
     waiting: async (name, caseDigest) => {
-      if (placeless || caseDigest === null) return null;
+      if (placeless) return null;
       const kept = await getReport(name);
-      if (kept?.caseDigest !== caseDigest) return null;
+      if (kept === null || (kept.caseDigest !== null && kept.caseDigest !== caseDigest)) return null;
       ours = name;
       return kept;
     },
     report: async () => (ours !== null && ours === current ? getReport(ours) : null),
     caseSaved: async (name, caseDigest) => {
-      if (ours !== name || caseDigest === null) return;
+      if (ours !== name) return;
       const kept = await getReport(name);
       if (kept) await queue(() => store.putReport(name, { ...kept, caseDigest })).catch(() => undefined);
     },
     confirmed: () => dropReport(ours !== null && ours === current ? ours : null),
+    broughtBack: async () => {
+      const name = ours !== null && ours === current ? ours : null;
+      if (name === null || found || placeless) return;
+      try {
+        const answer = JSON.parse(core.recoveryCopy(name, now())) as RecoveryCopy;
+        if (answer.result !== 'keep') return;
+        await put(name, answer.copy);
+      } catch {
+        return;
+      }
+      await dropReport(name);
+    },
     reportOpened: async (savedAt) => {
       const name = current;
       if (name === null || savedAt === null) return;

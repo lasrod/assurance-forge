@@ -340,6 +340,26 @@ test('a report kept from File ▸ Save is offered for its case alone, and Open i
   await expect(asked()).toHaveCount(0);
 });
 
+test('File ▸ Save hands over a review emptied since it was saved, and it is saved', async ({ page }) => {
+  await opened(page);
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await changeCase(page);
+  await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  // F1 removed: the review holds nothing, and its report on disk still holds F1.
+  const name = /^Review( \(\d+\))?$/;
+  await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
+  await page.getByTestId('review-panel').getByRole('option').first().click();
+  await page.getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Remove…' }).click();
+  await page.getByTestId('review-remove-confirm').click();
+  await expect.poll(() => findingCount(page)).toBe(0);
+  await expect(unsavedReview(page)).toHaveText('Review not saved');
+  const got = await downloads(page, () => fileMenu(page, 'Save'), 2, () => expect(status(page)).toHaveText(/Downloaded prechecks\.review\.json\.$/));
+  expect(JSON.parse(got[0].text).findings).toEqual([]);
+  await expect(unsavedReview(page)).toHaveCount(0);
+});
+
 test('closing, a review the user chose not to save is not downloaded by the case’s Save', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

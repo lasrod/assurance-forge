@@ -290,9 +290,9 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       // A history that cannot be read leaves the review as it is: the
       // status bar says whether it is saved once one can.
       const past = await calls.history().catch(() => null);
+      // One with nothing in it has changes only when it held something when
+      // last saved or opened (RR8): its report is handed over, emptied.
       if (!past?.reviewModified) return saved;
-      // A review with nothing in it hands over no report (SG5).
-      if (!(await worker('reviewHolds')().catch(() => true))) return saved;
       let review: SaveResult;
       try {
         // One time for the report's `savedAt` and its save: the copy kept

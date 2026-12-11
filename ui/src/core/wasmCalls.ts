@@ -123,7 +123,8 @@ function savedAtOf(bytes: Uint8Array): number | null {
 /**
  * The SHA-256 digest of a case's file, in hex: which case a report the
  * browser keeps from File ▸ Save is for (SG5). Null where the browser has
- * no digest to give (a page not in a secure context): no report is kept.
+ * no digest to give (a page not in a secure context): the report is kept
+ * by the case's name alone.
  */
 export async function caseDigest(bytes: Uint8Array): Promise<string | null> {
   try {
@@ -149,8 +150,6 @@ export interface WasmCalls extends Pick<Core, Forwarded> {
    * review is saved beyond doubt; null for Save Review.
    */
   reviewSaved(caseName: string, reviewRevision: number, opening: number, handedOver: number | null): Promise<SaveResult>;
-  /** Whether the review holds anything: File ▸ Save hands over a report only of one that does (SG5). */
-  reviewHolds(): Promise<boolean>;
   /** `Core.handedOver.waiting`: when the report kept for the case opened as `name` was saved. */
   handedOverWaiting(name: string): Promise<number | null>;
   /** `Core.handedOver.open`: its review brought back with changes not saved, as no file may hold it; the report kept goes. */
@@ -496,7 +495,7 @@ export function createWasmCalls(
         // case opens again, its file as that Save downloaded it (SG5,
         // decided by the user on 11 December 2026).
         const digest = lastCase === null ? null : await lastCase.digest;
-        if (digest !== null) await recovery.handOver(caseName, report.text, handedOver, digest);
+        await recovery.handOver(caseName, report.text, handedOver, digest);
       }
       // With the case saved too, nothing is left for a copy to keep (RR8).
       const history = JSON.parse(core.history()) as History;
@@ -512,7 +511,6 @@ export function createWasmCalls(
       if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.reportOpened(savedAtOf(bytes));
       return answered<ReviewOpened>(json);
     },
-    reviewHolds: async () => core.reviewHoldsSomething(),
     handedOverWaiting: async (name) => (await recovery.waiting(name, await openedDigest))?.savedAt ?? null,
     handedOverOpen: async (at) => {
       const kept = await recovery.report();
@@ -522,7 +520,7 @@ export function createWasmCalls(
       // the recovery copy), and the next Save hands it over again. The
       // report kept goes: it is in the review now.
       const json = core.openReviewUnsaved(new TextEncoder().encode(kept.report), at);
-      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.confirmed();
+      if ((JSON.parse(json) as ReviewOpened).result === 'opened') await recovery.broughtBack();
       return answered<ReviewOpened>(json);
     },
     handedOverDiscard: () => recovery.confirmed(),

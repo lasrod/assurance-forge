@@ -138,8 +138,10 @@ option below means the report when it says "the review is saved".
   an older case, whose restore would have undone saved edits; so the
   recovery copy keeps R3 (removed once nothing is unsaved). The case's
   download no longer removes that copy while the review has changes not
-  saved (as the desktop's save, RR11). A review with nothing in it hands
-  over no report, in either shell.
+  saved (as the desktop's save, RR11). A review with nothing in it makes
+  no report where none was saved; one emptied since it was saved or
+  handed over is, emptied (RR8). With no digest to give (a page not in a
+  secure context), the report is kept by the case's name alone.
 - **The status bar, in both**: "Case not saved" and "Review not saved",
   each only while true, in place of today's "Not saved" beside "Review not
   saved". Wording is the UI text plan's to settle ([`ui-text.md`](ui-text.md)).

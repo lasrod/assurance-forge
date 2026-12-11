@@ -120,14 +120,6 @@ export interface Recent {
   readonly keepsCopies: boolean;
 }
 
-/**
- * Copies of the changes not saved, against a crash (plan decisions R1 to R8).
- * The core makes and reads each copy; the shell keeps it: the desktop
- * application in the working folder beside the file, the browser in this
- * browser's IndexedDB. A copy goes when its changes are saved, undone or
- * given up (Close, opening another file, closing the window); only an end
- * without a close leaves it.
- */
 /** The browser's report kept from the case's Save (`Core.handedOver`). */
 export interface HandedOver {
   /**
@@ -147,6 +139,14 @@ export interface HandedOver {
   discard(): Promise<void>;
 }
 
+/**
+ * Copies of the changes not saved, against a crash (plan decisions R1 to R8).
+ * The core makes and reads each copy; the shell keeps it: the desktop
+ * application in the working folder beside the file, the browser in this
+ * browser's IndexedDB. A copy goes when its changes are saved, undone or
+ * given up (Close, opening another file, closing the window); only an end
+ * without a close leaves it.
+ */
 export interface Recovery {
   /**
    * The copy kept for the file just opened as `name`: one to offer, until it
