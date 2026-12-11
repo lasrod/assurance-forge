@@ -671,6 +671,17 @@ fn cr8_a_refuted_challenge_recorded_in_the_case_stays_refuted() {
         code(review.resolve_challenge(&recorded, "F1", Ending::Fixed, None, None, 2.5)).0,
         RECORDED_ALREADY
     );
+    // Its first counter goal deleted and the second still there: refused,
+    // naming the second, which would stay named by no finding.
+    let mut half = recorded.clone();
+    half.nodes.retain(|node| node.id != made.counter_goal);
+    assert_eq!(
+        code(review.refutable(&half, "F1", Some("Again."))),
+        (
+            RECORDED_ALREADY,
+            vec!["F1".to_owned(), made.countered_by.clone()]
+        )
+    );
     // Undone, the counter goals are gone, and the refutation stands: it is
     // a judgement kept in the review, not worked out from the case.
     assert!(session.undo().is_some());

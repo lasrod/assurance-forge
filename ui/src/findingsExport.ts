@@ -24,8 +24,8 @@ export interface FindingsInput {
   nodeText: (id: string) => string | null;
   /** A guideline's title, or null for one the catalogue does not publish. */
   guidelineTitle: (id: string) => string | null;
-  /** A node's identifier by its SACM id, for a counter goal; the id when not known. */
-  identifierOf: (id: string) => string;
+  /** A node's identifier by its SACM id, for a counter goal; null when it is not in the case. */
+  identifierOf: (id: string) => string | null;
   /** A time, milliseconds since 1970, in words, with its zone. */
   time: (at: number) => string;
   t: T;
@@ -65,11 +65,16 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
   else if (findingOpen(finding)) outcome = t('mdOpen');
   else if (status.status === 'withdrawn') outcome = t('mdWithdrawn');
   else if (status.status === 'resolved' && status.outcome === 'recorded')
-    outcome = status.counterGoal ? t('findingsRecorded', { counterGoal: input.identifierOf(status.counterGoal) }) : t('challengeRecordedTag');
-  else if (status.status === 'resolved' && status.outcome === 'refuted' && status.counterGoal && status.counteredBy)
-    // Refuted, and also recorded in the case (CR8).
-    outcome = t('findingsRefutedRecorded', { counterGoal: input.identifierOf(status.counterGoal), counteredBy: input.identifierOf(status.counteredBy) });
-  else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
+    outcome = status.counterGoal ? t('findingsRecorded', { counterGoal: input.identifierOf(status.counterGoal) ?? status.counterGoal }) : t('challengeRecordedTag');
+  else if (status.status === 'resolved' && status.outcome === 'refuted' && status.counterGoal && status.counteredBy) {
+    // Refuted, and also recorded in the case (CR8): said only while both counter goals are there, as the Review tab says it.
+    const counterGoal = input.identifierOf(status.counterGoal);
+    const counteredBy = input.identifierOf(status.counteredBy);
+    outcome =
+      counterGoal !== null && counteredBy !== null
+        ? t('findingsRefutedRecorded', { counterGoal, counteredBy })
+        : t('findingsRefutedRecordedGone');
+  } else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
   else outcome = t('mdResolved');
   // Tagged as the Review tab's list tags it (findingTag).
   const tags = [

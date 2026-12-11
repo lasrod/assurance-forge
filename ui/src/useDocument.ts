@@ -1419,7 +1419,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
             refused = { code: result.code, arguments: result.arguments };
             return { result: 'unchanged' };
           }
-          if (result.counteredBy) said.counteredBy = (await on.element(result.counteredBy))?.identifier ?? undefined;
+          // Read only for the status: the change is made, so a failed read names it by its id.
+          if (result.counteredBy) said.counteredBy = (await on.element(result.counteredBy).catch(() => null))?.identifier ?? result.counteredBy;
           return { result: 'applied', revision: result.revision, element: result.counterGoal, created: result.created, changed: result.changed, deleted: result.deleted };
         },
         // The view keeps the challenged node in place, as Add Counter Goal does.

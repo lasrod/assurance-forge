@@ -3694,7 +3694,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             // The element's statement, as the finding's detail gives it: not its name.
             nodeText: (id: string) => outline.find((each) => each.id === id && !each.reference)?.statement || null,
             guidelineTitle: (id: string) => catalogue?.guidelines.find((each) => each.id === id)?.title ?? null,
-            identifierOf: (id: string) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? id,
+            identifierOf: (id: string) => outline.find((each) => each.id === id && !each.reference)?.identifier ?? null,
             time: (at: number) => new Date(at).toLocaleString(language, { timeZoneName: 'short' }),
             t,
           };

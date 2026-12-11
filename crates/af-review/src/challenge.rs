@@ -119,6 +119,18 @@ impl Outcome {
             _ => None,
         }
     }
+
+    /// Every counter goal it names in the case: the one recorded (CR7), or
+    /// both of a refutation recorded (CR8).
+    pub fn counter_goals(&self) -> impl Iterator<Item = &str> {
+        let countered_by = match self {
+            Outcome::Refuted {
+                recorded: Some(refutation),
+            } => Some(refutation.countered_by.as_str()),
+            _ => None,
+        };
+        self.counter_goal().into_iter().chain(countered_by)
+    }
 }
 
 /// How a person ends a challenge without changing the case here: fixed or
@@ -436,8 +448,8 @@ impl Review {
     /// `AF-REVIEW-018` while a proposal is open, whose case is not the one
     /// shown; `AF-REVIEW-009` for no such finding; `AF-REVIEW-050` for one
     /// with no kind of doubt; `AF-REVIEW-051` for one recorded, or refuted
-    /// and recorded (CR8), whose counter goal is a node of `view`, the case
-    /// as it is.
+    /// and recorded (CR8), while a counter goal it names is a node of
+    /// `view`, the case as it is, naming the first that is.
     pub fn recordable(&self, view: &View, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let finding = &self.findings[self.challenge_index(id)?];
@@ -445,8 +457,9 @@ impl Review {
             outcome: Some(outcome),
             ..
         } = &finding.status
-            && let Some(counter_goal) = outcome.counter_goal()
-            && view.nodes.iter().any(|node| node.id == counter_goal)
+            && let Some(counter_goal) = outcome
+                .counter_goals()
+                .find(|counter_goal| view.nodes.iter().any(|node| node.id == *counter_goal))
         {
             return Err(Refusal::new(
                 RECORDED_ALREADY,

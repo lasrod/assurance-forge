@@ -296,8 +296,19 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       **Run** on 10 December 2026 and judged as CR13 was amended that day
       ([run 1](#the-trial-run-1)): all ten planted defects found, and
       *When I ask* kept as the default.
-- [ ] **G7.** Also record in the case, for a refuted challenge (CR8), once
+- [x] **G7.** Also record in the case, for a refuted challenge (CR8), once
       Defeat's G6 is built.
+      Built on 11 December 2026 (ARCHITECTURE's `af-api` and `ui/` rows):
+      refuting in the Review tab offers a checkbox, off each time, that
+      makes in one Undo step a counter goal stating the problem on the
+      finding's node (on the first line into a Strategy, as CR7 records),
+      a second stating the refutation's note on that counter goal's line,
+      and the line marked defeated, by the commands Add Counter Goal, Edit
+      Text and Mark Defeated; the second keeps DF6's rule that only what a
+      challenge targets is marked defeated (GSN v3 1:6.3.7). The finding
+      stays refuted, naming both, in the review, its report (version 13),
+      the recovery copy (version 16) and the exports; undone, it stays
+      refuted. The choices this left open are asked in its pull request.
 
 G1 to G4 need nothing that is not built. G5 and G6 wait on the authoring
 plan's G2, G3 and G6. The web application gets all of it with the web link
