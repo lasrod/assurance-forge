@@ -1,43 +1,44 @@
-// What the status line's live region says (WCAG 4.1.3), as the specs listen
-// for it: each message as it is put in the region, and whether assistive
-// technology could hear it then. A region a question's dialog hides from it
-// (aria-hidden on the page outside the dialog, or inert) says nothing, nor
-// does one shown again in the same change that puts the message in it.
+// What the page's live regions say (WCAG 4.1.3), as the specs listen for
+// it: each text put in a polite region (the status line's, `role="status"`,
+// and each `aria-live` one), and whether assistive technology could hear it
+// then. Text hidden from it (inert, or aria-hidden on it or anything around
+// it, as a modal dialog makes the page outside it) says nothing, nor does
+// text in a region shown again in the same change that puts the text in it.
 
 import type { Page } from '@playwright/test';
 
 type Said = { text: string; heard: boolean };
 
-/** Puts each message added to the status line's region in `window.__statusSaid`. */
+/** Puts each text added to a live region in `window.__statusSaid`. */
 function listen() {
   const start = () => {
     const said: Said[] = [];
     (window as unknown as { __statusSaid: Said[] }).__statusSaid = said;
     new MutationObserver((records) => {
-      // A region shown again in this same change says nothing of what is
-      // put in it with it: to assistive technology it already held it.
-      const shownAgain = (region: Element) =>
+      // To assistive technology a region shown again in this change already held what is in it.
+      const shownAgain = (node: Node) =>
         records.some(
           (record) =>
             record.type === 'attributes' &&
             record.oldValue !== null &&
             record.target instanceof Element &&
             !record.target.hasAttribute(record.attributeName!) &&
-            record.target.contains(region),
+            record.target.contains(node),
         );
+      const put = (node: Node) => {
+        const element = node instanceof Element ? node : node.parentElement;
+        const region = element?.closest('[role="status"], [aria-live="polite"], [aria-live="assertive"]');
+        if (!element || !region || !node.textContent) return;
+        const hidden = element.closest('[aria-hidden="true"], [inert]') !== null;
+        said.push({ text: node.textContent, heard: !hidden && !shownAgain(node) });
+      };
       for (const record of records) {
-        for (const node of record.addedNodes) {
-          const region = node.parentElement?.closest('[role="status"].datum-statusbar-message-text');
-          if (!region || !node.textContent) continue;
-          const hidden = region.closest('[aria-hidden="true"], [inert]') !== null;
-          said.push({
-            text: node.textContent,
-            heard: !hidden && !shownAgain(region),
-          });
-        }
+        if (record.type === 'characterData') put(record.target);
+        else if (record.type === 'childList') record.addedNodes.forEach(put);
       }
     }).observe(document.documentElement, {
       childList: true,
+      characterData: true,
       subtree: true,
       attributes: true,
       attributeOldValue: true,
@@ -54,8 +55,8 @@ export async function listenToStatus(page: Page) {
   await page.evaluate(listen);
 }
 
-/** Each message put in the status line's region since `listenToStatus`, with whether it could be heard. */
+/** Each text put in a live region since `listenToStatus`, with whether it could be heard. */
 export const statusSaid = (page: Page) => page.evaluate(() => (window as unknown as { __statusSaid: Said[] }).__statusSaid);
 
-/** The messages that could be heard. */
+/** The texts that could be heard. */
 export const statusHeard = async (page: Page) => (await statusSaid(page)).filter((each) => each.heard).map((each) => each.text);

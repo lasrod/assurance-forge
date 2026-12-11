@@ -36,7 +36,6 @@ import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
 import { ReportWaitingDialog } from './ReportWaitingDialog';
-import { useHeldStatus } from './heldStatus';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './findingsExport';
@@ -333,9 +332,9 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
 }
 
 /** Each state the document is set to says something new: its own key, for the status line's polite region. */
-const messageKeys = new WeakMap<object, number>();
+const messageKeys = new WeakMap<DocumentState, number>();
 let messagesSaid = 0;
-function messageKey(state: object): number {
+function messageKey(state: DocumentState): number {
   let key = messageKeys.get(state);
   if (key === undefined) {
     messagesSaid += 1;
@@ -343,15 +342,6 @@ function messageKey(state: object): number {
     messageKeys.set(state, key);
   }
   return key;
-}
-
-/** Messages said together, in order (#1061): an error among them makes the whole one. */
-function togetherSaid(messages: { text: string; tone?: 'error' }[], t: T): { text: string; tone?: 'error' } {
-  const text = messages
-    .map((each) => each.text)
-    .filter((each) => each !== '')
-    .join(t('sentenceJoin'));
-  return messages.some((each) => each.tone === 'error') ? { text, tone: 'error' } : { text };
 }
 
 /**
@@ -3804,6 +3794,34 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   const statusQuiet = saidAtControl.has(state);
   // Its text, hidden from assistive technology while quiet, still describes its Undo.
   const statusTextId = useId();
+  // A message written while a dialog hides the page from assistive
+  // technology (a modal makes it inert) would be shown in the status line
+  // and never said, and the dialog's answer then writes its own in its
+  // place (#1061, WCAG 4.1.3): the recovery copy's Discard, arriving once
+  // the next question is open. Such a message is said at once by a polite
+  // region the dialog leaves exposed (React Aria keeps each
+  // `data-live-announcer` element out of what it hides), keyed so the same
+  // words twice are news. Not one a popup at a control says (#990). Looked
+  // at again in the next frame: a dialog opened in the same task as the
+  // message hides the page after this effect, before the frame is drawn
+  // and the accessibility tree updated.
+  const [saidWhileHidden, setSaidWhileHidden] = useState<{ text: string; key: number } | null>(null);
+  const statusKey = messageKey(state);
+  useEffect(() => {
+    const text = statusQuiet ? '' : status.text;
+    const hidden = () => text !== '' && document.getElementById(statusTextId)?.closest('[inert], [aria-hidden="true"]') != null;
+    if (hidden()) {
+      setSaidWhileHidden({ text, key: statusKey });
+      return;
+    }
+    setSaidWhileHidden(null);
+    const frame = requestAnimationFrame(() => {
+      if (hidden()) setSaidWhileHidden({ text, key: statusKey });
+    });
+    return () => cancelAnimationFrame(frame);
+    // Once per message: its key changes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusKey]);
   const openingShown = useOpeningShown(doc.opening);
   // What a screen reader is told of an open: "Opening safety-case.sacm…"
   // once it is shown, and how it ended, once it has (P7).
@@ -3882,13 +3900,6 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
     setReportAskedFor(opened);
   }, [reportAsks, reportAskedFor, opened]);
-  // A status written while a question asked as the case opens has the page
-  // hidden from assistive technology is held, and said once none is open,
-  // with the answer's own (#1061).
-  const asking =
-    hasFile && ((questionsMayOpen && (doc.recovery !== null || beside !== null)) || (reportAsks && reportAskedFor === opened) || replacing !== null);
-  const held = useHeldStatus(state, asking);
-  const statusSaid = held.before.length === 0 ? status : togetherSaid(held.before.map((each) => message(each, t, language)).concat(status), t);
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
@@ -4887,12 +4898,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <ReplaceReviewDialog
             open={replacing !== null}
             t={t}
-            onCancel={() => {
-              held.answered(false);
-              setReplacing(null);
-            }}
+            onCancel={() => setReplacing(null)}
             onReplace={() => {
-              held.answered(true);
               const then = replacing;
               setReplacing(null);
               then?.();
@@ -4903,12 +4910,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <BesideReviewDialog
             name={beside}
             t={t}
-            onNot={() => {
-              held.answered(false);
-              setBeside(null);
-            }}
+            onNot={() => setBeside(null)}
             onOpen={() => {
-              held.answered(true);
               setBeside(null);
               const look = core?.reviewBeside;
               if (!look) return;
@@ -4949,14 +4952,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             asksWhere={core?.saveAs != null}
             t={t}
             list={(items) => nameList(language, items)}
-            onRestore={() => {
-              held.answered(true);
-              doc.restoreRecovery(followEdit);
-            }}
-            onDiscard={() => {
-              held.answered(true);
-              doc.discardRecovery();
-            }}
+            onRestore={() => doc.restoreRecovery(followEdit)}
+            onDiscard={doc.discardRecovery}
           />
         )}
         {hasFile && (
@@ -4964,14 +4961,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <ReportWaitingDialog
             name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
             t={t}
-            onOpen={() => {
-              held.answered(true);
-              doc.openWaitingReport(followEdit);
-            }}
-            onDiscard={() => {
-              held.answered(true);
-              doc.discardWaitingReport();
-            }}
+            onOpen={() => doc.openWaitingReport(followEdit)}
+            onDiscard={doc.discardWaitingReport}
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
@@ -5102,7 +5093,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             page before its text; empty while a file opens. */}
         <StatusBarMessage
           // Each message is news, even in the same words ("Name changed." twice, a save refused twice).
-          messageKey={messageKey(held.key)}
+          messageKey={messageKey(state)}
           action={
             !(openingShown.progress && doc.opening) && statusUndo !== null
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
@@ -5115,16 +5106,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               : undefined
           }
         >
-          {(openingShown.progress && doc.opening) || !statusSaid.text ? null : statusSaid.tone ? (
+          {(openingShown.progress && doc.opening) || !status.text ? null : status.tone ? (
             // An error says so by its sign as well as its words; a message
             // that is only news is plain text, unlike the standing states.
-            <Status tone={statusSaid.tone} id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
-              {statusSaid.text}
+            <Status tone={status.tone} id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
+              {status.text}
             </Status>
           ) : (
             // Shown, and said by the popup alone where one says it (#990).
             <span id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
-              {statusSaid.text}
+              {status.text}
             </span>
           )}
         </StatusBarMessage>
@@ -5138,6 +5129,11 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewAnnounced}
+        </span>
+        {/* The status line's message written while a dialog hides it (#1061). Mounted
+            from the start: React Aria finds what it leaves exposed as a dialog opens. */}
+        <span className="af-visually-hidden" aria-live="polite" data-live-announcer="true" data-testid="status-said-hidden">
+          {saidWhileHidden && <span key={saidWhileHidden.key}>{saidWhileHidden.text}</span>}
         </span>
         {hasFile && linkedUnread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).

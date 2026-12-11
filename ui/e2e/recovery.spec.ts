@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { toggletipSaid } from './patterns';
 import { copies } from './recovery-copies';
+import { listenToStatus, statusHeard } from './status-said';
 
 const SAMPLE = 'sacm_example_core_argument.sacm.xmi';
 
@@ -169,6 +170,17 @@ for (const answer of ['Not now', 'Escape'] as const) {
     await expect(page.locator('canvas.af-canvas')).toBeFocused();
   });
 }
+
+// The open's message is written in the same task as the recovery question
+// opens and hides the page: said all the same, by the region the dialog
+// leaves exposed (#1061, WCAG 4.1.3).
+test('the open’s message is heard though the recovery question opens with it (#1061)', async ({ page, context }) => {
+  const again = await crashAfterAChange(page, context);
+  await listenToStatus(again);
+  await opened(again);
+  await expect(dialog(again)).toBeVisible();
+  await expect.poll(async () => (await statusHeard(again)).some((text) => /\bnodes\b/.test(text))).toBe(true);
+});
 
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);

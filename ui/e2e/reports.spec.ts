@@ -449,13 +449,14 @@ for (const answer of ['report-waiting-open', 'report-waiting-discard'] as const)
 }
 
 // The recovery copy's Discard says so while the report's question that
-// follows has the page hidden from assistive technology: held, and said
-// with that question's answer, not replaced by it (#1061, WCAG 4.1.3).
+// follows has the page hidden from assistive technology: said then, by a
+// region the dialog leaves exposed, not lost when that question's answer
+// writes its own message (#1061, WCAG 4.1.3).
 for (const [answer, after] of [
   ['report-waiting-open', /^Review opened: 1 finding/],
   ['report-waiting-discard', /^The copy of the review was discarded\.$/],
 ] as const) {
-  test(`the recovery copy’s Discard is said with the answer to the report’s question after it, ${answer === 'report-waiting-open' ? 'Open it' : 'Discard'} (#1061)`, async ({ page }) => {
+  test(`the recovery copy’s Discard is heard while the report’s question after it is open, then its answer, ${answer === 'report-waiting-open' ? 'Open it' : 'Discard'} (#1061)`, async ({ page }) => {
     await opened(page);
     await select(page, /\bG3$/, 'G3');
     await file(page, 'CL.1', 'Vague.');
@@ -474,15 +475,13 @@ for (const [answer, after] of [
     await expect(asked).toHaveAccessibleName('Restore the changes to prechecks.sacm.xmi?');
     await asked.getByTestId('recovery-discard').click();
     await expect(asked).toHaveAccessibleName('Open the review of prechecks.sacm.xmi?');
-    // Written while the report's question is open: shown, not heard.
+    // Written while the report's question hides the status line: shown there, and heard.
     await expect(status(again)).toHaveText('The copy of the changes was discarded.');
-    expect(await statusHeard(again)).not.toContain('The copy of the changes was discarded.');
+    await expect.poll(() => statusHeard(again)).toContain('The copy of the changes was discarded.');
     await asked.getByTestId(answer).click();
     await expect(asked).toHaveCount(0);
-    // Said with the answer's own message, once no question is open.
-    const both = new RegExp(`^The copy of the changes was discarded\\. ${after.source.slice(1)}`);
-    await expect(status(again)).toHaveText(both);
-    await expect.poll(() => statusHeard(again)).toContainEqual(expect.stringMatching(both));
+    await expect(status(again)).toHaveText(after);
+    await expect.poll(async () => (await statusHeard(again)).some((text) => after.test(text))).toBe(true);
   });
 }
 
