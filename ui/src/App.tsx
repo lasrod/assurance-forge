@@ -36,6 +36,7 @@ import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
 import { ReportWaitingDialog } from './ReportWaitingDialog';
+import { useHeldStatus } from './heldStatus';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './findingsExport';
@@ -332,9 +333,9 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
 }
 
 /** Each state the document is set to says something new: its own key, for the status line's polite region. */
-const messageKeys = new WeakMap<DocumentState, number>();
+const messageKeys = new WeakMap<object, number>();
 let messagesSaid = 0;
-function messageKey(state: DocumentState): number {
+function messageKey(state: object): number {
   let key = messageKeys.get(state);
   if (key === undefined) {
     messagesSaid += 1;
@@ -342,6 +343,15 @@ function messageKey(state: DocumentState): number {
     messageKeys.set(state, key);
   }
   return key;
+}
+
+/** Messages said together, in order (#1061): an error among them makes the whole one. */
+function togetherSaid(messages: { text: string; tone?: 'error' }[], t: T): { text: string; tone?: 'error' } {
+  const text = messages
+    .map((each) => each.text)
+    .filter((each) => each !== '')
+    .join(t('sentenceJoin'));
+  return messages.some((each) => each.tone === 'error') ? { text, tone: 'error' } : { text };
 }
 
 /**
@@ -3872,6 +3882,13 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
     setReportAskedFor(opened);
   }, [reportAsks, reportAskedFor, opened]);
+  // A status written while a question asked as the case opens has the page
+  // hidden from assistive technology is held, and said once none is open,
+  // with the answer's own (#1061).
+  const asking =
+    hasFile && ((questionsMayOpen && (doc.recovery !== null || beside !== null)) || (reportAsks && reportAskedFor === opened) || replacing !== null);
+  const held = useHeldStatus(state, asking);
+  const statusSaid = held.before.length === 0 ? status : togetherSaid(held.before.map((each) => message(each, t, language)).concat(status), t);
   // An open on its way (RS9): in the middle of the canvas while nothing is
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
@@ -4870,8 +4887,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <ReplaceReviewDialog
             open={replacing !== null}
             t={t}
-            onCancel={() => setReplacing(null)}
+            onCancel={() => {
+              held.answered(false);
+              setReplacing(null);
+            }}
             onReplace={() => {
+              held.answered(true);
               const then = replacing;
               setReplacing(null);
               then?.();
@@ -4882,8 +4903,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <BesideReviewDialog
             name={beside}
             t={t}
-            onNot={() => setBeside(null)}
+            onNot={() => {
+              held.answered(false);
+              setBeside(null);
+            }}
             onOpen={() => {
+              held.answered(true);
               setBeside(null);
               const look = core?.reviewBeside;
               if (!look) return;
@@ -4924,8 +4949,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             asksWhere={core?.saveAs != null}
             t={t}
             list={(items) => nameList(language, items)}
-            onRestore={() => doc.restoreRecovery(followEdit)}
-            onDiscard={doc.discardRecovery}
+            onRestore={() => {
+              held.answered(true);
+              doc.restoreRecovery(followEdit);
+            }}
+            onDiscard={() => {
+              held.answered(true);
+              doc.discardRecovery();
+            }}
           />
         )}
         {hasFile && (
@@ -4933,8 +4964,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           <ReportWaitingDialog
             name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
             t={t}
-            onOpen={() => doc.openWaitingReport(followEdit)}
-            onDiscard={doc.discardWaitingReport}
+            onOpen={() => {
+              held.answered(true);
+              doc.openWaitingReport(followEdit);
+            }}
+            onDiscard={() => {
+              held.answered(true);
+              doc.discardWaitingReport();
+            }}
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
@@ -5065,7 +5102,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             page before its text; empty while a file opens. */}
         <StatusBarMessage
           // Each message is news, even in the same words ("Name changed." twice, a save refused twice).
-          messageKey={messageKey(state)}
+          messageKey={messageKey(held.key)}
           action={
             !(openingShown.progress && doc.opening) && statusUndo !== null
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
@@ -5078,16 +5115,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
               : undefined
           }
         >
-          {(openingShown.progress && doc.opening) || !status.text ? null : status.tone ? (
+          {(openingShown.progress && doc.opening) || !statusSaid.text ? null : statusSaid.tone ? (
             // An error says so by its sign as well as its words; a message
             // that is only news is plain text, unlike the standing states.
-            <Status tone={status.tone} id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
-              {status.text}
+            <Status tone={statusSaid.tone} id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
+              {statusSaid.text}
             </Status>
           ) : (
             // Shown, and said by the popup alone where one says it (#990).
             <span id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
-              {status.text}
+              {statusSaid.text}
             </span>
           )}
         </StatusBarMessage>
