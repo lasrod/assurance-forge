@@ -115,10 +115,29 @@ for (const by of ['keyboard', 'mouse'] as const) {
   });
 }
 
+test('an open started with focus on the page leaves it there, though a control that had focus earlier is gone', async ({ page }) => {
+  await page.goto(`/?sample=${SAMPLE}`);
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+  // A control focused, then gone long before the open: focus is on the page.
+  await page.evaluate(() => {
+    const control = document.createElement('button');
+    document.body.append(control);
+    control.focus();
+    control.remove();
+  });
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  const chooser = page.waitForEvent('filechooser');
+  await page.keyboard.press('Control+o');
+  await (await chooser).setFiles('../testdata/sacm/prechecks.sacm.xmi');
+  await expect(page).toHaveTitle('prechecks.sacm.xmi – Assurance Forge');
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+});
+
 test('a file the page starts with, and no question, leaves focus where it was', async ({ page }) => {
   await page.goto(`/?sample=${SAMPLE}`);
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
-  await expect(page.locator('canvas.af-canvas')).not.toBeFocused();
+  // Nothing had focus, and nothing is given it.
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
 test('the example opens, File ▸ Close returns to the welcome page, and the file is recent', async ({ page }) => {

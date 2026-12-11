@@ -155,6 +155,21 @@ test('answered after a start with the file, as the desktop opens one it was give
   await expect(again.locator('canvas.af-canvas')).toBeFocused();
 });
 
+// The desktop's question about a review report beside the case (RR9), a
+// report stood in for the browser's build: it opens after the case, on its
+// own, and answered returns focus to the diagram, not the page (#1060).
+for (const answer of ['Not now', 'Escape'] as const) {
+  test(`the report beside a case it starts with, answered by ${answer}, returns focus to the canvas, not the page (#1060)`, async ({ page }) => {
+    await opened(page, '&besideReport=fake');
+    const beside = page.getByRole('dialog', { name: 'Open the review beside this case?' });
+    await expect(beside).toBeVisible();
+    if (answer === 'Escape') await page.keyboard.press('Escape');
+    else await beside.getByRole('button', { name: 'Not now' }).press('Enter');
+    await expect(beside).toBeHidden();
+    await expect(page.locator('canvas.af-canvas')).toBeFocused();
+  });
+}
+
 test('Discard deletes the copy, and the file opens next time without asking', async ({ page, context }) => {
   const again = await crashAfterAChange(page, context);
   await opened(again);

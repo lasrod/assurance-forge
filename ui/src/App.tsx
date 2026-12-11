@@ -3547,7 +3547,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     const name = reviewName(fileName, 'json');
     void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
       const empty = now !== null && now.findings.length === 0 && now.marks.length === 0 && now.proposals.length === 0;
-      if (exists && empty && besideAsked.current === opened) setBeside(name);
+      if (!exists || !empty || besideAsked.current !== opened) return;
+      // Its answer returns focus to where it was as it opened: the diagram, not the page (#1060).
+      if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
+      setBeside(name);
     });
   }, [core, diagram, doc.recovery, opened, fileName]);
   // Made at the moment it is asked for, from the review as shown.
@@ -3803,18 +3806,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // the page; so it is when the application starts with a file. A question
   // opened with the case would return it there once answered. So, when focus
   // is on the page, it goes to the diagram if the case replaced the welcome
-  // page, if the control that had it is gone, or if a question opens with
-  // the case; and the case's questions open after that, so each returns focus
-  // to the diagram. An open from a control still there (File ▸ Open…, Ctrl+O
-  // on the canvas) leaves focus be, as does a start with no question.
-  const lastFocus = useRef<Element | null>(null);
-  useEffect(() => {
-    const note = (event: FocusEvent) => {
-      lastFocus.current = event.target instanceof Element ? event.target : null;
-    };
-    document.addEventListener('focusin', note);
-    return () => document.removeEventListener('focusin', note);
-  }, []);
+  // page, if the control that had focus as the open began is gone, or if a
+  // question opens with the case; and the case's questions open after that,
+  // so each returns focus to the diagram. The report beside the case (RR9),
+  // asked about later, does the same as its question opens. An open from a
+  // control still there (File ▸ Open…, Ctrl+O on the canvas) leaves focus
+  // be, as does a start with no question.
+  const focusAtStart = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (reading) focusAtStart.current = document.activeElement;
+  }, [reading]);
   // Whether the welcome page has shown since the last case opened: a click
   // there leaves no focus to go by in WebKit, which does not focus a button
   // clicked, nor does a file dropped on it.
@@ -3829,7 +3830,9 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     if (!caseOpen || settledFor.current === opened) return;
     settledFor.current = opened;
     const at = document.activeElement;
-    const gone = lastFocus.current !== null && !lastFocus.current.isConnected;
+    const started = focusAtStart.current;
+    focusAtStart.current = null;
+    const gone = started !== null && started !== document.body && !started.isConnected;
     if ((at === null || at === document.body) && (fromWelcome.current || gone || asksOnOpen)) focusCanvas();
     fromWelcome.current = false;
     setFocusedFor(opened);
@@ -4840,7 +4843,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             }}
           />
         )}
-        {hasFile && beside !== null && (
+        {hasFile && questionsMayOpen && beside !== null && (
           <BesideReviewDialog
             name={beside}
             t={t}

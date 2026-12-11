@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 /** What only the tests' build carries, each with where it is read. */
 export const SWITCHES = [
+  ['besideReport', '`?besideReport=`, a review report stood in beside the case (src/core/wasmCore.ts)'],
   ['agentsPort', '`?agentsPort=`, the web link dialled on a port of the tests (src/core/wasmCore.ts)'],
   ['__assuranceForge', 'the test hook and the fake agents (src/testHook.ts, src/core/fakeAgents.ts)'],
   ['slowTexts', '`?slowTexts=`, a text slowed (src/core/wasmCore.ts)'],
