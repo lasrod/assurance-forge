@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWasmCore } from './wasmCore';
 import type { FontBytes } from './start';
-import type { Call, FromWorker, Port } from './workerLink';
+import { crossing, type Call, type FromWorker, type Port } from './workerLink';
 
 /** A worker in the test that answers each call by its method, as `answers` says, and keeps the calls. */
 function answering(answers: Record<string, (args: unknown[]) => unknown>) {
@@ -12,7 +12,12 @@ function answering(answers: Record<string, (args: unknown[]) => unknown>) {
       const call = structuredClone(message) as Call;
       sent.push(call);
       const answer = answers[call.method];
-      const reply: FromWorker = { id: call.id, ok: true, value: answer ? answer(call.args) : undefined };
+      let reply: FromWorker;
+      try {
+        reply = { id: call.id, ok: true, value: answer ? answer(call.args) : undefined };
+      } catch (error) {
+        reply = { id: call.id, ok: false, thrown: crossing(error) };
+      }
       queueMicrotask(() => port.onmessage?.({ data: reply } as MessageEvent<FromWorker>));
     },
     terminate: () => undefined,
@@ -92,6 +97,21 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
     expect(await core.save('case.sacm', 3, 7)).toEqual({ result: 'saved', revision: 3, name: 'case.sacm' });
     expect(await core.save('case.sacm', 3, null)).toEqual({ result: 'saved', revision: 3, name: 'case.sacm' });
     expect(names).toEqual(['case.sacm', 'case.sacm']);
+    expect(worker.sent.some((call) => call.method === 'writeReview')).toBe(false);
+  });
+
+  it('says nothing of the review when its state cannot be read: the case is downloaded, and the review left as it is', async () => {
+    const names = downloadsTaken();
+    const worker = answering({
+      write: written('case.sacm'),
+      saved: () => ({ result: 'saved', revision: 3, name: 'case.sacm' }),
+      history: () => {
+        throw new Error('history-unread');
+      },
+    });
+    const core = await createWasmCore(fonts, 'en', worker.port);
+    expect(await core.save('case.sacm', 3, 7)).toEqual({ result: 'saved', revision: 3, name: 'case.sacm' });
+    expect(names).toEqual(['case.sacm']);
     expect(worker.sent.some((call) => call.method === 'writeReview')).toBe(false);
   });
 });

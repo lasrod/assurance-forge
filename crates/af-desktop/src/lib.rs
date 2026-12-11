@@ -228,6 +228,9 @@ const CHANGED_ON_DISK: &str = "AF-SAVE-004";
 const NOT_WRITABLE: &str = "AF-SAVE-005";
 /// AF-SAVE-006: the document changed while it was being saved.
 const CHANGED_MEANWHILE: &str = "AF-SAVE-006";
+/// AF-SAVE-007: the shell failed to answer, as the page names it when a
+/// command fails (`useDocument.ts`).
+const SHELL_FAILED: &str = "AF-SAVE-007";
 
 /// AF-RECOVER-001: no recovery copy is there to restore.
 const NOTHING_FOUND: &str = "AF-RECOVER-001";
@@ -1073,8 +1076,12 @@ impl Desktop {
         // review still has changes not saved (RR8), which it keeps until
         // they are. It is beside the file they were made on; a copy beside
         // the file saved to, when that is another, is that file's own
-        // unsaved work and stays.
-        if self.found.is_none() && !self.is_review_modified() {
+        // unsaved work and stays. Saved to another file, the old file's
+        // copy goes whatever the review holds: that file is not this
+        // case's any more, and the page keeps a copy beside the new one
+        // (R2) while the review is not saved.
+        let moved = self.file.as_ref().is_some_and(|file| file.path != path);
+        if self.found.is_none() && (moved || !self.is_review_modified()) {
             if let Some(file) = &self.file {
                 recovery::remove(&file.path);
             }
@@ -1806,12 +1813,17 @@ fn review_then(
                 "review.json",
                 ("Review", &["json"]),
             ) {
-                Some(path) => lock(state)?.save_review_to(
-                    &path,
-                    revision,
-                    review_revision,
-                    recent::now() as f64,
-                ),
+                // The case is on disk now: a lock that cannot be taken
+                // refuses the review alone, not the save.
+                Some(path) => match lock(state) {
+                    Ok(mut desktop) => desktop.save_review_to(
+                        &path,
+                        revision,
+                        review_revision,
+                        recent::now() as f64,
+                    ),
+                    Err(_) => save_refused(SHELL_FAILED),
+                },
                 None => SaveResult::Cancelled,
             };
             Ok(with_review(saved, review))
@@ -4361,6 +4373,34 @@ mod tests {
         assert!(matches!(saved, SaveResult::Saved { .. }));
         assert_eq!(start, beside);
         assert_eq!(std::fs::read(&beside).unwrap_or_default(), b"another file");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn save_as_leaves_no_copy_beside_the_old_file() {
+        let (directory, copy) = scratch("one-save-as-copy");
+        let (mut desktop, _) = Desktop::start(&Args::default());
+        assert!(desktop.open_path(&copy).is_ok());
+        let copy_of = recovery::copy_path(&copy).unwrap_or_default();
+        let moved = directory.join("moved.sacm");
+        // The case alone, and the case with its review: either way the
+        // old file's copy goes, though the review is not saved by the first.
+        for review in [false, true] {
+            assert!(desktop.open_path(&copy).is_ok());
+            change(&mut desktop);
+            review_change(&mut desktop);
+            let revision = desktop.core.revision();
+            assert!(matches!(desktop.keep_recovery(revision), KeepResult::Kept));
+            assert!(copy_of.exists(), "setup: a copy is kept");
+            let review_revision = review.then(|| desktop.core.review_revision()).flatten();
+            let then = desktop.save_with_review(&moved, revision, true, review_revision);
+            assert!(
+                matches!(then, SavedThenReview::Done(SaveResult::Saved { .. })),
+                "{then:?}"
+            );
+            assert_eq!(desktop.is_review_modified(), !review);
+            assert!(!copy_of.exists(), "a copy of work saved in moved.sacm");
+        }
         let _ = std::fs::remove_dir_all(&directory);
     }
 

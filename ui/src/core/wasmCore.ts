@@ -287,9 +287,12 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
       // The review too, when it has changes not saved (SG5 of the agent
       // save plan): a second download, `<case>.review.json`, as Save
       // Review hands over. The case is downloaded whatever comes of it.
+      // A history that cannot be read leaves the review as it is: the
+      // status bar says whether it is saved once one can.
+      const past = await calls.history().catch(() => null);
+      if (!past?.reviewModified) return saved;
       let review: SaveResult;
       try {
-        if (!(await calls.history()).reviewModified) return saved;
         review = await downloaded(await worker('writeReview')(name, revision, reviewRevision, Date.now()), (written, opening) =>
           worker('reviewSaved')(name, written, opening),
         );

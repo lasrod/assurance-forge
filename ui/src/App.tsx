@@ -5127,7 +5127,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           </Status>
         )}
         {reviewModified && (
-          <Status title={t('reviewModifiedTip')} data-testid="review-modified">
+          // A file open read-only (GF-1) refuses Save (#1027): its review is kept by Save Review.
+          <Status title={t(fileReadOnly !== null ? 'reviewModifiedTipReadOnly' : 'reviewModifiedTip')} data-testid="review-modified">
             {t('reviewModified')}
           </Status>
         )}
