@@ -1,6 +1,6 @@
 /// <reference types="vitest/config" />
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
@@ -8,6 +8,7 @@ import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildViewer } from './website/viewer.mjs';
 import { previewHeaders } from '../deploy/web/site.mjs';
+import { measuredFaceSizes } from './src/design/measuredFaces.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -84,6 +85,36 @@ function buildInfo(): BuildInfo {
 }
 
 const BUILD = buildInfo();
+const START_SIZES = startSizes();
+
+/**
+ * The sizes of the files a start downloads (#1110): the core's WebAssembly
+ * and the five measured faces, as `__AF_START_SIZES__`. The splash counts
+ * the bytes read against them: a compressed response says only its
+ * compressed length. 0 for a file not there (a check run before `pnpm
+ * wasm`): the splash then has no percentage for it.
+ */
+function startSizes(): Record<string, number> {
+  let core = 0;
+  try {
+    core = statSync(resolve(__dirname, 'src/wasm/af_wasm_bg.wasm')).size;
+  } catch {
+    // Not built yet.
+  }
+  return { core, ...measuredFaceSizes() };
+}
+
+/** A build knows the size of every file a start downloads (`startSizes`): built after `pnpm wasm`, never before. */
+function startSizesKnown(): Plugin {
+  return {
+    name: 'assurance-forge-start-sizes',
+    apply: 'build',
+    buildStart() {
+      const missing = Object.entries(START_SIZES).filter(([, size]) => size === 0);
+      if (missing.length > 0) throw new Error(`vite.config.ts: no size for ${missing.map(([name]) => name).join(', ')} (run pnpm wasm first)`);
+    },
+  };
+}
 
 /** `/version.json`: what the build says it is, read by a person or a script without opening the page. */
 function version(): Plugin {
@@ -130,8 +161,8 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), version()],
-  define: { __AF_BUILD__: JSON.stringify(BUILD) },
+  plugins: [react(), samples(), viewer(), version(), startSizesKnown()],
+  define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be
   // shown another project's page that happens to hold Vite's default port.
@@ -146,6 +177,7 @@ export default defineConfig({
   worker: { format: 'es' },
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/vitest.setup.ts'],
     // Measured only when asked (`vitest run --coverage`): the Coverage
     // workflow does, on main (docs/testing/coverage.md). The interface's own
     // sources, not the tests, nor the core's WebAssembly glue wasm-pack writes.

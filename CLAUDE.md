@@ -96,14 +96,22 @@ pnpm --dir ui build && cargo build -p af-desktop --release --features custom-pro
 ```
 
 The packages come from the Tauri bundler, unsigned: NSIS on Windows, `.app`
-and `.dmg` on macOS, `.deb` on Linux (the AppImage with `--bundles appimage`,
-once the icon is square, #563), each with af-mcp beside the application and
-the Claude Desktop bundle and the Claude Code plugin in its resources
-(ARCHITECTURE.md, "Distribution", DI11, DI13). They are written to
-`<target>/release/bundle/`:
+and `.dmg` on macOS, `.deb` and the AppImage on Linux, each with af-mcp
+beside the application and the Claude Desktop bundle and the Claude Code
+plugin in its resources (ARCHITECTURE.md, "Distribution", DI11, DI13). They
+are written to
+`<target>/release/bundle/` (the AppImage needs FUSE, `libfuse2`, and
+downloads linuxdeploy as it builds):
 
 ```bash
 pnpm --dir ui build && pnpm --dir ui package   # --bundles <list> for other formats
+```
+
+The icons are made from the brand mark, the shield in `assets/brand/`
+(`BRAND.md` says which form goes where), never edited by hand:
+
+```bash
+pnpm --dir ui icons      # assets/icon.*, assets/icons/, ui/public/favicon.*; --check compares
 ```
 
 The web application is deployed from CI only, by the **Web application**

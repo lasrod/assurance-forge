@@ -35,6 +35,7 @@ fn arguments(tool: &str) -> Value {
     match tool {
         "open_case" => json!({ "path": folder().join("prechecks.sacm.xmi") }),
         "element" => json!({ "id": "G1" }),
+        "cited_file" => json!({ "node": "Sn1" }),
         "pattern" => json!({ "copy": "P1" }),
         "review_changes" => json!({ "since": "0" }),
         "review_packet" => json!({ "node": "G1" }),

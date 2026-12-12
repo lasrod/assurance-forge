@@ -44,8 +44,24 @@ export interface Phase {
   open: number;
 }
 
+/**
+ * The core's WebAssembly as the worker downloads it (#1110): the bytes read,
+ * its size where the response gives it exactly (not compressed), whether it
+ * has all arrived, and whether the download failed.
+ */
+export interface Loading {
+  loading: CoreDownload;
+}
+
+export interface CoreDownload {
+  loaded: number;
+  total: number | null;
+  done: boolean;
+  failed: boolean;
+}
+
 /** What the worker sends the page. */
-export type FromWorker = Answer | Lost | Poisoned | Phase;
+export type FromWorker = Answer | Lost | Poisoned | Phase | Loading;
 
 /**
  * The core can no longer be trusted: a call trapped in the WebAssembly (a
@@ -107,8 +123,12 @@ interface Waiting {
   reject: (error: unknown) => void;
 }
 
-/** `port`, the worker, linked to the page. `phase` hears each phase of an open the worker tells (RS9), with the open's number. */
-export function createLink(port: Port, phase: (code: string, open: number) => void = () => undefined): Link {
+/**
+ * `port`, the worker, linked to the page. `phase` hears each phase of an
+ * open the worker tells (RS9), with the open's number; `loading`, the core's
+ * download (#1110).
+ */
+export function createLink(port: Port, phase: (code: string, open: number) => void = () => undefined, loading: (download: CoreDownload) => void = () => undefined): Link {
   const waiting = new Map<number, Waiting>();
   // The ids of the calls a restart makes of its own (the new worker's start and settings).
   const own = new Set<number>();
@@ -146,6 +166,10 @@ export function createLink(port: Port, phase: (code: string, open: number) => vo
       }
       if ('phase' in answer) {
         phase(answer.phase, answer.open);
+        return;
+      }
+      if ('loading' in answer) {
+        loading(answer.loading);
         return;
       }
       const caller = waiting.get(answer.id);

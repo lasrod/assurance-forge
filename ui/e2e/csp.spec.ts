@@ -72,6 +72,52 @@ test('opening a case, exporting and dialling the web link break no rule of the C
   expect(seen).toEqual([]);
 });
 
+test('the welcome page with its mark, and the favicon, break no rule of the CSP (#563)', async ({ page }) => {
+  const seen = violations(page);
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('welcome').getByTestId('brand-mark')).toBeVisible();
+  // Headless Chromium asks for no tab icon, so each icon the page links is
+  // loaded as an image under the page's CSP: img-src, a favicon's directive.
+  const links = page.locator('link[rel=icon]');
+  await expect(links).toHaveCount(2);
+  const widths = await page.evaluate(() =>
+    Promise.all(
+      Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel=icon]'), (link) => {
+        const image = new Image();
+        return new Promise<string>((resolve) => {
+          image.onload = () => resolve(`${new URL(link.href).pathname} ${image.naturalWidth > 0 ? 'drawn' : 'empty'}`);
+          image.onerror = () => resolve(`${new URL(link.href).pathname} failed`);
+          image.src = link.href;
+        });
+      }),
+    ),
+  );
+  expect(widths.sort()).toEqual(['/favicon.ico drawn', '/favicon.svg drawn']);
+  for (const [path, type] of [
+    ['/favicon.svg', 'image/svg+xml'],
+    ['/favicon.ico', 'image/'],
+  ]) {
+    const response = await page.request.get(path);
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()['content-type'], path).toContain(type);
+  }
+  expect(seen).toEqual([]);
+});
+
+test('the startup splash, its stylesheet and its script, break no rule of the CSP (#1110)', async ({ page, context }) => {
+  const seen = violations(page);
+  // The splash as the first paint has it, before the application's script: its words are its script's.
+  await context.route('**/assets/*.js', (route) => route.abort());
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('startup-splash').getByRole('progressbar', { name: 'Loading', exact: true })).toBeVisible();
+  await context.unroute('**/assets/*.js');
+  // Then the application's, which takes its place and goes once the welcome page is ready.
+  await page.goto('/?lang=en');
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await expect(page.getByTestId('startup-splash')).toHaveCount(0);
+  expect(seen).toEqual([]);
+});
+
 test('a connection the CSP does not allow is reported, so the check above can fail', async ({ page }) => {
   const seen = violations(page);
   await page.goto(`/?sample=${SAMPLE}&lang=en`);

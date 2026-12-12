@@ -2870,7 +2870,7 @@ title: string | null,
  */
 need: AgentNeed, };
 
-export type AgentNeed = "read" | "file" | "save";
+export type AgentNeed = "read" | "file" | "save" | "citedFiles";
 
 export type AgentClient = { 
 /**

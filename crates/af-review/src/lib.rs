@@ -41,9 +41,9 @@ pub use amend::{
     unknown_identifiers,
 };
 pub use challenge::{
-    CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
-    NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
-    REFUTED_WITHOUT_NOTE, Refutation,
+    CHALLENGE_GUIDELINE, CHALLENGE_OPEN, CHALLENGE_PASS, CHALLENGED_TOO, DOUBT_NEEDED, Doubt,
+    NO_CHALLENGE_GUIDELINE, NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome,
+    RECORDED_ALREADY, REFUTED_WITHOUT_NOTE, Refutation, challenged, review_profile,
 };
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
@@ -65,7 +65,7 @@ pub use request::{
 
 use af_gsn::view::{Node, View};
 use af_sccg::catalogue::Profile;
-use af_sccg::{Catalogue, profile_of, role};
+use af_sccg::{Catalogue, role};
 use sacm::model::Document;
 use serde::{Deserialize, Serialize};
 
@@ -537,7 +537,7 @@ impl Review {
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let profile = role(case.view, at_node)
-            .and_then(|found| profile_of(case.catalogue, found))
+            .and_then(|found| review_profile(case.catalogue, found))
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.to_owned()]))?;
         let known = if profile.review_passes.is_empty() {
             pass.is_none()
@@ -618,8 +618,8 @@ impl Review {
             changes.push(Change::Statement);
         }
         if !changes.contains(&Change::Role) {
-            let passes: Vec<Option<&str>> = role(case.view, node)
-                .and_then(|found| profile_of(case.catalogue, found))
+            let passes: Vec<Option<String>> = role(case.view, node)
+                .and_then(|found| review_profile(case.catalogue, found))
                 .map(|profile| {
                     if profile.review_passes.is_empty() {
                         vec![None]
@@ -627,12 +627,12 @@ impl Review {
                         profile
                             .review_passes
                             .iter()
-                            .map(|each| Some(each.id.as_str()))
+                            .map(|each| Some(each.id.clone()))
                             .collect()
                     }
                 })
                 .unwrap_or_default();
-            if !passes.contains(&mark.pass.as_deref()) {
+            if !passes.contains(&mark.pass) {
                 changes.push(Change::Pass);
             }
         }
@@ -1250,7 +1250,7 @@ fn checked(
     asked: &[String],
 ) -> Result<(Vec<String>, Option<String>), Refusal> {
     let profile = role(case.view, node)
-        .and_then(|role| profile_of(case.catalogue, role))
+        .and_then(|role| review_profile(case.catalogue, role))
         .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.id.clone()]))?;
     if asked.is_empty() {
         return Err(Refusal::new(NO_GUIDELINE, Vec::new()));
@@ -1287,7 +1287,7 @@ fn checked(
         .filter(|id| asked.contains(id))
         .cloned()
         .collect();
-    Ok((guidelines.clone(), pass(profile, &guidelines)?))
+    Ok((guidelines.clone(), pass(&profile, &guidelines)?))
 }
 
 /// The one pass of `profile` that carries every guideline of `guidelines`,

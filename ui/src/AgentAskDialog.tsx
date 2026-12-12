@@ -1,7 +1,7 @@
 // The application's question about an agent (milestone 5, step 2; DL6,
 // DL7): whether a client may read the case open, or file in its review, or
-// save the case and its review (SG7 of the agent save plan), never for
-// longer than the case is open. The
+// save the case and its review (SG7 of the agent save plan), or read the
+// files the case cites (#1025), never for longer than the case is open. The
 // question is the application's, not the client's: elicitation is not
 // relied on. Escape is Not now, the answer that lets nothing through. Its
 // words are few (DAA1 to DAA3 of docs/roadmap/ui-text.md), but the caution
@@ -39,19 +39,29 @@ export function AgentAskDialog({
   const client = clientName(given, t);
   const reading = ask?.need === 'read';
   const saving = ask?.need === 'save';
+  const citing = ask?.need === 'citedFiles';
+  // Each of these lasts no longer than the case is open, never Always.
+  const whileOpen = reading || saving || citing;
   const included = reading && library !== null && library.id === ask?.id && library.included;
   const answer = (given: AgentAnswer) => {
     if (ask) onAnswer(ask.id, given, given !== 'notNow' && included);
   };
   return (
     <Dialog
+      // Each question a dialog of its own: one waiting takes the answered
+      // one's place opened anew, its name and text read and the focus on
+      // it, never left on the button just pressed, where a second Enter
+      // would grant a question unread.
+      key={ask?.id ?? 'none'}
       role="alertdialog"
       title={
         reading
           ? t('agentsAskReadTitle', { client, case: caseName })
           : saving
             ? t('agentsAskSaveTitle', { client, case: caseName })
-            : t('agentsAskFileTitle', { client })
+            : citing
+              ? t('agentsAskCitedTitle', { client, case: caseName })
+              : t('agentsAskFileTitle', { client })
       }
       // A client that gives no name has none to doubt; one that does is
       // warned of by its name, in the title (DL7).
@@ -75,9 +85,9 @@ export function AgentAskDialog({
           <Button data-testid="agent-ask-not-now" onClick={() => answer('notNow')}>
             {t('agentsNotNow')}
           </Button>
-          {/* Saving lasts no longer than the case is open, never Always (SG7). */}
-          <Button data-testid="agent-ask-lasting" onClick={() => answer(reading || saving ? 'whileOpen' : 'always')}>
-            {t(reading || saving ? 'agentsWhileOpen' : 'agentsAlways')}
+          {/* Saving and reading cited files last no longer than the case is open, never Always (SG7, #1025). */}
+          <Button data-testid="agent-ask-lasting" onClick={() => answer(whileOpen ? 'whileOpen' : 'always')}>
+            {t(whileOpen ? 'agentsWhileOpen' : 'agentsAlways')}
           </Button>
           <Button variant="primary" data-testid="agent-ask-once" onClick={() => answer('once')}>
             {t('agentsForThisSession')}
@@ -86,7 +96,13 @@ export function AgentAskDialog({
       )}
     >
       <p data-testid="agent-ask-text">
-        {reading ? t('agentsAskReadText', { client }) : saving ? t('agentsAskSaveText') : t('agentsAskFileText', { client })}
+        {reading
+          ? t('agentsAskReadText', { client })
+          : saving
+            ? t('agentsAskSaveText')
+            : citing
+              ? t('agentsAskCitedText')
+              : t('agentsAskFileText', { client })}
       </p>
       {/* The one moment the user decides whether this case's text reaches a
           model: a case may carry text aimed at their agent (MF10, DL6). Not

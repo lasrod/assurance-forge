@@ -4160,6 +4160,9 @@ pub enum AgentNeed {
     File,
     /// To save the case and its review (SG7 of the agent save plan).
     Save,
+    /// To read the files the case's Solutions and Contexts cite, inside
+    /// the folders its af-mcp was allowed (#1025).
+    CitedFiles,
 }
 
 /// A client that has called (DL10).

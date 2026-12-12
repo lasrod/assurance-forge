@@ -26,8 +26,9 @@ async function viewMenu(page: Page, item: string) {
   await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: item }).click();
 }
 
-const ask = (page: Page, client: string, need: 'read' | 'file' | 'save') =>
-  page.evaluate(([name, wanted]) => window.__assuranceForgeAgents!.ask(name, wanted as 'read' | 'file' | 'save'), [client, need]);
+type Need = 'read' | 'file' | 'save' | 'citedFiles';
+const ask = (page: Page, client: string, need: Need) =>
+  page.evaluate(([name, wanted]) => window.__assuranceForgeAgents!.ask(name, wanted as Need), [client, need]);
 const answered = (page: Page, id: string) => page.evaluate((asked) => window.__assuranceForgeAgents!.answered(asked), id);
 const setting = (page: Page) => page.evaluate(() => window.__assuranceForgeAgents!.setting());
 /** DATUM's notice (decision 0033): a region named for agents while it is open. */
@@ -160,6 +161,55 @@ test('saving is asked apart, never for always, and Escape is Not now', async ({ 
   await page.keyboard.press('Escape');
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(await answered(page, third)).toBe('notNow');
+});
+
+// #1025 (the user's decision of 12 December 2026): reading the files the
+// case cites is asked apart, like saving, never for always; Escape is Not now.
+test('reading the files the case cites is asked apart, never for always, and Escape is Not now', async ({ page }) => {
+  await opened(page);
+  const id = await ask(page, 'Claude Code', 'citedFiles');
+  const question = page.getByRole('alertdialog');
+  await expect(question).toHaveAccessibleName('Allow Claude Code to read the files prechecks.sacm.xmi cites?');
+  await expect(question.getByTestId('agent-ask-text')).toHaveText(
+    'It reads them only in the folders it was allowed, and sends what it reads to its own model.',
+  );
+  await expect(question.getByTestId('agent-ask-caution')).toHaveCount(0);
+  await expect(question.getByTestId('agent-ask-library')).toHaveCount(0);
+  await expect(question.getByRole('button').filter({ hasText: /\S/ })).toHaveText(['Not now', 'While this case is open', 'For this session']);
+  await page.screenshot({ path: test.info().outputPath('agent-ask-cited.png') });
+  await question.getByRole('button', { name: 'For this session' }).click();
+  await expect(question).toHaveCount(0);
+  expect(await answered(page, id)).toBe('once');
+  await expect.poll(() => setting(page)).toEqual({ on: false, always: [] });
+  const second = await ask(page, 'Claude Code', 'citedFiles');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'While this case is open' }).click();
+  expect(await answered(page, second)).toBe('whileOpen');
+  const third = await ask(page, 'Codex', 'citedFiles');
+  await expect(page.getByRole('alertdialog')).toHaveAccessibleName('Allow Codex to read the files prechecks.sacm.xmi cites?');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await answered(page, third)).toBe('notNow');
+});
+
+// Found by the accessibility audit of #1025: a question waiting behind the
+// one answered opens as a dialog of its own, the focus on it and not on the
+// button pressed, so a second Enter grants nothing unread.
+test('a question waiting behind the one answered is opened anew, and a second Enter grants nothing', async ({ page }) => {
+  await opened(page);
+  const read = await ask(page, 'Claude Code', 'read');
+  const cited = await ask(page, 'Claude Code', 'citedFiles');
+  const question = page.getByRole('alertdialog');
+  await expect(question).toHaveAccessibleName('Allow Claude Code to read prechecks.sacm.xmi?');
+  await question.getByRole('button', { name: 'For this session' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(question).toHaveAccessibleName('Allow Claude Code to read the files prechecks.sacm.xmi cites?');
+  await expect(question.getByRole('button', { name: 'For this session' })).not.toBeFocused();
+  await page.keyboard.press('Enter');
+  expect(await answered(page, read)).toBe('once');
+  expect(await answered(page, cited)).toBeNull();
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(await answered(page, cited)).toBe('notNow');
 });
 
 test('what an agent saves is said in the status bar', async ({ page }) => {
@@ -465,6 +515,12 @@ test('the questions are worded in Japanese', async ({ page }) => {
   await expect(saving).toHaveAccessibleName('Claude Code に prechecks.sacm.xmi とそのレビューの保存を許可しますか？');
   await expect(saving.getByRole('button', { name: 'このセッションのみ' })).toBeVisible();
   await expect(saving.getByRole('button', { name: 'このクライアントには常に' })).toHaveCount(0);
+  await saving.getByRole('button', { name: 'このセッションのみ' }).click();
+  await ask(page, 'Claude Code', 'citedFiles');
+  const citing = page.getByRole('alertdialog');
+  await expect(citing).toHaveAccessibleName('Claude Code に prechecks.sacm.xmi が引用するファイルの読み取りを許可しますか？');
+  await expect(citing.getByRole('button', { name: 'このケースを開いている間' })).toBeVisible();
+  await expect(citing.getByRole('button', { name: 'このクライアントには常に' })).toHaveCount(0);
 });
 
 test('a question the shell has dropped, as when the case changes, does not hold the window', async ({ page }) => {

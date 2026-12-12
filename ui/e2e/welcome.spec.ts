@@ -36,6 +36,9 @@ test('with nothing open the window shows the welcome page, and no empty panels',
   await page.goto('/');
   await expect(welcome(page)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Assurance Forge' })).toBeVisible();
+  // The shield beside it, hidden: the heading names the product (#563).
+  await expect(welcome(page).getByTestId('brand-mark')).toBeVisible();
+  await expect(welcome(page).getByTestId('brand-mark')).toHaveAttribute('aria-hidden', 'true');
   await expect(page.getByRole('button', { name: 'Open a file…' })).toBeVisible();
   await expect(welcome(page)).toContainText('No recent files');
   await expect(page.getByRole('region', { name: 'Diagram' })).toHaveCount(0);

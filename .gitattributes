@@ -14,3 +14,4 @@ testdata/** text eol=lf
 *.otf binary
 *.woff binary
 *.woff2 binary
+*.icns binary

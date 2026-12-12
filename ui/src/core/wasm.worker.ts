@@ -13,8 +13,9 @@ import init, { WasmCore } from '../wasm/af_wasm';
 import * as exportModule from '../wasm-export/af_export_wasm';
 import type { Packer } from '../wasm-export/af_export_wasm';
 import { createWasmCalls, type Exported, type Pack, type WasmCalls } from './wasmCalls';
-import { JsonText, POISONED, crossing, type Answer, type Call, type Lost, type Phase, type Poisoned } from './workerLink';
+import { JsonText, POISONED, crossing, type Answer, type Call, type CoreDownload, type Loading, type Lost, type Phase, type Poisoned } from './workerLink';
 import type { FontBytes } from './start';
+import { contentTotal } from '../startProgress';
 
 let calls: WasmCalls | null = null;
 // Set once a call trapped in the WebAssembly (a Rust panic, memory run out,
@@ -110,10 +111,64 @@ export function packing(core: WasmCore, load: () => Promise<typeof import('../wa
   };
 }
 
+/** The core's WebAssembly: the file af-wasm's glue names, so the build has it once. */
+const CORE_URL = new URL('../wasm/af_wasm_bg.wasm', import.meta.url);
+/** How often the download is told at most: its pieces arrive many times a second. */
+const TELL_EVERY_MS = 100;
+let loading: Promise<void> | null = null;
+
+/**
+ * Downloads and compiles the core's WebAssembly, once (#1110). The page asks
+ * as soon as it has made the worker, so the core downloads while the fonts
+ * do; `start` waits for it.
+ */
+function load(): Promise<void> {
+  loading ??= download();
+  return loading;
+}
+
+/**
+ * The download, its bytes told to the page as they arrive, its size where
+ * the response gives it exactly: counted on a copy of the body, while the
+ * core compiles from the response itself as it streams in.
+ */
+async function download(): Promise<void> {
+  const tell = (download: CoreDownload) => self.postMessage({ loading: download } satisfies Loading);
+  let loaded = 0;
+  let total: number | null = null;
+  const count = async (body: ReadableStream<Uint8Array>) => {
+    const reader = body.getReader();
+    let told = Number.NEGATIVE_INFINITY;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      loaded += value.byteLength;
+      if (performance.now() - told >= TELL_EVERY_MS) {
+        told = performance.now();
+        tell({ loaded, total, done: false, failed: false });
+      }
+    }
+    tell({ loaded, total, done: true, failed: false });
+  };
+  // Only the download's failure is told as one: the page says the core
+  // could not be downloaded. One that compiled no core fails the start.
+  const failed = (error: unknown) => {
+    tell({ loaded, total, done: false, failed: true });
+    throw error;
+  };
+  // Refused by the server (a 404 after a deploy) is a download that failed, as no answer is.
+  const response = await fetch(CORE_URL)
+    .then((answer) => (answer.ok ? answer : Promise.reject(new Error(`core-download:${answer.status}`))))
+    .catch(failed);
+  total = contentTotal(response);
+  const copy = response.clone().body;
+  await Promise.all([init({ module_or_path: response }), copy ? count(copy).catch(failed) : undefined]);
+}
+
 /** Starts the core with the page's fonts, in `language`; `slowTexts`, `slowChecks` and `slowOpen` as the browser tests' build sets them. */
 async function start(fonts: FontBytes, language: string, slowTexts: number, slowChecks: number, slowOpen = 0): Promise<void> {
   if (calls) throw new Error('core-started');
-  await init();
+  await load();
   // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
   const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
   // An open's phases are told to the page as each starts, while the open runs (RS9).
@@ -123,6 +178,7 @@ async function start(fonts: FontBytes, language: string, slowTexts: number, slow
 }
 
 async function run({ method, args }: Call): Promise<unknown> {
+  if (method === 'load') return load();
   if (method === 'start') return start(...(args as [FontBytes, string, number, number, number]));
   if (!calls) throw new Error('core-not-started');
   if (poisoned) throw new Error(POISONED);
