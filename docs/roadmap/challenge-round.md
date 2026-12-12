@@ -308,7 +308,8 @@ Numbered when built, each with its English meaning in `af_agent::meanings`
       challenge targets is marked defeated (GSN v3 1:6.3.7). The finding
       stays refuted, naming both, in the review, its report (version 13),
       the recovery copy (version 16) and the exports; undone, it stays
-      refuted. The choices this left open are asked in its pull request.
+      refuted. The eight choices this left open were decided by the user
+      on 12 December 2026, each as proposed (#1044).
 
 G1 to G4 need nothing that is not built. G5 and G6 wait on the authoring
 plan's G2, G3 and G6. The web application gets all of it with the web link

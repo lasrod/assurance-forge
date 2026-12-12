@@ -35,6 +35,8 @@ function show(refusal: string | null) {
         onResolve={none}
         ending="fixed"
         onEnding={none}
+        alsoRecord={false}
+        onAlsoRecord={none}
         challengedNode="G1"
         onEnd={none}
         onWhy={none}

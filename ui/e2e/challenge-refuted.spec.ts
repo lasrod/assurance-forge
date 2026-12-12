@@ -112,6 +112,8 @@ test('refuting offers Also record in the case: one edit, the line crossed, Undo 
   const shown = (await nodes(page)).length;
   await end.click();
   await expect(form).toHaveCount(0);
+  // Focus is left on the finding's heading, as for any ending (#1043).
+  await expect(page.getByTestId('review-finding').locator('h3')).toBeFocused();
 
   // One edit: two counter goals, the first one's line crossed.
   await expect.poll(async () => (await hook(page)).revision).toBe(before + 1);
