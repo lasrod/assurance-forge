@@ -1246,6 +1246,30 @@ tests = [
 docs = ["ARCHITECTURE.md#saving-what-an-agents-work-changed"]
 
 [[capability]]
+id = "AF-AI-119"
+title = "An agent reads the files a case cites"
+description = "An agent reads the text file a Solution or a Context cites, a page of lines at a time, as the case's content: in the desktop application once the user allows it in a question of its own, for the session or while the case is open, and on a case file inside the folders the user allowed. Not now stops no review: the agent goes on without the file and says so. Only local text files of at most 1 MiB are read; a web address, a file outside the allowed folders, and other formats such as PDF are refused, each with what it means, so the agent says it could not read them or uses its own tools where the user allows it. The web application cannot reach the user's files and refuses it."
+status = "available"
+milestone = 5
+tests = [
+  "crates/af-agent/tests/grants.rs::reading_cited_files_is_asked_apart_and_never_kept_beyond_the_case",
+  "crates/af-api/tests/agent_cited.rs::the_browser_refuses_a_cited_file_and_asks_nothing",
+  "crates/af-api/tests/agent_cited.rs::the_desktop_asks_once_apart_from_reading_then_hands_the_location_to_the_shell",
+  "crates/af-api/tests/agent_cited.rs::a_node_that_cites_no_file_here_is_refused_before_the_user_is_asked",
+  "crates/af-mcp/tests/cited_file.rs::a_text_file_a_solution_or_a_context_cites_is_read_as_data",
+  "crates/af-mcp/tests/cited_file.rs::a_way_out_of_the_allowed_folders_is_refused",
+  "crates/af-mcp/tests/cited_file.rs::a_link_that_stays_inside_is_followed",
+  "crates/af-mcp/tests/cited_file.rs::a_page_of_lines_at_a_time",
+  "crates/af-mcp/tests/cited_file.rs::a_file_missing_too_large_or_not_text_is_refused",
+  "crates/af-mcp/tests/cited_file.rs::over_the_desktop_link_the_user_is_asked_once_and_af_mcp_reads_inside_its_folders",
+  "crates/af-mcp/tests/stdio.rs::on_a_file_the_text_a_solution_cites_is_read_and_the_rest_refused",
+  "crates/af-mcp/tests/web.rs::the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing",
+  "crates/af-desktop/tests/link.rs::a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it",
+  "ui/e2e/agents.spec.ts::reading the files the case cites is asked apart, never for always, and Escape is Not now",
+]
+docs = ["ARCHITECTURE.md#agents-over-mcp-on-a-file"]
+
+[[capability]]
 id = "AF-AI-118"
 title = "Save when I accept a proposal"
 description = "In the desktop application, a setting in Agents (MCP), off until the user turns it on, saves the case and its review, as File ▸ Save does, each time the user accepts a proposal, with no dialog. A save refused, or a case with no file yet, leaves the accept made, and the status bar says both. The web application does not offer it until it has a save that writes a file in place."

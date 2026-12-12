@@ -22,6 +22,8 @@ fn arguments(tool: &str) -> Value {
     match tool {
         "open_case" => json!({ "path": "prechecks.sacm.xmi" }),
         "element" => json!({ "id": "G1" }),
+        // A Solution citing one file on this computer (#1025).
+        "cited_file" => json!({ "node": "Sn1" }),
         "pattern" => json!({ "copy": "P1" }),
         "review_changes" => json!({ "since": "0" }),
         "review_packet" => json!({ "node": "G1" }),
@@ -80,7 +82,8 @@ fn code(refused: Option<&(String, Vec<String>)>) -> Option<&str> {
 
 /// The tools the application answers: not af-mcp's own.
 /// The application's side as the desktop has it, which writes an agent's
-/// `save`; the web page refuses it (AF-MCP-035, in its `particular`).
+/// `save` and gives a cited file's folder; the web page refuses both
+/// (AF-MCP-035, AF-MCP-037, in their `particular`).
 fn desktop() -> AgentSide {
     let mut side = AgentSide::default();
     side.set_writes_files(true);
@@ -186,6 +189,13 @@ fn a_tool_asks_for_the_grant_recorded_reading_first() {
         assert_eq!(
             code(refused.as_ref()) == Some(codes::ASKED_TO_SAVE),
             access.grant == Grant::Save,
+            "{}: {refused:?}",
+            access.tool
+        );
+        // A tool that reads a cited file asks for that, apart (#1025).
+        assert_eq!(
+            code(refused.as_ref()) == Some(codes::ASKED_TO_READ_FILES),
+            access.grant == Grant::CitedFiles,
             "{}: {refused:?}",
             access.tool
         );

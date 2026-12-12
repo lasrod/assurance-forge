@@ -1126,6 +1126,11 @@ impl Core {
                 let of = self.of(&context)?;
                 Ok(Answer::Patterns(self.agent_patterns(of)))
             }
+            // The location alone: the shell that has files reads it (#1025).
+            Request::CitedFile(asked) => {
+                let of = self.of(&context)?;
+                self.agent_cited(of, &asked).map(Answer::Cited)
+            }
             Request::Pattern(asked) => {
                 let of = self.of(&context)?;
                 self.agent_pattern(of, &asked)
@@ -2073,6 +2078,93 @@ impl Core {
                 meaning: None,
             })
             .collect()
+    }
+
+    /// `cited_file` (#1025): the location the Solution or Context `asked`
+    /// names cites, for the shell that has files to read: of the resource
+    /// named, or of the only one it cites with a location. An away
+    /// solution or context gives the location of the element it repeats.
+    /// A web address is refused here, before anything is asked of the
+    /// user: nothing on this computer is read for it.
+    fn agent_cited(
+        &self,
+        of: Of,
+        asked: &af_agent::CitedFileRequest,
+    ) -> Result<af_agent::CitedLocation, Refusal> {
+        let open = self
+            .open
+            .as_ref()
+            .ok_or_else(|| refused(codes::NO_CASE, Vec::new()))?;
+        let id = asked.node.as_str();
+        if linked_element(open.case().document(), id) {
+            return Err(refused(codes::LINKED_ELEMENT, vec![id.to_owned()]));
+        }
+        let node = open
+            .view
+            .nodes
+            .iter()
+            .find(|node| node.id == id)
+            .ok_or_else(|| refused(af_review::NODE_UNKNOWN, vec![id.to_owned()]))?;
+        if !matches!(
+            node.kind,
+            af_gsn::view::NodeKind::Solution | af_gsn::view::NodeKind::Context
+        ) {
+            return Err(refused(codes::CITES_NO_FILE, vec![id.to_owned()]));
+        }
+        let document = open.session.document();
+        // An away element's location is that of the element it repeats;
+        // one of a linked file is not this case's to read (SF6).
+        let source = match &node.away {
+            Some(away) if document.get(&away.cites).is_none() => {
+                return Err(refused(codes::LINKED_ELEMENT, vec![away.cites.clone()]));
+            }
+            Some(away) => away.cites.as_str(),
+            None => id,
+        };
+        // The Resources it cites, each once, in order, with a location in
+        // the language the case is read in, as the evidence register reads
+        // a Solution's (V4).
+        let mut seen = HashSet::new();
+        let locations: Vec<(String, String)> = document
+            .get(source)
+            .map(|element| element.references(sacm::model::ReferenceEnd::ReferencedArtifactElement))
+            .unwrap_or_default()
+            .iter()
+            .filter(|cited| seen.insert(cited.as_str().to_owned()))
+            .filter_map(|cited| document.get(cited.as_str()))
+            .filter(|cited| cited.kind() == sacm::model::ElementKind::Resource)
+            .filter_map(|resource| {
+                let values = resource.location()?;
+                let text = af_terms::text::in_language(document, values.values(), &self.language)?;
+                let text = text.trim();
+                (!text.is_empty()).then(|| (resource.id().as_str().to_owned(), text.to_owned()))
+            })
+            .collect();
+        let (resource, location) = match &asked.resource {
+            Some(named) => locations
+                .into_iter()
+                .find(|(resource, _)| resource == named)
+                .ok_or_else(|| refused(codes::NO_LOCATION, vec![id.to_owned(), named.clone()]))?,
+            None if locations.len() > 1 => {
+                let mut arguments = vec![id.to_owned()];
+                arguments.extend(locations.into_iter().map(|(resource, _)| resource));
+                return Err(refused(codes::SEVERAL_LOCATIONS, arguments));
+            }
+            None => locations
+                .into_iter()
+                .next()
+                .ok_or_else(|| refused(codes::NO_LOCATION, vec![id.to_owned()]))?,
+        };
+        if af_agent::is_web_address(&location) {
+            return Err(refused(codes::WEB_ADDRESS, vec![id.to_owned(), resource]));
+        }
+        Ok(af_agent::CitedLocation {
+            of,
+            node: id.to_owned(),
+            resource,
+            location,
+            folder: None,
+        })
     }
 
     /// A node as an agent reads it: its findings, marks and problems but
