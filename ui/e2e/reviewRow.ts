@@ -1,7 +1,7 @@
 // A row of the Review tab's list by its item's id (#1031). A proposal's row
 // is named by its id and summary, as shown; a finding's by its id, heard
-// and not shown, then its problem's first sentence (#1104), its id leading
-// the marks that describe it, its second line.
+// and not shown, then its problem's first sentence (#1104); its id leads
+// the marks of its second line, shown but not heard there again (#1117).
 
 import type { Locator, Page } from '@playwright/test';
 

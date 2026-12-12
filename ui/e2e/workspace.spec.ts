@@ -154,3 +154,21 @@ test('the bottom dock opens tall enough for the Review tab, and a reset is that 
   await expect.poll(async () => (await dock.boundingBox())?.height).toBeCloseTo(18 * rem, 0);
   expect(await kept()).toBeNull();
 });
+
+test('a resize that puts the side panels in one dock keeps focus on the tree item that held it, its tab chosen (#1118)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await opened(page);
+  const navigator = page.getByRole('tree', { name: 'Argument Navigator' });
+  const item = navigator.getByRole('treeitem').nth(1);
+  const name = (await item.getAttribute('aria-label')) ?? (await item.innerText());
+  await item.click();
+  await expect(item).toBeFocused();
+  // 820px: DATUM's medium tier, the side docks one, Element Properties' tab chosen until now.
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(page.getByRole('tab', { name: 'Argument Navigator', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const focused = page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name, exact: true }).first();
+  await expect(focused).toBeFocused();
+  // And back: the stacked dock shows it again, and focus stays.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name, exact: true }).first()).toBeFocused();
+});

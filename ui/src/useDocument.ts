@@ -285,8 +285,8 @@ type Said =
   | { kind: 'challengeAsked'; id: string }
   /** A challenge recorded in the case as the counter goal `identifier` (CR7), one undo step. */
   | { kind: 'challengeRecorded'; finding: string; identifier: string; refuted?: boolean; counteredBy?: string }
-  /** The web page's pairing code copied, for the user's agent (WL11). */
-  | { kind: 'pairingCopied' }
+  /** The web page's pairing code copied, for the user's agent (WL11), or not (#1121). */
+  | { kind: 'pairingCopied'; copied: boolean }
   | { kind: 'setupCopied'; client: string; copied: boolean }
   /** The bundle or the plugin's folder the desktop package carries, opened by the shell or not (DI11). */
   | { kind: 'agentFileOpened'; which: 'bundle' | 'plugin'; opened: boolean }

@@ -293,6 +293,24 @@ export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, elem
 }
 
 /**
+ * A finding's marks as its row shows them, its description (#1117): the id
+ * shown first but hidden from the accessibility tree, since the row's name
+ * already says it (#1104). Element Properties keeps {@link findingMarks}.
+ */
+function findingRowMarks(finding: ReviewFinding, t: T, unseen: boolean, element: boolean): ReactNode {
+  const rest = findingMarkParts(finding, t, unseen, element)
+    .slice(1)
+    .map((part) => (typeof part === 'string' ? part : part.guidelines.join(', ')))
+    .join(' · ');
+  return (
+    <>
+      <span aria-hidden="true">{rest === '' ? finding.id : `${finding.id} · `}</span>
+      {rest}
+    </>
+  );
+}
+
+/**
  * {@link findingMarks}'s marks, in their order, each apart, the guidelines
  * as one mark of their ids: the one rule for the Review tab's row and
  * Element Properties (#1098), which links each guideline.
@@ -813,7 +831,7 @@ export function ReviewPanel({
       ? {
           value: itemKey('finding', row.finding.id),
           label: rowLabel(itemKey('finding', row.finding.id), findingSummary(row.finding.problem), t('reviewRowId', { id: row.finding.id })),
-          description: findingMarks(row.finding, t, unseen.has(itemKey('finding', row.finding.id)), !grouped),
+          description: findingRowMarks(row.finding, t, unseen.has(itemKey('finding', row.finding.id)), !grouped),
         }
       : {
           value: itemKey('proposal', row.proposal.id),
@@ -1571,7 +1589,7 @@ function FindingDetail({
         ) : (
           <>
             {t('reviewOn')}{' '}
-            <ReferenceLink onClick={() => onShow(finding.node.id)} data-testid="review-finding-node">
+            <ReferenceLink className="af-finding-node" onClick={() => onShow(finding.node.id)} data-testid="review-finding-node">
               {elementName(finding.node, language)}
             </ReferenceLink>
           </>

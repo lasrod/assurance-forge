@@ -91,7 +91,7 @@ for (const [language, amendedTag, earlier, withdrawnTag, withdrawnBy, showDone] 
     const gone = reviewRow(panel(page), second);
     await expect(gone).toContainText(withdrawnTag);
     const options = panel(page).getByRole('option');
-    await expect(options.last()).toHaveAccessibleDescription(new RegExp(`^${second} · `));
+    await expect(options.last()).toHaveAccessibleName(new RegExp(`^${second}(: ?|： ?)`));
     await gone.click();
     await expect(page.getByTestId('review-finding-withdrawn')).toContainText(withdrawnBy);
     // Its withdrawal stays: the person does not reopen it.
