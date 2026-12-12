@@ -33,11 +33,13 @@ function firstLine(text: string): string {
 
 /**
  * What ends no sentence though the segmenter, which knows no abbreviations,
- * ends one there when a capital follows, as a node's identifier does
- * ("e.g. G3", "Rev. B"): a common abbreviation; and a list's number or
- * letter at the start ("1. The claim"), not a number that ends a sentence.
+ * ends one there when a capital follows, as a node's identifier does: an
+ * abbreviation that practically never ends a sentence ("e.g. G3", "cf. Sn4"),
+ * a title as one is written, capitalised ("Rev. B", "Dr. Smith"), and a
+ * list's number or letter at the start ("1. The claim"). Not a unit or a
+ * word that ends real sentences ("100 ms.", "vol.", "etc."), nor a number.
  */
-const UNFINISHED = /(?:(?:^|[\s(])(?:e\.g|i\.e|cf|viz|vs|incl|approx|fig|figs|sec|para|ref|refs|rev|ver|vol|eq|dr|mr|mrs|ms)|^(?:[0-9]+|[a-z]))\.$/i;
+const UNFINISHED = /(?:(?:^|[\s(])(?:[Ee]\.[Gg]|[Ii]\.[Ee]|[Cc]f|[Vv]iz|[Vv]s|Mr|Mrs|Ms|Dr|Rev)|^(?:[0-9]+|[A-Za-z]))\.$/;
 
 /** The first sentence of `text`, whole; the first line where the browser has no segmenter. */
 function firstSentence(text: string): string {
@@ -136,7 +138,8 @@ function whole(text: string, at: number, end: number, identifier: string): boole
   const previous = [...before].pop();
   // Not part of a longer word, nor of a longer dotted identifier; a dash
   // joins two, as a range does (`G1-G3`).
-  if (previous !== undefined && LATIN.test(first) && (LATIN.test(previous) || previous === '.')) return false;
+  // Nor another module's, after its bracket (`[Brakes]G3`).
+  if (previous !== undefined && LATIN.test(first) && (LATIN.test(previous) || previous === '.' || previous === ']')) return false;
   const next = [...after][0];
   if (next !== undefined && LATIN.test(last) && LATIN.test(next)) return false;
   // A dot goes on only when a letter or digit follows: `G3.1`; `G3.` ends a sentence.

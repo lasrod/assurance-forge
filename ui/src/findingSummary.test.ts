@@ -25,6 +25,13 @@ describe('a finding’s summary: its problem’s first sentence (#1031)', () => 
     expect(findingSummary('The claim is vague. G3 says more.')).toBe('The claim is vague.');
     expect(findingSummary('The tests number 12. The plan says 14.')).toBe('The tests number 12.');
     expect(findingSummary('It cites plan A. That plan is old.')).toBe('It cites plan A.');
+    // A unit or a word that ends real sentences ends one here too.
+    expect(findingSummary('The watchdog timeout is 100 ms. The claim cites no test.')).toBe('The watchdog timeout is 100 ms.');
+    expect(findingSummary('The plan is listed in the see ref. The claim cites no test.')).toBe('The plan is listed in the see ref.');
+    expect(findingSummary('It is in the second vol. The claim cites no test.')).toBe('It is in the second vol.');
+    expect(findingSummary('Its period is 2 sec. The claim cites no test.')).toBe('Its period is 2 sec.');
+    // A title abbreviation only as one is written, capitalised.
+    expect(findingSummary('Reviewed by Dr. Smith in May. More.')).toBe('Reviewed by Dr. Smith in May.');
   });
 
   it('is the whole first line of a problem with no full stop', () => {
@@ -96,6 +103,10 @@ describe('the case’s identifiers a finding also names (#1031)', () => {
       { identifier: 'G1', id: 'id-g1' },
       { identifier: 'G3', id: 'id-g3' },
     ]);
+  });
+
+  it('does not name an identifier of another module’s reference', () => {
+    expect(alsoNames(['It cites [Brakes]G3, not G1.'], null, ids)).toEqual([{ identifier: 'G1', id: 'id-g1' }]);
   });
 
   it('finds them in Japanese text, beside kana', () => {
