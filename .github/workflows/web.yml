@@ -36,9 +36,14 @@ on:
   release:
     types: [published]
   pull_request:
+    # And what the build names itself by: a change there fails here, not
+    # in the night's run.
     paths:
       - .github/workflows/web.yml
       - deploy/web/**
+      - Cargo.toml
+      - ui/vite.config.ts
+      - ui/src/build.ts
   workflow_dispatch:
 
 permissions: {}
@@ -184,7 +189,13 @@ jobs:
           for env in daily production; do
             WRANGLER_SEND_METRICS=false pnpm --dir "$RUNNER_TEMP/site" exec wrangler deploy --env "$env" --dry-run --no-autoconfig
           done
-          rm -rf "$RUNNER_TEMP/site/node_modules"
+          rm -rf "$RUNNER_TEMP/site/node_modules" "$RUNNER_TEMP/site/.wrangler"
+          # The site and what deploys it, nothing left by the dry run.
+          extra=$(ls -A "$RUNNER_TEMP/site" | grep -vxE 'public|wrangler\.jsonc|package\.json|pnpm-lock\.yaml|site\.mjs' || true)
+          if [ -n "$extra" ]; then
+            echo "::error::the staged site holds more than it deploys: $extra"
+            exit 1
+          fi
           # One file, the same bytes for the same commit: its entries sorted,
           # owned by no one, dated by the commit.
           mkdir -p "$RUNNER_TEMP/out"

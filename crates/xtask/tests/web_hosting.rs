@@ -142,6 +142,19 @@ impl Job<'_> {
         self.lines.iter().any(|line| line.contains(text))
     }
 
+    /// Whether the job reads a secret, however it is written:
+    /// `secrets.NAME`, `secrets['NAME']`, `toJSON(secrets)` or
+    /// `secrets: inherit`: the word `secrets` anywhere in its code.
+    fn uses_secrets(&self) -> bool {
+        self.lines.iter().any(|line| {
+            line.match_indices("secrets").any(|(at, word)| {
+                let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+                !line[..at].chars().next_back().is_some_and(part)
+                    && !line[at + word.len()..].chars().next().is_some_and(part)
+            })
+        })
+    }
+
     fn needs(&self) -> String {
         self.value("needs").unwrap_or_default()
     }
@@ -208,7 +221,7 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
     match jobs.iter().find(|job| job.id == "build") {
         None => problems.push(format!("{WEB}: no build job")),
         Some(build) => {
-            if build.names("secrets.") {
+            if build.uses_secrets() {
                 problems.push(format!("{WEB}: the build job uses a secret"));
             }
             if build.environment().is_some() {
@@ -233,7 +246,7 @@ fn workflow_problems(workflows: &[(String, String)]) -> Vec<String> {
             .lines
             .iter()
             .any(|line| line.contains("wrangler deploy") && !line.contains("--dry-run"));
-        let secret = job.names("secrets.");
+        let secret = job.uses_secrets();
         if !(deploys || secret) {
             continue;
         }
@@ -392,6 +405,30 @@ fn a_build_job_that_gains_a_secret_or_a_wider_token_fails() {
             "      CHANNEL: ${{ needs.gate.outputs.channel }}\n      TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n",
         )),
         "the build job uses a secret",
+    );
+    for written in [
+        "${{ secrets['CLOUDFLARE_API_TOKEN'] }}",
+        "${{ toJSON(secrets) }}",
+        "${{ secrets[format('{0}', 'CLOUDFLARE_API_TOKEN')] }}",
+    ] {
+        fires(
+            workflow_problems(&with_web(
+                "      CHANNEL: ${{ needs.gate.outputs.channel }}\n",
+                &format!(
+                    "      CHANNEL: ${{{{ needs.gate.outputs.channel }}}}\n      TOKEN: {written}\n"
+                ),
+            )),
+            "the build job uses a secret",
+        );
+    }
+    // A name that only holds the word is no secret.
+    assert!(
+        !workflow_problems(&with_web(
+            "      CHANNEL: ${{ needs.gate.outputs.channel }}\n",
+            "      CHANNEL: ${{ needs.gate.outputs.channel }}\n      NO_SECRETS_HERE: none\n",
+        ))
+        .iter()
+        .any(|problem| problem.contains("uses a secret"))
     );
     fires(
         workflow_problems(&with_web(

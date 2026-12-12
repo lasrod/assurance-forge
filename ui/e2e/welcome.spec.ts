@@ -41,8 +41,11 @@ test('with nothing open the window shows the welcome page, and no empty panels',
   await expect(page.getByRole('region', { name: 'Diagram' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Case Explorer' })).toHaveCount(0);
   // No sentence under the buttons (W1 to W4 of docs/roadmap/ui-text.md):
-  // the tagline and the empty list are the page's only lines.
-  await expect(welcome(page).locator('p')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
+  // the tagline and the empty list are the page's only lines, beside the
+  // build's name, which is a fact and no sentence (#562): its version, the
+  // commit's date and the commit.
+  await expect(welcome(page).locator('p:not([data-testid=welcome-build])')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
+  await expect(welcome(page).getByTestId('welcome-build')).toHaveText(/^\d+\.\d+\.\d+\S* · \d{4}-\d{2}-\d{2} · [0-9a-f]{7}$/);
 });
 
 test('what a pattern is is behind a (?) beside New pattern (W3)', async ({ page }) => {
@@ -484,7 +487,7 @@ test('Clear recent files by the keyboard leaves focus on Open, and says the list
   // Said by the status line, not by a sentence on the page (W1 to W5).
   await expect(page.getByTestId('status')).toHaveText('Recent files cleared.');
   await expect.poll(async () => (await announced(page, from)).map((each) => each.text)).toContain('Recent files cleared.');
-  await expect(welcome(page).locator('p')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
+  await expect(welcome(page).locator('p:not([data-testid=welcome-build])')).toHaveText(['Forge Confidence in Safety', 'No recent files']);
 });
 
 test('Clear recent files keeps why an open was refused on the status line', async ({ page }) => {

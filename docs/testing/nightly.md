@@ -45,7 +45,7 @@ builds into its own `CARGO_TARGET_DIR` (`C:\development\af-nightly-target`),
 so it never locks or invalidates the working checkout's build, nor the
 af-mcp that a Claude session has registered. Playwright's servers use their
 own ports (4194, 4195; the browser tests' server with the hosting's headers
-4205; ZAP's preview 4196), set by `AF_E2E_PORT`,
+4207; ZAP's preview 4196), set by `AF_E2E_PORT`,
 `AF_CAPTURE_PORT` and `AF_E2E_WORKERS`, so a preview left on 4174 by another
 checkout cannot stop the run. It needs more than 20 GB free: a full disk once
 truncated the WebAssembly build without an error.

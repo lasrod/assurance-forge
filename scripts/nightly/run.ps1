@@ -326,7 +326,7 @@ function Show-Plan {
     Write-Host "Checkout   $Checkout (reset to origin/$Ref; never the working checkout)"
     Write-Host "Target     $TargetDir (CARGO_TARGET_DIR)"
     Write-Host "Reports    $Reports\<date>-<time>-<sha>, the last $Keep kept"
-    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers; ports $E2ePort (and $($E2ePort + 11), its headers server), $CapturePort, $ZapPort; $TotalMinutes minutes in all"
+    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers; ports $E2ePort (and $($E2ePort + 13), its headers server), $CapturePort, $ZapPort; $TotalMinutes minutes in all"
     Write-Host ''
     Write-Host 'Steps'
     $cloneLine = if (Test-Path (Join-Path $Checkout '.git')) { 'git fetch' } else { "git clone https://github.com/$Repository.git, then git fetch" }

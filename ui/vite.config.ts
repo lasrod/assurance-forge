@@ -65,7 +65,13 @@ function git(...args: string[]): string | null {
  */
 function buildInfo(): BuildInfo {
   const cargo = readFileSync(resolve(__dirname, '../Cargo.toml'), 'utf8');
-  const version = /^\[workspace\.package\][^[]*?^version\s*=\s*"([^"]+)"/ms.exec(cargo)?.[1];
+  // Line by line, as the Web application workflow's sed reads it: from the
+  // section's header to the next line that starts a section.
+  const lines = cargo.split(/\r?\n/);
+  const start = lines.indexOf('[workspace.package]');
+  const end = lines.findIndex((line, at) => at > start && line.startsWith('['));
+  const section = start < 0 ? [] : lines.slice(start + 1, end < 0 ? undefined : end);
+  const version = section.map((line) => /^version\s*=\s*"([^"]+)"/.exec(line)?.[1]).find(Boolean);
   if (!version) throw new Error('vite.config.ts: no [workspace.package] version in Cargo.toml');
   const channel = process.env.AF_BUILD_CHANNEL ?? '';
   if (channel !== '' && channel !== 'daily' && channel !== 'release') throw new Error(`vite.config.ts: AF_BUILD_CHANNEL is daily, release or unset, not ${channel}`);
