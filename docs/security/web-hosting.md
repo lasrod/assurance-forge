@@ -1,0 +1,169 @@
+# The web application's hosting
+
+The web application is built and deployed from this repository (decided by
+the user on 5 and 8 December 2026, [#562](https://github.com/lasrod/assurance-forge/issues/562);
+SD16, SD18 and SD20 of [Security for 1.0](../roadmap/security-1-0.md); B8 of
+[the threat model](threat-model.md#b8-the-hosting-and-its-deploy)). It is
+served by Cloudflare as static files, from a Worker with no script, on two
+hosts of its own, so that each keeps its browser storage apart (BS1):
+
+| Environment | Address | What it serves | Deployed |
+|---|---|---|---|
+| `daily` | `https://daily.assurance-forge.com` | `main` | each night at 03:41 UTC, when `main` changed since the last daily deploy and its **CI** and **Security** runs passed |
+| `production` | `https://app.assurance-forge.com` | the latest published release | when a release is published, from its tag, once the maintainer approves |
+
+Each build names itself: the version, the date of its commit (UTC), the
+commit, and whether it is the daily build, on the welcome page and in
+`/version.json`.
+
+## What does it
+
+| File | What it is |
+|---|---|
+| `.github/workflows/web.yml` | The **Web application** workflow: what to build, the build, the attestation and the two deploys |
+| `deploy/web/_headers` | The response headers: the one file the hosting is made from (SD16) |
+| `deploy/web/wrangler.jsonc` | The Worker: static assets only, two environments, no routes, no `workers.dev` address and no preview URLs |
+| `deploy/web/package.json`, `pnpm-lock.yaml` | Wrangler, pinned, with its own lockfile |
+| `deploy/web/site.mjs` | Checks the header file, stages the site from `ui/dist`, and checks the deployed site |
+| `ui/vite.config.ts` | Names the build (`__AF_BUILD__`, `version.json`, from `AF_BUILD_CHANNEL`); with `AF_PREVIEW_HEADERS=1`, `vite preview` sends the header file's headers |
+
+A run goes like this:
+
+1. **What to build** (`gate`; read-only token, no secret). A published
+   release is deployed when its tag is the workspace's version and on
+   `main`. `main` is deployed when its commit is not the one the last
+   successful daily deploy recorded and its latest **CI** and **Security**
+   runs on the push to `main` passed; otherwise the run builds and stops.
+2. **Build the site** (`build`; `contents: read`, no secret, no cache). The
+   core as WebAssembly, the interface's production build, checked for
+   test-only switches and named by its channel, and the site staged:
+   `public/` (the build and `_headers`) with the Worker's configuration,
+   Wrangler's lockfile and `site.mjs` beside it, checked by Wrangler with
+   nothing uploaded, and packed into one `.tar.gz` (entries sorted, owned by
+   no one, dated by the commit) with its `SHA256SUMS`.
+3. **Attest the site** (`attest`; `id-token` and `attestations` only). Only
+   for a run that deploys. GitHub's build provenance for the `.tar.gz`.
+4. **Deploy** (`deploy-daily` or `deploy-production`; the only jobs that see
+   the Cloudflare token, each in its GitHub Environment). They check out
+   nothing and build nothing: the `.tar.gz` is read back against
+   `SHA256SUMS`, its attestation verified with `gh attestation verify`
+   against this workflow, the ref and the commit, unpacked, and deployed with
+   the Wrangler of its lockfile (no install scripts). Then `site.mjs live`
+   checks that the site serves this commit's `version.json` and every header
+   of the file's `/*` rule.
+
+A pull request that changes the workflow or `deploy/web/`, a fork's
+included, runs steps 1 and 2 as a dry run: no attestation, no token. No
+workflow uses `pull_request_target`. Run by hand (**Run workflow**) on
+`main`, it is the night's run under the same conditions; on any other branch
+or tag, a dry run.
+
+## The headers
+
+Every response carries the `/*` rule of `deploy/web/_headers`:
+
+| Header | Value | Why |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'none'` | Nothing is allowed that is not named below; `object-src`, `frame-src` and the rest fall back to it |
+| | `script-src 'self' 'wasm-unsafe-eval'` | The application's own scripts, and the core's WebAssembly, compiled in its worker; no inline or `eval`'d script |
+| | `worker-src 'self'` | The core's module worker (`wasm.worker.ts`) |
+| | `connect-src 'self' ws://127.0.0.1:47613` | The application's own files (the core, the export module, the faces, the example), and the web link to af-mcp on the loopback address (WL4, WL12); `upgrade-insecure-requests` is left out, as it would make that `wss://`, which af-mcp does not speak |
+| | `style-src 'self' 'sha256-38Rh…'` | The application's style sheet, and one style element by its hash: react-aria's (`react-aria-pressable-style`), which DATUM's buttons bring. A new react-aria that changes it fails `e2e/csp.spec.ts` until the hash is updated |
+| | `img-src 'self' data:`, `font-src 'self' data:` | DATUM's style sheet carries small icons and faces as `data:` addresses, as the desktop's CSP allows |
+| | `manifest-src 'self'` | |
+| | `base-uri 'none'`, `form-action 'none'`, `frame-ancestors 'none'` | None falls back to `default-src`; no other site may frame the application |
+| `X-Content-Type-Options` | `nosniff` | |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` | Two years. Not preloaded: that is the whole domain's decision |
+| `Referrer-Policy` | `no-referrer` | |
+| `Permissions-Policy` | camera, microphone, geolocation and the other sensors and devices off | The application uses none |
+| `Cross-Origin-Opener-Policy` | `same-origin` | A page the application opens (a case's web address, `noopener`) has no hold on it |
+| `Cross-Origin-Resource-Policy` | `same-origin` | No other site loads its files |
+| `Cache-Control` | `no-cache` | `index.html` and `version.json` are asked for again each time |
+
+Under `/assets/*`, Vite's files, each named by a hash of its content,
+`Cache-Control` is `public, max-age=31536000, immutable`.
+
+The site sets no cookie, runs no server code and collects nothing: the
+Worker has no script, its logs are off, and Wrangler sends Cloudflare no
+usage data.
+
+## How it is checked
+
+| What | Where | Runs |
+|---|---|---|
+| The workflow keeps the decisions: no `pull_request_target`; the build job without a secret and with `contents: read` alone; every job that deploys or sees a secret one of the two deploys, in its environment, checking out nothing and verifying the attested site; the token in no other workflow; the header file's CSP with `frame-ancestors 'none'` and `script-src 'self' 'wasm-unsafe-eval'`, `nosniff` and HSTS. Each rule shown to fire | `crates/xtask/tests/web_hosting.rs` | CI: the **Rust** job, or the **Security case** job |
+| The header file in detail: nothing off the origin but the web link, no inline or `eval`'d script, Cloudflare's limits; the site staged only from a build that names itself as asked; the deployed site checked | `deploy/web/site.mjs`, `deploy/web/site.test.mjs` | The **Web application** workflow's build, on each run and pull request |
+| The page under those headers: opening a case, the worker's WebAssembly, an export and the web link, with no CSP violation, in Chromium, Firefox and WebKit | `ui/e2e/csp.spec.ts`, on a second preview server with `AF_PREVIEW_HEADERS=1` | CI: the **Interface** job |
+| ZAP's baseline against the production build with those headers | [the nightly run](../testing/nightly.md) | each night, on the maintainer's machine |
+| The deployed site serves the commit, with every header | `site.mjs live`, the deploy's last step | each deploy |
+
+Before this was committed, the production build was served locally by
+`wrangler dev` from the staged site, on `127.0.0.1`, and opened in
+Chromium, Firefox and WebKit: the example opened, an SVG was exported and
+Agents (MCP) dialled the web link, with no CSP violation reported.
+
+## What the maintainer does once
+
+None of this can be done from the repository. Nothing deploys until it is
+done; the workflow's dry runs need none of it.
+
+### In Cloudflare
+
+1. **The zone.** `assurance-forge.com` is an active zone of the account,
+   and neither `daily` nor `app` has a DNS record yet (a custom domain is
+   refused on a name with a CNAME).
+2. **The two Workers.** A token that may only edit a Worker cannot create
+   one, so create each once in the dashboard (**Workers & Pages** ›
+   **Create** › start from Hello World), named exactly
+   `assurance-forge-daily` and `assurance-forge-app`. The first deploy
+   replaces what they serve.
+3. **The custom domains.** In each Worker's **Settings** › **Domains &
+   Routes** › **Add** › **Custom Domain**: `daily.assurance-forge.com` on
+   `assurance-forge-daily`, `app.assurance-forge.com` on
+   `assurance-forge-app`. Cloudflare makes the DNS records and the
+   certificates. The configuration has no routes, so a deploy leaves the
+   domains as they are and the token needs no right on the zone. Turn off
+   the `workers.dev` address and preview URLs there too; each deploy turns
+   them off again.
+4. **Two API tokens, the narrowest Cloudflare allows**, one for each Worker
+   (an account-owned token, under **Manage Account** › **Account API
+   Tokens**, is not tied to a person):
+   - permission: **Workers**, role **Editor**, scoped to the one Worker
+     (`assurance-forge-daily` for the daily token, `assurance-forge-app`
+     for the production token). Where the token page offers only the older
+     permission groups, **Account** › **Workers Scripts** › **Edit**, for
+     this account only;
+   - nothing on a zone, DNS, the account's settings or members;
+   - an expiry (a year), and a reminder to make the next before it.
+
+   The daily token cannot deploy the released site, and neither can change
+   DNS or the account.
+5. **The account id**, from the account's overview page, for the secrets
+   below.
+
+### In GitHub
+
+In **Settings** › **Environments**:
+
+1. **`daily`**: **Deployment branches and tags** › **Selected branches and
+   tags** › add the branch rule `main`. No required reviewer, so the night's
+   deploy runs unattended (add one to approve each daily deploy by hand).
+   **Environment secrets**: `CLOUDFLARE_API_TOKEN` (the daily token) and
+   `CLOUDFLARE_ACCOUNT_ID`.
+2. **`production`**: **Required reviewers**: the maintainer. **Deployment
+   branches and tags** › **Selected branches and tags** › add the tag rule
+   `[0-9]*.[0-9]*.[0-9]*`. Leave **Allow administrators to bypass configured
+   protection rules** off. **Environment secrets**: `CLOUDFLARE_API_TOKEN`
+   (the production token) and `CLOUDFLARE_ACCOUNT_ID`.
+
+Keep the two secrets out of the repository's own secrets, which every job
+could read.
+
+### The first deploys
+
+- **daily**: **Actions** › **Web application** › **Run workflow** on
+  `main`. When it is done, `https://daily.assurance-forge.com/version.json`
+  names `main`'s commit.
+- **production**: the next published release, approved when the run asks.
+
+Then the website links to both (#562 stays open until they are live).

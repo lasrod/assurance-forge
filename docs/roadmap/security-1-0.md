@@ -153,7 +153,7 @@ release statement (SD7).
 | SD13 | **Security events** | decided | Decided by the user on 5 December 2026 (accepted as a set). `af-desktop` appends each to a log in its data folder, one JSON line each, with UTC time, a code, the client's name and session, never a case's text: a link connection accepted, and one refused (wrong token, another user, too many), a grant given or refused, filing allowed or refused, agents turned on or off. Capped by size, oldest dropped. af-mcp logs to stderr as now (MF12). The web application keeps none until it has a link | ASVS V16.3.1, which asks for authentication that succeeds as well as that which fails (af-link's token is the one authenticator), V16.3.2, V16.2.1, V16.2.2, V16.4.1; #694. A file, not a new panel: agent data is for the user's own audit |
 | SD14 | **Size before and while reading** | decided | Decided by the user on 5 December 2026 (accepted as a set). Wherever `af-desktop`, `af-mcp` or af-link reads a file whole, it reads at most the cap plus one byte (`Read::take`) and refuses the file if it got more, with the code libSACM gives for a file over its 32 MiB; a length read first refuses a file that is plainly too large before anything is read. The review report and the recovery copy get caps of their own, refused the same way | ASVS V5.2.1; owasp.md V5. A length read first does not bound memory: the file can grow between the check and the read, and a pipe or a special file reports no useful length. The bounded read is the cap; the early check only spares reading a file already known to be too large |
 | SD15 | **The desktop's configuration** | decided | Decided by the user on 5 December 2026 (accepted as a set). The CSP adds `form-action 'none'`, `base-uri 'none'` and `frame-ancestors 'none'`, checked in the running application, then held by `.github/scripts/check_tauri_config.py`; a release build without `custom-protocol` fails to compile (`compile_error!` when `debug_assertions` is off and the feature is absent); devtools off in a release build checked once in the built application and recorded | owasp.md V3, V13; ASVS V13.4.2, V15.2.3. A build that cannot be made is surer than a start that refuses |
-| SD16 | **The web build's headers** | decided | Decided by the user on 5 December 2026 (accepted as a set). In place as soon as the web application's hosting goes live, well before 1.0 (SD20): the headers #562 lists (CSP with `script-src 'self' 'wasm-unsafe-eval'` and nothing off the origin, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, HSTS, a referrer policy), kept in one file that the hosting configuration is made from. Held three ways: a CI check of that file, as the desktop's is; the nightly ZAP baseline against a local server that serves the build with that same header file, whose header warnings then fail; and, before 1.0 is announced and after each release is deployed, a header check and a ZAP baseline against the HTTPS deployment itself, recorded in the release's verification report | ASVS V3.4.1, V3.4.3 to V3.4.6, V14.3.2. The nightly scan today targets Vite's preview over plain HTTP on `127.0.0.1`, which sends none of the release's headers and cannot send HSTS, so it cannot show what the deployment sends. SD20 puts the web application in 1.0 and its hosting live well before it, so these hold from its first deployment |
+| SD16 | **The web build's headers** | decided | Decided by the user on 5 December 2026 (accepted as a set); the file and its CI check built on 12 December 2026 (`deploy/web/_headers`, [web hosting](../security/web-hosting.md)). In place as soon as the web application's hosting goes live, well before 1.0 (SD20): the headers #562 lists (CSP with `script-src 'self' 'wasm-unsafe-eval'` and nothing off the origin, `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, HSTS, a referrer policy), kept in one file that the hosting configuration is made from. Held three ways: a CI check of that file, as the desktop's is; the nightly ZAP baseline against a local server that serves the build with that same header file, whose header warnings then fail; and, before 1.0 is announced and after each release is deployed, a header check and a ZAP baseline against the HTTPS deployment itself, recorded in the release's verification report | ASVS V3.4.1, V3.4.3 to V3.4.6, V14.3.2. The nightly scan today targets Vite's preview over plain HTTP on `127.0.0.1`, which sends none of the release's headers and cannot send HSTS, so it cannot show what the deployment sends. SD20 puts the web application in 1.0 and its hosting live well before it, so these hold from its first deployment |
 | SD17 | **The verification evidence** | decided | Decided by the user on 5 December 2026 (accepted as a set). Each claim in the verification report names the test, the CI run (by its URL and the release commit) or the nightly report that holds it. Heavy runs (the workspace's tests, `pnpm --dir ui verify`, the nightly run with the agent and ZAP) run at the batch checkpoints and the release checkpoint, not per change | #712 §9: "every item must be associated with the software version tested"; the user's testing rule |
 | SD18 | **Where release artifacts are built** | decided | Decided by the user on 5 December 2026, on a condition: once DATUM is public, in CI from a clean checkout of the tag, with GitHub's artifact attestations; until then, on the maintainer's machine by a script ([SD18](#sd18-where-release-artifacts-are-built)) | |
 | SD19 | **The release SBOM and DATUM** | decided | Decided by the user on 5 December 2026, on a condition: once DATUM is public, its packages are named like any other dependency, by name, version and licence; until then, by name and version, with no download location, marked private ([SD19](#sd19-datum-in-the-release-sbom)) | |
@@ -283,6 +283,17 @@ step ends with `owasp.md` brought up to date.
       nightly ZAP baseline against a server with the release header file,
       and the deployment's own scan at SR15. **Batch checkpoint:**
       `cargo test --workspace`, `pnpm --dir ui verify`, a nightly run.
+      **The web part built** on 12 December 2026 (#562, #906), live once
+      the maintainer sets up Cloudflare and GitHub's environments
+      ([web hosting](../security/web-hosting.md)): the release header file
+      is `deploy/web/_headers`, which the hosting is made from; CI holds
+      it (`crates/xtask/tests/web_hosting.rs`, and `deploy/web/site.mjs
+      check` in the **Web application** workflow's build); the browser
+      tests run the page under it with no CSP violation in the three
+      browsers (`ui/e2e/csp.spec.ts`); the nightly ZAP baseline serves the
+      build with it (`AF_PREVIEW_HEADERS=1`); and each deploy checks that
+      the site sends it (`site.mjs live`). The deployment's own ZAP scan
+      stays SR15's. The desktop's part is still to do.
 - [x] **SR7. #687, `harfrust`.** *Checked:* `cargo test -p af-layout`; the
       gallery's geometry beside the last run's
       (`cargo run --release -p af-layout --example gallery`), differing
@@ -622,7 +633,15 @@ reviewer. A fork's pull request never gets the token, and
 `pull_request_target` is not used. The host's token can deploy and cannot
 change DNS or the account. The site is static, with no server code, cookies
 or analytics, on two origins apart. The threat model takes it as its
-boundary B8; nothing yet checks it (#906).
+boundary B8. Built on 12 December 2026 ([web hosting](../security/web-hosting.md)):
+the **Web application** workflow and `deploy/web/`, held by
+`crates/xtask/tests/web_hosting.rs` (#906). The maintainer approves each
+release's deploy, as #562's decision says of `production`; the daily
+deploy of `main` runs unattended each night, when `main` changed and its
+checks passed, since a required reviewer on it would hold every night's
+build until someone approved it (the environment can take one). The sites
+are live once the maintainer has set up Cloudflare and GitHub's
+environments.
 
 ### SD21. The security assurance case
 

@@ -271,7 +271,9 @@ function Invoke-Zap {
     $preview = $null
     try {
         $previewLog = Join-Path $zapDir 'preview.log'
-        $previewArgs = '/d /s /c "pnpm --dir ui exec vite preview --outDir dist --port ' + $ZapPort + ' --strictPort --host 127.0.0.1 > "' + $previewLog + '" 2>&1"'
+        # With the hosting's headers (deploy/web/_headers, SD16, #562), as
+        # the deployment sends them, so ZAP's header warnings are about them.
+        $previewArgs = '/d /s /c "set AF_PREVIEW_HEADERS=1&& pnpm --dir ui exec vite preview --outDir dist --port ' + $ZapPort + ' --strictPort --host 127.0.0.1 > "' + $previewLog + '" 2>&1"'
         $preview = Start-Process -FilePath $env:ComSpec -ArgumentList $previewArgs -WorkingDirectory $Checkout -NoNewWindow -PassThru
         $up = $false
         for ($i = 0; $i -lt 60 -and -not $up; $i++) {
@@ -324,7 +326,7 @@ function Show-Plan {
     Write-Host "Checkout   $Checkout (reset to origin/$Ref; never the working checkout)"
     Write-Host "Target     $TargetDir (CARGO_TARGET_DIR)"
     Write-Host "Reports    $Reports\<date>-<time>-<sha>, the last $Keep kept"
-    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers; ports $E2ePort, $CapturePort, $ZapPort; $TotalMinutes minutes in all"
+    Write-Host "Limits     priority BelowNormal, CARGO_BUILD_JOBS=$Jobs, --test-threads=$Jobs, Playwright workers $Workers; ports $E2ePort (and $($E2ePort + 11), its headers server), $CapturePort, $ZapPort; $TotalMinutes minutes in all"
     Write-Host ''
     Write-Host 'Steps'
     $cloneLine = if (Test-Path (Join-Path $Checkout '.git')) { 'git fetch' } else { "git clone https://github.com/$Repository.git, then git fetch" }

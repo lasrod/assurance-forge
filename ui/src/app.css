@@ -1839,6 +1839,12 @@
     color: var(--datum-text-secondary);
   }
 
+  /* Which build this is (#562): DATUM's meta line, under the tagline. */
+  .af-welcome-build {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
   /* Start, and beside it the recent files, which get the wider column: a
      path is longer than a button. */
   .af-welcome-columns {

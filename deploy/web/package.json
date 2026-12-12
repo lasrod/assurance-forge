@@ -1,0 +1,15 @@
+{
+  "name": "assurance-forge-web",
+  "private": true,
+  "description": "What deploys the web application (#562): Wrangler, at the version the Web application workflow deploys with. Its own lockfile, outside the interface's workspace.",
+  "packageManager": "pnpm@10.12.4",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": []
+  }
+}

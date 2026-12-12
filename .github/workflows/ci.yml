@@ -71,7 +71,8 @@ jobs:
           if echo "$changed" | grep -qE '^(docs/|crates/|ui/e2e/|ui/src/|ui/website/|Cargo\.(toml|lock)$|\.cargo/|\.github/workflows/ci\.yml$)'; then capabilities=true; fi
           # The interface, the core it runs on as WebAssembly, and the samples it
           # bundles and its browser tests open (testdata/).
-          if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
+          # deploy/web/: its header file, which e2e/csp.spec.ts serves the build with (#562).
+          if echo "$changed" | grep -qE '^(ui/|crates/|testdata/|deploy/web/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then ui=true; fi
           # The website's files (docs/af/): what makes them, the core, the
           # viewer and the words of ui/, the samples, and the files themselves.
           if echo "$changed" | grep -qE '^(crates/|Cargo\.(toml|lock)$|\.cargo/|rust-toolchain\.toml$|testdata/|ui/|docs/af/|external/safety-case-core-guidelines$|\.github/workflows/ci\.yml$)'; then website=true; fi
@@ -83,10 +84,11 @@ jobs:
           # the pages, the interface's tests and lint, the workflows, the
           # crates and the policies; and the OpenSSF Best Practices answers
           # (#1019) and what they cite: the root's pages, the toolchain, the
-          # dependency checks' files and the fuzz targets. Their tests
+          # dependency checks' files and the fuzz targets; and the web
+          # hosting's workflow and header file (#906). Their tests
           # run in the Rust job when that runs, and in a job of their own
           # when only these changed.
-          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|changes/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|[^/]+\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
+          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|changes/|deploy/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|[^/]+\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "assurance=$assurance" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
@@ -155,7 +157,8 @@ jobs:
   # OpenSSF Best Practices answers' (#1019): the criteria, the counts, and
   # every path and heading the page cites; and CHANGELOG.md's (#1028): the
   # workspace's version has its section, in Keep a Changelog's shape, and
-  # the fragments in changes/ are well formed with Unreleased empty.
+  # the fragments in changes/ are well formed with Unreleased empty; and the
+  # web hosting's (#906): its workflow and its header file.
   security-case:
     name: Security case (evidence located)
     needs: changes
@@ -172,6 +175,10 @@ jobs:
       - run: cargo test -p af-api --test security_case
       - run: cargo test -p xtask --test openssf_best_practices
       - run: cargo test -p xtask --test changelog
+      # The web hosting's decisions (#906): the build job without secrets,
+      # the deploy jobs in their environments, no pull_request_target, the
+      # header file's CSP and frame-ancestors.
+      - run: cargo test -p xtask --test web_hosting
 
   # The interface: types, lint and unit tests (once), then the browser tests
   # against the production build, each browser on runners of its own: Chromium on a pull

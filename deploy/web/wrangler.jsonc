@@ -1,0 +1,47 @@
+// The web application's hosting (#562, SD20 of
+// docs/roadmap/security-1-0.md): a Cloudflare Worker with no script, only
+// static assets, the interface as `pnpm --dir ui build` makes it, with the
+// headers of _headers. Two Workers, one to an environment, on hosts of
+// their own, so that each keeps its browser storage apart (BS1):
+//
+//   daily        daily.assurance-forge.com   the daily build of main
+//   production   app.assurance-forge.com     the latest published release
+//
+// Deployed only by the Web application workflow (.github/workflows/web.yml),
+// always with --env, from the folder `node deploy/web/site.mjs stage` makes,
+// where this file sits beside public/. The custom domains are the
+// maintainer's, set once in Cloudflare's dashboard: there are no routes
+// here, so the deploy token needs no right on the zone or its DNS, and a
+// deploy leaves the domains as they are (docs/security/web-hosting.md).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "assurance-forge-web",
+  "compatibility_date": "2026-12-11",
+  "assets": {
+    "directory": "./public",
+    // `/` is index.html; a path that is no file is a 404: the application
+    // has one page, and nothing routes inside it.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  // Only the custom domains: no workers.dev address and no preview URLs,
+  // which would be further origins serving the application.
+  "workers_dev": false,
+  "preview_urls": false,
+  // No script runs, so there is nothing to log; the site collects nothing.
+  "observability": { "enabled": false },
+  // Wrangler sends Cloudflare no usage data from the deploy.
+  "send_metrics": false,
+  "env": {
+    "daily": {
+      "name": "assurance-forge-daily",
+      "workers_dev": false,
+      "preview_urls": false
+    },
+    "production": {
+      "name": "assurance-forge-app",
+      "workers_dev": false,
+      "preview_urls": false
+    }
+  }
+}

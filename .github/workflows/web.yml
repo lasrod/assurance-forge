@@ -1,0 +1,345 @@
+name: Web application
+
+# The web application's build and deploy (#562, #906; SD16, SD18 and SD20 of
+# docs/roadmap/security-1-0.md; decided by the user on 5 and 8 December
+# 2026). The interface, with the core as WebAssembly, is built from this
+# repository and served by Cloudflare as static assets (deploy/web/):
+#
+#   daily        https://daily.assurance-forge.com   main, each night, when
+#                                                     it changed since the
+#                                                     last daily deploy and
+#                                                     its CI and Security
+#                                                     runs passed
+#   production   https://app.assurance-forge.com     a published release,
+#                                                     from its tag, once the
+#                                                     maintainer approves
+#
+# Safe in a public repository: the job that builds holds no secret and a
+# read-only token; a job of its own attests what it built; and only the
+# deploy jobs, each in a GitHub Environment, see the Cloudflare token. They
+# check out nothing and build nothing: each deploys the attested file,
+# verified against this workflow and the commit, as it is. `daily` takes
+# deploys from main only and `production` from release tags only, with the
+# maintainer as its required reviewer: both set in GitHub, as
+# docs/security/web-hosting.md says. No pull_request_target: a pull request,
+# a fork's included, runs the build as a dry run, with no attestation and no
+# token. Held by crates/xtask/tests/web_hosting.rs.
+#
+# Run by hand on main it is the night's run, under the same conditions; on
+# any other branch or tag, a dry run. No caches: what is deployed is built
+# from nothing a pull request could have left behind.
+
+on:
+  schedule:
+    # Each night at 03:41 UTC, after the day's merges.
+    - cron: '41 3 * * *'
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - .github/workflows/web.yml
+      - deploy/web/**
+  workflow_dispatch:
+
+permissions: {}
+
+# A pull request's run gives way to the next push to it; a deploy's never.
+concurrency:
+  group: web-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # What this run builds, and whether it deploys: a release is deployed when
+  # its tag is the workspace's version and on main; main when it changed
+  # since the last daily deploy and its checks passed. No secret.
+  gate:
+    name: What to build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the CI and Security runs of the commit
+      deployments: read # the last daily deploy
+    outputs:
+      channel: ${{ steps.decide.outputs.channel }}
+      deploy: ${{ steps.decide.outputs.deploy }}
+      version: ${{ steps.decide.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # main's history, to see that a release's tag is on it.
+          fetch-depth: 0
+          persist-credentials: false
+      - id: decide
+        name: Decide
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          echo "the workspace's version: $version"
+          channel=daily
+          deploy=false
+          if [ "$EVENT" = release ]; then
+            channel=release
+            [ "$REF_NAME" = "$version" ] ||
+              { echo "::error::the release's tag $REF_NAME is not the workspace's version $version"; exit 1; }
+            git merge-base --is-ancestor "$SHA" origin/main ||
+              { echo "::error::the tag's commit $SHA is not on main"; exit 1; }
+            deploy=true
+          elif { [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; } && [ "$REF" = refs/heads/main ]; then
+            # The last daily deploy that succeeded, by its commit.
+            last=""
+            while read -r id sha; do
+              [ -n "$id" ] || continue
+              state=$(gh api "repos/$GH_REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
+              if [ "$state" = success ]; then last=$sha; break; fi
+            done < <(gh api "repos/$GH_REPO/deployments?environment=daily&per_page=30" --jq '.[] | "\(.id) \(.sha)"')
+            echo "the last daily deploy: ${last:-none}"
+            # The latest run of each workflow on this commit's push to main.
+            green=true
+            for workflow in ci.yml security.yml; do
+              result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$SHA&event=push&per_page=1" \
+                --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end')
+              echo "$workflow on $SHA: $result"
+              [ "$result" = completed/success ] || green=false
+            done
+            if [ "$last" = "$SHA" ]; then
+              echo "::notice::main ($SHA) is what daily serves already: nothing to deploy"
+            elif [ "$green" != true ]; then
+              echo "::warning::main ($SHA) has not passed its CI and Security runs: daily keeps ${last:-what it has}"
+            else
+              deploy=true
+            fi
+          fi
+          echo "channel $channel, deploy $deploy"
+          {
+            echo "channel=$channel"
+            echo "deploy=$deploy"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
+
+  # The site, from a clean checkout: the core as WebAssembly, the interface's
+  # production build naming itself (version.json), the header file beside it
+  # and what deploys it, packed into one file. contents: read and no secret,
+  # on a pull request as on main.
+  build:
+    name: Build the site
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      CHANNEL: ${{ needs.gate.outputs.channel }}
+      VERSION: ${{ needs.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # af-sccg builds the SCCG catalogue in from this submodule (SG2).
+      - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      # Checked against taiki-e's manifest of SHA-256s.
+      - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
+        with:
+          tool: wasm-pack@0.15.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          # setup-node caches by itself where package.json names a package
+          # manager: never for what is deployed.
+          package-manager-cache: false
+      - run: node --test deploy/web/site.test.mjs
+      - run: node deploy/web/site.mjs check
+      # DATUM from npm, at the version ui/package.json pins: no secret.
+      - run: pnpm --dir ui install --frozen-lockfile
+      - run: pnpm --dir ui wasm
+      # The production build, checked for test-only switches; it names
+      # itself by AF_BUILD_CHANNEL, the commit and the commit's date.
+      - name: The interface
+        env:
+          AF_BUILD_CHANNEL: ${{ needs.gate.outputs.channel }}
+        run: pnpm --dir ui build
+      - name: The site
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          expect=()
+          if [ "$CHANNEL" = release ]; then expect=(--version "$VERSION"); fi
+          node deploy/web/site.mjs stage --dist ui/dist --out "$RUNNER_TEMP/site" --channel "$CHANNEL" --commit "$COMMIT" "${expect[@]}"
+          # The Worker's configuration read by the Wrangler that deploys it,
+          # with nothing uploaded: no token here.
+          pnpm --dir "$RUNNER_TEMP/site" install --frozen-lockfile --ignore-workspace
+          for env in daily production; do
+            WRANGLER_SEND_METRICS=false pnpm --dir "$RUNNER_TEMP/site" exec wrangler deploy --env "$env" --dry-run --no-autoconfig
+          done
+          rm -rf "$RUNNER_TEMP/site/node_modules"
+          # One file, the same bytes for the same commit: its entries sorted,
+          # owned by no one, dated by the commit.
+          mkdir -p "$RUNNER_TEMP/out"
+          name="assurance-forge-web-$VERSION-$CHANNEL-${COMMIT::12}.tar.gz"
+          stamp=$(git show -s --format=%ct HEAD)
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" -C "$RUNNER_TEMP/site" -cf - . |
+            gzip -n -9 > "$RUNNER_TEMP/out/$name"
+          cd "$RUNNER_TEMP/out"
+          sha256sum "$name" > SHA256SUMS
+          {
+            echo "### The site"
+            echo '```'
+            cat "$RUNNER_TEMP/site/public/version.json"
+            cat SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-site
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 14
+
+  # The site's provenance, signed with this workflow's identity, only for a
+  # run that deploys. Checks out nothing and builds nothing.
+  attest:
+    name: Attest the site
+    needs: [gate, build]
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # to sign the attestation with the workflow's identity (Sigstore)
+      attestations: write # to store the attestation in the repository
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-site
+          path: ${{ runner.temp }}/out
+      - name: SHA256SUMS read back
+        working-directory: ${{ runner.temp }}/out
+        run: sha256sum --strict -c SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/out/*.tar.gz
+
+  # daily.assurance-forge.com: main, from the night's run. The environment
+  # takes deploys from main only; its secrets are the token and the account.
+  deploy-daily:
+    name: Deploy daily
+    needs: [gate, build, attest]
+    if: >-
+      needs.gate.outputs.deploy == 'true' && needs.gate.outputs.channel == 'daily' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: daily
+      url: https://daily.assurance-forge.com
+    concurrency:
+      group: web-deploy-daily
+      cancel-in-progress: false
+    permissions:
+      attestations: read # to verify the site's attestation
+    env:
+      ENVIRONMENT: daily
+      ORIGIN: https://daily.assurance-forge.com
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-site
+          path: ${{ runner.temp }}/out
+      - name: The attested site, as built
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          sha256sum --strict -c SHA256SUMS
+          file=$(ls ./*.tar.gz)
+          gh attestation verify "$file" --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/web.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          mkdir -p "$GITHUB_WORKSPACE/site"
+          tar -xzf "$file" -C "$GITHUB_WORKSPACE/site"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Wrangler, at the version and with the integrity the site's lockfile
+      # names; no package's install script runs.
+      - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: pnpm --dir site exec wrangler deploy --env "$ENVIRONMENT" --no-autoconfig --message "$GITHUB_SHA"
+      # The site serves this commit's build with every header of the file.
+      - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180
+
+  # app.assurance-forge.com: a published release, from its tag. The
+  # environment takes deploys from release tags only, each approved by the
+  # maintainer; its secrets are the token and the account.
+  deploy-production:
+    name: Deploy the release
+    needs: [gate, build, attest]
+    if: >-
+      needs.gate.outputs.deploy == 'true' && needs.gate.outputs.channel == 'release' &&
+      github.event_name == 'release' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://app.assurance-forge.com
+    concurrency:
+      group: web-deploy-production
+      cancel-in-progress: false
+    permissions:
+      attestations: read # to verify the site's attestation
+    env:
+      ENVIRONMENT: production
+      ORIGIN: https://app.assurance-forge.com
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-site
+          path: ${{ runner.temp }}/out
+      - name: The attested site, as built
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          sha256sum --strict -c SHA256SUMS
+          file=$(ls ./*.tar.gz)
+          gh attestation verify "$file" --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/web.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          mkdir -p "$GITHUB_WORKSPACE/site"
+          tar -xzf "$file" -C "$GITHUB_WORKSPACE/site"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm --dir site install --frozen-lockfile --ignore-workspace
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: pnpm --dir site exec wrangler deploy --env "$ENVIRONMENT" --no-autoconfig --message "$GITHUB_SHA"
+      - run: node site/site.mjs live "$ORIGIN" --commit "$GITHUB_SHA" --wait 180

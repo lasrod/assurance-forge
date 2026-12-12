@@ -345,7 +345,7 @@ fn data() -> Node {
                     "G1.2.7",
                     "The copies the web application keeps in the browser are read by no other site: the two hosting origins serve only this build (BS1, GP19, #906).",
                     vec![Context(
-                        "The hosting is decided (SD20, 8 December 2026) and not built; until it is, the browser's same-origin policy is all that holds this.",
+                        "The hosting is built (SD20, #562: two Workers on daily. and app., deployed only from the Web application workflow, held by crates/xtask/tests/web_hosting.rs) and not yet live; until it is, and the deployment is checked (SR15), the browser's same-origin policy is all that holds this.",
                     )],
                 ),
                 Goal(

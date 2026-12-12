@@ -44,7 +44,8 @@ So that the machine stays usable if the maintainer is up, the run is at
 builds into its own `CARGO_TARGET_DIR` (`C:\development\af-nightly-target`),
 so it never locks or invalidates the working checkout's build, nor the
 af-mcp that a Claude session has registered. Playwright's servers use their
-own ports (4194, 4195; ZAP's preview 4196), set by `AF_E2E_PORT`,
+own ports (4194, 4195; the browser tests' server with the hosting's headers
+4205; ZAP's preview 4196), set by `AF_E2E_PORT`,
 `AF_CAPTURE_PORT` and `AF_E2E_WORKERS`, so a preview left on 4174 by another
 checkout cannot stop the run. It needs more than 20 GB free: a full disk once
 truncated the WebAssembly build without an error.
@@ -151,12 +152,14 @@ model is `sonnet` (`-AgentModel` changes it).
 
 ### The ZAP baseline
 
-The production build is served by `vite preview` on `127.0.0.1:4196`, and
-ZAP's baseline (`ghcr.io/zaproxy/zaproxy:stable`, `zap-baseline.py`) runs in
-Docker against it, reaching the host as `af-nightly.localhost`, a name
-Vite's preview lets in. Its passive scan reports headers and content
-findings: the web build has no CSP or security headers yet (see the
-[OWASP plan](../security/owasp.md), V3). ZAP's warnings are reported as
+The production build is served by `vite preview` on `127.0.0.1:4196` with
+the headers the hosting sends (`AF_PREVIEW_HEADERS=1`, from
+`deploy/web/_headers`: SD16, [web hosting](../security/web-hosting.md)),
+and ZAP's baseline (`ghcr.io/zaproxy/zaproxy:stable`, `zap-baseline.py`)
+runs in Docker against it, reaching the host as `af-nightly.localhost`, a
+name Vite's preview lets in. Its passive scan reports headers and content
+findings. Over plain HTTP the browser ignores HSTS, which only the
+deployment's own scan can show (SR15). ZAP's warnings are reported as
 **warned** and do not fail the run; a FAIL rule, or a scan that could not
 run, does.
 

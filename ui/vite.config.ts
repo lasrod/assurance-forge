@@ -1,10 +1,13 @@
 /// <reference types="vitest/config" />
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildViewer } from './website/viewer.mjs';
+import { previewHeaders } from '../deploy/web/site.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -31,6 +34,59 @@ function samples(): Plugin {
     name: 'assurance-forge-samples',
     configureServer: (server) => void server.middlewares.use(handler),
     configurePreviewServer: (server) => void server.middlewares.use(handler),
+  };
+}
+
+/** What a build says it is (src/build.ts): `__AF_BUILD__`, and `/version.json` beside the page. */
+interface BuildInfo {
+  version: string;
+  channel: '' | 'daily' | 'release';
+  commit: string;
+  date: string;
+}
+
+/** `git` with `args` in the repository, its output trimmed, or null where there is no git or no repository. */
+function git(...args: string[]): string | null {
+  try {
+    return execFileSync('git', args, { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The build names itself (#562): the workspace's version, the commit it is
+ * built from, that commit's date (UTC), so that a commit always names the
+ * same date wherever it is built, and its channel: `daily` for the daily
+ * build of main, `release` for a release, nothing for any other build.
+ * The Web application workflow sets AF_BUILD_CHANNEL; the commit and the
+ * date can be given as AF_BUILD_COMMIT and AF_BUILD_DATE where there is no
+ * git.
+ */
+function buildInfo(): BuildInfo {
+  const cargo = readFileSync(resolve(__dirname, '../Cargo.toml'), 'utf8');
+  const version = /^\[workspace\.package\][^[]*?^version\s*=\s*"([^"]+)"/ms.exec(cargo)?.[1];
+  if (!version) throw new Error('vite.config.ts: no [workspace.package] version in Cargo.toml');
+  const channel = process.env.AF_BUILD_CHANNEL ?? '';
+  if (channel !== '' && channel !== 'daily' && channel !== 'release') throw new Error(`vite.config.ts: AF_BUILD_CHANNEL is daily, release or unset, not ${channel}`);
+  const commit = process.env.AF_BUILD_COMMIT ?? git('rev-parse', 'HEAD') ?? '';
+  if (commit !== '' && !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`vite.config.ts: the commit is 40 hexadecimal digits, not ${commit}`);
+  const seconds = Number(git('show', '-s', '--format=%ct', commit || 'HEAD'));
+  const date = process.env.AF_BUILD_DATE ?? (seconds > 0 ? new Date(seconds * 1000).toISOString().slice(0, 10) : '');
+  if (date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`vite.config.ts: the date is YYYY-MM-DD, not ${date}`);
+  return { version, channel, commit, date };
+}
+
+const BUILD = buildInfo();
+
+/** `/version.json`: what the build says it is, read by a person or a script without opening the page. */
+function version(): Plugin {
+  return {
+    name: 'assurance-forge-version',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ product: 'Assurance Forge', ...BUILD }, null, 2)}\n` });
+    },
   };
 }
 
@@ -68,11 +124,16 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer()],
+  plugins: [react(), samples(), viewer(), version()],
+  define: { __AF_BUILD__: JSON.stringify(BUILD) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be
   // shown another project's page that happens to hold Vite's default port.
   server: { port: 5183, strictPort: true, fs: { allow: ['..'] } },
+  // AF_PREVIEW_HEADERS=1: the preview sends the web application's headers
+  // (deploy/web/_headers, #562), as the hosting does: the browser tests'
+  // second server (e2e/csp.spec.ts) and the nightly ZAP baseline.
+  preview: process.env.AF_PREVIEW_HEADERS === '1' ? { headers: previewHeaders() } : {},
   build: { target: 'es2022' },
   // The browser's core runs in a module worker (src/core/wasm.worker.ts):
   // bundled as a module too, so it loads af-wasm as the page did.
