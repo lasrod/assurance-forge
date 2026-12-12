@@ -42,6 +42,10 @@ each heading, have more for most of them.
 
 ### Fixed
 
+- **The first Down arrow in a list chooses its first item.** In the
+  Glossary, Problems and Review lists and the pattern list, with nothing
+  chosen yet, Down chose the second item; it now chooses the first, and Up
+  the last (DATUM 0.4.0-rc.7, lasrod/datum-ui#140).
 - **The welcome page's recent files open by Enter, Space or a click.** The
   arrow keys, Home and End move through the list and open nothing; before,
   the down arrow opened a file and Enter did nothing (#1066).
