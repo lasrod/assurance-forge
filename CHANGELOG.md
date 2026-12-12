@@ -68,6 +68,12 @@ each heading, have more for most of them.
 - **A recent file is heard in parts.** A screen reader hears a recent
   file's name, its folder or when it was opened ("Opened" before the date,
   now also shown), and its counts with a pause between each (#1079).
+- **A challenge recorded in the case is never shown recorded by another
+  node.** Undoing the recording frees its counter goal's id, and the next
+  goal made took it; the finding then showed as recorded by that goal, and a
+  refutation as in the case with links to it. While such a node is in the
+  case, the challenge is now open and the refutation refuted, not recorded
+  in the case; Undo gives the record back (#1092).
 
 ### Security
 

@@ -42,8 +42,8 @@ pub use amend::{
 };
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
-    NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Outcome, RECORDED_ALREADY, REFUTED_WITHOUT_NOTE,
-    Refutation,
+    NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
+    REFUTED_WITHOUT_NOTE, Refutation,
 };
 pub use packet::{
     ANOTHER_VERSION, AcpOf, Availability, NO_CARRIER, NO_PACKET, NOT_IN_THE_PASS,
@@ -457,6 +457,17 @@ pub struct Review {
     /// Not kept here: the report and the copy write their own.
     #[serde(skip)]
     linked_recorded: Vec<LinkedDigest>,
+    /// The session revision of each counter goal's recording in this
+    /// opening, by finding and counter goal ([`Review::recording`], #1092).
+    /// Not kept, and kept across a report opened: the same finding naming
+    /// the same counter goal is the same record.
+    #[serde(skip)]
+    recordings: std::collections::BTreeMap<(String, String), u32>,
+    /// The findings a node not their counter goal took recorded from
+    /// ([`Review::retake`]), with the status and agent's word they had.
+    /// Not kept.
+    #[serde(skip)]
+    taken: std::collections::BTreeMap<String, (Status, Option<NoLongerApplies>)>,
 }
 
 fn is_zero(number: &u32) -> bool {
@@ -666,6 +677,7 @@ impl Review {
             .unwrap_or(0);
         self.last = kept.last.max(highest).max(self.last);
         self.findings = kept.findings;
+        self.taken.clear();
         self.marks = kept.marks;
         self.challenged = kept.challenged;
         self.revision += 1;
