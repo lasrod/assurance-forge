@@ -80,7 +80,7 @@ export function AgentAskDialog({
             {t(reading || saving ? 'agentsWhileOpen' : 'agentsAlways')}
           </Button>
           <Button variant="primary" data-testid="agent-ask-once" onClick={() => answer('once')}>
-            {t(saving ? 'agentsForThisSession' : 'agentsOnce')}
+            {t('agentsForThisSession')}
           </Button>
         </>
       )}

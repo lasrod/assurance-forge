@@ -180,7 +180,7 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   const question = page.getByRole('alertdialog');
   await expect(question).toContainText(`Allow Scripted agent to read ${SAMPLE}?`);
   await shot(page, 'asked-light-en');
-  await question.getByRole('button', { name: 'Once' }).click();
+  await question.getByRole('button', { name: 'For this session' }).click();
   await expect(question).toHaveCount(0);
   expect(await agent.answered('outcome', { request: read.arguments[0] })).toMatchObject({ outcome: 'allowed' });
   const overview = await agent.answered('case_overview');
@@ -193,7 +193,7 @@ test('an agent pairs with the page, reads once the user lets it, and what it fil
   const filing = await agent.refused('file_finding', finding);
   expect(filing.code).toBe('AF-MCP-009');
   await expect(question).toContainText('Allow Scripted agent to file findings and proposals in this review?');
-  await question.getByRole('button', { name: 'Once' }).click();
+  await question.getByRole('button', { name: 'For this session' }).click();
   expect(await agent.answered('file_finding', finding)).toMatchObject({ finding: 'F1' });
   await expect(page.getByTestId('status')).toHaveText('Scripted agent filed F1 on Goal G3');
   await shot(page, 'filed-light-en');
@@ -235,7 +235,7 @@ test('reading the case alone never shows the library: its patterns are not liste
   await shot(page, 'consent-tip-en');
   await tip.click();
   await expect(question).toBeVisible();
-  await question.getByRole('button', { name: 'Once' }).click();
+  await question.getByRole('button', { name: 'For this session' }).click();
   expect(await agent.answered('outcome', { request: asked.arguments[0] })).toMatchObject({ outcome: 'allowed' });
   // The case is read; the library the page holds is not listed.
   const patterns = await agent.answered('patterns');
@@ -261,7 +261,7 @@ test('with the library included, an agent reads it by key without the tab shown,
   const question = page.getByRole('alertdialog');
   await question.getByRole('checkbox', { name: 'Include my pattern library' }).check();
   await shot(page, 'consent-ticked-en');
-  await question.getByRole('button', { name: 'Once' }).click();
+  await question.getByRole('button', { name: 'For this session' }).click();
   expect(await agent.answered('outcome', { request: asked.arguments[0] })).toMatchObject({ outcome: 'allowed' });
   // The Patterns tab was never shown: the page read the library as it started.
   // Keyed by source, name and a digest of the text.

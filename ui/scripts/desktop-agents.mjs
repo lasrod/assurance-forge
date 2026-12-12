@@ -134,7 +134,7 @@ note('case_overview, not granted', asked);
 const question = page.getByRole('alertdialog');
 await question.waitFor();
 await shot('2-asked-to-read');
-await question.getByRole('button', { name: 'Once' }).click();
+await question.getByRole('button', { name: 'For this session' }).click();
 note('outcome', await tool('outcome', { request: asked.arguments[0] }));
 const overview = await tool('case_overview');
 note('case_overview, granted', overview.of);

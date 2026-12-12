@@ -411,12 +411,12 @@ test('the questions are worded in Japanese', async ({ page }) => {
   const id = await ask(page, 'Claude Code', 'read');
   const question = page.getByRole('alertdialog');
   await expect(question).toContainText('Claude Code に prechecks.sacm.xmi の読み取りを許可しますか？');
-  await question.getByRole('button', { name: '今回のみ' }).click();
+  await question.getByRole('button', { name: 'このセッションのみ' }).click();
   expect(await answered(page, id)).toBe('once');
   await ask(page, 'Claude Code', 'file');
   await expect(page.getByRole('alertdialog')).toContainText('Claude Code にこのレビューへの指摘と提案の記録を許可しますか？');
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'このクライアントには常に' })).toBeVisible();
-  await page.getByRole('alertdialog').getByRole('button', { name: '今回のみ' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'このセッションのみ' }).click();
   await ask(page, 'Claude Code', 'save');
   const saving = page.getByRole('alertdialog');
   await expect(saving).toHaveAccessibleName('Claude Code に prechecks.sacm.xmi とそのレビューの保存を許可しますか？');
@@ -431,7 +431,7 @@ test('a question the shell has dropped, as when the case changes, does not hold 
   await expect(question).toContainText('Allow Claude Code to read');
   // Dropped without the page being told: answering it is refused, and the page reads what waits again.
   await page.evaluate((asked) => window.__assuranceForgeAgents!.withdraw(asked), id);
-  await question.getByRole('button', { name: 'Once' }).click();
+  await question.getByRole('button', { name: 'For this session' }).click();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(await answered(page, id)).toBeNull();
 });
