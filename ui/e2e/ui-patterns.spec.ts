@@ -254,6 +254,23 @@ test.describe('saying what an edit replaced (UT3)', () => {
     });
   }
 
+  test('F6 as soon as the popup is drawn reaches its Undo', async ({ page }) => {
+    await opened(page);
+    await select(page, 'G2');
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.datum-consequence[data-open]')) return;
+        observer.disconnect();
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'F6', bubbles: true, cancelable: true }));
+        document.body.dataset.sentAtOpening = 'yes';
+      });
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-open'] });
+    });
+    await option(page, 'Undeveloped').check();
+    await expect(page.locator('body')).toHaveAttribute('data-sent-at-opening', 'yes');
+    await expect(consequence(page).getByRole('button', { name: 'Undo' })).toBeFocused();
+  });
+
   test('Undo takes back that edit only: pressed twice, or after a field left by its click', async ({ page }) => {
     await opened(page);
     await select(page, 'G2');
