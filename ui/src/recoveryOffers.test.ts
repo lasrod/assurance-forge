@@ -112,6 +112,11 @@ describe('what the status says of copies that cannot be read (R7, #1106)', () =>
     );
   });
 
+  it('says one never to be read as set aside, with words that promise no later read', () => {
+    expect(unreadableSaid(['AF-RECOVER-008'], en)).toBe('A copy of changes to this file was found but cannot be read, and was set aside. It is not a file that can be read.');
+    expect(unreadableSaid(['AF-RECOVER-008'], ja)).toBe('このファイルへの変更のコピーが見つかりましたが読み取れないため、別に保管しました。読み取れるファイルではありません。');
+  });
+
   it('says nothing of none', () => {
     expect(unreadableSaid([], en)).toBeNull();
   });

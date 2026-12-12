@@ -81,7 +81,8 @@ working folder (drafts, review state).
 | AF-RECOVER-004 | The copy could not be written (R8) |
 | AF-RECOVER-005 | The copy is larger than is read (128 MiB, `af_api::RECOVERY_BYTES_MAX`): one found is set aside unread, and one that large is not kept (SD14 of the security plan) |
 | AF-RECOVER-006 | The copy holds changes to a case, and the file open is a GSN Metamodel file, open read-only (GF-1): not restored, and kept; while that file is open no copy of it is written or removed (`RecoveryCopy::Refused`) |
-| AF-RECOVER-007 | A copy an earlier session set aside beside the file is there but could not be read just now (held open by another program, say): said, and left where it is, offered again when the file is next opened; desktop only (#1106) |
+| AF-RECOVER-007 | A copy is there but could not be read just now, held by another program (Windows' sharing or lock violation, a busy file): said, and left where it is, offered again when the file is next opened. The file's own copy is held as found meanwhile: nothing that session writes over it or removes it. Desktop only (#1106, #1116) |
+| AF-RECOVER-008 | A copy is there but no later read will read it either (a folder under its name, a denied access): set aside as unreadable and said, as R7 has it. Desktop only (#1106) |
 
 ## The pieces
 

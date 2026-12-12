@@ -29,16 +29,21 @@ export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, ea
   };
 }
 
-/** An `AF-RECOVER-*` code in words; another code as it is. */
+/**
+ * An `AF-RECOVER-*` code in words, as a reason a copy was set aside or not
+ * kept; another code as it is. Not AF-RECOVER-007, a copy not read just
+ * now, which {@link unreadableSaid} says in words of its own.
+ */
 export function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-7]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-00[1-68]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /**
  * What the status says of the copies found that cannot be read, by their
- * codes, in the order met (R7, #1106): those set aside, how many, with the
- * first one's reason; then those not read just now, which are kept to be
- * offered again. Null for none.
+ * codes (R7, #1106, #1116): first those set aside, how many, with the first
+ * one's reason; then those not read just now (AF-RECOVER-007), how many,
+ * kept to be offered again, wherever they came among the codes. Null for
+ * none.
  */
 export function unreadableSaid(codes: readonly string[], t: T): string | null {
   const setAside = codes.filter((code) => code !== RECOVER_NOT_READ);

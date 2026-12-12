@@ -31,6 +31,8 @@ const NO_SINGULAR: Readonly<Record<string, string>> = {
   problemMarkMany: 'Only of two or more: one problem is said in its own words.',
   exportSvgExportZip: 'Only of two files or more: offered only with a split, which makes two at least.',
   'AF-GLOS-001': 'Two terms or more: one term with its text is no problem.',
+  recoverySetAsideMany: 'Only of two copies or more: one is recoverySetAside.',
+  recoveryNotReadMany: 'Only of two copies or more: one is recoveryNotRead.',
 };
 
 /**
