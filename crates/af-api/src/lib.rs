@@ -6178,6 +6178,10 @@ impl Core {
         self.revision = record.revision;
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
+            // Before the open proposals are made again on the case: a review
+            // a recovery copy restored names ids the case may not reserve
+            // yet (#1094).
+            reserve_named(open);
             if open.proposed.is_some() {
                 // The proposal is its commands: an edit, an undo or a redo in
                 // it changes them (PP3). Its session holds only those it may.
@@ -6895,6 +6899,17 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
 
 /// The rewrites of a save to another folder that `command` made (SF8),
 /// each turned back when `back`, for an undo of it: none for any other.
+/// Reserves every counter goal id the review names, in the case and in a
+/// proposal open beside it, so that no new node is given one (#1094).
+fn reserve_named(open: &mut Open) {
+    let named = open.review.counter_goals_named();
+    let ids = || named.iter().map(String::as_str);
+    open.session.reserve_ids(ids());
+    if let Some(proposed) = open.proposed.as_mut() {
+        proposed.case.reserve_ids(ids());
+    }
+}
+
 /// Each finding recorded in the case (CR7, CR8) whose counter goal's id a
 /// node that is not that counter goal has in the case shown, recorded no
 /// longer, and recorded again once none has, as the session's history says
@@ -6904,12 +6919,7 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
 /// so after a recording, an undo or a redo, and when a report is opened or
 /// a recovery copy restored.
 fn retake(open: &mut Open) {
-    let named = open.review.counter_goals_named();
-    let ids = || named.iter().map(String::as_str);
-    open.session.reserve_ids(ids());
-    if let Some(proposed) = open.proposed.as_mut() {
-        proposed.case.reserve_ids(ids());
-    }
+    reserve_named(open);
     let session = &open.session;
     let origin = |id: &str| match session.made_by(id) {
         Some(record) => af_review::Origin::Made {
