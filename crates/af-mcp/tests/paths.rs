@@ -233,6 +233,48 @@ fn a_link_out_is_refused_on_every_path() {
     assert!(!scratch.hop.join(REPORT).exists());
 }
 
+/// A link inside to a file outside is refused alike whether or not that
+/// file is there, so nothing is said of what lies outside (MF3); a path
+/// inside an allowed folder in a folder not there is a case not there.
+/// Missing or outside is told by the nearest folder there on the path's
+/// way, links followed, as `cited_file` and the files a case cites tell it.
+#[test]
+fn a_link_out_is_refused_alike_whether_or_not_its_target_is_there() {
+    let scratch = Scratch::new("dangling");
+    std::fs::copy(
+        scratch.allowed.join("brake").join(CASE),
+        scratch.hop.join("present.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let mut server = scratch.server();
+    if link_file(
+        &scratch.hop.join("present.sacm.xmi"),
+        &scratch.allowed.join("present.sacm.xmi"),
+    ) && link_file(
+        &scratch.hop.join("absent.sacm.xmi"),
+        &scratch.allowed.join("absent.sacm.xmi"),
+    ) {
+        for path in ["present.sacm.xmi", "absent.sacm.xmi"] {
+            assert_eq!(
+                refused_at_once(&mut server, "open_case", json!({ "path": path })),
+                "AF-MCP-002",
+                "{path}"
+            );
+        }
+    } else {
+        eprintln!("no symbolic link made: that part is skipped");
+    }
+    assert_eq!(
+        refused_at_once(
+            &mut server,
+            "open_case",
+            json!({ "path": "brake/gone/x.sacm.xmi" })
+        ),
+        "AF-MCP-003",
+        "in a folder not there, inside"
+    );
+}
+
 /// A share on another computer, `\\192.0.2.<host>\share`: 192.0.2.0/24
 /// is kept for documentation, so no host answers there and a path followed
 /// to it waits for its connection to time out. Each link a test makes is to
@@ -278,6 +320,36 @@ fn not_refused_at_once(server: &mut Server, tool: &str, arguments: &Value) -> Op
         Err(refusal) => Some(format!("{tool} {arguments}: {refusal:?}")),
         Ok(answer) => Some(format!("{tool} {arguments}: answered {answer}")),
     }
+}
+
+/// Each path `listed` names under `folder`, relative to it: what a listing
+/// holds, apart from the folder's own path.
+#[cfg(windows)]
+fn under(listed: &Value, folder: &Path) -> Vec<String> {
+    fn strings<'a>(value: &'a Value, all: &mut Vec<&'a str>) {
+        match value {
+            Value::String(text) => all.push(text),
+            Value::Array(items) => items.iter().for_each(|item| strings(item, all)),
+            Value::Object(fields) => fields.values().for_each(|field| strings(field, all)),
+            _ => {}
+        }
+    }
+    let resolved = std::fs::canonicalize(folder).unwrap_or_else(|error| panic!("{error}"));
+    let resolved = resolved.to_string_lossy();
+    let shown = resolved.strip_prefix(r"\\?\").unwrap_or(&resolved);
+    let mut all = Vec::new();
+    strings(listed, &mut all);
+    all.into_iter()
+        .filter(|text| {
+            text.get(..shown.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(shown))
+        })
+        .map(|text| {
+            text[shown.len()..]
+                .trim_start_matches(['/', '\\'])
+                .to_owned()
+        })
+        .collect()
 }
 
 /// Each way a test made, and what was wrong with it, if anything: none may
@@ -345,15 +417,26 @@ fn open_case_refuses_a_link_to_another_computer_before_following_it() {
     if !paths.is_empty() {
         for tool in ["cases", "patterns"] {
             let started = Instant::now();
-            let listed = answered(&mut server, tool, json!({})).to_string();
+            let listed = answered(&mut server, tool, json!({}));
             let took = started.elapsed();
+            let entries = under(&listed, &scratch.allowed);
+            let first = |entry: &String| {
+                entry
+                    .split(['/', '\\'])
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            };
             let wrong = if took >= Duration::from_secs(2) {
                 Some(format!("followed, {took:?}"))
-            } else if ["remote", "share", "onward"]
-                .iter()
-                .any(|name| listed.contains(name))
-            {
-                Some(format!("listed: {listed}"))
+            } else if entries.iter().any(|entry| {
+                ["remote.sacm.xmi", "share", "onward", "hop"].contains(&first(entry).as_str())
+            }) {
+                Some(format!("listed: {entries:?}"))
+            } else if tool == "cases" && !entries.iter().any(|entry| first(entry) == "brake") {
+                // The case inside is listed: the check above looked at a
+                // listing that holds something.
+                Some(format!("the case inside not listed: {listed}"))
             } else {
                 None
             };

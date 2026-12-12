@@ -296,11 +296,11 @@ mod tests {
         // part of one not either.
         let started = std::time::Instant::now();
         assert_eq!(
-            resolve(Path::new(r"\\192.0.2.1\share\x.txt"), &allowed),
+            resolve(Path::new(r"\\192.0.2.71\share\x.txt"), &allowed),
             Resolved::Unreachable
         );
         assert_eq!(
-            beside(Path::new(r"\\192.0.2.1\share\x.json"), &allowed),
+            beside(Path::new(r"\\192.0.2.72\share\x.json"), &allowed),
             Beside::Outside
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
