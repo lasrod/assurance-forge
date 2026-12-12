@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { relayoutFailed } from '../useDocument';
 import type { Core } from './Core';
-import { FACES_WANTED, facesOnDemand, wantsFaces } from './facesOnDemand';
+import { createFacesWait, FACES_WANTED, facesOnDemand, wantsFaces } from './facesOnDemand';
+import { StartError } from './start';
 
 /** A core whose layouts want the Japanese faces until `faces` has handed them in, as af-wasm's do (#1124). */
-function stub(wanting: boolean) {
+function stub(wanting: boolean, wait?: ReturnType<typeof createFacesWait>) {
   const state = { faces: !wanting };
   const wanted = () => new Error(FACES_WANTED);
   const core = {
@@ -20,7 +22,7 @@ function stub(wanting: boolean) {
   const faces = vi.fn(async () => {
     state.faces = true;
   });
-  return { core, faces, wrapped: facesOnDemand(core, faces) };
+  return { core, faces, wrapped: facesOnDemand(core, faces, wait) };
 }
 
 describe('the Japanese faces on demand (#1124)', () => {
@@ -68,6 +70,45 @@ describe('the Japanese faces on demand (#1124)', () => {
     await wrapped.setLanguage('ja');
     expect(faces).toHaveBeenCalledTimes(1);
     expect(core.setLanguage).toHaveBeenLastCalledWith('ja');
+  });
+
+  it('fails the switch to Japanese when they cannot be fetched, so the page says so', async () => {
+    const { core, faces, wrapped } = stub(true);
+    faces.mockRejectedValueOnce(new StartError('font-missing', 'japanese'));
+    await expect(wrapped.setLanguage('ja')).rejects.toThrow('font-missing');
+    // The core's language is changed all the same.
+    expect(core.setLanguage).toHaveBeenLastCalledWith('ja');
+  });
+
+  it('tells while the diagram waits for them, not while the switch to Japanese fetches them', async () => {
+    const wait = createFacesWait();
+    const heard: boolean[] = [];
+    wait.subscribe(() => heard.push(wait.waiting()));
+    const { faces, wrapped } = stub(true, wait);
+    let release = () => undefined as void;
+    faces.mockImplementationOnce(() => new Promise<void>((resolve) => (release = resolve)));
+    const switched = wrapped.setLanguage('ja');
+    expect(wait.waiting()).toBe(false);
+    release();
+    await switched;
+    expect(heard).toEqual([]);
+
+    const { faces: later, wrapped: other } = stub(true, wait);
+    let arrive = () => undefined as void;
+    later.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => (arrive = resolve));
+    });
+    const drawn = other.diagram();
+    await vi.waitFor(() => expect(wait.waiting()).toBe(true));
+    arrive();
+    await drawn.catch(() => undefined);
+    expect(wait.waiting()).toBe(false);
+    expect(heard).toEqual([true, false]);
+  });
+
+  it('says a layout failed for want of the faces as the fonts’ failure', () => {
+    expect(relayoutFailed(new StartError('font-unreadable', 'JapaneseRegular'))).toEqual({ kind: 'fontsFailed' });
+    expect(relayoutFailed(new Error('core-serialize'))).toEqual({ kind: 'relayoutFailed' });
   });
 
   it('knows the core’s word for it', () => {

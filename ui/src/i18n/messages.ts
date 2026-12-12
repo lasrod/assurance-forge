@@ -1003,6 +1003,7 @@ const en = {
   // An open waiting for them, said as its phases are.
   fontsPhase: 'Loading the Japanese fonts',
   fontsMissing: 'The file could not be opened: the Japanese fonts could not be loaded.',
+  fontsFailed: 'The diagram could not be drawn: the Japanese fonts could not be loaded.',
   opened: '{nodes}, {edges}',
   findings: '{errors}, {warnings}',
   checking: 'Checking…',
@@ -2991,6 +2992,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   fontsLoading: '日本語フォントを読み込んでいます…',
   fontsPhase: '日本語フォントを読み込んでいます',
   fontsMissing: 'ファイルを開けませんでした: 日本語フォントを読み込めませんでした。',
+  fontsFailed: '図を描けませんでした: 日本語フォントを読み込めませんでした。',
   opened: '{nodes}、{edges}',
   findings: '{errors}、{warnings}',
   checking: '確認しています…',

@@ -13,7 +13,7 @@ import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
 import { createLink, type CoreDownload, type Port } from './workerLink';
-import { facesOnDemand } from './facesOnDemand';
+import { facesOnDemand, type createFacesWait } from './facesOnDemand';
 
 /** When the page last handed over a download, by `performance.now()`. */
 let lastDownload = Number.NEGATIVE_INFINITY;
@@ -253,6 +253,7 @@ export async function createWasmCore(
   port?: Port | (() => Port),
   heard?: (download: CoreDownload) => void,
   japanese?: () => Promise<{ regular: Uint8Array; semiBold: Uint8Array }>,
+  wait?: ReturnType<typeof createFacesWait>,
 ): Promise<Core> {
   // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
   const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
@@ -360,7 +361,11 @@ export async function createWasmCore(
     handed ??= (async () => {
       if (!japanese) throw new StartError('font-missing', 'japanese');
       const { regular, semiBold } = await japanese();
-      await handIn(regular, semiBold);
+      // A face the core cannot read is named, as one at the start is.
+      await handIn(regular, semiBold).catch((error: unknown) => {
+        const match = /font-unreadable:(\w+)/.exec(String(error));
+        throw match ? new StartError('font-unreadable', match[1]) : error;
+      });
     })().catch((error: unknown) => {
       handed = null;
       throw error;
@@ -504,5 +509,5 @@ export async function createWasmCore(
       discard: worker('handedOverDiscard'),
       keeps: worker('handedOverKeeps'),
     },
-  }, faces);
+  }, faces, wait);
 }

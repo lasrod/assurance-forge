@@ -186,8 +186,9 @@ fn a_japanese_text_is_not_laid_out_before_the_japanese_faces_arrive() {
         engine.wants_faces(),
         "a Japanese text wants the Japanese faces"
     );
-    // Nothing measured without them is kept.
-    assert_eq!(engine.cached_texts(), 0);
+    // Nothing measured without them is kept: fewer texts than the whole
+    // case's, and what is kept measures as it always has (below).
+    assert!(engine.cached_texts() < whole.cached_texts());
     engine.measure("自動", 14.0, Font::Regular);
     assert!(engine.wants_faces());
 
@@ -246,4 +247,26 @@ fn a_character_no_latin_face_has_wants_the_japanese_faces_whatever_its_script() 
     assert!(!engine.wants_faces(), "each measure says its own");
     engine.measure("\u{1F600}", 14.0, Font::Mono);
     assert!(engine.wants_faces());
+}
+
+#[test]
+fn a_layout_that_wants_the_japanese_faces_keeps_what_was_measured_right() {
+    // An English case laid out, then a Japanese one before the faces come,
+    // as an edit that adds Japanese text lays out again: the English texts
+    // stay measured, so the layout once the faces come is not a cold one.
+    let english = sample_view("sacm_example_core_argument.sacm.xmi", "en");
+    let japanese = sample_view("gallery-japanese.sacm.xmi", "ja");
+    let mut engine = Engine::new(latin(), Style::default());
+    let drawn = engine.layout(&english);
+    let measured = engine.cached_texts();
+    assert!(measured > 0, "setup: the English case keeps its texts");
+    let _ = engine.layout(&japanese);
+    assert!(engine.wants_faces(), "setup: the Japanese case wants them");
+    assert!(
+        engine.cached_texts() >= measured,
+        "the English texts are kept: {} of {measured}",
+        engine.cached_texts()
+    );
+    assert_eq!(engine.layout(&english), drawn);
+    assert!(!engine.wants_faces());
 }

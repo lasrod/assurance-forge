@@ -151,6 +151,10 @@ struct Open {
     /// Laid out on first request, and again after the language or text size
     /// changes, or another package is shown.
     diagram: Option<contract::Diagram>,
+    /// Laying the diagram out wanted the Japanese faces (#1124): it is not
+    /// laid out again until they come or what it lays out changes, as
+    /// `diagram` is laid out again.
+    faces_wanted: bool,
     /// The argument package the diagram is of, or `None` for the whole case
     /// (A5 of the ACP plan).
     package: Option<String>,
@@ -447,6 +451,7 @@ impl Core {
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
             open.diagram = None;
+            open.faces_wanted = false;
         }
     }
 
@@ -476,7 +481,19 @@ impl Core {
                 face: af_layout::FaceName::JapaneseRegular,
             });
         };
-        engine.add_japanese(regular, semibold)
+        engine.add_japanese(regular, semibold)?;
+        if let Some(open) = self.open.as_mut() {
+            open.faces_wanted = false;
+        }
+        Ok(())
+    }
+
+    /// How many layouts the engine has run ([`af_layout::Engine::layouts`]):
+    /// what a test counts to see that a diagram known to want faces is not
+    /// laid out again (#1124).
+    #[doc(hidden)]
+    pub fn layouts_run(&self) -> u64 {
+        self.engine.as_ref().map_or(0, Engine::layouts)
     }
 
     /// Whether `face` has been handed in.
@@ -621,6 +638,7 @@ impl Core {
             read_only,
             copy_held: false,
             diagram: None,
+            faces_wanted: false,
             package: None,
             architecture: false,
             base: recovery::digest(bytes),
@@ -894,6 +912,10 @@ impl Core {
             return Ok(None);
         };
         let language = &self.language;
+        // Known to want them: not laid out again to learn it (#1124).
+        if open.diagram.is_none() && open.faces_wanted {
+            return Err(FacesWanted);
+        }
         if open.diagram.is_none() {
             let laid = if open.architecture {
                 // CA9: derived as it is drawn, and nothing of it kept in
@@ -922,6 +944,7 @@ impl Core {
                 laid
             };
             if engine.wants_faces() {
+                open.faces_wanted = true;
                 return Err(FacesWanted);
             }
             open.diagram = Some(convert::diagram(&laid));
@@ -1006,6 +1029,7 @@ impl Core {
             open.package = package.map(str::to_owned);
             open.architecture = architecture;
             open.diagram = None;
+            open.faces_wanted = false;
             self.layout += 1;
         }
         true
@@ -1555,6 +1579,7 @@ impl Core {
                 &open.linked.linked(),
             );
             open.diagram = None;
+            open.faces_wanted = false;
             // The problem list stays until the document or the review
             // changes, as it did; what it is made from again goes.
             open.kept = Kept::default();
@@ -6294,6 +6319,7 @@ impl Core {
                 &open.linked.linked(),
             );
             open.diagram = None;
+            open.faces_wanted = false;
             open.problems = None;
             open.kept = Kept::default();
             // A package the command took away, as an undo of the add that
@@ -6359,6 +6385,7 @@ impl Core {
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
             open.diagram = None;
+            open.faces_wanted = false;
         }
         true
     }
@@ -6377,6 +6404,7 @@ impl Core {
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
             open.diagram = None;
+            open.faces_wanted = false;
         }
     }
 }

@@ -7,6 +7,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ProgressBar } from './design';
+import type { FacesWait } from './core/facesOnDemand';
 import type { MessageKey } from './i18n/messages';
 import { OPENING_SHOWN_AFTER } from './OpeningProgress';
 import { percent, phase, type StartProgress, type StartSnapshot } from './startProgress';
@@ -38,6 +39,12 @@ export function useFacesShown(progress: StartProgress | undefined): { shown: boo
   return { shown: fetching && shownFor !== null, value: percent(snapshot) };
 }
 
+/** Whether the diagram waits for the faces (facesOnDemand.ts): what an open says it waits for. */
+export function useFacesWaiting(wait: FacesWait | undefined): boolean {
+  return useSyncExternalStore(wait?.subscribe ?? noStore, wait?.waiting ?? notWaiting);
+}
+
+const notWaiting = () => false;
 const noStore = () => () => undefined;
 const EMPTY: StartSnapshot = { files: {}, movedAt: 0, failed: false };
 const noSnapshot = () => EMPTY;

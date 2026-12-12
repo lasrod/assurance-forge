@@ -98,3 +98,32 @@ test('a Japanese case waits for the Japanese faces, then is drawn as when they c
   await expect(fresh.getByTestId('opening-card')).toHaveCount(0);
   expect(await geometry(fresh)).toEqual(atStart);
 });
+
+test('an English case opened while the faces come for the interface does not say it waits for them', async ({ page, context }) => {
+  let release = () => undefined as void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await context.route(JAPANESE, async (route) => {
+    await released;
+    await route.continue();
+  });
+  const asked = watched(page);
+  // Each phase of the open slowed, so its progress is shown.
+  await page.goto('/?lang=en&slowOpen=600');
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Appearance' }).click();
+  await page.getByRole('menuitem', { name: 'Language' }).click();
+  await page.getByRole('menuitemradio', { name: '日本語' }).click();
+  await expect.poll(() => asked.length).toBe(2);
+  await page.getByTestId('open-file').setInputFiles('../testdata/sacm/sacm_example_core_argument.sacm.xmi');
+  const card = page.getByTestId('opening-card');
+  await expect(card).toBeVisible();
+  // Through the open's phases the faces are still on their way, and the
+  // open says its own phases, not theirs.
+  for (let i = 0; i < 6; i += 1) {
+    await expect(card).not.toContainText('日本語フォントを読み込んでいます');
+    await page.waitForTimeout(250);
+  }
+  release();
+  await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
+});

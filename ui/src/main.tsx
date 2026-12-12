@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { createFacesWait } from './core/facesOnDemand';
 import { StartError } from './core/start';
 import { createTauriCore, inDesktop } from './core/tauriCore';
 import { japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
@@ -30,6 +31,8 @@ const { core: coreSize, ...fontSizes } = __AF_START_SIZES__;
 const progress = createStartProgress({ ...fontSizes, ...(japaneseAtStart ? japaneseFontSizes : {}), ...(desktop ? {} : { core: coreSize }) });
 /** How far the Japanese faces have got when fetched after the start (#1124), for the status bar. */
 const japaneseProgress = createStartProgress(japaneseFontSizes);
+/** Whether the diagram waits for them (#1124): an open says so only then. */
+const facesWait = createFacesWait();
 
 /**
  * The browser's core, its worker made and downloading before the fonts are
@@ -133,14 +136,14 @@ async function start(language: Language) {
   const prepared = await wasm;
   const first = prepared.first ?? undefined;
   prepared.first = null;
-  return prepared.module.createWasmCore(fonts, language, first, prepared.heard, japaneseLater);
+  return prepared.module.createWasmCore(fonts, language, first, prepared.heard, japaneseLater, facesWait);
 }
 
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App start={start} initialLanguage={language} progress={progress} japaneseProgress={japaneseProgress} />
+      <App start={start} initialLanguage={language} progress={progress} japaneseProgress={japaneseProgress} facesWait={facesWait} />
     </StrictMode>,
   );
 }

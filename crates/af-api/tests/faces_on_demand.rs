@@ -148,3 +148,34 @@ fn japanese_faces_that_cannot_be_read_are_named_and_leave_the_core_as_it_was() {
     assert!(!core.has_face(FaceName::JapaneseSemiBold));
     assert_eq!(core.laid_out().err(), Some(FacesWanted));
 }
+
+#[test]
+fn a_diagram_known_to_want_the_japanese_faces_is_not_laid_out_again_until_they_come() {
+    // The open lays the diagram out once and learns it wants the faces; the
+    // page's ask after it, and every ask until the faces come, answers so
+    // without laying it out again.
+    let mut core = opened("gallery-japanese.sacm.xmi", "ja", false);
+    assert_eq!(core.laid_out().err(), Some(FacesWanted));
+    let learnt = core.layouts_run();
+    assert!(learnt >= 1, "setup: laid out to learn it");
+    for _ in 0..3 {
+        assert_eq!(core.laid_out().err(), Some(FacesWanted));
+    }
+    assert!(core.diagram().is_none());
+    assert_eq!(core.layouts_run(), learnt, "not laid out again");
+
+    // What it lays out changing lays it out again: the text may have gone.
+    let mut style = Style::default();
+    style.text_size += 1.0;
+    core.set_style(style);
+    assert_eq!(core.laid_out().err(), Some(FacesWanted));
+    assert_eq!(core.layouts_run(), learnt + 1);
+    assert_eq!(core.laid_out().err(), Some(FacesWanted));
+    assert_eq!(core.layouts_run(), learnt + 1);
+
+    // The faces coming lay it out, once.
+    add_woff2(&mut core);
+    assert!(core.diagram().is_some());
+    assert!(core.diagram().is_some());
+    assert_eq!(core.layouts_run(), learnt + 2);
+}

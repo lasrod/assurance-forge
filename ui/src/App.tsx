@@ -139,7 +139,8 @@ import { Welcome } from './Welcome';
 import { ContractTableView } from './ContractTableView';
 import { ZoomBar } from './ZoomBar';
 import { OpeningProgress, openingLabel, useOpeningShown } from './OpeningProgress';
-import { FacesProgress, useFacesShown } from './FacesProgress';
+import { FacesProgress, useFacesShown, useFacesWaiting } from './FacesProgress';
+import type { FacesWait } from './core/facesOnDemand';
 import { CASE_BYTES_MAX, PATTERN_BYTES_MAX, REPORT_BYTES_MAX, readCapped, reportTooLarge } from './fileCaps';
 
 // The page: the workspace and what is in it. What it shows comes from two
@@ -384,6 +385,8 @@ function message(state: DocumentState, t: T, language: Language): { text: string
       return { text: t('relayoutFailed'), tone: 'error' };
     case 'fontsMissing':
       return { text: t('fontsMissing'), tone: 'error' };
+    case 'fontsFailed':
+      return { text: t('fontsFailed'), tone: 'error' };
     case 'added': {
       const said = [
         state.module
@@ -726,12 +729,15 @@ export function App({
   initialLanguage,
   progress,
   japaneseProgress,
+  facesWait,
 }: {
   start: (language: Language) => Promise<Core>;
   initialLanguage: Language;
   progress?: StartProgress;
   /** The Japanese faces fetched after the start (#1124). */
   japaneseProgress?: StartProgress;
+  /** Whether the diagram waits for them, which an open then says (#1124). */
+  facesWait?: FacesWait;
 }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [layout, setLayout] = useState<WorkspaceLayout>(loadLayout);
@@ -4082,6 +4088,9 @@ export function App({
   // shown, else in the status bar; its Cancel wherever it is (RS8).
   const openingInCentre = openingShown.progress && !hasFile;
   const facesShown = useFacesShown(japaneseProgress);
+  // An open says it waits for the faces only while its diagram does.
+  const diagramWaitsForFaces = useFacesWaiting(facesWait);
+  const openWaitsForFaces = facesShown.shown && diagramWaitsForFaces;
   return (
     <DatumRoot app className="af-app" lang={language} theme={theme === 'system' ? undefined : theme}>
       <MenuBar
@@ -4199,7 +4208,7 @@ export function App({
       <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
-            <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} fonts={facesShown.shown} />
+            <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
           </div>
         )}
         {welcome && (
@@ -5301,7 +5310,7 @@ export function App({
       </main>
       <StatusBar>
         {openingShown.progress && doc.opening && (
-          <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} fonts={facesShown.shown} />
+          <OpeningProgress opening={doc.opening} inline cancel={openingShown.cancel && !openingInCentre} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
         )}
         {/* The Japanese faces on their way with no open waiting for them, as after the interface turned to Japanese (#1124). */}
         {facesShown.shown && !(openingShown.progress && doc.opening) && <FacesProgress value={facesShown.value} t={t} />}

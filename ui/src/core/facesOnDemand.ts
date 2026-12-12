@@ -19,39 +19,82 @@ export function wantsFaces(error: unknown): boolean {
 }
 
 /**
+ * Whether the diagram is waiting for the Japanese faces: an open says it
+ * waits for them only then, not while they come for another reason, such as
+ * the interface turned to Japanese.
+ */
+export interface FacesWait {
+  subscribe(listener: () => void): () => void;
+  waiting(): boolean;
+}
+
+/** A [`FacesWait`] and what `facesOnDemand` tells it. */
+export function createFacesWait(): FacesWait & { begin(): void; end(): void } {
+  let count = 0;
+  const listeners = new Set<() => void>();
+  const told = (by: number) => {
+    count += by;
+    for (const listener of listeners) listener();
+  };
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    waiting: () => count > 0,
+    begin: () => told(1),
+    end: () => told(-1),
+  };
+}
+
+/**
  * `core`, its layouts that want the Japanese faces answered once `faces` has
  * fetched them and handed them in, and asked again: once, since the faces
  * are then in. `faces` gives the same promise to every call until it fails.
- * The interface turned to Japanese fetches them at once, whatever the case.
+ * The interface turned to Japanese fetches them at once, whatever the case,
+ * and its answer waits for them, so a fetch that failed is said as a
+ * layout's is. `wait` hears while the diagram waits for them.
  */
-export function facesOnDemand(core: Core, faces: () => Promise<void>): Core {
+export function facesOnDemand(core: Core, faces: () => Promise<void>, wait?: { begin(): void; end(): void }): Core {
+  /** The faces, `wait` told meanwhile if `told`. */
+  const fetched = async (told: boolean) => {
+    if (!told || !wait) return faces();
+    wait.begin();
+    try {
+      await faces();
+    } finally {
+      wait.end();
+    }
+  };
   /** `call` answered, or, if it wants the faces, answered again once they are in. */
   const again =
-    <A extends unknown[], R>(call: (...args: A) => Promise<R>, wanted: (answer: R) => boolean) =>
+    <A extends unknown[], R>(call: (...args: A) => Promise<R>, wanted: (answer: R) => boolean, told = false) =>
     async (...args: A): Promise<R> => {
       let answer: R;
       try {
         answer = await call(...args);
       } catch (error) {
         if (!wantsFaces(error)) throw error;
-        await faces();
+        await fetched(told);
         return call(...args);
       }
       if (!wanted(answer)) return answer;
-      await faces();
+      await fetched(told);
       return call(...args);
     };
   const refused = (answer: { result?: string; kind?: string; code?: string }) => (answer.result === 'refused' || answer.kind === 'refused') && answer.code === FACES_WANTED;
   return {
     ...core,
-    diagram: again(core.diagram, () => false),
+    diagram: again(core.diagram, () => false, true),
     patternPreview: again(core.patternPreview, refused),
     exportSvg: again(core.exportSvg, refused),
     exportPage: again(core.exportPage, refused),
     setLanguage: async (language) => {
-      // Fetched at once, not waited for: the diagram waits if it wants them.
-      if (language === 'ja') faces().catch(() => undefined);
-      return core.setLanguage(language);
+      // Fetched at once, beside the core's own change; a fetch that failed
+      // fails the change, which the page says as a layout's failure.
+      if (language !== 'ja') return core.setLanguage(language);
+      const [, answer] = await Promise.all([faces(), core.setLanguage(language)]);
+      return answer;
     },
   };
 }

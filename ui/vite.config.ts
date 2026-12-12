@@ -2,15 +2,15 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildViewer } from './website/viewer.mjs';
 import { previewHeaders } from '../deploy/web/site.mjs';
 import { japaneseFacePaths, measuredFaceSizes } from './src/design/measuredFaces.mjs';
-import { woff2Of } from './scripts/woff2.mjs';
+import { keptOnce, woff2Of } from './scripts/woff2.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -154,17 +154,7 @@ function woff2Kept(path: string): Promise<Uint8Array> {
       const hash = createHash('sha256');
       for (const file of [path, resolve(__dirname, 'src/fonts/woff2.ts'), resolve(__dirname, 'scripts/woff2.mjs')]) hash.update(await readFile(file));
       const kept = resolve(__dirname, 'node_modules/.cache/af-woff2', `${hash.digest('hex')}.woff2`);
-      try {
-        return new Uint8Array(await readFile(kept));
-      } catch {
-        // Not made yet.
-      }
-      const bytes = await woff2Of(path);
-      await mkdir(dirname(kept), { recursive: true });
-      // Whole or not at all: another build may read it meanwhile.
-      await writeFile(`${kept}.part`, bytes);
-      await rename(`${kept}.part`, kept);
-      return bytes;
+      return keptOnce(kept, () => woff2Of(path));
     })();
     madeWoff2.set(path, made);
   }

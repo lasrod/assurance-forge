@@ -396,8 +396,19 @@ impl<'a> Shaper<'a> {
         stack[0]
     }
 
-    /// The width of `text` on one line, in CSS pixels at `size`.
+    /// Whether a character has needed a face not handed in since `wanting`
+    /// was last cleared: what is measured from then on is not used, so it
+    /// is not shaped (#1124).
+    pub(crate) fn wants_faces(&self) -> bool {
+        self.wanting.get()
+    }
+
+    /// The width of `text` on one line, in CSS pixels at `size`; 0 once a
+    /// face is wanted ([`Shaper::wants_faces`]).
     pub(crate) fn width(&self, text: &str, size: f32, font: Font) -> f32 {
+        if self.wants_faces() {
+            return 0.0;
+        }
         let mut total = 0.0;
         self.each_run(text, font, |run, key| {
             total += self.run_width(run, key, size)
@@ -587,6 +598,9 @@ impl<'a> Shaper<'a> {
     /// line; an empty line between two is kept, and one at the start or end
     /// is not. Spaces at the start of a line are not part of it either.
     pub(crate) fn wrap(&self, text: &str, size: f32, font: Font, max_width: f32) -> Vec<Line> {
+        if self.wants_faces() {
+            return Vec::new();
+        }
         let mut lines = Vec::new();
         let mut line = String::new();
         // The widths of the segments in `line`, to decide without shaping the

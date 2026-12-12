@@ -126,6 +126,7 @@ type Said =
   | { kind: 'unreadable' }
   /** A case read, but the Japanese faces its text needs could not be fetched (#1124): nothing is open. */
   | { kind: 'fontsMissing' }
+  | { kind: 'fontsFailed' }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
   /** The user cancelled the open of `name` (RS8): nothing is open. */
@@ -328,6 +329,14 @@ type Said =
 export type EditShown = (before: DiagramAt | null, next: DiagramAt, anchor: string | null, added: string | null) => void;
 
 /**
+ * A diagram that could not be laid out again: for want of the Japanese
+ * faces, which could not be fetched or read, said so (#1124).
+ */
+export function relayoutFailed(error: unknown): DocumentState {
+  return error instanceof StartError ? { kind: 'fontsFailed' } : { kind: 'relayoutFailed' };
+}
+
+/**
  * An open on its way (RS9): the file's name, and the phase the core last
  * said it started, null before the first. `id` is the open's own, the same
  * across its phases.
@@ -497,7 +506,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const relinked = useCallback(async () => {
     if (!core) return;
     const request = latest.current;
-    const [next, rows] = await Promise.all([core.diagram(), core.outline()]);
+    let next, rows;
+    try {
+      [next, rows] = await Promise.all([core.diagram(), core.outline()]);
+    } catch (error) {
+      if (request === latest.current) setState(relayoutFailed(error));
+      return;
+    }
     if (request !== latest.current) return;
     showRelayout(next);
     if (rows && rows.revision === shown.current) setOutline(rows.rows);
@@ -711,8 +726,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           // history, set while this was read, is never put back.
           if (past.revision === shown.current) setHistory((now) => (now === null || now.revision === past.revision ? past : now));
         },
-        () => {
-          if (current) setState({ kind: 'relayoutFailed' });
+        (error: unknown) => {
+          if (current) setState(relayoutFailed(error));
         },
       );
     return () => {
@@ -733,8 +748,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         (next) => {
           if (next !== undefined && current) showRelayout(next);
         },
-        () => {
-          if (current) setState({ kind: 'relayoutFailed' });
+        (error: unknown) => {
+          if (current) setState(relayoutFailed(error));
         },
       );
     return () => {
@@ -1056,14 +1071,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           on.history(),
           added ? on.element(added) : Promise.resolve(null),
         ]);
-      } catch {
+      } catch (error) {
         // The core made the change but its new picture could not be read. The
         // revision on screen follows the core all the same, so the next menu
         // and relayout are taken as current and bring the picture back.
         if (request === latest.current) {
           shown.current = result.revision;
           if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
-          setState({ kind: 'relayoutFailed' });
+          setState(relayoutFailed(error));
           readProblems(on, request);
         }
         sayTheSave();
@@ -2719,8 +2734,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (mine === styleRequest.current) sentStyle.current = key;
         showRelayout(next);
         return true;
-      } catch {
-        setState({ kind: 'relayoutFailed' });
+      } catch (error) {
+        setState(relayoutFailed(error));
         return false;
       }
     },

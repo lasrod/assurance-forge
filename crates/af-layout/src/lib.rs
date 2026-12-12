@@ -83,6 +83,8 @@ pub struct Engine {
     widths: Widths,
     /// Whether the last measure needed a face not handed in (#1124).
     wanting: Cell<bool>,
+    /// How many layouts it has run ([`Engine::layouts`]).
+    layouts: u64,
 }
 
 /// Wrapped lines by text, role and wrap width.
@@ -102,14 +104,16 @@ impl Engine {
             cache: HashMap::new(),
             widths: HashMap::new(),
             wanting: Cell::new(false),
+            layouts: 0,
         }
     }
 
     /// Whether the last layout or measure needed a face not handed in yet
     /// (#1124): a text held a character the Latin faces of its stack lack,
     /// and the Japanese faces were not there to say whether they have it.
-    /// Its answer is not to be used: nothing of it is kept, and once the
-    /// faces are handed in ([`Engine::add_japanese`]) the same call
+    /// Its answer is not to be used: from that text on nothing is shaped
+    /// or kept (what was measured before it is right, and kept), and once
+    /// the faces are handed in ([`Engine::add_japanese`]) the same call
     /// measures the text as it always has.
     pub fn wants_faces(&self) -> bool {
         self.wanting.get()
@@ -134,13 +138,11 @@ impl Engine {
         text::Shaper::new(&self.fonts, &self.wanting)
     }
 
-    /// After a layout: one that wanted a face keeps nothing it measured,
-    /// since texts were measured with a face standing in for it.
-    fn kept_only_if_measured(&mut self) {
-        if self.wanting.get() {
-            self.cache.clear();
-            self.widths.clear();
-        }
+    /// How many layouts it has run, of any kind: what a test counts to
+    /// see that a diagram known to want faces is not laid out again
+    /// (#1124).
+    pub fn layouts(&self) -> u64 {
+        self.layouts
     }
 
     pub fn style(&self) -> Style {
@@ -192,7 +194,7 @@ impl Engine {
         self.wanting.set(false);
         let shaper = text::Shaper::new(&self.fonts, &self.wanting);
         let laid = layout::layout(view, &shaper, self.style, &mut self.cache, &[], self.shared);
-        self.kept_only_if_measured();
+        self.layouts += 1;
         laid
     }
 
@@ -207,7 +209,7 @@ impl Engine {
         self.wanting.set(false);
         let shaper = text::Shaper::new(&self.fonts, &self.wanting);
         let laid = architecture::layout(architecture, &shaper, self.style, &mut self.cache);
-        self.kept_only_if_measured();
+        self.layouts += 1;
         laid
     }
 
@@ -231,7 +233,7 @@ impl Engine {
             off_diagram,
             self.shared,
         );
-        self.kept_only_if_measured();
+        self.layouts += 1;
         laid
     }
 
@@ -378,13 +380,18 @@ impl TermMarker<'_> {
             widths,
         } = self;
         term_marks(node, statement, uses, |text, size, font| {
-            *widths
-                .entry((text.to_owned(), size.to_bits(), font))
-                .or_insert_with(|| {
-                    shaper
-                        .get_or_insert_with(|| text::Shaper::new(fonts, wanting))
-                        .width(text, size, font)
-                })
+            let key = (text.to_owned(), size.to_bits(), font);
+            if let Some(width) = widths.get(&key) {
+                return *width;
+            }
+            let width = shaper
+                .get_or_insert_with(|| text::Shaper::new(fonts, wanting))
+                .width(text, size, font);
+            // Kept only if measured with the faces it needs (#1124).
+            if !wanting.get() {
+                widths.insert(key, width);
+            }
+            width
         })
     }
 }
@@ -404,13 +411,18 @@ impl TermMarker<'_> {
             widths,
         } = self;
         link_marks(node, name, statement, |text, size, font| {
-            *widths
-                .entry((text.to_owned(), size.to_bits(), font))
-                .or_insert_with(|| {
-                    shaper
-                        .get_or_insert_with(|| text::Shaper::new(fonts, wanting))
-                        .width(text, size, font)
-                })
+            let key = (text.to_owned(), size.to_bits(), font);
+            if let Some(width) = widths.get(&key) {
+                return *width;
+            }
+            let width = shaper
+                .get_or_insert_with(|| text::Shaper::new(fonts, wanting))
+                .width(text, size, font);
+            // Kept only if measured with the faces it needs (#1124).
+            if !wanting.get() {
+                widths.insert(key, width);
+            }
+            width
         })
     }
 }

@@ -332,14 +332,19 @@ describe('the core in its worker', () => {
       hasFace: (face: number) => (face === 2 || face === 3 ? japanese : true),
     } as unknown as WasmCore;
     const handed: number[][] = [];
+    const freed: number[] = [];
     let loads = 0;
     const load = async () => {
       loads += 1;
       return {
         default: async () => undefined,
         Packer: class {
+          readonly made = handed.length;
           constructor(...fonts: Uint8Array[]) {
             handed.push(fonts.map((font) => font.length));
+          }
+          free() {
+            freed.push(this.made);
           }
           pack() {
             return { refused: undefined, name: 'case.svg', bytes: new Uint8Array(), free: () => undefined };
@@ -360,6 +365,8 @@ describe('the core in its worker', () => {
     ]);
     // The module's glue is the worker's: its WebAssembly is set up again, not fetched.
     expect(loads).toBe(2);
+    // The first, with its copies of the faces, is freed; the second is in use.
+    expect(freed).toEqual([0]);
   });
 
   it('calls an export module that trapped no more, and asks for a reload', async () => {

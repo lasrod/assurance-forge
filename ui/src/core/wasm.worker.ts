@@ -85,7 +85,14 @@ export function packing(core: WasmCore, load: () => Promise<typeof import('../wa
     if (stopped) return { result: 'refused', code: EXPORT_MODULE_STOPPED };
     // The faces af-wasm was handed, copied in once, and again once the
     // Japanese ones have come (#1124): before, no export drew with them.
-    if (packer && !japanese && core.hasFace(JAPANESE_REGULAR)) packer = null;
+    // The one made before is freed, and its copies of the faces with it.
+    if (packer && !japanese && core.hasFace(JAPANESE_REGULAR)) {
+      packer.then(
+        (old) => old.free(),
+        () => undefined,
+      );
+      packer = null;
+    }
     packer ??= load().then(async (module) => {
       await module.default();
       japanese = core.hasFace(JAPANESE_REGULAR);
