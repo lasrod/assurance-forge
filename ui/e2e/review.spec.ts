@@ -510,20 +510,6 @@ test('the focus ring on the detail heading’s node link stays clear of the word
   expect(ring).toBeGreaterThanOrEqual(before + 1);
 });
 
-test('a resize to the compact layout keeps the Review tab chosen and focus on the row that held it (#1118)', async ({ page }) => {
-  await threeFindings(page);
-  await rows(page).nth(1).click();
-  await expect(rows(page).nth(1)).toBeFocused();
-  // 640×450, 1280 at 200%: every panel in one dock, Element Properties' tab chosen until now.
-  await page.setViewportSize({ width: 640, height: 450 });
-  // Settled: focus a regrouping moves, moves a moment after the resize.
-  await expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', 'narrow');
-  await page.waitForTimeout(400);
-  await expect(page.getByRole('tab', { name: /^Review \(\d+\)$/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(rows(page).nth(1)).toBeFocused();
-  await expect(rows(page).nth(1)).toHaveAccessibleName(/^F3: /);
-});
-
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');

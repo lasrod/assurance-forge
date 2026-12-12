@@ -73,7 +73,6 @@ import {
   Submenu,
   Tree,
   Workspace,
-  useWorkspaceFocusKept,
   useContextMenu,
   type ContextMenuSource,
   type WorkspaceCopy,
@@ -3374,8 +3373,6 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
   // is one of the workspace's views, in its dock whether or not its tab is
   // chosen; a panel that is off is not given to the workspace at all.
   const workspace = useRef<WorkspaceHandle>(null);
-  // A resize that regroups the docks keeps focus in the panel that held it (#1118).
-  useWorkspaceFocusKept(workspace, measure);
   // The pattern editor's panels only while a pattern file is open (TP19).
   const panelsListed = listedPanels(isPattern);
   const panelNames = panelsListed.map((id) => ({ id, name: t(PANEL_WORDS[id][0]) }));

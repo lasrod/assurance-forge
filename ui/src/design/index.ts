@@ -83,8 +83,6 @@ export { Dialog, type DialogProps } from './Dialog';
 // A label row with no <label> in it, such as a count and its (?): DATUM's
 // label row (FieldLabel draws it round a <label>), for a line that names no control.
 export { FieldLabelRow } from './FieldLabelRow';
-// Until DATUM's Workspace keeps focus in its view when the docks regroup (#1118): its stand-in.
-export { useWorkspaceFocusKept } from './workspaceFocus';
 // Until DATUM has a radio group with a (?) for each choice: its stand-in.
 export { ChoiceGroup, type Choice } from './ChoiceGroup';
 export {

@@ -9,19 +9,6 @@ const canvas = (page: Page) => page.getByRole('img', { name: 'GSN diagram' });
 // The bottom dock's views are tabs: Problems, with its count, and the Glossary.
 const problemsTab = (page: Page) => page.getByRole('tabpanel', { name: /^Problems/ });
 
-/**
- * The window resized to `width`×`height` and the workspace settled at its
- * tier: focus moved by a regrouping moves a moment after the resize, so a
- * check made at once could pass before it moves (#1118).
- */
-async function resized(page: Page, width: number, height: number) {
-  await page.setViewportSize({ width, height });
-  const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
-  const tier = width / rem >= 70 ? 'wide' : width / rem >= 44 ? 'medium' : 'narrow';
-  await expect(page.locator('.datum-workspace')).toHaveAttribute('data-tier', tier);
-  await page.waitForTimeout(400);
-}
-
 /** The canvas fills the centre's surface exactly: the centre, under its zoom bar. */
 async function expectCanvasFillsCentre(page: Page) {
   const centre = await page.getByRole('region', { name: 'Diagram' }).locator('.datum-workspace-surface').boundingBox();
@@ -166,93 +153,4 @@ test('the bottom dock opens tall enough for the Review tab, and a reset is that 
   await page.getByRole('separator', { name: /^Resize problems/ }).dblclick();
   await expect.poll(async () => (await dock.boundingBox())?.height).toBeCloseTo(18 * rem, 0);
   expect(await kept()).toBeNull();
-});
-
-test('a resize that puts the side panels in one dock keeps focus on the tree item that held it, its tab chosen (#1118)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await opened(page);
-  const navigator = page.getByRole('tree', { name: 'Argument Navigator' });
-  const item = navigator.getByRole('treeitem').nth(1);
-  const name = (await item.getAttribute('aria-label')) ?? (await item.innerText());
-  await item.click();
-  await expect(item).toBeFocused();
-  // 820px: DATUM's medium tier, the side docks one, Element Properties' tab chosen until now.
-  await resized(page, 820, 900);
-  await expect(page.getByRole('tab', { name: 'Argument Navigator', exact: true })).toHaveAttribute('aria-selected', 'true');
-  const focused = page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name, exact: true }).first();
-  await expect(focused).toBeFocused();
-  // And back: the stacked dock shows it again, and focus stays.
-  await resized(page, 1280, 900);
-  await expect(page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name, exact: true }).first()).toBeFocused();
-});
-
-test('focus stays on a tree item through every regrouping, and on a second visit to a layout (#1118)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await opened(page);
-  // The bottom dock open: at the narrow width it holds every panel, and a closed one is not opened (below).
-  await page.getByRole('button', { name: 'Show problems, glossary, evidence, guidelines, review and patterns', exact: true }).click();
-  const item = page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').nth(1);
-  const name = (await item.getAttribute('aria-label')) ?? (await item.innerText());
-  await item.click();
-  const focused = page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name, exact: true }).first();
-  for (const [width, height] of [[820, 900], [640, 450], [1280, 900], [820, 900], [1280, 900], [820, 900]]) {
-    await resized(page, width, height);
-    await expect(focused, `at ${width}×${height}`).toBeFocused();
-  }
-});
-
-test('a resize that regroups the docks keeps focus and the caret in a text field (#1118)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await opened(page);
-  await page.getByRole('button', { name: 'Show problems, glossary, evidence, guidelines, review and patterns', exact: true }).click();
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
-  const field = page.getByRole('region', { name: 'Element Properties' }).getByTestId('element-name');
-  await field.click();
-  await field.evaluate((input: HTMLInputElement | HTMLTextAreaElement) => input.setSelectionRange(2, 2));
-  for (const [width, height] of [[820, 900], [640, 450], [1280, 900]]) {
-    await resized(page, width, height);
-    const now = page.getByTestId('element-name');
-    await expect(now, `at ${width}×${height}`).toBeFocused();
-    expect(await now.evaluate((input: HTMLInputElement | HTMLTextAreaElement) => input.selectionStart)).toBe(2);
-  }
-});
-
-test('a resize that regroups the docks keeps focus on a tab that held it (#1118)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/?sample=prechecks.sacm.xmi&lang=en');
-  await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(1);
-  await page.getByRole('button', { name: 'Show problems, glossary, evidence, guidelines, review and patterns', exact: true }).click();
-  // Problems, whose list keeps a Tab stop the focus must not be moved to.
-  const tab = page.getByRole('tab', { name: /^Problems \(\d+\)$/ });
-  await tab.click();
-  await expect(tab).toBeFocused();
-  await resized(page, 640, 450);
-  await expect(page.getByRole('tab', { name: /^Problems \(\d+\)$/ })).toBeFocused();
-});
-
-test('a resize does not open a dock the user closed to keep focus in it (#1118)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await opened(page);
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').nth(1).click();
-  // The bottom dock is closed; at the narrow width it holds every panel.
-  await expect(problemsTab(page)).toBeHidden();
-  await resized(page, 600, 800);
-  const open = async () => JSON.parse((await page.evaluate(() => localStorage.getItem('assurance-forge.workspace.v3'))) ?? '{}').open?.bottom ?? false;
-  expect(await open()).toBe(false);
-  await expect(page.getByRole('tree', { name: 'Argument Navigator' })).toBeHidden();
-});
-
-test('a resize does not show again a stacked panel the user hid to keep focus in it (#1118)', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await opened(page);
-  await page.getByRole('button', { name: 'Hide case explorer', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Case Explorer' })).toBeHidden();
-  // At the medium width every side panel is a tab, the hidden one too: focus in it.
-  await resized(page, 820, 900);
-  await page.getByRole('tab', { name: 'Case Explorer', exact: true }).click();
-  await page.getByRole('tree', { name: 'Case Explorer' }).getByRole('treeitem').first().click();
-  await resized(page, 1280, 900);
-  await expect(page.getByRole('region', { name: 'Case Explorer' })).toBeHidden();
-  const hidden = async () => JSON.parse((await page.evaluate(() => localStorage.getItem('assurance-forge.workspace.v3'))) ?? '{}').hidden ?? [];
-  expect(await hidden()).toContain('caseExplorer');
 });
