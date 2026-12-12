@@ -10,11 +10,11 @@
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
 // beside it, with its (?).
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Button, Checkbox, ChoiceGroup, Dialog, HelpTip, SegmentedControl } from './design';
 import { SETUP_CLIENTS, setupForms, type SetupClient, type WindowsShell } from './agentSetup';
 import type { AgentChallenges, AgentClient, AgentFile, AgentServer, Agents, AgentsPairing } from './core/Core';
-import { shownCode } from './core/webAgents';
+import { codeGroups, shownCode } from './core/webAgents';
 import type { MessageKey } from './i18n/messages';
 import { clientName } from './agentNames';
 
@@ -161,7 +161,13 @@ export function AgentsDialog({
             <HelpTip label={t('agentsPairingAbout')} text={t('agentsPairingTip')} data-testid="agents-pairing-tip" />
           </span>{' '}
           <code className="af-agents-code" data-testid="agents-pairing-code">
-            {shownCode(pairing.code)}
+            {/* Each group whole with its dash: a narrow dialog breaks the code only after a dash (#920). */}
+            {codeGroups(pairing.code).map((group, at) => (
+              <Fragment key={at}>
+                {at > 0 && <wbr />}
+                <span className="af-agents-code-group">{group}</span>
+              </Fragment>
+            ))}
           </code>{' '}
           <Button data-testid="agents-pairing-copy" onClick={() => onCopy(shownCode(pairing.code))}>
             {t('agentsPairingCopy')}

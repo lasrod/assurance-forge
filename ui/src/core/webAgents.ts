@@ -42,6 +42,11 @@ export function shownCode(code: string): string {
   return code.match(/.{1,4}/g)?.join('-') ?? code;
 }
 
+/** The code as shown, in its groups, each with the dash after it: the dialog keeps each whole, so a line breaks only after a dash. */
+export function codeGroups(code: string): string[] {
+  return shownCode(code).match(/[^-]+-?/g) ?? [];
+}
+
 function hex(bytes: ArrayBuffer | Uint8Array): string {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

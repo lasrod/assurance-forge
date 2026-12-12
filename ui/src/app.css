@@ -623,6 +623,12 @@
     user-select: all;
   }
 
+  /* A group of the code with its dash, never broken: the code wraps only
+     after a dash, where the dialog is narrow (#920). */
+  .af-agents-code-group {
+    white-space: nowrap;
+  }
+
   /* The setup of each client (milestone 5, step 4): the command or the
      configuration as it is copied, in the monospace face, kept whole and
      scrolled sideways rather than wrapped, with Copy and its (?) beside. */

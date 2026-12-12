@@ -1052,9 +1052,9 @@ Milestone 5, step 3 of the [plan for review and agents](docs/roadmap/review-and-
 RA8 and RA9 for the web application, on step 2
 ([above](#agents-over-mcp-on-the-desktop)). The user turns **Agents (MCP)**
 on in View ▸ Agents (MCP)… in the browser, as on the desktop. The dialog then
-shows a **pairing code**, `K7QM-4TXD-9PWR-H2FB`, with Copy, and its (?) says
-what to do with it: give it to the agent, asking it to pair with Assurance
-Forge. The agent calls `pair` with the code; its af-mcp starts listening on
+shows a **pairing code**, `K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA`, with Copy,
+and its (?) says what to do with it: give it to the agent, asking it to pair
+with Assurance Forge. The agent calls `pair` with the code; its af-mcp starts listening on
 127.0.0.1, the page, which dials while the setting is on, connects, and each
 side proves it holds the code. From then on the agent works on the case open
 in that tab exactly as it does on the desktop's: the same questions before it

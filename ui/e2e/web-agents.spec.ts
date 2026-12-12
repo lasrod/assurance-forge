@@ -316,6 +316,43 @@ test('the library choice in Japanese', async ({ page, baseURL }) => {
   await shot(page, 'agents-library-ja');
 });
 
+test('in a narrow dialog the code breaks only after a dash, and stays inside it (#920)', async ({ page }) => {
+  // Digits after each dash: no browser breaks there by itself (UAX #14 keeps a hyphen with a number).
+  await page.addInitScript(() => sessionStorage.setItem('assurance-forge.agents.pairing.v1', '12345678901234567890123456'));
+  await opened(page, await freePort());
+  await page.setViewportSize({ width: 320, height: 640 });
+  const dialog = await agentsDialog(page);
+  await turn(dialog, true);
+  const code = dialog.getByTestId('agents-pairing-code');
+  await expect(code).toHaveText('1234-5678-9012-3456-7890-1234-56');
+  const laid = await code.evaluate((element) => {
+    // The lines a node's text is laid on: the distinct tops of its characters.
+    const lines = (node: Node) => {
+      const tops = new Set<number>();
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        for (let at = 0; at < text.textContent!.length; at++) {
+          const range = document.createRange();
+          range.setStart(text, at);
+          range.setEnd(text, at + 1);
+          tops.add(Math.round(range.getBoundingClientRect().top));
+        }
+      }
+      return tops.size;
+    };
+    const box = element.getBoundingClientRect();
+    const around = element.closest('[role="dialog"]')!.getBoundingClientRect();
+    return {
+      rows: [...element.querySelectorAll('.af-agents-code-group')].map(lines),
+      inside: box.left >= around.left && box.right <= around.right,
+      lines: lines(element),
+    };
+  });
+  expect(laid.rows).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  expect(laid.inside).toBe(true);
+  expect(laid.lines).toBeGreaterThan(1);
+});
+
 test('the page dials while on, and stops when turned off', async ({ page, baseURL }) => {
   const port = await freePort();
   agent = await Agent.start(port, [new URL(baseURL!).origin]);

@@ -32,9 +32,9 @@ afterEach(() => {
 
 const client = (name: string, library: boolean) => ({ name, title: null, reads: true, files: false, library, requests: [] });
 
-function shown(clients: Agents['clients'], language: Language = 'en', challenges?: AgentChallenges) {
+function shown(clients: Agents['clients'], language: Language = 'en', challenges?: AgentChallenges, pairing: Agents['pairing'] = null) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
-  const agents: Agents = { on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null };
+  const agents: Agents = { on: true, listening: true, failed: null, asks: [], clients, always: [], activity: null, pairing };
   act(() =>
     root.render(
       <AgentsDialog
@@ -56,6 +56,17 @@ function shown(clients: Agents['clients'], language: Language = 'en', challenges
 }
 
 const of = (name: string) => document.querySelector(`[data-testid="agents-client"][data-client="${name}"]`)!;
+
+describe('the pairing code (WL5, #920)', () => {
+  it('is shown in its seven groups, each kept whole with its dash, a line breaking only after a dash', () => {
+    shown([], 'en', undefined, { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'dialing', refused: null });
+    const code = document.querySelector('[data-testid="agents-pairing-code"]')!;
+    expect(code.textContent).toBe('K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA');
+    const groups = [...code.querySelectorAll('.af-agents-code-group')].map((group) => group.textContent);
+    expect(groups).toEqual(['K7QM-', '4TXD-', '9PWR-', 'H2FB-', '3NCE-', '6V8G-', 'JA']);
+    expect(code.querySelectorAll('wbr')).toHaveLength(6);
+  });
+});
 
 describe('the pattern library shared with a client (#900)', () => {
   it('says so, and stops it for that client alone', () => {

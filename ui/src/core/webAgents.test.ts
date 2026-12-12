@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentFiled } from '../../../crates/af-api/bindings/api';
-import { AGENTS_PORT, CODE_LENGTH, createWebAgents, newCode, proof, shownCode, type Socket, type WorkerAgents } from './webAgents';
+import { AGENTS_PORT, CODE_LENGTH, codeGroups, createWebAgents, newCode, proof, shownCode, type Socket, type WorkerAgents } from './webAgents';
 import type { ShellAgents } from './Core';
 
 /** The code the page shows in these tests: 26 symbols (WL5). */
@@ -137,6 +137,9 @@ describe('the pairing code (WL5)', () => {
     expect(newCode((bytes) => bytes.map((_, at) => at + 32 * (at % 8)))).toBe('0123456789ABCDEFGHJKMNPQRS');
     expect(newCode((bytes) => bytes.map((_, at) => 6 + at))).toBe('6789ABCDEFGHJKMNPQRSTVWXYZ');
     expect(shownCode(CODE)).toBe('K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA');
+    // Each group kept whole with its dash, so a line breaks only after a dash.
+    expect(codeGroups(CODE)).toEqual(['K7QM-', '4TXD-', '9PWR-', 'H2FB-', '3NCE-', '6V8G-', 'JA']);
+    expect(codeGroups(CODE).join('')).toBe(shownCode(CODE));
   });
 
   it('is proved as af-mcp proves it: HMAC-SHA-256 of the label and both nonces', async () => {
