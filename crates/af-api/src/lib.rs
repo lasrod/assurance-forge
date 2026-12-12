@@ -6929,10 +6929,9 @@ fn reads_back_as(xmi: &str, document: &sacm::model::Document) -> bool {
     )
 }
 
-/// The rewrites of a save to another folder that `command` made (SF8),
-/// each turned back when `back`, for an undo of it: none for any other.
 /// Reserves every counter goal id the review names, in the case and in a
-/// proposal open beside it, so that no new node is given one (#1094).
+/// proposal open beside it, so that no node the application numbers is
+/// given one (#1094); a node a pattern copies in may still keep one (#1136).
 fn reserve_named(open: &mut Open) {
     let named = open.review.counter_goals_named();
     let ids = || named.iter().map(String::as_str);
@@ -6947,9 +6946,9 @@ fn reserve_named(open: &mut Open) {
 /// longer, and recorded again once none has, as the session's history says
 /// what made each node (`Review::retake`, #1092). First, every counter
 /// goal id the review names is reserved, in the case and in a proposal open
-/// beside it, so that no new node is given one (#1094): on each revision,
-/// so after a recording, an undo or a redo, and when a report is opened or
-/// a recovery copy restored.
+/// beside it, so that no node the application numbers is given one (#1094):
+/// on each revision, so after a recording, an undo or a redo, and when a
+/// report is opened or a recovery copy restored.
 fn retake(open: &mut Open) {
     reserve_named(open);
     let session = &open.session;
@@ -6966,6 +6965,8 @@ fn retake(open: &mut Open) {
     }
 }
 
+/// The rewrites of a save to another folder that `command` made (SF8),
+/// each turned back when `back`, for an undo of it: none for any other.
 fn relink_of(command: Option<&af_session::Command>, back: bool) -> Vec<af_session::Relinked> {
     match command {
         Some(af_session::Command::Relink { documents }) => documents

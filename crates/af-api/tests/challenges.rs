@@ -1062,3 +1062,28 @@ fn cr7_a_node_back_by_undo_that_had_the_counter_goals_id_before_is_no_record() {
     assert_eq!(recorded_as(&again, &id), Some(counter_goal));
     assert_eq!(finding(&again, &id).recorded_gone, None);
 }
+
+#[test]
+fn cr7_a_recovery_copy_of_the_case_as_it_is_reserves_its_counter_goals_id() {
+    // #1094: recorded and undone, the case is as it was opened, and only
+    // the review differs. Its recovery copy, restored on the case opened
+    // again, changes no document, so no revision reserves the counter
+    // goal's id: the review restored must, or the next Goal takes it.
+    let mut core = opened();
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 2.0) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let mut again = opened();
+    let restored = again.restore(copy.as_bytes());
+    assert!(
+        matches!(restored, EditResult::Reviewed { .. }),
+        "setup: the review alone: {restored:?}"
+    );
+    let added = made(&again.add(Some("S1"), ElementKind::Goal, again.revision()));
+    assert_ne!(added, counter_goal);
+    assert_eq!(recorded_as(&again, &id), Some(counter_goal));
+    assert_eq!(finding(&again, &id).recorded_gone, Some(true));
+}
