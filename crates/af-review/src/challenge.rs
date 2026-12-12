@@ -514,6 +514,49 @@ impl Review {
         Ok(self.resolve_at(index, by, note, Some(outcome), at))
     }
 
+    /// The findings recorded in the case (CR7, CR8), other than `kept`,
+    /// that name one of `created`, the SACM ids a change of the case has
+    /// just given to new nodes, recorded no longer (#1092): the node with
+    /// the id is not the counter goal recorded, which comes back only by
+    /// Undo or Redo of its own change. A counter goal undone leaves its id
+    /// free, and libSACM gives it to the next node of its kind. A challenge
+    /// recorded is open, as it was shown once its counter goal was gone,
+    /// with an agent's word said since it was recorded; a refutation stays
+    /// refuted, recorded in the case no longer. Whether the review changed.
+    pub fn counter_goals_taken(&mut self, created: &[String], kept: Option<&str>) -> bool {
+        let mut changed = false;
+        for finding in &mut self.findings {
+            let Status::Resolved {
+                at,
+                outcome: Some(outcome),
+                ..
+            } = &mut finding.status
+            else {
+                continue;
+            };
+            if Some(finding.id.as_str()) == kept
+                || !outcome
+                    .counter_goals()
+                    .any(|counter_goal| created.iter().any(|id| id == counter_goal))
+            {
+                continue;
+            }
+            match outcome {
+                Outcome::Refuted { recorded } => *recorded = None,
+                Outcome::Recorded { .. } | Outcome::Fixed => {
+                    let at = *at;
+                    finding.status = Status::Open;
+                    finding.no_longer_applies.take_if(|said| said.at <= at);
+                }
+            }
+            changed = true;
+        }
+        if changed {
+            self.revision += 1;
+        }
+        changed
+    }
+
     /// Resolves the finding `id` that an accepted proposal answers: a
     /// challenge as fixed (CR7), any other as [`Review::resolve`] does.
     pub(crate) fn resolve_answered(

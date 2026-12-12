@@ -3,7 +3,7 @@
 //! of it (CR4), the mark of a node challenged with nothing found and when a
 //! challenge request's node is checked (CR6), and the three ways a challenge
 //! ends, a recorded one open again while its counter goal is not in the
-//! case (CR7).
+//! case (CR7), and recorded no longer once a new node takes its id (#1092).
 
 use af_gsn::commands::Challenged;
 use af_gsn::view::{View, view};
@@ -732,5 +732,63 @@ fn cr7_a_proposal_that_answers_a_challenge_open_again_resolves_it_as_fixed() {
             assert_eq!((outcome.clone(), *at), (Some(Outcome::Fixed), 4.0));
         }
         other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn cr7_a_counter_goals_id_given_to_a_new_node_records_it_no_longer() {
+    // An agent's word said before it was recorded is history; one said
+    // while it was open again stays live once it is open (#1092).
+    for (said, kept) in [(1.5, false), (3.0, true)] {
+        let mut session = Session::new(parse(), 1);
+        let mut review = Review::new();
+        let before = view(session.document(), "en");
+        ok(review.file(
+            case(session.document(), &before),
+            "G2",
+            challenge("It may not hold.", Some(Doubt::Rebutting)),
+            None,
+            1.0,
+        ));
+        let (added, _) = session
+            .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
+            .unwrap_or_else(|error| panic!("{error}"));
+        let counter_goal = added.element;
+        if said < 2.0 {
+            ok(review.no_longer_applies_by(
+                "F1",
+                "G2",
+                Some("sufficiency"),
+                "Gone.",
+                None,
+                None,
+                said,
+            ));
+        }
+        ok(review.recorded(&before, "F1", &counter_goal, None, None, 2.0));
+        assert!(session.undo().is_some());
+        if said > 2.0 {
+            let undone = view(session.document(), "en");
+            ok(review.no_longer_applies_in(
+                &undone,
+                "F1",
+                "G2",
+                Some("sufficiency"),
+                "Gone.",
+                None,
+                None,
+                said,
+            ));
+        }
+        let revision = review.revision();
+        // Another id, or the finding recording it: nothing changes.
+        assert!(!review.counter_goals_taken(&["claim_9".to_owned()], None));
+        assert!(!review.counter_goals_taken(std::slice::from_ref(&counter_goal), Some("F1")));
+        assert_eq!(review.revision(), revision);
+        assert!(review.counter_goals_taken(std::slice::from_ref(&counter_goal), None));
+        assert_eq!(review.revision(), revision + 1);
+        let finding = review.finding("F1").unwrap_or_else(|| panic!("F1"));
+        assert_eq!(finding.status, Status::Open);
+        assert_eq!(finding.no_longer_applies.is_some(), kept, "said at {said}");
     }
 }

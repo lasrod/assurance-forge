@@ -3,8 +3,9 @@
 //! challenge filed with its kind of doubt (CR4), a node marked as challenged
 //! with nothing found (CR6), a challenge refuted with its reason and
 //! recorded in the case as a counter goal, one change Undo takes back, open
-//! again while it is undone (CR7); the recovery copy's version 13, and a
-//! copy and a report of the build before them still read.
+//! again while it is undone (CR7), and recorded no longer once a new node
+//! takes its counter goal's id (#1092); the recovery copy's version 13,
+//! and a copy and a report of the build before them still read.
 
 use af_api::contract::{
     ChallengeEnding, ChallengeOutcome, Doubt, EditResult, ElementKind, FindingStatus, OpenResult,
@@ -661,4 +662,180 @@ fn cr8_the_recovery_copy_keeps_a_refutation_recorded_as_version_16() {
             "version {version}"
         );
     }
+}
+
+/// The SACM id an applied change selects: the element it made.
+fn made(result: &EditResult) -> String {
+    match result {
+        EditResult::Applied {
+            element: Some(element),
+            ..
+        } => element.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A challenge on G2 recorded in the case (CR7), or with `refuted` refuted
+/// and recorded (CR8): the finding's id and the counter goals made.
+fn recorded_on_g2(
+    core: &mut Core,
+    problem: &str,
+    refuted: bool,
+) -> (String, String, Option<String>) {
+    let id = filed(core, "G2", problem, Doubt::Undercutting);
+    let revision = core.revision();
+    let recorded = if refuted {
+        core.record_refutation(&id, Some("Bo"), Some("It does."), AT + 1.0, revision)
+    } else {
+        core.record_challenge(&id, Some("Bo"), None, AT + 1.0, revision)
+    };
+    let RecordResult::Recorded {
+        counter_goal,
+        countered_by,
+        ..
+    } = recorded
+    else {
+        panic!("{recorded:?}");
+    };
+    (id, counter_goal, countered_by)
+}
+
+#[test]
+fn cr7_a_node_given_an_undone_counter_goals_id_is_no_record_of_it() {
+    // Undone, the counter goal's id is free again, and libSACM gives it to
+    // the next Claim made: a Goal, or a counter goal drawn by hand (#1092).
+    let adds: [fn(&mut Core) -> EditResult; 2] = [
+        |core| core.add(Some("S1"), ElementKind::Goal, core.revision()),
+        |core| core.challenge("G2", None, ElementKind::Goal, core.revision()),
+    ];
+    for add in adds {
+        let mut core = opened();
+        let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+        assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+        let review = review_now(&core);
+        let added = add(&mut core);
+        assert_eq!(made(&added), counter_goal, "setup: the id is given again");
+        // The finding is open, naming nothing, and a problem: not recorded
+        // by the new node.
+        let shown = finding(&core, &id);
+        assert_eq!(shown.status, FindingStatus::Open, "{added:?}");
+        assert_eq!(shown.recorded_gone, None);
+        assert_eq!(listed(&mut core).len(), 1);
+        assert_ne!(review_now(&core), review, "the review moved");
+        // Undone, the new node takes nothing back; the change that made the
+        // counter goal cannot be redone.
+        assert!(matches!(core.undo(), EditResult::Applied { .. }));
+        assert_eq!(finding(&core, &id).status, FindingStatus::Open);
+        assert!(matches!(core.redo(), EditResult::Applied { .. }));
+        assert_eq!(finding(&core, &id).status, FindingStatus::Open);
+        // It can be recorded again, with a counter goal of its own.
+        let again = core.record_challenge(&id, None, None, AT + 3.0, core.revision());
+        assert!(matches!(again, RecordResult::Recorded { .. }), "{again:?}");
+    }
+}
+
+#[test]
+fn cr8_a_node_given_an_undone_counter_goals_id_is_no_record_of_it() {
+    let mut core = opened();
+    let (id, counter_goal, countered_by) = recorded_on_g2(&mut core, "It may not hold.", true);
+    let countered_by = countered_by.unwrap_or_else(|| panic!("setup"));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    // A counter goal on G2 by hand, then a Goal: the two ids given again.
+    let challenged = core.challenge("G2", None, ElementKind::Goal, core.revision());
+    assert_eq!(made(&challenged), counter_goal, "setup");
+    let added = core.add(Some("S1"), ElementKind::Goal, core.revision());
+    assert_eq!(made(&added), countered_by, "setup");
+    // Refuted still, with its note, and recorded in the case no longer.
+    let shown = finding(&core, &id);
+    assert!(
+        matches!(
+            &shown.status,
+            FindingStatus::Resolved {
+                outcome: Some(ChallengeOutcome::Refuted),
+                note: Some(note),
+                counter_goal: None,
+                countered_by: None,
+                ..
+            } if note == "It does."
+        ),
+        "{:?}",
+        shown.status
+    );
+    assert!(listed(&mut core).is_empty());
+}
+
+#[test]
+fn cr7_another_challenge_recorded_with_an_undone_counter_goals_id_takes_no_record() {
+    let mut core = opened();
+    let (first, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    let (second, again, _) = recorded_on_g2(&mut core, "It may not hold.", false);
+    assert_eq!(again, counter_goal, "setup");
+    assert_eq!(finding(&core, &first).status, FindingStatus::Open);
+    assert!(matches!(
+        finding(&core, &second).status,
+        FindingStatus::Resolved {
+            outcome: Some(ChallengeOutcome::Recorded),
+            counter_goal: Some(made),
+            ..
+        } if made == again
+    ));
+}
+
+#[test]
+fn cr7_a_counter_goal_removed_or_undone_and_redone_stays_its_record() {
+    // Undo and Redo: the same counter goal, recorded again.
+    let mut core = opened();
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(core.redo(), EditResult::Applied { .. }));
+    assert!(core.element(&counter_goal).is_some());
+    assert_eq!(finding(&core, &id).recorded_gone, None);
+    // Removed, its id is not given again: the next Claim has another; the
+    // removal undone brings the counter goal back, recorded.
+    assert!(matches!(
+        core.remove(&counter_goal, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+    let added = core.add(Some("S1"), ElementKind::Goal, core.revision());
+    assert_ne!(made(&added), counter_goal);
+    assert_eq!(finding(&core, &id).recorded_gone, Some(true));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert!(core.element(&counter_goal).is_some());
+    assert_eq!(finding(&core, &id).recorded_gone, None);
+    assert!(matches!(
+        finding(&core, &id).status,
+        FindingStatus::Resolved {
+            outcome: Some(ChallengeOutcome::Recorded),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn cr7_a_removed_counter_goals_id_given_again_after_a_restore_is_no_record_of_it() {
+    // A case read again counts its ids afresh: the id of a counter goal
+    // removed before is free, and given to the next Claim.
+    let mut core = opened();
+    let (id, counter_goal, _) = recorded_on_g2(&mut core, "A hazard may be missing.", false);
+    assert!(matches!(
+        core.remove(&counter_goal, core.revision()),
+        EditResult::Applied { .. }
+    ));
+    let copy = match core.recovery_copy("prechecks.sacm.xmi", AT + 2.0) {
+        RecoveryCopy::Keep { copy, .. } => copy,
+        other => panic!("{other:?}"),
+    };
+    let mut again = opened();
+    assert!(!matches!(
+        again.restore(copy.as_bytes()),
+        EditResult::Refused { .. }
+    ));
+    assert_eq!(finding(&again, &id).recorded_gone, Some(true));
+    let added = again.add(Some("S1"), ElementKind::Goal, again.revision());
+    assert_eq!(made(&added), counter_goal, "setup");
+    assert_eq!(finding(&again, &id).status, FindingStatus::Open);
 }

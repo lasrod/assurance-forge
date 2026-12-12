@@ -5098,7 +5098,7 @@ impl Core {
         };
         open.problems = None;
         open.sessions.as_filed(&open.review);
-        match self.changed(&record, Some(counter_goal.clone())) {
+        match self.changed_recording(&record, Some(counter_goal.clone()), Some(id)) {
             EditResult::Applied {
                 revision,
                 created,
@@ -6159,9 +6159,36 @@ impl Core {
     /// After an accepted command: the new revision, and the view and diagram
     /// derived again from the document.
     fn changed(&mut self, record: &ChangeRecord, element: Option<String>) -> EditResult {
+        self.changed_recording(record, element, None)
+    }
+
+    /// [`Core::changed`], by recording the finding `recording` in the case
+    /// (CR7, CR8), which names what the change created.
+    fn changed_recording(
+        &mut self,
+        record: &ChangeRecord,
+        element: Option<String>,
+        recording: Option<&str>,
+    ) -> EditResult {
         self.revision = record.revision;
         self.layout += 1;
         if let Some(open) = self.open.as_mut() {
+            // A node new to the case that has the id of a counter goal a
+            // finding recorded, undone or removed, is not that counter goal:
+            // the finding is recorded no longer (#1092). Undo and Redo bring
+            // back the nodes they took, and Restore the review with its case.
+            if open.proposed.is_none()
+                && !matches!(
+                    record.command,
+                    af_session::Command::Undo { .. }
+                        | af_session::Command::Redo { .. }
+                        | af_session::Command::Restore
+                        | af_session::Command::Relink { .. }
+                )
+                && open.review.counter_goals_taken(&record.created, recording)
+            {
+                open.sessions.as_filed(&open.review);
+            }
             if open.proposed.is_some() {
                 // The proposal is its commands: an edit, an undo or a redo in
                 // it changes them (PP3). Its session holds only those it may.
