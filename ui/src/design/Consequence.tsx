@@ -55,7 +55,7 @@ export interface ConsequenceProps {
  * answer, and Escape or a press outside keeps things as they are.
  */
 export function Consequence({ open, anchor, children, action, confirm, onDismiss }: ConsequenceProps) {
-  useListeningOnceDrawn(open);
+  useListeningOnceDrawn(open, !!confirm);
   if (confirm) {
     return (
       <ConsequencePopover
@@ -89,11 +89,12 @@ export function Consequence({ open, anchor, children, action, confirm, onDismiss
  * stayed open (#1125; lasrod/datum-ui#152). An update from a layout effect is
  * rendered at once, before the browser paints, and React runs the effects
  * still waiting before it renders an update: so the popover listens from
- * the moment it is drawn. Goes when DATUM listens from its layout effects.
+ * the moment it is drawn, and in its new mode when an open popup starts or
+ * stops asking. Goes when DATUM listens from its layout effects.
  */
-function useListeningOnceDrawn(open: boolean) {
+function useListeningOnceDrawn(open: boolean, confirming: boolean) {
   const [, rendered] = useState(0);
   useLayoutEffect(() => {
     if (open) rendered((count) => count + 1);
-  }, [open]);
+  }, [open, confirming]);
 }
