@@ -188,6 +188,43 @@ test('what an agent saves while a dialog is open is heard', async ({ page }) => 
   await expect.poll(() => statusHeard(page)).toContain('Claude Code saved prechecks.sacm.xmi and its review.');
 });
 
+// What an agent files or saves is news beside the user's last edit, not in
+// its place: the status line keeps that edit's words and its Undo, which
+// keeps the focus and still undoes it (#1075).
+test('what an agent files or saves leaves the Undo of the user’s last edit', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page);
+  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG3$/ }).first().click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('G3');
+  const statement = page.getByTestId('element-statement');
+  const before = await statement.inputValue();
+  await statement.fill('The driver is warned within 1 s.');
+  await page.locator('canvas.af-canvas').focus();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  const undo = page.getByTestId('status-undo');
+  await expect(undo).toBeVisible();
+  const edited = (await page.getByTestId('status').textContent()) ?? '';
+  expect(edited).not.toBe('');
+  await undo.focus();
+
+  await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
+  await expect(page.getByTestId('status')).toHaveText(`Claude Code filed F1 on Goal G3 · ${edited}`);
+  await expect(undo).toBeFocused();
+  await page.evaluate(() => window.__assuranceForgeAgents!.saved({ client: 'Claude Code', case: 'prechecks.sacm.xmi', review: null }));
+  await expect(page.getByTestId('status')).toHaveText(`Claude Code saved prechecks.sacm.xmi. · ${edited}`);
+  await expect(undo).toBeFocused();
+
+  // Enter on it undoes the user's edit.
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await hook(page)).revision).toBe(3);
+  await expect(statement).toHaveValue(before);
+  await expect(undo).toHaveCount(0);
+  // After a message of no edit, the agent's news stands alone.
+  await page.evaluate(() => window.__assuranceForgeAgents!.saved({ client: 'Claude Code', case: 'prechecks.sacm.xmi', review: null }));
+  await expect(page.getByTestId('status')).toHaveText('Claude Code saved prechecks.sacm.xmi.');
+  await expect(undo).toHaveCount(0);
+});
+
 test('a prior finding an agent cites is said as cited, not filed (MF18)', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);

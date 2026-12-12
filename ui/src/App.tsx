@@ -819,7 +819,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     doc.reviewChanged();
     const row = what.node ? outline.find((candidate) => candidate.id === what.node) : undefined;
     const node = row ? elementName({ id: row.id, identifier: row.identifier, kind: row.kind }, language) : (what.node ?? '');
-    doc.say({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
+    doc.sayNews({ kind: 'agentFiled', client: clientName(what.client, t), what: what.kind, id: what.id ?? '', node });
     setAgentNews((before) => withNews(before, { client: what.client, kind: what.kind, id: what.id ?? null, node: what.node ?? null }));
     if ((what.kind === 'finding' || what.kind === 'proposal') && what.id) {
       const key = itemKey(what.kind, what.id);
@@ -3867,8 +3867,12 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         .join(language === 'ja' ? '、' : ', '),
   };
 
-  const status = message(state, t, language);
   const statusUndo = undoable(state, history);
+  // An agent's news after the user's edit is said before that edit's words,
+  // whose Undo stays beside them (#1075); alone once the edit is not the last.
+  const news = message(state, t, language);
+  const status =
+    state.edit !== undefined && statusUndo !== null ? { ...news, text: t('newsBesideEdit', { news: news.text, edit: message(state.edit, t, language).text }) } : news;
   // The canvas's popup, while its edit is the last: at the node while it is
   // drawn, else where it was, while the package it was made in is shown.
   const canvasSaidAnchor = canvasSaid
@@ -3879,7 +3883,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   // the status line, from the frame both show it in.
   // Element Properties says it only while it still shows the element marked.
   const propertiesSays = propertiesSaid !== null && state.made === propertiesSaid.made && selectedElement?.id === propertiesSaid.id;
-  if (canvasSaidShown || propertiesSays) saidAtControl.add(state);
+  // News beside an edit is the agent's, said by no popup.
+  if ((canvasSaidShown || propertiesSays) && state.edit === undefined) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state);
   // Its text, hidden from assistive technology while quiet, still describes its Undo.
   const statusTextId = useId();

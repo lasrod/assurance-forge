@@ -72,6 +72,7 @@ import type { HeldChange } from './addMenu';
 import type { OfferedRecovery } from './RecoveryDialog';
 import { newerDiagram } from './freshness';
 import { saveNeedsSaying } from './saveWords';
+import { besideEdit } from './statusUndo';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from './fileCaps';
 import type { Language } from './i18n/messages';
 import type { TextOutcome } from './textDraft';
@@ -95,7 +96,12 @@ export const RECOVERY_DELAY = 1000;
  * it. A state an edit gave carries `made`, the revision the edit made, which
  * the status line's Undo takes back while it is the last (UT3).
  */
-export type DocumentState = Said & { made?: number };
+/**
+ * `made`: the revision of the edit whose Undo the status line offers;
+ * `edit`: that edit's own message, when this one is an agent's news said
+ * beside it (#1075).
+ */
+export type DocumentState = Said & { made?: number; edit?: Said & { made?: number } };
 
 /**
  * A module whose sharing a public mark changed (MX16): narrowed, it shares
@@ -2860,6 +2866,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     proposal,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
+    /** Says an agent's news in the status bar, beside the user's last edit and its Undo (#1075). */
+    sayNews: (news: DocumentState) => setState((before) => besideEdit(before, news)),
     /**
      * The review changed outside the page, by an agent (DL8): the problem
      * list, which carries the review's revision, is read again, and with
@@ -2876,7 +2884,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on) return;
       const request = latest.current;
-      setState(said);
+      setState((before) => besideEdit(before, said));
       void on.history().then(
         (past) => {
           if (request === latest.current) setHistory(past);

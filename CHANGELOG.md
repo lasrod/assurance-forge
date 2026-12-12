@@ -45,6 +45,14 @@ each heading, have more for most of them.
 - **The welcome page's recent files open by Enter, Space or a click.** The
   arrow keys, Home and End move through the list and open nothing; before,
   the down arrow opened a file and Enter did nothing (#1066).
+- **Save As… onto a file with its own recovery copy keeps that copy.** In
+  the desktop, the unsaved changes an earlier crash left for the file saved
+  over are set aside whole, beside it in `<file>.af/`, before a copy of the
+  case is kept there; before, the next change wrote over them (#1062).
+- **What an agent files or saves leaves the Undo of your last edit.** The
+  status bar says the agent's news beside your edit, and its Undo stays,
+  with the focus on it; before, the news replaced both and Enter undid
+  nothing (#1075).
 
 ### Security
 

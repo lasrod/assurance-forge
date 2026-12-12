@@ -333,7 +333,9 @@ pub struct Desktop {
     review_file: Option<PathBuf>,
     /// The copy beside `file` was there before this session saved to it:
     /// that file's own unsaved work (#1062), which no save, close or keep
-    /// of this case removes. Until this session keeps a copy there itself.
+    /// of this case removes or writes over: the first keep of this
+    /// session's copy there sets it aside. Until this session keeps a copy
+    /// there itself.
     foreign_copy: bool,
     /// The name of a case opened without a path (a drop), as the page gave
     /// it: what an agent's answers name.
@@ -531,6 +533,19 @@ impl Desktop {
             .core
             .recovery_copy(&file_name(&file.path), recent::now() as f64)
         {
+            // A copy another session left beside the file this one was
+            // saved to is that file's own unsaved work (#1062): set aside
+            // whole before this session's is kept there, never written
+            // over. One that cannot be set aside keeps this copy out.
+            RecoveryCopy::Keep { .. }
+                if self.foreign_copy
+                    && recovery::copy_path(&file.path).is_some_and(|copy| copy.exists())
+                    && recovery::set_aside_earlier(&file.path, recent::now()).is_none() =>
+            {
+                KeepResult::Refused {
+                    code: RECOVER_NOT_WRITTEN.to_owned(),
+                }
+            }
             RecoveryCopy::Keep { copy, .. } => match recovery::keep(&file.path, copy.as_bytes()) {
                 Ok(()) => {
                     self.foreign_copy = false;
@@ -1293,8 +1308,8 @@ impl Desktop {
         // review still has changes not saved (RR8), which it keeps until
         // they are. It is beside the file they were made on; a copy beside
         // the file saved to, when that is another, is that file's own
-        // unsaved work: this save leaves it, and keeps no copy over it
-        // (the page's next keep still would, #1062). Saved to another
+        // unsaved work: this save leaves it, and keeps no copy over it;
+        // the page's next keep sets it aside first (#1062). Saved to another
         // file, the old file's copy goes whatever the review holds: that
         // file is not this case's any more, and a copy is kept beside the
         // new one (R2) while the review is not saved.
@@ -6106,7 +6121,7 @@ mod tests {
         let before = std::fs::read(&theirs).unwrap_or_default();
         // With the review not saved too: Save As… over the other file keeps
         // no copy over its own. The review stays unsaved and shown, for the
-        // closing question; the page's next keep would still write over it
+        // closing question; the page's next keep sets it aside first
         // (#1062).
         let mut desktop = opened(&file);
         change(&mut desktop);
@@ -6189,6 +6204,69 @@ mod tests {
         ));
         desktop.close();
         assert_eq!(std::fs::read(&theirs).unwrap_or_default(), before);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// The copies set aside in `folder` as another session's earlier work
+    /// (#1062), with what each holds.
+    fn earlier_copies(folder: &Path) -> Vec<Vec<u8>> {
+        std::fs::read_dir(folder)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| {
+                        entry
+                            .file_name()
+                            .to_string_lossy()
+                            .starts_with("recovery.earlier-")
+                    })
+                    .map(|entry| std::fs::read(entry.path()).unwrap_or_default())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_keep_after_save_as_over_another_files_copy_sets_that_copy_aside() {
+        let (directory, file) = scratch("recovery-save-as-keep");
+        let other = directory.join("other.sacm.xmi");
+        assert!(std::fs::copy(&file, &other).is_ok());
+        crash_after_a_change(&other);
+        let folder = directory.join("other.sacm.xmi.af");
+        let theirs = folder.join("recovery.json");
+        let before = std::fs::read(&theirs).unwrap_or_default();
+        assert!(!before.is_empty());
+
+        let mut desktop = opened(&file);
+        change(&mut desktop);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        assert_eq!(std::fs::read(&theirs).unwrap_or_default(), before);
+        // The next change, kept by the page's timer a second later: this
+        // session's copy is kept beside the file it saves to, and the other
+        // session's unsaved work is set aside whole, not written over.
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        let ours = std::fs::read(&theirs).unwrap_or_default();
+        assert!(ours != before, "this session's copy is kept");
+        assert!(earlier_copies(&folder) == vec![before.clone()]);
+        // From then on the copy is this session's own: kept again over
+        // itself, nothing more set aside, and removed once all is saved,
+        // the earlier work staying.
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert!(earlier_copies(&folder) == vec![before.clone()]);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&other, revision, false),
+            SaveResult::Saved { .. }
+        ));
+        assert_eq!(keep(&mut desktop), KeepResult::Removed);
+        assert!(!theirs.exists());
+        assert!(earlier_copies(&folder) == vec![before]);
         let _ = std::fs::remove_dir_all(&directory);
     }
 
