@@ -800,8 +800,8 @@ are only in the recovery copy is an unsaved review.
   another session's copy aside (I3, #1062) answers `KeepResult::SetAside`,
   and the status line says "An unsaved copy from an earlier session was
   set aside beside the file."; a keep that sets one aside and then cannot
-  write its own answers AF-RECOVER-004 as R8 says, and the copy set aside
-  is offered at the next open. Opening the file in the desktop asks the
+  write its own answers AF-RECOVER-004 as R8 says, and the next keep that
+  writes answers `SetAside`. Opening the file in the desktop asks the
   recovery question (R5) of the file's own `recovery.json` first, then of
   each `recovery.earlier-<time>.json` beside it, newest first by the time
   in its name, one at a time (`Desktop::recovery_next`, the page's
@@ -813,8 +813,12 @@ are only in the recovery copy is an unsaved review.
   session's from then on, written over by the next keep; Discard deletes
   that copy alone, with no confirmation, as the file's own Discard does.
   While one is offered nothing is kept over it and a close leaves it, as
-  R5 says; one the core cannot read is set aside as unreadable and said
-  (R7), and the next is offered. Settled in building it, each the choice
+  R5 says, and asked for again (a page loaded again) the same one is
+  answered; one the core cannot read is set aside as unreadable, under the
+  first free time from now, and said (R7), and the next is offered. The
+  copies belong to the file they are beside: after a Save As… to another
+  file none more is offered, and one restored then stays where it is,
+  offered when its file is opened again. Settled in building it, each the choice
   that loses no work: **once one copy is restored, no other is offered in
   that session**: restoring a second would replace the first, which would
   then be in Undo alone, so the others stay beside the file and are

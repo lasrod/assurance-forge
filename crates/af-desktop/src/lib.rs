@@ -6677,6 +6677,8 @@ mod tests {
             desktop.save_to(&other, revision, true),
             SaveResult::Saved { .. }
         ));
+        // The other file's folder is there, so a copy could be moved in.
+        assert!(std::fs::create_dir_all(&other_folder).is_ok());
         assert!(matches!(
             desktop.restore_recovery(),
             EditResult::Applied { .. }

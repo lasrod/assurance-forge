@@ -169,10 +169,12 @@ export interface Recovery {
   /**
    * The desktop's alone (#1088): the next copy an earlier session left
    * beside the file and the desktop set aside (#1062), newest first, to
-   * offer as the copy found once the one before it is answered. Null while
-   * a copy is undecided, once one is restored (the others wait for the next
-   * open), or when none is left. The browser keeps copies by the file's
-   * name, meets no other file's copy, and has none.
+   * offer as the copy found once the one before it is answered; the same
+   * one again while it is undecided (a page loaded again). Null while the
+   * file's own copy is undecided, once one is restored (the others wait for
+   * the next open), when none is left, or once the case is saved to another
+   * file. The browser keeps copies by the file's name, meets no other
+   * file's copy, and has none.
    */
   next?(): Promise<FoundRecovery | null>;
   /**
