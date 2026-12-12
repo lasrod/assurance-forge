@@ -1074,6 +1074,13 @@
     outline-offset: var(--datum-optical-offset-2);
   }
 
+  /* The node link in the heading, in running text: DATUM's ring drawn inside
+     its inline padding, so that it does not cover the word before it (#1120),
+     until DATUM's reference has an inline form (lasrod/datum-ui#147). */
+  .af-finding > h3 > .af-finding-node:focus-visible {
+    outline-offset: calc(-1 * var(--datum-focus-width));
+  }
+
   /* Not the History section's title, which is DATUM's (#1031). */
   .af-finding h4:where(:not(.datum-section-title)) {
     margin: var(--datum-space-12) 0 var(--datum-space-4);

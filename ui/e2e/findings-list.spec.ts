@@ -80,7 +80,9 @@ test('each finding is two lines, its first sentence and its marks, under its ele
   const row = reviewRow(list(page), vague);
   // Named by its id, then its summary (#1104), the summary alone shown.
   await expect(row).toHaveAccessibleName(`${vague}: The claim is vague, e.g. it names no hazard.`);
-  await expect(row).toHaveAccessibleDescription(new RegExp(`^${vague} · [A-Z]+\\.\\d+ · new$`));
+  // Its id is said once, in its name: its marks, its description, start after it (#1117).
+  await expect(row).toHaveAccessibleDescription(/^[A-Z]+\.\d+ · new$/);
+  await expect(row.locator('.datum-list-item-description')).toHaveText(new RegExp(`^${vague} · [A-Z]+\\.\\d+ · new$`));
   await expect(reviewRow(list(page), third)).toHaveAccessibleName(`${third}: No evidence for the second half`);
   // Who filed it is not in the row.
   await expect(list(page)).not.toContainText('Claude Code');
@@ -100,7 +102,7 @@ test('each finding is two lines, its first sentence and its marks, under its ele
   await expect(list(page).getByRole('group')).toHaveCount(0);
   await expect(list(page).getByRole('option')).toHaveCount(3);
   // Its element said in its marks, with no heading to say it.
-  await expect(reviewRow(list(page), vague)).toHaveAccessibleDescription(new RegExp(`^${vague} · G3 · `));
+  await expect(reviewRow(list(page), vague)).toHaveAccessibleDescription(/^G3 · /);
 });
 
 test('a row that moves to another element’s heading keeps the focus, and the arrows go on from it (#1097)', async ({ page }) => {

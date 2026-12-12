@@ -163,7 +163,8 @@ export function AgentsDialog({
           <code className="af-agents-code" data-testid="agents-pairing-code">
             {shownCode(pairing.code)}
           </code>{' '}
-          <Button data-testid="agents-pairing-copy" onClick={() => onCopy(shownCode(pairing.code))}>
+          {/* Named for what it copies, apart from the setup's Copy (#1121). */}
+          <Button data-testid="agents-pairing-copy" aria-label={t('agentsPairingCopyLabel')} onClick={() => onCopy(shownCode(pairing.code))}>
             {t('agentsPairingCopy')}
           </Button>
         </p>

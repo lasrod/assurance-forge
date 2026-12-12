@@ -661,7 +661,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'challengeRecorded':
       return { text: t(state.refuted ? 'challengeRefutedRecordedStatus' : 'challengeRecordedStatus', { id: state.finding, identifier: state.identifier, counteredBy: state.counteredBy ?? '' }) };
     case 'pairingCopied':
-      return { text: t('agentsPairingCopied') };
+      return state.copied ? { text: t('agentsPairingCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'setupCopied':
       return state.copied ? { text: t('agentsSetupCopied', { client: state.client }) } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'addressOpening':
@@ -5449,9 +5449,11 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {
-            navigator.clipboard?.writeText(code).then(
-              () => doc.say({ kind: 'pairingCopied' }),
-              () => undefined,
+            // Said either way: a copy that fails leaves an older code to paste (#1121).
+            const copied = navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'));
+            copied.then(
+              () => doc.say({ kind: 'pairingCopied', copied: true }),
+              () => doc.say({ kind: 'pairingCopied', copied: false }),
             );
           }}
           server={agentServer}

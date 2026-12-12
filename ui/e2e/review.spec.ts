@@ -82,7 +82,9 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   expect(await heard.evaluate((span) => (span as HTMLElement).offsetParent?.hasAttribute('data-row-key') ?? false)).toBe(true);
   // Found by its id, as speech input says it.
   await expect(panel(page).getByRole('option', { name: /^F2\b/ })).toHaveCount(1);
-  await expect(rows(page).first()).toHaveAccessibleDescription(/^F2 · /);
+  // Said once: its marks, its description, start after it, while they show it (#1117).
+  await expect(rows(page).first()).toHaveAccessibleDescription(/^CL\.2$/);
+  await expect(rows(page).first().locator('.datum-list-item-description')).toHaveText('F2 · CL.2');
   await expect(panel(page).getByRole('listbox', { name: 'Review' }).getByRole('group').first()).toHaveAccessibleName('Goal G2');
   await rows(page).nth(1).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
@@ -287,9 +289,9 @@ async function threeFindings(page: Page) {
   await file(page, 'CL.1', 'Unbounded.');
   await reviewTab(page);
   await expect(rows(page)).toHaveCount(3);
-  await expect(rows(page).nth(0)).toHaveAccessibleDescription(/^F2 · /);
-  await expect(rows(page).nth(1)).toHaveAccessibleDescription(/^F3 · /);
-  await expect(rows(page).nth(2)).toHaveAccessibleDescription(/^F1 · /);
+  await expect(rows(page).nth(0)).toHaveAccessibleName(/^F2: /);
+  await expect(rows(page).nth(1)).toHaveAccessibleName(/^F3: /);
+  await expect(rows(page).nth(2)).toHaveAccessibleName(/^F1: /);
 }
 
 test('a finding removed from the middle of the list leaves focus on the row now in its place, and says it was removed (#1054)', async ({ page }) => {
@@ -301,7 +303,7 @@ test('a finding removed from the middle of the list leaves focus on the row now 
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(2);
   // F3, next in F2's group, is where F2 was: focused and chosen, its detail shown.
-  await expect(rows(page).nth(0)).toHaveAccessibleDescription(/^F3 · /);
+  await expect(rows(page).nth(0)).toHaveAccessibleName(/^F3: /);
   await expect(rows(page).nth(0)).toBeFocused();
   await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
   await expect(detail(page)).toContainText('F3 on Goal G2');
@@ -478,6 +480,34 @@ test('a resize does not take focus back into the tab once the user has clicked a
   await page.setViewportSize({ width: 820, height: 900 });
   await expect(panel(page)).toHaveAttribute('data-pane', 'list');
   await expect(node).not.toBeFocused();
+});
+
+test('the focus ring on the detail heading’s node link stays clear of the word before it (#1120)', async ({ page }) => {
+  await threeFindings(page);
+  await rows(page).nth(1).click();
+  const node = page.getByTestId('review-finding-node');
+  // By the keyboard, so that the ring is drawn (:focus-visible).
+  await node.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(node).toBeFocused();
+  const { ring, before } = await node.evaluate((link) => {
+    const style = getComputedStyle(link);
+    const outside = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    // The right edge of the last letter before the link: "on" of "F3 on Goal G2".
+    let right = -Infinity;
+    const walker = document.createTreeWalker(link.closest('h3')!, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text && !link.contains(text); text = walker.nextNode()) {
+      const at = text.textContent!.trimEnd().length;
+      if (at === 0) continue;
+      const range = document.createRange();
+      range.setStart(text, at - 1);
+      range.setEnd(text, at);
+      right = Math.max(right, range.getBoundingClientRect().right);
+    }
+    return { ring: link.getBoundingClientRect().left - Math.max(0, outside), before: right };
+  });
+  expect(ring).toBeGreaterThanOrEqual(before + 1);
 });
 
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {

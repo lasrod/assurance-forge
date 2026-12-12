@@ -128,6 +128,12 @@ const named = (option: HTMLElement) =>
     .join(' ')
     .trim();
 const description = (option: HTMLElement) => document.getElementById(option.getAttribute('aria-describedby') ?? '')?.textContent ?? null;
+/** What a screen reader hears of a row's description: not what is hidden from it (`aria-hidden`). */
+const heard = (option: HTMLElement) => {
+  const copy = document.getElementById(option.getAttribute('aria-describedby') ?? '')?.cloneNode(true) as HTMLElement | undefined;
+  copy?.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+  return copy?.textContent ?? null;
+};
 const findingRow = (id: string) => options().find((option) => description(option)?.startsWith(`${id} `))!;
 
 beforeEach(() => {
@@ -171,6 +177,13 @@ describe('a finding’s row’s name (#1104)', () => {
 
   it('in Japanese too', () => {
     expect(translate('ja', 'reviewRowId', { id: 'F2' })).toBe('F2：');
+  });
+
+  it('is not said again by its description, which still shows it (#1117)', () => {
+    show();
+    expect(description(findingRow('F1'))).toBe('F1 · EV.4, CL.3 · undermining');
+    expect(heard(findingRow('F1'))).toBe('EV.4, CL.3 · undermining');
+    expect(heard(findingRow('F3'))).toBe('CL.1 · amended · element changed since · said no longer to apply');
   });
 });
 
