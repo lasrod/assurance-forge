@@ -78,9 +78,26 @@ pub(crate) fn read(
     let resource = located.resource.clone();
     let named = || vec![node.clone(), resource.clone()];
     let holds = |resolved: &Path| allowed.iter().any(|folder| resolved.starts_with(folder));
-    let candidates = candidates(&located.location, located.folder.as_deref().map(Path::new));
+    let folder = located
+        .folder
+        .as_deref()
+        .map(plain)
+        .filter(|folder| folder.is_absolute());
+    let all = candidates(&located.location, folder.as_deref());
+    // A path on another computer is refused before the file system is
+    // asked anything: on Windows, even looking at `\\host\share` connects
+    // to that host and offers it the user's sign-in. Only a share an
+    // allowed folder is on is looked at.
+    let (candidates, remote): (Vec<PathBuf>, Vec<PathBuf>) = all
+        .into_iter()
+        .partition(|candidate| reachable(candidate, allowed));
     let Some(first) = candidates.first().cloned() else {
-        return Err(Refusal::new(codes::CITED_MISSING, named()));
+        let code = if remote.is_empty() {
+            codes::CITED_MISSING
+        } else {
+            codes::NOT_ALLOWED
+        };
+        return Err(Refusal::new(code, named()));
     };
     let mut resolved = None;
     for candidate in &candidates {
@@ -149,6 +166,7 @@ pub(crate) fn read(
         from: page.from,
         to: page.to,
         more: page.more,
+        cut: page.cut,
         text: page.text,
     })
 }
@@ -178,11 +196,74 @@ fn candidates(location: &str, folder: Option<&Path>) -> Vec<PathBuf> {
             let path = PathBuf::from(path);
             if path.is_absolute() {
                 Some(path)
+            } else if drive_relative(&path) {
+                // `C:report.txt` is of a drive's own current folder, which
+                // is af-mcp's and not the case's: it names nothing here.
+                None
             } else {
                 folder.map(|folder| folder.join(path))
             }
         })
         .collect()
+}
+
+/// A Windows path with a drive or share but no root, `C:report.txt`.
+fn drive_relative(path: &Path) -> bool {
+    matches!(
+        path.components().next(),
+        Some(std::path::Component::Prefix(_))
+    ) && !path.has_root()
+}
+
+/// `folder` written plain, without Windows' verbatim prefix: `\\?\C:\x` as
+/// `C:\x` and `\\?\UNC\host\share\x` as `\\host\share\x`, so `/` and `..`
+/// in a relative location joined to it are read as Windows reads them.
+fn plain(folder: &str) -> PathBuf {
+    if let Some(rest) = folder.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    match folder.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => PathBuf::from(folder),
+    }
+}
+
+/// The share a Windows path is on, `\\host\share` or `\\?\UNC\host\share`,
+/// lowercased; `None` for a path on this computer.
+fn share(path: &Path) -> Option<(String, String)> {
+    use std::path::{Component, Prefix};
+    match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::UNC(host, share) | Prefix::VerbatimUNC(host, share) => Some((
+                host.to_string_lossy().to_lowercase(),
+                share.to_string_lossy().to_lowercase(),
+            )),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether `candidate` may be looked at: a path on this computer, or one on
+/// a share an allowed folder is on. A device path (`\\.\x`, `\\?\GLOBALROOT`)
+/// never is.
+fn reachable(candidate: &Path, allowed: &[PathBuf]) -> bool {
+    use std::path::{Component, Prefix};
+    let device = match candidate.components().next() {
+        Some(Component::Prefix(prefix)) => {
+            matches!(prefix.kind(), Prefix::DeviceNS(_) | Prefix::Verbatim(_))
+        }
+        _ => false,
+    };
+    if device {
+        return false;
+    }
+    match share(candidate) {
+        None => true,
+        Some(on) => allowed
+            .iter()
+            .any(|folder| share(folder).as_ref() == Some(&on)),
+    }
 }
 
 /// The path a `file:` URL names, percent-decoded, without its query and
@@ -278,6 +359,8 @@ struct Page {
     from: u32,
     to: u32,
     more: bool,
+    /// Its one line was longer than a page, and is given cut there.
+    cut: bool,
     text: String,
 }
 
@@ -301,8 +384,22 @@ fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
     let limit = asked.limit.unwrap_or(DEFAULT_CITED_LINES) as usize;
     let mut page = String::new();
     let mut given = 0usize;
+    let mut cut = false;
     for line in all.iter().skip(from as usize - 1).take(limit) {
         if given > 0 && page.len() + line.len() > CITED_PAGE_BYTES {
+            break;
+        }
+        if line.len() > CITED_PAGE_BYTES {
+            // One line longer than a page (a minified JSON file, a log
+            // with no line breaks): its start, cut where a character ends,
+            // never the whole of it in one answer (MF14).
+            let mut end = CITED_PAGE_BYTES;
+            while !line.is_char_boundary(end) {
+                end -= 1;
+            }
+            page.push_str(&line[..end]);
+            given += 1;
+            cut = true;
             break;
         }
         page.push_str(line);
@@ -314,13 +411,14 @@ fn page(text: &str, asked: &CitedFileRequest) -> Result<Page, Refusal> {
         from,
         to,
         more: to < lines,
+        cut,
         text: page,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{candidates, file_url, page, percent_decoded, text};
+    use super::{candidates, file_url, page, percent_decoded, plain, reachable, text};
     use af_agent::CitedFileRequest;
     use std::path::{Path, PathBuf};
 
@@ -406,12 +504,44 @@ mod tests {
         let two = format!("{long}\n{long}\n");
         let cut = page(&two, &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
         assert_eq!((cut.to, cut.more), (1, true));
-        // A single line over it is still given whole.
+        // A single line over it is given cut at it, and said to be.
         let huge = "y".repeat(100 * 1024);
-        let whole = page(&huge, &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
+        let start = page(&huge, &asked(None, None)).unwrap_or_else(|r| panic!("{r:?}"));
         assert_eq!(
-            (whole.to, whole.more, whole.text.len()),
-            (1, false, 100 * 1024)
+            (start.to, start.more, start.text.len(), start.cut),
+            (1, false, 64 * 1024, true)
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_relative_location_names_nothing_and_a_share_is_looked_at_only_when_allowed() {
+        assert!(candidates("D:report.txt", Some(Path::new(r"C:\cases"))).is_empty());
+        let allowed = [
+            PathBuf::from(r"\\?\UNC\nas\safety"),
+            PathBuf::from(r"\\?\C:\cases"),
+        ];
+        assert!(reachable(Path::new(r"C:\cases\x.txt"), &allowed));
+        assert!(reachable(Path::new(r"\\NAS\Safety\x.txt"), &allowed));
+        assert!(!reachable(Path::new(r"\\attacker\s\x.txt"), &allowed));
+        assert!(!reachable(Path::new(r"\\?\UNC\attacker\s\x.txt"), &allowed));
+        assert!(!reachable(Path::new(r"\\.\pipe\x"), &allowed));
+        assert!(!reachable(Path::new(r"\\?\GLOBALROOT\x"), &allowed));
+        // A folder on a share, written plain so `/` and `..` are read.
+        assert_eq!(plain(r"\\?\UNC\nas\safety"), PathBuf::from(r"\\nas\safety"));
+        assert_eq!(plain(r"\\?\C:\cases"), PathBuf::from(r"C:\cases"));
+        assert_eq!(plain(r"C:\cases"), PathBuf::from(r"C:\cases"));
+    }
+
+    #[test]
+    fn a_line_longer_than_a_page_is_given_cut_where_a_character_ends() {
+        let long = format!("{}\nnext\n", "é".repeat(af_agent::CITED_PAGE_BYTES));
+        let first = page(&long, &asked(None, None)).unwrap_or_else(|_| panic!("page"));
+        assert!(first.cut);
+        assert!(first.text.len() <= af_agent::CITED_PAGE_BYTES);
+        assert!(first.text.chars().all(|c| c == 'é'));
+        assert_eq!((first.from, first.to, first.more), (1, 1, true));
+        let next = page(&long, &asked(Some(2), None)).unwrap_or_else(|_| panic!("page"));
+        assert_eq!((next.text.as_str(), next.cut), ("next\n", false));
     }
 }

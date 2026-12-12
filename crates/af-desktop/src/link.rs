@@ -83,6 +83,17 @@ impl Desktop {
                         .file
                         .as_ref()
                         .and_then(|file| file.path.parent())
+                        // Absolute: af-mcp is another process, in another
+                        // working folder, so a path as typed on the command
+                        // line would name another folder there.
+                        .and_then(|folder| {
+                            let folder = if folder.as_os_str().is_empty() {
+                                std::path::Path::new(".")
+                            } else {
+                                folder
+                            };
+                            std::path::absolute(folder).ok()
+                        })
                         .map(|folder| folder.to_string_lossy().into_owned());
                     self.agents.side.cited(&self.core, asked, folder)
                 }

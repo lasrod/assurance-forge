@@ -1843,10 +1843,13 @@ fn an_agents_save_refuses_what_would_need_a_dialog() {
 /// logs each without the location (SD13).
 #[test]
 fn a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it() {
-    let folder = std::env::temp_dir().join(format!("af-desktop-cited-{}", std::process::id()));
+    // Opened by a path relative to the working folder, as one typed on the
+    // command line: af-mcp, another process, is given it absolute.
+    let named = format!("../../target/af-desktop-cited-{}", std::process::id());
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(&named);
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
-    let case = folder.join("cited.sacm.xmi");
+    let case = std::path::PathBuf::from(&named).join("cited.sacm.xmi");
     std::fs::copy(
         format!(
             "{}/../../testdata/cited/cited.sacm.xmi",
@@ -1893,9 +1896,11 @@ fn a_cited_file_is_given_with_the_cases_folder_once_the_user_allows_it() {
         json!({ "node": "Sn1" }),
     ));
     assert_eq!(located["location"], "evidence/report.txt", "{located}");
+    let given = std::path::PathBuf::from(located["folder"].as_str().unwrap_or_default());
+    assert!(given.is_absolute(), "{located}");
     assert_eq!(
-        located["folder"].as_str().map(std::path::PathBuf::from),
-        case.parent().map(std::path::Path::to_path_buf),
+        std::fs::canonicalize(&given).ok(),
+        std::fs::canonicalize(&folder).ok(),
         "{located}"
     );
     // A web address is refused before af-mcp is given anything.

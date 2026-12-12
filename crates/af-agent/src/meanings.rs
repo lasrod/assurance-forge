@@ -174,7 +174,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-039",
-        "The Solution or Context, whose id is the first argument, gives no location to read; or, when a second argument follows, the resource it names is not one the node cites with a location (element lists them under evidence.resources). There is no file to read: say so where it matters.",
+        "The Solution or Context, whose id is the first argument, gives no location to read; or, when a second argument follows, the resource it names is not one the node cites with a location (AF-MCP-040 lists those, and element under evidence.resources for a Solution). There is no file to read: say so where it matters.",
     ),
     (
         "AF-MCP-040",

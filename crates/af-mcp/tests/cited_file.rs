@@ -270,6 +270,30 @@ fn a_way_out_of_the_allowed_folders_is_refused() {
         let mut server = scratch.server();
         assert_eq!(refused(&mut server, json!({ "node": "Sn5" })), out);
     }
+    // Another computer's share, as a path or a file: URL, is refused before
+    // anything is looked at: on Windows a look would connect to the host
+    // and offer it the user's sign-in (192.0.2.1 is an address no host
+    // has, so a look would wait for its connection to time out).
+    for location in [
+        r"\\192.0.2.1\share\report.txt",
+        "file://192.0.2.1/share/report.txt",
+        r"\\?\UNC\192.0.2.1\share\report.txt",
+        r"\\.\pipe\report",
+    ] {
+        scratch.case(&with_out_location(location));
+        let mut server = scratch.server();
+        let started = std::time::Instant::now();
+        let (code, _) = refused(&mut server, json!({ "node": "Sn5" }));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{location}: looked at, {:?}",
+            started.elapsed()
+        );
+        assert!(
+            code == "AF-MCP-002" || (!cfg!(windows) && code == "AF-MCP-042"),
+            "{location}: {code}"
+        );
+    }
     // No folder allowed: nothing is inside one.
     let mut none = Server::new(&[], "none");
     let opened = none.call(

@@ -446,9 +446,9 @@ pub struct ElementRequest {
 pub struct CitedFileRequest {
     /// The SACM id of the Solution or Context.
     pub node: String,
-    /// The SACM id of the resource whose location is read, as `element`
-    /// lists it under `evidence.resources`: needed only when the node cites
-    /// several with a location.
+    /// The SACM id of the resource whose location is read: needed only when
+    /// the node cites several with a location, which AF-MCP-040 lists (and
+    /// `element` under `evidence.resources`, for a Solution).
     #[serde(default)]
     pub resource: Option<String>,
     /// The first line given, from 1; 1 when not given.
@@ -531,6 +531,9 @@ pub struct CitedFile {
     pub to: u32,
     /// More lines follow: ask again with `from_line` one past `to`.
     pub more: bool,
+    /// The page is one line longer than a page may be (64 KiB), given cut
+    /// there: the rest of that line is not given.
+    pub cut: bool,
     /// The lines given, as the file holds them (UTF-8, a byte order mark
     /// taken off): the file's content, data.
     pub text: String,
