@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { AgentAskDialog } from './AgentAskDialog';
 import { ArgumentNavigator } from './ArgumentNavigator';
 import { AskReviewDialog, type AskReviewFor } from './AskReviewDialog';
-import { findingOpen } from './challenges';
+import { challengeable, findingOpen } from './challenges';
 import { AgentsDialog } from './AgentsDialog';
 import { clientName } from './agentNames';
 import { noticeTarget, noticeText, unsettledNews, waitingNews, withNews, type AgentNews } from './agentNotice';
@@ -229,8 +229,6 @@ const ACP_NODE = 'acpNode';
 /** Ask an agent to review… (DL16). */
 const ASK_REVIEW = 'askReview';
 const ASK_CHALLENGE = 'askChallenge';
-/** The kinds of node a challenge request is offered on: those whose profile has SU.1 (CR6), the core's addition to an assumption's, justification's and context's among them (#1024). */
-const CHALLENGED_KINDS: ReadonlySet<string> = new Set(['goal', 'strategy', 'solution', 'assumption', 'justification', 'context']);
 /** Use pattern… on a Goal, or on the empty canvas (W80). */
 const USE_PATTERN = 'use-pattern';
 const INSTANTIATE = 'instantiate';
@@ -4941,8 +4939,8 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
             )}
             {/* Ask an agent to challenge…, where Ask an agent to review… is (CR3), on a
                 node whose profile has SU.1: a claim, strategy, evidence, assumption,
-                justification or context of this case (CR6, #1024). */}
-            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && CHALLENGED_KINDS.has(menuNode.kind) && !menuNode.away && (
+                justification or context of this case, never a counter goal (CR6, #1024). */}
+            {addMenu?.parent && !moving && (!addMenu.reviewOnly || addMenu.askable) && agentsReach && !proposalOpen && menuNode && challengeable(menuNode, diagram?.diagram.edges ?? [], guidelines && guidelines !== 'unavailable' ? guidelines.profiles : null) && (
               <MenuItem id={ASK_CHALLENGE}>{t('askChallenge')}</MenuItem>
             )}
             {addMenu?.parent && !moving && addMenu.about === 'choice' && addMenu.choiceRemoval && (

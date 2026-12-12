@@ -199,6 +199,18 @@ test('a challenge is offered on a node whose profile has SU.1: a Context too (#1
   await expect(page.getByTestId('element-challenge-ask')).toBeVisible();
 });
 
+test('a counter goal is not offered a challenge: its profile has no SU.1 (CR6)', async ({ page }) => {
+  await opened(page, 'en', 'light', 'defeat.sacm.xmi');
+  // CG1 challenges G2; the core would refuse it (AF-REVIEW-048).
+  await rightClickNode(page, 'CG1');
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to review…' })).toBeVisible();
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // The goal it challenges is.
+  await rightClickNode(page, 'G2');
+  await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Ask an agent to challenge…' })).toBeVisible();
+});
+
 test('the Challenges filter, the three endings, a counter goal that Undo takes back, and a person’s kind of doubt', async ({ page }) => {
   await opened(page);
   await select(page, /\bG2$/, 'G2');

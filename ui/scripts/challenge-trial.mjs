@@ -1095,6 +1095,8 @@ async function stageWhile() {
   const log = recorder('while');
   const rounds = [];
   const challenged = new Set();
+  /** Each goal read, by id: whether it is a counter goal. */
+  const counterRead = new Map();
   /** Challenger rounds while the builder builds, and one when it has ended. */
   const alongside = async ({ app, reader, readable, building }) => {
     let ended = false;
@@ -1111,6 +1113,14 @@ async function stageWhile() {
         // once what supports it is settled (#1026); assumptions,
         // justifications and contexts are challenged too (#1024).
         fresh = rows.filter((row) => !row.reference && /goal|strategy|solution|assumption|justification|context/i.test(row.node.kind ?? '') && (row.text || row.statement) && !challenged.has(row.node.id) && !(row.proposals_waiting?.length > 0));
+        // A counter goal, a Goal a challenge line leaves, is not challenged:
+        // its profile has no SU.1 (CR6, AF-REVIEW-048). Read once a goal.
+        for (const row of fresh) {
+          if (!/goal/i.test(row.node.kind ?? '') || counterRead.has(row.node.id)) continue;
+          const read = await reader.until('element', { id: row.node.id }).catch(() => null);
+          counterRead.set(row.node.id, read?.below?.some((line) => line.kind === 'challenge') ?? false);
+        }
+        fresh = fresh.filter((row) => !counterRead.get(row.node.id));
         if (fresh.length >= (ended ? 1 : 3) || (ended && fresh.length === 0)) break;
         await wait(10_000);
       }

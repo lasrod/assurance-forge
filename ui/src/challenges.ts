@@ -32,3 +32,48 @@ export function challengeState(finding: ReviewFinding): ChallengeState {
   if (finding.status.status === 'withdrawn') return 'withdrawn';
   return finding.status.status === 'resolved' ? (finding.status.outcome ?? 'fixed') : 'open';
 }
+
+/** A node as the core reads its role: its kind, and whether it is an away element. */
+interface RoledNode {
+  id: string;
+  kind: string;
+  away?: unknown;
+}
+
+/**
+ * The SCCG role of `node` as the core reads it (`af_sccg::role`): a Goal a
+ * challenge line leaves is a challenge, its counter goal; an away node, or
+ * a kind no profile reviews, has none.
+ */
+export function sccgRole(node: RoledNode, edges: readonly { from: string; kind: string }[]): string | null {
+  if (node.away) return null;
+  switch (node.kind) {
+    case 'goal':
+      return edges.some((edge) => edge.from === node.id && edge.kind === 'challenge') ? 'challenge' : 'claim';
+    case 'strategy':
+      return 'strategy';
+    case 'solution':
+      return 'evidence';
+    case 'context':
+    case 'assumption':
+    case 'justification':
+      return node.kind;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Whether an agent is asked to challenge `node` (CR6, #1024): the profile
+ * of its role has SU.1, as the core gives the catalogue, its addition to
+ * an assumption's, a justification's and a context's among them. A
+ * counter goal's has not: the core would refuse it (AF-REVIEW-048).
+ */
+export function challengeable(
+  node: RoledNode,
+  edges: readonly { from: string; kind: string }[],
+  profiles: readonly { roles: readonly string[]; guidelineIds: readonly string[] }[] | null,
+): boolean {
+  const role = sccgRole(node, edges);
+  return role !== null && (profiles ?? []).some((profile) => profile.roles.includes(role) && profile.guidelineIds.includes('SU.1'));
+}
