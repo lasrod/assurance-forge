@@ -362,6 +362,7 @@ export async function createTauriCore(fonts: FontBytes, language: string): Promi
       found: () => invoke<FoundRecovery | null>('recovery_found'),
       restore: () => invoke<EditResult>('restore_recovery'),
       discard: () => invoke('discard_recovery'),
+      next: () => invoke<FoundRecovery | null>('recovery_next'),
       keep: (_name, revision) => invoke<KeepResult>('keep_recovery', { revision }),
     },
   };

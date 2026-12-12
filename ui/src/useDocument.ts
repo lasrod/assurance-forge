@@ -70,6 +70,7 @@ import { reportSent } from './testHook';
 import type { Details } from './ElementProperties';
 import type { HeldChange } from './addMenu';
 import type { OfferedRecovery } from './RecoveryDialog';
+import { keepSaid, nextOffer, offeredOf } from './recoveryOffers';
 import { newerDiagram } from './freshness';
 import { saveNeedsSaying } from './saveWords';
 import { besideEdit } from './statusUndo';
@@ -307,7 +308,9 @@ type Said =
   | { kind: 'recoveryDiscarded' }
   | { kind: 'reportDiscarded' }
   | { kind: 'recoverySetAside'; code: string }
-  | { kind: 'recoveryNotKept'; code: string };
+  | { kind: 'recoveryNotKept'; code: string }
+  /** The desktop set aside an earlier session's copy beside the file before keeping this one (#1062, #1088). */
+  | { kind: 'recoveryEarlierSetAside' };
 
 /**
  * What an accepted edit gave, for the view to follow before it is painted:
@@ -509,6 +512,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     },
     [core, readProblems],
   );
+  /**
+   * Offers the desktop's next copy set aside beside the file (#1088), once
+   * the one before it is answered or there was none, unless a later request
+   * has started. One that cannot be read is said, as the file's own is (R7).
+   */
+  const offerNext = useCallback((on: Core, request: number) => {
+    nextOffer(on.recovery).then(
+      ({ offered, unreadable }) => {
+        if (request !== latest.current) return;
+        const code = unreadable.at(-1);
+        if (code !== undefined) setState({ kind: 'recoverySetAside', code });
+        if (offered) setRecovery(offered);
+      },
+      () => undefined,
+    );
+  }, []);
   const refreshRecent = useCallback((on: Core) => {
     on.recent.list().then(setRecent, () => setRecent([]));
   }, []);
@@ -548,17 +567,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
         if (found?.result === 'found') {
-          setRecovery({ name: found.name, writtenAt: found.writtenAt, baseMatches: found.baseMatches, findings: found.findings, proposals: found.proposals, marks: found.marks, requests: found.requests, reviewOfOtherFile: found.reviewOfOtherFile });
+          setRecovery(offeredOf(found, false));
         } else if (found?.result === 'unreadable') {
           setState({ kind: 'recoverySetAside', code: found.code });
         }
         setReportWaiting(waiting !== null);
         refreshRecent(on);
+        // With none of its own to offer, the desktop's copies set aside
+        // beside the file come next (#1088).
+        if (isOpen && found?.result !== 'found') offerNext(on, request);
       } catch {
         unreadable(request);
       }
     },
-    [clear, readProblems, refreshRecent, unreadable],
+    [clear, readProblems, refreshRecent, unreadable, offerNext],
   );
   const open = useCallback(
     async (name: string, bytes: Uint8Array, request: number) => {
@@ -2487,9 +2509,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // Its review is later than a report kept from an earlier Save: that
       // one is not offered over it now, and stays kept (SG5).
       setReportWaiting(false);
-      void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, { kind: 'restored' });
+      const on = coreRef.current;
+      const request = latest.current;
+      void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, { kind: 'restored' }).then(
+        // One restored, the desktop offers no other; one that held what the
+        // file holds went, and the next is offered (#1088).
+        () => {
+          if (on) offerNext(on, request);
+        },
+        () => undefined,
+      );
     },
-    [edit],
+    [edit, offerNext],
   );
   /** Discards the copy offered: the only way one is deleted. */
   const discardRecovery = useCallback(() => {
@@ -2499,11 +2530,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const request = latest.current;
     void on.recovery.discard().then(
       () => {
-        if (request === latest.current) setState({ kind: 'recoveryDiscarded' });
+        if (request !== latest.current) return;
+        setState({ kind: 'recoveryDiscarded' });
+        // The desktop's next copy set aside beside the file (#1088).
+        offerNext(on, request);
       },
       () => undefined,
     );
-  }, []);
+  }, [offerNext]);
 
   /**
    * Brings back the review of the report kept from the case's Save (SG5),
@@ -2636,9 +2670,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     const keep = () => {
       core.recovery.keep(name, revision).then(
         (kept) => {
-          if (kept.result !== 'refused' || notKeptSaid.current || request !== latest.current) return;
-          notKeptSaid.current = true;
-          setState({ kind: 'recoveryNotKept', code: kept.code });
+          if (request !== latest.current) return;
+          const said = keepSaid(kept, notKeptSaid.current);
+          if (said === null) return;
+          if (said.kind === 'recoveryNotKept') notKeptSaid.current = true;
+          setState(said);
         },
         () => undefined,
       );

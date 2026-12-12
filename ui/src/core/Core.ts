@@ -167,6 +167,15 @@ export interface Recovery {
   /** Discards the copy found: the only way one is deleted. */
   discard(): Promise<void>;
   /**
+   * The desktop's alone (#1088): the next copy an earlier session left
+   * beside the file and the desktop set aside (#1062), newest first, to
+   * offer as the copy found once the one before it is answered. Null while
+   * a copy is undecided, once one is restored (the others wait for the next
+   * open), or when none is left. The browser keeps copies by the file's
+   * name, meets no other file's copy, and has none.
+   */
+  next?(): Promise<FoundRecovery | null>;
+  /**
    * Keeps a copy of the document at `revision`, the file `name`, while it
    * has changes that are not saved, and removes it when it has none.
    * `skipped` when the document is no longer at `revision`, or a copy found
