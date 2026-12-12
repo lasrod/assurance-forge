@@ -16,10 +16,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
-import { Button, Checkbox, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, SegmentedControl } from './design';
+import { Button, Checkbox, ChevronDown, ChevronLeft, ChoiceGroup, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from './design';
 import { findingOpen, isChallenge } from './challenges';
 import { DOUBT_LABELS } from './FindingDialog';
-import { firstLine } from './ElementProperties';
+import { alsoNames, findingSummary, problemParts } from './findingSummary';
 import type { Language, MessageKey } from './i18n/messages';
 import { elementName } from './i18n/problems';
 import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
@@ -30,6 +30,7 @@ import { CheckingNote, checkingClass } from './CheckingNote';
 import {
   challengeGroups,
   changedSince,
+  elementGroups,
   checkedByNode,
   coverage,
   doneCount,
@@ -126,12 +127,16 @@ export interface ReviewWords {
   passName: (profile: string | null, pass: string | null) => string;
   /** A guideline's title, or null when the catalogue has none. */
   guidelineTitle: (id: string) => string | null;
+  /** A guideline's short rule, behind a (?) by it in a finding's detail (#1031), or null when the catalogue has none. */
+  guidelineRule?: (id: string) => string | null;
   /** The node's statement as the case says it now, or null. */
   statement: (node: string) => string | null;
   /** A term or category's name in the glossary shown, for a change in words. */
   termName: TermName;
   /** A node as the interface names it ("Goal G7"), or null when the case does not draw it: a counter goal recorded (CR7). */
   nodeName?: (node: string) => string | null;
+  /** The case's nodes drawn, by identifier to SACM id: those a finding's text also names are linked in its detail (#1031). */
+  identifiers?: ReadonlyMap<string, string>;
 }
 
 /** The first node a proposal names that the diagram draws, by its id: the one selected when the proposal is chosen. */
@@ -257,6 +262,26 @@ export function findingTag(finding: ReviewFinding, t: T): string | null {
   ];
   const shown = parts.filter((part): part is string => part !== null);
   return shown.length > 0 ? shown.join(' · ') : null;
+}
+
+/**
+ * A finding's marks, the second line of its row (#1031): its id, its
+ * element's identifier, its guidelines, its kind of doubt, its status as
+ * {@link findingTag} says it, and new when an agent filed it and the user
+ * has not chosen it yet. Not its element under that element's heading, in
+ * the By-element order (`element` false).
+ */
+export function findingMarks(finding: ReviewFinding, t: T, unseen: boolean, element = true): string {
+  return [
+    finding.id,
+    element ? (finding.node.identifier ?? finding.filedAgainst.identifier) : null,
+    finding.guidelines.join(', '),
+    finding.doubt ? t(DOUBT_TAGS[finding.doubt]) : null,
+    findingTag(finding, t),
+    unseen ? t('reviewNewTag') : null,
+  ]
+    .filter((part): part is string => part !== null && part !== '')
+    .join(' · ');
 }
 
 /** A proposal that can be shown on the diagram: one that waits and applies to the case as it is (PP3). */
@@ -567,23 +592,29 @@ export function ReviewPanel({
     choose(itemKey('proposal', id), false);
     setPane('detail');
   };
-  const nodeName = (each: ReviewFinding) => elementName(each.node, language);
   const fresh = (key: string) => (unseen.has(key) ? t('reviewNewTag') : null);
+  /** The heading of an element's rows in the By-element order (#1031): the element as the interface names it, as filed against once it is gone. */
+  const groupHeading = (node: string | null, groupRows: readonly QueueItem[]): string => {
+    if (node === null) return t('reviewNoElement');
+    const filed = groupRows.find((row) => row.kind === 'finding');
+    if (filed?.kind === 'finding') return elementName({ ...filed.finding.node, identifier: filed.finding.node.identifier ?? filed.finding.filedAgainst.identifier }, language);
+    return words.nodeName?.(node) ?? node;
+  };
   const listed = (parts: Array<string | null>) => parts.filter((part): part is string => part !== null).join(' · ');
 
-  /** A row of the list as the list shows it. */
-  const rowItem = (row: QueueItem) =>
+  /**
+   * A row of the list as the list shows it. A finding's is two lines (#1031):
+   * its problem's first sentence, and its marks (id, element, guidelines,
+   * kind of doubt, status, new); who filed it is in the detail.
+   */
+  // By element, the rows stand under their element's heading (#1031).
+  const grouped = filter !== 'checked' && !(filter === 'challenges' && showDone) && order === 'node';
+  const rowItem = (row: QueueItem): ListItem<string> =>
     row.kind === 'finding'
       ? {
           value: itemKey('finding', row.finding.id),
-          label: `${row.finding.id} · ${nodeName(row.finding)} — ${firstLine(row.finding.problem)}`,
-          meta: listed([
-            fresh(itemKey('finding', row.finding.id)),
-            row.finding.doubt ? t(DOUBT_TAGS[row.finding.doubt]) : null,
-            row.finding.guidelines.join(', '),
-            row.finding.client ? t('reviewAgentTag', { client: agentName(row.finding.client, t) }) : null,
-            findingTag(row.finding, t),
-          ]),
+          label: findingSummary(row.finding.problem),
+          description: findingMarks(row.finding, t, unseen.has(itemKey('finding', row.finding.id)), !grouped),
         }
       : {
           value: itemKey('proposal', row.proposal.id),
@@ -616,6 +647,15 @@ export function ReviewPanel({
       : rows.map(rowItem);
   // With Show done, the Challenges filter groups its rows by how each ended (CR10).
   const groups = filter === 'challenges' && showDone ? challengeGroups(rows) : null;
+  // By element, the rows stand under their element's heading, in one list (#1031).
+  const byElement: ListGroup<string>[] | null =
+    grouped
+      ? elementGroups(rows, firstDrawn).map((group) => ({
+          id: group.node ?? '',
+          heading: groupHeading(group.node, group.rows),
+          items: group.rows.map(rowItem),
+        }))
+      : null;
   const value = items.some((item) => item.value === chosen) ? chosen : null;
   // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
   const listedFindings: ReviewFinding[] =
@@ -971,6 +1011,8 @@ export function ReviewPanel({
                   </section>
                 );
               })
+            ) : byElement ? (
+              <ListBox label={t('review')} groups={byElement} value={value} onChange={(key) => choose(key, !selectedOnly)} />
             ) : (
               <ListBox
                 label={t('review')}
@@ -1242,6 +1284,16 @@ function FindingDetail({
   // A refutation also recorded in the case (CR8): its counter goals, each a link, while the case draws both.
   const refutation = resolved?.outcome === 'refuted' && resolved.counterGoal && resolved.counteredBy ? { counterGoal: resolved.counterGoal, counteredBy: resolved.counteredBy } : null;
   const refutationShown = refutation ? refutationParts(t('challengeRefutationInCase'), refutation, words.nodeName ?? (() => null)) : null;
+  const parts = problemParts(finding.problem);
+  // The case's own nodes its problem and repair name, but its own (#1031).
+  const named = alsoNames([finding.problem, finding.repair], gone ? null : finding.node.id, words.identifiers ?? new Map());
+  const notices =
+    (finding.noLongerApplies !== null && noLongerAppliesShown(finding)) ||
+    finding.state.state === 'stale' ||
+    gone ||
+    (finding.stillApplies !== null && stillAppliesShown(finding)) ||
+    finding.status.status !== 'open' ||
+    refutation !== null;
   return (
     <article className="af-finding" data-testid="review-finding" data-doubt={finding.doubt}>
       {/* Where focus goes when what is asked of it is done (#1043). */}
@@ -1265,83 +1317,203 @@ function FindingDetail({
           {statement}
         </p>
       )}
-      <ul className="af-review-guidelines" data-testid="review-finding-guidelines">
-        {finding.guidelines.map((id) => (
-          <li key={id}>
-            <ReferenceLink mono onClick={() => actions.openGuideline(id, finding.filedAgainst.role)}>
-              {id}
-            </ReferenceLink>
-            {words.guidelineTitle(id) && <> {words.guidelineTitle(id)}</>}
-          </li>
-        ))}
-      </ul>
-      {finding.pass && <p className="datum-meta">{t('reviewFoundIn', { check: words.passName(finding.profile, finding.pass) })}</p>}
-      {finding.doubt && (
-        <p className="datum-meta" data-testid="review-finding-doubt" data-doubt={finding.doubt}>
-          {t('reviewDoubtLine', { doubt: t(DOUBT_LABELS[finding.doubt]) })}
+      {/* What a reader needs before the problem (#1031): whether it still holds, as an agent or the case says, and how it ended. */}
+      {notices && (
+        <div className="af-finding-notices" data-section="notices">
+          {finding.noLongerApplies && noLongerAppliesShown(finding) && (
+            // An agent's word and why, for the person to resolve (#832).
+            <div data-testid="review-finding-no-longer-applies">
+              <p className="datum-meta">
+                {t(noLongerAppliesKey(finding.noLongerApplies.by, finding.noLongerApplies.client), {
+                  reviewer: finding.noLongerApplies.by ?? '',
+                  client: agentName(finding.noLongerApplies.client ?? '', t),
+                  time: new Date(finding.noLongerApplies.at).toLocaleString(language),
+                })}
+              </p>
+              <blockquote className="af-finding-text" data-testid="review-finding-no-longer-reason">
+                {finding.noLongerApplies.reason}
+              </blockquote>
+            </div>
+          )}
+          {finding.state.state === 'stale' && (
+            <div className="af-finding-stale" data-testid="review-finding-stale">
+              <h4>{t('reviewStaleHeading')}</h4>
+              <ul>
+                {finding.state.changes.map((change) => (
+                  <li key={JSON.stringify(change)}>{changeText(change, t)}</li>
+                ))}
+              </ul>
+              <p className="datum-meta">{t('reviewFiledAgainst', { identifier: finding.filedAgainst.identifier })}</p>
+              {finding.filedAgainst.statement.map((text) => (
+                <blockquote key={`${text.lang ?? ''}:${text.text}`} lang={text.lang ?? undefined}>
+                  {text.text}
+                </blockquote>
+              ))}
+            </div>
+          )}
+          {gone && <p data-testid="review-finding-orphaned">{t('reviewOrphanedText')}</p>}
+          {finding.stillApplies && stillAppliesShown(finding) && (
+            <p className="datum-meta" data-testid="review-finding-still-applies">
+              {t(stillAppliesKey(finding.stillApplies.by, finding.stillApplies.client), {
+                reviewer: finding.stillApplies.by ?? '',
+                client: agentName(finding.stillApplies.client ?? '', t),
+                time: new Date(finding.stillApplies.at).toLocaleString(language),
+              })}
+            </p>
+          )}
+          {finding.status.status === 'withdrawn' && (
+            <p data-testid="review-finding-withdrawn">
+              {t('reviewWithdrawnBy', { client: agentName(finding.client ?? '', t), time: new Date(finding.status.at).toLocaleString(language) })}
+            </p>
+          )}
+          {finding.status.status === 'resolved' && (
+            <p data-testid="review-finding-resolved" data-outcome={finding.status.outcome}>
+              {t(resolvedKey(finding.status.outcome, finding.status.by !== null), {
+                reviewer: finding.status.by ?? '',
+                time: new Date(finding.status.at).toLocaleString(language),
+              })}
+              {finding.status.note && (
+                <>
+                  {' '}
+                  <span className="af-finding-text">{finding.status.note}</span>
+                </>
+              )}
+            </p>
+          )}
+          {recorded && (
+            // The counter goal it is in the case (CR7); once gone, it is open again.
+            <p data-testid="review-finding-counter-goal">
+              {t('challengeCounterGoal')}:{' '}
+              {finding.recordedGone ? (
+                <span className="datum-mono">{counterGoal}</span>
+              ) : (
+                <ReferenceLink mono onClick={() => onShow(recorded)}>
+                  {counterGoal}
+                </ReferenceLink>
+              )}
+              {finding.recordedGone && (
+                <>
+                  {' '}
+                  <span data-testid="review-finding-open-again">{t('challengeRecordedGone')}</span>
+                </>
+              )}
+            </p>
+          )}
+          {refutation && (
+            <p data-testid="review-finding-refutation" data-gone={refutationShown === null || undefined}>
+              {refutationShown === null
+                ? t('challengeRefutationGone')
+                : refutationShown.map((part, index) =>
+                    typeof part === 'string' ? (
+                      part
+                    ) : (
+                      <ReferenceLink key={index} mono onClick={() => onShow(part.id)} data-testid={`review-finding-refutation-${part.slot === 'counterGoal' ? 'counter-goal' : 'countered-by'}`}>
+                        {part.name}
+                      </ReferenceLink>
+                    ),
+                  )}
+            </p>
+          )}
+        </div>
+      )}
+      {/* The problem, its first sentence as the lead: what the row says, whole (#1031). */}
+      <div className="af-finding-part" data-section="problem">
+        <h4>{t('reviewProblemHeading')}</h4>
+        {finding.doubt && (
+          <p className="datum-meta" data-testid="review-finding-doubt" data-doubt={finding.doubt}>
+            {t('reviewDoubtLine', { doubt: t(DOUBT_LABELS[finding.doubt]) })}
+          </p>
+        )}
+        <p className="af-finding-text" data-testid="review-finding-problem">
+          <span className="af-finding-lead" data-testid="review-finding-summary">
+            {parts.lead}
+          </span>
+          {parts.rest}
         </p>
-      )}
-      <p className="af-finding-text" data-testid="review-finding-problem">
-        {finding.problem}
-      </p>
+      </div>
       {finding.repair && (
-        <>
+        <div className="af-finding-part" data-section="repair">
           <h4>{t('reviewRepairHeading')}</h4>
-          <p className="af-finding-text">{finding.repair}</p>
-        </>
+          <p className="af-finding-text" data-testid="review-finding-repair">
+            {finding.repair}
+          </p>
+        </div>
       )}
-      <p className="datum-meta" data-testid="review-finding-filed">
-        {t(filedKey(finding.reviewer, finding.client), {
-          reviewer: finding.reviewer ?? '',
-          client: agentName(finding.client ?? '', t),
-          time: new Date(finding.filedAt).toLocaleString(language),
-          version: finding.sccgVersion,
-        })}
-      </p>
-      {finding.stillApplies && stillAppliesShown(finding) && (
-        <p className="datum-meta" data-testid="review-finding-still-applies">
-          {t(stillAppliesKey(finding.stillApplies.by, finding.stillApplies.client), {
-            reviewer: finding.stillApplies.by ?? '',
-            client: agentName(finding.stillApplies.client ?? '', t),
-            time: new Date(finding.stillApplies.at).toLocaleString(language),
+      <div className="af-finding-part" data-section="guidelines">
+        <h4>{t('reviewGuidelinesHeading')}</h4>
+        <ul className="af-review-guidelines" data-testid="review-finding-guidelines">
+          {finding.guidelines.map((id) => {
+            const rule = words.guidelineRule?.(id) ?? null;
+            return (
+              <li key={id}>
+                <ReferenceLink mono onClick={() => actions.openGuideline(id, finding.filedAgainst.role)}>
+                  {id}
+                </ReferenceLink>
+                {words.guidelineTitle(id) && <> {words.guidelineTitle(id)}</>}
+                {rule && (
+                  <>
+                    {' '}
+                    <HelpTip label={t('reviewGuidelineRuleAbout', { id })} text={rule} data-testid="review-finding-guideline-rule" />
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      <div className="af-finding-part" data-section="elements">
+        <h4>{t('reviewElementsHeading')}</h4>
+        <p data-testid="review-finding-elements">
+          {gone ? (
+            <span className="datum-mono">{finding.filedAgainst.identifier}</span>
+          ) : (
+            <ReferenceLink mono onClick={() => onShow(finding.node.id)}>
+              {finding.node.identifier ?? finding.filedAgainst.identifier}
+            </ReferenceLink>
+          )}
+        </p>
+        {named.length > 0 && (
+          // The case's own nodes its text names, each a link (#1031).
+          <p data-testid="review-finding-also-names">
+            {t('reviewAlsoNames')}{' '}
+            {named.map((node, index) => (
+              <span key={node.id}>
+                {index > 0 && ', '}
+                <ReferenceLink mono onClick={() => onShow(node.id)}>
+                  {node.identifier}
+                </ReferenceLink>
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+      <div data-section="filed">
+        {finding.pass && <p className="datum-meta">{t('reviewFoundIn', { check: words.passName(finding.profile, finding.pass) })}</p>}
+        <p className="datum-meta" data-testid="review-finding-filed">
+          {t(filedKey(finding.reviewer, finding.client), {
+            reviewer: finding.reviewer ?? '',
+            client: agentName(finding.client ?? '', t),
+            time: new Date(finding.filedAt).toLocaleString(language),
+            version: finding.sccgVersion,
           })}
         </p>
-      )}
-      {finding.noLongerApplies && noLongerAppliesShown(finding) && (
-        // An agent's word and why, for the person to resolve (#832).
-        <div data-testid="review-finding-no-longer-applies">
-          <p className="datum-meta">
-            {t(noLongerAppliesKey(finding.noLongerApplies.by, finding.noLongerApplies.client), {
-              reviewer: finding.noLongerApplies.by ?? '',
-              client: agentName(finding.noLongerApplies.client ?? '', t),
-              time: new Date(finding.noLongerApplies.at).toLocaleString(language),
-            })}
-          </p>
-          <blockquote className="af-finding-text" data-testid="review-finding-no-longer-reason">
-            {finding.noLongerApplies.reason}
-          </blockquote>
-        </div>
-      )}
-      {finding.state.state === 'stale' && (
-        <div className="af-finding-stale" data-testid="review-finding-stale">
-          <h4>{t('reviewStaleHeading')}</h4>
-          <ul>
-            {finding.state.changes.map((change) => (
-              <li key={JSON.stringify(change)}>{changeText(change, t)}</li>
-            ))}
-          </ul>
-          <p className="datum-meta">{t('reviewFiledAgainst', { identifier: finding.filedAgainst.identifier })}</p>
-          {finding.filedAgainst.statement.map((text) => (
-            <blockquote key={`${text.lang ?? ''}:${text.text}`} lang={text.lang ?? undefined}>
-              {text.text}
-            </blockquote>
+      </div>
+      {answering.length > 0 && (
+        <p data-section="proposals" data-testid="review-finding-proposals">
+          {t('proposalAnsweredBy')}:{' '}
+          {answering.map((each) => (
+            <span key={each.id}>
+              <ReferenceLink mono onClick={() => onProposal(each.id)}>
+                {each.id}
+              </ReferenceLink>{' '}
+              <span className="af-finding-tag">{proposalTag(each, review?.open ?? null, t)}</span>{' '}
+            </span>
           ))}
-        </div>
+        </p>
       )}
       {finding.amended.length > 0 && (
-        // What it said before each amendment by its agent (#997), latest first.
-        <div className="af-finding-amended" data-testid="review-finding-amended">
-          <h4>{t('reviewAmendedHeading')}</h4>
+        // What it said before each amendment by its agent (#997), latest first; collapsed (#1031).
+        <Section title={t('reviewHistoryHeading')} level={4} defaultOpen={false} className="af-finding-amended" data-section="history" data-testid="review-finding-amended">
           {[...finding.amended].reverse().map((was) => (
             <div key={`${was.at}:${was.problem}`} data-testid="review-finding-earlier">
               <p className="datum-meta">
@@ -1356,74 +1528,7 @@ function FindingDetail({
               {was.guidelines.join(',') !== finding.guidelines.join(',') && <p className="datum-meta datum-mono">{was.guidelines.join(', ')}</p>}
             </div>
           ))}
-        </div>
-      )}
-      {gone && <p data-testid="review-finding-orphaned">{t('reviewOrphanedText')}</p>}
-      {finding.status.status === 'withdrawn' && (
-        <p data-testid="review-finding-withdrawn">
-          {t('reviewWithdrawnBy', { client: agentName(finding.client ?? '', t), time: new Date(finding.status.at).toLocaleString(language) })}
-        </p>
-      )}
-      {finding.status.status === 'resolved' && (
-        <p data-testid="review-finding-resolved" data-outcome={finding.status.outcome}>
-          {t(resolvedKey(finding.status.outcome, finding.status.by !== null), {
-            reviewer: finding.status.by ?? '',
-            time: new Date(finding.status.at).toLocaleString(language),
-          })}
-          {finding.status.note && (
-            <>
-              {' '}
-              <span className="af-finding-text">{finding.status.note}</span>
-            </>
-          )}
-        </p>
-      )}
-      {recorded && (
-        // The counter goal it is in the case (CR7); once gone, it is open again.
-        <p data-testid="review-finding-counter-goal">
-          {t('challengeCounterGoal')}:{' '}
-          {finding.recordedGone ? (
-            <span className="datum-mono">{counterGoal}</span>
-          ) : (
-            <ReferenceLink mono onClick={() => onShow(recorded)}>
-              {counterGoal}
-            </ReferenceLink>
-          )}
-          {finding.recordedGone && (
-            <>
-              {' '}
-              <span data-testid="review-finding-open-again">{t('challengeRecordedGone')}</span>
-            </>
-          )}
-        </p>
-      )}
-      {refutation && (
-        <p data-testid="review-finding-refutation" data-gone={refutationShown === null || undefined}>
-          {refutationShown === null
-            ? t('challengeRefutationGone')
-            : refutationShown.map((part, index) =>
-                typeof part === 'string' ? (
-                  part
-                ) : (
-                  <ReferenceLink key={index} mono onClick={() => onShow(part.id)} data-testid={`review-finding-refutation-${part.slot === 'counterGoal' ? 'counter-goal' : 'countered-by'}`}>
-                    {part.name}
-                  </ReferenceLink>
-                ),
-              )}
-        </p>
-      )}
-      {answering.length > 0 && (
-        <p data-testid="review-finding-proposals">
-          {t('proposalAnsweredBy')}:{' '}
-          {answering.map((each) => (
-            <span key={each.id}>
-              <ReferenceLink mono onClick={() => onProposal(each.id)}>
-                {each.id}
-              </ReferenceLink>{' '}
-              <span className="af-finding-tag">{proposalTag(each, review?.open ?? null, t)}</span>{' '}
-            </span>
-          ))}
-        </p>
+        </Section>
       )}
     </article>
   );

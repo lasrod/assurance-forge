@@ -112,14 +112,15 @@ describe('Export Findings… (CR9)', () => {
 
   it('writes a CSV of the columns asked for, a row each in the order given', () => {
     const rows = parsed(findingsCsv(input(findings)));
-    expect(rows[0]).toEqual(['ID', 'Element', 'Statement', 'Kind of doubt', 'Guidelines', 'Problem', 'What would settle it', 'Outcome', 'Note', 'Filed by', 'Filed']);
+    expect(rows[0]).toEqual(['ID', 'Element', 'Statement', 'Kind of doubt', 'Guidelines', 'Summary', 'Problem', 'What would settle it', 'Outcome', 'Note', 'Filed by', 'Filed']);
     expect(rows.slice(1).map((row) => row[0])).toEqual(['F1', 'F2', 'F3', 'F4', 'F5']);
-    expect(rows[1]).toEqual(['F1', 'G1', 'The brake is safe.', 'rebutting', 'SU.1', 'The claim may not hold in rain.', 'Show the test in rain.', 'open', '', 'the agent Claude Code', '2026-12-10T09:30:00.000Z']);
-    expect(rows[2].slice(7, 10)).toEqual(['refuted', 'Covered by T7.', 'Ada']);
-    expect(rows[3][7]).toBe('recorded as CG1');
-    expect(rows[4][7]).toBe('open again');
-    // An agent's text a spreadsheet would run is written as text.
-    expect(rows[5][5]).toBe('\'=cmd|"/c calc"!A1');
+    expect(rows[1]).toEqual(['F1', 'G1', 'The brake is safe.', 'rebutting', 'SU.1', 'The claim may not hold in rain.', 'The claim may not hold in rain.', 'Show the test in rain.', 'open', '', 'the agent Claude Code', '2026-12-10T09:30:00.000Z']);
+    expect(rows[2].slice(8, 11)).toEqual(['refuted', 'Covered by T7.', 'Ada']);
+    expect(rows[3][8]).toBe('recorded as CG1');
+    expect(rows[4][8]).toBe('open again');
+    // An agent's text a spreadsheet would run is written as text, in its summary too.
+    expect(rows[5][6]).toBe('\'=cmd|"/c calc"!A1');
+    expect(rows[5][5]).toBe('\'=cmd|"/c calc"!');
     expect(rows[5][3]).toBe('');
     // Lines end CRLF.
     expect(findingsCsv(input(findings)).split('\r\n')).toHaveLength(7);
@@ -130,13 +131,25 @@ describe('Export Findings… (CR9)', () => {
     const lines = md.split('\n');
     expect(lines[0]).toBe('# Findings: brake.sacm');
     expect(lines[2]).toBe('Listed: Challenges 2 · By element');
-    expect(lines[4]).toBe('| ID | Element | Statement | Kind of doubt | Guidelines | Problem | What would settle it | Outcome | Note | Filed by | Filed |');
+    expect(lines[4]).toBe('| ID | Element | Statement | Kind of doubt | Guidelines | Summary | What would settle it | Outcome | Note | Filed by | Filed |');
     expect(lines[6]).toContain('| F1 | G1 | The brake is safe. | rebutting | SU.1 |');
     // A pipe in the problem stays in its cell.
-    expect(lines.find((line) => line.startsWith('| F5 '))).toContain('=cmd\\|"/c calc"\\!A1');
+    expect(lines.find((line) => line.startsWith('| F5 '))).toContain('| =cmd\\|"/c calc"\\! |');
     expect(md).toContain('## F2 · G2');
     expect(md).toContain('- **Note**: Covered by T7.');
     expect(md).toContain('  - SU.1 Identify and address plausible challenges');
+  });
+
+  it('lists each finding by its summary, as the Review tab does, and gives its problem whole below and in the CSV (#1031)', () => {
+    const long = finding('F6', 'G1', { problem: 'The claim is vague, e.g. it names no hazard. Nor does its context.\nSee the plan.' });
+    const md = findingsMarkdown(input([long]));
+    const row = md.split('\n').find((line) => line.startsWith('| F6 '))!;
+    expect(row).toContain('| The claim is vague, e.g. it names no hazard. |');
+    expect(row).not.toContain('Nor does');
+    expect(md).toContain('- **Problem**: The claim is vague, e.g. it names no hazard. Nor does its context. See the plan.');
+    const csv = parsed(findingsCsv(input([long])));
+    expect(csv[1][5]).toBe('The claim is vague, e.g. it names no hazard.');
+    expect(csv[1][6]).toBe('The claim is vague, e.g. it names no hazard. Nor does its context.\nSee the plan.');
   });
 
   it('keeps an amended finding’s earlier text, and says withdrawn (#1005)', () => {
@@ -146,9 +159,9 @@ describe('Export Findings… (CR9)', () => {
     });
     const withdrawn = finding('F2', 'G1', { client: 'Claude Code', status: { status: 'withdrawn', at: 3 } });
     const rows = parsed(findingsCsv(input([amended, withdrawn])));
-    expect(rows[1][7]).toBe('open, amended');
-    expect(rows[1][8]).toBe('Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z: Cites G17.\nWhat would settle it: Cite G7.\nGuidelines: CL.1');
-    expect(rows[2][7]).toBe('withdrawn');
+    expect(rows[1][8]).toBe('open, amended');
+    expect(rows[1][9]).toBe('Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z: Cites G17.\nWhat would settle it: Cite G7.\nGuidelines: CL.1');
+    expect(rows[2][8]).toBe('withdrawn');
     const md = findingsMarkdown(input([amended]));
     expect(md).toContain('- **Until the agent Claude Code amended it, 2026-12-10T09:00:00.000Z**: Cites G17.\n  - What would settle it: Cite G7.\n  - Guidelines: CL.1');
   });
@@ -158,25 +171,25 @@ describe('Export Findings… (CR9)', () => {
     const cited = finding('F2', 'G1', { stillApplies: { at: 5, by: 'Ada', client: null } });
     const recorded = finding('F3', 'G1', { doubt: 'rebutting', ...resolved('recorded') });
     const rows = parsed(findingsCsv(input([stale, cited, recorded])));
-    expect(rows.slice(1).map((row) => row[7])).toEqual(['open, element changed since', 'open, cited again', 'recorded']);
+    expect(rows.slice(1).map((row) => row[8])).toEqual(['open, element changed since', 'open, cited again', 'recorded']);
   });
 
   it('names the counter goals of a refutation also recorded in the case (CR8)', () => {
     const refuted = finding('F1', 'G1', { doubt: 'rebutting', ...resolved('refuted', { note: 'Tested.', counterGoal: 'cg_1', counteredBy: 'cg_2' }) });
     const rows = parsed(findingsCsv(input([refuted])));
-    expect(rows[1].slice(7, 9)).toEqual(['refuted, in the case as CG1 countered by CG2', 'Tested.']);
+    expect(rows[1].slice(8, 10)).toEqual(['refuted, in the case as CG1 countered by CG2', 'Tested.']);
     // Undone or deleted: the export does not say it is in the case, as the Review tab does not.
     const undone = finding('F1', 'G1', { doubt: 'rebutting', ...resolved('refuted', { note: 'Tested.', counterGoal: 'cg_1', counteredBy: 'cg_9' }) });
-    expect(parsed(findingsCsv(input([undone])))[1][7]).toBe('refuted, recorded in the case, no longer all there');
+    expect(parsed(findingsCsv(input([undone])))[1][8]).toBe('refuted, recorded in the case, no longer all there');
     // Refuted alone, as before.
-    expect(parsed(findingsCsv(input([findings[1]])))[1][7]).toBe('refuted');
+    expect(parsed(findingsCsv(input([findings[1]])))[1][8]).toBe('refuted');
   });
 
   it('names the element filed against once it is gone', () => {
     const gone = finding('F1', 'G9', { state: { state: 'orphaned' }, filedAgainst: { role: 'claim', identifier: 'G9', statement: [{ lang: null, text: 'Gone.' }] } });
     const rows = parsed(findingsCsv(input([gone])));
     expect(rows[1].slice(1, 3)).toEqual(['G9', 'Gone.']);
-    expect(rows[1][7]).toBe('open, element removed');
+    expect(rows[1][8]).toBe('open, element removed');
   });
 
   it('in Japanese, and named for the case', () => {

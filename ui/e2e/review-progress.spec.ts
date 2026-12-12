@@ -10,6 +10,7 @@
 // (`?agents=fake`, `window.__assuranceForgeAgents.call`), as af-mcp's do.
 
 import { expect, test, type Page } from '@playwright/test';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const AGENT = 'Claude Code';
@@ -258,7 +259,7 @@ test('once picked up, Cancel review asks first with focus on Keep reviewing; the
   const review = (await call(page, 'review')).answer as { findings: Array<{ id: string; status: string }> };
   expect(review.findings.map((finding) => finding.id)).toEqual([id]);
   const rows = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option');
-  await expect(rows.and(page.getByRole('option', { name: new RegExp(`^${id} ·`) }))).toHaveCount(1);
+  await expect(rows.and(reviewRow(page, id))).toHaveCount(1);
 });
 
 test('a run that finishes is announced by one Notice; the notices of its filings are held while it runs', async ({ page }) => {

@@ -666,7 +666,8 @@ test('a finding an agent filed says which agent filed it (MF8, RA3)', async ({ p
   const name = /^Review( \(\d+\))?$/;
   await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   const row = page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first();
-  await expect(row).toContainText('by the agent claude-code');
+  // Not in its row (#1031): in its detail.
+  await expect(row).not.toContainText('claude-code');
   await row.click();
   await expect(page.getByTestId('review-finding-filed')).toContainText('Filed by the agent claude-code');
 });

@@ -137,6 +137,33 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   return rows;
 }
 
+/** A group of the By-element order (#1031): the element its rows are about, by SACM id, or null for proposals that name no element drawn. */
+export interface ElementGroup {
+  node: string | null;
+  rows: QueueItem[];
+}
+
+/**
+ * The rows of the By-element order under their elements (#1031): a finding
+ * under its element, a proposal under the finding it answers where it stands
+ * there, any other under the first element it names that is drawn
+ * (`proposalNode`). The groups come in the order of their first rows, so
+ * what waits stays first and the argument's order holds among them; within
+ * a group, the rows keep the list's order.
+ */
+export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposal: ReviewProposal) => string | null): ElementGroup[] {
+  const groups = new Map<string | null, QueueItem[]>();
+  let last: string | null = null;
+  for (const row of rows) {
+    const node: string | null = row.kind === 'finding' ? row.finding.node.id : row.level === 2 ? last : proposalNode(row.proposal);
+    if (row.kind === 'finding') last = node;
+    const group = groups.get(node);
+    if (group) group.push(row);
+    else groups.set(node, [row]);
+  }
+  return [...groups.entries()].map(([node, each]) => ({ node, rows: each }));
+}
+
 /** A decided proposal touches the node as `touching` says an open one does: it names it, or answers one of its findings. */
 function touchesDecided(proposal: ReviewProposal, node: string | null, findings: readonly ReviewFinding[]): boolean {
   if (node === null || proposalWaits(proposal)) return false;

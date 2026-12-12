@@ -9,6 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
 import { listenToStatus, statusHeard } from './status-said';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -367,7 +368,7 @@ test('a proposal shown from Element Properties leaves the selection where the us
   await keptFinding(page);
   // P1 answers F1 on G3 and changes G5 alone.
   await page.getByRole('tab', { name: /^Review/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^Review \(/ })).filter({ visible: true }).first().click();
-  await page.getByTestId('review-list').getByRole('option', { name: /^F1 / }).click();
+  await reviewRow(page.getByTestId('review-list'), 'F1').click();
   await page.getByTestId('review-propose').click();
   await expect(page.getByTestId('proposal-banner')).toContainText('Previewing P1');
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /\bG5$/ }).first().click();

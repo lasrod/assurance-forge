@@ -59,6 +59,23 @@ describe('problem words', () => {
     expect(wordProblem({ ...unnamed, code: 'AF-REVIEW-102' }, 'en')).toBe('Finding F1 on Goal G3, by the agent with no name, which has changed since it was filed: Vague.');
   });
 
+  it('words a review finding by its summary, as the Review tab’s row shows it (#1031)', () => {
+    const finding = problem({
+      source: 'review',
+      severity: 'warning',
+      code: 'AF-REVIEW-101',
+      requirement: 'CL.1',
+      arguments: [
+        { name: 'finding', value: { type: 'text', value: 'F2' } },
+        { name: 'problem', value: { type: 'text', value: 'The claim is vague, e.g. it names no hazard. Nor does its context.' } },
+      ],
+      elements: [element('g', 'G3', 'goal')],
+    });
+    expect(wordProblem(finding, 'en')).toBe('Finding F2 on Goal G3: The claim is vague, e.g. it names no hazard.');
+    const japanese = { ...finding, arguments: [finding.arguments[0]!, { name: 'problem', value: { type: 'text' as const, value: '主張が曖昧です。危険源がありません。' } }] };
+    expect(wordProblem(japanese, 'ja')).toBe('ゴール G3 への指摘 F2：主張が曖昧です。');
+  });
+
   it('words a cycle of one and of several', () => {
     const one = problem({ code: 'AF-GSN-001', elements: [element('g', 'G1', 'goal')] });
     expect(wordProblem(one, 'en')).toBe('Circular support: Goal G1 supports itself, so it establishes nothing.');

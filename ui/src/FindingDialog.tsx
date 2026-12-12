@@ -340,6 +340,8 @@ export function FindingDialog({
           id={problemId}
           ref={problemField}
           label={t('reviewProblem')}
+          // The Review tab lists a finding by its problem's first sentence (#1031).
+          toggletip={<HelpTip label={t('reviewProblemAbout')} text={t('reviewProblemTip')} data-testid="finding-problem-tip" />}
           value={problem}
           error={problemRefusal ?? undefined}
           errorLabel={t('severityError')}

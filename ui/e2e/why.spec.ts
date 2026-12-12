@@ -8,6 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/why.review.json', import.meta.url)), 'utf-8');
@@ -19,7 +20,7 @@ const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const panel = (page: Page) => page.getByTestId('review-panel');
 const rows = (page: Page) => panel(page).getByRole('listbox', { name: /^(Review|レビュー)$/ }).getByRole('option');
 const banner = (page: Page) => page.getByTestId('proposal-banner');
-const row = (page: Page, id: string) => rows(page).and(page.getByRole('option', { name: new RegExp(`^${id} ·`) }));
+const row = (page: Page, id: string) => rows(page).and(reviewRow(page, id));
 async function choose(page: Page, id: string) {
   await row(page, id).scrollIntoViewIfNeeded();
   await row(page, id).click();

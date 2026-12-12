@@ -1,5 +1,6 @@
 // Export Findings… (CR9 of the challenge round): what the Review tab's list
-// shows, with its filters, as Markdown (a table, then each finding in full)
+// shows, with its filters, as Markdown (a table of each finding by its
+// summary, as the list words it, #1031, then each finding in full)
 // and as CSV, for a report, a meeting or a spreadsheet. Made here, in the
 // interface language, as Export Review as Markdown… is (RR10); never read
 // back. A finding's text is a reviewer's, an agent's or a file's: escaped so
@@ -9,6 +10,7 @@
 import type { ReviewFinding } from './core/Core';
 import type { MessageKey } from './i18n/messages';
 import { agentName } from './agentNames';
+import { findingSummary } from './findingSummary';
 import { findingOpen } from './challenges';
 import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
 
@@ -44,6 +46,8 @@ interface Row {
   statement: string;
   doubt: string;
   guidelines: string[];
+  /** The problem's first sentence, as the Review tab's row says it (#1031). */
+  summary: string;
   problem: string;
   repair: string;
   outcome: string;
@@ -93,6 +97,7 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
     statement,
     doubt: finding.doubt ? t(DOUBT_WORDS[finding.doubt]) : '',
     guidelines: finding.guidelines,
+    summary: findingSummary(finding.problem),
     problem: finding.problem,
     repair: finding.repair ?? '',
     outcome,
@@ -127,13 +132,19 @@ export function csvCell(text: string): string {
   return /[",;\t\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-const columns = (t: T): string[] => [
+/**
+ * The columns: the Markdown table gives a finding's summary where the CSV,
+ * for a spreadsheet, gives both it and the problem whole (#1031); the
+ * Markdown gives the problem whole under each finding's heading.
+ */
+const columns = (t: T, format: 'md' | 'csv'): string[] => [
   t('findingsColId'),
   t('findingsColElement'),
   t('findingsColStatement'),
   t('findingsColDoubt'),
   t('findingsColGuidelines'),
-  t('findingsColProblem'),
+  t('findingsColSummary'),
+  ...(format === 'csv' ? [t('findingsColProblem')] : []),
   t('findingsColRepair'),
   t('findingsColOutcome'),
   t('findingsColNote'),
@@ -147,10 +158,10 @@ export function findingsMarkdown(input: FindingsInput): string {
   const rows = input.findings.map((each) => row(each, input));
   const lines = [`# ${t('findingsTitle', { name: markdownText(input.caseName) })}`, ''];
   lines.push(input.shown.map(markdownText).join(' · '), '');
-  const heads = columns(t);
+  const heads = columns(t, 'md');
   lines.push(`| ${heads.join(' | ')} |`, `|${heads.map(() => ' --- |').join('')}`);
   for (const each of rows) {
-    const cells = [each.id, each.element, each.statement, each.doubt, each.guidelines.join(', '), each.problem, each.repair, each.outcome, each.note, each.filedBy, input.time(each.filedAt)];
+    const cells = [each.id, each.element, each.statement, each.doubt, each.guidelines.join(', '), each.summary, each.repair, each.outcome, each.note, each.filedBy, input.time(each.filedAt)];
     lines.push(`| ${cells.map(markdownText).join(' | ')} |`);
   }
   lines.push('');
@@ -192,7 +203,7 @@ export function findingsMarkdown(input: FindingsInput): string {
  */
 export function findingsCsv(input: FindingsInput): string {
   const { t } = input;
-  const lines = [columns(t).map(csvCell).join(',')];
+  const lines = [columns(t, 'csv').map(csvCell).join(',')];
   for (const finding of input.findings) {
     const each = row(finding, input);
     const earlier = each.earlier
@@ -211,6 +222,7 @@ export function findingsCsv(input: FindingsInput): string {
       each.statement,
       each.doubt,
       each.guidelines.join(', '),
+      each.summary,
       each.problem,
       each.repair,
       each.outcome,

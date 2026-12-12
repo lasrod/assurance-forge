@@ -5,6 +5,7 @@
 // itself; the finding is another session's, so prior to the one that says it.
 
 import { expect, test, type Page } from '@playwright/test';
+import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 // Screenshots for the pull request, not compared: under test-results, which is not committed.
@@ -78,7 +79,7 @@ for (const [language, theme, tag, line, statusLine] of [
     await reviewTab(page);
 
     // Still open, waiting on the person, tagged with the agent's word.
-    const row = panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) });
+    const row = reviewRow(panel(page), id);
     await expect(row).toContainText(tag);
     await row.click();
     const said = page.getByTestId('review-finding-no-longer-applies');
@@ -115,7 +116,7 @@ test('the person who disagrees says the finding still applies, and the word goes
   await opened(page, 'en');
   const id = await saidNoLonger(page);
   await reviewTab(page);
-  await panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) }).click();
+  await reviewRow(panel(page), id).click();
   await expect(page.getByTestId('review-finding-no-longer-applies')).toBeVisible();
   // Its node unchanged, Still applies is offered for the agent's word.
   // From the keyboard: the button takes itself away, and focus stays in the bar.
@@ -123,7 +124,7 @@ test('the person who disagrees says the finding still applies, and the word goes
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('status')).toHaveText(`${id} still applies.`);
   await expect(page.getByTestId('review-finding-no-longer-applies')).toHaveCount(0);
-  await expect(panel(page).getByRole('option', { name: new RegExp(`^${id} ·`) })).not.toContainText('said no longer to apply');
+  await expect(reviewRow(panel(page), id)).not.toContainText('said no longer to apply');
   await expect(page.getByTestId('review-confirm')).toHaveCount(0);
   await expect(page.getByTestId('review-resolve-start')).toBeVisible();
   await expect(page.getByTestId('review-resolve-start')).toBeFocused();
