@@ -351,6 +351,29 @@ test('in a narrow dialog the code breaks only after a dash, and stays inside it 
   expect(laid.rows).toEqual([1, 1, 1, 1, 1, 1, 1]);
   expect(laid.inside).toBe(true);
   expect(laid.lines).toBeGreaterThan(1);
+  // On one line where it fits; where it wraps, in two halves, four groups and three, never leaving the last group alone.
+  for (const width of [320, 360, 400, 440, 480, 520]) {
+    await page.setViewportSize({ width, height: 640 });
+    const firsts = await code.evaluate((element) => {
+      const top = (group: Element) => Math.round(group.getBoundingClientRect().top);
+      const groups = [...element.querySelectorAll('.af-agents-code-group')];
+      return groups.filter((group) => top(group) === top(groups[0])).length;
+    });
+    expect([4, 7], `at ${width}`).toContain(firsts);
+  }
+});
+
+test('one, two or three clicks on the code select it whole, to copy by hand (#920)', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('assurance-forge.agents.pairing.v1', 'K7QM4TXD9PWRH2FB3NCE6V8GJA'));
+  await opened(page, await freePort());
+  const dialog = await agentsDialog(page);
+  await turn(dialog, true);
+  const code = dialog.getByTestId('agents-pairing-code');
+  for (const clickCount of [1, 2, 3]) {
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    await code.click({ clickCount });
+    expect(await page.evaluate(() => getSelection()?.toString().trim()), `${clickCount} click(s)`).toBe('K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA');
+  }
 });
 
 test('the page dials while on, and stops when turned off', async ({ page, baseURL }) => {

@@ -58,13 +58,15 @@ function shown(clients: Agents['clients'], language: Language = 'en', challenges
 const of = (name: string) => document.querySelector(`[data-testid="agents-client"][data-client="${name}"]`)!;
 
 describe('the pairing code (WL5, #920)', () => {
-  it('is shown in its seven groups, each kept whole with its dash, a line breaking only after a dash', () => {
+  it('is shown in its seven groups, each kept whole with its dash, in halves of four groups and three', () => {
     shown([], 'en', undefined, { code: 'K7QM4TXD9PWRH2FB3NCE6V8GJA', state: 'dialing', refused: null });
     const code = document.querySelector('[data-testid="agents-pairing-code"]')!;
     expect(code.textContent).toBe('K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA');
     const groups = [...code.querySelectorAll('.af-agents-code-group')].map((group) => group.textContent);
     expect(groups).toEqual(['K7QM-', '4TXD-', '9PWR-', 'H2FB-', '3NCE-', '6V8G-', 'JA']);
     expect(code.querySelectorAll('wbr')).toHaveLength(6);
+    const halves = [...code.querySelectorAll('.af-agents-code-half')].map((half) => half.textContent);
+    expect(halves).toEqual(['K7QM-4TXD-9PWR-H2FB-', '3NCE-6V8G-JA']);
   });
 });
 
