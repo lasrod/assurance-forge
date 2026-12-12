@@ -2,7 +2,9 @@
 // inline, so it stays sharp at every size and follows no file request. Its
 // clip and gradients take ids of their own for each copy (`useId`), as two
 // copies on one page would otherwise share the first one's. The drawing is
-// the brand's, in its own colours, not DATUM's: BRAND.md beside the SVGs.
+// the brand's, in its own fixed colours, not steps of DATUM's accent: the
+// owner chose them (BRAND.md beside the SVGs); whether DATUM's product mark
+// rule asks otherwise of a static mark is lasrod/datum-ui#150.
 // BrandMark.test.tsx holds it to the SVG, so a change there fails here.
 //
 // Named "Assurance Forge" where it stands alone as an image; beside the

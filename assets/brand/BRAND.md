@@ -29,7 +29,8 @@ The flat drawing: left `#2350C4`, right `#4FA6F4`, band `#1F45B5`.
 
 The mark keeps these colours in both themes, light and dark. It is identity,
 never status: it never takes a success, warning or error colour, and does
-not follow the interface's accent.
+not follow the interface's accent (DATUM's product mark rule was written for
+a mark in steps of the accent: lasrod/datum-ui#150).
 
 ## Clear space
 
