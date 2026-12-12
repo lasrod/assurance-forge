@@ -3868,11 +3868,16 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
   };
 
   const statusUndo = undoable(state, history);
-  // An agent's news after the user's edit is said before that edit's words,
+  const status = message(state, t, language);
+  // An agent's news after the user's edit is shown before that edit's words,
   // whose Undo stays beside them (#1075); alone once the edit is not the last.
-  const news = message(state, t, language);
-  const status =
-    state.edit !== undefined && statusUndo !== null ? { ...news, text: t('newsBesideEdit', { news: news.text, edit: message(state.edit, t, language).text }) } : news;
+  // The live region says the news; the edit's words, said when it was made,
+  // are the Undo's description.
+  const besideNews =
+    state.edit !== undefined && statusUndo !== null && !status.tone
+      ? { news: status.text.replace(/[.。]$/, ''), edit: message(state.edit, t, language).text }
+      : null;
+  const statusEditId = useId();
   // The canvas's popup, while its edit is the last: at the node while it is
   // drawn, else where it was, while the package it was made in is shown.
   const canvasSaidAnchor = canvasSaid
@@ -5247,7 +5252,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
                 {
                     label: t('undo'),
                     onClick: () => void undoOf(statusUndo),
-                    'aria-describedby': statusQuiet ? statusTextId : undefined,
+                    'aria-describedby': statusQuiet ? statusTextId : besideNews ? statusEditId : undefined,
                     ...{ 'data-testid': 'status-undo' },
                   }
               : undefined
@@ -5262,7 +5267,18 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
           ) : (
             // Shown, and said by the popup alone where one says it (#990).
             <span id={statusTextId} aria-hidden={statusQuiet || undefined} data-testid="status">
-              {status.text}
+              {besideNews ? (
+                <>
+                  {besideNews.news}
+                  {/* A mark between, not words: the same in each language. */}
+                  <span aria-hidden="true" data-testid="status-edit">
+                    {' · '}
+                    <span id={statusEditId}>{besideNews.edit}</span>
+                  </span>
+                </>
+              ) : (
+                status.text
+              )}
             </span>
           )}
         </StatusBarMessage>

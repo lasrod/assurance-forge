@@ -210,9 +210,14 @@ test('what an agent files or saves leaves the Undo of the user’s last edit', a
   await page.evaluate(() => window.__assuranceForgeAgents!.filed({ client: 'Claude Code', kind: 'finding', id: 'F1', node: 'G3' }));
   await expect(page.getByTestId('status')).toHaveText(`Claude Code filed F1 on Goal G3 · ${edited}`);
   await expect(undo).toBeFocused();
+  // The news is what is said; the edit's words, said when it was made,
+  // describe its Undo.
+  await expect(page.getByTestId('status-edit')).toHaveAttribute('aria-hidden', 'true');
+  await expect(undo).toHaveAccessibleDescription(edited);
   await page.evaluate(() => window.__assuranceForgeAgents!.saved({ client: 'Claude Code', case: 'prechecks.sacm.xmi', review: null }));
-  await expect(page.getByTestId('status')).toHaveText(`Claude Code saved prechecks.sacm.xmi. · ${edited}`);
+  await expect(page.getByTestId('status')).toHaveText(`Claude Code saved prechecks.sacm.xmi · ${edited}`);
   await expect(undo).toBeFocused();
+  await expect(undo).toHaveAccessibleDescription(edited);
 
   // Enter on it undoes the user's edit.
   await page.keyboard.press('Enter');

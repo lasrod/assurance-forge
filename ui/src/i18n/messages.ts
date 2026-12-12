@@ -416,8 +416,6 @@ const en = {
   agentsSetupTemporaryAbout: 'About af-mcp’s path',
   agentsSetupAppImageTip: 'Extract af-mcp with --appimage-extract and give your agent its extracted path, or install the .deb, which puts it in /usr/bin.',
   agentsSetupTranslocatedTip: 'Move Assurance Forge to Applications with the Finder and open it again. The setup then gives af-mcp’s lasting path.',
-  /** An agent's news said before the user's last edit, whose Undo stays beside it (#1075). */
-  newsBesideEdit: '{news} · {edit}',
   agentFiledFinding: '{client} filed {id} on {node}',
   agentSavedBoth: '{client} saved {case} and its review.',
   agentSavedCase: '{client} saved {case}.',
@@ -2391,7 +2389,6 @@ const ja: Record<MessageKey | PatternKey, string> = {
   agentsSetupTemporaryAbout: 'af-mcp のパスについて',
   agentsSetupAppImageTip: '--appimage-extract で af-mcp を取り出してそのパスをエージェントに指定するか、/usr/bin に置く .deb をインストールしてください。',
   agentsSetupTranslocatedTip: 'Finder で Assurance Forge をアプリケーション フォルダーに移動し、開き直してください。設定に af-mcp の恒久的なパスが表示されます。',
-  newsBesideEdit: '{news} · {edit}',
   agentFiledFinding: '{client} が {node} に {id} を記録しました',
   agentSavedBoth: '{client} が {case} とそのレビューを保存しました。',
   agentSavedCase: '{client} が {case} を保存しました。',
