@@ -210,3 +210,60 @@ fn a_save_is_answered_with_what_was_written_and_the_page_is_told() {
         .collect();
     assert_eq!(saves.last().copied(), Some(Some("AF-MCP-034")), "{saves:?}");
 }
+
+/// Each answer of `save` and `save_review` over the link is what the tool's
+/// output schema says (#1129): the shape af-mcp lists, which a client may
+/// validate the answer against. Asked of a shell that writes the files, and
+/// of one that had nothing to write.
+#[test]
+fn save_and_save_review_answer_what_their_output_schemas_say() {
+    let (mut core, mut side) = reading();
+    let (_, asked) =
+        refused(side.reply_or_save(&mut core, Some(CASE), "app-1", call("save", "s1")));
+    side.answer_ask(&asked[0], Answer::WhileOpen, false)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    for tool in ["save", "save_review"] {
+        let written = [
+            SaveWritten::default(),
+            SaveWritten {
+                case: (tool == "save").then(|| CASE.to_owned()),
+                review: Some("prechecks.review.json".to_owned()),
+                refused: None,
+            },
+        ];
+        for written in written {
+            let asked = match side.reply_or_save(&mut core, Some(CASE), "app-1", call(tool, "s1")) {
+                Replying::Save(asked) => asked,
+                other => panic!("{tool}: {other:?}"),
+            };
+            let answered = answer(side.saved(&core, asked, written.clone()));
+            if let Err(wrong) = af_agent::conforms::answer(tool, &answered) {
+                panic!("{tool} answered {answered}, not its output schema: {wrong:?}");
+            }
+            let name = if tool == "save" { "review" } else { "report" };
+            assert_eq!(
+                answered.get(name).and_then(Value::as_str),
+                written.review.as_deref(),
+                "{tool}: {answered}"
+            );
+        }
+    }
+    // Of the case, as every answer is, not of a proposal the user has open
+    // and types in (DL11).
+    assert!(!matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Refused { .. }
+    ));
+    assert!(matches!(
+        core.set_text("G3", TextField::Statement, "Typed in the proposal."),
+        EditResult::Applied { .. }
+    ));
+    let overview = answer(side.reply(&mut core, Some(CASE), "app-1", call("case_overview", "s1")));
+    let asked = match side.reply_or_save(&mut core, Some(CASE), "app-1", call("save_review", "s1"))
+    {
+        Replying::Save(asked) => asked,
+        other => panic!("{other:?}"),
+    };
+    let saved = answer(side.saved(&core, asked, SaveWritten::default()));
+    assert_eq!(saved["of"], overview["of"], "{saved}");
+}

@@ -321,6 +321,10 @@ pub struct Desktop {
     found: Option<Vec<u8>>,
     /// What the page is told of the copy found: offered, or set aside.
     found_said: Option<FoundRecovery>,
+    /// The copy found is the file's own, there but not read just now (held
+    /// by another program): held as found, untouched, neither restored nor
+    /// discarded (#1116).
+    found_unread: bool,
     /// Where the copy found is when it is one set aside beside the file by
     /// an earlier session (#1062), offered after the file's own (#1088);
     /// `None` for the file's own copy.
@@ -422,6 +426,7 @@ impl Desktop {
             patterns: PatternFolders::default(),
             found: None,
             found_said: None,
+            found_unread: false,
             found_at: None,
             earlier: Vec::new(),
             earlier_of: None,
@@ -440,10 +445,13 @@ impl Desktop {
     }
 
     /// Looks for a recovery copy of the file just opened, when it opened: one
-    /// the core reads is offered, one it does not is set aside (R7).
+    /// the core reads is offered, one it does not is set aside (R7), and one
+    /// held by another program for a moment is said and held as found, never
+    /// written over or removed in this session (#1116).
     fn look_for_recovery(&mut self) {
         self.found = None;
         self.found_said = None;
+        self.found_unread = false;
         self.found_at = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
@@ -455,10 +463,30 @@ impl Desktop {
         self.earlier = recovery::earlier_copies(&path);
         self.earlier_of = Some(path.clone());
         let (said, bytes) = match recovery::find(&path) {
-            None => return,
-            Some(Capped::Bytes(bytes)) => (self.core.read_recovery(&bytes), bytes),
+            recovery::Reading::Gone => return,
+            // There, held by another program for a moment: said, and held as
+            // found, so that nothing this session does writes over it or
+            // removes it; read when the file is next opened (#1116).
+            recovery::Reading::NotRead => {
+                self.found = Some(Vec::new());
+                self.found_unread = true;
+                self.found_said = Some(FoundRecovery::Unreadable {
+                    code: af_api::RECOVER_NOT_READ.to_owned(),
+                });
+                return;
+            }
+            // Never to be read: set aside, as the core's refusal is (R7).
+            recovery::Reading::Unreadable => (
+                FoundRecovery::Unreadable {
+                    code: af_api::RECOVER_NOT_READABLE.to_owned(),
+                },
+                Vec::new(),
+            ),
+            recovery::Reading::Read(Capped::Bytes(bytes)) => {
+                (self.core.read_recovery(&bytes), bytes)
+            }
             // Set aside unread, as the core refuses a copy that large.
-            Some(Capped::TooLarge(_)) => (
+            recovery::Reading::Read(Capped::TooLarge(_)) => (
                 FoundRecovery::Unreadable {
                     code: af_api::RECOVER_TOO_LARGE.to_owned(),
                 },
@@ -490,6 +518,7 @@ impl Desktop {
         }
         self.foreign_copy = false;
         self.found_said = None;
+        self.found_unread = false;
         self.found_at = None;
         self.earlier = Vec::new();
         self.earlier_of = None;
@@ -520,7 +549,8 @@ impl Desktop {
     /// back. A copy of other content than the file holds makes File ▸ Save
     /// Save As… (R6).
     pub fn restore_recovery(&mut self) -> EditResult {
-        let Some(bytes) = self.found.as_ref() else {
+        // Nothing of one not read is there to restore (#1116).
+        let Some(bytes) = self.found.as_ref().filter(|_| !self.found_unread) else {
             return EditResult::Refused {
                 code: NOTHING_FOUND.to_owned(),
             };
@@ -559,7 +589,12 @@ impl Desktop {
     }
 
     /// Discards the recovery copy found on open: the only way one is deleted.
+    /// Not one held as found unread (#1116): nothing of it was shown to be
+    /// discarded.
     pub fn discard_recovery(&mut self) {
+        if self.found_unread {
+            return;
+        }
         if self.found.take().is_some() {
             match (self.found_at.take(), &self.file) {
                 // The copy shown, beside whichever file it is.
@@ -578,7 +613,10 @@ impl Desktop {
     /// loaded again asks anew); `None` while the file's own copy is
     /// undecided, once one is restored, when none is left, or once the case
     /// is saved to another file. One the core cannot read is set aside as
-    /// unreadable (R7) and said, once.
+    /// unreadable (R7) and said, once, as one no read will read is; one
+    /// that is there but held by another program for a moment is said, and
+    /// left to be offered when the file is next opened; only one gone since
+    /// the file opened is passed unsaid (#1106).
     pub fn recovery_next(&mut self) -> Option<FoundRecovery> {
         if self.found.is_some() {
             return if self.found_at.is_some() {
@@ -595,8 +633,15 @@ impl Desktop {
             let aside = self.earlier.remove(0);
             let said = match recovery::read_earlier(&aside) {
                 // Gone since the file opened: nothing to offer.
-                None => continue,
-                Some(Capped::Bytes(bytes)) => {
+                recovery::Reading::Gone => continue,
+                // There, but not read just now: said, and left where it is,
+                // offered again when the file is next opened (#1106).
+                recovery::Reading::NotRead => {
+                    return Some(FoundRecovery::Unreadable {
+                        code: af_api::RECOVER_NOT_READ.to_owned(),
+                    });
+                }
+                recovery::Reading::Read(Capped::Bytes(bytes)) => {
                     let said = self.core.read_recovery(&bytes);
                     if matches!(said, FoundRecovery::Found { .. }) {
                         self.found = Some(bytes);
@@ -606,8 +651,12 @@ impl Desktop {
                     }
                     said
                 }
-                Some(Capped::TooLarge(_)) => FoundRecovery::Unreadable {
+                recovery::Reading::Read(Capped::TooLarge(_)) => FoundRecovery::Unreadable {
                     code: af_api::RECOVER_TOO_LARGE.to_owned(),
+                },
+                // Never to be read: set aside as unreadable (R7).
+                recovery::Reading::Unreadable => FoundRecovery::Unreadable {
+                    code: af_api::RECOVER_NOT_READABLE.to_owned(),
                 },
             };
             // One that cannot be moved stays where it is, said again when
@@ -623,17 +672,28 @@ impl Desktop {
     /// a revision that is not current, while a copy found is undecided, for
     /// a file without a path, or after the window has ended.
     pub fn keep_recovery(&mut self, revision: u32) -> KeepResult {
-        let Some(file) = self.file.as_ref() else {
+        let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
             return KeepResult::Skipped;
         };
-        if self.ended || self.found.is_some() || revision != self.core.revision() {
+        // The file's own copy held unread is no copy decided on: this
+        // session is kept against a crash all the same, once it is set
+        // aside (#1116).
+        if self.ended
+            || (self.found.is_some() && !self.found_unread)
+            || revision != self.core.revision()
+        {
             return KeepResult::Skipped;
         }
         match self
             .core
-            .recovery_copy(&file_name(&file.path), recent::now() as f64)
+            .recovery_copy(&file_name(&path), recent::now() as f64)
         {
             RecoveryCopy::Keep { copy, .. } => {
+                if self.found_unread {
+                    if let Some(refused) = self.set_aside_held(&path) {
+                        return refused;
+                    }
+                }
                 // A copy another session left beside the file this one was
                 // saved to is that file's own unsaved work (#1062): set
                 // aside whole before this session's is kept there, never
@@ -641,16 +701,16 @@ impl Desktop {
                 // copy out. Set aside, it stays so though this copy then
                 // fails to be written: the next keep writes it.
                 let theirs = self.foreign_copy
-                    && recovery::copy_path(&file.path).is_some_and(|copy| copy.exists());
+                    && recovery::copy_path(&path).is_some_and(|copy| copy.exists());
                 if theirs {
-                    if recovery::set_aside_earlier(&file.path, recent::now()).is_none() {
+                    if recovery::set_aside_earlier(&path, recent::now()).is_none() {
                         return KeepResult::Refused {
                             code: RECOVER_NOT_WRITTEN.to_owned(),
                         };
                     }
                     self.set_aside_unsaid = true;
                 }
-                match recovery::keep(&file.path, copy.as_bytes()) {
+                match recovery::keep(&path, copy.as_bytes()) {
                     Ok(()) => {
                         self.foreign_copy = false;
                         // The status says so, though a keep between failed
@@ -666,13 +726,53 @@ impl Desktop {
                     },
                 }
             }
+            // Nothing to keep; the copy held is no copy of this session's
+            // to remove (#1116).
+            RecoveryCopy::Remove { .. } if self.found_unread => KeepResult::Skipped,
             RecoveryCopy::Remove { .. } => {
                 if !self.foreign_copy {
-                    recovery::remove(&file.path);
+                    recovery::remove(&path);
                 }
                 KeepResult::Removed
             }
             RecoveryCopy::Refused { code } => KeepResult::Refused { code },
+        }
+    }
+
+    /// Tries again to read the file's own copy held unread since the file
+    /// opened (#1116): still held, the keep is not made, and says so
+    /// (AF-RECOVER-009); read now, or never to be, it is set aside whole as
+    /// an earlier session's (#1088), offered at the next open and said with
+    /// the keep that follows; gone, nothing is left to protect. `None` once
+    /// the keep may go on.
+    fn set_aside_held(&mut self, path: &Path) -> Option<KeepResult> {
+        match recovery::find(path) {
+            recovery::Reading::NotRead => {
+                return Some(KeepResult::Refused {
+                    code: af_api::RECOVER_HELD.to_owned(),
+                });
+            }
+            recovery::Reading::Gone => {}
+            recovery::Reading::Read(_) | recovery::Reading::Unreadable => {
+                if recovery::set_aside_earlier(path, recent::now()).is_none() {
+                    return Some(KeepResult::Refused {
+                        code: RECOVER_NOT_WRITTEN.to_owned(),
+                    });
+                }
+                self.set_aside_unsaid = true;
+            }
+        }
+        self.let_go_of_held();
+        None
+    }
+
+    /// The file's own copy held unread is this session's no more (#1116):
+    /// set aside, gone, or the case saved to another file, whose copy it
+    /// is not.
+    fn let_go_of_held(&mut self) {
+        if std::mem::take(&mut self.found_unread) {
+            self.found = None;
+            self.found_said = None;
         }
     }
 
@@ -1447,6 +1547,9 @@ impl Desktop {
         // file's, offered when it is opened (I5): not said beside this one.
         if moved {
             self.set_aside_unsaid = false;
+            // The old file's own copy held unread is that file's, there for
+            // its next open: this case is kept beside the new one (#1116).
+            self.let_go_of_held();
         }
         self.save_as_only = false;
         // In another folder, a relative reference names another file: the
@@ -6592,6 +6695,245 @@ mod tests {
         ));
         desktop.discard_recovery();
         assert_eq!(desktop.recovery_next(), None, "said once");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// The entries of `folder` whose names start with `prefix`.
+    fn named(folder: &Path, prefix: &str) -> usize {
+        std::fs::read_dir(folder)
+            .map(|entries| {
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| entry.file_name().to_string_lossy().starts_with(prefix))
+                    .count()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Holds the file at `path` open as an antivirus scan or a sync client
+    /// does: another open to read it fails with a sharing violation for as
+    /// long as the answer is kept, while removing or replacing it is still
+    /// let through, so that a test sees whether anything tried (#1116).
+    #[cfg(windows)]
+    fn held_open(path: &Path) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        const FILE_SHARE_DELETE: u32 = 4;
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_DELETE)
+            .open(path);
+        assert!(held.is_ok(), "held open");
+        held.unwrap_or_else(|_| unreachable!())
+    }
+
+    #[test]
+    fn a_copy_set_aside_that_cannot_be_read_at_all_is_set_aside_as_unreadable() {
+        let (directory, file) = scratch("recovery-earlier-not-readable");
+        let folder = directory.join("case.sacm.xmi.af");
+        set_aside_after(&file, 1, 100);
+        // A copy there that no later read will read: a folder under a
+        // copy's name (#1106).
+        let lasting = folder.join("recovery.earlier-300.json");
+        assert!(std::fs::create_dir(&lasting).is_ok());
+        // And one gone since the file opened.
+        let gone = folder.join("recovery.earlier-400.json");
+        assert!(std::fs::write(&gone, b"gone").is_ok());
+        let mut desktop = opened(&file);
+        assert!(std::fs::remove_file(&gone).is_ok());
+        // The one gone is passed without a word; the one never to be read
+        // is said, and set aside as unreadable, not offered again (R7).
+        assert_eq!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Unreadable {
+                code: af_api::RECOVER_NOT_READABLE.to_owned()
+            })
+        );
+        assert!(!lasting.exists(), "set aside");
+        assert_eq!(named(&folder, "recovery.unreadable-"), 1);
+        // The next is offered after it.
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        desktop.close();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_copy_set_aside_held_open_is_said_and_left_to_be_offered_again() {
+        let (directory, file) = scratch("recovery-earlier-held");
+        let folder = directory.join("case.sacm.xmi.af");
+        set_aside_after(&file, 1, 100);
+        set_aside_after(&file, 2, 300);
+        let aside = folder.join("recovery.earlier-300.json");
+        let before = std::fs::read(&aside).unwrap_or_default();
+        let held = held_open(&aside);
+        let mut desktop = opened(&file);
+        // Not read just now: said, and left where it is (#1106).
+        assert_eq!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Unreadable {
+                code: af_api::RECOVER_NOT_READ.to_owned()
+            })
+        );
+        assert_eq!(named(&folder, "recovery.unreadable-"), 0);
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        desktop.close();
+        drop(held);
+        // Offered at the next open, once it can be read.
+        assert!(
+            std::fs::read(&aside).unwrap_or_default() == before,
+            "untouched"
+        );
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.recovery_next(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        desktop.close();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_files_own_copy_held_open_is_said_and_neither_written_over_nor_removed() {
+        let (directory, file) = scratch("recovery-own-held");
+        let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+        crash_after_a_change(&file);
+        let before = std::fs::read(&copy).unwrap_or_default();
+        assert!(!before.is_empty());
+        let held = held_open(&copy);
+        let mut desktop = opened(&file);
+        // Said: there, and not read just now (#1116).
+        assert_eq!(
+            desktop.recovery_found(),
+            Some(FoundRecovery::Unreadable {
+                code: af_api::RECOVER_NOT_READ.to_owned()
+            })
+        );
+        // Nothing this session does writes over it or removes it: no keep,
+        // which says so, no save, no discard, no close.
+        change(&mut desktop);
+        let held_said = KeepResult::Refused {
+            code: af_api::RECOVER_HELD.to_owned(),
+        };
+        assert_eq!(keep(&mut desktop), held_said);
+        assert_eq!(keep(&mut desktop), held_said);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&file, revision, false),
+            SaveResult::Saved { .. }
+        ));
+        // Saved: nothing to keep, and the copy held is not removed.
+        assert_eq!(keep(&mut desktop), KeepResult::Skipped);
+        desktop.discard_recovery();
+        desktop.close();
+        drop(held);
+        assert!(
+            std::fs::read(&copy).unwrap_or_default() == before,
+            "untouched"
+        );
+        // Offered at the next open.
+        let mut desktop = opened(&file);
+        assert!(matches!(
+            desktop.recovery_found(),
+            Some(FoundRecovery::Found { .. })
+        ));
+        desktop.close();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn once_the_copy_held_can_be_read_it_is_set_aside_whole_and_the_session_kept() {
+        let (directory, file) = scratch("recovery-own-held-then-read");
+        let folder = directory.join("case.sacm.xmi.af");
+        let copy = folder.join("recovery.json");
+        crash_after_a_change(&file);
+        let before = std::fs::read(&copy).unwrap_or_default();
+        let held = held_open(&copy);
+        let mut desktop = opened(&file);
+        assert!(desktop.recovery_found().is_some());
+        change(&mut desktop);
+        // Still held: not kept, and said (#1116).
+        assert_eq!(
+            keep(&mut desktop),
+            KeepResult::Refused {
+                code: af_api::RECOVER_HELD.to_owned()
+            }
+        );
+        drop(held);
+        // Read now: set aside whole as an earlier session's copy (#1088),
+        // said, and this session's kept from then on.
+        assert_eq!(keep(&mut desktop), KeepResult::SetAside);
+        let aside = earlier_copies(&folder);
+        assert!(aside == vec![before.clone()], "set aside whole");
+        let ours = std::fs::read(&copy).unwrap_or_default();
+        assert!(!ours.is_empty() && ours != before, "this session's kept");
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert!(
+            earlier_copies(&folder) == vec![before],
+            "nothing more set aside"
+        );
+        desktop.close();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_save_as_to_another_file_keeps_beside_it_and_leaves_the_copy_held() {
+        let (directory, file) = scratch("recovery-own-held-save-as");
+        let copy = directory.join("case.sacm.xmi.af").join("recovery.json");
+        let other = directory.join("other.sacm.xmi");
+        let other_copy = directory.join("other.sacm.xmi.af").join("recovery.json");
+        crash_after_a_change(&file);
+        let before = std::fs::read(&copy).unwrap_or_default();
+        let held = held_open(&copy);
+        let mut desktop = opened(&file);
+        assert!(desktop.recovery_found().is_some());
+        change(&mut desktop);
+        let revision = desktop.core.revision();
+        assert!(matches!(
+            desktop.save_to(&other, revision, true),
+            SaveResult::Saved { .. }
+        ));
+        // The case is the other file's now: kept beside it as ever.
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert!(other_copy.is_file());
+        desktop.close();
+        drop(held);
+        // The copy held is the first file's, there for its next open.
+        assert!(
+            std::fs::read(&copy).unwrap_or_default() == before,
+            "untouched"
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn the_files_own_copy_that_cannot_be_read_at_all_is_set_aside() {
+        let (directory, file) = scratch("recovery-own-not-readable");
+        let folder = directory.join("case.sacm.xmi.af");
+        assert!(std::fs::create_dir_all(folder.join("recovery.json")).is_ok());
+        let mut desktop = opened(&file);
+        assert_eq!(
+            desktop.recovery_found(),
+            Some(FoundRecovery::Unreadable {
+                code: af_api::RECOVER_NOT_READABLE.to_owned()
+            })
+        );
+        assert_eq!(named(&folder, "recovery.unreadable-"), 1);
+        // Set aside, the session keeps its own copy there.
+        change(&mut desktop);
+        assert_eq!(keep(&mut desktop), KeepResult::Kept);
+        assert!(folder.join("recovery.json").is_file());
+        desktop.close();
         let _ = std::fs::remove_dir_all(&directory);
     }
 

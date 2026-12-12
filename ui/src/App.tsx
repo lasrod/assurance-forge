@@ -38,6 +38,7 @@ import { CsePanel } from './CsePanel';
 import { EvidencePanel } from './EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog, linkedFileName, linkedIsOwnFile, linkedReason } from './LinkedFilesDialog';
 import { RecoveryDialog } from './RecoveryDialog';
+import { recoveryReason, unreadableSaid } from './recoveryOffers';
 import { ReportWaitingDialog } from './ReportWaitingDialog';
 import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './UnsavedDialog';
 import { reviewMarkdown } from './reviewMarkdown';
@@ -325,11 +326,6 @@ function reportReason(code: string, args: readonly string[], t: T): string {
     return t(code, { 0: args[0] ?? '', 1: args[1] ?? '', 2: args[2] ?? '' });
   }
   return code.startsWith('AF-REVIEW-') ? reviewRefusal(code, args, t) : code;
-}
-
-/** An `AF-RECOVER-*` code in words; another code as it is. */
-function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-6]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /** What a line's removal says of the ball that went with it, on the node `identifier`: its mark stays. */
@@ -665,7 +661,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'challengeRecorded':
       return { text: t(state.refuted ? 'challengeRefutedRecordedStatus' : 'challengeRecordedStatus', { id: state.finding, identifier: state.identifier, counteredBy: state.counteredBy ?? '' }) };
     case 'pairingCopied':
-      return { text: t('agentsPairingCopied') };
+      return state.copied ? { text: t('agentsPairingCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'setupCopied':
       return state.copied ? { text: t('agentsSetupCopied', { client: state.client }) } : { text: t('packetCopyFailed'), tone: 'error' };
     case 'addressOpening':
@@ -701,7 +697,7 @@ function message(state: DocumentState, t: T, language: Language): { text: string
     case 'reportDiscarded':
       return { text: t('reportDiscarded') };
     case 'recoverySetAside':
-      return { text: t('recoverySetAside', { reason: recoveryReason(state.code, t) }), tone: 'error' };
+      return { text: unreadableSaid(state.codes, t) ?? '', tone: 'error' };
     case 'recoveryNotKept':
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
     case 'recoveryEarlierSetAside':
@@ -5453,9 +5449,11 @@ export function App({ start, initialLanguage, progress }: { start: (language: La
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
           onCopy={(code) => {
-            navigator.clipboard?.writeText(code).then(
-              () => doc.say({ kind: 'pairingCopied' }),
-              () => undefined,
+            // Said either way: a copy that fails leaves an older code to paste (#1121).
+            const copied = navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'));
+            copied.then(
+              () => doc.say({ kind: 'pairingCopied', copied: true }),
+              () => doc.say({ kind: 'pairingCopied', copied: false }),
             );
           }}
           server={agentServer}

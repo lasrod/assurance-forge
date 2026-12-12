@@ -73,8 +73,18 @@ test('the tab lists the findings by node, under the reviewer’s name, and choos
   await expect(page.getByRole('tab', { name: 'Review (2)' })).toBeVisible();
   // In the argument's order: G2 is above G3.
   await expect(rows(page)).toHaveCount(2);
-  await expect(rows(page).first()).toHaveAccessibleName('Two claims in one.');
-  await expect(rows(page).first()).toHaveAccessibleDescription(/^F2 · /);
+  // Named by its id, as people refer to it, then its summary (#1104); the summary alone is shown.
+  await expect(rows(page).first()).toHaveAccessibleName('F2: Two claims in one.');
+  await expect(rows(page).first().locator('.datum-list-item-label')).toHaveText(/^F2: Two claims in one\.$/);
+  // The id is heard, not shown: drawn in no room, and within its row, so that it scrolls with it, never past the list (#1104).
+  const heard = rows(page).first().getByText('F2:', { exact: true });
+  expect((await heard.boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
+  expect(await heard.evaluate((span) => (span as HTMLElement).offsetParent?.hasAttribute('data-row-key') ?? false)).toBe(true);
+  // Found by its id, as speech input says it.
+  await expect(panel(page).getByRole('option', { name: /^F2\b/ })).toHaveCount(1);
+  // Said once: its marks, its description, start after it, while they show it (#1117).
+  await expect(rows(page).first()).toHaveAccessibleDescription(/^CL\.2$/);
+  await expect(rows(page).first().locator('.datum-list-item-description')).toHaveText('F2 · CL.2');
   await expect(panel(page).getByRole('listbox', { name: 'Review' }).getByRole('group').first()).toHaveAccessibleName('Goal G2');
   await rows(page).nth(1).click();
   await expect.poll(async () => (await hook(page)).selected).toBe('G3');
@@ -279,9 +289,9 @@ async function threeFindings(page: Page) {
   await file(page, 'CL.1', 'Unbounded.');
   await reviewTab(page);
   await expect(rows(page)).toHaveCount(3);
-  await expect(rows(page).nth(0)).toHaveAccessibleDescription(/^F2 · /);
-  await expect(rows(page).nth(1)).toHaveAccessibleDescription(/^F3 · /);
-  await expect(rows(page).nth(2)).toHaveAccessibleDescription(/^F1 · /);
+  await expect(rows(page).nth(0)).toHaveAccessibleName(/^F2: /);
+  await expect(rows(page).nth(1)).toHaveAccessibleName(/^F3: /);
+  await expect(rows(page).nth(2)).toHaveAccessibleName(/^F1: /);
 }
 
 test('a finding removed from the middle of the list leaves focus on the row now in its place, and says it was removed (#1054)', async ({ page }) => {
@@ -293,7 +303,7 @@ test('a finding removed from the middle of the list leaves focus on the row now 
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(2);
   // F3, next in F2's group, is where F2 was: focused and chosen, its detail shown.
-  await expect(rows(page).nth(0)).toHaveAccessibleDescription(/^F3 · /);
+  await expect(rows(page).nth(0)).toHaveAccessibleName(/^F3: /);
   await expect(rows(page).nth(0)).toBeFocused();
   await expect(rows(page).nth(0)).toHaveAttribute('aria-selected', 'true');
   await expect(detail(page)).toContainText('F3 on Goal G2');
@@ -406,6 +416,100 @@ test('while only the detail is shown, Escape on its actions, or Back clicked, sh
   await expect(rows(page).nth(1)).toBeFocused();
 });
 
+test('the dock made one pane by a resize shows the pane that holds focus, which keeps it (#1102)', async ({ page }) => {
+  await threeFindings(page);
+  // Wide: both panes. Focus in the detail, on the node it is on.
+  await rows(page).nth(1).click();
+  const node = page.getByTestId('review-finding-node');
+  await node.focus();
+  await expect(node).toBeFocused();
+  // Narrowed to one pane: the detail, which holds focus, is the one shown.
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await expect(node).toBeFocused();
+  await expect(page.getByTestId('review-detail').getByRole('button', { name: 'Back to the list' })).toBeVisible();
+  // Escape in a wide dock names the list, unseen, while focus stays in the detail.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await node.focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(node).toBeFocused();
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await expect(node).toBeFocused();
+  // And the list, when it holds focus while the detail is named.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await rows(page).nth(1).focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await expect(rows(page).nth(1)).toBeFocused();
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(rows(page).nth(1)).toBeFocused();
+});
+
+test('the dock made one pane by a resize keeps focus too when the tab was opened before its findings (#1102)', async ({ page }) => {
+  await opened(page);
+  await reviewTab(page);
+  await expect(panel(page)).toContainText('Nothing to review yet.');
+  await select(page, /\bG3$/, 'G3');
+  await file(page, 'CL.1', 'Vague.');
+  await select(page, /\bG2$/, 'G2');
+  await file(page, 'CL.2', 'Two claims in one.');
+  await reviewTab(page);
+  await rows(page).nth(1).click();
+  const node = page.getByTestId('review-finding-node');
+  await node.focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(panel(page)).toHaveAttribute('data-pane', 'detail');
+  await expect(node).toBeFocused();
+});
+
+test('a resize does not take focus back into the tab once the user has clicked away (#1102)', async ({ page }) => {
+  await threeFindings(page);
+  await rows(page).nth(1).click();
+  const node = page.getByTestId('review-finding-node');
+  await node.focus();
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  // A click on words, which takes focus to the page.
+  await page.getByTestId('element-sccg-profile').click();
+  await expect(node).not.toBeFocused();
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(panel(page)).toHaveAttribute('data-pane', 'list');
+  await expect(node).not.toBeFocused();
+});
+
+test('the focus ring on the detail heading’s node link stays clear of the word before it (#1120)', async ({ page }) => {
+  await threeFindings(page);
+  await rows(page).nth(1).click();
+  const node = page.getByTestId('review-finding-node');
+  // By the keyboard, so that the ring is drawn (:focus-visible).
+  await node.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(node).toBeFocused();
+  const { ring, before } = await node.evaluate((link) => {
+    const style = getComputedStyle(link);
+    const outside = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    // The right edge of the last letter before the link: "on" of "F3 on Goal G2".
+    let right = -Infinity;
+    const walker = document.createTreeWalker(link.closest('h3')!, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text && !link.contains(text); text = walker.nextNode()) {
+      const at = text.textContent!.trimEnd().length;
+      if (at === 0) continue;
+      const range = document.createRange();
+      range.setStart(text, at - 1);
+      range.setEnd(text, at);
+      right = Math.max(right, range.getBoundingClientRect().right);
+    }
+    return { ring: link.getBoundingClientRect().left - Math.max(0, outside), before: right };
+  });
+  expect(ring).toBeGreaterThanOrEqual(before + 1);
+});
+
 test('a finding whose node is gone counts apart, and says why it cannot be edited', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3$/, 'G3');
@@ -477,5 +581,5 @@ test('in Japanese', async ({ page }) => {
   await page.getByTestId('finding-problem').fill('曖昧です。');
   await page.getByTestId('finding-file').click();
   await page.getByRole('button', { name: 'レビュー（1）' }).click();
-  await expect(panel(page).getByRole('listbox', { name: 'レビュー' }).getByRole('option')).toHaveAccessibleName('曖昧です。');
+  await expect(panel(page).getByRole('listbox', { name: 'レビュー' }).getByRole('option')).toHaveAccessibleName(/^F1： ?曖昧です。$/);
 });

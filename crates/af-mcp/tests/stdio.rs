@@ -203,6 +203,18 @@ impl Client {
             assert!(said["meaning"].is_string(), "{name}: {answer}");
         } else {
             assert_eq!(said, result["structuredContent"], "{name}");
+            // What the tool's output schema says, as af-mcp lists it: a
+            // client may validate the answer against it (#1129).
+            let listed = af_mcp::tools()
+                .into_iter()
+                .find(|tool| tool.name == name)
+                .and_then(|tool| tool.output_schema)
+                .map(|schema| Value::Object((*schema).clone()));
+            if let Some(schema) = listed
+                && let Err(wrong) = af_agent::conforms::check(&schema, &said)
+            {
+                panic!("{name} answered {said}, not its output schema: {wrong:?}");
+            }
         }
         // Past the text, and the structured content that is the same.
         let mut rest = answer.clone();
@@ -3010,8 +3022,9 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                 Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()))
             }
             // The application's own save (SG6, SG8), as the desktop answers
-            // it once allowed: here it writes nothing and says so.
-            Ok(Call::Save | Call::SaveReview) => core
+            // it once allowed: here it writes nothing and says so, each in
+            // its tool's shape (#1129).
+            Ok(Call::Save) => core
                 .save_state()
                 .map(|save_state| {
                     serde_json::to_value(af_agent::SaveAnswer {
@@ -3022,6 +3035,21 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
                     .unwrap_or_default()
                 })
                 .ok_or_else(|| Refusal::new(codes::NO_CASE, Vec::new())),
+            Ok(Call::SaveReview) => {
+                let save_state = core.save_state();
+                core.answer(Request::CaseOverview, context)
+                    .and_then(|answer| match (answer, save_state) {
+                        (af_agent::Answer::Overview(overview), Some(save_state)) => {
+                            Ok(serde_json::to_value(af_agent::Saved {
+                                of: overview.of,
+                                report: None,
+                                save_state,
+                            })
+                            .unwrap_or_default())
+                        }
+                        _ => Err(Refusal::new(codes::NO_CASE, Vec::new())),
+                    })
+            }
             Ok(Call::Propose(asked)) => core
                 .answer(Request::Propose(asked), context)
                 .map(|answer| answer.to_value()),

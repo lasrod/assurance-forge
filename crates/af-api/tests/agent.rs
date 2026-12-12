@@ -242,6 +242,64 @@ fn the_tree_is_cut_to_its_depth_and_paged_and_a_cap_is_refused() {
     );
 }
 
+/// A severity or source no problem has is refused, naming the argument and
+/// the value (#592): filtered by it, the list would be empty, and an agent
+/// would read that as no such problem.
+#[test]
+fn problems_refuses_a_severity_or_source_it_does_not_know() {
+    let mut core = opened();
+    for (severity, source, argument, value) in [
+        (Some("information"), None, "severity", "information"),
+        (None, Some("nowhere"), "source", "nowhere"),
+    ] {
+        let refused = refusal(
+            &mut core,
+            Request::Problems(ProblemsRequest {
+                severity: severity.map(|word| vec!["warning".to_owned(), word.to_owned()]),
+                source: source.map(|word| vec!["gsn".to_owned(), word.to_owned()]),
+                ..ProblemsRequest::default()
+            }),
+        );
+        assert_eq!(refused.code, "AF-MCP-011", "{argument}");
+        assert_eq!(refused.arguments, vec![argument, value], "{argument}");
+    }
+    // Each word an answer gives is taken.
+    let Answer::Problems(all) = answer(&mut core, Request::Problems(ProblemsRequest::default()))
+    else {
+        panic!("problems");
+    };
+    let severities: Vec<String> = ["error", "warning", "info"].map(str::to_owned).to_vec();
+    let sources: Vec<String> = [
+        "gsn",
+        "sacm",
+        "read",
+        "diagram",
+        "evidence",
+        "glossary",
+        "cse",
+        "guidelines",
+        "review",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    assert!(
+        all.rows
+            .iter()
+            .all(|row| severities.contains(&row.severity) && sources.contains(&row.source))
+    );
+    let Answer::Problems(taken) = answer(
+        &mut core,
+        Request::Problems(ProblemsRequest {
+            severity: Some(severities),
+            source: Some(sources),
+            ..ProblemsRequest::default()
+        }),
+    ) else {
+        panic!("problems");
+    };
+    assert_eq!(taken.rows.len(), all.rows.len().min(50));
+}
+
 #[test]
 fn problems_are_filtered_and_guidelines_given_by_profile_and_pass() {
     let mut core = opened();

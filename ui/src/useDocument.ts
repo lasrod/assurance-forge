@@ -285,8 +285,8 @@ type Said =
   | { kind: 'challengeAsked'; id: string }
   /** A challenge recorded in the case as the counter goal `identifier` (CR7), one undo step. */
   | { kind: 'challengeRecorded'; finding: string; identifier: string; refuted?: boolean; counteredBy?: string }
-  /** The web page's pairing code copied, for the user's agent (WL11). */
-  | { kind: 'pairingCopied' }
+  /** The web page's pairing code copied, for the user's agent (WL11), or not (#1121). */
+  | { kind: 'pairingCopied'; copied: boolean }
   | { kind: 'setupCopied'; client: string; copied: boolean }
   /** The bundle or the plugin's folder the desktop package carries, opened by the shell or not (DI11). */
   | { kind: 'agentFileOpened'; which: 'bundle' | 'plugin'; opened: boolean }
@@ -311,7 +311,8 @@ type Said =
   | { kind: 'reviewRequestRefused'; text: string }
   | { kind: 'recoveryDiscarded' }
   | { kind: 'reportDiscarded' }
-  | { kind: 'recoverySetAside'; code: string }
+  /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
+  | { kind: 'recoverySetAside'; codes: string[] }
   | { kind: 'recoveryNotKept'; code: string }
   /** The desktop set aside an earlier session's copy beside the file before keeping this one (#1062, #1088). */
   | { kind: 'recoveryEarlierSetAside' };
@@ -519,14 +520,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Offers the desktop's next copy set aside beside the file (#1088), once
    * the one before it is answered or there was none, unless a later request
-   * has started. One that cannot be read is said, as the file's own is (R7).
+   * has started. One that cannot be read is said, as the file's own is (R7),
+   * with the file's own when that could not be read either (`said`): every
+   * one, not the last alone (#1106).
    */
-  const offerNext = useCallback((on: Core, request: number) => {
+  const offerNext = useCallback((on: Core, request: number, said: readonly string[] = []) => {
     nextOffer(on.recovery).then(
       ({ offered, unreadable }) => {
         if (request !== latest.current) return;
-        const code = unreadable.at(-1);
-        if (code !== undefined) setState({ kind: 'recoverySetAside', code });
+        if (unreadable.length > 0) setState({ kind: 'recoverySetAside', codes: [...said, ...unreadable] });
         if (offered) setRecovery(offered);
       },
       () => undefined,
@@ -573,13 +575,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (found?.result === 'found') {
           setRecovery(offeredOf(found, false));
         } else if (found?.result === 'unreadable') {
-          setState({ kind: 'recoverySetAside', code: found.code });
+          setState({ kind: 'recoverySetAside', codes: [found.code] });
         }
         setReportWaiting(waiting !== null);
         refreshRecent(on);
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
-        if (isOpen && found?.result !== 'found') offerNext(on, request);
+        if (isOpen && found?.result !== 'found') offerNext(on, request, found?.result === 'unreadable' ? [found.code] : []);
       } catch {
         unreadable(request);
       }

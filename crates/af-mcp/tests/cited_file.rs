@@ -305,12 +305,14 @@ fn a_way_out_of_the_allowed_folders_is_refused() {
     }
     // Another computer's share, as a path or a file: URL, is refused before
     // anything is looked at: on Windows a look would connect to the host
-    // and offer it the user's sign-in (192.0.2.1 is an address no host
-    // has, so a look would wait for its connection to time out).
+    // and offer it the user's sign-in (192.0.2.0/24 is kept for
+    // documentation and no host has an address there, so a look would wait
+    // for its connection to time out; each location is on a host of its
+    // own, as the system remembers for a while a host that did not answer).
     for location in [
-        r"\\192.0.2.1\share\report.txt",
-        "file://192.0.2.1/share/report.txt",
-        r"\\?\UNC\192.0.2.1\share\report.txt",
+        r"\\192.0.2.65\share\report.txt",
+        "file://192.0.2.66/share/report.txt",
+        r"\\?\UNC\192.0.2.67\share\report.txt",
         r"\\.\pipe\report",
     ] {
         scratch.case(&with_out_location(location));
@@ -375,14 +377,17 @@ fn a_link_that_stays_inside_is_followed() {
 
 /// A link inside an allowed folder to another computer's share is refused
 /// before it is followed: following it would connect to the host and offer
-/// it the user's sign-in (MC16). 192.0.2.1 is an address no host has, so a
-/// look would wait for its connection to time out.
+/// it the user's sign-in (MC16). 192.0.2.0/24 is kept for documentation
+/// and no host has an address there, so a look would wait for its
+/// connection to time out. Each link is to a host of its own: the system
+/// remembers for a while a host that did not answer, and a second look at
+/// it would fail at once, followed or not.
 #[cfg(windows)]
 #[test]
 fn a_link_to_another_computers_share_is_refused_before_it_is_followed() {
     use std::os::windows::fs::{symlink_dir, symlink_file};
     let scratch = Scratch::new("share-link");
-    let share = Path::new(r"\\192.0.2.1\share");
+    let share = |host: u8| PathBuf::from(format!(r"\\192.0.2.{host}\share"));
     let evidence = scratch.allowed.join("evidence");
     // A link to the share, one to a file on it, and a junction (which
     // needs no right, but only reaches this computer's disks) to a folder
@@ -390,14 +395,16 @@ fn a_link_to_another_computers_share_is_refused_before_it_is_followed() {
     let hop = scratch.root.join("hop");
     std::fs::create_dir_all(&hop).unwrap_or_else(|e| panic!("{e}"));
     let mut locations = Vec::new();
-    if symlink_dir(share, evidence.join("share")).is_ok() {
+    if symlink_dir(share(61), evidence.join("share")).is_ok() {
         locations.push("evidence/share/report.txt");
-        locations.push("evidence/./share/report.txt");
     }
-    if symlink_file(share.join("report.txt"), evidence.join("remote.txt")).is_ok() {
+    if symlink_dir(share(62), evidence.join("dotted")).is_ok() {
+        locations.push("evidence/./dotted/report.txt");
+    }
+    if symlink_file(share(63).join("report.txt"), evidence.join("remote.txt")).is_ok() {
         locations.push("evidence/remote.txt");
     }
-    if symlink_dir(share, hop.join("share")).is_ok()
+    if symlink_dir(share(64), hop.join("share")).is_ok()
         && link_folder(&hop, &scratch.allowed.join("hop"))
     {
         locations.push("hop/share/report.txt");
@@ -406,22 +413,21 @@ fn a_link_to_another_computers_share_is_refused_before_it_is_followed() {
         eprintln!("no link could be made here: skipped");
         return;
     }
+    // Each location told apart: what is wrong with each, if anything.
+    let mut wrong = Vec::new();
     for location in locations {
         scratch.case(&with_out_location(location));
         let mut server = scratch.server();
         let started = std::time::Instant::now();
         let refusal = refused(&mut server, json!({ "node": "Sn5" }));
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(2),
-            "{location}: followed, {:?}",
-            started.elapsed()
-        );
-        assert_eq!(
-            refusal,
-            ("AF-MCP-002".to_owned(), strings(&["Sn5", "RES_out"])),
-            "{location}"
-        );
+        let took = started.elapsed();
+        if took >= std::time::Duration::from_secs(2) {
+            wrong.push(format!("{location}: followed, {took:?}"));
+        } else if refusal != ("AF-MCP-002".to_owned(), strings(&["Sn5", "RES_out"])) {
+            wrong.push(format!("{location}: {refusal:?}"));
+        }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]

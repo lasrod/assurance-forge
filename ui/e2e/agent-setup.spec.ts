@@ -296,3 +296,37 @@ test('the setup is in Japanese, the clients by their own names', async ({ page }
   await dialog.getByRole('button', { name: 'Claude Code の設定をコピー' }).click();
   await expect(page.getByTestId('status')).toHaveText('Claude Code の設定をコピーしました。');
 });
+
+test('the pairing code’s Copy is named for what it copies, and a copy that fails is said (#1121)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=en&agents=fake');
+  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } }));
+  const dialog = await agentsDialog(page);
+  // Each Copy says what it copies; none is named just Copy.
+  await expect(dialog.getByRole('button', { name: 'Copy', exact: true })).toHaveCount(0);
+  const copy = dialog.getByRole('button', { name: 'Copy the pairing code' });
+  await expect(copy).toHaveText('Copy');
+  await copy.click();
+  await expect(page.getByTestId('status')).toHaveText('Pairing code copied.');
+  expect(await copied(page)).toEqual(['K7QM-4TXD-9PWR-H2FB']);
+  // No clipboard: said, as the setup's Copy says it.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await copy.click();
+  await expect(page.getByTestId('status')).toHaveText('Could not copy.');
+  // Copied again, then refused by the browser: said too.
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => undefined } }));
+  await copy.click();
+  await expect(page.getByTestId('status')).toHaveText('Pairing code copied.');
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('denied')) } }));
+  await copy.click();
+  await expect(page.getByTestId('status')).toHaveText('Could not copy.');
+});
+
+test('in Japanese, the pairing code’s Copy is named for what it copies (#1121)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=ja&agents=fake');
+  await page.evaluate(() => window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } }));
+  const dialog = await agentsDialog(page, '表示', 'エージェント (MCP)…', 'エージェント (MCP)');
+  await expect(dialog.getByRole('button', { name: 'コピー', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'ペアリングコードをコピー' })).toHaveText('コピー');
+});

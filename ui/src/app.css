@@ -570,7 +570,7 @@
 
   /* A finding as the Review tab's row says it (#1098): its summary, its marks under it. */
   .af-element-finding + .af-element-finding {
-    margin-block-start: var(--datum-space-4);
+    margin-block-start: var(--datum-space-8);
   }
 
   .af-element-finding-marks {
@@ -580,6 +580,16 @@
   /* Its marks break between them, never inside one ("element changed since"). */
   .af-element-finding-mark {
     white-space: nowrap;
+  }
+
+  /* A pre-check candidate's marks, and File as finding set apart at the
+     line's end, a control (#1103); under them when the dock is narrow. */
+  .af-element-candidate-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--datum-space-4) var(--datum-space-8);
   }
 
   .af-element-actions {
@@ -877,6 +887,13 @@
     flex: 1 1 12rem;
   }
 
+  /* A row's label holds what only a screen reader hears (#1104): placed
+     within it, so that it scrolls with the row, never past the list
+     (DATUM's list item has no positioned box, lasrod/datum-ui#151). */
+  .af-review [data-row-key] {
+    position: relative;
+  }
+
   .af-review :is([role='listbox'], [role='listbox'] > [role='group']) > .datum-list-item > .datum-list-item-meta {
     margin-inline-start: auto;
     white-space: normal;
@@ -1069,6 +1086,13 @@
   .af-finding > h3:focus-visible {
     outline: var(--datum-focus-width) solid var(--datum-focus-ring);
     outline-offset: var(--datum-optical-offset-2);
+  }
+
+  /* The node link in the heading, in running text: DATUM's ring drawn inside
+     its inline padding, so that it does not cover the word before it (#1120),
+     until DATUM's reference has an inline form (lasrod/datum-ui#147). */
+  .af-finding > h3 > .af-finding-node:focus-visible {
+    outline-offset: calc(-1 * var(--datum-focus-width));
   }
 
   /* Not the History section's title, which is DATUM's (#1031). */

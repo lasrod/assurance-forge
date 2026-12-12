@@ -13,5 +13,11 @@ publish = false
 # link (MF3).
 libc = "0.2.191"
 
+[target.'cfg(windows)'.dependencies]
+# A file's identity (its volume's serial and its index on it), safely: a
+# cloud placeholder opened again through its filter must be the file first
+# opened (MF3). Already in the lock file, by walkdir.
+same-file = "1.0.6"
+
 [lints]
 workspace = true

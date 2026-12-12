@@ -53,6 +53,10 @@ pub struct SaveAsked {
     /// `save_review` over the link: the review alone (SG8).
     pub review_only: bool,
     call: Call,
+    /// The case's name and the instance answering, as `reply_or_save` was
+    /// given them: what `save_review`'s answer names the case by (MF13).
+    case: Option<String>,
+    instance: String,
 }
 
 /// What a shell's save of a [`SaveAsked`] wrote, each by its file name,
@@ -192,6 +196,8 @@ impl AgentSide {
                                 client: shown(&call),
                                 review_only: call.tool == "save_review",
                                 call,
+                                case: case.map(str::to_owned),
+                                instance: instance.to_owned(),
                             });
                         }
                         Err(refusal) => Err(refusal),
@@ -242,8 +248,9 @@ impl AgentSide {
 
     /// The answer to the `save` `asked`, once the shell wrote what it
     /// could: what it wrote, with the save state after (SG6), or the
-    /// refusal that stopped it. The page is told what was written, even
-    /// when a refusal stopped the rest.
+    /// refusal that stopped it; to `save_review`, in the shape it answers
+    /// on a file, the case it is of and the report written (#1129). The
+    /// page is told what was written, even when a refusal stopped the rest.
     pub fn saved(&mut self, core: &Core, asked: SaveAsked, written: SaveWritten) -> Reply {
         if written.case.is_some() || written.review.is_some() {
             self.events.push(AgentEvent::Saved(AgentSaved {
@@ -255,6 +262,23 @@ impl AgentSide {
         let answered = match written.refused {
             Some(refusal) => Err(refusal),
             None => match core.save_state() {
+                Some(save_state) if asked.review_only => {
+                    let context = AgentContext {
+                        answerer: &asked.instance,
+                        case: asked.case.as_deref().unwrap_or_default(),
+                        client: None,
+                        session: asked.call.session.as_deref().unwrap_or_default(),
+                        at: asked.call.at,
+                        mode: modes::APPLICATION,
+                    };
+                    core.agent_of(&context).and_then(|of| {
+                        json(&af_agent::Saved {
+                            of,
+                            report: written.review,
+                            save_state,
+                        })
+                    })
+                }
                 Some(save_state) => json(&af_agent::SaveAnswer {
                     case: written.case,
                     review: written.review,
