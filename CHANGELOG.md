@@ -9,8 +9,10 @@ step of the release checkpoint (SR15 of
 [Security for 1.0](docs/roadmap/security-1-0.md)). A
 section names each vulnerability the release fixes, with its advisory, and
 says under **Upgrading** what the release does to the files of the one
-before. A pull request that changes what a user sees adds a line under
-Unreleased ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)).
+before. A pull request that changes what a user sees adds a fragment in
+[`changes/`](changes/README.md), and a release folds them into its section
+([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests)), so Unreleased stays
+empty here; `cargo xtask changelog` shows what the next release says.
 
 Releases up to 0.3.0-alpha.3 are of the legacy C++ application, now on the
 [`cpp` branch](https://github.com/lasrod/assurance-forge/tree/cpp). Their
@@ -18,88 +20,6 @@ sections here are their notes in short; the release pages, linked from
 each heading, have more for most of them.
 
 ## [Unreleased]
-
-### Added
-
-- **Web addresses in a case open.** An http or https address in an
-  evidence location, or in a node's drawn name or statement, opens in the
-  browser: from Element Properties, the node menu's Open evidence, the
-  evidence register, or a click on the canvas, where Ctrl or Cmd with the
-  click still selects. The desktop opens only an address the open case
-  holds; paths and other schemes stay text (#1038).
-
-- **A refuted challenge can be recorded in the case too.** Refuting a
-  challenge in the Review tab offers Also record in the case: its counter
-  goal, a second counter goal stating why it does not hold, and the
-  challenge's line marked defeated, in one step Undo takes back (#775).
-
-### Changed
-
-- **An agent's questions say "For this session".** The questions that let
-  an agent read the case or file in its review offered **Once**, which
-  meant for as long as that agent stays connected; they now say **For this
-  session**, as the question to let it save does (#1045).
-
-### Fixed
-
-- **The first Down arrow in a list chooses its first item.** In the
-  Glossary, Problems and Review lists and the pattern list, with nothing
-  chosen yet, Down chose the second item; it now chooses the first, and Up
-  the last (DATUM 0.4.0-rc.7, lasrod/datum-ui#140).
-- **The welcome page's recent files open by Enter, Space or a click.** The
-  arrow keys, Home and End move through the list and open nothing; before,
-  the down arrow opened a file and Enter did nothing (#1066).
-- **Save As… onto a file with its own recovery copy keeps that copy.** In
-  the desktop, the unsaved changes an earlier crash left for the file saved
-  over are set aside whole, beside it in `<file>.af/`, before a copy of the
-  case is kept there; before, the next change wrote over them (#1062).
-- **What an agent files or saves leaves the Undo of your last edit.** The
-  status bar says the agent's news beside your edit, and its Undo stays,
-  with the focus on it; before, the news replaced both and Enter undid
-  nothing (#1075).
-- **Focus returns to the diagram after two questions in a row.** In the
-  browser, the recovery copy's question and then the question about the
-  review kept from the last Save, answered one after the other, left focus
-  on the page; it now goes back to the diagram, as after either alone
-  (#1071).
-- **The menu bar is in a landmark.** It is the window's banner, and the
-  welcome page or the open case its main part, so a screen reader that
-  moves by landmark reaches everything (#1068).
-- **A recent file's folder can be read whole.** On the welcome page of the
-  desktop application a recent file's folder wraps instead of being cut,
-  and shows the folder without the file's name again; in a narrow window
-  the counts give way before the name (#1078).
-- **A recent file is heard in parts.** A screen reader hears a recent
-  file's name, its folder or when it was opened ("Opened" before the date,
-  now also shown), and its counts with a pause between each (#1079).
-- **A challenge recorded in the case is never shown recorded by another
-  node.** Undoing the recording frees its counter goal's id, and the next
-  goal made took it; the finding then showed as recorded by that goal, and a
-  refutation as in the case with links to it. While such a node is in the
-  case, the challenge is now open and the refutation refuted, not recorded
-  in the case; Undo gives the record back (#1092).
-
-### Security
-
-- **The desktop window stays on the application.** A link or a script in
-  the page can no longer take the window to another page or open a new
-  window; such a request is refused and logged. The Guidelines tab's
-  licence link opens in your browser through the application, which opens
-  only the product's own addresses that way (#1081).
-
-- **A source file's path with a space in a folder name is precise
-  evidence.** EV.4's pre-check took a location such as
-  `C:\My Cases\tests\core.rs` for a list, and asked for a section; a list
-  of files, or a path followed by prose, is still not one file (#1073).
-
-- **Underlines on the canvas are crisp.** The underlines of web addresses,
-  terms, other packages' names and module identifiers sit on whole device
-  pixels; on a screen at 100% they spread over two rows and read grey
-  (#1082).
-
-- **A web address with `|`, `{`, `}` or `^` in its path opens in the
-  desktop application on Windows.** The desktop refused it, as its browser
-  engine writes those characters escaped (#1086).
 
 ## [0.4.0-alpha.1] - 2026-12-11
 

@@ -2,6 +2,12 @@
 //! `docs/capabilities.toml` after checking it; with `--check` it writes
 //! nothing and fails when the JSON is not the one the TOML makes.
 //!
+//! `cargo xtask changelog` prints the section the fragments in `changes/`
+//! would make, after checking them and that `## [Unreleased]` holds no
+//! entry; with `--check` it prints nothing else. `cargo xtask changelog
+//! release <version> <YYYY-MM-DD>` writes that section into `CHANGELOG.md`
+//! for the release, and removes the fragments.
+//!
 //! `cargo xtask distribution <af-mcp> [<out-dir>]` makes the Claude Desktop
 //! bundle and the Claude Code plugin for this system around an af-mcp built
 //! before, after checking them (milestone 5, step 4): in `<out-dir>`,
@@ -17,10 +23,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use xtask::capabilities::{OUTPUT, SOURCE, check, render_json};
+use xtask::changelog;
 use xtask::distribution;
 use xtask::mcp_reference;
 
 const USAGE: &str = "usage: cargo xtask capabilities [--check]
+       cargo xtask changelog [--check]
+       cargo xtask changelog release <version> <YYYY-MM-DD>
        cargo xtask distribution <af-mcp> [<out-dir>]
        cargo xtask mcp-reference [--check]";
 
@@ -30,6 +39,9 @@ fn main() -> ExitCode {
     match args.as_slice() {
         ["capabilities"] => capabilities(false),
         ["capabilities", "--check"] => capabilities(true),
+        ["changelog"] => changelog_check(true),
+        ["changelog", "--check"] => changelog_check(false),
+        ["changelog", "release", version, date] => changelog_release(version, date),
         ["distribution", binary] => {
             distribution(Path::new(binary), &root().join("target/distribution"))
         }
@@ -81,6 +93,93 @@ fn capabilities(only_check: bool) -> ExitCode {
         eprintln!("{OUTPUT} written");
     }
     eprintln!("{SOURCE}: {} capabilities checked", rows.len());
+    ExitCode::SUCCESS
+}
+
+/// The fragments, checked with `## [Unreleased]`, in a release's order.
+fn checked_fragments() -> Result<(Vec<changelog::Fragment>, String), Vec<String>> {
+    let files = changelog::read(&root().join(changelog::FOLDER))?;
+    let found = changelog::fragments(&files)?;
+    let text = std::fs::read_to_string(root().join(changelog::CHANGELOG))
+        .map_err(|error| vec![format!("{}: {error}", changelog::CHANGELOG)])?;
+    let problems = changelog::unreleased_problems(&text);
+    if problems.is_empty() {
+        Ok((found, text))
+    } else {
+        Err(problems)
+    }
+}
+
+fn changelog_check(preview: bool) -> ExitCode {
+    match checked_fragments() {
+        Ok((found, _)) => {
+            if preview {
+                print!("{}", changelog::body(&found));
+            }
+            eprintln!(
+                "{}/: {} fragment(s) checked",
+                changelog::FOLDER,
+                found.len()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(problems) => {
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn changelog_release(version: &str, date: &str) -> ExitCode {
+    let (found, text) = match checked_fragments() {
+        Ok(checked) => checked,
+        Err(problems) => {
+            for problem in &problems {
+                eprintln!("{problem}");
+            }
+            return ExitCode::FAILURE;
+        }
+    };
+    let written = match changelog::release(&text, version, date, &found) {
+        Ok(written) => written,
+        Err(problem) => {
+            eprintln!("{problem}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(error) = std::fs::write(root().join(changelog::CHANGELOG), written) {
+        eprintln!("{}: {error}", changelog::CHANGELOG);
+        return ExitCode::FAILURE;
+    }
+    // Every removal is tried: a section written with fragments left would be
+    // refused when run again, so each one left is named for removing by hand.
+    let left: Vec<String> = found
+        .iter()
+        .filter_map(|fragment| {
+            let path = root().join(changelog::FOLDER).join(&fragment.name);
+            std::fs::remove_file(&path)
+                .err()
+                .map(|error| format!("{}: {error}", path.display()))
+        })
+        .collect();
+    if !left.is_empty() {
+        for problem in &left {
+            eprintln!("{problem}");
+        }
+        eprintln!(
+            "{}: `## [{version}] - {date}` is written; remove the {} fragment(s) above by hand",
+            changelog::CHANGELOG,
+            left.len()
+        );
+        return ExitCode::FAILURE;
+    }
+    eprintln!(
+        "{}: `## [{version}] - {date}` written from {} fragment(s), which are removed",
+        changelog::CHANGELOG,
+        found.len()
+    );
     ExitCode::SUCCESS
 }
 

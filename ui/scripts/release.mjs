@@ -5,9 +5,11 @@
 //
 //   node ui/scripts/release.mjs check (--tag <tag> | --dry-run) [--notes <file>]
 //       The tag is the workspace version (Cargo.toml) and tauri.conf.json's;
-//       CHANGELOG.md has a dated section for it; the release notes written.
+//       CHANGELOG.md has a dated section for it, and no fragment is left in
+//       changes/; the release notes written.
 //       A dry run checks what the branch would release: a -dev version's
-//       notes are the Unreleased section.
+//       notes are the Unreleased section, which stays empty now that entries
+//       wait in changes/ (`cargo xtask changelog` shows them).
 //   node ui/scripts/release.mjs deb-version <in.deb> <version> <out.deb>
 //       The .deb again with apt's form of the version (0.4.0~alpha.1), its
 //       files unchanged. Linux only: ar, tar and dpkg-deb.
@@ -183,6 +185,16 @@ export function absoluteLinks(markdown, repository, ref) {
   return markdown
     .replace(/\]\(([^)\s]+)((?:\s+"[^"]*")?)\)/g, (_, target, title) => `](${absolute(target)}${title})`)
     .replace(/^(\s*\[[^\]]+\]:\s+)(\S+)/gm, (_, label, target) => `${label}${absolute(target)}`);
+}
+
+/**
+ * The changelog fragments left in `changes/` (its README aside), from the
+ * folder's file names: a tag is refused while any is, since its notes, its
+ * CHANGELOG section, would miss them (`cargo xtask changelog release`
+ * folds them in).
+ */
+export function leftFragments(names) {
+  return names.filter((name) => name.endsWith('.md') && name !== 'README.md').sort();
 }
 
 /** What every release's notes say after its CHANGELOG section. */
@@ -608,6 +620,14 @@ function check(args) {
   const repository = workspaceRepository(cargoToml);
   const changelog = join(root, 'CHANGELOG.md');
   const development = isDevelopment(version);
+  const folder = join(root, 'changes');
+  // Only the tag refuses fragments left: between releases main keeps the
+  // version last released while fragments gather, so a dry run (any pull
+  // request touching the release's files) would fail on them.
+  const left = tag === null || !existsSync(folder) ? [] : leftFragments(readdirSync(folder));
+  if (left.length > 0) {
+    fail(`changes/ still holds ${left.join(', ')}: fold them into the release's section with "cargo xtask changelog release ${version} <date>" before its tag`);
+  }
   // A tag and a dry run alike take their notes from CHANGELOG.md.
   if (!existsSync(changelog)) fail('there is no CHANGELOG.md: a release takes its notes from its section');
   let section;

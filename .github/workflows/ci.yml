@@ -86,7 +86,7 @@ jobs:
           # dependency checks' files and the fuzz targets. Their tests
           # run in the Rust job when that runs, and in a job of their own
           # when only these changed.
-          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|[^/]+\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
+          if echo "$changed" | grep -qE '^(docs/|ui/|\.github/|crates/|fuzz/|changes/|\.cargo/|Cargo\.(toml|lock)$|deny\.toml$|osv-scanner\.toml$|rust-toolchain\.toml$|[^/]+\.md$|external/safety-case-core-guidelines$)'; then assurance=true; fi
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "assurance=$assurance" >> "$GITHUB_OUTPUT"
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
@@ -154,7 +154,8 @@ jobs:
   # the Rust job, which runs it with the workspace's, does not. So do the
   # OpenSSF Best Practices answers' (#1019): the criteria, the counts, and
   # every path and heading the page cites; and CHANGELOG.md's (#1028): the
-  # workspace's version has its section, in Keep a Changelog's shape.
+  # workspace's version has its section, in Keep a Changelog's shape, and
+  # the fragments in changes/ are well formed with Unreleased empty.
   security-case:
     name: Security case (evidence located)
     needs: changes

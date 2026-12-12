@@ -9,6 +9,8 @@
 //!   them all;
 //! - each group is one of Keep a Changelog's, or Upgrading, which says what
 //!   the release does to existing files;
+//! - entries wait as fragments in `changes/`, well formed, and
+//!   `## [Unreleased]` holds none (`xtask::changelog`);
 //! - each heading's link reference is there, once, and names its release's
 //!   page, or for Unreleased the comparison with the latest release; and no
 //!   link reference names no heading.
@@ -357,6 +359,20 @@ fn the_workspace_version_has_its_section() {
 #[test]
 fn the_changelog_is_in_keep_a_changelog_shape() {
     assert_none(&shape_problems(&changelog()));
+}
+
+/// Entries wait in `changes/` until a release folds them in, so pull
+/// requests never edit the same lines of the changelog: each fragment is
+/// named and written as `changes/README.md` says, and `## [Unreleased]`
+/// holds none.
+#[test]
+fn the_fragments_are_well_formed_and_unreleased_holds_none() {
+    use xtask::changelog;
+    let files = changelog::read(&root().join(changelog::FOLDER))
+        .unwrap_or_else(|problems| panic!("{}", problems.join("\n")));
+    let mut problems = changelog::fragments(&files).err().unwrap_or_default();
+    problems.extend(changelog::unreleased_problems(&changelog()));
+    assert_none(&problems);
 }
 
 // Each check finds what it is for, on a sample changed in one place: a

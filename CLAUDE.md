@@ -187,6 +187,10 @@ workspace before pushing.
     part is raised with DATUM, not built here.
 - `ARCHITECTURE.md` is the living description. Update it in the same change
   that alters the shape of the code, including its "Built" column.
+- A change a user would notice adds a changelog fragment, a file of its
+  own in `changes/` named `<issue>.<group>.md` (`changes/README.md`), never
+  a line in `CHANGELOG.md`, so pull requests do not conflict over it; a
+  release folds them in with `cargo xtask changelog release`.
 - A change that makes a capability available updates `docs/capabilities.toml`
   and runs `cargo xtask capabilities`, which writes the JSON the website reads.
 - A change to what an agent sees over MCP (a tool, its schema or
