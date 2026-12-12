@@ -1350,10 +1350,10 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
     // Said once done (#1054), as focus goes on to another row; a mark it took is the more urgent news.
     remove: async (id) => {
       const result = await doc.changeReview((on) => on.removeFinding(id));
-      if (result.result === 'refused') return reviewRefusal(result.code, result.arguments, t);
+      if (result.result === 'refused') return { removed: false, refusal: reviewRefusal(result.code, result.arguments, t) };
       if (result.result === 'done' && result.unmarked.length > 0) sayUnmarked(result);
       else doc.say({ kind: 'findingRemoved', id });
-      return null;
+      return { removed: true, refusal: null };
     },
     openGuideline: (id, role) => openGuideline(id, role),
     // Set below, with the proposal open.
@@ -1365,7 +1365,7 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
       reject: () => undefined,
       setWhy: () => Promise.resolve(null),
       remake: () => Promise.resolve(null),
-      remove: () => Promise.resolve(null),
+      remove: () => Promise.resolve({ removed: false, refusal: null }),
       openPattern: () => undefined,
     },
   };
@@ -1704,10 +1704,14 @@ export function App({ start, initialLanguage }: { start: (language: Language) =>
         undefined,
         followEdit,
       );
-      if (outcome === 'applied') doc.say({ kind: 'proposalRemoved', id });
-      if (code === null) return null;
+      if (outcome === 'applied') {
+        doc.say({ kind: 'proposalRemoved', id });
+        return { removed: true, refusal: null };
+      }
+      // Not made: refused, said; or the edit dropped or superseded, which says nothing (#1054).
+      if (code === null) return { removed: false, refusal: null };
       const refused: string = code;
-      return refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t);
+      return { removed: false, refusal: refused.startsWith('AF-REVIEW-') ? reviewRefusal(refused, [], t) : refusalText(refused, null, t) };
     },
   };
   // A finding or a proposal opened from another panel: chosen in the Review tab.

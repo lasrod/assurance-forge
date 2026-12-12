@@ -12,7 +12,7 @@
 // a counter goal (CR7), and one recorded whose counter goal is gone is open
 // again.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from './barFocus';
 import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, Review, ReviewFinding, ReviewMark, ReviewProposal } from './core/Core';
@@ -82,11 +82,21 @@ export interface ProposalActions {
   acceptChain: (id: string) => void;
   remake: (id: string) => Promise<string | null>;
   /** The open one too: it is closed first (PP8). */
-  remove: (id: string) => Promise<string | null>;
+  remove: (id: string) => Promise<Removal>;
   /** Opens the new pattern an accepted proposal holds (TP18 b), asking first about the case open. */
   openPattern: (id: string) => void;
   /** Sets why a person's proposal is proposed (AU8); empty clears it. */
   setWhy: (id: string, why: string) => Promise<string | null>;
+}
+
+/**
+ * What a removal came to (#1054): made, or not, and why not in words when
+ * it was refused. An edit dropped or superseded is not made and says
+ * nothing: the item stays, and stays chosen.
+ */
+export interface Removal {
+  removed: boolean;
+  refusal: string | null;
 }
 
 /** What the tab can do to a finding; each answers why not, in words, or null. */
@@ -104,7 +114,7 @@ export interface ReviewActions {
   recordChallenge: (id: string, note: string, refuted?: boolean) => Promise<string | null>;
   reopen: (id: string) => Promise<string | null>;
   confirm: (id: string) => Promise<string | null>;
-  remove: (id: string) => Promise<string | null>;
+  remove: (id: string) => Promise<Removal>;
   /** Opens a guideline in the Guidelines tab, under the role the finding was filed against. */
   openGuideline: (id: string, role: string) => void;
   /**
@@ -372,6 +382,24 @@ export function rowAfterRemoval(lists: ReadonlyArray<ReadonlyArray<ReadonlyArray
   return null;
 }
 
+/**
+ * Whether a key is pressed while an input method composes (#1054): its
+ * Escape drops what is not converted yet and its Enter converts, not ours.
+ * WebKit sends the key as composition ends, with the key code 229.
+ */
+function composing(event: ReactKeyboardEvent): boolean {
+  return event.nativeEvent.isComposing || event.keyCode === 229;
+}
+
+/**
+ * A row's label carrying the row's key, so that the row is found by its
+ * key, not by its place in the lists (#1054): DATUM's list item has no
+ * attribute of its own for it. The span adds nothing shown or said.
+ */
+function rowLabel(key: string, text: string): ReactNode {
+  return <span data-row-key={key}>{text}</span>;
+}
+
 /** Whether `element` is drawn: not in a pane hidden, as one is while only the other is shown. */
 function drawn(element: Element): boolean {
   return typeof element.checkVisibility === 'function' ? element.checkVisibility() : element.getClientRects().length > 0;
@@ -521,21 +549,14 @@ export function ReviewPanel({
   const listRow = () => listPane.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
   // The lists shown, each its groups of rows' keys, as the last render drew them.
   const shownLists = useRef<string[][][]>([]);
-  /** The row of `key` in the lists shown, whether it is chosen or not. */
+  /** The row of `key` in the lists shown, whether it is chosen or not: by the key its label carries ({@link rowLabel}). */
   const rowOf = (key: string | null) => {
     if (key === null) return null;
-    const at = shownLists.current.findIndex((list) => list.some((group) => group.includes(key)));
-    if (at < 0) return null;
-    const list = listPane.current?.querySelectorAll('[role="listbox"]')[at];
-    return list?.querySelectorAll<HTMLElement>('[role="option"]')[shownLists.current[at]!.flat().indexOf(key)] ?? null;
+    const marked = [...(listPane.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? [])].find((each) => each.dataset.rowKey === key);
+    return marked?.closest<HTMLElement>('[role="option"]') ?? null;
   };
-  /** The key of the row `option`, as the lists shown draw it. */
-  const keyOf = (option: Element): string | null => {
-    const list = option.closest('[role="listbox"]');
-    const at = list ? [...(listPane.current?.querySelectorAll('[role="listbox"]') ?? [])].indexOf(list) : -1;
-    if (!list || at < 0) return null;
-    return shownLists.current[at]?.flat()[[...list.querySelectorAll('[role="option"]')].indexOf(option)] ?? null;
-  };
+  /** The key of the row `option`. */
+  const keyOf = (option: Element): string | null => option.querySelector<HTMLElement>('[data-row-key]')?.dataset.rowKey ?? null;
   const barButton = () => barFocus.bar.current?.querySelector<HTMLElement>('button');
   // While only the detail is shown, the list is hidden: its Back button is there.
   const back = () => detailPane.current?.querySelector<HTMLElement>('.af-glossary-back');
@@ -625,6 +646,8 @@ export function ReviewPanel({
    * once the proposal is shown when it is previewed.
    */
   const choose = (key: string, select: boolean) => {
+    // A choice forgets the row a removal was to choose.
+    setChooseNext(null);
     setChosen(key);
     if (unseen.has(key)) onSeen?.(key);
     const node = select ? nodeOf(key) : null;
@@ -647,17 +670,20 @@ export function ReviewPanel({
     // Its node is selected once what it is on is shown.
     toDiagram(shown === 'case' ? null : shown.preview, node);
   };
-  // The row now in a removed one's place, chosen once the review the removal
-  // changed is drawn (#1054): its answer comes before that render, and a
-  // choice made then would preview on the review as it was.
-  const [chooseNext, setChooseNext] = useState<string | null>(null);
+  // The row now in a removed one's place, chosen once the review read again
+  // no longer holds the removed one (#1054): the removal's answer comes
+  // before the review is read, and a choice made on the review as it was
+  // would preview there, or be chosen and never previewed (RT9).
+  const [chooseNext, setChooseNext] = useState<{ gone: string; next: string | null } | null>(null);
   useEffect(() => {
     if (chooseNext === null) return;
+    const listed = (key: string) => shownLists.current.some((list) => list.some((group) => group.includes(key)));
+    if (listed(chooseNext.gone)) return;
     setChooseNext(null);
-    if (shownLists.current.some((list) => list.some((group) => group.includes(chooseNext)))) choose(chooseNext, !selectedOnly);
-    // Only a new removal asks.
+    if (chooseNext.next !== null && listed(chooseNext.next)) choose(chooseNext.next, !selectedOnly);
+    // The review read again, or a new removal, asks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chooseNext]);
+  }, [review, chooseNext]);
   // A finding or proposal asked for is chosen, and shown whatever the
   // filters; its node is selected when the reveal asks.
   useEffect(() => {
@@ -732,13 +758,13 @@ export function ReviewPanel({
     row.kind === 'finding'
       ? {
           value: itemKey('finding', row.finding.id),
-          label: findingSummary(row.finding.problem),
+          label: rowLabel(itemKey('finding', row.finding.id), findingSummary(row.finding.problem)),
           description: findingMarks(row.finding, t, unseen.has(itemKey('finding', row.finding.id)), !grouped),
         }
       : {
           value: itemKey('proposal', row.proposal.id),
           level: row.level,
-          label: `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`,
+          label: rowLabel(itemKey('proposal', row.proposal.id), `${row.proposal.id} · ${proposalSummary(row.proposal, t, words.termName)}`),
           meta: listed([
             fresh(itemKey('proposal', row.proposal.id)),
             proposalTag(row.proposal, open, t, proposalsChecking),
@@ -754,7 +780,7 @@ export function ReviewPanel({
           const passes = [...new Set(filings.map((filing) => words.passName(filing.profile, filing.pass)))];
           return {
             value: `node:${each.node}`,
-            label: `${elementName(filings[0].node, language)} — ${passes.join(', ')}`,
+            label: rowLabel(`node:${each.node}`, `${elementName(filings[0].node, language)} — ${passes.join(', ')}`),
             meta: listed([
               // Filed in some passes, not all: not yet checked (RP2). Not
               // said while its passes are not known.
@@ -999,12 +1025,21 @@ export function ReviewPanel({
         const next = chosen === null ? null : rowAfterRemoval(shownLists.current, chosen);
         focusAfter.removed(chosen, next);
         // The list is shown without the pane's focus: what the removal leaves focuses the row.
-        const done = () => {
-          setPane('list');
-          setChooseNext(next);
+        const gone = chosen;
+        // Only a removal made shows the list and chooses another row.
+        let removed = false;
+        const removing = (removal: Promise<Removal>) => async () => {
+          const answer = await removal;
+          removed = answer.removed;
+          return answer.refusal;
         };
-        if (finding) run(() => actions.remove(finding.id), done);
-        else if (proposal) run(() => actions.proposals.remove(proposal.id), done);
+        const done = () => {
+          if (!removed) return;
+          setPane('list');
+          if (gone !== null) setChooseNext({ gone, next });
+        };
+        if (finding) run(() => removing(actions.remove(finding.id))(), done);
+        else if (proposal) run(() => removing(actions.proposals.remove(proposal.id))(), done);
       }}
     />
   );
@@ -1092,7 +1127,7 @@ export function ReviewPanel({
               data-testid="review-actions"
               // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
               onKeyDown={(event) => {
-                if (event.key === 'Escape' && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
+                if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
               }}
             >
               <span className="af-review-item-id datum-mono" aria-hidden="true">
@@ -1114,7 +1149,7 @@ export function ReviewPanel({
             className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              if (event.key !== 'Enter' || composing(event) || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
               // The row Enter is on: one focused but not chosen yet, as the list's first stop is before any choice, or another group's, is chosen first.
               const focused = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
               const key = (focused ? keyOf(focused) : null) ?? value;
@@ -1182,7 +1217,7 @@ export function ReviewPanel({
             data-testid="review-detail"
             onKeyDown={(event) => {
               const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-              if (event.key === 'Escape' && pane === 'detail' && !typing) showPane('list');
+              if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !typing) showPane('list');
             }}
           >
             <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => showPane('list')}>
@@ -1304,7 +1339,7 @@ export function ItemAsks({
       ref={top}
       className="af-review-asks"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || asking === null || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+        if (event.key !== 'Escape' || composing(event) || asking === null || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         event.stopPropagation();
         onCancel();

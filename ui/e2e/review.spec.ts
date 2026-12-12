@@ -336,6 +336,10 @@ test('Escape cancels what a finding’s detail asks, leaving focus on what opene
   const note = page.getByTestId('review-resolve-note');
   await expect(note).toBeFocused();
   await note.fill('Half written.');
+  // An input method's Escape, composing, drops what it has not converted: the ask stays, with the note.
+  await note.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true });
+  await note.dispatchEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true, cancelable: true });
+  await expect(note).toHaveValue('Half written.');
   // From the field: cancelled, and the detail stays shown.
   await page.keyboard.press('Escape');
   await expect(note).toHaveCount(0);

@@ -86,6 +86,18 @@ describe('Escape in what is asked (#1054)', () => {
     }
   });
 
+  it('does not cancel while an input method composes: that Escape drops what is not converted yet', () => {
+    for (const asking of ['resolve', 'why'] as const) {
+      show(null, asking);
+      cancelled = 0;
+      const field = host.querySelector('input')!;
+      act(() => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true })));
+      // WebKit's Escape as composition ends says so by its key code.
+      act(() => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 229, bubbles: true, cancelable: true })));
+      expect(cancelled, asking).toBe(0);
+    }
+  });
+
   it('does nothing while nothing is asked, only a refusal said', () => {
     show('Refused.', null);
     escape(host.querySelector('[role="alert"]')!);

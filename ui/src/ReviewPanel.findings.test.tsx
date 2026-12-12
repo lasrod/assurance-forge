@@ -17,6 +17,8 @@ import { findingMarks, ReviewPanel, type ReviewActions } from './ReviewPanel';
 const t = (key: MessageKey, values?: Record<string, string | number>) => translate('en', key, values);
 const none = () => {};
 const answered = async () => null;
+const REMOVED = { removed: true, refusal: null };
+const removedNow = async () => REMOVED;
 
 const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): ReviewFinding =>
   ({
@@ -64,10 +66,10 @@ const actions: ReviewActions = {
   recordChallenge: answered,
   reopen: answered,
   confirm: answered,
-  remove: answered,
+  remove: removedNow,
   openGuideline: none,
   propose: none,
-  proposals: { preview: async () => {}, accept: none, reject: none, acceptChain: none, remake: answered, remove: answered, openPattern: none, setWhy: answered },
+  proposals: { preview: async () => {}, accept: none, reject: none, acceptChain: none, remake: answered, remove: removedNow, openPattern: none, setWhy: answered },
 };
 
 const identifiers = new Map([
@@ -141,6 +143,16 @@ describe('a finding’s row (#1031)', () => {
     expect(description(findingRow('F3'))).toBe('F3 · CL.1 · amended · element changed since · said no longer to apply');
     // In another order, it is.
     expect(findingMarks(findings[0]!, t, true)).toBe('F1 · G2 · EV.4, CL.3 · undermining · new');
+  });
+});
+
+describe('a row’s key (#1054)', () => {
+  it('is on the row itself, so a row is found by what it shows, not by its place', () => {
+    show();
+    const keys = options().map((option) => option.querySelector<HTMLElement>('[data-row-key]')?.dataset.rowKey);
+    expect(keys).toEqual(['finding:F2', 'finding:F1', 'finding:F3', 'proposal:P1']);
+    // The key adds nothing to what is shown or said.
+    expect(label(findingRow('F1'))).toBe('The claim is vague, e.g. it names no hazard.');
   });
 });
 
@@ -245,36 +257,23 @@ describe('the keyboard in the list (#1054)', () => {
 });
 
 describe('a proposal removed (#1054)', () => {
-  it('chooses the row now in its place once the review it changed is drawn, so it previews nothing while that is checked', async () => {
-    const waiting = (id: string) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
-    const before = { ...review, findings: [], proposals: [waiting('P1'), waiting('P2')] } as unknown as Review;
-    const after = { ...before, proposals: [waiting('P1')] } as unknown as Review;
-    const previewed: Array<string | null> = [];
-    const removing: ReviewActions = {
-      ...actions,
-      proposals: {
-        ...actions.proposals,
-        preview: async (id) => void previewed.push(id),
-        // As the page does: the review is read again, and drawn, after the answer.
-        remove: async () => {
-          // The core answers later, not in the click.
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          root.render(panel({ actions: removing, freshness: 'checking' }, after));
-          return null;
-        },
-      },
-    };
+  const waiting = (id: string) => ({ ...proposal, id, answers: null, chain: [id], renamed: [], added: [] }) as unknown as ReviewProposal;
+  const before = { ...review, findings: [], proposals: [waiting('P1'), waiting('P2')] } as unknown as Review;
+  const after = { ...before, proposals: [waiting('P1')] } as unknown as Review;
+  const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
+
+  /** Chooses P2 and removes it, the core answering `answer` later, not in the click, and the review not read again yet. */
+  async function removeP2(removing: ReviewActions, confirming: () => void) {
     show({ actions: removing }, before);
-    const row = (id: string) => options().find((option) => label(option).startsWith(`${id} `))!;
     act(() => row('P2').click());
     await act(async () => {});
-    previewed.length = 0;
     act(() => host.querySelector<HTMLElement>('[data-testid="review-proposal-more"]')!.click());
     await act(async () => {});
     act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((each) => each.textContent?.includes('Remove'))!.click());
-    // Outside act, as in the page: the review's new render comes after the action's answer.
+    // Outside act, as in the page: renders come after the action's answer.
     const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
     environment.IS_REACT_ACT_ENVIRONMENT = false;
+    confirming();
     try {
       host.querySelector<HTMLElement>('[data-testid="review-proposal-remove-confirm"]')!.click();
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -282,8 +281,51 @@ describe('a proposal removed (#1054)', () => {
       environment.IS_REACT_ACT_ENVIRONMENT = true;
     }
     await act(async () => {});
+  }
+
+  it('chooses the row now in its place only once the review read again no longer holds it, and previews it on that review', async () => {
+    const previewed: Array<{ id: string | null; on: string }> = [];
+    let shownReview = 'before';
+    const removing: ReviewActions = {
+      ...actions,
+      proposals: {
+        ...actions.proposals,
+        preview: async (id) => void previewed.push({ id, on: shownReview }),
+        remove: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return REMOVED;
+        },
+      },
+    };
+    await removeP2(removing, () => (previewed.length = 0));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(async () => {});
+    // The review as it was is still shown: nothing is chosen on it.
+    expect(previewed).toEqual([]);
+    shownReview = 'after';
+    show({ actions: removing }, after);
+    await act(async () => {});
     expect(row('P1').getAttribute('aria-selected')).toBe('true');
-    // Chosen on the review as it is now: being checked, it previews nothing.
-    expect(previewed).not.toContain('P1');
+    expect(previewed).toEqual([{ id: 'P1', on: 'after' }]);
+  });
+
+  it('changes nothing when the removal was not made, as when the edit was dropped', async () => {
+    const removing: ReviewActions = {
+      ...actions,
+      proposals: {
+        ...actions.proposals,
+        remove: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return { removed: false, refusal: null };
+        },
+      },
+    };
+    await removeP2(removing, () => {});
+    // Still there and chosen, with no refusal said; the review read again changes nothing either.
+    show({ actions: removing }, before);
+    await act(async () => {});
+    expect(row('P2').getAttribute('aria-selected')).toBe('true');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[data-testid="review-proposal"] h3')?.textContent).toContain('P2');
   });
 });
