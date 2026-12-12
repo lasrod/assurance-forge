@@ -53,7 +53,7 @@ describe('the question to read and the pattern library (#900)', () => {
     expect(answers).toEqual([['A1', 'once', false]]);
   });
 
-  it('includes it when ticked, with Once and with While this case is open', () => {
+  it('includes it when ticked, with For this session and with While this case is open', () => {
     shown(asked('A1', 'read'));
     act(() => box()!.click());
     expect(box()!.checked).toBe(true);

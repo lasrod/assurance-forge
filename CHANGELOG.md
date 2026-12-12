@@ -28,6 +28,13 @@ each heading, have more for most of them.
   click still selects. The desktop opens only an address the open case
   holds; paths and other schemes stay text (#1038).
 
+### Changed
+
+- **An agent's questions say "For this session".** The questions that let
+  an agent read the case or file in its review offered **Once**, which
+  meant for as long as that agent stays connected; they now say **For this
+  session**, as the question to let it save does (#1045).
+
 ### Fixed
 
 - **The welcome page's recent files open by Enter, Space or a click.** The

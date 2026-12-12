@@ -97,7 +97,7 @@ const answerer = (async () => {
       const text = (await question.textContent()) ?? '';
       asked.push({ at: new Date().toISOString(), text });
       await shot(`question-${asked.length}`);
-      await question.getByRole('button', { name: 'Once' }).click().catch(() => undefined);
+      await question.getByRole('button', { name: 'For this session' }).click().catch(() => undefined);
     }
     await wait(300);
   }

@@ -119,14 +119,14 @@ modes:
 **What the user grants, and when.** Over either link, the application
 asks its user the first time a client needs it (DL6, DL7, DL14):
 
-- **Reading** the case open, per client and per case: **Once** (this af-mcp
+- **Reading** the case open, per client and per case: **For this session** (this af-mcp
   session), **While this case is open** (every session of the client) or
   **Not now**. Every tool that reads the case needs it; `status`,
   `guidelines`, `outcome`, the resources and the prompts do not (DL6,
   MF11, MF14). Until the user answers, the call is refused with AF-MCP-004
   and the question's id, which `outcome` follows.
 - **Filing** findings, marks, citations and proposals in the review, per
-  client: **Once**, **Always for this client** (kept per user) or **Not
+  client: **For this session**, **Always for this client** (kept per user) or **Not
   now**; refused with AF-MCP-009 until answered (DL7). A `propose` with
   `preview` files nothing and needs reading only.
 - **Saving** the case and its review (`save`, and `save_review` over the
