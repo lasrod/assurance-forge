@@ -489,14 +489,16 @@ fn names_portion(location: &str) -> bool {
 
 /// Whether a path with a space in it (`path`, of the address `whole`, its
 /// query and fragment taken off) is still one path (issue #1073): `whole`
-/// starts as an address (a scheme, a drive, a root or `./`), nothing in it
-/// lists (`,` or `;`), the file's name at its end has no space, and each
+/// starts as a file's path (a drive, a root or `./`; not a URL, which holds
+/// no space, so what follows one is prose or another address), nothing in
+/// it lists (`,` or `;`), the file's name at its end has no space, and each
 /// space is inside a folder's name, between two words of it: none at a
 /// name's start or end (`reports/ tests`), and no word that is a file's
-/// name, a drive or another address (`vr-04.pdf and tests`, `cases
-/// /srv`). So `C:\My Cases\tests\core.rs`.
+/// name, a drive, another address or the start of one (`vr-04.pdf and
+/// tests`, `cases /srv`, `cases ./srv`, `cases ~/srv`). So
+/// `C:\My Cases\tests\core.rs`.
 fn one_spaced_path(whole: &str, path: &str) -> bool {
-    if !starts_as_address(whole) || path.contains([',', ';']) {
+    if !starts_as_address(whole) || whole.contains("://") || path.contains([',', ';']) {
         return false;
     }
     let Some((folders, name)) = path.rsplit_once(['/', '\\']) else {
@@ -507,7 +509,10 @@ fn one_spaced_path(whole: &str, path: &str) -> bool {
             !folder.contains(char::is_whitespace)
                 || (folder.trim() == folder
                     && folder.split_whitespace().all(|word| {
-                        !word.ends_with(':') && !word.contains("://") && !file_name(word)
+                        !matches!(word, "." | ".." | "~")
+                            && !word.ends_with(':')
+                            && !word.contains("://")
+                            && !file_name(word)
                     }))
         })
 }

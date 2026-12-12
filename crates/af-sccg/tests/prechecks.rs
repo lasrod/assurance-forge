@@ -338,6 +338,12 @@ fn an_address_with_a_space_in_its_path_is_no_one_file_for_ev4() {
         "C:\\cases\\report.pdf see tests\\core.rs",
         "./reports/ tests/core.rs",
         "/home/me/cases /srv/tests/core.rs",
+        "/home/me/cases ./srv/tests/core.rs",
+        "/home/me/cases ../srv/tests/core.rs",
+        "/home/me/cases ~/srv/tests/core.rs",
+        "./a/x\n./b/core.rs",
+        // A URL holds no space: what follows one is prose or another path.
+        "https://example.org/reports and tests/core.rs",
         "My Cases\\tests\\core.rs",
         "C:\\My Cases\\tests\\core.rs and the fuzz targets",
     ]);

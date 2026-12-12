@@ -196,8 +196,11 @@ pub fn same_address(a: &str, b: &str) -> bool {
         for c in address.chars() {
             if UNWRITTEN.contains(&c) {
                 // Each is ASCII: one byte, two hexadecimal digits.
+                const HEX: &[u8; 16] = b"0123456789ABCDEF";
+                let byte = c as u8;
                 out.push('%');
-                out.push_str(&format!("{:02X}", u32::from(c)));
+                out.push(char::from(HEX[usize::from(byte >> 4)]));
+                out.push(char::from(HEX[usize::from(byte & 0xF)]));
             } else {
                 out.push(c);
             }
