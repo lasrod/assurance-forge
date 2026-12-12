@@ -131,11 +131,11 @@ pub enum Reading {
     /// Not there.
     Gone,
     /// There, but not read just now, as one held open by another program (an
-    /// antivirus scan, a sync client): left where it is, untouched, to be
-    /// read when the file is next opened.
+    /// antivirus scan, a sync client), or not known to be lasting: left
+    /// where it is, untouched, to be read when the file is next opened.
     NotRead,
-    /// There, but no later read will read it either (a folder under its
-    /// name, say): set aside as one the core cannot read is (R7).
+    /// There, but proven never to be read (a folder under its name, data
+    /// not to be read): set aside as one the core cannot read is (R7).
     Unreadable,
 }
 
@@ -145,24 +145,22 @@ fn read(copy: &Path) -> Reading {
     match af_files::read_capped(copy, af_api::RECOVERY_BYTES_MAX) {
         Ok(read) => Reading::Read(read),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Reading::Gone,
-        Err(error) if passing(&error) => Reading::NotRead,
-        Err(_) => Reading::Unreadable,
+        Err(error) if lasting(copy, &error) => Reading::Unreadable,
+        Err(_) => Reading::NotRead,
     }
 }
 
-/// Whether a read failed for a moment and another may not: a file held or
-/// locked by another program (Windows' sharing and lock violations, 32 and
-/// 33), or busy. Not a denied access (5 on Windows, as a folder gives too):
-/// nothing says it passes.
-pub fn passing(error: &std::io::Error) -> bool {
+/// Whether a read of the copy at `copy` failed for good, so that the copy
+/// may be set aside (R7): only when that is proven, a folder under its name
+/// or data not to be read. Anything else may pass, a denied access too (5 on
+/// Windows, which a file being deleted or held a moment gives), and leaves
+/// the copy where it is (#1116).
+pub fn lasting(copy: &Path, error: &std::io::Error) -> bool {
     use std::io::ErrorKind;
     matches!(
         error.kind(),
-        ErrorKind::WouldBlock
-            | ErrorKind::Interrupted
-            | ErrorKind::TimedOut
-            | ErrorKind::ResourceBusy
-    ) || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
+        ErrorKind::IsADirectory | ErrorKind::InvalidData
+    ) || std::fs::symlink_metadata(copy).is_ok_and(|meta| meta.is_dir())
 }
 
 /// What the earlier copy at `aside` holds, if it can be read, and whether it
@@ -371,23 +369,39 @@ mod tests {
     }
 
     #[test]
-    fn only_a_read_held_for_a_moment_is_said_to_pass() {
+    fn a_copy_is_set_aside_only_when_its_read_failed_for_good() {
         use std::io::{Error, ErrorKind};
-        // Held or locked by another program, or busy: read at the next open (#1116).
-        assert!(passing(&Error::from(ErrorKind::WouldBlock)));
-        assert!(passing(&Error::from(ErrorKind::ResourceBusy)));
+        let directory = scratch("lasting");
+        let file = directory.join("recovery.json");
+        assert!(std::fs::write(&file, b"{}").is_ok());
+        // Proven: a folder under its name, data not to be read (R7).
+        assert!(lasting(
+            &directory,
+            &Error::from(ErrorKind::PermissionDenied)
+        ));
+        assert!(lasting(&file, &Error::from(ErrorKind::IsADirectory)));
+        assert!(lasting(&file, &Error::from(ErrorKind::InvalidData)));
+        // Anything else may pass, and leaves it where it is (#1116): held,
+        // locked, busy, or a denied access, as a file being deleted gives.
+        assert!(!lasting(&file, &Error::from(ErrorKind::PermissionDenied)));
+        assert!(!lasting(&file, &Error::from(ErrorKind::WouldBlock)));
+        assert!(!lasting(&file, &Error::from(ErrorKind::ResourceBusy)));
+        assert!(!lasting(&file, &Error::from(ErrorKind::Other)));
         if cfg!(windows) {
-            assert!(passing(&Error::from_raw_os_error(32)), "sharing violation");
-            assert!(passing(&Error::from_raw_os_error(33)), "lock violation");
+            assert!(
+                !lasting(&file, &Error::from_raw_os_error(32)),
+                "sharing violation"
+            );
+            assert!(
+                !lasting(&file, &Error::from_raw_os_error(33)),
+                "lock violation"
+            );
+            assert!(
+                !lasting(&file, &Error::from_raw_os_error(5)),
+                "access denied"
+            );
         }
-        // Nothing says these pass: set aside (R7).
-        assert!(!passing(&Error::from(ErrorKind::PermissionDenied)));
-        assert!(!passing(&Error::from(ErrorKind::IsADirectory)));
-        assert!(!passing(&Error::from(ErrorKind::InvalidInput)));
-        assert!(!passing(&Error::from(ErrorKind::InvalidData)));
-        if cfg!(windows) {
-            assert!(!passing(&Error::from_raw_os_error(5)), "access denied");
-        }
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

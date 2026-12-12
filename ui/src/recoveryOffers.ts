@@ -35,7 +35,7 @@ export function offeredOf(found: Extract<FoundRecovery, { result: 'found' }>, ea
  * now, which {@link unreadableSaid} says in words of its own.
  */
 export function recoveryReason(code: string, t: T): string {
-  return /^AF-RECOVER-00[1-68]$/.test(code) ? t(code as MessageKey) : code;
+  return /^AF-RECOVER-00[1-689]$/.test(code) ? t(code as MessageKey) : code;
 }
 
 /**
@@ -70,8 +70,9 @@ export interface NextOffer {
  * The next copy set aside beside the file to offer, asked of the shell once
  * the copy before it is answered or there was none: none in the browser, nor
  * while a copy is undecided, nor once one is restored. One that cannot be
- * read is set aside by the shell, and its code is said; the next is asked
- * for after it.
+ * read is said by its code and the next is asked for after it: one not read
+ * now (AF-RECOVER-007) is left in place, to be offered again at the next
+ * open; one that can never be read (AF-RECOVER-008) is set aside.
  */
 export async function nextOffer(recovery: Pick<Recovery, 'next'>): Promise<NextOffer> {
   const unreadable: string[] = [];

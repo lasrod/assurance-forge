@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundRecovery } from './core/Core';
 import { translate } from './i18n/messages';
-import { keepSaid, nextOffer, unreadableSaid } from './recoveryOffers';
+import { keepSaid, nextOffer, recoveryReason, unreadableSaid } from './recoveryOffers';
 
 const found = (writtenAt: number): FoundRecovery => ({
   result: 'found',
@@ -76,6 +76,20 @@ describe('what the status says of a keep', () => {
     expect(keepSaid({ result: 'kept' }, false)).toBeNull();
     expect(keepSaid({ result: 'removed' }, false)).toBeNull();
     expect(keepSaid({ result: 'skipped' }, false)).toBeNull();
+  });
+});
+
+describe('a keep refused while the file’s own copy is held open (#1116)', () => {
+  it('is said once, with why no copy is kept', () => {
+    const held = { result: 'refused', code: 'AF-RECOVER-009' } as const;
+    expect(keepSaid(held, false)).toEqual({ kind: 'recoveryNotKept', code: 'AF-RECOVER-009' });
+    expect(keepSaid(held, true)).toBeNull();
+    const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
+    expect(t('recoveryNotKept', { reason: recoveryReason('AF-RECOVER-009', t) })).toBe(
+      'Changes cannot be kept against a crash. An earlier copy of changes to this file is held open by another program. Saving works as before.',
+    );
+    const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
+    expect(recoveryReason('AF-RECOVER-009', ja)).toBe('以前のセッションのこのファイルへの変更のコピーを、別のプログラムが開いています。');
   });
 });
 

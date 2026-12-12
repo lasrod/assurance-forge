@@ -821,19 +821,29 @@ are only in the recovery copy is an unsaved review.
   R5 says, and asked for again (a page loaded again) the same one is
   answered; one the core cannot read is set aside as unreadable, under the
   first free time from now, and said (R7), and the next is offered, as is
-  one no later read will read either (a folder under its name: AF-RECOVER-008);
-  one there but held by another program for a moment (an antivirus scan, a
-  sync client: Windows' sharing or lock violation, a busy file; not a denied
-  access, which nothing says passes) is said, AF-RECOVER-007, and left where
-  it is, offered again when the file is next opened; only one gone since
-  the file opened is passed unsaid; and when several cannot be read the
+  one no later read will read either, which only a folder under its name
+  or data that is not what it says proves (AF-RECOVER-008); one there but
+  not read now for any other reason (held by another program, an antivirus
+  scan, a sync client: Windows' sharing or lock violation, a busy file; or
+  its access denied, which a file being deleted or locked down for a moment
+  gives too) is said, AF-RECOVER-007, and left where it is, offered again
+  when the file is next opened, as nothing proves it lasting; only one gone
+  since the file opened is passed unsaid; and when several cannot be read the
   status line says those set aside, how many with the first one's reason,
   then those not read just now, how many, not the last one's reason alone
   (#1106). The file's own `recovery.json` is read by the same rule (#1116):
-  one held for a moment is said, AF-RECOVER-007, and held as found, so that
-  no keep, save, discard or close of that session writes over it or removes
-  it, and nothing of it is restored; it is read when the file is next
-  opened, and the copies set aside after it are offered then. The
+  one not read now is said, AF-RECOVER-007, and held as found, so that no
+  keep, save, discard or close of that session writes over it or removes
+  it, and nothing of it is restored. Each keep while it is held reads it
+  again: still held, the keep is not made, and the status line says so
+  once, "Changes cannot be kept against a crash. An earlier copy of changes
+  to this file is held open by another program." (AF-RECOVER-009, as R8's
+  AF-RECOVER-004 is said); read, it is set aside whole as
+  `recovery.earlier-<time>.json`, as I3 sets another session's copy aside,
+  said as `SetAside` and offered at the next open, and the session's copy
+  is kept from then on, so the session is never left unprotected for good.
+  A Save As… to another file lets go of it: it stays beside its own file
+  for that file's next open, and the new file's copy is kept as any is. The
   copies belong to the file they are beside: after a Save As… to another
   file none more is offered, and one restored then stays where it is,
   offered when its file is opened again. Settled in building it, each the choice

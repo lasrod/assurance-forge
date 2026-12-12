@@ -6454,6 +6454,10 @@ pub const RECOVER_NOT_READ: &str = "AF-RECOVER-007";
 /// (a folder under its name, say): set aside as one the core cannot read is
 /// (R7, #1106).
 pub const RECOVER_NOT_READABLE: &str = "AF-RECOVER-008";
+/// AF-RECOVER-009: no copy of the changes is kept, as the file's own copy
+/// from an earlier session is held open by another program and nothing may
+/// be written over it; kept again once it is read and set aside (#1116).
+pub const RECOVER_HELD: &str = "AF-RECOVER-009";
 /// The largest recovery copy read, and so the largest kept (SD14): 128 MiB,
 /// room for the largest case libSACM reads with each of its characters
 /// escaped in JSON, and a review as large as the largest report.

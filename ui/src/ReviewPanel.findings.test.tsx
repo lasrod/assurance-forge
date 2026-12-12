@@ -201,6 +201,39 @@ describe('the panes’ resize watch (#1102)', () => {
   });
 });
 
+describe('the panes’ resize watch on a tab not drawn (#1102)', () => {
+  it('switches no pane while the tab’s body has no size, as a hidden or collapsed tab has', () => {
+    // happy-dom lays nothing out, so the body has no size; the element
+    // holding focus is said to be not drawn, as one in a pane hidden is.
+    const watched: (() => void)[] = [];
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(private readonly call: () => void) {}
+      observe(target: Element) {
+        if (target.classList.contains('af-glossary-body')) watched.push(this.call);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      show();
+      act(() => findingRow('F1').click());
+      const panes = host.querySelector<HTMLElement>('[data-pane]')!;
+      expect(panes.dataset.pane).toBe('list');
+      // Focus held in the detail, which a one-pane dock showing the list hides.
+      const inDetail = host.querySelector<HTMLElement>('[data-testid="review-detail"] button')!;
+      act(() => inDetail.focus());
+      expect(document.activeElement).toBe(inDetail);
+      inDetail.checkVisibility = () => false;
+      expect(watched).toHaveLength(1);
+      act(() => watched[0]!());
+      expect(panes.dataset.pane).toBe('list');
+    } finally {
+      globalThis.ResizeObserver = before;
+    }
+  });
+});
+
 describe('a row’s key (#1054)', () => {
   it('is on the row itself, so a row is found by what it shows, not by its place', () => {
     show();

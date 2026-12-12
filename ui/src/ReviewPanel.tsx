@@ -642,6 +642,10 @@ export function ReviewPanel({
     resized.current = null;
     if (!at || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
+      // A tab hidden or collapsed has no size to lay its panes out in: the
+      // pane it shows is its own, not one the dock chose.
+      const box = at.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || !drawn(at)) return;
       const held = focusHeld.current;
       if (!held || !held.isConnected || drawn(held)) return;
       // Focus gone on elsewhere is not the tab's.
