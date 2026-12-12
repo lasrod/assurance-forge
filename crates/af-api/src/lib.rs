@@ -4785,7 +4785,10 @@ impl Core {
                     // against it: SU.1 added where it is lacking (#1024).
                     let profiles: std::collections::HashMap<_, _> = roles
                         .values()
-                        .map(|&role| (role, af_review::review_profile(catalogue, role)))
+                        .copied()
+                        .collect::<std::collections::HashSet<_>>()
+                        .into_iter()
+                        .map(|role| (role, af_review::review_profile(catalogue, role)))
                         .collect();
                     request
                         .nodes

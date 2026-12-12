@@ -936,4 +936,43 @@ fn issue_1026_the_tree_names_the_proposals_waiting_under_each_node() {
             .iter()
             .all(|(_, waiting)| waiting.is_empty())
     );
+    // A proposal that names a line by its relationship alone (here, its
+    // declaration cleared): both ends of each of its lines wait.
+    // removal-described.sacm.xmi: G4 over G5 and G6 by I2, declared
+    // assumed; G1 over G2 and G3 apart.
+    let path = format!(
+        "{}/../../testdata/sacm/removal-described.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let state = match asked(&mut core, Request::CaseOverview) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    };
+    let clear = serde_json::json!({ "command": "clearDeclaration", "relationship": "I2" });
+    let proposed = asked(
+        &mut core,
+        Request::Propose(ProposeRequest {
+            commands: vec![ProposedCommand(
+                clear.as_object().cloned().unwrap_or_default(),
+            )],
+            answers: None,
+            state,
+            preview: None,
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+    );
+    assert!(proposed.is_ok(), "{proposed:?}");
+    let rows = tree(&mut core);
+    for node in ["G4", "G5", "G6"] {
+        assert_eq!(waiting(&rows, node), ["P1"], "{node}");
+    }
+    for node in ["G1", "G2", "G3"] {
+        assert!(waiting(&rows, node).is_empty(), "{node}");
+    }
 }

@@ -309,17 +309,48 @@ impl<'a> Waiting<'a> {
         let Some(open) = open else {
             return Self { named, below };
         };
+        let nodes: HashSet<&str> = open
+            .view
+            .nodes
+            .iter()
+            .map(|node| node.id.as_str())
+            .collect();
+        let document = open.session.document();
         for proposal in open.review.proposals() {
             if proposal.status != af_review::ProposalStatus::Open || proposal.is_pattern() {
                 continue;
             }
             for step in &proposal.steps {
                 for id in step.command.ids() {
-                    if let Some(node) = open.view.nodes.iter().find(|node| node.id == id) {
-                        named
-                            .entry(node.id.as_str())
-                            .or_default()
-                            .insert(proposal.id.as_str());
+                    // A node; a line, by both its ends (a line removed, its
+                    // declaration cleared); or a part of a node, by the node.
+                    // An id a proposal it is built on (`after`) creates is
+                    // in no node yet: that one, waiting too, names the node.
+                    let mut reached: Vec<&str> = Vec::new();
+                    if let Some(node) = nodes.get(id.as_str()) {
+                        reached.push(node);
+                    } else {
+                        for edge in open
+                            .view
+                            .edges
+                            .iter()
+                            .filter(|edge| edge.relationship == id)
+                        {
+                            reached.extend([edge.from.as_str(), edge.to.as_str()]);
+                        }
+                        if reached.is_empty() {
+                            let mut at = document.get(id.as_str()).and_then(|found| found.parent());
+                            while let Some(element) = at {
+                                if let Some(node) = nodes.get(element.id().as_str()) {
+                                    reached.push(node);
+                                    break;
+                                }
+                                at = element.parent();
+                            }
+                        }
+                    }
+                    for node in reached {
+                        named.entry(node).or_default().insert(proposal.id.as_str());
                     }
                 }
             }
