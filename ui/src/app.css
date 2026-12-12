@@ -121,12 +121,16 @@
      (decision 0022.7), and where the docks' and the centre's minimums need
      more than the window has, this region scrolls, never the window's root,
      so the menu bar stays in the window and the status bar covers nothing
-     (#1132). */
+     (#1132). Down only: sideways the Workspace fits the window at every
+     tier, and what did not was hidden by the root before.
+     A size container is not a containing block for `position: fixed`
+     (no layout containment), so the tooltips placed in the window's
+     coordinates inside it stay where they are put. */
   .af-workspace {
     display: grid;
     min-height: 0;
     container-type: size;
-    overflow: auto;
+    overflow: hidden auto;
     /* The side docks' default, about the C++ application's 20% of a window.
        With DATUM's 36rem centre they make the 70rem at which both side docks
        show. A splitter's reset returns here. */

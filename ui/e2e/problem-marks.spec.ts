@@ -154,6 +154,28 @@ test('the marks shrink zoomed far out, and follow an edit', async ({ page }) => 
   }).toBeLessThan(40);
 });
 
+// The tip is placed in the window's coordinates, at the mark: nothing between
+// it and the window may become its containing block, move it with a scroll or
+// clip it, as a size container round the workspace would (#1132).
+test('the tip of a mark sits at the mark, where it was placed in the window', async ({ page }) => {
+  await opened(page);
+  const at = await markOf(page, 'cl_sub_2');
+  await page.mouse.move(at.x, at.y);
+  const tip = page.getByTestId('problem-mark-tip');
+  await expect(tip).toBeVisible();
+  const placed = await tip.evaluate((element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    return { left: box.left, top: box.top, width: box.width, x: parseFloat(element.style.left), y: parseFloat(element.style.top) };
+  });
+  expect(Math.abs(placed.left - placed.x)).toBeLessThan(0.5);
+  expect(Math.abs(placed.top - placed.y)).toBeLessThan(0.5);
+  // Below the mark, a few px from it, and across it.
+  expect(placed.top).toBeGreaterThan(at.y);
+  expect(placed.top - at.y).toBeLessThan(24);
+  expect(placed.left).toBeLessThanOrEqual(at.x);
+  expect(placed.left + placed.width).toBeGreaterThan(at.x);
+});
+
 test('a press on a mark takes its tip away', async ({ page }) => {
   await opened(page);
   const at = await markOf(page, 'cl_sub_2');

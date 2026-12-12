@@ -258,6 +258,8 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
     const layout = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       const root = document.querySelector('.datum-app')!;
+      const main = document.querySelector('main.af-workspace')!;
+      const dock = document.querySelector('.datum-workspace > .datum-workspace-dock[data-dock="bottom"]')!;
       const focused = document.activeElement!;
       const row = focused.getBoundingClientRect();
       const hit = document.elementFromPoint(row.left + row.width / 2, row.top + row.height / 2);
@@ -265,9 +267,15 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
         rootScroll: root.scrollTop,
         rootOverflow: root.scrollHeight - root.clientHeight,
         menuTop: box('.datum-menubar').top,
-        statusTop: box('.datum-statusbar').top,
-        mainBottom: box('main.af-workspace').bottom,
-        rowBottom: row.bottom,
+        statusBottom: box('.datum-statusbar').bottom,
+        window: window.innerHeight,
+        // DATUM's short stacked rule took effect: the dock is not a scroller of its own
+        // but takes its content's height, and the region between the bars scrolls.
+        dockOverflow: getComputedStyle(dock).overflowY,
+        mainOverflow: main.scrollHeight - main.clientHeight,
+        mainSideways: main.scrollWidth - main.clientWidth,
+        main: { top: box('main.af-workspace').top, bottom: box('main.af-workspace').bottom },
+        row: { top: row.top, bottom: row.bottom },
         // What is drawn at the row's centre is the row, not the status bar over it.
         hit: hit !== null && focused.contains(hit),
       };
@@ -275,9 +283,13 @@ test('in a short narrow window a focused row scrolls the workspace, not the wind
     expect(layout.rootScroll).toBe(0);
     expect(layout.rootOverflow).toBe(0);
     expect(layout.menuTop).toBe(0);
-    // The status bar starts where the workspace ends, and the row is inside the workspace, above the bar.
-    expect(layout.statusTop).toBeGreaterThanOrEqual(layout.mainBottom - 0.5);
-    expect(layout.rowBottom).toBeLessThanOrEqual(layout.mainBottom + 0.5);
+    expect(layout.statusBottom).toBe(layout.window);
+    expect(layout.dockOverflow).toBe('visible');
+    expect(layout.mainOverflow).toBeGreaterThan(0);
+    expect(layout.mainSideways).toBe(0);
+    // The row is inside the region between the bars, wholly.
+    expect(layout.row.top).toBeGreaterThanOrEqual(layout.main.top - 0.5);
+    expect(layout.row.bottom).toBeLessThanOrEqual(layout.main.bottom + 0.5);
     expect(layout.hit).toBe(true);
   }
 });
