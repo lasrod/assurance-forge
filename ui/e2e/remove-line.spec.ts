@@ -37,6 +37,11 @@ async function onLine(page: Page, relationship: string, to: string, segment: 'fi
   return toPage(page, point);
 }
 
+/**
+ * Whether the line is in the diagram the canvas last reported drawing, which
+ * may come after the status line has said the edit: a check that it went
+ * polls (#912).
+ */
 const drawn = async (page: Page, relationship: string, to: string) =>
   (await hook(page)).diagram!.diagram.edges.some((edge) => edge.relationship === relationship && edge.to === to);
 
@@ -59,7 +64,7 @@ test('a line is removed from its menu, its ends stay, and Undo brings it back', 
 
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await expect(status(page)).toHaveText('Line from cl_sub_1 to cl_assumption_1 removed.');
-  expect(await drawn(page, 'inf_2', 'cl_assumption_1')).toBe(false);
+  await expect.poll(() => drawn(page, 'inf_2', 'cl_assumption_1')).toBe(false);
   expect(await nodes(page)).toEqual(before);
 
   await page.keyboard.press('ControlOrMeta+z');
@@ -74,7 +79,7 @@ test('Delete removes the selected line', async ({ page }) => {
   await canvas(page).focus();
   await page.keyboard.press('Delete');
   await expect(status(page)).toHaveText('Line from cl_sub_1 to cl_assumption_1 removed.');
-  expect(await drawn(page, 'inf_2', 'cl_assumption_1')).toBe(false);
+  await expect.poll(() => drawn(page, 'inf_2', 'cl_assumption_1')).toBe(false);
 });
 
 test('a line that cannot be removed says why, and nothing changes', async ({ page }) => {
@@ -113,7 +118,7 @@ test('the ACPs that go with a line are said at once, where it was, and Undo brin
   await expect(status(page)).toHaveText(said);
   await expect(consequence(page)).toContainText(said);
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
-  expect(await drawn(page, 'IX', 'G3')).toBe(false);
+  await expect.poll(() => drawn(page, 'IX', 'G3')).toBe(false);
   // ACP1 stays on the Strategy's line, which still names it.
   const labels = (await hook(page)).diagram!.diagram.edges.flatMap((edge) => edge.acps.map((acp) => acp.label.text));
   expect(labels).toContain('ACP1');
