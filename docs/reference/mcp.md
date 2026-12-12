@@ -201,14 +201,14 @@ None.
 - `case_open` (boolean, always): Whether a case is open: said before any grant (DL6).
 - `mode` (string, always): `application` (the Assurance Forge application open), `file` (a case on a file), or `none` (nothing open yet).
 - `save_state` ([`SaveState`](#savestate-type), may be absent): Whether the case and the review on disk are what is open (#1045): absent with no case open, and over the link until the user lets this client read it (DL6).
-- `sccg_version` (string, always): *No description in the code.*
-- `server_version` (string, always): *No description in the code.*
+- `sccg_version` (string, always): The version of the Safety Case Core Guidelines catalogue built in, which review packets and `guidelines` are of.
+- `server_version` (string, always): The version of Assurance Forge answering, such as `0.4.0-alpha.1`: af-mcp's on a file, the application's over a link.
 - `waiting` (boolean, may be absent): An application is listening, and af-mcp stays on its case file until its review is saved (DL3), as every answer's `of` says.
 - `web` (string, may be absent): The web link (WL): `waiting` once a pairing code is given and no page has connected with it, `connected` while a page is, `expired` once the code expired unused or was dropped; absent before any code is given.
 
 **Refused with**
 
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `cases`
@@ -225,14 +225,14 @@ None.
 
 `cases`: the SACM files in the allowed folders, by path.
 
-- `cases` (array of string, always): *No description in the code.*
+- `cases` (array of string, always): The case files, by path as `open_case` takes it, in order: each file named `*.sacm.xmi`, `*.sacm.xml`, `*.sacm` or `*.xmi` in an allowed folder or up to three folders below it, those named with a leading `.` left out; at most 500.
 - `more` (boolean, always): More case files are there than are listed.
 
 **Refused with**
 
 - AF-MCP-002: The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file. For cited\_file, the file the location of the node (the first argument) and resource (the second, when one follows) names is outside those folders, links followed, or this server was allowed none: nothing was read; the user may add its folder to this server's allowed folders. Go on without it, and say plainly where it matters that you could not read it.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-013: The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there.
 
 ### `open_case`
@@ -253,7 +253,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 
 - `language` (string, may be absent): The language the case's texts are read in (#806). Absent when its texts name no language.
 - `languages` (array of string, always): The languages the case's texts are held in, its own first: one is read by opening the case again with it as `language`.
-- `nodes` (integer, not negative, always): *No description in the code.*
+- `nodes` (integer, not negative, always): How many nodes the diagram draws.
 - `of` ([`Of`](#of-type), always)
 - `review` (string, may be absent): The report beside the case, opened as the review so far (RR6).
 
@@ -262,7 +262,7 @@ Changes something. Grant over a link: none. Case needed: no. Modes: on a file: y
 - AF-MCP-002: The path, resolved, is not inside a folder this server was allowed, or none was allowed; the user allows folders in the client's setup. Use a path that cases lists. When the path is a review report, the report beside the case would be outside those folders (the case was given by a link from outside, or its folder now leads outside), or is itself a link: open the case by the path cases lists, or ask the user to replace the link with a file. For cited\_file, the file the location of the node (the first argument) and resource (the second, when one follows) names is outside those folders, links followed, or this server was allowed none: nothing was read; the user may add its folder to this server's allowed folders. Go on without it, and say plainly where it matters that you could not read it.
 - AF-MCP-003: A file cannot be read, or is not one Assurance Forge opens: the SACM 2.3 case, or the review report beside it. The file's path is the first argument; the code of the reason, if there is one, follows it. Nothing the file says is given.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-013: The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there.
 - AF-MCP-016: The review has findings or marks that are not saved: save\_review first, or give discard\_review: true to drop them.
 - AF-MCP-031: The case holds no text in the language asked (the first argument); the arguments after it are the languages it holds, its own first; with none after it, the case's texts name no language. The case open was not changed. Open it with one of those as language, or without language to read it in its own.
@@ -284,17 +284,17 @@ None.
 - `architecture` (array of [`ArchitectureView`](#architectureview-type), may be absent): The architecture views (GSN v3 §1:4.4, §1:4.5): the whole case's first, then one for each module of modules, each with its modules, contract modules and the module relationships between them, read from the relationships between their elements. Absent when the case has one module and no contract module.
 - `away` (array of [`Count`](#count-type), may be absent): Of those nodes, the away elements, by the kind they repeat (MX19): each repeats an element of another module. Absent when there are none.
 - `contracts` (array of [`ContractTable`](#contracttable-type), may be absent): Each contract module as its contract table (GSN v3 Table 2:9-1): its participants, the goals it matches, the context and solutions it holds to be consistent, and the away element references between its participant modules. Absent when there is none.
-- `findings_open` (integer, not negative, always): *No description in the code.*
-- `findings_resolved` (integer, not negative, always): *No description in the code.*
+- `findings_open` (integer, not negative, always): How many findings of the review are open, a challenge recorded whose counter goal is no longer in the case among them.
+- `findings_resolved` (integer, not negative, always): How many findings of the review are not open: resolved, or withdrawn by their reviewer.
 - `language` (string, may be absent): The language the case's texts are read in (#806): the one `open_case` was given on a file; over a link, the one Assurance Forge shows the user, or the case's own when it holds no text in that one. A text not held in it is read in the first language it has. Absent when the case's texts name no language.
 - `languages` (array of string, always): The languages the case's texts are held in, its own first.
-- `marks` (integer, not negative, always): *No description in the code.*
+- `marks` (integer, not negative, always): How many marks the review holds: passes marked as having found nothing (PK7) and nodes challenged with nothing found (CR6).
 - `nodes` (array of [`Count`](#count-type), always): The nodes the diagram draws, by GSN kind.
 - `of` ([`Of`](#of-type), always)
 - `packages` (array of [`Count`](#count-type), always): The packages, depth first: each by its name, its SACM class and, when named, its id; one held in an argument package says so, `in` the id of that package, a module's interface in its module, a module in a module of modules (MX21).
 - `pattern` ([`PatternSummary`](#patternsummary-type), may be absent): Present when the file is a pattern, not a case: every package at its top is an abstract `AssuranceCasePackage` (pattern templates plan, TP2, TP18). Its pattern notation (the uninstantiated mark, the balls and their labels) is then set by `propose`; in a case it is only removed (AF-EDIT-069).
 - `problems` (array of [`Count`](#count-type), always): The problems, by severity.
-- `proposals` (integer, not negative, always): *No description in the code.*
+- `proposals` (integer, not negative, always): How many proposals the review holds: open, accepted and rejected.
 
 **Refused with**
 
@@ -302,7 +302,7 @@ None.
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `element`
@@ -330,16 +330,16 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - `evidence` ([`Cites`](#cites-type), may be absent): For a node drawn as a Solution, what it cites directly, by SACM id: the ids `setEvidenceLocation` and `setEvidenceArtifact` name when it cites several (AF-EVID-004, AF-EVID-009). Absent for any other node.
 - `findings` (array of [`Finding`](#finding-type), always)
 - `marks` (array of [`Mark`](#mark-type), always)
-- `name` (string, may be absent): *No description in the code.*
+- `name` (string, may be absent): Its name as drawn, in the language read: for a term context, its term's while it has none of its own. Null when it has none.
 - `names` ([`Names`](#names-type), may be absent): For a module or contract reference (GSN v3 Table 1:4-1; modular plan MX17): what it names. Its identifier above is that module's or contract's. Absent for any other node.
 - `node` ([`NodeRef`](#noderef-type), always)
 - `of` ([`Of`](#of-type), always)
 - `problems` (array of [`Problem`](#problem-type), always)
 - `public` (boolean, may be absent, default false): The public decorator (GSN v3 Table 1:4-1; modular plan MX16): an interface of its module publishes it, so other modules may cite it. `propose` sets and clears it with `setPublic`. The first public element of a module with no interface gives it one, and from then on it publishes only its public elements: preview first, and the answer's `unpublished` names the away elements that narrows. Clearing the last public mark of an interface the application made removes that interface too.
-- `statement` (string, may be absent): *No description in the code.*
+- `statement` (string, may be absent): Its statement as drawn, in the language read: for a term context, its term's definition while it has none of its own. Null when it has none.
 - `supported_by_contract` (boolean, may be absent, default false): The to-be-supported-by-contract mark (GSN v3 Table 1:4-1; modular plan MX18): the goal's support is to come from another module by a contract not yet named, so nothing supports it here (1:4.3.2). Exclusive with `undeveloped`. `propose` sets and clears it with `setSupportedByContract`; marking a goal undeveloped (`setUndeveloped`) replaces it.
 - `tokens` (array of [`NodeToken`](#nodetoken-type), may be absent): In a pattern file (TP18): each token in curly brackets its name, statement (in any language) and ball's label use, in that order, with the parameter that declares it. A token in an element that is not uninstantiated has AF-GSN-029. Absent in a case, whose braces are plain text, and for a node that uses none.
-- `undeveloped` (boolean, always): *No description in the code.*
+- `undeveloped` (boolean, always): GSN's undeveloped decorator, the hollow diamond: the node needs support not yet given. Never set with `supported_by_contract`. `propose` sets and clears it with `setUndeveloped`.
 - `uninstantiated` (boolean, may be absent, default false): The uninstantiated mark: the element is abstract, part of a pattern (R13, W54).
 
 **Refused with**
@@ -348,7 +348,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
 
@@ -390,7 +390,7 @@ Reads only. Grant over a link: read, then read cited files. Case needed: yes. Mo
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
 - AF-MCP-036: Reading the files the case cites is not allowed yet: the application is asking the user whether you may. The argument is the request; call outcome with it, and call cited\_file again once it says allowed.
@@ -431,7 +431,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -445,14 +445,14 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 
 - `cursor` (string, optional): The `next` of the page before, to go on from it; absent for the first page. A cursor of another tool or `state` is refused (AF-MCP-012).
 - `limit` (integer, not negative, optional): Rows in the page, 1 to 200; 50 when absent (MF6). 0 or more than 200 is refused (AF-MCP-011), not cut down.
-- `severity` (array of string, optional): `error`, `warning` or `information`; all when absent.
-- `source` (array of string, optional): The sources, as the problem list names them; all when absent.
+- `severity` (array of string, optional): `error`, `warning` or `info`; all when absent. Any other word is refused (AF-MCP-011).
+- `source` (array of string, optional): The sources, as a problem's `source` names them: `gsn`, `sacm`, `read`, `diagram`, `evidence`, `glossary`, `cse`, `guidelines` or `review`; all when absent. Any other word is refused (AF-MCP-011).
 
 **Answer**
 
 `problems`.
 
-- `next` (string, may be absent): *No description in the code.*
+- `next` (string, may be absent): The cursor of the next page, which `cursor` takes; null on the last.
 - `of` ([`Of`](#of-type), always)
 - `rows` (array of [`Problem`](#problem-type), always)
 
@@ -462,7 +462,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -491,7 +491,7 @@ None.
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `pattern`
@@ -514,14 +514,14 @@ With `path`, af-mcp answers it itself, in every mode, with no grant and no case 
 
 - `balls` (array of [`FormBall`](#formball-type), always): The balls: `usePattern`'s `balls`.
 - `choices` (array of [`FormChoice`](#formchoice-type), may be absent): The choices: `usePattern`'s `choices` (T9). Absent for a pattern with none.
-- `copy` (string, may be absent): *No description in the code.*
+- `copy` (string, may be absent): For a copy: the SACM id of its pattern package, as asked.
 - `library` (string, may be absent): For a pattern of the application's library: its key.
 - `of` ([`Of`](#of-type), may be absent): For a copy: the case it is in.
-- `path` (string, may be absent): *No description in the code.*
+- `path` (string, may be absent): For a pattern file: its path, as asked.
 - `pattern` ([`PatternSummary`](#patternsummary-type), always)
 - `text` (string, may be absent): For a file or a pattern of the library: its whole text, `usePattern`'s `pattern`. A copy is named by `copy` instead.
-- `top` (string, always): The SACM id of the pattern's top Goal, and its statement, tokens and all: what the Goal a use is made on stands for, and takes with `takeStatement`.
-- `top_statement` (string, may be absent): *No description in the code.*
+- `top` (string, always): The SACM id of the pattern's top Goal: what the Goal a use is made on stands for.
+- `top_statement` (string, may be absent): The top Goal's statement, tokens and all, in the language read: what the Goal a use is made on takes with `takeStatement`. Absent when it has none.
 - `values` (array of [`FormParameter`](#formparameter-type), always): The parameters asked once: `usePattern`'s `values`.
 
 **Refused with**
@@ -532,7 +532,7 @@ With `path`, af-mcp answers it itself, in every mode, with no grant and no case 
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-025: No pattern of the application's library has this key (the argument): the library changed since patterns listed it, so list them again; or af-mcp is on a file, where there is no application and so no library.
 - AF-MCP-026: The user has not shared their pattern library with you, so the pattern with this key (the argument) is not read and patterns lists no library. They share it only by ticking Include my pattern library when they allow you to read the case. Use the patterns in the case and the files patterns lists; if you need the library, ask the user, and do not try another key.
@@ -554,10 +554,10 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 
 - `findings` (array of [`Finding`](#finding-type), always)
 - `marks` (array of [`Mark`](#mark-type), always)
-- `next` (string, may be absent): *No description in the code.*
+- `next` (string, may be absent): The cursor of the next page, which `cursor` takes; null on the last.
 - `of` ([`Of`](#of-type), always)
 - `proposals` (array of [`Proposal`](#proposal-type), always)
-- `sccg_version` (string, always): *No description in the code.*
+- `sccg_version` (string, always): The version of the Safety Case Core Guidelines catalogue built in.
 - `since` (string, always): The review's place now: what `review_changes` takes as `since` (AU7).
 
 **Refused with**
@@ -566,7 +566,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -603,7 +603,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-012: The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
@@ -631,7 +631,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: no, AF-
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-017: Only the Assurance Forge application has a selection and the user's review requests; on a case file there are none. Ask the user which nodes to review, or to turn on Agents (MCP) in the application. If the application is open and answers say waiting, save\_review first: the next call goes to it.
 - AF-MCP-018: The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.
@@ -652,15 +652,15 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: yes; ove
 
 `guidelines`: each guideline whole, as the catalogue publishes it, when asked for by id; otherwise with the fields of `PACKET_GUIDELINE_FIELDS` (MF14).
 
-- `guideline_fields` (array of string, always): *No description in the code.*
-- `guidelines` (array of any JSON value, always): *No description in the code.*
-- `sccg_version` (string, always): *No description in the code.*
+- `guideline_fields` (array of string, always): The fields each guideline has when it is not whole, as a review packet gives them; empty when it is.
+- `guidelines` (array of any JSON value, always): The guidelines asked for, in the catalogue's order: each as the catalogue publishes it when `whole`, else with only the fields of `guideline_fields`.
+- `sccg_version` (string, always): The version of the Safety Case Core Guidelines catalogue built in.
 - `whole` (boolean, always): Each guideline is whole; when false, it has the fields of `guideline_fields`.
 
 **Refused with**
 
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `review_packet`
@@ -682,8 +682,8 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 
 - `guideline_fields` (array of string, always): The fields each guideline of the packet has; the whole guideline is the answer of `guidelines` with its id.
 - `of` ([`Of`](#of-type), always)
-- `packet` (any JSON value, always): *No description in the code.*
-- `packet_ref` (string, always): *No description in the code.*
+- `packet` (any JSON value, always): The packet as SCCG's contract shapes it, each guideline with only the fields of `guideline_fields`: with `pass`, only that pass and its guidelines; with `passes_only`, only `sccg_version`, `schema_version`, the node (`element`), `profile`, `passes` and `review_pass_merge`.
+- `packet_ref` (string, always): The reference `file_finding`, `mark_nothing_found`, `cite_finding` and `no_longer_applies` take as `packet`: of the node, the catalogue's version and the case's `state`, opaque. Given after the case changed, it is refused (AF-MCP-006).
 
 **Refused with**
 
@@ -691,7 +691,7 @@ Reads only. Grant over a link: read. Case needed: yes. Modes: on a file: yes; ov
 - AF-MCP-004: The application is asking the user whether this client may read the case open there; the ask's id is the argument. Call outcome with it until the user has answered, then call again.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-027: The id (the argument) is qualified as file\#id: an element of another file the case cites, which is read-only here and is not reviewed in this case. Read the away element that cites it instead: element on its id gives what it cites, with the file.
@@ -729,7 +729,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
@@ -764,7 +764,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-029: The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review\_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.
@@ -799,7 +799,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited or said no longer to apply: only a prior finding of the packet is. Correct your own finding with amend\_finding, or withdraw it with withdraw\_finding.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
@@ -836,7 +836,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-006: The case has changed, or another case or opening of it is open, since the state given (the first argument; the state now is the second): read again (for a finding, review\_packet) and use the new state. For propose from an earlier state, the third argument says why it was not made against the case now: answerer (another application, or it started again), opening (another opening of the case) or history (the history no longer holds that state), so read again; or conflict (a change since touched the element whose id follows), command (the command whose place from 1 follows would now do what it did not: change or delete the element that follows, or, with none, create another number of elements or change nothing), refused (the command whose place from 1 follows is refused on the case now, by the rule whose code follows, if one), empty (it changes nothing on the case now) or after (the proposal it is built on, which follows, does not run on the case as it was then, as when one it was built on has been accepted since), so read what it names again and propose from the state now.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-023: The finding (the argument) was filed in the review this session is doing, not an earlier review, so it is not cited or said no longer to apply: only a prior finding of the packet is. Correct your own finding with amend\_finding, or withdraw it with withdraw\_finding.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
@@ -871,7 +871,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
@@ -902,7 +902,7 @@ Changes something. Grant over a link: read, then file. Case needed: yes. Modes: 
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-028: The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite\_finding it.
@@ -922,7 +922,7 @@ None.
 `save_review`: the report written.
 
 - `of` ([`Of`](#of-type), always)
-- `report` (string, always): *No description in the code.*
+- `report` (string, always): The report written beside the case, by its file name: the case's name without its SACM extension, then `.review.json`.
 
 **Refused with**
 
@@ -932,7 +932,7 @@ None.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-010: The review report beside the case has changed since it was read, so it is not written over. Open the case again to read it (discard\_review drops what is not saved) and file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-032: Saving is not allowed yet: the application is asking the user whether you may save the case and its review. The argument is the request; call outcome with it, and save again once it says allowed.
 - AF-MCP-033: The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save\_state says). Ask the user to save the case with Save As….
@@ -973,7 +973,7 @@ None.
 - AF-MCP-005: The user did not allow it now, reading, filing or saving: it stays refused until the case is opened again in the application.
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-010: The review report beside the case has changed since it was read, so it is not written over. Open the case again to read it (discard\_review drops what is not saved) and file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-032: Saving is not allowed yet: the application is asking the user whether you may save the case and its review. The argument is the request; call outcome with it, and save again once it says allowed.
 - AF-MCP-033: The case has no file Save writes (it was dropped in, is new, or holds a recovery copy restored over its file), so saving it would open the save dialog, which no agent answers. The case was not written; the review was, if it has a report to go to (save\_state says). Ask the user to save the case with Save As….
@@ -1003,11 +1003,11 @@ Changes something. Grant over a link: none. Case needed: no. Modes: answered by 
 `pair`: whether the page has connected with the code (WL5), and the port af-mcp listens on, on 127.0.0.1.
 
 - `page` (string, always): `connected`, or `waiting` for the page to dial (it does every few seconds while Agents (MCP) is on there).
-- `port` (integer, not negative, always, at most 65535): *No description in the code.*
+- `port` (integer, not negative, always, at most 65535): The port af-mcp listens on, on 127.0.0.1: 47613 unless af-mcp was started with `--web-port`.
 
 **Refused with**
 
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-019: af-mcp cannot listen for the web page: its port on 127.0.0.1, the argument, is taken, by another af-mcp (another client of the user's, or another session) or another program. Close the other client's session, or ask the user which agent should pair.
 
 ### `outcome`
@@ -1018,19 +1018,19 @@ Reads only. Grant over a link: none. Case needed: no. Modes: on a file: no, AF-M
 
 **Arguments**
 
-- `request` (string, required): The ask's id, as AF-MCP-004 or AF-MCP-009 gave it.
+- `request` (string, required): The ask's id, as AF-MCP-004, AF-MCP-009, AF-MCP-032 or AF-MCP-036 gave it.
 
 **Answer**
 
 `outcome`: the ask, and how it ended: `waiting` while the user has not answered, `allowed` or `refused`.
 
 - `outcome` ([`Outcome`](#outcome-type), always)
-- `request` (string, always): *No description in the code.*
+- `request` (string, always): The ask's id, as given to `outcome`, or as the refusal that asked gave it.
 
 **Refused with**
 
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 
 ### `propose`
@@ -1054,15 +1054,15 @@ Changes something. Grant over a link: read, then file (read for a preview). Case
 
 `propose`: the proposal filed, or, for a preview, none; and what it adds, changes and removes, as the diagram draws it (PP4).
 
-- `added` (array of string, always): The nodes (by SACM id) and lines (by relationship id) it adds and changes, and the nodes it removes.
-- `changed` (array of string, always): *No description in the code.*
+- `added` (array of string, always): The nodes (by SACM id) and lines (by relationship id) it adds.
+- `changed` (array of string, always): The nodes (by SACM id) and lines (by relationship id) it changes: the nodes at the ends of a line it removes among them.
 - `created` (array of array of string, always): The SACM ids each command created, in order, an add's node first. To name a new element in a later command, give its command a local name with `as` and use `$name` (`named` below), or copy a command's list here into its `created` and use the id: it then stands for what that command makes. The place a Strategy holds for its first Goal is not drawn and is not given by its add: the Goal added next under the Strategy takes it, and gives it. A `usePattern` gives nothing its pattern package holds, and the package itself last, whether it made it or took the one the case holds: `removePattern` and a later `usePattern`'s `copy` name it so.
 - `described` (array of [`DescriptionKept`](#descriptionkept-type), may be absent): The relationships (lines, by relationship id) it gives other premises, by a removal, a move, a connection or an add, that keep their description: it was written for the premises they had, and may still name one taken out or leave out one added (#936). The application's status line says this of a removal; an agent is told here, each with its code.
 - `named` (object, may be absent): Each local name a command gave with `as`, to the SACM id of the element it stands for: the first its command created, the node an add adds (#999).
 - `of` ([`Of`](#of-type), always)
 - `pattern` ([`PatternSummary`](#patternsummary-type), may be absent): For a new pattern (`new_pattern`): what its file says of itself, as `case_overview` says it of a pattern open. Nothing is added, changed or removed in the case.
 - `proposal` (string, may be absent): The proposal's id; absent for a preview.
-- `removed` (array of string, always): *No description in the code.*
+- `removed` (array of string, always): The nodes it removes, by SACM id. A line removed with its nodes kept is not listed: its nodes are in `changed`.
 - `unpublished` (array of string, may be absent): The away elements AF-GSN-016 newly reports once it is made: each cites what its module does not publish, and did not before. Chiefly what a first public mark narrows: making the first element of a module with no interface public gives the module one, and from then on it publishes only its public elements (GSN v3 2:9.6.7; `setPublic`, MX16). The application's menu asks the user before it does this; an agent is told here instead. An away element the proposal adds that cites what is not published is listed too.
 
 **Refused with**
@@ -1074,7 +1074,7 @@ Changes something. Grant over a link: read, then file (read for a preview). Case
 - AF-MCP-007: Several Assurance Forge applications are running with Agents (MCP) on, so none is chosen; how many is the argument. The user closes all but one, or turns Agents (MCP) off in the others.
 - AF-MCP-008: Proposals need the Assurance Forge application open; on a case file they are refused.
 - AF-MCP-009: The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again.
-- AF-MCP-011: An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
+- AF-MCP-011: An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given.
 - AF-MCP-014: The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was.
 - AF-MCP-024: The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review\_request first.
 - AF-MCP-030: The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge.
@@ -1089,11 +1089,11 @@ An assurance claim point on a line: the confidence Claim it shows.
 
 - `claim` (string, always): The SACM id of its confidence Claim, and its label as drawn.
 - `description` (boolean, may be absent): The claim is the ACP's description (R17): text, not a node. Read it with `element`; it has no review packet (AF-REVIEW-040).
-- `from` (string, always): *No description in the code.*
+- `from` (string, always): The SACM id of the node the line leaves.
 - `kind` (string, always): The relationship's kind as its line is drawn: `supportedBy` or `inContextOf` (E11 draws an ACP on no other).
-- `label` (string, always): *No description in the code.*
+- `label` (string, always): Its label as drawn: the Claim's GSN identifier, with the name of the Claim's argument package when that is another than the relationship's (GSN v3 §1:5.2.3).
 - `relationship` (string, always): The SACM id of the relationship it is on, and the line's two ends.
-- `to` (string, always): *No description in the code.*
+- `to` (string, always): The SACM id of the node the line points at.
 
 #### `ArchitectureView` (type)
 
@@ -1108,8 +1108,8 @@ An architecture view (GSN v3 §1:4.5): derived from the case, nothing of it stor
 
 A named argument of a problem's code: the value its template fills in.
 
-- `name` (string, always): *No description in the code.*
-- `value` (string, always): *No description in the code.*
+- `name` (string, always): The name its template fills in.
+- `value` (string, always): Its value as text: a text, such as an id, as it is; a count in digits.
 
 #### `Away` (type)
 
@@ -1124,23 +1124,23 @@ What an away element repeats (MX19): it is developed, and reviewed, in the modul
 
 An `Artifact` a piece of evidence cites, with its version and date.
 
-- `date` (string, may be absent): *No description in the code.*
-- `id` (string, always): *No description in the code.*
-- `version` (string, may be absent): *No description in the code.*
+- `date` (string, may be absent): Its date, as the case holds it, in no set form (SACM gives a date none); null when it has none.
+- `id` (string, always): The SACM id of the `Artifact`.
+- `version` (string, may be absent): Its version, as the case holds it; null when it has none.
 
 #### `CitedResource` (type)
 
-A `Resource` a piece of evidence cites, and its location; empty when it has none.
+A `Resource` a piece of evidence cites, and its location.
 
-- `id` (string, always): *No description in the code.*
-- `location` (string, always): *No description in the code.*
+- `id` (string, always): The SACM id of the `Resource`.
+- `location` (string, always): Its location, as the case's other texts are read: the value in the language read, else one of the same primary language, else the first; never empty.
 
 #### `Cites` (type)
 
 What a piece of evidence cites directly (V3, V4; §12.7).
 
 - `artifacts` (array of [`CitedArtifact`](#citedartifact-type), always): Each `Artifact`, once, in the order first cited, with its version and date (W53).
-- `resources` (array of [`CitedResource`](#citedresource-type), always): Each `Resource`, in the order cited, with its location (W45).
+- `resources` (array of [`CitedResource`](#citedresource-type), always): Each `Resource` with a location, in the order cited, with its location (W45). One with no location is not listed.
 
 #### `ContractParticipant` (type)
 
@@ -1163,8 +1163,8 @@ A contract module as its contract table (GSN v3 Table 2:9-1, §2:9.4.2): derived
 
 Counts by name.
 
-- `count` (integer, not negative, always): *No description in the code.*
-- `name` (string, always): *No description in the code.*
+- `count` (integer, not negative, always): How many: for a package, the elements it holds directly, its descriptions, notes and tagged values aside; otherwise the nodes or problems of that name.
+- `name` (string, always): What is counted: a package, as `case_overview`'s `packages` names it; a GSN kind, such as `goal`, for its `nodes` and `away`; a severity for its `problems`.
 
 #### `CrossReference` (type)
 
@@ -1198,15 +1198,15 @@ A finding as an agent reads it.
 - `counter_goal` (string, may be absent): For a challenge recorded in the case, the counter goal's SACM id. A `refuted` one recorded in the case (CR8) names it too, while it and the counter goal stating the note, which challenges its line, marked defeated, are both in the case.
 - `counter_goal_gone` (boolean, may be absent): A challenge recorded whose counter goal is no longer in the case: it is open again.
 - `doubt` (string, may be absent): For a challenge, its kind of doubt (CR4): `rebutting`, `undercutting` or `undermining`.
-- `guidelines` (array of string, always): *No description in the code.*
-- `id` (string, always): *No description in the code.*
+- `guidelines` (array of string, always): The ids of the SCCG guidelines it cites, in the profile's order.
+- `id` (string, always): Its id in the review, `F1`, `F2`, …: never reused in it.
 - `no_longer_applies` ([`SaidNoLonger`](#saidnolonger-type), may be absent): An agent's word that it no longer applies, the last given (#832); absent for none. It stays open until the user resolves it, and the word is kept on it then.
 - `node` ([`NodeRef`](#noderef-type), always)
 - `outcome` (string, may be absent): For a challenge the user ended (CR7): `fixed` (the case was changed), `refuted` (it does not hold; the note says why) or `recorded` (it holds and stays, as the counter goal `counter_goal`).
-- `pass` (string, may be absent): *No description in the code.*
-- `problem` (string, always): *No description in the code.*
-- `repair` (string, may be absent): *No description in the code.*
-- `reviewer` (string, may be absent): *No description in the code.*
+- `pass` (string, may be absent): The pass of the node's profile it was filed in; null where the profile has none.
+- `problem` (string, always): What is wrong, as the reviewer wrote it.
+- `repair` (string, may be absent): How to repair it, if the reviewer said: for a challenge, what would settle the doubt. Null otherwise.
+- `reviewer` (string, may be absent): Who filed it, if they gave a name; null otherwise.
 - `state` (string, always): `current`, `stale` or `orphaned` (FI4).
 - `status` (string, always): `open`, `resolved`, or `withdrawn` by the reviewer that filed it (#997). A challenge recorded in the case is open again while its counter goal is not (`counter_goal_gone`).
 
@@ -1215,8 +1215,8 @@ A finding as an agent reads it.
 An alternative of a choice (T9): a Goal of the pattern.
 
 - `element` (string, always): Its SACM id: what a choice's answer gives in `chosen`.
-- `identifier` (string, always): *No description in the code.*
-- `statement` (string, may be absent): *No description in the code.*
+- `identifier` (string, always): Its GSN identifier in the pattern.
+- `statement` (string, may be absent): Its statement, in the language read. Absent when it has none.
 
 #### `FormBall` (type)
 
@@ -1228,26 +1228,26 @@ A ball a use answers (TP11; T7): by `element`, a ball's answer in `usePattern`'s
 - `identifier` (string, always): Its GSN identifier in the pattern.
 - `kind` (string, always): `many` (a solid ball: answered `{"ball": "many", "instances": [...]}`, one entry per instance, each the values of `columns`) or `optional` (a hollow ball: `{"ball": "optional", "included": true|false}`).
 - `label` (string, may be absent): A solid ball's label: what the count must satisfy, which the tool does not check.
-- `statement` (string, may be absent): *No description in the code.*
+- `statement` (string, may be absent): The statement of the element below the ball, in the language read. Absent when it has none.
 - `within` (string, may be absent): The element of the innermost ball whose branch holds this one (T7), or of the choice one of whose alternatives' branches holds it, with `alternative` (T9): it is answered once per instance of each solid ball around it, each answer naming the instance by `within`, the index of its row in each solid ball's answer around it, outermost first; and only where each hollow ball around it is included and each alternative around it chosen. Absent for a ball nothing holds, answered once with no `within`.
 
 #### `FormChoice` (type)
 
 A choice a use answers (T9): by `element`, a choice's answer in `usePattern`'s `choices`, `{"element": ..., "chosen": [...]}`, `chosen` the `element`s of the alternatives the instance keeps, and `within` as a ball's answer has it. The use builds the alternatives chosen and no choice.
 
-- `alternative` (string, may be absent): *No description in the code.*
+- `alternative` (string, may be absent): When `within` is a choice: the alternative whose branch holds this choice.
 - `alternatives` (array of [`FormAlternative`](#formalternative-type), always)
 - `bound` (integer, not negative, may be absent): How many to choose, exactly: `m` of a label "m of n". Absent for any other label or none: one at least, up to all (AF-EDIT-115 otherwise).
 - `element` (string, always): The SACM id of the pattern's choice: the answer's `element`.
 - `goal` (string, always): The GSN identifier of the Goal above the choice.
-- `label` (string, may be absent): *No description in the code.*
+- `label` (string, may be absent): Its label, such as "1 of 3", in the language read. Absent when it has none.
 - `within` (string, may be absent): As a ball's `within` and `alternative`.
 
 #### `FormParameter` (type)
 
 A parameter a use asks a value for (TP11): its token and what it means.
 
-- `definition` (string, may be absent): *No description in the code.*
+- `definition` (string, may be absent): What it means: its term's definition, in the language read. Absent when it has none, or no term declares it.
 - `token` (string, always): The token, braces and all, such as `{command}`: a value's `token`.
 
 #### `GoalMatch` (type)
@@ -1280,10 +1280,10 @@ A line to or from a node.
 A pass marked as having found nothing (PK7), or a node challenged with nothing found (CR6).
 
 - `challenge` (boolean, may be absent): True for a challenge that found nothing (CR6), which has no pass.
-- `client` (string, may be absent): *No description in the code.*
+- `client` (string, may be absent): The MCP client that filed it, if an agent did (MF8); null for a person's.
 - `node` ([`NodeRef`](#noderef-type), always)
-- `pass` (string, may be absent): *No description in the code.*
-- `state` (string, always): *No description in the code.*
+- `pass` (string, may be absent): The pass that found nothing; null where the profile has none, and for a challenge.
+- `state` (string, always): `current`, `stale` or `orphaned` (FI4), as a finding's.
 
 #### `ModuleRelationship` (type)
 
@@ -1315,9 +1315,9 @@ A node as an agent reads it: its texts are the case's, data.
 
 - `defeated` (boolean, may be absent): GSN's defeated decorator, the cross over the node (GSN v3 §1:6.2.4; challenges plan DF3, DF7, DF10): a challenge of it succeeded and it no longer holds; for an away element, the element it repeats is defeated. It is still reviewed. Absent when it is not.
 - `description` (boolean, may be absent): An ACP's description (R17): the text an assurance claim point shows, a claim not drawn as a node, its kind `goal` as the case holds it. `element` reads it; it has no review packet (AF-REVIEW-040). Absent for a node.
-- `id` (string, always): *No description in the code.*
+- `id` (string, always): The SACM id of the node, or of an ACP's description.
 - `identifier` (string, may be absent): Its GSN identifier as the whole case shows it: `[Module]G1` where a node of another module has the same identifier, which each module may (GSN v3 §1:4.2.2, §2:9.6.4). The id names the node.
-- `kind` (string, may be absent): *No description in the code.*
+- `kind` (string, may be absent): Its GSN kind, such as `goal`, `strategy` or `solution`. Null, as `identifier` is, when no node of the case has the id, as for one removed since.
 
 #### `NodeToken` (type)
 
@@ -1331,10 +1331,10 @@ A token in curly brackets a node's texts use, in a pattern file (TP5, TP18): wha
 
 Which case an answer is of (MF13): its file name, and an opaque state of who answered, which opening of the case and its revision. A cursor and a request that changes the review carry the state they were made from.
 
-- `case` (string, always): *No description in the code.*
+- `case` (string, always): The case, by its file name.
 - `mode` (string, always): Who answered (DL3): `file`, af-mcp on a case file, or `application`, the Assurance Forge application open.
 - `read_only` (string, may be absent): Why the case is open read-only, as a code: `AF-OPEN-005`, a GSN Metamodel file (GF-1), drawn, checked and reviewed but never changed, so `propose` on it is refused with `AF-EDIT-126`. Absent for a case that can be changed.
-- `state` (string, always): *No description in the code.*
+- `state` (string, always): Opaque: who answered, which opening of the case and its revision. It changes when the case changes or another is opened, not with the review. `propose` takes it as `state`.
 - `waiting` (boolean, may be absent): An application is listening, and af-mcp stays on this file until its review is saved (DL3): `save_review`, and the next call goes to the application.
 
 #### `Outcome` (type)
@@ -1350,20 +1350,20 @@ How an ask ended, as `outcome` says it.
 `outcome`: the ask, and how it ended: `waiting` while the user has not answered, `allowed` or `refused`.
 
 - `outcome` ([`Outcome`](#outcome-type), always)
-- `request` (string, always): *No description in the code.*
+- `request` (string, always): The ask's id, as given to `outcome`, or as the refusal that asked gave it.
 
 #### `PatternListed` (type)
 
 A pattern an agent may use, as `patterns` lists it (TP15): its texts are the file's, data.
 
 - `copy` (string, may be absent): For a pattern used in the case before: the SACM id of its copy, the pattern package, which `pattern` and `usePattern` name as `copy`.
-- `identifier` (string, may be absent): *No description in the code.*
+- `identifier` (string, may be absent): Its identifier, as a pattern catalogue knows it: the tagged value `assuranceForge.pattern.identifier`. Absent when it has none.
 - `intent` (string, may be absent): What it is for (GSN v3 1:3.4.2), in the language read.
 - `library` (string, may be absent): For a pattern of the application's library: its key, which `pattern` takes as `library`, such as `shipped/argument-over-each-item.sacm` (TP15, #900). Never a path: the application names no folder.
-- `name` (string, may be absent): *No description in the code.*
+- `name` (string, may be absent): The name of its root package: the pattern's name. Absent when it has none.
 - `path` (string, may be absent): For a pattern file in an allowed folder: its path, which `pattern` takes.
 - `source` (string, may be absent): For a pattern of the library: where it comes from, `shipped` (with the application), `folder` (one the user added, desktop) or `picked` (files the user added, browser).
-- `version` (string, may be absent): *No description in the code.*
+- `version` (string, may be absent): Its version, the author's text: `assuranceForge.pattern.version`. Absent when it has none.
 
 #### `PatternParameter` (type)
 
@@ -1388,7 +1388,7 @@ What a pattern file says of itself (TP3, TP4): its texts are the file's, data. E
 
 One topic of a pattern's description and its text, the file's: data.
 
-- `text` (string, always): *No description in the code.*
+- `text` (string, always): The topic's text, in the language read.
 - `topic` ([`PatternTopic`](#patterntopic-type), always)
 
 #### `PatternTopic` (type)
@@ -1415,11 +1415,11 @@ A topic of a pattern's description (GSN v3 §1:3.4; TP3, TP4). The structure (§
 A problem: its code, and the arguments its words are filled with, by name.
 
 - `arguments` (array of [`Argument`](#argument-type), always)
-- `code` (string, always): *No description in the code.*
-- `elements` (array of string, always): *No description in the code.*
+- `code` (string, always): Its code, such as `AF-GSN-001`, `SACM-REF-001` or `AF-VIEW-003`.
+- `elements` (array of string, always): The SACM ids of the elements it is about, the one it is chiefly about first.
 - `meaning` (string, may be absent): What the code means, in English, added by af-mcp (MF15): the core leaves it out.
-- `severity` (string, always): *No description in the code.*
-- `source` (string, always): *No description in the code.*
+- `severity` (string, always): `error`, `warning` or `info`.
+- `source` (string, always): Where it comes from: `gsn`, `sacm`, `read`, `diagram`, `evidence`, `glossary`, `cse`, `guidelines` or `review`.
 - `template` (string, may be absent): libSACM's template id, such as `SACM-MULT-001/too-many`: which form of a libSACM code it is. None for the other problems.
 
 #### `Proposal` (type)
@@ -1427,12 +1427,12 @@ A problem: its code, and the arguments its words are filled with, by name.
 A proposal as an agent reads it.
 
 - `after` (string, may be absent): The proposal it is built on, if one (AU4).
-- `answers` (string, may be absent): *No description in the code.*
-- `client` (string, may be absent): *No description in the code.*
+- `answers` (string, may be absent): The id of the finding it answers; null when it answers none.
+- `client` (string, may be absent): The MCP client that filed it, if an agent did (MF8); null for a person's.
 - `commands` (array of string, always): Each change by its command's name.
 - `created` (array of string, always): The ids its commands created, in order, as they are now: made again after the case changed, they may differ from those `propose` gave (AU3).
 - `decided_by` (string, may be absent): Who accepted or rejected it, if they gave a name; absent while it waits.
-- `id` (string, always): *No description in the code.*
+- `id` (string, always): Its id in the review, `P1`, `P2`, …: never reused in it.
 - `new_pattern` ([`PatternSummary`](#patternsummary-type), may be absent): For a new pattern proposed (TP18 b): what its file says of itself. It has no commands, and is never stale.
 - `note` (string, may be absent): A rejection's note: why the user rejected it, if they said (PP6).
 - `renamed` (array of [`Renamed`](#renamed-type), always): Each element it created that has another id or identifier now than when it was filed (AU3): name it by `is` in a later proposal.
@@ -1445,25 +1445,25 @@ A proposal as an agent reads it.
 
 A code and its arguments, with what the code means in English, added by af-mcp (MF15).
 
-- `arguments` (array of string, always): *No description in the code.*
-- `code` (string, always): *No description in the code.*
-- `meaning` (string, may be absent): *No description in the code.*
+- `arguments` (array of string, always): Its arguments, in the order its meaning names them.
+- `code` (string, always): The code, such as `AF-REVIEW-030`.
+- `meaning` (string, may be absent): What the code means, in English, added by af-mcp (MF15): the core leaves it out.
 
 #### `Relinked` (type)
 
 One document part of the case's `href`s rewritten by a save to another folder (SF8): `from` as it was written, `to` naming the same file from the new folder.
 
-- `from` (string, always): *No description in the code.*
-- `to` (string, always): *No description in the code.*
+- `from` (string, always): The document part of an `href`, the file's path before `#`, as the case wrote it.
+- `to` (string, always): The same file's path from the folder the case is saved to.
 
 #### `Renamed` (type)
 
 An element a proposal created, by its id and, for a node, identifier when the proposal was filed and now (AU3).
 
-- `is` (string, always): *No description in the code.*
-- `is_identifier` (string, may be absent): *No description in the code.*
-- `was` (string, always): *No description in the code.*
-- `was_identifier` (string, may be absent): *No description in the code.*
+- `is` (string, always): Its SACM id now: a later proposal names it so.
+- `is_identifier` (string, may be absent): Its GSN identifier now; null for an element that is not a node.
+- `was` (string, always): Its SACM id when the proposal was filed.
+- `was_identifier` (string, may be absent): Its GSN identifier when the proposal was filed; null when that is not known, as for an element that is not a node.
 
 #### `Requested` (type)
 
@@ -1481,20 +1481,20 @@ A node of a review request: its SACM id, identifier and kind, and the SCCG profi
 
 - `defeated` (boolean, may be absent): The node is defeated, or repeats one that is (DF3, DF7): it is still reviewed, as what the argument says of it now (DF10).
 - `description` (boolean, may be absent): An ACP's description (R17), as `NodeRef`'s: read it with `element`; it has no profile.
-- `id` (string, always): *No description in the code.*
-- `identifier` (string, may be absent): *No description in the code.*
-- `kind` (string, may be absent): *No description in the code.*
-- `profile` (string, may be absent): *No description in the code.*
+- `id` (string, always): The node's SACM id.
+- `identifier` (string, may be absent): Its GSN identifier as the whole case shows it, as `NodeRef`'s; null for a node removed since.
+- `kind` (string, may be absent): Its GSN kind, such as `goal` or `solution`; null for a node removed since.
+- `profile` (string, may be absent): The id of the SCCG review profile its packet is built from; null when it has no packet (AF-REVIEW-021), as for an ACP's description or a node removed since.
 
 #### `Resolved` (type)
 
 A finding resolved (FI3): by whom and how, if they said.
 
-- `by` (string, may be absent): *No description in the code.*
+- `by` (string, may be absent): Who resolved it, if they gave a name; null otherwise.
 - `counter_goal` (string, may be absent): For a challenge recorded in the case, the counter goal's SACM id. A `refuted` one recorded in the case (CR8) names it too, while it and the counter goal stating the note, which challenges its line, marked defeated, are both in the case.
-- `id` (string, always): *No description in the code.*
+- `id` (string, always): The finding's id.
 - `node` (string, always): The node it is on, by its SACM id.
-- `note` (string, may be absent): *No description in the code.*
+- `note` (string, may be absent): How it was resolved, if they said; null otherwise.
 - `outcome` (string, may be absent): For a challenge (CR7): `fixed`, `refuted` or `recorded`.
 
 #### `SaidNoLonger` (type)
@@ -1522,8 +1522,8 @@ An element of a participant module, as the contract table names it.
 
 - `away` (string, always): The SACM id of the away element that repeats it.
 - `element` (string, always): The SACM id of the element repeated.
-- `identifier` (string, always): *No description in the code.*
-- `kind` (string, always): *No description in the code.*
+- `identifier` (string, always): The element's GSN identifier, as the away element draws it.
+- `kind` (string, always): The element's GSN kind, such as `goal` or `solution`, as the away element draws it.
 - `module` ([`Names`](#names-type), always): The module that declares it.
 
 #### `TreeRow` (type)
@@ -1660,7 +1660,7 @@ Mark the Goal `element` undeveloped, or clear the mark.
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `undeveloped` (boolean, required): *No description in the code.*
+- `undeveloped` (boolean, required): True marks it; false clears the mark.
 
 ### `setUninstantiated`
 
@@ -1668,7 +1668,7 @@ Mark the node `element` uninstantiated, or clear the mark (W54).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `uninstantiated` (boolean, required): *No description in the code.*
+- `uninstantiated` (boolean, required): True marks it; false clears the mark.
 
 ### `setPublic`
 
@@ -1676,7 +1676,7 @@ Make the node `element` public, or clear the mark (W67; modular plan MX16): a ci
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `public` (boolean, required): *No description in the code.*
+- `public` (boolean, required): True makes it public; false clears the mark.
 
 ### `setSupportedByContract`
 
@@ -1684,7 +1684,7 @@ Mark the Goal `element` to be supported by contract, or clear the mark (W70; mod
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `supportedByContract` (boolean, required): *No description in the code.*
+- `supportedByContract` (boolean, required): True marks it; false clears the mark.
 
 ### `setMultiplicity`
 
@@ -1822,14 +1822,14 @@ Set the name, text, definition or source of the term `element` (W41).
 - `element` (string, required): named in the description above.
 - `field` ([`TermField`](#termfield-type), required)
 - `language` (string, required): The interface language: which of a definition's language values it changed (W17).
-- `text` (string, required): *No description in the code.*
+- `text` (string, required): What `field` is set to. A name, a text or a source is held without the space around it, and a source is removed when empty; a definition is set in `language`. Among the refusals: an empty text (AF-TERM-001), a text another term is written as (AF-TERM-002), a source for an `Expression` (AF-TERM-004), and a name or definition held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `setTermCategories`
 
 Set the categories of the term `element` (W41).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
-- `categories` (array of string, required): *No description in the code.*
+- `categories` (array of string, required): The SACM ids of its categories, in order, in place of those it has; an id given twice is kept once. An id it names already is kept as it is; any other must be a category (AF-TERM-006).
 - `element` (string, required): named in the description above.
 
 ### `removeTerm`
@@ -1845,8 +1845,8 @@ Add a category named `name`, placed as a term is (W42).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `name` (string, required): named in the description above.
-- `newPackageName` (string, required): *No description in the code.*
-- `package` (string, required, may be null): *No description in the code.*
+- `newPackageName` (string, required): The name of the terminology package made for it when the file has none.
+- `package` (string, required, may be null): The SACM id of the terminology package to add it to; when null, the file's one, refused when it has several (AF-TERM-008), or a new one when it has none.
 
 ### `setCategoryName`
 
@@ -1854,7 +1854,7 @@ Rename the category `element` (W42).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `name` (string, required): *No description in the code.*
+- `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-TERM-011), one another category of its package has (AF-TERM-003), and a name held as an `ExpressionLangString` (AF-TERM-010).
 
 ### `removeCategory`
 
@@ -1872,7 +1872,7 @@ Set the location of the evidence `evidence`, in the `Resource` `resource` it cit
 - `language` (string, required): The interface language: which of the location's values it changed (W17).
 - `newPackageName` (string, required): The name of the `ArtifactPackage` made when the file has none.
 - `resource` (string, required, may be null): named in the description above.
-- `text` (string, required): *No description in the code.*
+- `text` (string, required): The location, such as a file's path or a web address, held without the space around it. Empty clears the value read in `language` (W46).
 
 ### `removeResource`
 
@@ -1914,7 +1914,7 @@ Rename the argument package or contract module `element` (W58, W73).
 
 - `as` (string, optional): A local name for the first element this command creates (the node an add adds), within this proposal: a later command of it names that element by the name after a `$` (`$g1` for an `as` of `g1`), wherever it takes an element's id, with no preview needed. A name is given once, before it is used, and only on a command that creates something. The answer's `named` gives the id each stands for.
 - `element` (string, required): named in the description above.
-- `name` (string, required): *No description in the code.*
+- `name` (string, required): The new name, held without the space around it. Among the refusals: an empty name (AF-EDIT-058), one another module (an argument package or an interface) or contract module of the case has as its name or id (AF-EDIT-059), and a name held as an `ExpressionLangString` (AF-EDIT-014).
 
 ### `removeModule`
 
@@ -2009,7 +2009,7 @@ One of:
 
     - `ball` (`"optional"`, required)
     - `element` (string, required): named in the description above.
-    - `included` (boolean, required): *No description in the code.*
+    - `included` (boolean, required): True builds the hollow ball's branch; false leaves it out.
     - `within` (array of integer, not negative, optional): named in the description above.
 
 #### `PatternChoice` (type)
@@ -2024,8 +2024,8 @@ The answer for one choice of a pattern in a use (`usePattern`, T9): `element` th
 
 The value of a pattern's parameter in a use (`usePattern`, TP11): the token, with its braces, and what replaces it.
 
-- `token` (string, required): *No description in the code.*
-- `value` (string, required): *No description in the code.*
+- `token` (string, required): The parameter's token, braces and all, such as `{command}`, as `pattern` lists it.
+- `value` (string, required): What replaces the token in the texts of the instance.
 
 #### `TermField` (type)
 
@@ -2157,7 +2157,7 @@ The 351 codes of `af_agent::meanings`, each with the meaning af-mcp sends beside
 | AF-MCP-008 | Proposals need the Assurance Forge application open; on a case file they are refused. |
 | AF-MCP-009 | The application is asking the user whether this client may file findings, marks and proposals; the ask's id is the argument. Call outcome with it until the user has answered, then file again. |
 | AF-MCP-010 | The review report beside the case has changed since it was read, so it is not written over. Open the case again to read it (discard\_review drops what is not saved) and file again. |
-| AF-MCP-011 | An argument is unknown, of the wrong type, missing or over its cap. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given. |
+| AF-MCP-011 | An argument is unknown, of the wrong type, missing, over its cap or a value it does not take. Its name is the first argument; the second, where there is one, is the value given, or for a list how many were given. |
 | AF-MCP-012 | The cursor is of another answer, case or opening: ask again without a cursor. With since as the argument, review\_changes was given a place of another review, opening or answerer, or one it never gave: read review again and use its since. |
 | AF-MCP-013 | The application decides which case is open: over the link, cases and open\_case are refused. The case is the one open in the application; to save it and its review, call save, which the user allows there. |
 | AF-MCP-014 | The link to the application closed during the call: a change may or may not have been made, and it is not sent again. Read the review again to see whether it was. |

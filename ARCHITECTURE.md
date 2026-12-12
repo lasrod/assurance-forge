@@ -927,7 +927,7 @@ is [the MCP reference](docs/reference/mcp.md), made from the code by
 | AF-MCP-006 | The case has changed, or is another, since the `state` a packet or a request was made from (MF13): read again. For `propose` from an earlier state (AU6), the third argument says why it was not made against the case now: `answerer`, `opening` or `history`, or `conflict`, `command`, `refused`, `empty` or `after` with what it names (`af_agent::since`) |
 | AF-MCP-008 | Proposals need the application: on a file they are refused |
 | AF-MCP-010 | The report beside the case has changed since it was read: not written over |
-| AF-MCP-011 | An argument the tool does not take, of the wrong type, missing, or over its cap; its name is the argument, then the value given or, for a list, how many |
+| AF-MCP-011 | An argument the tool does not take, of the wrong type, missing, over its cap, or a value it does not take; its name is the argument, then the value given or, for a list, how many |
 | AF-MCP-012 | A page cursor of another answer, or of a case, an opening or an answerer other than the one it was made from (MF13); with `since` as its argument, a place `review_changes` was given of another review, opening or answerer, or one never given (AU7) |
 | AF-MCP-016 | `open_case` while the review has findings or marks not saved, unless `discard_review` is given (found while building it: opening another case dropped them) |
 | AF-MCP-031 | `open_case` with a `language` the case holds no text in; the case's languages follow, none when its texts name no language (MF22) |
