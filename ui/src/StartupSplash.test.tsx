@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SPLASH_FADE_MS, StartupSplash, splashView, type StartFailure } from './StartupSplash';
+import { SPLASH_FADE_FALLBACK_MS, StartupSplash, splashView, type StartFailure } from './StartupSplash';
 import { STALL_LOADING_MS, createStartProgress, type StartProgress } from './startProgress';
 import { translate, type Language, type MessageKey } from './i18n/messages';
 
@@ -133,10 +133,22 @@ describe('StartupSplash', () => {
     return fromHtml;
   }
 
+  /** A progress bar's name, from what names it. */
+  const nameOf = (bar: Element) =>
+    bar
+      .getAttribute('aria-labelledby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)!.textContent)
+      .join(' ');
+
   it('draws what index.html drew, and takes its place', () => {
     const fromHtml = mount();
     const drawn = shape(fromHtml);
+    // Its bar named as this one names it: by the label public/splash.js fills.
+    fromHtml.querySelector('.datum-progress-label')!.textContent = 'Loading';
+    const named = nameOf(fromHtml.querySelector('[role=progressbar]')!);
     show();
+    expect(nameOf(host.querySelector('[role=progressbar]')!)).toBe(named);
     expect(document.getElementById('af-splash')).toBeNull();
     const splash = host.querySelector('.af-splash')!;
     expect(shape(splash)).toEqual(drawn);
@@ -196,7 +208,34 @@ describe('StartupSplash', () => {
     expect(splash.getAttribute('aria-hidden')).toBe('true');
     expect(page.inert).toBe(false);
     expect(page.hasAttribute('aria-busy')).toBe(false);
-    act(() => void vi.advanceTimersByTime(SPLASH_FADE_MS));
+    // Gone when its own fade ends, not when a part of it ends a transition of its own.
+    act(() => void vi.advanceTimersByTime(300));
+    act(() => void splash.querySelector('.datum-progress')!.dispatchEvent(new Event('transitionend', { bubbles: true })));
+    expect(host.querySelector('.af-splash')).not.toBeNull();
+    act(() => void splash.dispatchEvent(new Event('transitionend', { bubbles: true })));
     expect(host.querySelector('.af-splash')).toBeNull();
+  });
+
+  it('is gone after a while if its fade never says it ended', () => {
+    mount();
+    show();
+    show({ ready: true });
+    act(() => void vi.advanceTimersByTime(SPLASH_FADE_FALLBACK_MS - 1));
+    expect(host.querySelector('.af-splash')).not.toBeNull();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(host.querySelector('.af-splash')).toBeNull();
+  });
+
+  it('goes at once with reduced motion, where there is no fade to end', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+    try {
+      mount();
+      show();
+      show({ ready: true });
+      act(() => void vi.advanceTimersByTime(0));
+      expect(host.querySelector('.af-splash')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

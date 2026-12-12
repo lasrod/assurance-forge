@@ -177,6 +177,7 @@ export default defineConfig({
   worker: { format: 'es' },
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/vitest.setup.ts'],
     // Measured only when asked (`vitest run --coverage`): the Coverage
     // workflow does, on main (docs/testing/coverage.md). The interface's own
     // sources, not the tests, nor the core's WebAssembly glue wasm-pack writes.

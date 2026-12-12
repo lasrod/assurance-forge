@@ -198,7 +198,8 @@ const CANCELLED: OpenResult = { result: 'refused', code: OPEN_CANCELLED, templat
 /** The core's worker: a new one each time Cancel stops one. */
 const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' });
 
-/** The first workers that failed before a link took them (`loadingWorker`). */
+/** The first workers `loadingWorker` made, and those of them that failed before a link took them. */
+const firstWorkers = new WeakSet<Port>();
 const failedEarly = new WeakSet<Port>();
 
 /**
@@ -209,6 +210,7 @@ const failedEarly = new WeakSet<Port>();
  */
 export function loadingWorker(heard: (download: CoreDownload) => void, make: () => Port = newWorker): Port {
   const port = make();
+  firstWorkers.add(port);
   // A worker that failed before the link took it (its script not loaded, a
   // deploy having swapped the files under the page) fails now, as a
   // download that failed, and its start when it is asked for: the link,
@@ -236,9 +238,10 @@ export function loadingWorker(heard: (download: CoreDownload) => void, make: () 
 
 /**
  * Starts the browser's core in its worker. In the tests, `port` stands in
- * for the worker: a port, or what makes one for each worker started. A port
- * from `loadingWorker` is the first worker, and a core started in place of
- * one stopped is in a new one. `heard` hears the core's download (#1110).
+ * for the worker: a port, used for every worker started, or what makes one
+ * for each. A port from `loadingWorker` is the first worker only: a core
+ * started in place of one stopped is in a new one. `heard` hears the core's
+ * download (#1110).
  */
 export async function createWasmCore(fonts: FontBytes, language: string, port?: Port | (() => Port), heard?: (download: CoreDownload) => void): Promise<Core> {
   // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
@@ -246,20 +249,23 @@ export async function createWasmCore(fonts: FontBytes, language: string, port?: 
   const slowTexts = slowed('slowTexts');
   const slowChecks = slowed('slowChecks');
   const slowOpen = slowed('slowOpen');
-  // A port given is the first worker; any after are new ones.
-  let first = typeof port === 'object' ? port : null;
+  // loadingWorker's port is the first worker, and any after are new ones; another port given is every worker.
+  let first = typeof port === 'object' && firstWorkers.has(port) ? port : null;
   if (first && failedEarly.has(first)) {
     first.terminate();
     throw new StartError('core');
   }
+  const given = typeof port === 'object' && first === null ? port : null;
   const ports =
     typeof port === 'function'
       ? port
-      : () => {
-          const made = first ?? newWorker();
-          first = null;
-          return made;
-        };
+      : given
+        ? () => given
+        : () => {
+            const made = first ?? newWorker();
+            first = null;
+            return made;
+          };
   // Each phase of an open heard, from whichever worker runs it (RS9).
   const hearing = new Set<(heard: OpenPhaseHeard) => void>();
   // The opens sent to the worker running now, counted as it counts them:

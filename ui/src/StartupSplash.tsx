@@ -10,7 +10,7 @@
 // ready it fades out (at once with reduced motion) and the page under it,
 // inert until then, takes over.
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type TransitionEvent } from 'react';
 import { BrandMark } from './BrandMark';
 import { Button, ProgressBar } from './design';
 import type { Language, MessageKey } from './i18n/messages';
@@ -18,8 +18,13 @@ import { percent, phase, stallDelay, stalled as stalledAt, type StartProgress, t
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** How long the splash takes to fade out: DATUM's layout duration, as src/design/splash.css has it. */
-export const SPLASH_FADE_MS = 240;
+/**
+ * How long the splash waits for its fade to end before it goes all the
+ * same: the fade's length is the stylesheet's (DATUM's layout duration,
+ * src/design/splash.css), and its end is heard, but an end may never come
+ * (a transition the browser skips, a hidden tab).
+ */
+export const SPLASH_FADE_FALLBACK_MS = 1000;
 /** The splash index.html draws before any script runs. */
 export const STATIC_SPLASH_ID = 'af-splash';
 
@@ -109,11 +114,16 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
     page.removeAttribute('aria-busy');
   }, [leaving, page]);
 
+  // Gone when its fade ends; at once with reduced motion, where there is none.
   useEffect(() => {
     if (!leaving) return;
-    const timer = setTimeout(() => setGone(true), reducedMotion() ? 0 : SPLASH_FADE_MS);
+    const timer = setTimeout(() => setGone(true), reducedMotion() ? 0 : SPLASH_FADE_FALLBACK_MS);
     return () => clearTimeout(timer);
   }, [leaving]);
+  const faded = (event: TransitionEvent<HTMLDivElement>) => {
+    // Its own fade, not a transition of a part of it (the bar's fill).
+    if (leaving && event.target === event.currentTarget) setGone(true);
+  };
 
   // Failed, Reload is the one thing to do, and nothing else can take focus.
   const reload = useRef<HTMLButtonElement>(null);
@@ -136,6 +146,7 @@ export function StartupSplash({ progress, ready, failure, t, language, theme, pa
       data-leaving={leaving || undefined}
       aria-hidden={leaving || undefined}
       inert={leaving || undefined}
+      onTransitionEnd={faded}
     >
       <div className="af-splash-block">
         <div className="af-splash-lockup">

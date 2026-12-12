@@ -290,6 +290,18 @@ describe('the browser core on the page', () => {
     expect(worker.terminated()).toBe(true);
   });
 
+  it('keeps a port given for the worker, and starts again in it after a cancel, as a test’s stand-in', async () => {
+    const worker = fakePort();
+    const starting = createWasmCore(fonts, 'en', worker.port);
+    worker.answer({ id: worker.sent[0].id, ok: true, value: undefined });
+    const core = await starting;
+    const opened = core.open(new Uint8Array([1]), 'case.sacm');
+    await core.cancelOpen();
+    expect((await opened).result).toBe('refused');
+    // The same port, given the settings again: no worker of the browser's was made.
+    expect(worker.sent.filter((call) => call.method === 'start')).toHaveLength(2);
+  });
+
   it('says which face the core could not read, as af-wasm names it', async () => {
     const worker = fakePort();
     const starting = settled(createWasmCore(fonts, 'en', worker.port));

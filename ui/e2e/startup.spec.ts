@@ -35,8 +35,8 @@ test('is drawn before any script of the application’s runs, with its words and
     await page.goto('/?lang=en');
     await expect(splash(page)).toBeVisible();
     await expect(splash(page).getByText('Assurance Forge', { exact: true })).toBeVisible();
-    // Named by the product and the phase: before the words arrive, by the product alone.
-    await expect(splash(page).getByRole('progressbar', { name: 'Assurance Forge Loading' })).toBeVisible();
+    // Named by its label, as the splash that takes over names it.
+    await expect(splash(page).getByRole('progressbar', { name: 'Loading', exact: true })).toBeVisible();
     await expect(splash(page)).toHaveCSS('background-color', frame);
   }
   // `?theme=` chooses over the system's, as the application does.
@@ -50,7 +50,7 @@ test('says it in Japanese where the browser asks for it, and offers a reload if 
   await noScript(context);
   await page.clock.install();
   await page.goto('/?lang=ja');
-  await expect(splash(page).getByRole('progressbar', { name: 'Assurance Forge 読み込み中' })).toBeVisible();
+  await expect(splash(page).getByRole('progressbar', { name: '読み込み中', exact: true })).toBeVisible();
   await expect(splash(page).getByTestId('startup-reload')).toBeHidden();
   await page.clock.runFor(15_000);
   await expect(splash(page).locator('.datum-progress-detail')).toHaveText('進んでいません。');
@@ -58,10 +58,38 @@ test('says it in Japanese where the browser asks for it, and offers a reload if 
   await expect(splash(page).getByRole('button', { name: 'ページを再読み込み' })).toBeVisible();
 });
 
+/** The label's text size and the reload button's height, as drawn. */
+async function sizes(page: Page) {
+  const label = await splash(page).locator('.datum-progress-label').evaluate((element) => getComputedStyle(element).fontSize);
+  const box = await splash(page).getByTestId('startup-reload').boundingBox();
+  return { label, button: box?.height };
+}
+
+test('keeps its sizes when the application’s splash takes over from the first paint’s', async ({ page, context }) => {
+  // The first paint's, stalled, so its Reload is drawn.
+  await noScript(context);
+  await page.clock.install();
+  await page.goto('/?lang=en');
+  await page.clock.runFor(15_000);
+  await expect(splash(page).getByTestId('startup-reload')).toBeVisible();
+  const first = await sizes(page);
+  // The application's, held at the core and stalled.
+  await context.unrouteAll();
+  await heldCore(context);
+  await page.goto('/?lang=en');
+  await expect(page.locator('#af-splash')).toHaveCount(0);
+  await expect(splash(page)).toHaveCount(1);
+  await page.clock.runFor(20_000);
+  await expect(splash(page).getByTestId('startup-reload')).toBeVisible();
+  expect(await sizes(page)).toEqual(first);
+  // DATUM's page sizes, not the panels' dense ones.
+  expect(first).toEqual({ label: '14px', button: 32 });
+});
+
 test('shows the download, then goes once the welcome page is ready under it', async ({ page, context }) => {
   const release = await heldCore(context);
   await page.goto('/?lang=en');
-  const bar = splash(page).getByRole('progressbar', { name: 'Loading' });
+  const bar = splash(page).getByRole('progressbar', { name: 'Loading', exact: true });
   await expect(bar).toBeVisible();
   // The faces arrive while the core is held: the bar counts them.
   await expect.poll(async () => Number(await bar.getAttribute('aria-valuenow'))).toBeGreaterThan(0);

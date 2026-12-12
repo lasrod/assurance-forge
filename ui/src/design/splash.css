@@ -34,16 +34,21 @@
     background: var(--datum-surface-frame);
     opacity: 1;
     transition: opacity var(--datum-motion-duration-layout) var(--datum-motion-ease-standard);
-    /* A page to read, as the welcome page is, not a dense panel: DATUM's own
-       sizes, which app.css sets tighter on every DATUM root. */
+    font-size: var(--datum-type-control-size);
+    line-height: var(--datum-type-control-line-height);
+  }
+
+  /* A page to read, as the welcome page is, not a dense panel: DATUM's own
+     sizes, which app.css sets tighter on every DATUM root ([data-datum], in
+     this layer too). The data-datum here outweighs that rule wherever the
+     two meet, so the sizes are the same before app.css and after it. */
+  .af-splash[data-datum] {
     --datum-type-control-size: 0.875rem;
     --datum-type-control-line-height: 1.25rem;
     --datum-type-metadata-size: 0.75rem;
     --datum-type-metadata-line-height: 1rem;
     --datum-control-height: var(--datum-control-min-height-compact);
     --datum-control-pad-inline: var(--datum-space-12);
-    font-size: var(--datum-type-control-size);
-    line-height: var(--datum-type-control-line-height);
   }
 
   /* Leaving: the page under it already takes the pointer and the keyboard. */
