@@ -58,6 +58,8 @@ function guarded(core: WasmCore): WasmCore {
   });
 }
 
+/** The Japanese regular face's place in `FaceName::ALL`. */
+const JAPANESE_REGULAR = 2;
 /** AF-EXPORT-007: the export module could not be loaded. */
 const EXPORT_MODULE_NOT_LOADED = 'AF-EXPORT-007';
 /** AF-EXPORT-008: the export module stopped part way, and is not used again. */
@@ -77,12 +79,16 @@ const EXPORT_MODULE_STOPPED = 'AF-EXPORT-008';
  */
 export function packing(core: WasmCore, load: () => Promise<typeof import('../wasm-export/af_export_wasm')>): Pack {
   let packer: Promise<Packer> | null = null;
+  let japanese = false;
   let stopped = false;
   return async (unpacked): Promise<Exported> => {
     if (stopped) return { result: 'refused', code: EXPORT_MODULE_STOPPED };
+    // The faces af-wasm was handed, copied in once, and again once the
+    // Japanese ones have come (#1124): before, no export drew with them.
+    if (packer && !japanese && core.hasFace(JAPANESE_REGULAR)) packer = null;
     packer ??= load().then(async (module) => {
       await module.default();
-      // The faces af-wasm was handed, copied in once.
+      japanese = core.hasFace(JAPANESE_REGULAR);
       const [a, b, c, d, e] = [0, 1, 2, 3, 4].map((face) => core.fontBytes(face));
       return new module.Packer(a, b, c, d, e);
     });
@@ -170,6 +176,7 @@ async function start(fonts: FontBytes, language: string, slowTexts: number, slow
   if (calls) throw new Error('core-started');
   await load();
   // af-wasm refuses a face as `font-unreadable:<FaceName>`: the page words it.
+  // The Japanese faces are empty until the page fetches them (#1124).
   const core = new WasmCore(fonts.sansRegular, fonts.sansSemiBold, fonts.japaneseRegular, fonts.japaneseSemiBold, fonts.monoRegular, language);
   // An open's phases are told to the page as each starts, while the open runs (RS9).
   const tell = (phase: string, open: number) => self.postMessage({ phase, open } satisfies Phase);

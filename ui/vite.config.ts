@@ -1,14 +1,16 @@
 /// <reference types="vitest/config" />
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { buildViewer } from './website/viewer.mjs';
 import { previewHeaders } from '../deploy/web/site.mjs';
-import { measuredFaceSizes } from './src/design/measuredFaces.mjs';
+import { japaneseFacePaths, measuredFaceSizes } from './src/design/measuredFaces.mjs';
+import { woff2Of } from './scripts/woff2.mjs';
 
 const testdata = resolve(__dirname, '../testdata/sacm');
 
@@ -89,7 +91,9 @@ const START_SIZES = startSizes();
 
 /**
  * The sizes of the files a start downloads (#1110): the core's WebAssembly
- * and the five measured faces, as `__AF_START_SIZES__`. The splash counts
+ * and the three measured faces every start downloads, as
+ * `__AF_START_SIZES__`; the Japanese faces' are `japaneseFontSizes`
+ * (`japaneseFaces`, #1124). The splash counts
  * the bytes read against them: a compressed response says only its
  * compressed length. 0 for a file not there (a check run before `pnpm
  * wasm`): the splash then has no percentage for it.
@@ -123,6 +127,102 @@ function version(): Plugin {
     apply: 'build',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ product: 'Assurance Forge', ...BUILD }, null, 2)}\n` });
+    },
+  };
+}
+
+/** The Japanese measured faces as WOFF2 (#1124), as `virtual:af-japanese-faces` gives them. */
+const JAPANESE = 'virtual:af-japanese-faces';
+/** Each Japanese face by the name the page gives it, and its file's name. */
+const JAPANESE_FILES = { japaneseRegular: 'IBMPlexSansJP-Regular', japaneseSemiBold: 'IBMPlexSansJP-SemiBold' } as const;
+/** Where the development server serves them. */
+const JAPANESE_SERVED = '/@af-fonts/';
+
+/** The WOFF2 files made in this run, by the TrueType file's path. */
+const madeWoff2 = new Map<string, Promise<Uint8Array>>();
+
+/**
+ * The WOFF2 of the TrueType face at `path` (scripts/woff2.mjs), made once:
+ * Brotli at its best takes some 20 s for a Japanese face, so each is kept in
+ * node_modules/.cache, named by the SHA-256 of the face and of the code that
+ * makes it.
+ */
+function woff2Kept(path: string): Promise<Uint8Array> {
+  let made = madeWoff2.get(path);
+  if (!made) {
+    made = (async () => {
+      const hash = createHash('sha256');
+      for (const file of [path, resolve(__dirname, 'src/fonts/woff2.ts'), resolve(__dirname, 'scripts/woff2.mjs')]) hash.update(await readFile(file));
+      const kept = resolve(__dirname, 'node_modules/.cache/af-woff2', `${hash.digest('hex')}.woff2`);
+      try {
+        return new Uint8Array(await readFile(kept));
+      } catch {
+        // Not made yet.
+      }
+      const bytes = await woff2Of(path);
+      await mkdir(dirname(kept), { recursive: true });
+      // Whole or not at all: another build may read it meanwhile.
+      await writeFile(`${kept}.part`, bytes);
+      await rename(`${kept}.part`, kept);
+      return bytes;
+    })();
+    madeWoff2.set(path, made);
+  }
+  return made;
+}
+
+/**
+ * The two Japanese measured faces as WOFF2 files (#1124), made from DATUM's
+ * TrueType files: the page fetches them only when the interface is in
+ * Japanese or a text needs them, and the core reads the TrueType tables back
+ * out of them (af-layout's `woff2`). A build emits them as assets beside
+ * the others, with their sizes for the progress; the development server
+ * serves them at /@af-fonts/, saying their lengths itself.
+ */
+function japaneseFaces(): Plugin {
+  let command: 'build' | 'serve' = 'serve';
+  return {
+    name: 'assurance-forge-japanese-faces',
+    configResolved(config) {
+      command = config.command;
+    },
+    resolveId: (id) => (id === JAPANESE ? `\0${JAPANESE}` : null),
+    async load(id) {
+      if (id !== `\0${JAPANESE}`) return null;
+      const names = Object.keys(JAPANESE_FILES) as Array<keyof typeof JAPANESE_FILES>;
+      if (command !== 'build') {
+        const urls = Object.fromEntries(names.map((name) => [name, `${JAPANESE_SERVED}${JAPANESE_FILES[name]}.woff2`]));
+        return `export const japaneseFontUrls = ${JSON.stringify(urls)};\nexport const japaneseFontSizes = { japaneseRegular: 0, japaneseSemiBold: 0 };\n`;
+      }
+      const paths = japaneseFacePaths();
+      const faces = await Promise.all(
+        names.map(async (name) => {
+          const source = await woff2Kept(paths[name]);
+          return { name, size: source.byteLength, file: this.emitFile({ type: 'asset', name: `${JAPANESE_FILES[name]}.woff2`, source }) };
+        }),
+      );
+      return [
+        `export const japaneseFontUrls = { ${faces.map((face) => `${face.name}: import.meta.ROLLUP_FILE_URL_${face.file}`).join(', ')} };`,
+        `export const japaneseFontSizes = ${JSON.stringify(Object.fromEntries(faces.map((face) => [face.name, face.size])))};`,
+        '',
+      ].join('\n');
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const name = (Object.keys(JAPANESE_FILES) as Array<keyof typeof JAPANESE_FILES>).find((each) => request.url === `${JAPANESE_SERVED}${JAPANESE_FILES[each]}.woff2`);
+        if (!name) return next();
+        woff2Kept(japaneseFacePaths()[name]).then(
+          (bytes) => {
+            response.setHeader('Content-Type', 'font/woff2');
+            response.setHeader('Content-Length', String(bytes.byteLength));
+            response.end(Buffer.from(bytes));
+          },
+          () => {
+            response.statusCode = 500;
+            response.end();
+          },
+        );
+      });
     },
   };
 }
@@ -161,7 +261,7 @@ function viewer(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), version(), startSizesKnown()],
+  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), startSizesKnown()],
   define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be

@@ -111,12 +111,18 @@ export {
 
 import sansRegular from '@assurance-forge/datum-fonts/measured/IBMPlexSans-Regular.ttf?url';
 import sansSemiBold from '@assurance-forge/datum-fonts/measured/IBMPlexSans-SemiBold.ttf?url';
-import japaneseRegular from '@assurance-forge/datum-fonts/measured/IBMPlexSansJP-Regular.ttf?url';
-import japaneseSemiBold from '@assurance-forge/datum-fonts/measured/IBMPlexSansJP-SemiBold.ttf?url';
 import monoRegular from '@assurance-forge/datum-fonts/measured/IBMPlexMono-Regular.ttf?url';
 
-/** The measured faces' files, which the layout reads and the canvas draws with. */
-export const measuredFontUrls = { sansRegular, sansSemiBold, japaneseRegular, japaneseSemiBold, monoRegular };
+/** The measured faces every start downloads, which the layout reads and the canvas draws with. */
+export const measuredFontUrls = { sansRegular, sansSemiBold, monoRegular };
+
+/**
+ * The two Japanese measured faces, as WOFF2 files the build makes from
+ * DATUM's TrueType ones (vite.config.ts): fetched only when the interface is
+ * in Japanese or a text needs them (#1124), and their sizes (0 outside a
+ * build, where the server says them).
+ */
+export { japaneseFontUrls, japaneseFontSizes } from 'virtual:af-japanese-faces';
 
 /**
  * The families declared by `@assurance-forge/datum-fonts/measured.css`, in fallback order:

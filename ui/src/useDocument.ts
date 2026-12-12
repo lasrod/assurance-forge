@@ -124,6 +124,8 @@ type Said =
   /** The recent files cleared from the welcome page: said, as the list going is not (#1065). */
   | { kind: 'recentCleared' }
   | { kind: 'unreadable' }
+  /** A case read, but the Japanese faces its text needs could not be fetched (#1124): nothing is open. */
+  | { kind: 'fontsMissing' }
   | { kind: 'relayoutFailed' }
   | { kind: 'result'; result: OpenResult }
   /** The user cancelled the open of `name` (RS8): nothing is open. */
@@ -442,10 +444,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   }, []);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
-    (request: number) => {
+    (request: number, error?: unknown) => {
       if (request !== latest.current) return;
       clear();
-      setState({ kind: 'unreadable' });
+      setState({ kind: error instanceof StartError ? 'fontsMissing' : 'unreadable' });
       void coreRef.current?.close();
     },
     [clear],
@@ -582,8 +584,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
         if (isOpen && found?.result !== 'found') offerNext(on, request, found?.result === 'unreadable' ? [found.code] : []);
-      } catch {
-        unreadable(request);
+      } catch (error) {
+        // The Japanese faces a case needs, not fetched, are said as such (#1124).
+        unreadable(request, error);
       }
     },
     [clear, readProblems, refreshRecent, unreadable, offerNext],

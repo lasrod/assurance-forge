@@ -120,6 +120,7 @@ dependencies = [
  "af-export",
  "af-gsn",
  "af-weblink",
+ "brotli-decompressor",
  "harfrust",
  "sacm",
  "unicode-linebreak",

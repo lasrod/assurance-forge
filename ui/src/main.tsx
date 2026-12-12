@@ -3,21 +3,33 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { StartError } from './core/start';
 import { createTauriCore, inDesktop } from './core/tauriCore';
-import { measuredFontUrls } from './design';
+import { japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
 import { initialLanguage, type Language } from './i18n/messages';
-import { contentTotal, createStartProgress, readAll } from './startProgress';
+import { contentTotal, createStartProgress, readAll, type StartProgress } from './startProgress';
 import type { Port } from './core/workerLink';
 import './app.css';
 
-/** The sizes of the files a start downloads, as the build found them (vite.config.ts); 0 where it found none. */
+/** The sizes of the files every start downloads, as the build found them (vite.config.ts); 0 where it found none. */
 declare const __AF_START_SIZES__: Record<'core' | keyof typeof measuredFontUrls, number>;
+
+/** The measured faces by the names the page gives them. */
+type FaceName = keyof typeof measuredFontUrls | keyof typeof japaneseFontUrls;
+const FACE_URLS: Record<FaceName, string> = { ...measuredFontUrls, ...japaneseFontUrls };
 
 // The browser downloads the core as well as the faces; the desktop
 // application's core is in its shell.
 const desktop = inDesktop();
+const language = initialLanguage(location.search, navigator.languages);
+// The Japanese faces are fetched at the start in the desktop, which reads
+// every face from its own files, and in the browser when the interface
+// starts in Japanese; else in the browser only once a text needs them
+// (#1124), with their own progress.
+const japaneseAtStart = desktop || language === 'ja';
 const { core: coreSize, ...fontSizes } = __AF_START_SIZES__;
 /** How far the start has got (#1110), for the startup splash. */
-const progress = createStartProgress(desktop ? fontSizes : { ...fontSizes, core: coreSize });
+const progress = createStartProgress({ ...fontSizes, ...(japaneseAtStart ? japaneseFontSizes : {}), ...(desktop ? {} : { core: coreSize }) });
+/** How far the Japanese faces have got when fetched after the start (#1124), for the status bar. */
+const japaneseProgress = createStartProgress(japaneseFontSizes);
 
 /**
  * The browser's core, its worker made and downloading before the fonts are
@@ -37,39 +49,33 @@ const wasm = desktop
 // A module that could not be loaded fails the start, which says so; until then it is no one's to report.
 wasm?.catch(() => progress.fail());
 
-/** The face `name`, its bytes told to the splash as they arrive. */
-async function bytes(name: keyof typeof measuredFontUrls): Promise<Uint8Array> {
-  const url = measuredFontUrls[name];
+/**
+ * The face `name`, its bytes told to `told` as they arrive. A start that
+ * fails says why itself; a fetch after it fails its own progress.
+ */
+async function bytes(name: FaceName, told: StartProgress = progress): Promise<Uint8Array> {
+  const url = FACE_URLS[name];
+  const missing = () => {
+    if (told !== progress) told.fail();
+    return new StartError('font-missing', url);
+  };
   const response = await fetch(url).catch(() => null);
-  if (!response?.ok) throw new StartError('font-missing', url);
+  if (!response?.ok) throw missing();
   const total = contentTotal(response);
-  const read = await readAll(response, (loaded) => progress.read(name, loaded, total)).catch(() => {
-    throw new StartError('font-missing', url);
+  const read = await readAll(response, (loaded) => told.read(name, loaded, total)).catch(() => {
+    throw missing();
   });
-  progress.done(name);
+  told.done(name);
   return read;
 }
 
-/** Loads the measured faces once: the core measures with the bytes, the canvas draws with the same files. */
-async function start(language: Language) {
-  const [sansRegular, sansSemiBold, japaneseRegular, japaneseSemiBold, monoRegular] = await Promise.all([
-    bytes('sansRegular'),
-    bytes('sansSemiBold'),
-    bytes('japaneseRegular'),
-    bytes('japaneseSemiBold'),
-    bytes('monoRegular'),
-  ]);
-  // The canvas draws with the very bytes the core measures with: each face is
-  // added from them, under the families DATUM's measured.css declares, so the
-  // files are downloaded once. Each is loaded by its own family; given the
-  // whole list, WebKit loaded only the first family's face.
-  const faces: Array<[string, FontFace]> = [
-    ['SansRegular', new FontFace('DATUM Measured Sans', sansRegular, { weight: '400', display: 'block' })],
-    ['SansSemiBold', new FontFace('DATUM Measured Sans', sansSemiBold, { weight: '600', display: 'block' })],
-    ['JapaneseRegular', new FontFace('DATUM Measured Sans JP', japaneseRegular, { weight: '400', display: 'block' })],
-    ['JapaneseSemiBold', new FontFace('DATUM Measured Sans JP', japaneseSemiBold, { weight: '600', display: 'block' })],
-    ['MonoRegular', new FontFace('DATUM Measured Mono', monoRegular, { weight: '400', display: 'block' })],
-  ];
+/**
+ * Adds the faces to the page's, for the canvas: each loaded by its own
+ * family, under the families DATUM's measured.css declares, from the very
+ * bytes the core measures with, so the files are downloaded once. Given the
+ * whole list, WebKit loaded only the first family's face.
+ */
+async function addFaces(faces: Array<[string, FontFace]>): Promise<void> {
   // A file the browser cannot read as a font is named, as af-wasm names one.
   const loaded = await Promise.all(
     faces.map(([name, face]) =>
@@ -79,6 +85,45 @@ async function start(language: Language) {
     ),
   );
   for (const face of loaded) document.fonts.add(face);
+}
+
+/** The two Japanese faces as FontFaces. */
+function japaneseFaces(regular: Uint8Array, semiBold: Uint8Array): Array<[string, FontFace]> {
+  return [
+    ['JapaneseRegular', new FontFace('DATUM Measured Sans JP', regular, { weight: '400', display: 'block' })],
+    ['JapaneseSemiBold', new FontFace('DATUM Measured Sans JP', semiBold, { weight: '600', display: 'block' })],
+  ];
+}
+
+/**
+ * The Japanese faces fetched after the start (#1124), once a layout wants
+ * them or the interface turns to Japanese: their bytes told to the status
+ * bar's progress, added to the page's faces for the canvas before the core
+ * is given them, so the canvas has them before it draws what wants them.
+ */
+async function japaneseLater(): Promise<{ regular: Uint8Array; semiBold: Uint8Array }> {
+  japaneseProgress.restart();
+  const [regular, semiBold] = await Promise.all([bytes('japaneseRegular', japaneseProgress), bytes('japaneseSemiBold', japaneseProgress)]);
+  await addFaces(japaneseFaces(regular, semiBold));
+  return { regular, semiBold };
+}
+
+/** Loads the measured faces once: the core measures with the bytes, the canvas draws with the same files. */
+async function start(language: Language) {
+  const none = new Uint8Array();
+  const [sansRegular, sansSemiBold, monoRegular, japaneseRegular, japaneseSemiBold] = await Promise.all([
+    bytes('sansRegular'),
+    bytes('sansSemiBold'),
+    bytes('monoRegular'),
+    japaneseAtStart ? bytes('japaneseRegular') : none,
+    japaneseAtStart ? bytes('japaneseSemiBold') : none,
+  ]);
+  await addFaces([
+    ['SansRegular', new FontFace('DATUM Measured Sans', sansRegular, { weight: '400', display: 'block' })],
+    ['SansSemiBold', new FontFace('DATUM Measured Sans', sansSemiBold, { weight: '600', display: 'block' })],
+    ...(japaneseAtStart ? japaneseFaces(japaneseRegular, japaneseSemiBold) : []),
+    ['MonoRegular', new FontFace('DATUM Measured Mono', monoRegular, { weight: '400', display: 'block' })],
+  ]);
   const fonts = { sansRegular, sansSemiBold, japaneseRegular, japaneseSemiBold, monoRegular };
   // The desktop application's core is Rust in its shell; the browser's is
   // WebAssembly, loaded only there.
@@ -88,14 +133,14 @@ async function start(language: Language) {
   const prepared = await wasm;
   const first = prepared.first ?? undefined;
   prepared.first = null;
-  return prepared.module.createWasmCore(fonts, language, first, prepared.heard);
+  return prepared.module.createWasmCore(fonts, language, first, prepared.heard, japaneseLater);
 }
 
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App start={start} initialLanguage={initialLanguage(location.search, navigator.languages)} progress={progress} />
+      <App start={start} initialLanguage={language} progress={progress} japaneseProgress={japaneseProgress} />
     </StrictMode>,
   );
 }

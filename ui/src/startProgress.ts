@@ -38,6 +38,8 @@ export interface StartProgress {
   done(name: string): void;
   /** A file could not be downloaded. */
   fail(): void;
+  /** Every file to be downloaded again from nothing: a fetch tried again (#1124). */
+  restart(): void;
 }
 
 /** The start's phase. */
@@ -114,6 +116,11 @@ export function createStartProgress(totals: Readonly<Record<string, number>>, no
     },
     fail() {
       if (!current.failed) change({ failed: true });
+    },
+    restart() {
+      const again: Record<string, StartFile> = {};
+      for (const [name, file] of Object.entries(current.files)) again[name] = { loaded: 0, total: file.total, done: false };
+      change({ files: again, movedAt: now(), failed: false });
     },
   };
 }

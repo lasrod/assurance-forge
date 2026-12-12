@@ -998,6 +998,11 @@ const en = {
   startupCoreFailed: 'Error: the core did not start.',
   startupFontMissing: 'Error: a font file could not be loaded.',
   startupFontUnreadable: 'Error: a font file could not be read ({face}).',
+  // The Japanese faces, fetched once needed (#1124).
+  fontsLoading: 'Loading the Japanese fonts…',
+  // An open waiting for them, said as its phases are.
+  fontsPhase: 'Loading the Japanese fonts',
+  fontsMissing: 'The file could not be opened: the Japanese fonts could not be loaded.',
   opened: '{nodes}, {edges}',
   findings: '{errors}, {warnings}',
   checking: 'Checking…',
@@ -2983,6 +2988,9 @@ const ja: Record<MessageKey | PatternKey, string> = {
   startupCoreFailed: 'エラー: コアを起動できませんでした。',
   startupFontMissing: 'エラー: フォントファイルを読み込めませんでした。',
   startupFontUnreadable: 'エラー: フォントファイルを読めませんでした（{face}）。',
+  fontsLoading: '日本語フォントを読み込んでいます…',
+  fontsPhase: '日本語フォントを読み込んでいます',
+  fontsMissing: 'ファイルを開けませんでした: 日本語フォントを読み込めませんでした。',
   opened: '{nodes}、{edges}',
   findings: '{errors}、{warnings}',
   checking: '確認しています…',
